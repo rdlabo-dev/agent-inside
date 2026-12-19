@@ -4,16 +4,10 @@ import { existsSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { checkWorker } from './worker-consumer.mjs';
-import { checkPackage } from './packages.mjs';
+import { checkPackage, packWorkspaces, pinned } from './packages.mjs';
 
 // The consumer must resolve only the installed tarballs and their declared dependencies.
 const root = mkdtempSync(join(tmpdir(), 'agent-inside-'));
-function npm(args, cwd) {
-  return execFileSync('npm', args, { cwd, encoding: 'utf8' });
-}
-function pinned(name) {
-  return name + '@' + JSON.parse(readFileSync('node_modules/' + name + '/package.json')).version;
-}
 function compile(cwd, ...flags) {
   execFileSync(
     process.execPath,
@@ -153,23 +147,18 @@ const consumers = {
 };
 
 try {
-  const packs = JSON.parse(npm(['pack', '--workspaces', '--ignore-scripts', '--json', '--pack-destination', root]));
-  const byName = new Map(packs.map(pkg => [pkg.name, pkg]));
-  const workspace = name => byName.get('@agent-inside/' + name);
-  // Check before npm can resolve an incompatible peer from the registry.
-  const version = workspace('core').version;
-  for (const name of ['auth', 'mcp', 'otel']) {
-    const manifest = JSON.parse(readFileSync('sdk/typescript/' + name + '/package.json', 'utf8'));
-    assert.equal(manifest.peerDependencies['@agent-inside/core'], version, name + ' must target the packed Core');
-  }
-  const tarball = name => join(root, workspace(name).filename);
+  const { packs, workspace, tarball } = packWorkspaces(root);
   const checked = new Set();
   for (const [name, { packages, peers, entries }] of Object.entries(consumers)) {
     const cwd = join(root, name);
     mkdirSync(cwd);
     writeFileSync(join(cwd, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
     const install = (...dependencies) =>
-      npm(['install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-offline', ...dependencies], cwd);
+      execFileSync(
+        'npm',
+        ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-offline', ...dependencies],
+        { cwd },
+      );
     install(...packages.map(tarball), ...peers.map(pinned));
     for (const pkg of packages.map(workspace)) {
       if (checked.has(pkg.name)) continue;

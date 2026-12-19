@@ -1,7 +1,42 @@
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkDocs, pinDocs } from './package-docs.mjs';
 import { join, posix } from 'node:path';
+
+const corePeers = ['@agent-inside/auth', '@agent-inside/mcp', '@agent-inside/otel'];
+
+function checkCorePeer(manifest, version) {
+  assert.equal(
+    manifest.peerDependencies?.['@agent-inside/core'],
+    version,
+    manifest.name + ' requires a matching Core peer',
+  );
+}
+
+export function pinned(name) {
+  return name + '@' + JSON.parse(readFileSync('node_modules/' + name + '/package.json')).version;
+}
+
+export function packWorkspaces(root, names) {
+  const selection = names ? names.map(name => '--workspace=@agent-inside/' + name) : ['--workspaces'];
+  const packs = JSON.parse(
+    execFileSync('npm', ['pack', ...selection, '--ignore-scripts', '--json', '--pack-destination', root], {
+      encoding: 'utf8',
+    }),
+  );
+  const byName = new Map(packs.map(pkg => [pkg.name, pkg]));
+  const workspace = name => byName.get('@agent-inside/' + name);
+  // Check before npm can resolve an incompatible peer from the registry.
+  const version = workspace('core').version;
+  for (const { name } of packs) {
+    if (!corePeers.includes(name)) continue;
+    const manifest = JSON.parse(readFileSync('sdk/typescript/' + posix.basename(name) + '/package.json', 'utf8'));
+    checkCorePeer(manifest, version);
+  }
+  const tarball = name => join(root, workspace(name).filename);
+  return { packs, workspace, tarball };
+}
 
 // Check the installed manifest and the files npm actually included.
 export function checkPackage(pkg, cwd, coreVersion) {
@@ -11,13 +46,7 @@ export function checkPackage(pkg, cwd, coreVersion) {
   assert.equal(manifest.version, pkg.version);
   assert.notEqual(coreVersion, '0.0.0', 'Set a package version before packing');
   assert.equal(manifest.version, coreVersion, pkg.name + ' must match the Core version');
-  if (['@agent-inside/auth', '@agent-inside/mcp', '@agent-inside/otel'].includes(pkg.name)) {
-    assert.equal(
-      manifest.peerDependencies['@agent-inside/core'],
-      coreVersion,
-      pkg.name + ' requires a matching Core peer',
-    );
-  }
+  if (corePeers.includes(pkg.name)) checkCorePeer(manifest, coreVersion);
   const files = new Set(pkg.files.map(entry => entry.path));
   const requireFile = path => assert.ok(files.has(posix.normalize(path)), pkg.name + ' missing ' + path);
   requireFile('LICENSE');
