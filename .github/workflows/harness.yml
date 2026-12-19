@@ -42,10 +42,12 @@ jobs:
       - name: Replay all suites
         if: github.event_name != 'workflow_dispatch'
         run: |
+          node --test eval/recording.test.mjs
           mkdir reports
           for suite in ledger schema recovery history; do
-            node eval/compare.mjs --suite "$suite" > "reports/$suite.json"
+            node --import ./eval/offline.mjs eval/compare.mjs --suite "$suite" > "reports/$suite.json"
           done
+          node --import ./eval/offline.mjs eval/compare.mjs --diff > reports/diff.json
       - name: Check Promptfoo integration
         if: github.event_name == 'schedule'
         env:
