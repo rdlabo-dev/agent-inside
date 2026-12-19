@@ -58,7 +58,7 @@ it('offers strict defaulted fields in nested alternatives while retaining local 
   });
   const {
     turnTools: [def, optional],
-  } = normalizeTools(catalog);
+  } = normalizeTools(catalog, {});
   expect(def.strict).toBe(true);
   expect(def.parameters).toMatchObject({
     required: expect.arrayContaining(['scope', 'selection']),
@@ -78,7 +78,7 @@ it('offers the bound input schema without handing the SDK a validator or an exec
     inputSchema,
     execute: async ({ label }) => label,
   });
-  const { sdkTools, turnTools } = normalizeTools(registerTools({ local }).catalog);
+  const { sdkTools, turnTools } = normalizeTools(registerTools({ local }).catalog, {});
   expect(sdkTools.local).not.toHaveProperty('execute');
   expect(sdkTools.local.inputSchema).toMatchObject({
     jsonSchema: turnTools[0].parameters,

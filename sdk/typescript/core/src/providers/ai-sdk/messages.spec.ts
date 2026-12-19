@@ -247,10 +247,13 @@ it('keeps the call and usage when a provider error cannot be serialized', async 
   });
 });
 
-it('toModelMessages re-sends a provider-executed error', () => {
+it.each([
+  { outcome: { result: { hits: 3 } }, output: { type: 'json', value: { hits: 3 } } },
+  { outcome: { error: 'rate limited' }, output: { type: 'error-json', value: 'rate limited' } },
+])('embeds provider output in the assistant message: $output.type', ({ outcome, output }) => {
   const items: Item[] = [
     { kind: 'call', name: 'web_search', args: {}, id: 'c1', providerExecuted: true, step: 0 },
-    { kind: 'output', name: 'web_search', callId: 'c1', error: 'rate limited' },
+    { kind: 'output', name: 'web_search', callId: 'c1', ...outcome },
   ];
   expect(toModelMessages(items)).toEqual([
     {
@@ -261,7 +264,7 @@ it('toModelMessages re-sends a provider-executed error', () => {
           type: 'tool-result',
           toolCallId: 'c1',
           toolName: 'web_search',
-          output: { type: 'error-json', value: 'rate limited' },
+          output,
         },
       ],
     },
@@ -283,28 +286,6 @@ it('marks provider-executed calls invalid on a truncated response', async () => 
     tokens: 5,
     calls: [{ name: 'web_search', args: { q: 'a' }, id: 'c1', invalid: true }],
   });
-});
-
-it('toModelMessages marks provider-executed calls and their results', () => {
-  const items: Item[] = [
-    { kind: 'call', name: 'web_search', args: {}, id: 'c1', providerExecuted: true, step: 0 },
-    { kind: 'output', name: 'web_search', callId: 'c1', result: { hits: 3 } },
-  ];
-  // Provider-executed results are embedded in the assistant message itself.
-  expect(toModelMessages(items)).toEqual([
-    {
-      role: 'assistant',
-      content: [
-        { type: 'tool-call', toolCallId: 'c1', toolName: 'web_search', input: {}, providerExecuted: true },
-        {
-          type: 'tool-result',
-          toolCallId: 'c1',
-          toolName: 'web_search',
-          output: { type: 'json', value: { hits: 3 } },
-        },
-      ],
-    },
-  ]);
 });
 
 it('toModelMessages mixes provider-executed and local results in one step', () => {

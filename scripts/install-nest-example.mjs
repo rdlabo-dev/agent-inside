@@ -3,13 +3,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { packWorkspaces, pinned } from './packages.mjs';
+
 const dest = mkdtempSync(join(tmpdir(), 'nest-example-'));
 try {
-  const packs = JSON.parse(
-    execFileSync('npm', ['pack', '--workspaces', '--ignore-scripts', '--json', '--pack-destination', dest], {
-      encoding: 'utf8',
-    }),
-  );
+  const packages = ['core', 'mcp'];
+  const { tarball } = packWorkspaces(dest, packages);
   execFileSync(
     'npm',
     [
@@ -18,11 +17,9 @@ try {
       '--ignore-scripts',
       '--no-audit',
       '--no-fund',
-      'ai@6.0.220',
-      'zod@4.6.7',
-      ...packs
-        .filter(p => p.name === '@agent-inside/core' || p.name === '@agent-inside/mcp')
-        .map(p => join(dest, p.filename)),
+      pinned('ai'),
+      pinned('zod'),
+      ...packages.map(tarball),
     ],
     { cwd: 'examples/typescript/serverless-nestjs', stdio: 'inherit' },
   );

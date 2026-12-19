@@ -84,7 +84,7 @@ export async function runTurn<Context, Reply, Query extends { tools: readonly Tu
         );
     }
   }
-  function rest(from = 0, fallback: 'skipped' | 'rejected' = 'skipped') {
+  function rest(from: number, fallback: 'skipped' | 'rejected' = 'skipped') {
     for (let i = from; i < calls.length; i++) record(i, fallback);
   }
 

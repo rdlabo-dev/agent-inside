@@ -159,6 +159,10 @@ test('walkthrough uses thread history, rejects blue, and blocks writes and over-
   const reserve = await session.ask('Reserve');
   assert.equal(reserve.finishReason, 'interrupted');
   assert.deepEqual(reserve.result, preview.result);
+  assert.deepEqual(
+    reserve.events.filter(e => e.type === 'tool.completed').map(e => e.status),
+    ['confirmation_required'],
+  );
   assert.match(reserve.answer, /from 12 to 11 bottles.*Reserve one red bottle\?.*No action taken/);
   assert.equal((await session.ask('Budget')).status, 429);
 });

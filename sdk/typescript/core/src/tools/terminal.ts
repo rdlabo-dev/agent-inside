@@ -17,8 +17,7 @@ import { approvalKey, reconcilers, writeBoundary, RenewApproval, Pause, resumabl
 import { checkReadOutput, toolOutcomes } from './outcomes.js';
 import { snapshotArguments, agentInput } from './arguments.js';
 import { hasUndeclaredFields, lostUnionFields, toolSchema, type SchemaView } from './schema.js';
-import { checkKeys } from '../utils/options.js';
-import { available, type Availability, operationKeys, ToolKind } from './contract.js';
+import { available, type Availability, ToolKind } from './contract.js';
 import { acceptArguments, parsedArguments, lostTargets } from './arguments.js';
 import type { ToolCall } from '../types/tool.js';
 
@@ -87,7 +86,7 @@ export function defineRead<S extends ToolInput, Name extends string, Facts>(
   description: string,
   schema: S,
   lookup: (args: ArgumentsOf<S>, options: ToolContext<unknown>) => Facts | Promise<Facts>,
-  io: SchemaView = 'model',
+  io: SchemaView,
   snapshotInput?: (value: ArgumentsOf<S>) => ArgumentsOf<S>,
 ): ReadTool & { name: Name } {
   function read(args: ArgumentsOf<S>, { options, snapshot }: { options: ToolContext<unknown>; snapshot?: ToolCall }) {
@@ -174,9 +173,8 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
     consume?: (input: ArgumentsOf<S>, invocation: ToolContext<unknown>) => Promise<boolean>;
     execute(args: ArgumentsOf<S>, options: ActionContext<unknown>): Result | Promise<Result>;
   },
-  io: SchemaView = 'model',
+  io: SchemaView,
 ) {
-  checkKeys(options, [...operationKeys, 'name'], 'operation');
   function reply(result: Result) {
     try {
       const text: unknown = options.reply?.(result);
@@ -222,7 +220,7 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
       const required =
         !!consume || (ctx as { [forceApproval]?: boolean })?.[forceApproval] || requirement === 'required';
       let hostKey: string | undefined;
-      if (required && consume && preview && !receipt) {
+      if (consume && preview && !receipt) {
         if (!available(options.enabled, request.context)) throw new Error('Tool disabled');
         if (reauthorize) await reauthorize();
         request.abortSignal?.throwIfAborted();
@@ -367,7 +365,7 @@ export function defineProposal<S extends ToolInput, Name extends string>(
   name: Name,
   description: string,
   schema: S,
-  io: SchemaView = 'model',
+  io: SchemaView,
 ) {
   const tool = defineTerminalTool(
     name,

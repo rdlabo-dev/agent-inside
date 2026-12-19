@@ -18,7 +18,7 @@ export class TurnError extends Error implements TurnAccounting {
   constructor(
     cause: unknown,
     readonly usage: TurnAccounting['usage'],
-    readonly trace: TurnAccounting['trace'] = [],
+    readonly trace: TurnAccounting['trace'],
     readonly budget?: TokenBudget,
   ) {
     super('Assistant turn failed', { cause });
