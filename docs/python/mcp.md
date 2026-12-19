@@ -89,6 +89,9 @@ call the read and cannot invoke the action.
 - Set `page_size` to paginate complete lists of visible tools, resources,
   templates and prompts. Omit it if your callbacks handle their own cursors.
 
+To [limit booking changes across chat and MCP](../architecture.md#account-for-usage-across-requests),
+check the allowance in the booking service. MCP clients run their own models.
+
 ## Offer a change
 
 Reuse the [action and preview](tools.md#preview-a-change) from chat. The MCP server needs no model.

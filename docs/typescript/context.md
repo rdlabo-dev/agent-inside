@@ -162,7 +162,7 @@ failures stop recovery. Cancellation interrupts the wait. Reported usage
 from failed attempts stays in `usage.calls`, with the normalized reason
 in `failure`. An unreported charge remains unknown.
 
-Use `limits.maxTokens` with `run` or `runStreamed`.
+Use `limitTokens` with `run` or `runStreamed`.
 At or above the threshold, the runtime stops starting further inference or
 local actions. Zero disables work. A final answer already approved can return.
 Check `turn.finishReason === 'budget_exceeded'` on Agent turns. Structured results expose `usage.budgetStopped`.

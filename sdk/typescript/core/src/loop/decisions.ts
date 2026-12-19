@@ -1,7 +1,7 @@
 import { readSummaries, type Read } from '../tools/read-summaries.js';
 import { modelUsage } from '../providers/inference.js';
 import { reviewParameters } from '../tools/arguments.js';
-import { FailedDecision, failureUsage } from '../providers/failure.js';
+import { FailedDecision, providerUsage } from '../providers/failure.js';
 import type { Observation } from '../conversation/observation.js';
 import { reviewQuestion } from './repair.js';
 import { turnGeneration } from './generation.js';
@@ -22,13 +22,13 @@ export function decisions(
     mediaReview?: { decide: JevDecision; parts: readonly import('../types/input.js').InputPart[] };
     jev: JevDecision;
     rates?: Rates;
-    maxTurnTokens?: number;
+    limitTokens?: number;
   },
   observation: Observation,
   turnSignal?: AbortSignal,
   output?: import('./output.js').OutputContract,
 ) {
-  const ledger = usageLedger(observation, options.rates, options.maxTurnTokens);
+  const ledger = usageLedger(observation, options.rates, options.limitTokens);
   function decision(stage: 'classify' | 'review', decide = options.jev): JevDecision {
     return async input => {
       if (!ledger.canStart()) return undefined;
@@ -39,7 +39,7 @@ export function decisions(
         try {
           result = await (turnSignal ? decide(input, turnSignal) : decide(input));
         } catch (error) {
-          ledger.add({ stage, ...failureUsage(error) }, turnSignal?.aborted ? 'cancelled' : 'failed');
+          ledger.add({ stage, ...providerUsage(error) }, turnSignal?.aborted ? 'cancelled' : 'failed');
           throw error;
         }
         if (result instanceof FailedDecision) {
@@ -192,7 +192,7 @@ export function decisions(
       };
       const verdict = await inspectProposal(state, review, undefined, options.mediaReview?.parts);
       if (observation.control?.stale) return false;
-      if (kind === 'operation' && !ledger.canStart()) return progress.record('exhausted');
+      if (!ledger.canStart()) return progress.record('exhausted');
       return progress.record(verdict ?? 'unavailable', call, !!read, kind === 'operation');
     },
   };

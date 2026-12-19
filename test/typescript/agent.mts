@@ -191,11 +191,11 @@ const all = createAgent({ ...plain, tools: { ...plain.tools, reserve: tool(actio
   .thread(owner);
 all.resume(decision);
 all.recover('r');
-const billing = { context, budget: { limitTokens: 100 } };
+const billing = { context };
 const typedOptions = { ...billing, ...shape };
 const scopeOptions = { ...billing, ...identity };
 const threadOptions = { ...billing, threadId: 't' };
-const limited = { ...billing, limits: { maxSteps: 2 } };
+const limited = { ...billing, limitTokens: 100, limits: { maxSteps: 2 } };
 combined.resume(decision, limited);
 combined.recover('r', limited);
 combined.discard('r', billing);
@@ -223,18 +223,10 @@ combined.discard('r', limited);
 all.run('red', shape);
 
 const misplacedBudget = { limitTokens: 100, maxTokens: 0 };
-// @ts-expect-error A cumulative budget cannot swallow invocation limits.
+// @ts-expect-error The app owns cumulative balances.
 createAgent({ model: provider, budget: misplacedBudget });
-// @ts-expect-error Reject variables containing a misplaced limit on each request too.
+// @ts-expect-error A run accepts only the remaining token count.
 agent.run('red', { ...settings, budget: misplacedBudget });
-agent.run('red', { ...settings, budget: { limitTokens: 100, maxTurnTokens: 10 } });
-
-const adapter = {
-  maxTurnTokens: 100,
-  async reserve() {
-    return { reply: new Response() };
-  },
-};
 import { aiSdk } from '@agent-inside/core/ai-sdk';
 export const sdkModel = aiSdk('example/model');
 const retained = createAgent({
@@ -254,14 +246,9 @@ createAgent({ model: sdkModel, models: { routine: 'another' } });
 // @ts-expect-error A direct reviewer cannot be silently discarded.
 createAgent({ model: sdkModel, reviewer: provider });
 createAgent({ model: aiSdk((await import('@agent-inside/core/vercel')).vercelGateway('test')) }).run('hi', {
-  budget: adapter,
+  limitTokens: 100,
 });
-const reserved = { ...adapter, maxTokens: 0 };
 const preset = (await import('@agent-inside/core/vercel')).vercelGateway('test');
-// @ts-expect-error A reservation must not shadow per-invocation limits.
-createAgent({ model: aiSdk(preset) }).run('hi', { budget: reserved });
-// @ts-expect-error Nested limits are misplaced even with a custom reserve callback.
-createAgent({ model: aiSdk(preset) }).run('hi', { budget: { ...adapter, limits: { maxSteps: 2 } } });
 
 export function forwarded(options: import('@agent-inside/core').AgentOptions) {
   const agent = createAgent(options);
@@ -269,13 +256,9 @@ export function forwarded(options: import('@agent-inside/core').AgentOptions) {
   return agent.run('red', { scope: ['shop'] });
 }
 
-import { monthlyBudget } from '@agent-inside/core';
 const staleSettings = { model: provider, onUsage() {} };
 // @ts-expect-error Subscribe to run.completed for ledger totals.
 createAgent(staleSettings);
-const misplacedMonthlyCap = { monthlyTokens: 1000, maxTurnTokens: 100, maxTokens: 0 };
-// @ts-expect-error A monthly account cannot set invocation limits.
-monthlyBudget(misplacedMonthlyCap);
 
 export function optionsFor(id: string) {
   return { context: { id }, scope: [id] as const };
@@ -314,8 +297,6 @@ const misplacedTranscript = { model: provider, transcript: {} };
 createAgent(misplacedTranscript);
 // @ts-expect-error Unknown execution keys must not silently select a default TTL.
 createAgent(plain).threads(storage, { ...checkpoints, ttl: 1 });
-// @ts-expect-error A reservation adapter has no stable recovery account.
-restored.thread(owner).run('hi', { budget: adapter });
 // @ts-expect-error Dependency injection cannot discard the requirement for a trusted owner.
 createAgent({ model: provider }).threads(storage) satisfies AgentOf<{ provider: Provider }>;
 
@@ -408,15 +389,8 @@ tool({ ...arrayTool, inputSchema: z.array(z.number()) });
 // @ts-expect-error Handlers also require object-shaped results after validation.
 tool({ ...arrayTool, inputSchema: z.object({ n: z.number() }).transform(({ n }) => [n]) });
 
-import { createBudget } from '@agent-inside/core';
-const dailyBudget = createBudget({ limits: [{ metric: 'tokens', period: 'day', reserve: 10, limit: 100 }] });
-approval.run('reserve', { context, budget: dailyBudget });
-const { approval: omittedApproval, ...withoutApproval } = dailyBudget;
-// @ts-expect-error Custom reservations with interrupts must authorize resumed dispatches.
-approval.run('reserve', { context, budget: withoutApproval });
-
 const tiered = aiSdk(preset, { routine: 'example/small' });
-createAgent({ model: tiered }).run('hi', { budget: adapter });
+createAgent({ model: tiered }).run('hi', { limitTokens: 100 });
 const tieredProtected = createAgent({ ...options, model: tiered });
 await tieredProtected.run('stock?', { ...settings });
 // @ts-expect-error Adapter selection must not make the service context optional.
@@ -460,7 +434,7 @@ createAgent({ model: tiered, contextBytes: 8192 });
 agent.handle(incoming);
 agent.handle(incoming, { ...settings });
 
-agent.run('stock', { ...identity, context: async () => context, budget: { limitTokens: context.count('credits') } });
+agent.run('stock', { ...identity, context: async () => context, limitTokens: context.count('credits') });
 // @ts-expect-error A refreshed context must provide the same services.
 agent.run('stock', { ...identity, context: async () => ({}) });
 

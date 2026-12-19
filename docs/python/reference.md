@@ -107,7 +107,7 @@ Run a question with the conversation history and save the exchange on completion
 #### `resume`
 
 ```python
-resume(*, interrupt_id, approved: bool, context=None, budget=None)
+resume(*, interrupt_id, approved: bool, context=None, limit_tokens=None)
 ```
 
 Approve or decline the exact pending action in this stored conversation. The host rechecks approval.
@@ -123,7 +123,7 @@ Recover a checkpoint by run ID with its original journal. Recovery never grants 
 #### `discard`
 
 ```python
-discard(run_id, *, budget=None)
+discard(run_id)
 ```
 
 Return True when the matching checkpoint is cleared. A claimed write requires reconciliation.

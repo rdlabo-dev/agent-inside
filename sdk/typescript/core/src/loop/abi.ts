@@ -51,11 +51,6 @@ export enum Outcome {
   Unavailable,
   Exhausted,
 }
-export enum Reservation {
-  Granted,
-  Limit,
-  Busy,
-}
 export interface Runtime {
   readonly memory: WebAssembly.Memory;
   buffer(size: number): number;
@@ -71,10 +66,7 @@ export interface Runtime {
   page_cursor(utf16_len: number): number;
   complete_tokens(known: number, missing: boolean): number;
   token_sum(total: number, next: number): number;
-  token_grant(limit: number, used: number, requested: number, partial: boolean, unknown: boolean): number;
-  token_stop(known: number, limit: number, reserved: boolean): 0 | 1;
-  settle_tokens(known: number, reserved: number, unknown: boolean): number;
-  reservation_status(used: number, held: number, requested: number, limit: number, background: boolean): Reservation;
+  token_stop(known: number, limit: number): 0 | 1;
   current_permission(id: number): void;
   granted_scope(id: number): void;
   active_scope(id: number): void;

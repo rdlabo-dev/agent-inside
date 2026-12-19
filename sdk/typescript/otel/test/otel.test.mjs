@@ -126,6 +126,22 @@ test('exporter failures cannot alter a real run or expose its message', async ()
   assert.doesNotMatch(JSON.stringify(sent), /private question/);
 });
 
+test('telemetry observes the full response that crossed a per-run limit', async () => {
+  const counts = [];
+  const meter = {
+    createCounter: () => ({ add: n => counts.push(n) }),
+    createHistogram: () => ({ record() {} }),
+  };
+  const agent = createAgent({ model: aiSdk(localProvider) });
+  const turn = await agent.run('stock?', { limitTokens: 2, onEvent: openTelemetry({ meter }) });
+  assert.equal(turn.finishReason, 'budget_exceeded');
+  assert.ok(turn.usage.totalTokens > 2);
+  assert.equal(
+    counts.reduce((sum, count) => sum + count, 0),
+    turn.usage.totalTokens,
+  );
+});
+
 test('rejected sink promises never escape the observer', async () => {
   async function fail() {
     throw Error('unreachable');

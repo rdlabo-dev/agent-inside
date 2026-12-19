@@ -437,72 +437,6 @@ Use a store with exclusive locking to support action approvals or checkpoint rec
 
 ---
 
-### BudgetPolicyStore
-
-Serialize transactions per account and commit the returned snapshot atomically.
-
-#### Methods
-
-##### update()
-
-```ts
-update<T>(scope: string, change: (snapshot?: string) => object): Promise<T>;
-```
-
-Atomically update the budget snapshot for this scope.
-
-###### Type Parameters
-
-| Type Parameter                      |
-| ----------------------------------- |
-| <a id="type-parameter-t-2"></a> `T` |
-
-###### Parameters
-
-| Parameter | Type                                |
-| --------- | ----------------------------------- |
-| `scope`   | `string`                            |
-| `change`  | (`snapshot?`: `string`) => `object` |
-
-###### Returns
-
-`Promise`\<`T`\>
-
----
-
-### BudgetStore
-
-Apply each update atomically to one account and commit the callback's changes before returning.
-
-#### Methods
-
-##### update()
-
-```ts
-update<T>(key: string, change: (account: MonthlyAccount) => T): Promise<T>;
-```
-
-Apply a change atomically to the monthly account and return its result.
-
-###### Type Parameters
-
-| Type Parameter                      |
-| ----------------------------------- |
-| <a id="type-parameter-t-3"></a> `T` |
-
-###### Parameters
-
-| Parameter | Type                                 |
-| --------- | ------------------------------------ |
-| `key`     | `string`                             |
-| `change`  | (`account`: `MonthlyAccount`) => `T` |
-
-###### Returns
-
-`Promise`\<`T`\>
-
----
-
 ### Interrupt
 
 Display this preview to the user and return its interruptId with their decision before it expires.
@@ -756,10 +690,10 @@ execute: (call: ToolCall, ctx: unknown) =>
 
 ###### Parameters
 
-| Parameter | Type                                                    |
-| --------- | ------------------------------------------------------- |
-| `call`    | [`ToolCall`](@agent-inside.core.structured.md#toolcall) |
-| `ctx`     | `unknown`                                               |
+| Parameter | Type       |
+| --------- | ---------- |
+| `call`    | `ToolCall` |
+| `ctx`     | `unknown`  |
 
 ###### Returns
 
@@ -831,10 +765,10 @@ Validate the proposed call and optionally report invalid fields.
 
 ###### Parameters
 
-| Parameter  | Type                                                    |
-| ---------- | ------------------------------------------------------- |
-| `call`     | [`ToolCall`](@agent-inside.core.structured.md#toolcall) |
-| `invalid?` | (`fields`: `string`[]) => `void`                        |
+| Parameter  | Type                             |
+| ---------- | -------------------------------- |
+| `call`     | `ToolCall`                       |
+| `invalid?` | (`fields`: `string`[]) => `void` |
 
 ###### Returns
 
@@ -943,10 +877,10 @@ Validate the proposed call and optionally report invalid fields.
 
 ###### Parameters
 
-| Parameter  | Type                                                    |
-| ---------- | ------------------------------------------------------- |
-| `call`     | [`ToolCall`](@agent-inside.core.structured.md#toolcall) |
-| `invalid?` | (`fields`: `string`[]) => `void`                        |
+| Parameter  | Type                             |
+| ---------- | -------------------------------- |
+| `call`     | `ToolCall`                       |
+| `invalid?` | (`fields`: `string`[]) => `void` |
 
 ###### Returns
 
@@ -972,10 +906,10 @@ execute(call: ToolCall, ctx: unknown): Promise<
 
 ###### Parameters
 
-| Parameter | Type                                                    |
-| --------- | ------------------------------------------------------- |
-| `call`    | [`ToolCall`](@agent-inside.core.structured.md#toolcall) |
-| `ctx`     | `unknown`                                               |
+| Parameter | Type       |
+| --------- | ---------- |
+| `call`    | `ToolCall` |
+| `ctx`     | `unknown`  |
 
 ###### Returns
 
@@ -1045,23 +979,23 @@ Start a conversation or reopen one by ID. Stored conversations require a trusted
 ##### handle()
 
 ```ts
-handle<T extends Omit<RunOptions<C>, "prior"> & object & Scoped = Omit<RunOptions<C>, "prior"> & object & Scoped & Ledger<E> & (E extends undefined ? unknown : object)>(request: Request, ...args: Args<C & Scoped, RunSettings<T, Omit<RunOptions<C>, "prior"> & object & Scoped & Ledger<E> & (E extends undefined ? unknown : object)>>): Promise<Response>;
+handle<T extends Omit<RunOptions<C>, "prior"> & object & Scoped = Omit<RunOptions<C>, "prior"> & object & Scoped & (E extends undefined ? unknown : object)>(request: Request, ...args: Args<C & Scoped, RunSettings<T, Omit<RunOptions<C>, "prior"> & object & Scoped & (E extends undefined ? unknown : object)>>): Promise<Response>;
 ```
 
 Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
 
 ###### Type Parameters
 
-| Type Parameter                                                                                                              | Default type                                                                                                                                         |
-| --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="type-parameter-t-4"></a> `T` _extends_ `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` & `Scoped` | `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` & `Scoped` & `Ledger`\<`E`\> & (`E` _extends_ `undefined` ? `unknown` : `object`) |
+| Type Parameter                                                                                                              | Default type                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="type-parameter-t-2"></a> `T` _extends_ `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` & `Scoped` | `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` & `Scoped` & (`E` _extends_ `undefined` ? `unknown` : `object`) |
 
 ###### Parameters
 
-| Parameter | Type                                                                                                                                                                                                 | Description                                                                |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `request` | `Request`                                                                                                                                                                                            | A POST with a JSON message. Request text/event-stream for progress events. |
-| ...`args` | `Args`\<`C` & `Scoped`, `RunSettings`\<`T`, `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` & `Scoped` & `Ledger`\<`E`\> & (`E` _extends_ `undefined` ? `unknown` : `object`)\>\> | Turn options. Supply context when required by your tools.                  |
+| Parameter | Type                                                                                                                                                                               | Description                                                                |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `request` | `Request`                                                                                                                                                                          | A POST with a JSON message. Request text/event-stream for progress events. |
+| ...`args` | `Args`\<`C` & `Scoped`, `RunSettings`\<`T`, `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` & `Scoped` & (`E` _extends_ `undefined` ? `unknown` : `object`)\>\> | Turn options. Supply context when required by your tools.                  |
 
 ###### Returns
 
@@ -1081,7 +1015,7 @@ A running turn with optional progress events, controls and an independently awai
 
 | Type Parameter                                   | Default type |
 | ------------------------------------------------ | ------------ |
-| <a id="type-parameter-t-5"></a> `T`              | `never`      |
+| <a id="type-parameter-t-3"></a> `T`              | `never`      |
 | <a id="type-parameter-i"></a> `I` _extends_ `Id` | `Id`         |
 
 #### Properties
@@ -1201,8 +1135,8 @@ readonly id: string;
 
 ```ts
 run:
-  | (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E>>>) => Promise<RunResult<never, string>>)
-  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E>, "output"> & object> & (T extends object ? object : unknown) & object) => Promise<RunResult<InferOutput<S>, string>>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E>>>) => Promise<RunResult<never, string>>);
+  | (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, ThreadRunOptions<C>>>) => Promise<RunResult<never, string>>)
+  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<ThreadRunOptions<C>, "output"> & object> & (T extends object ? object : unknown) & object) => Promise<RunResult<InferOutput<S>, string>>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, ThreadRunOptions<C>>>) => Promise<RunResult<never, string>>);
 ```
 
 Run one turn and inspect finishReason before displaying the reply or requesting approval.
@@ -1227,8 +1161,8 @@ Turn options. Supply context when required by your tools.
 
 ```ts
 runStreamed:
-  | (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E>>>) => StreamedRun<never, string>)
-  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E>, "output"> & object> & (T extends object ? object : unknown) & object) => StreamedRun<InferOutput<S>, string>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E>>>) => StreamedRun<never, string>);
+  | (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, ThreadRunOptions<C>>>) => StreamedRun<never, string>)
+  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<ThreadRunOptions<C>, "output"> & object> & (T extends object ? object : unknown) & object) => StreamedRun<InferOutput<S>, string>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, ThreadRunOptions<C>>>) => StreamedRun<never, string>);
 ```
 
 Start a turn immediately and return controls for progress, corrections and cancellation.
@@ -1481,10 +1415,10 @@ execute: (call: ToolCall, ctx: unknown) =>
 
 ###### Parameters
 
-| Parameter | Type                                                    |
-| --------- | ------------------------------------------------------- |
-| `call`    | [`ToolCall`](@agent-inside.core.structured.md#toolcall) |
-| `ctx`     | `unknown`                                               |
+| Parameter | Type       |
+| --------- | ---------- |
+| `call`    | `ToolCall` |
+| `ctx`     | `unknown`  |
 
 ###### Returns
 
@@ -1556,10 +1490,10 @@ Validate the proposed call and optionally report invalid fields.
 
 ###### Parameters
 
-| Parameter  | Type                                                    |
-| ---------- | ------------------------------------------------------- |
-| `call`     | [`ToolCall`](@agent-inside.core.structured.md#toolcall) |
-| `invalid?` | (`fields`: `string`[]) => `void`                        |
+| Parameter  | Type                             |
+| ---------- | -------------------------------- |
+| `call`     | `ToolCall`                       |
+| `invalid?` | (`fields`: `string`[]) => `void` |
 
 ###### Returns
 
@@ -1668,10 +1602,10 @@ Validate the proposed call and optionally report invalid fields.
 
 ###### Parameters
 
-| Parameter  | Type                                                    |
-| ---------- | ------------------------------------------------------- |
-| `call`     | [`ToolCall`](@agent-inside.core.structured.md#toolcall) |
-| `invalid?` | (`fields`: `string`[]) => `void`                        |
+| Parameter  | Type                             |
+| ---------- | -------------------------------- |
+| `call`     | `ToolCall`                       |
+| `invalid?` | (`fields`: `string`[]) => `void` |
 
 ###### Returns
 
@@ -1697,10 +1631,10 @@ execute(call: ToolCall, ctx: unknown): Promise<
 
 ###### Parameters
 
-| Parameter | Type                                                    |
-| --------- | ------------------------------------------------------- |
-| `call`    | [`ToolCall`](@agent-inside.core.structured.md#toolcall) |
-| `ctx`     | `unknown`                                               |
+| Parameter | Type       |
+| --------- | ---------- |
+| `call`    | `ToolCall` |
+| `ctx`     | `unknown`  |
 
 ###### Returns
 
@@ -1834,7 +1768,7 @@ Successful JSON body or terminal SSE reply, before client validation.
 
 | Type Parameter                      | Default type |
 | ----------------------------------- | ------------ |
-| <a id="type-parameter-t-6"></a> `T` | `object`     |
+| <a id="type-parameter-t-4"></a> `T` | `object`     |
 
 ---
 
@@ -1979,7 +1913,7 @@ A streamed progress update or the final run.completed event carrying the result.
 
 | Type Parameter                                     | Default type |
 | -------------------------------------------------- | ------------ |
-| <a id="type-parameter-t-7"></a> `T`                | `never`      |
+| <a id="type-parameter-t-5"></a> `T`                | `never`      |
 | <a id="type-parameter-i-1"></a> `I` _extends_ `Id` | `Id`         |
 
 ---
@@ -2029,7 +1963,7 @@ Inspect finishReason to distinguish a completed reply, a pending decision or a s
 
 | Type Parameter                                                   | Default type       |
 | ---------------------------------------------------------------- | ------------------ |
-| <a id="type-parameter-t-8"></a> `T`                              | `never`            |
+| <a id="type-parameter-t-6"></a> `T`                              | `never`            |
 | <a id="type-parameter-i-2"></a> `I` _extends_ `string` \| `null` | `string` \| `null` |
 
 ---
@@ -2102,7 +2036,7 @@ The combined application context required by every tool in a map.
 
 | Type Parameter                                                                  |
 | ------------------------------------------------------------------------------- |
-| <a id="type-parameter-t-9"></a> `T` _extends_ [`PortableTools`](#portabletools) |
+| <a id="type-parameter-t-7"></a> `T` _extends_ [`PortableTools`](#portabletools) |
 
 ---
 
@@ -2150,7 +2084,6 @@ totalTokens: number | null;
 
 ```ts
 const AgentErrorCode: Readonly<{
-  BudgetBusy: 'budget_busy';
   BudgetExceeded: 'budget_exceeded';
   Cancelled: 'cancelled';
   Exhausted: 'exhausted';
@@ -2248,79 +2181,6 @@ Connect a model to optional tools once, then reuse the agent with each caller's 
 
 ---
 
-### createBudget()
-
-```ts
-function createBudget(options: object): object;
-```
-
-Reserve and settle multiple spending limits together. Supply a shared store to coordinate workers.
-
-#### Parameters
-
-| Parameter            | Type                                                                                                                                                             |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `options`            | \{ `holdTtlMs?`: `number`; `limits`: readonly `BudgetLimit`[]; `now?`: () => `Date`; `scope?`: `string`; `store?`: [`BudgetPolicyStore`](#budgetpolicystore); \} |
-| `options.holdTtlMs?` | `number`                                                                                                                                                         |
-| `options.limits`     | readonly `BudgetLimit`[]                                                                                                                                         |
-| `options.now?`       | () => `Date`                                                                                                                                                     |
-| `options.scope?`     | `string`                                                                                                                                                         |
-| `options.store?`     | [`BudgetPolicyStore`](#budgetpolicystore)                                                                                                                        |
-
-#### Returns
-
-##### approval
-
-```ts
-approval: ApprovalBudget;
-```
-
-##### maxTurnTokens
-
-```ts
-maxTurnTokens: number;
-```
-
-##### reserve()
-
-```ts
-reserve(requested: number): Promise<
-  | {
-  reply: Response;
-}
-  | {
-  admitTool: (name: string) => boolean;
-  grantedTokens: number;
-  release: () => Promise<void>;
-  reply?: undefined;
-  settle: (usage: TurnUsage) => Promise<void>;
-}>;
-```
-
-Reserve capacity under all applicable limits before starting a turn.
-
-###### Parameters
-
-| Parameter   | Type     |
-| ----------- | -------- |
-| `requested` | `number` |
-
-###### Returns
-
-`Promise`\<
-\| \{
-`reply`: `Response`;
-\}
-\| \{
-`admitTool`: (`name`: `string`) => `boolean`;
-`grantedTokens`: `number`;
-`release`: () => `Promise`\<`void`\>;
-`reply?`: `undefined`;
-`settle`: (`usage`: `TurnUsage`) => `Promise`\<`void`\>;
-\}\>
-
----
-
 ### errorMessage()
 
 ```ts
@@ -2338,20 +2198,6 @@ Return the default display message for an agent error code.
 #### Returns
 
 `string`
-
----
-
-### memoryBudgetStore()
-
-```ts
-function memoryBudgetStore(): BudgetStore;
-```
-
-Create an in-memory account store for runs sharing this instance in one process.
-
-#### Returns
-
-[`BudgetStore`](#budgetstore)
 
 ---
 
@@ -2418,76 +2264,6 @@ threadId: `${string}-${string}-${string}-${string}-${string}`;
 
 ---
 
-### monthlyBudget()
-
-```ts
-function monthlyBudget(options: MonthlyOptions): object;
-```
-
-A budget reserving against a UTC-monthly account; pair with a shared `BudgetStore` across workers.
-
-#### Parameters
-
-| Parameter | Type             |
-| --------- | ---------------- |
-| `options` | `MonthlyOptions` |
-
-#### Returns
-
-##### maxTurnTokens
-
-```ts
-maxTurnTokens: number;
-```
-
-##### snapshot
-
-```ts
-snapshot: () => Promise<MonthlyAccount>;
-```
-
-Read a copy of the current monthly account.
-
-###### Returns
-
-`Promise`\<`MonthlyAccount`\>
-
-##### reserve()
-
-```ts
-reserve(requested: number): Promise<
-  | {
-  reply: Response;
-}
-  | {
-  grantedTokens: number;
-  reply?: undefined;
-  settle: (usage: TurnUsage) => Promise<TokenBudget | undefined>;
-}>;
-```
-
-Hold capacity before generation or return a refusal.
-
-###### Parameters
-
-| Parameter   | Type     |
-| ----------- | -------- |
-| `requested` | `number` |
-
-###### Returns
-
-`Promise`\<
-\| \{
-`reply`: `Response`;
-\}
-\| \{
-`grantedTokens`: `number`;
-`reply?`: `undefined`;
-`settle`: (`usage`: `TurnUsage`) => `Promise`\<`TokenBudget` \| `undefined`\>;
-\}\>
-
----
-
 ### readAgentRequest()
 
 ```ts
@@ -2511,209 +2287,6 @@ Parse a JSON or multipart message and untrusted context. Authenticate and limit 
 `context`: `Record`\<`string`, `unknown`\>;
 `message`: [`AgentInput`](#agentinput);
 \}\>
-
----
-
-### reservedTokens()
-
-```ts
-function reservedTokens<Scope>(
-  options: ReservationLimits &
-    object &
-    (
-      | {
-          maxOutputTokens?: undefined;
-          maxTurnTokens: number;
-        }
-      | {
-          maxOutputTokens?: number;
-          maxTurnTokens?: undefined;
-        }
-    ),
-):
-  | {
-      maxTurnTokens: number;
-      reserve(tokens: number): Promise<
-        | {
-            reply: Response;
-            settle?: undefined;
-          }
-        | {
-            reply?: undefined;
-            settle: (usage: TurnUsage) => Promise<TokenBudget | undefined>;
-          }
-      >;
-    }
-  | {
-      maxOutputTokens: number;
-      reserve(tokens: number): Promise<
-        | {
-            reply: Response;
-            settle?: undefined;
-          }
-        | {
-            reply?: undefined;
-            settle: (usage: TurnUsage) => Promise<TokenBudget | undefined>;
-          }
-      >;
-    };
-```
-
-Reserve a fixed turn ceiling or estimate a hold from the output allowance.
-
-#### Type Parameters
-
-| Type Parameter                            |
-| ----------------------------------------- |
-| <a id="type-parameter-scope"></a> `Scope` |
-
-#### Parameters
-
-| Parameter | Type                                                                                                                                                                           |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `options` | `ReservationLimits` & `object` & ( \| \{ `maxOutputTokens?`: `undefined`; `maxTurnTokens`: `number`; \} \| \{ `maxOutputTokens?`: `number`; `maxTurnTokens?`: `undefined`; \}) |
-
-#### Returns
-
-##### Type Literal
-
-```ts
-{
-  maxTurnTokens: number;
-  reserve(tokens: number): Promise<
-     | {
-     reply: Response;
-     settle?: undefined;
-   }
-     | {
-     reply?: undefined;
-     settle: (usage: TurnUsage) => Promise<TokenBudget | undefined>;
-  }>;
-}
-```
-
-###### maxTurnTokens
-
-```ts
-maxTurnTokens: number = options.maxTurnTokens;
-```
-
-###### reserve()
-
-```ts
-reserve(tokens: number): Promise<
-  | {
-  reply: Response;
-  settle?: undefined;
-}
-  | {
-  reply?: undefined;
-  settle: (usage: TurnUsage) => Promise<TokenBudget | undefined>;
-}>;
-```
-
-Hold capacity before generation or return a refusal.
-
-###### Parameters
-
-| Parameter | Type     |
-| --------- | -------- |
-| `tokens`  | `number` |
-
-###### Returns
-
-`Promise`\<
-\| \{
-`reply`: `Response`;
-`settle?`: `undefined`;
-\}
-\| \{
-`reply?`: `undefined`;
-`settle`: (`usage`: `TurnUsage`) => `Promise`\<`TokenBudget` \| `undefined`\>;
-\}\>
-
----
-
-##### Type Literal
-
-```ts
-{
-  maxOutputTokens: number;
-  reserve(tokens: number): Promise<
-     | {
-     reply: Response;
-     settle?: undefined;
-   }
-     | {
-     reply?: undefined;
-     settle: (usage: TurnUsage) => Promise<TokenBudget | undefined>;
-  }>;
-}
-```
-
-###### maxOutputTokens
-
-```ts
-maxOutputTokens: number;
-```
-
-###### reserve()
-
-```ts
-reserve(tokens: number): Promise<
-  | {
-  reply: Response;
-  settle?: undefined;
-}
-  | {
-  reply?: undefined;
-  settle: (usage: TurnUsage) => Promise<TokenBudget | undefined>;
-}>;
-```
-
-Hold capacity before generation or return a refusal.
-
-###### Parameters
-
-| Parameter | Type     |
-| --------- | -------- |
-| `tokens`  | `number` |
-
-###### Returns
-
-`Promise`\<
-\| \{
-`reply`: `Response`;
-`settle?`: `undefined`;
-\}
-\| \{
-`reply?`: `undefined`;
-`settle`: (`usage`: `TurnUsage`) => `Promise`\<`TokenBudget` \| `undefined`\>;
-\}\>
-
----
-
-### summarizeRun()
-
-```ts
-function summarizeRun(
-  turn: Pick<RunResult, 'trace' | 'usage'>,
-  ...external: readonly (Counts | undefined)[]
-): Counts & object;
-```
-
-Server-side reporting only. External calls do not change the turn or settle a budget.
-
-#### Parameters
-
-| Parameter     | Type                                                        |
-| ------------- | ----------------------------------------------------------- |
-| `turn`        | `Pick`\<[`RunResult`](#runresult), `"trace"` \| `"usage"`\> |
-| ...`external` | readonly (`Counts` \| `undefined`)[]                        |
-
-#### Returns
-
-`Counts` & `object`
 
 ---
 
@@ -2747,7 +2320,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | <a id="type-parameter-c-12"></a> `C` _extends_ `object` \| `undefined`   | `undefined`               |
 | <a id="type-parameter-output"></a> `Output`                              | `FinalOutput`\<`Result`\> |
 | <a id="type-parameter-raw"></a> `Raw`                                    | `unknown`                 |
-| <a id="type-parameter-t-10"></a> `T` _extends_ `object`                  | `object`                  |
+| <a id="type-parameter-t-8"></a> `T` _extends_ `object`                   | `object`                  |
 
 ##### Parameters
 
@@ -2789,7 +2362,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | <a id="type-parameter-c-13"></a> `C` _extends_ `object` \| `undefined`   | `undefined`               |
 | <a id="type-parameter-output-1"></a> `Output`                            | `FinalOutput`\<`Result`\> |
 | <a id="type-parameter-raw-1"></a> `Raw`                                  | `unknown`                 |
-| <a id="type-parameter-t-11"></a> `T` _extends_ `object`                  | `object`                  |
+| <a id="type-parameter-t-9"></a> `T` _extends_ `object`                   | `object`                  |
 
 ##### Parameters
 
@@ -2829,7 +2402,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | <a id="type-parameter-result-2"></a> `Result`                            | `unknown`    |
 | <a id="type-parameter-c-14"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
 | <a id="type-parameter-raw-2"></a> `Raw`                                  | `Fields`     |
-| <a id="type-parameter-t-12"></a> `T` _extends_ `object`                  | `object`     |
+| <a id="type-parameter-t-10"></a> `T` _extends_ `object`                  | `object`     |
 
 ##### Parameters
 
@@ -2861,7 +2434,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | <a id="type-parameter-result-3"></a> `Result`                            | `unknown`    |
 | <a id="type-parameter-c-15"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
 | <a id="type-parameter-raw-3"></a> `Raw`                                  | `Fields`     |
-| <a id="type-parameter-t-13"></a> `T` _extends_ `object`                  | `object`     |
+| <a id="type-parameter-t-11"></a> `T` _extends_ `object`                  | `object`     |
 
 ##### Parameters
 

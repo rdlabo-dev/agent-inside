@@ -1,0 +1,8 @@
+[
+  { "via": "chat", "user": "alice", "operation": "first", "guests": 2, "expected": "¥8000" },
+  { "via": "mcp", "user": "alice", "operation": "first", "guests": 2, "expected": "¥8000" },
+  { "via": "mcp", "user": "alice", "operation": "first", "guests": 3, "expected": "Limit reached" },
+  { "via": "mcp", "user": "alice", "operation": "second", "guests": 2, "expected": "Limit reached" },
+  { "via": "mcp", "user": "bob", "operation": "first", "guests": 3, "expected": "¥12000" },
+  { "via": "chat", "user": "bob", "operation": "second", "guests": 2, "expected": "Limit reached" }
+]

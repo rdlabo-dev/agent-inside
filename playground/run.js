@@ -120,7 +120,7 @@ function observe(provider, current) {
   };
 }
 
-export const limits = { maxSteps: 5, maxRetries: 0, maxTokens: 12000, maxOutputTokens: 800, timeoutMs: 60000 };
+export const limits = { maxSteps: 5, maxRetries: 0, maxOutputTokens: 800, timeoutMs: 60000 };
 
 // Only one scripted request owns this store. Never resume it or dispatch a write.
 function reservationDemo(options) {
@@ -158,8 +158,13 @@ export function createSession(id, provider) {
     const { exhausted } = call;
     const session = call.name === 'reserve' && id === 'walkthrough' ? reservationDemo(options) : thread;
     const reply = exhausted
-      ? await createAgent(options).run('Check stock.', { onEvent, limits, budget: { limitTokens: 10, usedTokens: 10 } })
-      : await session.run(question, { ...(demo.context && { context: demo.context }), onEvent, limits });
+      ? await createAgent(options).run('Check stock.', { onEvent, limits, limitTokens: 0 })
+      : await session.run(question, {
+          ...(demo.context && { context: demo.context }),
+          onEvent,
+          limits,
+          limitTokens: 12000,
+        });
     if (reply.finishReason === 'interrupted')
       trace.result = { summary: reply.interrupt.summary, changes: reply.interrupt.changes };
     const status = reply.toResponse().status;

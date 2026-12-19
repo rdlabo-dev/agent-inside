@@ -159,9 +159,7 @@ work), or `unknown`. Absence from an eventually consistent index is unknown.
 
 For a claimed operation, submit the original approval again or use
 `thread.recover(runId)` with checkpoints. Under the thread lock, the runtime
-rechecks authorization and the execution version. If the claim has an
-execution checkpoint, the budget account must also match the saved account.
-With interrupts alone, the claim stores no budget account.
+rechecks authorization and the execution version.
 
 Even after expiry, reconciliation only queries the operation status.
 It never invokes the model or retries the write.

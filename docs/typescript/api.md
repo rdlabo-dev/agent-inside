@@ -44,7 +44,7 @@ Core reviews proposed operations before dispatch and checks conversation summari
 Ordinary replies skip model review. Explicit media review also checks replies.
 A valid output shape does not guarantee factual accuracy.
 Use your application's execution record to confirm a booking. Authorization,
-required human approval, schema validation and budget limits apply independently.
+required human approval, schema validation and token limits apply independently.
 
 ## Create an agent
 
@@ -79,7 +79,8 @@ agent retains its own history.
 Your application authenticates the caller. Supply [trusted context and scope](http.md#per-user-tool-permissions)
 on the server. Each tool uses its `enabled` predicate to decide availability.
 
-A separate MCP service can use `AuthenticatedMcpServerOptions<typeof tools>`
+For MCP with existing middleware, [pass authorized services directly](mcp.md#share-a-permission-rule).
+A service that verifies its own bearer tokens can use `AuthenticatedMcpServerOptions<typeof tools>`
 from `@agent-inside/mcp`. Its auth must verify bearer credentials. An in-app
 session policy alone cannot do that.
 
@@ -91,31 +92,26 @@ receive this data. Resupply it on each invocation. It is never directly stored
 in history, summaries, checkpoints or events. A model may copy it into a
 saved answer or tool argument. Keep secrets in private `context`.
 
-When resuming an approval or recovering a checkpoint, use the same budget account.
-Read recovery meters new model calls.
+Pass the current token limit on each recovery that can run inference.
 
 Send a nonempty string or [ordered content parts](client-input.md). A thread restores history. TypeScript infers
 the tool names and required service context from the registered tools.
 Bind the ID and owner scope when opening the thread. Supply access facts, services and
-cancellation on every run. Passing these to the constructor or putting a budget
+cancellation on every run. Passing these to the constructor or putting a token limit
 on the thread handle throws before any model or tool is called.
 
 | Option         | Default                                    | Meaning                                                                                                          |
 | -------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `scope` | Optional without a store | On a direct run, identify the owner for accounting. Use `[tenantId, userId]` from the authenticated session. |
+| `scope` | Optional without a store | Supply the store owner as `[tenantId, userId]` from the authenticated session. A thread binds it when opened. |
 | `prior` | None | On a direct run, pass authorized [question and answer pairs](context.md) in chronological order. |
 | `ephemeral` | None | Model-visible screen data for this turn. See [screen context](screen.md). |
 | `context`      | No services                                | Private object or function returning the current context or null. Required for tools typed with a required context.                        |
-| `budget`       | None | Supply a token allowance per run. Use `{ limitTokens, usedTokens, accountId }` to share a balance. |
-| `limits` | Runtime defaults | [Narrow steps, tokens, retries, output or timeout](invocation.md) for this call. |
+| `limitTokens` | None | [Remaining tokens](usage.md) for one run. Zero skips inference. |
+| `limits` | Runtime defaults | [Narrow steps, retries, output or timeout](invocation.md) for this call. |
 | `output` | Text | Supply a Standard Schema with a JSON Schema input converter for a [typed result](invocation.md#get-a-typed-result). |
 | `instructions` | None | Trusted guidance for this invocation. |
 | `onEvent` | None | Observe events for this invocation. |
 | `signal`       | No cancellation                            | Pass an `AbortSignal` from the request or an abort controller.                                                   |
-
-The [budget](usage.md) can also specify `maxTurnTokens`, a transactional
-`store`, [`holdTtlMs`](usage.md#abandoned-reservations), or `monthlyTokens` instead of `limitTokens`. Without an account ID
-a per-run allowance follows the owner scope. Use the same nonempty `accountId` to share one balance. Changing a conversation ID never resets an account.
 
 Never spread user JSON into run options. Derive permissions on the server
 and enforce access inside each tool. See [permission changes](http.md#per-user-tool-permissions).
@@ -144,7 +140,6 @@ objects see [structured replies](structured.md).
 | `output`       | Validated result on a completed [typed run](invocation.md#get-a-typed-result) only |
 | `threadId`     | ID attempted by this run. A failed first turn creates no saved conversation.                            |
 | `usage`        | This run's `totalTokens` and USD `cost` (each nullable independently), plus per-inference `calls`                   |
-| `budget`       | Optional post-settlement `limitTokens`, `usedTokens` and `remainingTokens`                              |
 | `trace`        | Server-side routing decisions, calls, reviews and tool activity                                         |
 | `errorCode`    | Machine-readable code on a failed turn. [Translate it in your app](http.md#translate-assistant-errors). |
 | `toResponse()` | Fetch Response with the [client fields](http.md#share-one-agent) or an HTTP error                       |
@@ -160,17 +155,14 @@ Check each call's `usageStatus` before treating reported totals as a complete bi
 | Completed      | `completed`       | Display the answer and retain the ID                                          |
 | Interrupted    | `interrupted` | Show `turn.interrupt.summary`, retain the thread ID and collect an explicit decision. |
 | MaxSteps       | `max_steps`       | Ask for clarification or review the step limit                                |
-| BudgetExceeded | `budget_exceeded` | Check remaining funds before another attempt                                  |
+| BudgetExceeded | `budget_exceeded` | Check remaining tokens before another attempt                                  |
 | Cancelled      | `cancelled`       | Stop displaying progress and account for work already done                    |
 | Error          | `error`           | Check `errorCode`, e.g. `thread_not_found`, `unavailable` or `internal_error` |
 
 Completed and interrupted runs persist their state. Use idempotency keys
 for writes and [reconcile uncertain outcomes](confirmation.md#reconcile-an-uncertain-write).
-A rejected reservation may have no balance. A settlement failure retains
-observed usage but cannot confirm a balance. Reconcile it with your store.
 
-Invalid configuration, malformed IDs, unknown tool names and malformed
-reservation grants can throw. Handle these integration errors separately
+Invalid configuration, malformed IDs and unknown tool names can throw. Handle these integration errors separately
 from a failed RunResult. A well-formed ID under the wrong scope returns
 `thread_not_found`. Never retry that request under an unscoped ID.
 
@@ -243,7 +235,7 @@ correlate progress with `turn.trace`. IDs are diagnostic, never credentials.
 | `review.completed` | The review step links its verdict to a generation or summary via `targetStepId`. A rejected generation still costs tokens. |
 | `tool.started` / `tool.completed` | Local dispatch after validation and review. Includes built-in reply tools. Completion distinguishes completed, proposed, confirmation_required, rejected, failed and cancelled. |
 | `usage.recorded` | Server only. One immutable usage entry per attempted model call or tool dispatch. |
-| `run.completed` | One final status after settlement and any history write, including failures and cancellation. Includes totalTokens and a stable errorCode when available. |
+| `run.completed` | One final status after metering and any history write, including failures and cancellation. Includes totalTokens and a stable errorCode when available. |
 
 `startedAt` is Unix time in milliseconds. `durationMs` measures elapsed time.
 Nested work can reference an enclosing tool with `parentStepId`.
@@ -263,20 +255,13 @@ inside the business transaction if required. Authorization stays in the
 policy and tool. Use `turn.usage` for accounting. A failed stage without
 reported usage can have zero observed tokens.
 
-### Report a turn on the server
-
-`summarizeRun(turn, imageUsage)` from `@agent-inside/core` returns
-`completedTools` (unique names in trace order), `model` (the last generation,
-or null), `inputTokens` and `outputTokens`. Optional extra calls supply both
-counts. Pass null for an unknown count and undefined for a skipped call.
-An unknown count makes only that sum null. This report never modifies
-`turn.usage`, costs or budget settlement. Keep tool names server-side.
+See [usage and cost](usage.md) for per-attempt records and unknown counts.
 
 ## Choosing the boundary
 
 | Entry point               | Tool registration                                       | Admission                                                                         |
 | ------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `createAgent`             | Use the root `tool` builder with every model adapter. | `budget: { limitTokens }` or a [provider-specific reservation](providers/README.md) |
+| `createAgent`             | Use the root `tool` builder with every model adapter. | `limitTokens` per run |
 | [`run(request)` and `runStreamed(request)`](http.md) | Serve JSON or SSE | Authenticate and limit request size first |
 | [`run(message, { output })`](structured.md) | Use the same tools for typed responses | Validate custom requests in the application |
 
@@ -284,7 +269,7 @@ An unknown count makes only that sum null. This report never modifies
 
 The root entry runs direct providers with Core alone. Import `aiSdk` from `@agent-inside/core/ai-sdk` to wrap an SDK model. Include the matching `@types/node` in development dependencies for Node HTTP and Buffer types. The first conversation is checked with TypeScript 5.9, `strict` and `NodeNext`.
 
-With `exactOptionalPropertyTypes` also enabled, AI SDK 6.0.220 reports generic tool type errors in its declaration file. If your project permits it, `skipLibCheck` skips declaration checks while retaining type checks on your application. The direct `/structured` entry avoids the AI SDK dependency and is tested with exact optional properties and full declaration checks.
+With `exactOptionalPropertyTypes` also enabled, AI SDK 6.0.220 reports generic tool type errors in its declaration file. If your project permits it, `skipLibCheck` skips declaration checks while retaining type checks on your application. Core with a direct provider runs without AI SDK. Its declarations are tested with exact optional properties and full declaration checks.
 
 The [source map](../../sdk/typescript/core/src/README.md) links the public APIs to routing, execution, context and provider modules.
 
@@ -294,7 +279,7 @@ To try the local build in a separate application, [pack the core workspace](../.
 
 Start with `@agent-inside/core` for agents, tools, HTTP request
 parsing and errors. Use `/client` for browser requests, `/provider` to connect
-a model, and `/testing` to check application stores.
+a model, and `/testing` to check a custom conversation store.
 
 | Task | Import from |
 | --- | --- |
@@ -310,8 +295,7 @@ a model, and `/testing` to check application stores.
 The [context guide](context.md) lists the public transcript, reply and storage
 helpers.
 Internal files are excluded from package exports.
-Detailed routing decisions in `turn.trace` and the monthly ledger layout
-are experimental. Use `onEvent` for lifecycle notifications. The versioned
+Detailed routing decisions in `turn.trace` are experimental. Use `onEvent` for lifecycle notifications. The versioned
 thread format has a separate [storage contract](execution.md).
 
 The [API reports](../../test/api/) list the status of every entry point.
@@ -323,7 +307,7 @@ version as Core.
 
 | Integration | Add to Core | Additional dependencies |
 | --- | --- | --- |
-| MCP over HTTP | [`@agent-inside/mcp`](mcp.md) | `zod@^4.5.4` |
+| MCP over HTTP | [`@agent-inside/mcp`](mcp.md) | None. Install Zod if your tool schemas use it. |
 | Personal tokens or OAuth | [`@agent-inside/auth`](../../sdk/typescript/auth/) | `@cloudflare/workers-oauth-provider@^1.4.2` for Workers OAuth |
 | OpenTelemetry | [`@agent-inside/otel`](../../sdk/typescript/otel/) | `@opentelemetry/api@^1.10.0` |
 
@@ -332,8 +316,8 @@ Check the imports you use for additional dependencies.
 
 | Core import | Install alongside Core |
 | --- | --- |
-| Root, `/client`, `/provider`, `/testing`, `/context`, `/structured` | Nothing |
-| `/tools`, `/context/schema`, `/cloudflare` | `zod@^4.5.4` |
+| Root, `/client`, `/provider`, `/testing`, `/context`, `/tools` | Nothing |
+| `/context/schema`, `/cloudflare` | `zod@^4.5.4` |
 | `/ai-sdk`, `/vercel` | `ai@^6.0.191` and `zod@^4.5.4` |
 | `/openrouter` | AI SDK 6, Zod 4 and [OpenRouter peers](providers/openrouter.md) |
 

@@ -92,6 +92,11 @@ class Invocation(unittest.IsolatedAsyncioTestCase):
                 await agent.run("bad", limits=invalid)
         with self.assertRaises(TypeError):
             await agent.run("bad", max_tokens=5)
+        for invalid in [True, -1, 1.5, "1", 2**53]:
+            with self.assertRaises(ValueError):
+                await agent.run("bad", limit_tokens=invalid)
+        with self.assertRaises(TypeError):
+            await agent.run("bad", budget={})
         result = await agent.run("now", limits={"max_output_tokens": 10, "max_retries": 0})
         self.assertEqual(result.finish_reason, "unavailable")
         self.assertEqual(calls, [10])

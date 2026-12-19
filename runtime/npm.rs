@@ -83,13 +83,9 @@ binding! {
     enum Restriction {Allow,Empty,Multiple,Unavailable}
     enum Reason {None,Multiple,Unavailable,Invalid}
     enum Outcome {Accept,Retry,Arguments,Lookup,Clarify,Blocked,Unavailable,Exhausted}
-    enum Reservation {Granted,Limit,Busy}
     fn complete_tokens(known: f64, missing: bool) -> f64;
     fn token_sum(total: f64, next: f64) -> f64;
-    fn token_grant(limit: f64, used: f64, requested: f64, partial: bool, unknown: bool) -> f64;
-    fn token_stop(known: f64, limit: f64, reserved: bool) -> bool;
-    fn settle_tokens(known: f64, reserved: f64, unknown: bool) -> f64;
-    fn reservation_status(used: f64, held: f64, requested: f64, limit: f64, background: bool) -> Reservation;
+    fn token_stop(known: f64, limit: f64) -> bool;
     fn current_permission(id: u32) -> ();
     fn granted_scope(id: u32) -> ();
     fn active_scope(id: u32) -> ();

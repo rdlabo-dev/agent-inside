@@ -41,7 +41,7 @@ test('portable snapshots preserve checkpoints, reject missing pairs, nonfinite n
   assert.deepEqual(codec.decode(codec.encode(state)), state);
 });
 
-import { memoryBudgetStore, ToolKind, tool } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
 import { fixtureAgent as createAgent } from './runtime-fixture.mjs';
 import { actionSdk, lockedStore } from './action-fixture.mjs';
 import { z } from 'zod';
@@ -216,14 +216,13 @@ test('abandoning progress and a failing observer cannot discard a completed tool
     onEvent(e) {
       if (e.type === 'tool.completed') throw Error('observer offline');
     },
-    budget: { limitTokens: 10000 },
+    limitTokens: 10000,
   });
   for await (const e of run.events) if (e.type === 'tool.started') break;
   const turn = await run.result;
   assert.equal(turn.finishReason, 'completed');
   assert.equal(writes, 1);
   assert.ok(turn.usage.totalTokens > 0);
-  assert.equal(turn.budget.usedTokens, turn.usage.totalTokens);
   assert.equal([...store.rows.values()][0].recent.at(-1), turn.text);
 });
 
@@ -380,7 +379,6 @@ test('recover looks up the business receipt after a committed action loses its r
     },
   });
   const store = lockedStore();
-  const budget = { accountId: 'shop', limitTokens: 50000, store: memoryBudgetStore() };
   function connect() {
     return createAgent({
       provider: actionSdk([]),
@@ -389,18 +387,11 @@ test('recover looks up the business receipt after a committed action loses its r
       storage: { conversations: store },
     });
   }
-  const first = await connect().thread({ scope }).run('reserve', { budget });
+  const first = await connect().thread({ scope }).run('reserve', { limitTokens: 50000 });
   const thread = connect().thread({ id: first.threadId, scope });
-  for (const other of [
-    undefined,
-    { ...budget, accountId: 'other' },
-    { accountId: 'shop', monthlyTokens: 50000, store: budget.store },
-  ]) {
-    assert.equal((await thread.recover(first.runId, { budget: other })).errorCode, 'thread_conflict');
-  }
   assert.deepEqual(lookups, []);
   assert.equal(writes.length, 1);
-  const resumed = await thread.recover(first.runId, { budget });
+  const resumed = await thread.recover(first.runId, { limitTokens: 0 });
   assert.equal(resumed.finishReason, 'completed');
   assert.deepEqual(writes, [['receipt-1', 'receipt-1']]);
   assert.deepEqual(lookups, ['receipt-1']);
@@ -435,7 +426,7 @@ test('a v1 pending action survives a change in schema field order', async () => 
   assert.deepEqual(writes, [{ sku: 'red', qty: 2 }]);
 });
 
-test('reject misplaced transcripts, misspelled settings and unrecoverable reservations', async () => {
+test('reject misplaced transcripts, misspelled settings', async () => {
   const provider = actionSdk([]);
   const tools = {
     stock: tool({ kind: ToolKind.Read, description: 'stock', inputSchema: z.object({}), execute: () => 1 }),
@@ -443,15 +434,8 @@ test('reject misplaced transcripts, misspelled settings and unrecoverable reserv
   const execution = { version: 'v1', checkpoints: true };
   const options = { provider, tools, execution, storage: { conversations: lockedStore() } };
   assert.throws(() => createAgent({ provider, transcript: {} }), /transcript/);
-  await assert.rejects(createAgent({ provider }).run('hi', { limits: { maxTokens: 100, maxStep: 1 } }), /maxStep/);
+  await assert.rejects(createAgent({ provider }).run('hi', { limits: { maxStep: 1 } }), /maxStep/);
   assert.throws(() => createAgent({ ...options, execution: { ...execution, ttl: 1 } }), /ttl/);
-  const budget = {
-    maxTurnTokens: 100,
-    async reserve() {
-      throw Error('unused');
-    },
-  };
-  await assert.rejects(createAgent(options).thread({ scope }).run('hi', { budget }), /identifiable token allowance/);
 });
 
 test('an omitted projection drops the whole exchange while retaining host references', async () => {

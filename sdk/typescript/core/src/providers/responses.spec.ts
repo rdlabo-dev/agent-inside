@@ -76,3 +76,16 @@ it('keeps metering on a context error instead of treating it as invalid model ou
     }))(query),
   ).toMatchObject({ status: 'unavailable', reason: 'context_length_exceeded', tokens: 12, cost: 0.03 });
 });
+
+it.each([
+  [undefined, { tokens: 0, usageStatus: 'unknown' }],
+  [{ input_tokens: 7 }, { tokens: 7, usageStatus: 'unknown' }],
+  [{ input_tokens: 7, output_tokens: 3 }, { tokens: 10 }],
+] as const)('keeps a complete proposal separate from its usage report %j', async (usage, expected) => {
+  const result = await responsesTransport(async () => ({
+    status: 'completed',
+    output: [{ type: 'function_call', name: 'lookup', arguments: '{}' }],
+    usage,
+  }))(query);
+  expect(result).toMatchObject({ status: 'calls', calls: [{ name: 'lookup', args: {} }], ...expected });
+});

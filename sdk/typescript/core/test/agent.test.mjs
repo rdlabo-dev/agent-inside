@@ -90,14 +90,13 @@ test('a handle binds identity only, never permissions, services or a balance', a
   });
   const agent = createAgent({ model: aiSdk(provider), tools: { stock } });
   const thread = agent.thread();
-  const budget = { accountId: 'shop', limitTokens: 50000, usedTokens: 2 };
-  const first = await thread.run('red', { budget, context: { count: 9 } });
-  const next = await thread.run('red', { budget, context: { count: 7 } });
+  const limitTokens = 50000;
+  const first = await thread.run('red', { limitTokens, context: { count: 9 } });
+  const next = await thread.run('red', { limitTokens, context: { count: 7 } });
   assert.equal(first.text, 'red: 9 bottles');
   assert.equal(next.text, 'red: 7 bottles');
-  const usedTokens = 2 + first.usage.totalTokens + next.usage.totalTokens;
-  assert.deepEqual(next.budget, { limitTokens: 50000, usedTokens, remainingTokens: 50000 - usedTokens });
-  const denied = await agent.run('red', { budget: { ...budget, limitTokens: usedTokens } });
+  assert.ok(first.usage.totalTokens > 0 && next.usage.totalTokens > 0);
+  const denied = await agent.run('red', { limitTokens: 0 });
   assert.equal(denied.finishReason, FinishReason.BudgetExceeded);
   assert.equal(denied.toResponse().status, 429);
 });
@@ -235,23 +234,6 @@ test('a lock failure cannot replay tools or discard billed usage', async () => {
   assert.equal(turn.errorCode, 'internal_error');
   assert.ok(turn.usage.totalTokens > 0);
   assert.equal(saves, 1);
-});
-
-test('a JSON-shaped explicit account cannot consume an owner balance, but named budgets share across handles', async () => {
-  const { memoryBudgetStore } = await import('@agent-inside/core');
-  const store = memoryBudgetStore();
-  const agent = createAgent({ model: aiSdk(provider), tools });
-  const limitTokens = 17;
-  const scope = ['shop'];
-  const budget = { store, limitTokens, accountId: JSON.stringify(scope) };
-  const owner = await agent.run('red', { scope, budget: { store, limitTokens } });
-  assert.equal(owner.budget.remainingTokens, 1);
-  const named = await agent.run('red', { scope: ['other'], budget });
-  assert.equal(named.finishReason, 'completed');
-  const fixed = createAgent({ model: aiSdk(provider), tools });
-  assert.equal((await fixed.run('red', { budget })).finishReason, 'budget_exceeded');
-  for (const accountId of ['', null, 17])
-    await assert.rejects(agent.run('red', { budget: { limitTokens, accountId } }), TypeError);
 });
 
 test('each direction requires complete metering across generation and decision calls', async () => {

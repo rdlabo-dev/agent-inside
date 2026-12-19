@@ -59,7 +59,8 @@ if (turn.finishReason === 'interrupted') {
 
 const result = await thread.run('List low stock', {
   context,
-  limits: { maxSteps: 3, maxTokens: 2000 },
+  limitTokens: 2000,
+  limits: { maxSteps: 3 },
   output: z.object({ wines: z.array(z.object({ name: z.string(), remaining: z.number() })) }),
 });
 // @ts-expect-error Pending and failed runs have no validated output.
@@ -74,7 +75,7 @@ if (result.finishReason === 'completed') {
 }
 // @ts-expect-error Ordinary text runs have no duplicate output.
 void turn.output;
-// @ts-expect-error Account balances belong to budget.
+// @ts-expect-error The application owns account balances.
 await thread.run('stock', { limits: { usedTokens: 10 } });
 
 // @ts-expect-error Storage and checkpoint configuration belong on agent.threads.

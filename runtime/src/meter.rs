@@ -82,9 +82,6 @@ fn calculate(facts: Value) -> Option<String> {
                 };
                 Some(sum + value * count(&term[1])?)
             })?;
-        if let Some(limit) = facts.get("limit") {
-            return Some(within(&sum, &decimal(limit)?, facts["unknown"].as_bool()?).to_string());
-        }
         return Some(sum.normalized().to_plain_string());
     }
     let cost = price(

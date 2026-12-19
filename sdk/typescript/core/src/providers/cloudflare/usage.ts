@@ -61,7 +61,7 @@ export function gatewayUsage(ai: GatewayBinding, gatewayId: string, deadline = I
       const timeout = Math.min(150, deadline - Date.now());
       if (amount !== undefined || !logId || !ai.gateway || timeout <= 0) return amount;
       const id = logId;
-      logId = null; // Failure decoding and settlement share a single lookup.
+      logId = null; // Failure decoding and usage reporting share one lookup.
       const log = await optionalPrice(() => ai.gateway!(gatewayId).getLog(id), timeout);
       return log?.id === id ? reportedCost(log.cost) : undefined;
     },

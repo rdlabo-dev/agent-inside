@@ -9,6 +9,8 @@ MCP transport and offline model responses. It makes no paid inference requests.
 
 ## SDK agreement
 
+See the [public API review](api-review.md) for the scope of these checks.
+
 Run `npm ci` at the repository root. Install the [docs dependencies](../scripts/requirements-docs.txt)
 and the candidate Python wheel with its `chat` and `mcp` extras in the
 active environment. Use `python` and `python3` from that environment.
@@ -16,6 +18,7 @@ active environment. Use `python` and `python3` from that environment.
 | Check | What a failure means |
 | --- | --- |
 | `node scripts/api.mjs` | Public methods, portable option and result fields, tool kinds, statuses, HTTP codes or option guides disagree. This checks names and required fields, not full type equivalence. |
+| `sh test/packed-contract.sh` (Linux, after build and wheel install) | The packed npm artifacts and installed wheel failed a shared turn, HTTP or MCP contract. |
 | `node test/sdk-contract.mjs` | The TypeScript AI SDK adapter, Workers adapter or installed Python SDK deviated from a shared journey. |
 | `node test/python-client.mjs` | The TypeScript client could not consume a Starlette JSON or SSE response as expected. |
 
@@ -85,7 +88,7 @@ without changing the fixture. Incompatible contracts get a new version.
 | Condition | Required outcome | Offline coverage |
 | --- | --- | --- |
 | A write succeeds before save fails | Reconcile by key, avoid another write | [Durable](../sdk/typescript/core/test/durable.test.mjs) |
-| Caller cancels or abandons progress during a save failure | Keep the debit and allow only authorized read discard | [Execution](../sdk/typescript/core/test/execution.test.mjs) |
+| Caller cancels or abandons progress during a save failure | Preserve observed usage and allow only authorized read discard | [Execution](../sdk/typescript/core/test/execution.test.mjs) |
 | A reviewer identifies a correction | Preserve source text and private candidate IDs across two restarts | [Durable](../sdk/typescript/core/test/durable.test.mjs) |
 | Pressure from a large read | Reduce earlier evidence before dropping dialogue | [Live history](../sdk/typescript/core/src/context/live-evidence.spec.ts) |
 | A shorter summary costs more tokens | Keep the previous boundary and account for the attempt | [Managed](../sdk/typescript/core/src/providers/ai-sdk/managed.spec.ts) |

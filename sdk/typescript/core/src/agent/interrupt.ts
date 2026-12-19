@@ -79,13 +79,6 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
       ...(warnings && { warnings }),
     };
   }
-  // Dispatch scopes are application strings and can equal a serialized token account.
-  // A checkpoint already owns the token scope when present.
-  const matchesBudget = (
-    session: AuthorizedThread,
-    command: { budgetScope?: string; tokenScope?: string },
-    tokenScope?: string,
-  ) => command.budgetScope === session.approval?.scope && command.tokenScope === tokenScope;
   const checkpoints = enabled ? checkpointPolicy(catalog, names, version, ttlMs) : undefined;
   if (!names.length) throw new TypeError('Durable execution requires tools');
   // A completed checkpoint survives loss of the final history save. Recovery
@@ -107,7 +100,6 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
         command.version === version &&
         handlers.has(name) &&
         (!session.activeNames || session.activeNames.includes(name)) &&
-        matchesBudget(session, command) &&
         Number.isSafeInteger(expiresAt) &&
         expiresAt > Date.now()
       ) {
@@ -131,7 +123,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
       input: InterruptDecision | { runId: string },
       observation: Observation,
     ) {
-      const { key, activeNames: allowed, context, signal, budgetScope } = session;
+      const { key, activeNames: allowed, context, signal } = session;
       const conflict = () => finishTurn(id, undefined, { errorCode: 'thread_conflict' });
       const row = state.execution,
         receipt = state.interrupt;
@@ -143,12 +135,11 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
           : !pending || pending.interruptId !== input.interruptId || !input.approved
       )
         return conflict();
-      if (row && (!matchesCheckpoint(checkpoints, row, budgetScope) || write?.state !== 'claimed')) return conflict();
+      if (row && (!matchesCheckpoint(checkpoints, row) || write?.state !== 'claimed')) return conflict();
       if (
         receipt &&
         (!pending ||
           pending.version !== version ||
-          !matchesBudget(session, pending, row ? undefined : budgetScope) ||
           (row && (pending.name !== write?.name || pending.interruptId !== write.key)))
       )
         return conflict();
@@ -184,7 +175,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
       accounting: TurnAccounting,
       journal?: import('../conversation/checkpoint.js').Journal,
     ) {
-      const { key, approval: policy, budgetScope: tokenScope } = session;
+      const { key } = session;
       const { nameOfTool: name, input, args, confirmation } = pause;
       if (!handlers.has(name)) throw new TypeError('Unknown interrupt action');
       const interrupt = {
@@ -205,8 +196,6 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
           ...interrupt,
           state: 'pending',
           version,
-          ...(policy && { budgetScope: policy.scope }),
-          ...(!journal && tokenScope !== undefined && { tokenScope }),
           previewJson: encode(confirmation),
           name,
           input,
@@ -227,13 +216,10 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
       observation: Observation,
       restoreMedia: (row: ExecutionCheckpoint) => Promise<boolean>,
     ) {
-      const { key, activeNames: allowed, context, signal, budgetScope, approval: policy } = session;
+      const { key, activeNames: allowed, context, signal } = session;
       const command = state.interrupt;
       const { interruptId, approved } = answer;
-      function fail(
-        errorCode:
-          'budget_exceeded' | 'invalid_request' | 'forbidden' | 'thread_conflict' | 'internal_error' | 'cancelled',
-      ) {
+      function fail(errorCode: 'invalid_request' | 'forbidden' | 'thread_conflict' | 'internal_error' | 'cancelled') {
         return finishTurn(
           id,
           { usage: { totalTokens: 0, cost: 0, calls: [] }, trace: observation.trace() },
@@ -252,9 +238,6 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
       if (decision === 'acknowledge') return done(approved ? completedAction : declined);
       if (command.state !== 'pending' || !['approve', 'decline', 'expired'].includes(decision))
         return fail('thread_conflict');
-      if (approved && !matchesBudget(session, command, state.execution ? undefined : budgetScope))
-        return fail('thread_conflict');
-      observation.admitTool = policy && (name => policy.admit(name));
       let resolved = false;
       const save = async (status: Receipt['state'], text?: string) => {
         const row = state.execution;
@@ -280,8 +263,6 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
                   state: status,
                   name: command.name,
                   version,
-                  ...(command.budgetScope !== undefined && { budgetScope: command.budgetScope }),
-                  ...(command.tokenScope !== undefined && { tokenScope: command.tokenScope }),
                 }
               : { interruptId, state: status },
         };
@@ -304,7 +285,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
         await save('declined', declined);
         return done(declined);
       }
-      if (state.execution && (!matchesCheckpoint(checkpoints, state.execution, budgetScope) || state.execution.write))
+      if (state.execution && (!matchesCheckpoint(checkpoints, state.execution) || state.execution.write))
         return fail('thread_conflict');
       let preview;
       try {
@@ -341,7 +322,6 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
           );
           return accepted || undefined;
         });
-        if (observation.budgetStopped) return fail('budget_exceeded');
         if (!text) {
           await save('invalidated');
           return fail(signal?.aborted ? 'cancelled' : 'forbidden');

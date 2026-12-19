@@ -24,6 +24,10 @@ with a configured store. Keep one ID per chat and serialize session updates.
 For one question without saving history, pass `thread_id=None` on an
 unversioned agent.
 
+Use the server's [remaining token count](usage.md) as `limit_tokens`
+when limiting a run. Use `thread.run` or `thread.run_streamed` directly
+if your application needs to record usage before projecting a public reply.
+
 When `meta.interrupt` is present, display its summary, changes and warnings. Send the guest’s
 explicit decision to a separate authenticated route that [reopens the
 thread](conversations.md#resume-an-action) and resumes with `meta.interrupt.interruptId`.

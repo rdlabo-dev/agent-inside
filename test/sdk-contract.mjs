@@ -24,6 +24,7 @@ assert.deepEqual(
   python.map(r => r.id),
   inputs.map(c => c.id),
 );
+const reports = [new Map(), new Map(), new Map()];
 for (const [i, input] of inputs.entries()) {
   const ts = await observe(input);
   const py = python[i].result;
@@ -39,7 +40,56 @@ for (const [i, input] of inputs.entries()) {
   if (input.id === 'repair')
     assert.deepEqual(direct.events.splice(-3, 2), ['tool.started:answer_question', 'tool.completed:answer_question']);
   assert.deepEqual(direct, expected, input.id + ': Workers execution diverged');
+  for (const [index, observed] of [ts, py, direct].entries()) reports[index].set(input.id, observed);
   console.log('PASS', input.id);
+}
+
+// A host can account for the same workload with each SDK. The request's
+// original billing period and attempt ID stay with it across retries.
+for (const runs of reports) {
+  const december = { available: 100 };
+  const january = { available: 100 };
+  const pending = new Map();
+  let now = Date.UTC(2026, 11, 31, 23, 59, 30);
+  function reserve(account, attempt, amount) {
+    if (pending.has(attempt) || amount > account.available) return false;
+    account.available -= amount;
+    pending.set(attempt, { account, amount, expiresAt: now + 60_000 });
+    return true;
+  }
+  function record(attempt, used) {
+    const hold = pending.get(attempt);
+    if (!hold || used === null) return;
+    hold.account.available += hold.amount - used;
+    pending.delete(attempt);
+  }
+
+  assert.ok(reserve(december, 'booking', 80));
+  assert.equal(reserve(december, 'booking', 10), false);
+  assert.equal(reserve(december, 'overlap', 21), false);
+  reserve(december, 'failed', 1);
+  record('failed', runs.get('classification-overrun').tokens);
+  assert.equal(december.available, 18);
+  now = Date.UTC(2027, 0, 1, 0, 1);
+  const overdue = [...pending].filter(([, hold]) => hold.expiresAt <= now);
+  assert.deepEqual(
+    overdue.map(([attempt]) => attempt),
+    ['booking'],
+  );
+  assert.ok(reserve(january, 'unpriced', 100));
+  record('unpriced', runs.get('unmetered').tokens);
+  assert.equal(january.available, 0);
+  // An expired hold still needs reconciliation. A duplicated late receipt
+  // and a replayed confirmation must never charge the next month.
+  const [proposal, resume, replay] = runs.get('approve').tokens;
+  record('booking', proposal);
+  record('booking', proposal);
+  assert.equal(resume + replay, 0);
+  assert.equal(december.available, 27);
+  assert.equal(january.available, 0);
+  record('unpriced', 42);
+  assert.equal(january.available, 58);
+  assert.equal(pending.size, 0);
 }
 
 // Compare only the public lifecycle shared by both bindings.
@@ -49,7 +99,7 @@ function eventName({ type, stage, name }) {
   if (type === 'run.started' || type === 'run.completed') return type;
 }
 
-async function observe({ id, limits, budget, script, revokeOnReview, storage }, workers = false) {
+async function observe({ id, limits, limitTokens, script, revokeOnReview, storage }, workers = false) {
   const trace = [],
     prompts = [],
     events = [];
@@ -58,6 +108,7 @@ async function observe({ id, limits, budget, script, revokeOnReview, storage }, 
     {
       // Charge 67 tokens per generation on every tier, as in the other runners.
       fixedUsage: true,
+      unmetered: id === 'unmetered',
       read() {
         trace.push('classify');
         return 'other';
@@ -80,8 +131,36 @@ async function observe({ id, limits, budget, script, revokeOnReview, storage }, 
   );
   const model = workers ? provider : aiSdk(provider);
   const scope = ['owner'];
-  if (limits || budget) {
-    const turn = await createAgent({ model }).run('count', { limits, budget });
+  if (id === 'concurrent') {
+    const agent = createAgent({ model });
+    const turns = await Promise.all(
+      [
+        ['alice', 100],
+        ['alice', 0],
+        ['bob', 100],
+      ].map(([user, limitTokens]) => agent.run('count', { context: { user }, limitTokens })),
+    );
+    return {
+      statuses: turns.map(t => t.finishReason),
+      tokens: turns.map(t => t.usage.totalTokens),
+      calls: prompts.length,
+    };
+  }
+  if (limits || limitTokens !== undefined) {
+    const tools =
+      id === 'unmetered'
+        ? {
+            update: tool({
+              kind: 'read',
+              description: 'Look up an update',
+              inputSchema: z.strictObject({ guests: z.int() }),
+              execute() {
+                trace.push('executed');
+              },
+            }),
+          }
+        : {};
+    const turn = await createAgent({ model, tools }).run('count', { limits, limitTokens });
     return { status: turn.finishReason, code: turn.errorCode, trace, tokens: turn.usage.totalTokens };
   }
   if (storage) {
@@ -89,7 +168,7 @@ async function observe({ id, limits, budget, script, revokeOnReview, storage }, 
     const agent = storage === 'local' ? base : base.threads({ conversations: lockedStore() });
     const thread = agent.thread({ scope });
     if (id.startsWith('lifecycle-')) {
-      const failed = await thread.run('count', { limits: { maxTokens: 0 } });
+      const failed = await thread.run('count', { limitTokens: 0 });
       const reopen = await agent.thread({ scope, id: thread.id }).run('retry');
       const missing = await agent.thread({ scope, id: crypto.randomUUID() }).run('retry');
       const saved = await thread.run('count');
@@ -170,6 +249,7 @@ async function observe({ id, limits, budget, script, revokeOnReview, storage }, 
     };
   }
   const writes = [];
+  let price = 1200;
   const update = tool({
     kind: 'action',
     enabled: () => allowed,
@@ -177,12 +257,21 @@ async function observe({ id, limits, budget, script, revokeOnReview, storage }, 
     inputSchema,
     preview({ guests }) {
       trace.push(['preview', guests]);
-      return { revision: 'v1', summary: 'Change seats', changes: { guests: { after: guests } } };
+      return {
+        revision: 'v1',
+        summary: 'Change seats',
+        changes: { guests: { after: guests }, totalJPY: { after: price } },
+      };
     },
     execute({ guests }, { expectedVersion }) {
       trace.push(['execute', guests, expectedVersion]);
       writes.push(guests);
+      if (id === 'lost-response') throw Error('connection lost');
       return 'saved';
+    },
+    reconcile() {
+      trace.push('reconcile');
+      return writes.length === 1 ? 'completed' : 'unknown';
     },
   });
   const conversations = lockedStore();
@@ -195,9 +284,9 @@ async function observe({ id, limits, budget, script, revokeOnReview, storage }, 
       if (interrupt?.state === 'pending') Date.now = () => interrupt.expiresAt;
     };
   }
-  const thread = createAgent({ model, tools: { update } })
-    .threads({ conversations }, { version: '1', checkpoints: true })
-    .thread({ scope });
+  const connect = () =>
+    createAgent({ model, tools: { update } }).threads({ conversations }, { version: '1', checkpoints: true });
+  const thread = connect().thread({ scope });
   const pending = await thread.run('change').finally(() => {
     Date.now = now;
   });
@@ -220,16 +309,32 @@ async function observe({ id, limits, budget, script, revokeOnReview, storage }, 
   const { interruptId, expiresAt } = pending.interrupt;
   const recovery = {};
   if (id === 'approve') {
-    const restored = await thread.recover(pending.runId);
+    const restored = await thread.recover(pending.runId, { limitTokens: 0 });
     recovery.recovered = restored.finishReason;
     assert.deepEqual(restored.interrupt, pending.interrupt);
     assert.deepEqual(writes, []);
   }
+  if (id === 'changed-price') price = 1500;
   if (id === 'discard') assert.equal(await thread.discard(pending.runId), true);
   try {
     if (id === 'expiry') Date.now = () => expiresAt;
-    const turn = await thread.resume({ interruptId, approved: id !== 'decline' });
+    const turn = await thread.resume({ interruptId, approved: id !== 'decline' }, { limitTokens: 0 });
     tokens.push(turn.usage.totalTokens);
+    if (id === 'lost-response') {
+      assert.equal(turn.errorCode, 'internal_error');
+      const recovered = await connect().thread({ scope, id: thread.id }).recover(pending.runId, { limitTokens: 0 });
+      tokens.push(recovered.usage.totalTokens);
+      return { status: recovered.finishReason, writes, trace, tokens };
+    }
+    if (id === 'changed-price')
+      return {
+        status: turn.finishReason,
+        newApproval: turn.interrupt.interruptId !== interruptId,
+        price: turn.interrupt.changes.totalJPY.after,
+        writes,
+        trace,
+        tokens,
+      };
     if (id === 'discard' || id === 'expiry')
       return {
         status: turn.finishReason,
@@ -239,7 +344,7 @@ async function observe({ id, limits, budget, script, revokeOnReview, storage }, 
         tokens,
       };
     assert.ok(id === 'approve' || id === 'decline', id);
-    const replayed = await thread.resume({ interruptId, approved: id !== 'decline' });
+    const replayed = await thread.resume({ interruptId, approved: id !== 'decline' }, { limitTokens: 0 });
     tokens.push(replayed.usage.totalTokens);
     return { status: turn.finishReason, replay: replayed.finishReason, ...recovery, writes, trace, tokens };
   } finally {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { memoryBudgetStore, memoryThreadStore } from '@agent-inside/core';
-import { testBudgetStore, testThreadStore } from '@agent-inside/core/testing';
+import { memoryThreadStore } from '@agent-inside/core';
+import { testThreadStore } from '@agent-inside/core/testing';
 
 function lockedMemoryThreadStore() {
   const base = memoryThreadStore();
@@ -61,22 +61,6 @@ test('testThreadStore catches non-exclusive locks and replayed callbacks', async
     },
   };
   await assert.rejects(() => testThreadStore(replaying), /never replay/);
-});
-
-test('testBudgetStore passes for memoryBudgetStore and catches lost concurrent updates', async () => {
-  await testBudgetStore(() => memoryBudgetStore());
-
-  const rows = new Map();
-  const racy = {
-    async update(key, change) {
-      const current = structuredClone(rows.get(key) ?? { tokens: 0, usd: '0', unpriced: 0, holds: {} });
-      await new Promise(resolve => setTimeout(resolve, 1));
-      const result = change(current);
-      rows.set(key, current);
-      return result;
-    },
-  };
-  await assert.rejects(() => testBudgetStore(racy), /lost increments/);
 });
 
 test('testThreadStore rejects stores that key by thread ID alone', async () => {

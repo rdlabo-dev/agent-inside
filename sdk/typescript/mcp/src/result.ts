@@ -2,7 +2,7 @@ import type { CallToolResult, Tool } from '@modelcontextprotocol/server';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/server/validators/cf-worker';
 
 // Use the SDK's interpreter so validation also works where runtime code generation is disabled.
-const validator = new CfWorkerJsonSchemaValidator();
+export const validator = new CfWorkerJsonSchemaValidator();
 
 export function outputValidator(schema: Tool['outputSchema']) {
   if (!schema) return;

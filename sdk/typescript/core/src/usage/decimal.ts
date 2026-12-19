@@ -32,9 +32,3 @@ export function amount(terms: readonly (readonly [number | string, number])[]) {
   if (!total) throw new RangeError('Invalid decimal amount');
   return total;
 }
-
-export function within(limit: number, unknown: boolean, terms: readonly (number | string)[]) {
-  const result = measure({ terms: terms.map(value => [value, 1]), limit, unknown });
-  if (!result) throw new RangeError('Invalid decimal amount');
-  return result === 'true';
-}

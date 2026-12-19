@@ -21,8 +21,6 @@ export type ExecutionConfig = {
 export interface Pending extends Interrupt {
   name: string;
   version: string;
-  budgetScope?: string;
-  tokenScope?: string;
   previewJson: string;
   input: string;
   args: string;

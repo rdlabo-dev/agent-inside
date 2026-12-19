@@ -7,7 +7,7 @@ import { agentError, errorMessage, type AgentErrorCode } from '../transport/erro
 import { tokenTotal } from '../usage/accounting.js';
 import type { TurnUsage } from '../types/usage.js';
 
-// Settlement retains known counts. A partial total must never be reported as complete.
+// Report an incomplete count as unknown, even when some calls were metered.
 function publicUsage(usage?: TurnUsage): Usage {
   const calls = usage?.calls ?? [];
   const summary = usage ? usageSummary(usage) : { totalTokens: 0, cost: 0 };
@@ -34,36 +34,29 @@ export function finishTurn(
   outcome:
     | { interrupt: Interrupt }
     | { text: string; structured?: { data: unknown } }
-    | { errorCode: AgentErrorCode; maxStepsReached?: boolean; denial?: Response },
+    | { errorCode: AgentErrorCode; maxStepsReached?: boolean },
 ): RunResult {
-  const { usage, trace = [], budget } = accounting ?? {};
-  const balance = budget && {
-    limitTokens: budget.limitTokens,
-    usedTokens: budget.usedTokens,
-    remainingTokens: budget.remainingTokens,
-  };
+  const { usage, trace = [] } = accounting ?? {};
   const details = {
     runId: crypto.randomUUID(),
     threadId,
     trace,
     usage: publicUsage(usage),
-    ...(balance && { budget: balance }),
   };
   if ('errorCode' in outcome) {
-    const { errorCode, denial } = outcome;
+    const { errorCode } = outcome;
     const finishReason = failureReason(errorCode, outcome.maxStepsReached);
     return {
       ...details,
       finishReason,
       errorCode,
       text: errorMessage(errorCode),
-      toResponse: () => (denial ? denial.clone() : agentError(errorCode)),
+      toResponse: () => agentError(errorCode),
     };
   }
   const meta = {
     threadId,
     usage: { totalTokens: details.usage.totalTokens },
-    ...(balance && { budget: balance }),
   };
   const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
   if (threadId !== null) headers['X-Thread-Id'] = threadId;

@@ -176,6 +176,46 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await fetch("prompts/list"))["prompts"][0]["name"], "count")
             self.assertEqual((await fetch("prompts/get", name="count"))["messages"][0]["content"]["text"], "count")
 
+    async def test_chat_and_mcp_share_the_app_limit_and_operation_id(self):
+        # One paid quote per staff member. The app owns the receipt and
+        # provides the authenticated user and operation independently of tool arguments.
+        receipts = {}
+
+        def quote(guests: int, *, context) -> str:
+            user, operation = context
+            if user not in receipts:
+                receipts[user] = (operation, guests, f"¥{guests * 4000}")
+            saved, count, price = receipts[user]
+            return price if (operation, guests) == (saved, count) else "Limit reached"
+
+        class Model:
+            def generate(self, question, *, history, **kwargs):
+                if history:
+                    return {"text": history[-1]["results"][0]}
+                return {"calls": [{"name": "quote", "args": {"guests": guests}}]}
+
+            def review(self, *args, **kwargs):
+                return "accept"
+
+        agent = Agent(Model(), tools=[quote])
+        fixture = Path(__file__).resolve().parents[3] / "test/fixtures/tool-contract/quotes.json"
+        current = None
+        app = create_mcp_server("shop", tools=[quote], context=lambda request: current, allowed_hosts=["test"])
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as client,
+            Client(streamable_http_client("https://test/mcp", http_client=client)) as mcp,
+        ):
+            for row in json.loads(fixture.read_text()):
+                current = row["user"], row["operation"]
+                guests = row["guests"]
+                if row["via"] == "chat":
+                    actual = (await agent.run(f"For {guests}?", context=current)).text
+                else:
+                    actual = (await mcp.call_tool("quote", {"guests": guests})).structured_content
+                self.assertEqual(actual, row["expected"])
+        self.assertEqual(receipts, {"alice": ("first", 2, "¥8000"), "bob": ("first", 3, "¥12000")})
+
     async def test_reuse_static_chat_tools_with_request_access(self):
         from agent_inside import ToolKind, tool
 

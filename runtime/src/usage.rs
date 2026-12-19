@@ -2,22 +2,21 @@ use bigdecimal::BigDecimal;
 use serde_json::Value;
 
 use crate::{
-    billing::{count, decimal, price},
+    billing::{count, price},
     limits::{self, MAX, sum},
 };
 
 #[derive(Clone, Default)]
 pub struct Usage {
-    pub tokens: Option<u64>,
+    tokens: Option<u64>,
     input: Option<u64>,
     output: Option<u64>,
-    pub known_tokens: u64,
-    pub known_cost: BigDecimal,
-    pub unpriced: bool,
+    known_tokens: u64,
+    known_cost: BigDecimal,
+    unpriced: bool,
     pub attempts: Vec<Value>,
     pub rates: Value,
     limit: Option<u64>,
-    usd_limit: Option<BigDecimal>,
 }
 
 impl Usage {
@@ -35,14 +34,6 @@ impl Usage {
             return Err("invalid token limit");
         }
         self.limit = Some(self.limit.map_or(limit, |n| n.min(limit)));
-        Ok(())
-    }
-
-    pub fn grant(&mut self, grant: &Value) -> Result<(), &'static str> {
-        self.limit(grant["tokens"].as_u64().ok_or("invalid grant")?)?;
-        if grant.get("cost").is_some() || grant["tokenOnly"] != true {
-            self.usd_limit = Some(decimal(&grant["cost"]).ok_or("invalid grant")?);
-        }
         Ok(())
     }
 
@@ -67,30 +58,23 @@ impl Usage {
         } else {
             self.unpriced = true;
         }
-        // A classifier may fail before its grant metadata can be decoded.
         self.attempts.push(serde_json::json!({"stage":stage,"tokens":tokens,"usd":cost.map(|n|n.normalized().to_plain_string())}));
         Ok(())
     }
 
-    pub fn add(
-        &mut self,
-        stage: &str,
-        tokens: Option<u64>,
-        charge: &Value,
-    ) -> Result<(), &'static str> {
-        self.record(stage, tokens, charge)?;
-        if tokens.is_none() && self.limit.is_some() {
-            return Err("missing token count");
-        }
-        Ok(())
+    // Malformed or interrupted responses can contain a charge even when
+    // their token total is incomplete. Never coerce an invalid count to zero.
+    pub fn record_partial(&mut self, stage: &str, receipt: &Value) {
+        let tokens = receipt["tokens"]
+            .as_u64()
+            .filter(|n| *n <= MAX - self.known_tokens);
+        // The filtered count always fits the remaining safe-integer range.
+        self.record(stage, tokens, &receipt["charge"])
+            .expect("bounded token total");
     }
 
     pub fn exhausted(&self) -> bool {
-        limits::exhausted(self.tokens, self.limit, false)
-            || self
-                .usd_limit
-                .as_ref()
-                .is_some_and(|limit| self.unpriced || &self.known_cost >= limit)
+        limits::exhausted(self.tokens, self.limit)
     }
 
     pub fn summary(&self) -> Value {

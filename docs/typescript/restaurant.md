@@ -41,7 +41,7 @@ also depends on which venue the manager can access and which records
 count as orders.
 
 1. **Authorize the request.** The restaurant app
-   connects Workers AI, checks rate limits and binds the organization budget.
+   connects Workers AI, checks rate limits and computes the remaining tokens.
    The restaurant app verifies venue membership and decides which records can be read.
 2. **Select and check a tool.** Agent Inside asks Jev about difficulty
    and candidate reads, routes the request and reviews the proposed call
@@ -50,8 +50,8 @@ count as orders.
 3. **Count from approved records.** The order tool
    applies the restaurant app's rules for quantities and prior order results.
    A previous answer alone cannot establish today's count.
-4. **Deliver and account.** Core manages the model context, checks drafted
-   answers, records usage and handles JSON or streaming delivery. The restaurant app
+4. **Deliver and account.** Core manages the model context, reports
+   [usage](usage.md) and handles JSON or streaming delivery. The restaurant app
    owns encrypted transcript storage, the billing period and final UI.
 
 For a selected booking, see [screen proposals](screen.md#custom-requests).

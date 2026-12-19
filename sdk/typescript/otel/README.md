@@ -22,7 +22,7 @@ await agent.run(message, { onEvent: openTelemetry() });
 
 Pass `{ tracer, meter }` to use specific instruments. The observer captures the active context at run start. Run and tool histograms use `gen_ai.invoke_agent.duration` and `gen_ai.execute_tool.duration` in seconds. Internal stages retain `agent.duration` in milliseconds and `agent.tokens` for combined counts. Cancellation closes remaining spans. Tool and model names are visible. Keep identifiers free of user data. Prompts, responses, tenant IDs, arguments and exception messages are omitted.
 
-Telemetry is best effort. Use the usage ledger for billing.
+Telemetry is best effort. Use `turn.usage` for billing and reconcile missing counts with the provider.
 
 ## Upgrading tools
 

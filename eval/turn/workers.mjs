@@ -104,10 +104,14 @@ function fixed(base, model, events, wire) {
 }
 
 const engines = {
-  core: ({ question, signal, provider, tools, limits, instructions }, onRejected) =>
+  core: (
+    { question, signal, provider, tools, limits: { maxTokens: limitTokens, ...limits }, instructions },
+    onRejected,
+  ) =>
     createAgent({ model: provider, tools }).run(question, {
       signal,
       limits,
+      limitTokens,
       instructions,
       onEvent(event) {
         if (event.type === 'tool.rejected' && event.reason !== 'review_rejected' && event.reason !== 'budget_exceeded')

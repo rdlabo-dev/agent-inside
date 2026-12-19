@@ -16,6 +16,14 @@ class Usage:
     calls: tuple = field(default=(), compare=False)
 
 
+def _attach_usage(error, usage):
+    # Keep the original exception even if the application forbids custom attributes.
+    try:
+        error.usage = usage
+    except (AttributeError, TypeError):
+        pass
+
+
 @dataclass(frozen=True)
 class Interrupt:
     """A decision identifier and the public change shown to the person approving it."""

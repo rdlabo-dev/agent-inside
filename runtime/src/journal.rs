@@ -4,16 +4,11 @@ use serde_json::{Value, json};
 pub(super) struct Operation {
     pub id: String,
     pub question: String,
-    budget_scope: Option<String>,
 }
 
 impl Operation {
     fn record(&self, state: &str) -> Value {
-        let mut record = json!({"operation":self.id,"question":self.question,"state":state});
-        if let Some(scope) = &self.budget_scope {
-            record["budgetScope"] = json!(scope);
-        }
-        record
+        json!({"operation":self.id,"question":self.question,"state":state})
     }
 }
 
@@ -122,7 +117,6 @@ impl Turn {
         }
         // A claimed operation can only be reconciled against a business receipt.
         match super::policy::recover(state, false) {
-            "approve" if self.usage.exhausted() => json!({"stop":"budget_exceeded"}),
             "approve" => self.preview_or_approve(call),
             "reconcile" => {
                 self.phase = Phase::Reconcile;
@@ -140,17 +134,12 @@ impl Turn {
                 .any(|tool| tool.kind == Kind::Action && tool.contract_version.is_none())
             || !has_text(&id)
             || !has_text(&journal.question)
-            || journal
-                .budget_scope
-                .as_deref()
-                .is_some_and(|s| !has_text(s))
         {
             return Err("invalid operation");
         }
         self.operation = Some(Operation {
             id,
             question: journal.question.clone(),
-            budget_scope: journal.budget_scope.clone(),
         });
         Ok(())
     }

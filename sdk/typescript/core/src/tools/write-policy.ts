@@ -23,6 +23,5 @@ export default {
     "expired": "conflict",
     "invalidated": "conflict",
     "pending": "approve"
-  },
-  "turnTokens": 12000
+  }
 } as const;

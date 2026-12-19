@@ -13,21 +13,20 @@ const defaults = { instructions: 'Report exact counts.', onEvent: observe };
 const turn = await agent.run(message, {
   ...defaults,
   limits: { maxSteps: 3, maxOutputTokens: 800 },
-  budget: { accountId, limitTokens, usedTokens },
+  limitTokens,
   signal: request.signal,
 });
 ```
 
-`limits` applies to one invocation. `budget` owns a cumulative account, reservations and settlement.
+`limitTokens` applies to the entire invocation. Your app owns cumulative usage.
 `signal` allows external cancellation. Never copy untrusted JSON into
-these options. Derive the account and ceilings on the server.
+these options. Derive the limits on the server.
 
 | Limit | What it counts |
 | --- | --- |
 | `maxParallelReads` | Independent reads in one step. The default is one. Choose a positive value your services can handle. |
 | `maxToolOutputBytes` | Byte ceiling for a tool response before paging. |
 | `maxSteps` | Generation attempts including drafts, corrections and transport retries. |
-| `maxTokens` | Admission across classification, generation, review and compaction. Zero disables model work. The last in-flight response may cross the threshold and is billed in full. |
 | `maxOutputTokens` | Per-generation provider cap, including summary generation. Custom direct transports must declare and implement support. |
 | `maxRetries` | Recovery attempts across retryable generation failures, default one. Zero disables transport recovery. Review corrections still count against steps. |
 | `timeoutMs` | Cooperative deadline starting before queueing. The first deadline or caller cancellation wins. |
@@ -40,9 +39,8 @@ Parallel reads can execute concurrently after individual reviews. Those
 reviews run sequentially and also consume tokens.
 
 Output caps and timeouts are positive safe integers. Timeouts must
-fit a signed 32-bit timer. See [parallel reads](execution.md) for the positive integer `maxParallelReads`. `maxToolOutputBytes` requires at least 128 bytes. Use `limits.maxSteps` and `limits.maxTokens` per request. Misplaced limits are rejected before inference. A limit never
-increases a smaller reservation. Cancellation cannot roll back a write.
-The runtime waits for outstanding work and settlement, even when a handler
+fit a signed 32-bit timer. See [parallel reads](execution.md) for the positive integer `maxParallelReads`. `maxToolOutputBytes` requires at least 128 bytes. Use `limits.maxSteps` and `limitTokens` per request. Misplaced limits are rejected before inference. Cancellation cannot roll back a write.
+The runtime waits for outstanding work, even when a handler
 ignores the signal. Pass the signal to downstream operations. Unrelated
 model requests inside application tools are outside the runtime meter.
 
@@ -115,5 +113,5 @@ batch, with a run ID and a reason only. Reasons include unavailable tools,
 invalid arguments, multiple calls, a rejected review and exhausted budget.
 No names or inputs are exposed to clients. A failure after dispatch uses
 `tool.completed` instead. A failed attempt with no reliable count has
-`usageStatus: 'unknown'` in `turn.usage.calls`. A partial count is a lower bound. A missing count contributes
-zero to the total without implying a free request. Totals include retries and explicit adapter estimates. See [usage and cost sources](usage.md#read-the-provenance-of-a-charge).
+`usageStatus: 'unknown'` in `turn.usage.calls`. A partial count is a lower bound. A missing count makes
+the public total `null`. Totals include retries and explicit adapter estimates. See [usage and cost sources](usage.md#read-the-provenance-of-a-charge).

@@ -3,7 +3,9 @@
 import asyncio
 import inspect
 import json
-from contextlib import nullcontext
+from contextlib import asynccontextmanager, nullcontext
+
+from ._contracts import _attach_usage
 
 
 def _wire(value):
@@ -26,6 +28,9 @@ async def _invoke(fn, /, *args, **kwargs):
 
 def _deadline(options):
     """Capture the per-turn ceilings before waiting for the thread lock."""
+    limit_tokens = options.get("limit_tokens")
+    if limit_tokens is not None and (type(limit_tokens) is not int or not 0 <= limit_tokens < 2**53):
+        raise ValueError("invalid_limit")
     limits = options.get("limits")
     if limits is None:
         return nullcontext()
@@ -37,4 +42,15 @@ def _deadline(options):
     delay = limits["timeout_ms"]
     if not 1 <= delay <= 2**31 - 1:
         raise ValueError("invalid_limit")
-    return asyncio.timeout(delay / 1000)
+    return _timeout(delay)
+
+
+@asynccontextmanager
+async def _timeout(milliseconds):
+    try:
+        async with asyncio.timeout(milliseconds / 1000):
+            yield
+    except TimeoutError as error:
+        if isinstance(error.__cause__, asyncio.CancelledError) and hasattr(error.__cause__, "usage"):
+            _attach_usage(error, error.__cause__.usage)
+        raise

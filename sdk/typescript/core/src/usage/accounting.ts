@@ -18,23 +18,19 @@ export function tokenTotal(
   return total;
 }
 
-export class InvalidGrant extends RangeError {}
 export class InvalidUsage extends RangeError {}
 
 // Rates are per million tokens. Provider-reported cost takes precedence.
 // Unknown costs must not turn into a misleading zero or partial total.
-export function usageLedger(observation: Observation, rates?: Rates, maxTurnTokens?: number) {
-  if (maxTurnTokens !== undefined && (!Number.isSafeInteger(maxTurnTokens) || maxTurnTokens < 0))
-    throw new RangeError('maxTurnTokens must be a nonnegative integer');
+export function usageLedger(observation: Observation, rates?: Rates, limitTokens?: number) {
   let tokens = 0;
-  let reserved = false;
 
   // Admission only. Always account for the complete response that crossed
   // the threshold, including work completed during cancellation.
   function canStart() {
-    if (reserved || maxTurnTokens !== undefined) {
+    if (limitTokens !== undefined) {
       const { totalTokens } = usageSummary({ totalTokens: tokens, calls: samples });
-      if (policy().token_stop(totalTokens ?? NaN, maxTurnTokens ?? NaN, reserved)) observation.budgetStopped = true;
+      if (policy().token_stop(totalTokens ?? NaN, limitTokens)) observation.budgetStopped = true;
     }
     return !observation.budgetStopped;
   }
@@ -50,7 +46,7 @@ export function usageLedger(observation: Observation, rates?: Rates, maxTurnToke
     if (sample.usageStatus !== undefined && !['reported', 'estimated', 'unknown'].includes(sample.usageStatus))
       sample.usageStatus = 'unknown';
     if (sample.stage === 'generate' && difficulty) sample.difficulty = difficulty;
-    // Reject invalid increments before they can reduce spend or poison settlement.
+    // Reject invalid increments before they can reduce spend or poison usage.
     const next = policy().token_sum(tokens, tokenCount(sample.tokens) ?? NaN);
     if (Number.isNaN(next)) {
       const invalid = {
@@ -93,14 +89,6 @@ export function usageLedger(observation: Observation, rates?: Rates, maxTurnToke
   return {
     add,
     observation,
-    // An estimated reservation requires metering without imposing a per-turn ceiling.
-    requireMetering() {
-      reserved = true;
-    },
-    limit(tokens: number) {
-      if (!Number.isSafeInteger(tokens) || tokens < 0) throw new InvalidGrant('Invalid turn grant');
-      maxTurnTokens = Math.min(tokens, maxTurnTokens ?? Infinity);
-    },
     total,
     canStart,
     route(tier: Tier, selected: Tier = tier, confidence?: number) {

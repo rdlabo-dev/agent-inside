@@ -537,13 +537,17 @@ test(
   'SDK transports share authorized tools, header checks, media and change notifications',
   { timeout: 10000 },
   async t => {
-    let reads = 0;
+    let reads = 0,
+      parses = 0;
     const tools = {
       stock: tool({
         enabled: true,
         kind: 'read',
         description: 'Stock',
-        inputSchema: z.object({ wine: z.string().meta({ 'x-mcp-header': 'wine' }) }),
+        inputSchema: z.object({ wine: z.string().meta({ 'x-mcp-header': 'wine' }) }).transform(({ wine }) => {
+          parses++;
+          return { wine: wine.toUpperCase() };
+        }),
         title: 'Check inventory',
         async execute({ wine }, { progress }) {
           reads++;
@@ -598,10 +602,12 @@ test(
     );
     assert.deepEqual(updates, [{ progress: 1, message: 'Check inventory' }]);
     assert.equal(result.content[1].type, 'image');
+    assert.deepEqual(result.structuredContent, { wine: 'RED' });
     assert.equal(result._meta['shop.example/source'], 'inventory');
     mismatch = true;
     await assert.rejects(call(client, 'stock'));
     assert.equal(reads, 1);
+    assert.equal(parses, 1);
     const changed = Promise.withResolvers();
     client.setNotificationHandler('notifications/tools/list_changed', () => changed.resolve());
     const subscription = await client.listen({ toolsListChanged: true });

@@ -24,7 +24,7 @@ directly and checks the result against the chat estimate.
 | --- | --- | --- |
 | `data.missing` | Bottles needed | 8 |
 | `data.budget` | Estimated purchase cost in US cents | 12000 |
-| `meta.budget.limitTokens` | Model token allowance | 1000 |
+| `limitTokens` (run input) | Model token allowance | 1000 |
 | `meta.usage.totalTokens` | Model tokens used for this request | 17 |
 
 The offline fixture supplies the staff identity and starts with zero tokens

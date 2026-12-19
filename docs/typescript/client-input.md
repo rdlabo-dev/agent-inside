@@ -24,7 +24,7 @@ Use `readAgentRequest` from `@agent-inside/core` for a custom endpoint.
 It reads a Fetch `Request` once and returns `{ message, context }`. Pass
 `message` to `agent.run` after validating the attachments. Treat `context`
 as untrusted application input and select only expected fields. Obtain
-identity, permissions and billing scope from the authenticated server session.
+identity, permissions and token limits from the authenticated server session.
 
 Authenticate and limit the total request size before parsing. Fetch buffers
 multipart bodies. The decoder checks the [attachment limits](providers/README.md)

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
 import { aiSdk } from '@agent-inside/core/ai-sdk';
-import { createAgent, messageHistory, monthlyBudget, reservedTokens, tool } from '@agent-inside/core';
+import { createAgent, tool } from '@agent-inside/core';
 import { runtime } from '../dist/wasm.js';
 import { runTurn } from '../dist/loop/turn.js';
 
@@ -54,101 +54,6 @@ test('request admission cannot silently disappear on a non-custom request', () =
   assert.throws(() => createAgent({ model: structured, allow }), /allow/);
 });
 
-test('monthly reservations require the full turn allowance even on a short request', async () => {
-  for (const model of [aiSdk(provider), structured]) {
-    const budget = monthlyBudget({ monthlyTokens: 50000, usedTokens: 40000, maxTurnTokens: 12000 });
-    const result = await createAgent({ model }).run('hi', { budget, limits: { maxSteps: 1 } });
-    assert.equal(result.finishReason, 'budget_exceeded');
-    assert.deepEqual((await budget.snapshot()).holds, {});
-  }
-});
-
-test('AI SDK reservations exclude messages already covered by a summary', async () => {
-  const agent = createAgent({ model: aiSdk(provider) });
-  const holds = [];
-  const budget = {
-    maxOutputTokens: 512,
-    async reserve(tokens) {
-      holds.push(tokens);
-      return { reply: new Response(null, { status: 429 }) };
-    },
-  };
-  for (const covered of [2, 102]) {
-    const rows = Array.from({ length: covered + 6 }, (_, i) => ({
-      id: String(i),
-      role: i % 2 ? 'assistant' : 'user',
-      content: i < covered ? 'x'.repeat(500) : 'same',
-    }));
-    const { conversations, threadId } = messageHistory(rows, { through: String(covered - 1), summary: 'same' });
-    await agent
-      .threads({ conversations })
-      .thread({ id: threadId, scope: ['shop'] })
-      .run('hello', { budget });
-  }
-  assert.equal(holds.length, 2);
-  assert.equal(holds[1], holds[0]);
-});
-
-test('both model paths accept fixed and estimated reservations before inference', async () => {
-  for (const model of [aiSdk(provider), structured]) {
-    const agent = createAgent({ model });
-    for (const caps of [{ maxTurnTokens: 100 }, { maxOutputTokens: 512 }]) {
-      const holds = [];
-      const budget = reservedTokens({
-        ...caps,
-        scope: 'shop',
-        period: () => 'month',
-        limitTokens: 100000,
-        store: {
-          async reserve(scope, period, tokens) {
-            holds.push(tokens);
-            return { status: 'limit' };
-          },
-          settle: unexpected,
-        },
-      });
-      const denied = await agent.run('hi', { budget });
-      assert.equal(denied.finishReason, 'budget_exceeded');
-      assert.equal(holds.length, 1);
-      if ('maxTurnTokens' in caps) assert.equal(holds[0], 100);
-      else assert.ok(holds[0] > 512);
-      await agent.run('hi', { budget, limits: { maxTokens: 10 } });
-      assert.equal(holds[1], 10);
-    }
-    for (const budget of [
-      { reserve: unexpected },
-      { reserve: unexpected, maxTurnTokens: Infinity },
-      { reserve: unexpected, maxOutputTokens: 0 },
-      { reserve: unexpected, maxOutputTokens: 10, maxTurnTokens: 100 },
-      { maxTurnTokens: 100, reserve: true },
-    ])
-      await assert.rejects(agent.run('hi', { budget }), /reserve|maxTurnTokens|maxOutputTokens/);
-  }
-});
-
-test('invalid grants fail before routing, valid denials preserve the response', async () => {
-  for (const result of [undefined, null, {}, { settle: true }]) {
-    const reserve = async () => result;
-    await assert.rejects(
-      createAgent({ model: aiSdk(provider) }).run('hi', { budget: { reserve, maxTurnTokens: 100 } }),
-      /settle/,
-    );
-    await assert.rejects(
-      createAgent({ model: structured }).run('hi', { budget: { reserve, maxOutputTokens: 100 } }),
-      /settle/,
-    );
-  }
-  const reply = new Response(null, { status: 429 });
-  async function reserve(tokens) {
-    assert.equal(tokens, 10);
-    return { reply };
-  }
-  const agent = createAgent({ model: aiSdk(provider) });
-  const turn = await agent.run('hi', { budget: { reserve, maxTurnTokens: 100 }, limits: { maxTokens: 10 } });
-  assert.equal(turn.toResponse().status, reply.status);
-  assert.equal(turn.finishReason, 'budget_exceeded');
-});
-
 test('a reviewed read does not authorize the following action', async () => {
   const calls = [];
   const stock = tool({
@@ -187,25 +92,6 @@ test('screen registration never ignores an obsolete authorization callback', () 
       () => createAgent({ model: structured, tools: {}, request: z.object({ message: z.string() }), allow }),
       TypeError,
     );
-});
-
-test('managed and structured grants settle once even if the cap is invalid', async () => {
-  for (const managed of [true, false]) {
-    let settlements = 0;
-    async function reserve() {
-      return {
-        grantedTokens: -1,
-        async settle(usage) {
-          assert.equal(usage.totalTokens, 0);
-          settlements++;
-        },
-      };
-    }
-    const agent = createAgent({ model: managed ? aiSdk(provider) : structured });
-    const budget = managed ? { reserve, maxTurnTokens: 100 } : { reserve, maxOutputTokens: 100 };
-    await assert.rejects(agent.run('hi', { budget }), error => error.cause?.message === 'Invalid turn grant');
-    assert.equal(settlements, 1);
-  }
 });
 
 test('approval metadata cannot be discarded by a dynamic step or an SDK wrapper', async () => {

@@ -29,7 +29,7 @@ export function script(task, calls, maxParallelReads = 1) {
 }
 
 export function replay(
-  { next, difficulty = 'routine', read = 'other', review = () => 'accept', fixedUsage = false },
+  { next, difficulty = 'routine', read = 'other', review = () => 'accept', fixedUsage = false, unmetered = false },
   workers = false,
 ) {
   function answers(input) {
@@ -58,7 +58,7 @@ export function replay(
           return {
             status: 'completed',
             output,
-            usage: { total_tokens: 67 },
+            usage: unmetered ? undefined : { total_tokens: 67 },
           };
         },
       },
@@ -92,10 +92,12 @@ export function replay(
                   }))
                 : [{ type: 'text', text }]),
             finishReason: { unified: calls.length ? 'tool-calls' : 'stop', raw: undefined },
-            usage: {
-              inputTokens: { total: fixedUsage || modelId === ids.routine ? 64 : 4 },
-              outputTokens: { total: 3 },
-            },
+            usage: unmetered
+              ? { inputTokens: {}, outputTokens: {} }
+              : {
+                  inputTokens: { total: fixedUsage || modelId === ids.routine ? 64 : 4 },
+                  outputTokens: { total: 3 },
+                },
             warnings: [],
           };
         },

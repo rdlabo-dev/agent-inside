@@ -39,13 +39,10 @@ pub fn price(
 
 // Accept persisted non-negative decimals only. A snapshot cannot supply
 // arbitrary exponents or materialize an unbounded integer.
+#[cfg(target_arch = "wasm32")]
 pub fn balance(value: &str, max_bytes: usize) -> Result<BigDecimal, &'static str> {
     if value.len() > max_bytes || !value.bytes().all(|c| c.is_ascii_digit() || c == b'.') {
         return Err("invalid balance");
     }
     value.parse().map_err(|_| "invalid balance")
-}
-
-pub fn within(total: &BigDecimal, limit: &BigDecimal, unknown: bool) -> bool {
-    !unknown && total <= limit
 }

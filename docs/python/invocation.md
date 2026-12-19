@@ -8,17 +8,16 @@ forward an arbitrary request body as keyword arguments.
 ```python
 result = await agent.run(
     message, context=shop, instructions="Report exact counts.",
-    limits={"max_steps": 3, "max_tokens": 8000}, budget=account, on_event=observe,
+    limits={"max_steps": 3}, limit_tokens=8000, on_event=observe,
 )
 ```
 
-Each limit applies to one run. A [budget](usage.md) follows the account
-across runs. Pass a dictionary of integers under `limits`.
+Pass the [remaining tokens](usage.md) for the whole run as `limit_tokens`.
+Pass a dictionary of integer limits under `limits` for the following controls.
 
 | Limit | What it controls |
 | --- | --- |
 | `max_steps` | Generation attempts, including corrections and transport retries. The default is five. Zero skips generation. |
-| `max_tokens` | Token allowance across calls. Use a metered provider. The last in-flight response can exceed the allowance. |
 | `max_parallel_reads` | Independent reads in one step. The default is one. Choose a positive value your services can handle. |
 | `max_tool_output_bytes` | Size of tool results sent to the model, in bytes. The minimum is 128. An omitted result cannot establish a total. |
 | `max_output_tokens` | Positive output cap per generation. A custom provider must declare and enforce `generate(..., *, max_output_tokens=None)`. |

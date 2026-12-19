@@ -48,10 +48,6 @@ The locked row supplies `journal(run_id)`. Chat uses the explicit decision
 passed to `thread.resume`. [MCP](mcp.md#offer-a-change) checks approval
 through the journal because the external client cannot authorize a write.
 
-For an [application budget](usage.md#use-an-application-account), supply a stable, nonempty `scope` string that
-identifies the account and billing policy. Changing, removing or adding
-a scope prevents approval and reconciliation of an existing operation.
-
 - If the action declares a [preview](tools.md#preview-a-change), both paths use that function. Otherwise `journal.preview(name, args)` reads the current revision, summary and changes.
 - `journal.pending(record)` stores a deferred request or verifies an identical pending record.
   When the preview changes, atomically replace only the previous pending
@@ -81,7 +77,6 @@ saved but its acknowledgement was lost. The thread saves a comparison
 key before the journal write. This never authorizes execution.
 
 For an MCP operation, the host owns cancellation.
-When using a budget, also pass the original `budget` to `discard`.
 Both `discard` and a negative `resume` require `journal.cancel(expected, replacement)` to atomically compare
 the entire pending record and persist the cancelled replacement only on a
 match. Return literal `True` on success. Recheck ownership in that transaction.

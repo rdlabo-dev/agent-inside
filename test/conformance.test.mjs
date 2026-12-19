@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
-import { createBudget, memoryBudgetStore, ToolKind, tool } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
 import { createAgent } from '@agent-inside/core';
 import { aiSdk } from '@agent-inside/core/ai-sdk';
 import { workersProvider } from '@agent-inside/core/cloudflare';
@@ -11,6 +11,8 @@ import { createMcpServer } from '@agent-inside/mcp';
 import { connect, localAuth } from '../examples/typescript/support/local-auth.mjs';
 import { actionSdk, lockedStore } from '../sdk/typescript/core/test/action-fixture.mjs';
 import { z } from 'zod';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { offlineProvider } from '../examples/typescript/support/local-provider.mjs';
 const contract = JSON.parse(readFileSync(new URL('fixtures/stock.v1.json', import.meta.url)));
 assert.equal(contract.schemaVersion, 1);
 assert.ok(contract.cases.length > 0);
@@ -202,100 +204,69 @@ for (const channel of ['sdk', 'workers'])
       );
     }
 
-    for (const kind of ['dispatch', 'run']) {
-      test(kind + ' budget binds approval and lost-response recovery', async t => {
-        const db = new DatabaseSync(':memory:');
-        t.after(() => db.close());
-        db.exec('CREATE TABLE reservations(id TEXT PRIMARY KEY, guests INTEGER, revision TEXT, receipt TEXT UNIQUE)');
-        db.prepare('INSERT INTO reservations VALUES (?, ?, ?, NULL)').run(
-          approval.input.reservationId,
-          approval.initialPreview.changes.guests.before,
-          approval.initialPreview.revision,
-        );
-        const log = [],
-          writes = [],
-          lookups = [];
-        const storage = { conversations: lockedStore() };
-        const action = tool({
-          enabled: true,
-          kind: 'action',
-          description: 'Update reservation',
-          inputSchema: z.strictObject({ reservationId: z.string(), guests: z.number().int() }),
-          approval: 'required',
-          preview: () => approval.initialPreview,
-          execute({ reservationId, guests }, { expectedVersion, idempotencyKey }) {
-            writes.push(idempotencyKey);
-            db.prepare(
-              "UPDATE reservations SET guests=?, revision='v2', receipt=? WHERE id=? AND revision=? AND receipt IS NULL",
-            ).run(guests, idempotencyKey, reservationId, expectedVersion);
-            throw Error('Lost response after commit');
-          },
-          reconcile({ idempotencyKey }) {
-            lookups.push(idempotencyKey);
-            return db.prepare('SELECT 1 FROM reservations WHERE receipt=?').get(idempotencyKey)
-              ? 'completed'
-              : 'unknown';
-          },
-        });
-
-        function agent() {
-          const tools = { [approval.tool]: action };
-          return createAgent({
-            model: channel === 'workers' ? reservationProvider(log) : aiSdk(reservationProvider(log)),
-            tools,
-          }).threads(storage, { version: '1' });
-        }
-        const limits = [{ metric: 'tool.dispatch', period: 'day', limit: 2, reserve: 1 }];
-        const store = memoryBudgetStore();
-        const allowance = accountId => ({ accountId, limitTokens: 50000, store });
-        const dispatch = createBudget({
-          scope: JSON.stringify(['agent', false, JSON.stringify({ accountId: 'original' })]),
-          limits,
-        });
-        const budget = kind === 'dispatch' ? dispatch : allowance('original');
-        const replacements =
-          kind === 'dispatch'
-            ? [createBudget({ scope: 'other', limits }), allowance('original'), undefined]
-            : [allowance('other'), { accountId: 'original', monthlyTokens: 50000, store }, undefined];
-        const owner = { scope: ['restaurant', 'staff'] };
-        const configured = agent();
-        const thread = configured.thread(owner);
-        const first = await thread.run('Update reservation 123', { budget });
-        assert.equal(first.finishReason, 'interrupted');
-        const decision = { interruptId: first.interrupt.interruptId, approved: true };
-        const resume = account =>
-          agent()
-            .thread({ ...owner, id: thread.id })
-            .resume(decision, { budget: account });
-        if (kind === 'run') {
-          const { interrupt } = storage.conversations.rows.values().next().value;
-          const original = interrupt.tokenScope;
-          const [, monthly, account] = JSON.parse(original);
-          interrupt.tokenScope = JSON.stringify(['agent', monthly, account]);
-          assert.equal((await resume(budget)).errorCode, 'thread_conflict');
-          interrupt.tokenScope = original;
-        }
-        const calls = log.length;
-        // A shared execution configuration must never retain the previous request's approval budget.
-        for (const other of replacements) {
-          const attempt = await configured.thread({ ...owner, id: thread.id }).resume(decision, { budget: other });
-          assert.equal(attempt.errorCode, 'thread_conflict');
-        }
-        assert.deepEqual(writes, []);
-        await resume(budget);
-        assert.equal(
-          db.prepare('SELECT guests FROM reservations WHERE receipt=?').get(decision.interruptId)?.guests,
-          approval.input.guests,
-        );
-        for (const other of replacements) assert.equal((await resume(other)).errorCode, 'thread_conflict');
-        assert.deepEqual(lookups, []);
-        for (const result of await Promise.all([resume(budget), resume(budget)]))
-          assert.equal(result.text, 'Action completed.');
-        assert.deepEqual(writes, [decision.interruptId]);
-        assert.deepEqual(lookups, [decision.interruptId]);
-        assert.equal(log.length, calls);
+    test('approval and lost-response recovery allow fresh per-run token limits', async t => {
+      const db = new DatabaseSync(':memory:');
+      t.after(() => db.close());
+      db.exec('CREATE TABLE reservations(id TEXT PRIMARY KEY, guests INTEGER, revision TEXT, receipt TEXT UNIQUE)');
+      db.prepare('INSERT INTO reservations VALUES (?, ?, ?, NULL)').run(
+        approval.input.reservationId,
+        approval.initialPreview.changes.guests.before,
+        approval.initialPreview.revision,
+      );
+      const log = [],
+        writes = [],
+        lookups = [];
+      const storage = { conversations: lockedStore() };
+      const action = tool({
+        enabled: true,
+        kind: 'action',
+        description: 'Update reservation',
+        inputSchema: z.strictObject({ reservationId: z.string(), guests: z.number().int() }),
+        approval: 'required',
+        preview: () => approval.initialPreview,
+        execute({ reservationId, guests }, { expectedVersion, idempotencyKey }) {
+          writes.push(idempotencyKey);
+          db.prepare(
+            "UPDATE reservations SET guests=?, revision='v2', receipt=? WHERE id=? AND revision=? AND receipt IS NULL",
+          ).run(guests, idempotencyKey, reservationId, expectedVersion);
+          throw Error('Lost response after commit');
+        },
+        reconcile({ idempotencyKey }) {
+          lookups.push(idempotencyKey);
+          return db.prepare('SELECT 1 FROM reservations WHERE receipt=?').get(idempotencyKey) ? 'completed' : 'unknown';
+        },
       });
-    }
+
+      function agent() {
+        const tools = { [approval.tool]: action };
+        return createAgent({
+          model: channel === 'workers' ? reservationProvider(log) : aiSdk(reservationProvider(log)),
+          tools,
+        }).threads(storage, { version: '1' });
+      }
+      const owner = { scope: ['restaurant', 'staff'] };
+      const configured = agent();
+      const thread = configured.thread(owner);
+      const first = await thread.run('Update reservation 123', { limitTokens: 50000 });
+      assert.equal(first.finishReason, 'interrupted');
+      const decision = { interruptId: first.interrupt.interruptId, approved: true };
+      const resume = limitTokens =>
+        agent()
+          .thread({ id: thread.id, ...owner })
+          .resume(decision, { limitTokens });
+      const calls = log.length;
+      assert.deepEqual(writes, []);
+      await resume(100);
+      assert.equal(
+        db.prepare('SELECT guests FROM reservations WHERE receipt=?').get(decision.interruptId)?.guests,
+        approval.input.guests,
+      );
+      assert.deepEqual(lookups, []);
+      for (const result of await Promise.all([resume(0), resume(1)])) assert.equal(result.text, 'Action completed.');
+      assert.deepEqual(writes, [decision.interruptId]);
+      assert.deepEqual(lookups, [decision.interruptId]);
+      assert.equal(log.length, calls);
+    });
 
     for (const checkpoints of [false, true]) {
       test('contract change with an unchanged preview rejects prior consent, checkpoints=' + checkpoints, async () => {
@@ -538,4 +509,54 @@ test('the SDK keeps history only for an explicit conversation and isolates owner
   assert.ok(JSON.stringify(prompts[2]).includes(data.reply));
   assert.equal((await agent.run(data.followUp, { prior: [[data.question, data.reply]] })).threadId, null);
   assert.ok(JSON.stringify(prompts[3]).includes(data.reply));
+});
+
+test('chat and MCP share one paid quote per user, with idempotent retries', async t => {
+  const cases = JSON.parse(readFileSync(new URL('fixtures/tool-contract/quotes.json', import.meta.url)));
+  const receipts = new Map();
+  let current = { user: 'alice', operation: 'first' };
+  const tools = {
+    quote: tool({
+      kind: 'read',
+      enabled: true,
+      description: 'Quote the price for a party',
+      outputSchema: z.string(),
+      inputSchema: z.strictObject({ guests: z.int() }),
+      execute({ guests }, { context: { user, operation } }) {
+        if (!receipts.has(user)) receipts.set(user, { operation, guests, price: '¥' + guests * 4000 });
+        const saved = receipts.get(user);
+        return saved.operation === operation && saved.guests === guests ? saved.price : 'Limit reached';
+      },
+    }),
+  };
+  const server = createMcpServer({ name: 'shop', version: '1', tools });
+  const client = new Client({ name: 'quotes', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+  t.after(() => client.close());
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL('https://shop.test/mcp'), {
+      fetch: (url, init) => server.handle(new Request(url, init), { context: current, readOnly: true }),
+    }),
+  );
+  const provider = offlineProvider('quote', prompt => {
+    const last = prompt.at(-1);
+    if (last.role === 'tool') return { type: 'text', text: last.content[0].output.value };
+    const guests = Number(last.content[0].text.match(/\d+/)[0]);
+    return { type: 'tool-call', toolCallId: crypto.randomUUID(), toolName: 'quote', input: JSON.stringify({ guests }) };
+  });
+  const agent = createAgent({ model: aiSdk(provider), tools });
+  for (const { via, user, operation, guests, expected } of cases) {
+    current = { user, operation };
+    const actual =
+      via === 'chat'
+        ? (await agent.run('For ' + guests + '?', { context: current })).text
+        : (await client.callTool({ name: 'quote', arguments: { guests } })).structuredContent;
+    assert.equal(actual, expected, via + ' ' + user);
+  }
+  assert.deepEqual(
+    [...receipts.values()],
+    [
+      { operation: 'first', guests: 2, price: '¥8000' },
+      { operation: 'first', guests: 3, price: '¥12000' },
+    ],
+  );
 });

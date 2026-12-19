@@ -486,12 +486,13 @@ for (const engine of ['core', 'rust'])
       const options = {
         tools: { stock },
         instructions: 'Compare.',
-        limits: { maxSteps: 2, maxTokens: 12000, maxParallelReads: 2 },
+        limits: { maxSteps: 2, maxParallelReads: 2 },
       };
       function run() {
         return engine === 'core'
           ? createAgent({ model: provider, tools: options.tools }).run('Total?', {
               limits: options.limits,
+              limitTokens: 12000,
               instructions: options.instructions,
             })
           : direct({ ...options, provider, question: 'Total?', signal: new AbortController().signal });
@@ -551,12 +552,13 @@ for (const engine of ['core', 'rust'])
       const options = {
         tools: { stock },
         instructions: 'Compare.',
-        limits: { maxSteps: steps.length, maxTokens: 12000, maxParallelReads },
+        limits: { maxSteps: steps.length, maxParallelReads },
       };
       const result =
         engine === 'core'
           ? await createAgent({ model: provider, tools: options.tools }).run('Total?', {
               limits: options.limits,
+              limitTokens: 12000,
               instructions: options.instructions,
             })
           : await direct({ ...options, provider, question: 'Total?', signal: new AbortController().signal });
@@ -622,12 +624,13 @@ test('terminal questions and blockers complete without another review', async ()
       const options = {
         tools: { stock },
         instructions: 'Compare.',
-        limits: { maxSteps: 2, maxTokens: 12000 },
+        limits: { maxSteps: 2 },
       };
       const result =
         engine === 'core'
           ? await createAgent({ model: provider, tools: options.tools }).run('Total?', {
               limits: options.limits,
+              limitTokens: 12000,
               instructions: options.instructions,
             })
           : await direct({ ...options, provider, question: 'Total?', signal: new AbortController().signal });
@@ -1091,7 +1094,8 @@ test('a rejected parallel buffer never reaches checkpoints or recovery evidence'
     (
       await thread.run('Total?', {
         instructions: 'Compare.',
-        limits: { maxSteps: 4, maxParallelReads: 2, maxTokens: 12000 },
+        limitTokens: 12000,
+        limits: { maxSteps: 4, maxParallelReads: 2 },
       })
     ).finishReason,
     'error',

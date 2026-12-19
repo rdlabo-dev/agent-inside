@@ -116,15 +116,13 @@ const interrupt = choice(
       state: literal('pending'),
       summary: text,
       expiresAt: count,
-      budgetScope: text,
-      tokenScope: text,
       previewJson: text,
       input: text,
       args: text,
     },
-    ['budgetScope', 'tokenScope'],
+    [],
   ),
-  object({ ...command, state: literal('claimed'), budgetScope: text, tokenScope: text }, ['budgetScope', 'tokenScope']),
+  object({ ...command, state: literal('claimed') }, []),
   object({ interruptId: text, state: states('completed', 'declined', 'expired', 'invalidated') }),
 );
 const execution = object(
@@ -135,12 +133,11 @@ const execution = object(
     message: text,
     expiresAt: count,
     totalTokens: count,
-    budgetScope: text,
     facts: list(result),
     replayFrom: count,
     write: object({ name: text, key: text, state: states('claimed', 'completed') }),
   },
-  ['attachment', 'budgetScope', 'replayFrom', 'write'],
+  ['attachment', 'replayFrom', 'write'],
 );
 const state = object(
   {

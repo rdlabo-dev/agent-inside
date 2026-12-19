@@ -41,5 +41,8 @@ its own `enabled` check and reuse the action’s pricing function. A caller
 with quote access alone should see the read in `tools/list` and be unable
 to invoke the action through `tools/call`.
 
+To [limit booking changes across chat and MCP](../architecture.md#account-for-usage-across-requests),
+check the allowance in the booking service. MCP clients run their own models.
+
 For a protected write over MCP, the
 [host must collect and consume approval](../../sdk/typescript/mcp/README.md#host-approval).

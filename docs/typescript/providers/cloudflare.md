@@ -41,7 +41,7 @@ Override `maxOutputTokens` or supply per-model `settings` if necessary.
 The restaurant app passes an absolute deadline
 and resolves private tool context after checking membership. The core handles JSON, streaming and checkpoint
 delivery. The app selects its accepted HTTP format and maps application
-errors. A single monthly reservation covers classification, retry, review
+errors. Supply `limitTokens` once per run to cover classification, retries, review
 and any summary update.
 
 ## Use the handler with Hono

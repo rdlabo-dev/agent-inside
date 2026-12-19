@@ -167,7 +167,7 @@ test('a budgeted run stops on unknown usage and never reports a free completion'
     const { choices } = await response('answer_question', '{"message":"draft"}').json();
     return Response.json({ choices, usage: { prompt_tokens: 7 } });
   });
-  const result = await createAgent({ model }).run('Stock?', { limits: { maxTokens: 100 } });
+  const result = await createAgent({ model }).run('Stock?', { limitTokens: 100 });
   assert.equal(send.mock.callCount(), 1);
   assert.equal(result.usage.totalTokens, null);
   assert.equal(result.usage.inputTokens, 7);
@@ -309,38 +309,6 @@ test('an independent reviewer preserves the generation preset output limit capab
   );
   assert.deepEqual(limits, [50]);
   assert.equal(send.mock.callCount(), 0);
-});
-
-test('estimated external reservations stop on unknown usage and settle the full hold', async t => {
-  const { createAgent } = await import('@agent-inside/core');
-  const { reservedTokens } = await import('@agent-inside/core');
-  const model = openAICompatible({ baseURL: 'https://example.org', apiKey: 'test', model: 'gen' });
-  let reserved;
-  const settled = [];
-  const budget = reservedTokens({
-    scope: 'team',
-    period: () => 'month',
-    limitTokens: 1000000,
-    store: {
-      async reserve(scope, period, tokens) {
-        reserved = tokens;
-        return { status: 'reserved', id: 'hold' };
-      },
-      async settle(scope, period, id, tokens) {
-        settled.push(tokens);
-      },
-    },
-  });
-  const send = t.mock.method(globalThis, 'fetch', async () => {
-    const { choices } = await response('answer_question', '{"message":"draft"}').json();
-    return Response.json({ choices, usage: { prompt_tokens: 7 } });
-  });
-  const result = await createAgent({ model }).run('Stock?', { budget });
-  assert.equal(send.mock.callCount(), 1);
-  assert.equal(result.finishReason, 'budget_exceeded');
-  assert.equal(result.usage.totalTokens, null);
-  assert.ok(reserved > 7);
-  assert.deepEqual(settled, [reserved]);
 });
 
 test('a compatible reviewer cannot approve a portable write or reuse a changed preview', async t => {

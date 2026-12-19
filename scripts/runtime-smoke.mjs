@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { createAgent, memoryBudgetStore, memoryThreadStore, ToolKind, tool } from '@agent-inside/core';
+import { createAgent, memoryThreadStore, ToolKind, tool } from '@agent-inside/core';
 import { createAgentClient } from '@agent-inside/core/client';
 import { defineProvider } from '@agent-inside/core/provider';
-import { testBudgetStore, testThreadStore } from '@agent-inside/core/testing';
+import { testThreadStore } from '@agent-inside/core/testing';
 import { z } from 'zod';
 
 const reads = [];
@@ -61,7 +61,6 @@ assert.deepEqual(reads, ['red']);
 assert.ok(stages.includes('generate'), 'expected progress events over SSE');
 
 await testThreadStore(() => memoryThreadStore());
-await testBudgetStore(() => memoryBudgetStore());
 
 const runtime =
   typeof Deno !== 'undefined'

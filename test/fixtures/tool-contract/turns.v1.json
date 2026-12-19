@@ -1,49 +1,138 @@
 {
   "scripts": {
     "blocked": [],
-    "typed": [{ "text": "{\"count\":4}" }, { "text": "four" }],
-    "booking": [{ "name": "update", "args": { "guests": 4 } }],
-    "repair": [
-      { "name": "tables", "args": { "guests": 3 }, "verdict": "arguments" },
-      { "name": "tables", "args": { "guests": 4 } },
-      { "name": "price", "args": { "guests": 4 } },
-      { "text": "8 pm for 40" }
+    "typed": [
+      {
+        "text": "{\"count\":4}"
+      },
+      {
+        "text": "four"
+      }
     ],
-    "revoked": [{ "name": "tables", "args": { "guests": 4 } }],
-    "text": [{ "text": "four" }],
+    "booking": [
+      {
+        "name": "update",
+        "args": {
+          "guests": 4
+        }
+      }
+    ],
+    "repair": [
+      {
+        "name": "tables",
+        "args": {
+          "guests": 3
+        },
+        "verdict": "arguments"
+      },
+      {
+        "name": "tables",
+        "args": {
+          "guests": 4
+        }
+      },
+      {
+        "name": "price",
+        "args": {
+          "guests": 4
+        }
+      },
+      {
+        "text": "8 pm for 40"
+      }
+    ],
+    "revoked": [
+      {
+        "name": "tables",
+        "args": {
+          "guests": 4
+        }
+      }
+    ],
+    "text": [
+      {
+        "text": "four"
+      }
+    ],
     "invalid": [
-      { "name": "tables", "args": { "guests": "four" } },
-      { "name": "tables", "args": { "guests": "four" } },
-      { "name": "tables", "args": { "guests": "four" } },
-      { "name": "tables", "args": { "guests": "four" } },
-      { "name": "tables", "args": { "guests": "four" } },
-      { "text": "unexpected" }
+      {
+        "name": "tables",
+        "args": {
+          "guests": "four"
+        }
+      },
+      {
+        "name": "tables",
+        "args": {
+          "guests": "four"
+        }
+      },
+      {
+        "name": "tables",
+        "args": {
+          "guests": "four"
+        }
+      },
+      {
+        "name": "tables",
+        "args": {
+          "guests": "four"
+        }
+      },
+      {
+        "name": "tables",
+        "args": {
+          "guests": "four"
+        }
+      },
+      {
+        "text": "unexpected"
+      }
     ]
   },
   "cases": [
     {
       "id": "steps",
-      "limits": { "maxSteps": 0 },
-      "expected": { "status": "max_steps", "code": "exhausted", "trace": [], "tokens": 0 },
+      "limits": {
+        "maxSteps": 0
+      },
+      "expected": {
+        "status": "max_steps",
+        "code": "exhausted",
+        "trace": [],
+        "tokens": 0
+      },
       "script": "blocked"
     },
     {
       "id": "tokens",
-      "limits": { "maxTokens": 0 },
-      "expected": { "status": "budget_exceeded", "code": "budget_exceeded", "trace": [], "tokens": 0 },
+      "limitTokens": 0,
+      "expected": {
+        "status": "budget_exceeded",
+        "code": "budget_exceeded",
+        "trace": [],
+        "tokens": 0
+      },
       "script": "blocked"
     },
     {
-      "id": "allowance",
-      "budget": { "accountId": "user", "limitTokens": 0 },
-      "expected": { "status": "budget_exceeded", "code": "budget_exceeded", "trace": [], "tokens": 0 },
+      "id": "classification-overrun",
+      "limitTokens": 1,
+      "expected": {
+        "status": "budget_exceeded",
+        "code": "budget_exceeded",
+        "trace": ["classify"],
+        "tokens": 2
+      },
       "script": "blocked"
     },
     {
       "id": "typed",
       "expected": {
         "status": "completed",
-        "output": { "count": 4 },
+        "output": {
+          "count": 4
+        },
         "trace": ["classify", "generate", "classify", "generate"],
         "tokens": [69, 69],
         "history": [
@@ -64,7 +153,13 @@
         "trace": [
           "classify",
           "generate",
-          ["review", "update", { "guests": 4 }],
+          [
+            "review",
+            "update",
+            {
+              "guests": 4
+            }
+          ],
           ["preview", 4],
           "interrupted",
           ["preview", 4],
@@ -81,7 +176,19 @@
       "expected": {
         "status": "completed",
         "writes": [],
-        "trace": ["classify", "generate", ["review", "update", { "guests": 4 }], ["preview", 4], "interrupted"],
+        "trace": [
+          "classify",
+          "generate",
+          [
+            "review",
+            "update",
+            {
+              "guests": 4
+            }
+          ],
+          ["preview", 4],
+          "interrupted"
+        ],
         "tokens": [71, 0, 0],
         "replay": "completed"
       },
@@ -91,7 +198,19 @@
       "id": "discard",
       "expected": {
         "writes": [],
-        "trace": ["classify", "generate", ["review", "update", { "guests": 4 }], ["preview", 4], "interrupted"],
+        "trace": [
+          "classify",
+          "generate",
+          [
+            "review",
+            "update",
+            {
+              "guests": 4
+            }
+          ],
+          ["preview", 4],
+          "interrupted"
+        ],
         "tokens": [71, 0],
         "status": "error",
         "code": "invalid_request"
@@ -104,7 +223,18 @@
       "expected": {
         "status": "error",
         "code": "thread_conflict",
-        "trace": ["classify", "generate", ["review", "update", { "guests": 4 }], ["preview", 4]],
+        "trace": [
+          "classify",
+          "generate",
+          [
+            "review",
+            "update",
+            {
+              "guests": 4
+            }
+          ],
+          ["preview", 4]
+        ],
         "tokens": 71,
         "calls": [2, 67, 2],
         "interrupted": false,
@@ -115,7 +245,19 @@
       "id": "expiry",
       "expected": {
         "writes": [],
-        "trace": ["classify", "generate", ["review", "update", { "guests": 4 }], ["preview", 4], "interrupted"],
+        "trace": [
+          "classify",
+          "generate",
+          [
+            "review",
+            "update",
+            {
+              "guests": 4
+            }
+          ],
+          ["preview", 4],
+          "interrupted"
+        ],
         "tokens": [71, 0],
         "status": "error",
         "code": "thread_conflict"
@@ -132,13 +274,31 @@
           ["enabled", true],
           "classify",
           "generate",
-          ["review", "tables", { "guests": 3 }],
+          [
+            "review",
+            "tables",
+            {
+              "guests": 3
+            }
+          ],
           "generate",
-          ["review", "tables", { "guests": 4 }],
+          [
+            "review",
+            "tables",
+            {
+              "guests": 4
+            }
+          ],
           ["enabled", true],
           ["tables", 4],
           "generate",
-          ["review", "price", { "guests": 4 }],
+          [
+            "review",
+            "price",
+            {
+              "guests": 4
+            }
+          ],
           ["price", 4],
           "generate"
         ],
@@ -175,7 +335,17 @@
       "expected": {
         "status": "error",
         "code": "forbidden",
-        "trace": ["classify", "generate", ["review", "update", { "guests": 4 }]],
+        "trace": [
+          "classify",
+          "generate",
+          [
+            "review",
+            "update",
+            {
+              "guests": 4
+            }
+          ]
+        ],
         "tokens": 71,
         "writes": []
       }
@@ -187,7 +357,19 @@
       "expected": {
         "status": "error",
         "code": "forbidden",
-        "trace": [["enabled", true], "classify", "generate", ["review", "tables", { "guests": 4 }], ["enabled", false]],
+        "trace": [
+          ["enabled", true],
+          "classify",
+          "generate",
+          [
+            "review",
+            "tables",
+            {
+              "guests": 4
+            }
+          ],
+          ["enabled", false]
+        ],
         "tokens": 71,
         "events": [
           "run.started",
@@ -221,7 +403,9 @@
       "script": "typed",
       "expected": {
         "status": "completed",
-        "output": { "count": 4 },
+        "output": {
+          "count": 4
+        },
         "trace": ["classify", "generate", "classify", "generate"],
         "tokens": [69, 69],
         "history": [
@@ -254,6 +438,76 @@
         "code": "exhausted",
         "trace": ["classify", "generate", "generate", "generate", "generate", "generate"],
         "tokens": 337
+      }
+    },
+    {
+      "id": "unmetered",
+      "limitTokens": 100,
+      "script": "booking",
+      "expected": {
+        "status": "budget_exceeded",
+        "code": "budget_exceeded",
+        "tokens": null,
+        "trace": ["classify", "generate"]
+      }
+    },
+    {
+      "id": "changed-price",
+      "script": "booking",
+      "expected": {
+        "status": "interrupted",
+        "newApproval": true,
+        "price": 1500,
+        "writes": [],
+        "tokens": [71, 0],
+        "trace": [
+          "classify",
+          "generate",
+          [
+            "review",
+            "update",
+            {
+              "guests": 4
+            }
+          ],
+          ["preview", 4],
+          "interrupted",
+          ["preview", 4]
+        ]
+      }
+    },
+    {
+      "id": "concurrent",
+      "script": "typed",
+      "expected": {
+        "statuses": ["completed", "budget_exceeded", "completed"],
+        "tokens": [69, 0, 69],
+        "calls": 2
+      }
+    },
+    {
+      "id": "lost-response",
+      "script": "booking",
+      "expected": {
+        "status": "completed",
+        "writes": [4],
+        "trace": [
+          "classify",
+          "generate",
+          [
+            "review",
+            "update",
+            {
+              "guests": 4
+            }
+          ],
+          ["preview", 4],
+          "interrupted",
+          ["preview", 4],
+          ["execute", 4, "v1"],
+          "reconcile"
+        ],
+        "tokens": [71, 0, 0]
       }
     }
   ]

@@ -87,7 +87,7 @@ export function enqueue<T>(
   let queue = queues.get(store);
   if (!queue) queues.set(store, (queue = new Map()));
   const previous = queue.get(id) ?? Promise.resolve();
-  // Race only the wait. Once started, the turn owns cancellation and settlement.
+  // Race only the wait. Once started, the turn owns cancellation and cleanup.
   const result = waiting
     ? withSignal(() => previous, waiting.signal).then(task, waiting.cancelled)
     : previous.then(task);

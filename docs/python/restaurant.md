@@ -9,6 +9,10 @@ Run `python -I examples/python/shared.py` with the MCP extra installed.
 The [in-process client](../../examples/python/shared.py) checks the available
 times without contacting a provider.
 
+Set [remaining tokens](usage.md) for each chat run. The MCP client supplies
+its own model. Charge booking changes once in the
+[shared booking service](../architecture.md#account-for-usage-across-requests).
+
 A lookup does not reserve a table. When a guest wants to change an existing
 booking, [show the new price](tools.md#preview-a-change), then
 [confirm the exact change](confirmation.md). If the connection drops after

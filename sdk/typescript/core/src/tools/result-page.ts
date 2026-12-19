@@ -1,30 +1,15 @@
 import type { z } from 'zod';
 import { objectShape, parseArguments, type ToolInput } from './input.js';
-import type { ModelSchema } from '../schema.js';
 import { policy } from '../wasm.js';
 
 const encoder = new TextEncoder();
 
-export const cursorDescription =
+const cursorDescription =
   'Start with null. Pass nextCursor unchanged with identical filters until null. On restart discard earlier excerpts.';
-export const cursorLimit = 96;
+const cursorLimit = 96;
 function shape() {
   return { type: ['string', 'null'], maxLength: cursorLimit, description: cursorDescription };
 }
-export const pageCursor: ModelSchema & { optional: true } = {
-  optional: true,
-  '~standard': {
-    vendor: 'agent-inside',
-    version: 1,
-    jsonSchema: { input: shape, output: shape },
-    validate(value) {
-      return value === undefined || value === null || (typeof value === 'string' && value.length <= cursorLimit)
-        ? { value }
-        : { issues: [{ message: 'Invalid cursor' }] };
-    },
-  },
-};
-
 /** Call with a freshly authorized JSON result. A cursor identifies content, never access. */
 export async function pageToolResult<T>(value: T, cursor?: string | null) {
   const source = JSON.stringify(value);
@@ -73,12 +58,12 @@ export function pagedInput(schema: ToolInput): ToolInput {
         if (!value || typeof value !== 'object' || Array.isArray(value))
           return { issues: [{ message: 'Expected object' }] };
         const { cursor, ...args } = value as Record<string, unknown>;
-        const checked = await pageCursor['~standard'].validate(cursor);
-        if (checked.issues) return { issues: [{ path: ['cursor'], message: 'Invalid cursor' }] };
+        if (cursor !== undefined && cursor !== null && (typeof cursor !== 'string' || cursor.length > cursorLimit))
+          return { issues: [{ path: ['cursor'], message: 'Invalid cursor' }] };
         const parsed = await parseArguments(schema, args);
         if (!parsed.success) return { issues: parsed.issues };
         if (Object.hasOwn(parsed.data, 'cursor')) throw new TypeError('Cursor conflicts with transformed input');
-        return { value: { ...parsed.data, cursor: checked.value } };
+        return { value: { ...parsed.data, cursor } };
       },
     },
   };

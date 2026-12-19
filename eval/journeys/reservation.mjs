@@ -200,7 +200,8 @@ async function journey(row, live) {
       await thread.run(message, {
         signal,
         instructions: view(),
-        limits: { maxSteps: 4, maxTokens: 12000 },
+        limitTokens: 12000,
+        limits: { maxSteps: 4 },
         onEvent,
       }),
     );

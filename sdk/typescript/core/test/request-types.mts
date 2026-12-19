@@ -1,11 +1,10 @@
 import { ToolKind, tool } from '@agent-inside/core';
-import { createAgent, reservedTokens, type Provider } from '@agent-inside/core';
+import { createAgent, type Provider } from '@agent-inside/core';
 declare const provider: Provider;
 const assistant = createAgent({ model: provider, tools: {} });
-declare const account: Parameters<typeof reservedTokens<string>>[0];
-await assistant.run('Hello', { budget: reservedTokens(account) });
-// @ts-expect-error Choose a fixed reservation or an estimate.
-reservedTokens({ ...account, maxTurnTokens: 20, maxOutputTokens: 10 });
+await assistant.run('Hello', { limitTokens: 0 });
+// @ts-expect-error Only a per-run token count is accepted.
+await assistant.run('Hello', { limitTokens: { usedTokens: 5 } });
 const resultTurn = await assistant.run('Hello');
 resultTurn.text.toUpperCase();
 import { z } from 'zod';

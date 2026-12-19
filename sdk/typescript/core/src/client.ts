@@ -10,9 +10,9 @@ import { parseReply, type ReplySchema } from './transport/reply.js';
 import type { Transcript } from './context/transcript.js';
 
 /** Request an event stream with JSON as a fallback. */
-export const agentAccept = 'text/event-stream, application/json;q=0.9';
+const agentAccept = 'text/event-stream, application/json;q=0.9';
 /** Check whether a response carries server-sent events. */
-export function isEventStream(contentType: string | null): boolean {
+function isEventStream(contentType: string | null): boolean {
   return contentType?.split(';')[0]?.trim().toLowerCase() === 'text/event-stream';
 }
 type Progress = (stage: string, detail?: string) => void;

@@ -97,23 +97,10 @@ it('uses the default tools for an unknown classification and adds retry instruct
     tools: [{ name: 'clarify' }],
   });
 });
-it('declines before classification or inference', async () => {
-  const decision = vi.fn(jev);
-  const transport = vi.fn<StructuredTransport>();
-  const result = await structuredRuntime<string>({
-    ...common,
-    connection: prepareStructured({ models, provider: { jev: decision, transport } }),
-    budget: { maxOutputTokens: 20, reserve: async () => ({ reply: 'denied' }) },
-  }).ask('stock?', new Observation());
-  expect(result).toMatchObject({ reply: 'denied', usage: { totalTokens: 0 } });
-  for (const fn of [decision, transport]) expect(fn).not.toHaveBeenCalled();
-});
-it.each(['abort', 'throw'])('settles one hold on %s', async mode => {
-  const settle = vi.fn();
+it.each(['abort', 'throw'])('preserves usage on %s', async mode => {
   const controller = new AbortController();
   const assistant = structuredRuntime<string>({
     ...common,
-    budget: { maxOutputTokens: 10, reserve: async () => ({ settle }) },
     connection: prepareStructured({
       models,
       provider: {
@@ -129,8 +116,6 @@ it.each(['abort', 'throw'])('settles one hold on %s', async mode => {
   const reply = assistant.ask('stock?', new Observation(), controller.signal);
   if (mode === 'throw') await expect(reply).rejects.toMatchObject({ cause: new Error('offline') });
   else expect((await reply).reply).toBe('stopped');
-  expect(settle).toHaveBeenCalledOnce();
-  expect(settle.mock.calls[0][0].totalTokens).toBe(mode === 'throw' ? 1 : 3);
 });
 it('preserves observation indices across omitted events and only serializes projected facts', () => {
   const history = renderDialogue<{ count: number; private: string }>(
@@ -415,7 +400,7 @@ it.each(Object.values(ReplyTool))('returns %s without spending the last token on
   const result = await structuredRuntime<string | { message: string }>({
     ...common,
     tools: [tool],
-    invocationLimits: { maxTokens: 4 },
+    limitTokens: 4,
     connection: prepareStructured({
       models,
       provider: { jev, transport: async () => call(tool.name, { message: 'approved' }) },
@@ -432,7 +417,7 @@ it('never treats an operation with a reply name as budget-free', async () => {
   const result = await structuredRuntime<string>({
     ...common,
     tools: [tool],
-    invocationLimits: { maxTokens: 4 },
+    limitTokens: 4,
     connection: prepareStructured({ models, provider: { jev, transport: async () => call(tool.name) } }),
   }).ask('stock?', new Observation());
   expect(result.usage.budgetStopped).toBe(true);
@@ -519,23 +504,20 @@ it('rebuilds only pending context after overflow and reviews the exact retry inp
   expect(memory.pending[0]?.text).toBe(older);
   expect(result.usage.totalTokens).toBe(7);
 });
-it('settles a charged transient failure without retrying beyond the grant', async () => {
+it('counts a charged transient failure without exceeding the limit', async () => {
   const transport = vi.fn<StructuredTransport>(async () => ({
     status: 'unavailable',
     reason: 'transient',
     tokens: 3,
     retryAfterMs: 0,
   }));
-  const settle = vi.fn();
   const result = await structuredRuntime({
     ...common,
     connection: prepareStructured({ models, provider: { jev, transport } }),
-    budget: { maxOutputTokens: 10, reserve: async () => ({ grantedTokens: 4, settle }) },
+    limitTokens: 4,
   }).ask('current', new Observation());
   expect(result.usage).toMatchObject({ budgetStopped: true, totalTokens: 4 });
   expect(transport).toHaveBeenCalledOnce();
-  expect(settle).toHaveBeenCalledOnce();
-  expect(settle.mock.calls[0]?.[0].totalTokens).toBe(4);
 });
 
 it('refits pending turns when a repair selects a smaller model window', async () => {

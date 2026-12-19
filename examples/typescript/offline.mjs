@@ -73,10 +73,7 @@ console.log('Writes before confirmation:', writes);
 const empty = createAgent({ model: aiSdk(provider), tools });
 const before = prompts.length;
 const decisionsBefore = script.decisions;
-assert.equal(
-  (await empty.run('Check stock.', { budget: { limitTokens: 10, usedTokens: 10 } })).toResponse().status,
-  429,
-);
+assert.equal((await empty.run('Check stock.', { limitTokens: 0 })).toResponse().status, 429);
 assert.equal(prompts.length, before);
 assert.equal(script.decisions, decisionsBefore);
 console.log('\nBudget exhausted. HTTP 429 before classification.');

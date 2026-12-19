@@ -1,7 +1,6 @@
 import { jsonReplies, replyKind } from '../tools/replies.js';
 import { snapshot } from '../context/conversation.js';
 
-import { BudgetDenied } from '../transport/http.js';
 import { responseFailure } from '../transport/errors.js';
 import { toolEntries, type ToolOperation } from '../tools/registry.js';
 import type { ModelFacts, Runtime } from '../types/runtime.js';
@@ -42,14 +41,12 @@ export function directAssistant(options: DirectAssistantOptions): Runtime {
       thread.signal.throwIfAborted();
 
       const {
-        result: { reply, usage, trace, budget, maxStepsReached, denied },
+        result: { reply, usage, trace, maxStepsReached },
         next,
       } = await runWithState(question, state, thread, thread.output ? typedTools : undefined);
-      if (denied) throw new BudgetDenied(reply);
       const accounting = {
         usage,
         trace,
-        budget,
         state: next ?? state ?? snapshot({ messages: [] }),
       };
       if (reply instanceof Response) {

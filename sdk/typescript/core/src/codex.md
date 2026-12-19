@@ -11,7 +11,7 @@ update. The caller should be able to account for all of them with one return val
 1. Start with a provider and an authorized tool. Submit two turns using
    `thread` and `run` without manually transporting state.
 2. Resume by ID with a new assistant. Check isolation, concurrent requests,
-   cancellation, failed saves, review and budget settlement. Observe progress
+   cancellation, failed saves, review and usage reporting. Observe progress
    without exposing a draft or the tool's private arguments.
 3. Exercise a client-owned conversation in the restaurant app. Keep encrypted rows
    in the existing feed. Restore an authorized view with `openTurn`, keep
@@ -51,6 +51,6 @@ We revisited [mid-turn compaction](https://github.com/openai/codex/blob/dcfcefa4
 
 [Managed turns](providers/ai-sdk/managed.spec.ts) exercise exhaustion before classification,
 after generation and review, and during compaction. [Structured turns](agent/structured.spec.ts)
-exercise nested drafts and settlement. [Adapter tests](providers/ai-sdk/messages.spec.ts)
+exercise nested drafts and metering. [Adapter tests](providers/ai-sdk/messages.spec.ts)
 cover malformed feedback, reused IDs and UTF-8 boundaries. [Dispatch tests](loop/turn.spec.ts)
 check that duplicate IDs cannot trigger local calls.

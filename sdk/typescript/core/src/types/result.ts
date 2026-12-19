@@ -1,5 +1,5 @@
 import type { TurnUsage, UsageRecord } from './usage.js';
-import type { TokenBudget, Interrupt } from './wire.js';
+import type { Interrupt } from './wire.js';
 import type { FinishReason, TraceEntry } from './events.js';
 import type { JsonBody } from '../transport/projection.js';
 import type { AgentErrorCode } from '../transport/errors.js';
@@ -20,8 +20,6 @@ export interface TurnAccounting<U = TurnUsage> {
   trace: readonly TraceEntry[];
   /** Whole-turn usage including classification, review and rejected attempts. */
   usage: U;
-  /** The balance after settlement, when a budget is configured. */
-  budget?: TokenBudget;
 }
 
 interface TurnDetails<I> extends TurnAccounting<Usage> {

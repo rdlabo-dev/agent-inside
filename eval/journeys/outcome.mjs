@@ -171,7 +171,8 @@ export async function run(id, channel, live) {
     const prompt = capture(
       await thread.run(request, {
         instructions: JSON.stringify({ store, calendar }),
-        limits: { maxSteps: 4, maxTokens: 12000 },
+        limitTokens: 12000,
+        limits: { maxSteps: 4 },
       }),
     );
     if (

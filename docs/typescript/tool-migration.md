@@ -48,7 +48,7 @@ deprecation period, compatibility adapter or intermediate package release.
 
 Import `tool`, `ToolKind` and shared types
 from `@agent-inside/core`. Keep `bindTools` in
-`@agent-inside/core/tools`. Import `createAgent` and the shared budget, event, thread and usage types from the root. Handle `null` when the provider omits token counts.
+`@agent-inside/core/tools`. Import `createAgent` and the shared event, thread and usage types from the root. Handle `null` when the provider omits token counts.
 
 Import `scopeGrant` and `tokenIssueScope` from `@agent-inside/auth` for standalone authorization checks.
 Upgrade Auth and Core together. Auth uses the same Rust scope checks.
@@ -92,7 +92,7 @@ and [controller](../../examples/typescript/serverless-nestjs/src/assistant/inven
    and permissions. Keep old clients on the old route or disable approvals
    for them until they can show all material effects.
 2. Update storage readers before new writers. They must understand
-   the full preview in `previewJson` and the budget scope of pending operations and claims.
+   the full preview in `previewJson` for pending operations and claims.
    Follow [the cutover](#cut-over-persisted-operations) before changing tools.
 3. Upgrade the npm packages together. Auth now needs the matching Core peer.
    OpenTelemetry keeps its existing API. Check any custom
@@ -136,9 +136,9 @@ Keep only `model` and `tools` on `createAgent`. Old keys are rejected even when 
 | --- | --- |
 | `auth` | Pass [scope and context](http.md#per-user-tool-permissions) on the server. Keep bearer authentication on MCP. |
 | `storage`, `execution` | Use the handle returned by `agent.threads({ conversations, artifacts }, execution)`. |
-| `budget`, `limits` | Pass [per-user allowances](usage.md#per-user-allowances) on every invocation. Move `storage.usage` to `budget.store`. |
+| `budget`, `limits.maxTokens` | Move balances to the app. Pass [remaining tokens](usage.md#per-user-allowances) as `limitTokens` on each invocation. |
 | `instructions`, `onEvent` | Pass them on each invocation, including continuations. |
-| `rates`, `modelInputBytes` | Set them alongside `modelHistory` on the model connection. |
+| `rates`, `modelInputBytes` | Set them on the model connection. Collect model statistics from `usage.calls`. |
 | `maxToolOutputBytes` | Set `limits.maxToolOutputBytes` per run. |
 
 Direct `agent.run` and `agent.runStreamed` calls no longer save history.
@@ -147,8 +147,7 @@ turn. Omit `id` when starting a conversation. For HTTP, `agent.handle`
 accepts `threadId`. See [conversations](conversations.md) for examples.
 
 Before switching ownership keys, settle pending writes with the original handlers.
-Start new threads under the new scope. Migrate an unnamed balance to a stable
-named account with the settled `usedTokens` for its period before accepting new runs.
+Start new threads under the new scope. Keep account balances in your application.
 Versioned threads infer interrupts from portable actions. Remove the interrupts flag.
 Enable checkpoints explicitly to retain intermediate results.
 

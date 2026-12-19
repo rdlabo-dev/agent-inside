@@ -1,4 +1,3 @@
-import { memoryBudgetStore } from '../usage/budget-store.js';
 import { actionDefinition, chatTools, type ToolServices, type ToolOperation, type Tools } from '../tools/registry.js';
 import { stateStore } from '../conversation/thread-store.js';
 import type { ExecutionConfig } from '../types/approval.js';
@@ -116,15 +115,10 @@ export function createAgent<const O extends { model: AgentOptions['model']; tool
   const { model, tools } = input;
 
   const entries = tools === undefined ? undefined : chatTools(tools as Record<string, ToolOperation<object>>);
-  const { rates, modelInputBytes, modelHistory } = model as ModelFacts;
-  if (modelHistory !== undefined) {
-    for (const key of ['record', 'snapshot'] as const)
-      if (typeof modelHistory?.[key] !== 'function') throw new TypeError('Expected model.modelHistory.' + key);
-  }
+  const { rates, modelInputBytes } = model as ModelFacts;
   const settings = { tools: entries, rates, modelInputBytes } as AdapterSettings;
   const availableTools = toolAvailability(entries ?? {});
   const runtime = connect(model, settings);
-  const accounts = memoryBudgetStore();
   function threads(storage: ThreadStorage, execution?: ExecutionConfig) {
     checkKeys(storage, ['conversations', 'artifacts'], 'thread storage');
     const checked = resolveStorage(storage);
@@ -135,8 +129,6 @@ export function createAgent<const O extends { model: AgentOptions['model']; tool
     const store = storage?.conversations && stateStore(storage.conversations);
     const services = executionFor(execution, runtime, store);
     return bindAgent(runtime, {
-      accounts,
-      modelHistory,
       storage,
       execution: services,
       availableTools,

@@ -72,8 +72,9 @@ and makes no claim about tomorrow. See [how review works](../architecture.md#the
 ## Use it in your app
 
 Replace the sample venue with [a lookup scoped to the caller](http.md#pass-private-context-to-a-read).
-Keep [each guest’s conversation](conversations.md) private. To let an external
-assistant check the same times, [serve the lookup over MCP](mcp.md).
+Keep [each guest’s conversation](conversations.md) private.
+You can [limit token use per guest](usage.md) and
+[share the lookup with external assistants over MCP](mcp.md).
 
 For a screen, [serve a typed result](screen.md) over JSON or SSE.
 

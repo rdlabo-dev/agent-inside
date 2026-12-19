@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { knownKeys } from './options.generated.js';
 import type { PortableTools, ToolServices } from '@agent-inside/core/portable';
 import { bindTools, ToolKind } from '@agent-inside/core/tools';
@@ -18,14 +17,16 @@ import {
   CLIENT_CAPABILITIES_META_KEY,
   type ClientCapabilities,
   createMcpHandler,
+  fromJsonSchema,
   ProtocolError,
   ProtocolErrorCode,
   McpServer as SdkServer,
   isSpecType,
+  type JsonSchemaType,
   type Tool,
   type ServerContext,
 } from '@modelcontextprotocol/server';
-import { bounded, failure, outputValidator, publicSchema, result } from './result.js';
+import { bounded, failure, outputValidator, publicSchema, result, validator } from './result.js';
 
 /** Serves portable tools over HTTP using the supplied bearer authenticator. */
 export function createMcpServer<T extends PortableTools>(
@@ -187,7 +188,7 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
         if (headers.has(header.toLowerCase())) throw error('duplicate header name');
         if (Object.hasOwn(Object.prototype, name)) throw error('name reserved by the SDK tool registry');
         headers.add(header.toLowerCase());
-      }) as Tool['inputSchema'];
+      }) as Tool['inputSchema'] & JsonSchemaType;
       const tool: Tool = {
         name,
         title,
@@ -201,7 +202,7 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
       if (!isSpecType.Tool(tool)) throw new TypeError('Invalid MCP tool definition: ' + name);
       // Core owns argument validation and transforms. The SDK needs the wire
       // shape for its HTTP header checks before it invokes the callback.
-      const input = headers.size ? z.unknown().meta(inputSchema) : undefined;
+      const input = headers.size ? fromJsonSchema(inputSchema, validator) : undefined;
       return { tool, input, execute, enabled, action, validate: outputValidator(schema) };
     },
   );

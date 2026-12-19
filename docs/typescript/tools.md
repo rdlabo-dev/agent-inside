@@ -210,7 +210,7 @@ Use `enabled` to restrict availability.
 
 Define shared operations with `tool` from `@agent-inside/core`. Import
 `bindTools` from `@agent-inside/core/tools` only when an adapter needs to
-invoke them directly. This helper entry point loads Zod.
+invoke them directly.
 Use the same tools map with `createAgent`. The map key supplies the name.
 Both use the same schema and confirmation checks.
 
@@ -288,8 +288,7 @@ Registration rejects provider tools with an SDK approval requirement
 because the app cannot enforce that check before remote execution.
 
 The root `tool` accepts Standard Schema validators that also expose a JSON
-input schema. It works without Zod or the AI SDK. The `pageCursor` export
-from `@agent-inside/core/tools` remains a Zod schema for use in Zod objects.
+input schema. It works without Zod or the AI SDK.
 
 ## Dates in portable tools
 
@@ -392,8 +391,9 @@ A missing page cannot support a complete total.
 
 For a read returning a large JSON value, set `paginate: true` on
 its definition. Chat and MCP tools then accept an optional `cursor` and
-return the same pages as a direct binding. Leave this option off for native cursors. For a custom read, use `pageCursor` from
-`@agent-inside/core/tools` as the schema for the `cursor` field.
+return the same pages as a direct binding. Leave this option off for native cursors.
+For a custom read, let your input schema accept a missing or nullable
+`cursor` string, for example `cursor: z.string().nullish()` with Zod.
 Automatic paging accepts closed or stripping object schemas with field-level
 checks. For whole-object refinements, open objects or custom cursors, use
 `pageToolResult` explicitly so transport fields cannot satisfy a business rule.

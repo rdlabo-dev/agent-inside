@@ -243,7 +243,6 @@ fn closed_shapes_apply_to_approval_recovery_and_reject_unsupported_catalogs() {
             json!({"question":"Reserve", "call":{"name":"reserve","args":{"lines":[item]}}});
         let request = turn.recover(Journal {
             question: "Reserve".into(),
-            budget_scope: None,
             saved,
         });
         assert_eq!(request, json!({"stop":"thread_conflict"}));
@@ -345,7 +344,7 @@ fn durable_actions_require_a_version_and_an_operation() {
 }
 
 #[test]
-fn budget_scope_binds_pending_and_claimed_operations() {
+fn recovery_checks_the_operation_and_reconciles_without_new_inference() {
     fn booking() -> Turn {
         let params = parameters(&[("sku", "string")]);
         start(
@@ -355,43 +354,46 @@ fn budget_scope_binds_pending_and_claimed_operations() {
         )
         .unwrap()
     }
-    fn begin(saved: Value, scope: Option<&str>) -> Value {
-        let mut journal = json!({"question":"Reserve","saved":saved});
-        if let Some(scope) = scope {
-            journal["budgetScope"] = json!(scope);
-        }
-        json!({"value":null, "journal":journal, "operation":"order-1"})
+    fn begin(saved: Value) -> Value {
+        json!({"value":null, "journal":{"question":"Reserve", "saved":saved}, "operation":"order-1"})
     }
     let mut turn = booking();
-    step(&mut turn, begin(Value::Null, Some("shop")));
+    step(&mut turn, begin(Value::Null));
     let call = json!({"name":"reserve","args":{"sku":"red"}});
     step(&mut turn, json!({"value":{"calls":[call]}}));
     step(&mut turn, json!({"value":"accept"}));
     let diff = json!({"revision":"r","summary":"Reserve","changes":{"count":{"after":1}}});
     step(&mut turn, json!({"value":diff}));
     let pending = step(&mut turn, json!({"value":false}))["pending"].clone();
-    let mut resumed = booking();
+    let mut blocked = booking();
+    blocked.set_limits(Some(0), None).unwrap();
     assert_eq!(
-        step(&mut resumed, begin(pending.clone(), Some("shop")))["preview"],
-        call
+        step(&mut blocked, begin(Value::Null))["stop"],
+        "budget_exceeded"
     );
+    let mut resumed = booking();
+    resumed.set_limits(Some(0), None).unwrap();
+    assert_eq!(step(&mut resumed, begin(pending.clone()))["preview"], call);
     assert_eq!(step(&mut resumed, json!({"value":diff}))["approve"], call);
     let claim = step(
         &mut resumed,
         json!({"value":{"approved":pending,"authorized":true,"valid":true,"revision":"r"}}),
     )["claim"]
         .clone();
+    let approved = json!({"claimed":claim, "authorized":true, "valid":true, "revision":"r"});
+    assert_eq!(
+        step(&mut resumed, json!({"value":approved}))["execute"][0],
+        call
+    );
+    let completed = step(&mut resumed, json!({"value":["Reserved"]}));
+    assert_eq!(completed["complete"], "Reserved");
+    assert_eq!(completed["usage"]["totalTokens"], 0);
     for saved in [&pending, &claim] {
-        assert_eq!(saved["budgetScope"], "shop");
-        for scope in [None, Some("other")] {
-            let result = step(&mut booking(), begin(saved.clone(), scope));
-            assert_eq!(result["stop"], "thread_conflict");
-        }
         for (key, value) in [("operation", "other"), ("state", "completed")] {
             let mut changed = saved.clone();
             changed[key] = json!(value);
             assert_eq!(
-                step(&mut booking(), begin(changed, Some("shop")))["stop"],
+                step(&mut booking(), begin(changed))["stop"],
                 "thread_conflict"
             );
         }
@@ -403,8 +405,9 @@ fn budget_scope_binds_pending_and_claimed_operations() {
         ("constructor", "stop", "thread_conflict"),
     ] {
         let mut recovered = booking();
+        recovered.set_limits(Some(0), None).unwrap();
         assert_eq!(
-            step(&mut recovered, begin(claim.clone(), Some("shop")))["reconcile"],
+            step(&mut recovered, begin(claim.clone()))["reconcile"],
             call
         );
         let reply = step(
@@ -964,41 +967,48 @@ fn latest_clarification_takes_precedence_over_an_older_argument_rejection() {
 }
 
 #[test]
-fn cached_charge_and_reported_cost_fill_the_last_fraction_of_a_budget() {
-    let mut turn = start(3, "[]").unwrap();
-    let policy = json!({"tokenLimit":100,"reserveTokens":10,"costLimit":0.3,"reserveCost":0.1});
-    fn transact(turn: &Turn, request: Value) -> Value {
-        serde_json::from_str(&turn.transact(&request.to_string()).unwrap()).unwrap()
-    }
-    let held = transact(&turn, json!({"id":"first","policy":policy}));
+fn an_interruption_records_a_pending_response_once() {
+    let mut turn = start(2, "[]").unwrap();
+    let next = step(&mut turn, json!({"value":null}));
+    let usage = Some(r#"{"tokens":10,"charge":{"cost":"0.1"}}"#);
+    turn.interrupt(true, usage);
+    turn.interrupt(true, usage);
+    assert_eq!(turn.usage.summary()["totalTokens"], 10);
+    assert_eq!(turn.usage.summary()["cost"], 0.1);
+    assert_eq!(turn.usage.attempts[0]["stage"], next["generate"]["tier"]);
+    assert!(turn.step_json(r#"{"value":null}"#).is_err());
+
+    let mut failed = start(2, "[]").unwrap();
+    failed.interrupt(false, Some("{}"));
+    assert!(failed.usage.summary()["totalTokens"].is_null());
+    assert!(failed.usage.summary()["cost"].is_null());
+}
+
+#[test]
+fn a_missing_count_blocks_new_model_work_but_keeps_observed_charges() {
+    let mut turn = Turn::configured(r#"{"maxTokens":9}"#, "[]").unwrap();
     // One ordinary and one cached input cost exactly 0.1 together.
     let rate = json!({"input":75000,"cachedInput":25000,"output":1});
-    turn.usage
-        .record(
-            "generate",
-            Some(2),
-            &json!({"inputTokens":2,"cachedInputTokens":1,"outputTokens":0,"rate":rate}),
-        )
-        .unwrap();
-    turn.usage
-        .record(
-            "review",
-            Some(1),
-            &json!({"inputTokens":1,"outputTokens":0,"rate":rate,"cost":"0.1"}),
-        )
-        .unwrap();
-    let settled = transact(&turn, json!({"id":"first","account":held["account"]}));
-    assert_eq!(settled["account"]["usd"], "0.2");
-    let last = transact(
-        &turn,
-        json!({"id":"last","policy":policy,"account":settled["account"]}),
+    let selection = step(
+        &mut turn,
+        json!({
+            "value":null, "tokens":2,
+            "charge":{"inputTokens":2,"cachedInputTokens":1,"outputTokens":0,"rate":rate}
+        }),
     );
-    assert_eq!(last["granted"], true);
-    let extra = transact(
-        &turn,
-        json!({"id":"extra","policy":policy,"account":last["account"]}),
+    assert!(selection.get("generate").is_some());
+    let result = step(
+        &mut turn,
+        json!({
+            "value":{"text":"unverified"},
+            "charge":{"inputTokens":1,"outputTokens":0,"rate":rate,"cost":"0.1"}
+        }),
     );
-    assert_eq!(extra["granted"], false);
+    assert_eq!(result["stop"], "budget_exceeded");
+    assert!(result["usage"]["totalTokens"].is_null());
+    assert_eq!(result["usage"]["inputTokens"], 3);
+    assert_eq!(result["usage"]["cost"], 0.2);
+    assert!(result.get("review").is_none() && result.get("complete").is_none());
 }
 
 #[test]

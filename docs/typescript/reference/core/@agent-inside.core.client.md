@@ -180,16 +180,6 @@ Validated business data or a control message, never both.
 | --------------------------------- | ------------ |
 | <a id="type-parameter-t"></a> `T` | `object`     |
 
-## Variables
-
-### agentAccept
-
-```ts
-const agentAccept: 'text/event-stream, application/json;q=0.9' = 'text/event-stream, application/json;q=0.9';
-```
-
-Request an event stream with JSON as a fallback.
-
 ## Functions
 
 ### createAgentClient()
@@ -285,23 +275,3 @@ Decode streamed reply events incrementally.
 ##### Returns
 
 `Decoder`\<[`ClientResult`](#clientresult)\<`R`\>\>
-
----
-
-### isEventStream()
-
-```ts
-function isEventStream(contentType: string | null): boolean;
-```
-
-Check whether a response carries server-sent events.
-
-#### Parameters
-
-| Parameter     | Type               |
-| ------------- | ------------------ |
-| `contentType` | `string` \| `null` |
-
-#### Returns
-
-`boolean`

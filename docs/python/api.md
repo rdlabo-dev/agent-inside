@@ -46,7 +46,7 @@ or a [custom provider](providers/README.md#implement-the-provider). The provider
 result = await agent.run(
     question, context=None, instructions=None, output=None, prior=(),
     limits=None, ephemeral=None,
-    steering=None, budget=None, on_event=None, run_id=None,
+    steering=None, limit_tokens=None, on_event=None, run_id=None,
 )
 ```
 
@@ -60,10 +60,10 @@ Use `agent.thread()` before the first turn to keep history.
 | `instructions` | Trusted text for generation and review on this turn only. Keep private services in `context`. |
 | `output`                                        | A [public result type](tools.md#validate-a-read-result) for the final model answer.                                             |
 | `prior`                                         | Supply earlier `(question, answer)` pairs from this conversation.                                                               |
-| `limits` | Set [per-run limits](invocation.md#set-limits-for-one-run) for generation, retries, time, tokens and tool calls. |
+| `limits` | Set [per-run limits](invocation.md#set-limits-for-one-run) for generation, retries, time and tool calls. |
 | `ephemeral` | Supply model-visible JSON data for this invocation. Keep private services in `context`. |
 | `steering`                                      | Supply corrections during a run. See the [queue protocol](../../runtime/README.md#context-and-corrections).            |
-| `budget`                                        | Set a [token allowance or application account](usage.md). |
+| `limit_tokens` | [Remaining tokens](usage.md) for one run. Zero skips inference. |
 | `on_event`, `run_id`                            | Observe progress and correlate events. A run ID identifies an invocation. Keep the run ID for recovery.                   |
 
 A turn defaults to five generation attempts, including drafts, corrections

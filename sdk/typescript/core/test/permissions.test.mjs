@@ -91,23 +91,13 @@ test('authorize after acquiring the thread lock and refresh services for each tu
   assert.equal(rows.size, 1);
 });
 
-test('custom identity defaults billing to the owner and keeps unrelated owners separate', async () => {
-  const agent = createAgent({ provider, tools });
-  const run = user => agent.run('red', { scope: [user], context: policy.context, budget: { limitTokens: 999 } });
-  const first = await run('alice');
-  assert.match(first.text, /92/);
-  assert.ok(first.usage.totalTokens > 0);
-  assert.equal((await run('alice')).budget.usedTokens, first.usage.totalTokens * 2);
-  assert.equal((await run('bob')).budget.usedTokens, first.usage.totalTokens);
-});
-
-test('rejoining with the same local access version isolates history without resetting spending', async () => {
+test('rejoining with a new owner scope cannot read prior history or spend tokens on the stale thread', async () => {
   let membership = 'first';
   const agent = createAgent({ provider, tools });
   const handle = id => agent.thread({ scope: ['alice', membership], id });
   const settings = () => ({
     context: policy.context,
-    budget: { accountId: 'alice', limitTokens: 999 },
+    limitTokens: 999,
   });
   const first = await handle().run('red', settings());
   assert.match(first.text, /92/);
@@ -117,27 +107,6 @@ test('rejoining with the same local access version isolates history without rese
   assert.equal(stale.usage.totalTokens, 0);
   const next = await handle().run('red', settings());
   assert.match(next.text, /92/);
-  assert.equal(next.budget.usedTokens, first.usage.totalTokens + next.usage.totalTokens);
-});
-
-test('changing scope or access version does not renew a budget', async () => {
-  let accessVersion = '1';
-  const agent = createAgent({
-    provider,
-    tools,
-  });
-  const run = (scopeId, accountId) =>
-    agent.run('red', {
-      scope: ['alice', scopeId, accessVersion],
-      context: policy.context,
-      budget: { accountId: accountId ?? 'alice', limitTokens: 999 },
-    });
-  const one = await run('A');
-  accessVersion = '2';
-  const two = await run('B');
-  assert.equal(two.budget.usedTokens, one.usage.totalTokens + two.usage.totalTokens);
-  const named = await run('B', 'org');
-  assert.equal(named.budget.usedTokens, named.usage.totalTokens);
 });
 
 test('low-level builders never discard permission declarations', () => {
@@ -186,15 +155,15 @@ test('direct models reject misplaced limits before inference', async () => {
     transport: assert.fail,
   };
   const agent = createPublicAgent({ model });
-  for (const settings of [{ limits: { maxTokens: 0 } }, { budget: { limitTokens: 0 } }, { maxTokens: 0 }]) {
+  for (const settings of [{ limitTokens: 0 }, { maxTokens: 0 }]) {
     assert.throws(() => createPublicAgent({ model, ...settings }), /Unsupported agent/);
-    assert.throws(() => agent.thread({ scope: ['x'], ...settings }), /limit|budget/i);
+    assert.throws(() => agent.thread({ scope: ['x'], ...settings }), /limit|tokens/i);
   }
   const thread = agent.thread();
   const invalid = { maxTurnTokens: 0 };
-  await assert.rejects(thread.run('red', invalid), /limits/);
-  await assert.rejects(thread.runStreamed('red', invalid).result, /limits/);
-  await assert.rejects(agent.handle(new Request('https://example.test'), invalid), /limits/);
+  await assert.rejects(thread.run('red', invalid), /maxTurnTokens/);
+  await assert.rejects(thread.runStreamed('red', invalid).result, /maxTurnTokens/);
+  await assert.rejects(agent.handle(new Request('https://example.test'), invalid), /maxTurnTokens/);
 });
 
 test('structured definitions reject unsupported paging on registration', () => {

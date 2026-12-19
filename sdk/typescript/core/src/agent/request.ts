@@ -6,40 +6,13 @@ import type { ModelSchema } from '../schema.js';
 import {
   checkLimitPlacement,
   type NoTopLevelLimits,
-  type NoBudgetLimits,
   validateLimits,
   type InvocationLimits,
 } from '../usage/invocation.js';
 import { outputContract, type OutputContract } from '../loop/output.js';
 import { checkKeys } from '../utils/options.js';
-import type { BudgetStore } from '../usage/budget-store.js';
-import { tokenAllowance, type TokenAllowance, type ReservedBudget } from '../usage/budget.js';
-import { checkBudget } from '../usage/limits.js';
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
-
-type AccountOptions<T> = T extends TokenAllowance ? Omit<T, 'scope'> & { accountId?: string; scope?: never } : never;
-/** Set a fixed or monthly token allowance and optionally share it across runs by account ID. */
-export type BudgetOptions = AccountOptions<TokenAllowance> & NoBudgetLimits;
-
-// Snapshot public fields explicitly so prototype accessors cannot drop the opening balance.
-function allowanceOptions(budget: BudgetOptions, defaultScope: string): TokenAllowance {
-  const { accountId, limitTokens, monthlyTokens, store, usedTokens, maxTurnTokens } = budget;
-  if (accountId !== undefined && (typeof accountId !== 'string' || !accountId.trim()))
-    throw new TypeError('Expected a nonempty budget accountId');
-  const base = {
-    // An owner partition is a JSON array. Named accounts occupy a disjoint namespace.
-    scope: accountId === undefined ? defaultScope : JSON.stringify({ accountId }),
-    store,
-    usedTokens,
-    maxTurnTokens,
-    holdTtlMs: budget.holdTtlMs,
-    now: budget.now,
-  };
-  if (limitTokens !== undefined && monthlyTokens !== undefined)
-    throw new TypeError('Choose either limitTokens or monthlyTokens');
-  return limitTokens === undefined ? { ...base, monthlyTokens } : { ...base, limitTokens };
-}
 
 interface OwnerOptions {
   /** Stable owner partition. Always set this from authentication on a shared server. */
@@ -53,18 +26,17 @@ const runKeys = [
   'onEvent',
   'limits',
   'output',
-  'budget',
+  'limitTokens',
   'scope',
   'threadId',
   'prior',
 ] as const;
 /** Owner scope for starting or reopening a thread. Derive it from the authenticated caller. */
 export type ThreadOptions = OwnerOptions & { id?: string | undefined };
-/** Token allowance or reservation policy applied before the run starts inference. */
-type RunBudget = BudgetOptions | ReservedBudget;
 type Context<C> = C | (() => C | null | Promise<C | null>);
 export type ExecutionOptions<C extends object = object> = NoTopLevelLimits & {
-  budget?: RunBudget | undefined;
+  /** Stop starting model calls once this run reaches the supplied token count. */
+  limitTokens?: number;
   instructions?: string;
   /** Observe events from this turn as they occur. */
   onEvent?: import('../types/events.js').Observer;
@@ -113,8 +85,8 @@ function temporary(value: ExecutionOptions['ephemeral']) {
   return { role: 'user' as const, content };
 }
 export interface ResolvedRequest {
+  limitTokens?: number;
   ephemeral?: ReturnType<typeof temporary>;
-  budgetScope?: string;
   limits?: InvocationLimits;
   output?: OutputContract;
   context?: object;
@@ -122,7 +94,6 @@ export interface ResolvedRequest {
   activeNames?: readonly string[];
   instructions?: string;
   onEvent?: import('../types/events.js').Observer;
-  allowance?: ReservedBudget;
   signal?: AbortSignal;
 }
 
@@ -141,49 +112,37 @@ function checkContext(value: unknown) {
     throw new TypeError('Expected a private request context');
 }
 
-export function requestScope(options: { accounts: BudgetStore }) {
-  const { accounts } = options;
-  function spending(budget: RunBudget | undefined, scope?: readonly string[]) {
-    checkBudget(budget);
-    if (!budget || 'reserve' in budget) return { allowance: budget };
-    if ('scope' in budget) throw new TypeError('Use a token allowance with accountId');
-    const account = allowanceOptions(budget, JSON.stringify(scope ?? []));
-    return {
-      allowance: tokenAllowance({ ...account, store: account.store ?? accounts }),
-      budgetScope: JSON.stringify(['run', account.monthlyTokens !== undefined, account.scope]),
-    };
-  }
-  function resolve(session: ExecutionOptions, scope?: readonly string[]): ResolvedRequest {
-    checkLimitPlacement(session);
-    checkKeys(session, runKeys, 'run');
-    const { context, signal, instructions, onEvent } = session;
-    if (instructions !== undefined && typeof instructions !== 'string')
-      throw new TypeError('Expected instructions text');
-    if (onEvent !== undefined && typeof onEvent !== 'function') throw new TypeError('Expected an event observer');
-    const refresh =
-      typeof context === 'function'
-        ? async () => {
-            const value = await context();
-            if (value !== null) checkContext(value);
-            return value;
-          }
-        : undefined;
-    if ('context' in session && !refresh) checkContext(context);
+export function resolve(session: ExecutionOptions): ResolvedRequest {
+  checkLimitPlacement(session);
+  checkKeys(session, runKeys, 'run');
+  const { context, signal, instructions, onEvent } = session;
+  if (instructions !== undefined && typeof instructions !== 'string') throw new TypeError('Expected instructions text');
+  if (onEvent !== undefined && typeof onEvent !== 'function') throw new TypeError('Expected an event observer');
+  const refresh =
+    typeof context === 'function'
+      ? async () => {
+          const value = await context();
+          if (value !== null) checkContext(value);
+          return value;
+        }
+      : undefined;
+  if ('context' in session && !refresh) checkContext(context);
 
-    const limits = validateLimits(session.limits);
-    const timeout = limits?.timeoutMs === undefined ? undefined : AbortSignal.timeout(limits.timeoutMs);
-    const output = session.output;
-    return {
-      context: refresh ? undefined : context,
-      refresh,
-      ephemeral: temporary(session.ephemeral),
-      signal: timeout && signal ? AbortSignal.any([signal, timeout]) : (timeout ?? signal),
-      ...spending(session.budget, scope),
-      instructions,
-      onEvent,
-      limits,
-      output: output === undefined ? undefined : outputContract(output),
-    };
-  }
-  return resolve;
+  const { limitTokens } = session;
+  if (limitTokens !== undefined && (!Number.isSafeInteger(limitTokens) || limitTokens < 0))
+    throw new RangeError('Invalid limitTokens');
+  const limits = validateLimits(session.limits);
+  const timeout = limits?.timeoutMs === undefined ? undefined : AbortSignal.timeout(limits.timeoutMs);
+  const output = session.output;
+  return {
+    context: refresh ? undefined : context,
+    refresh,
+    ephemeral: temporary(session.ephemeral),
+    signal: timeout && signal ? AbortSignal.any([signal, timeout]) : (timeout ?? signal),
+    limitTokens,
+    instructions,
+    onEvent,
+    limits,
+    output: output === undefined ? undefined : outputContract(output),
+  };
 }

@@ -1,48 +1,32 @@
 # Usage and cost
 
 A single availability check can involve generation, review and a second
-generation. Use `result.usage.calls` to inspect individual attempts and
-`result.usage.total_tokens` and `result.usage.cost` for the whole run.
-An unknown charge is `None`. Keep the trace on the server.
+generation. Read `result.usage.calls` for individual attempts and
+`result.usage.cost` for the total price. Keep the trace on the server.
 
 ## Per-user allowances
 
-For one process, pass a fixed or monthly token allowance. Reuse the agent
-and a stable account ID across threads. For example, the host can load
-a monthly limit from its subscription service.
+For a single request with no concurrent work, compute the remaining tokens
+from the authenticated user's balance.
 
 ```python
-plan = await subscriptions.current(tenant.id, member.id)
-budget = {"account_id": member.billing_id, "monthly_tokens": plan.monthly_tokens}
-result = await agent.run(message, context=shop, budget=budget)
+remaining = max(0, user.token_limit - user.used_tokens)
+result = await agent.run(question, limit_tokens=remaining)
+used = result.usage.total_tokens
 ```
 
-Use `limit_tokens` instead of `monthly_tokens` for a balance without a reset.
-Monthly balances roll over at midnight UTC on the first of each month.
-The account ID stays the same for recovery and cancellation. Custom providers
-must [report token counts with Metered](providers/README.md#implement-the-provider).
-Missing counts block further reservations until the account is reconciled.
-`used_tokens` sets a floor on settled spend. Each turn reserves up to
-`max_turn_tokens` (default 12,000) or the remaining balance. This account
-lives in memory and loses its balance on restart. Use an atomic store for
-multiple workers, durable approvals or USD accounting.
+Omit `limit_tokens` for no per-run token limit. Zero skips inference.
+The limit includes classification, generation and review. A response can
+cross the threshold. Record its full usage, even on a `budget_exceeded` stop.
+An unknown total is `None`. Reconcile it with the provider before reusing
+capacity. A missing price is independent of a missing count.
 
-## Use an application account
+For concurrent requests, [reserve tokens atomically in your application](../architecture.md#account-for-usage-across-requests).
+Pass a fresh allowance when a recovery can call the model again.
+Use `limits={"max_output_tokens": 800}` to cap the output of each generation.
+Custom providers should [report token counts with Metered](providers/README.md#implement-the-provider).
 
-Resolve the account from the signed-in user on each request. Keep its
-billing period and identity stable during approval and recovery.
-
-```python
-account = await subscriptions.current(tenant.id, member.id)
-result = await agent.run(message, context=shop, budget=account, limits={"max_steps": 3})
-```
-
-Stop if account lookup fails. Passing `None` disables the account limit.
-The account supplies a policy and an atomic `update(change)` operation.
-Follow the [reservation and settlement contract](../../runtime/README.md#reserve-and-settle-a-private-test-account).
-A stored run also needs a stable nonempty `account.scope` string. This
-identifies the budget separately from the conversation owner.
-
-A turn can stop with `budget_exceeded`. The last in-flight response can
-exceed a reservation and is charged in full. Reconcile missing charges
-before allowing more work.
+When streaming, the final event carries `result`. If the consumer closes
+the iterator early, check `total_tokens` on the `run.completed` event
+sent to `on_event`. Provider exceptions, failed conversation saves and
+cancellations can carry observed `error.usage`. Count each attempt once.

@@ -51,10 +51,7 @@ impl Turn {
                             || raw.get("charge").is_some()
                             || raw["value"].get("classification").is_some());
                     if provider || classified {
-                        let tokens = raw["tokens"]
-                            .as_u64()
-                            .filter(|n| *n <= super::limits::MAX - self.usage.known_tokens);
-                        self.usage.record(stage, tokens, &raw["charge"])?;
+                        self.usage.record_partial(stage, &raw);
                     }
                 }
                 self.phase = Phase::End;
@@ -105,8 +102,8 @@ impl Turn {
     pub fn selection(&mut self, step: f64, name: &str) -> Option<String> {
         self.notice(step, name)
     }
-    pub fn finish(&mut self, cancelled: bool) -> String {
-        self.interrupt(cancelled)
+    pub fn finish(&mut self, cancelled: bool, pending: Option<String>) -> String {
+        self.interrupt(cancelled, pending.as_deref())
     }
     #[wasm_bindgen(js_name = configured)]
     pub fn configured_js(limits: &str, definitions: &str) -> Result<Self, String> {
@@ -116,9 +113,6 @@ impl Turn {
     #[wasm_bindgen(constructor)]
     pub fn new(steps: u32, definitions: &str) -> Result<Self, String> {
         super::start(steps, definitions).map_err(String::from)
-    }
-    pub fn budget(&self, data: &str) -> Result<String, String> {
-        self.transact(data).map_err(String::from)
     }
     pub fn step(&mut self, response: &str) -> Result<String, String> {
         self.step_json(response).map_err(String::from)
@@ -153,7 +147,6 @@ impl Turn {
         let journal = super::Journal {
             question: format!("tools/call {}", call.name),
             saved: serde_json::from_str(saved).map_err(|_| invalid())?,
-            budget_scope: None,
         };
         self.bind(operation, &journal)
             .map_err(PyValueError::new_err)?;
@@ -191,8 +184,9 @@ impl Turn {
     fn selection(&mut self, step: f64, name: &str) -> Option<String> {
         self.notice(step, name)
     }
-    fn finish(&mut self, cancelled: bool) -> String {
-        self.interrupt(cancelled)
+    #[pyo3(signature = (cancelled, pending=None))]
+    fn finish(&mut self, cancelled: bool, pending: Option<&str>) -> String {
+        self.interrupt(cancelled, pending)
     }
     #[staticmethod]
     fn retry_after(seconds: &str) -> Option<u64> {
@@ -213,10 +207,6 @@ impl Turn {
     #[new]
     fn new(steps: u32, definitions: &str) -> PyResult<Self> {
         super::start(steps, definitions).map_err(pyo3::exceptions::PyValueError::new_err)
-    }
-    fn budget(&self, data: &str) -> PyResult<String> {
-        self.transact(data)
-            .map_err(pyo3::exceptions::PyValueError::new_err)
     }
     fn step(&mut self, response: &str) -> PyResult<String> {
         self.step_json(response)

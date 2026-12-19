@@ -1,8 +1,7 @@
 import type { Observer, StreamSignal } from '../types/events.js';
 import { usageSummary } from '../usage/cost.js';
 import { failureReason } from './turn.js';
-import { BudgetDenied } from '../transport/http.js';
-import { agentError, responseCode, type AgentErrorCode } from '../transport/errors.js';
+import { agentError, type AgentErrorCode } from '../transport/errors.js';
 import type { Control } from '../conversation/control.js';
 import { Observation } from '../conversation/observation.js';
 import type { ThreadState } from '../conversation/thread-state.js';
@@ -45,7 +44,7 @@ export class RunContext {
     // Approval can dispatch a tool without starting a model ledger.
     const trace = result.trace.length ? result.trace : this.observation.trace();
     const run = { ...result, usage, trace, runId: this.originalId ?? this.runId };
-    // A failed response, settlement or save must not erase a dispatched operation.
+    // A failed response or save must not erase a dispatched operation.
     const code = result.errorCode;
     const text = this.observation.receipt;
     if (!code || !text) return run;
@@ -71,11 +70,7 @@ export async function observeRun(
     errorCode = result.errorCode;
     return result;
   } catch (error) {
-    errorCode = signal?.aborted
-      ? 'cancelled'
-      : error instanceof BudgetDenied
-        ? responseCode(error.response)
-        : 'internal_error';
+    errorCode = signal?.aborted ? 'cancelled' : 'internal_error';
     throw error;
   } finally {
     const status = result?.finishReason ?? failureReason(errorCode ?? 'internal_error');

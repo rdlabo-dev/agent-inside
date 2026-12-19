@@ -97,7 +97,7 @@ class Session:
         return verdict
 
     def classify(self, question):
-        return {"needsReasoning": True} if self.call.get("reasoning") else None
+        return Metered({"needsReasoning": True} if self.call.get("reasoning") else None, 0)
 
     async def ask(self, question, call="{}"):
         self.call = json.loads(call)
@@ -119,9 +119,9 @@ class Session:
             target = self.agent.threads(demo_store, version="1").thread(scope=["demo"])
         reply = await target.run(
             question,
+            limit_tokens=0 if self.call.get("exhausted") else 12000,
             limits={
                 "max_steps": 5,
-                "max_tokens": 0 if self.call.get("exhausted") else 12000,
                 "max_retries": 0,
                 "timeout_ms": 60000,
             },

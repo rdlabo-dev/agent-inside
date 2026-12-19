@@ -23,7 +23,7 @@ function snapshot(value, name) {
 }
 
 // Call after authentication. The server chooses the authorized service,
-// billing account and conversation from the session, never the message body.
+// token limit and conversation from the session, never the message body.
 export async function handleAgent(agent, request, options = {}) {
   return dispatch(agent, request, requestOptions(options));
 }
@@ -33,13 +33,14 @@ async function dispatch(agent, request, runOptions) {
 
 function requestOptions(options) {
   const optionsSnapshot = snapshot(options, 'request options');
-  const { threadId, limits, budget } = optionsSnapshot;
+  const { threadId, limits, limitTokens } = optionsSnapshot;
   for (const key of Object.keys(optionsSnapshot)) {
-    if (!['threadId', 'scope', 'context', 'budget', 'limits', 'state', 'save'].includes(key))
+    if (!['threadId', 'scope', 'context', 'limitTokens', 'limits', 'state', 'save'].includes(key))
       throw new TypeError('Unsupported request option: ' + key);
   }
   const runOptions = {
     threadId,
+    limitTokens,
     limits: limits === undefined ? undefined : snapshot(limits, 'limits'),
   };
   if ('context' in optionsSnapshot) runOptions.context = optionsSnapshot.context;
@@ -49,7 +50,6 @@ function requestOptions(options) {
     if (!Array.isArray(scope)) throw new TypeError('Expected scope');
     runOptions.scope = [...scope];
   }
-  if (budget !== undefined) runOptions.budget = snapshot(budget, 'budget');
   return runOptions;
 }
 
@@ -59,8 +59,7 @@ export async function handleInventory(agent, request, user, session) {
   const options = requestOptions({
     scope: [user.tenantId, user.userId],
     context: { inventory: user.inventory, canReadStock: user.canReadStock === true },
-
-    budget: user.budget,
+    limitTokens: user.limitTokens,
     limits: user.limits,
   });
   async function work() {

@@ -12,7 +12,7 @@ import { MockLanguageModelV3 } from 'ai/test';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { defineProvider } from '../../provider.js';
-import { createAgent, memoryBudgetStore, reservedTokens } from '../../index.js';
+import { createAgent } from '../../index.js';
 import { openRouterJev, openRouterProvider } from '../openrouter/decisions.js';
 import type { JevDecision } from '../../types/provider.js';
 
@@ -304,11 +304,11 @@ it.each([
   [1, 2],
   [9, 9],
   [11, 11],
-])('refuses further work at %i tokens and charges completed calls', async (maxTurnTokens, tokens) => {
+])('refuses further work at %i tokens and charges completed calls', async (limitTokens, tokens) => {
   const h = setup([[call('red')], '12']);
   const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools }).run(
     'stock?',
-    { limits: { maxTokens: maxTurnTokens } },
+    { limitTokens },
   );
   expect(result.usage).toMatchObject({ totalTokens: tokens, budgetStopped: true });
   expect(h.read).not.toHaveBeenCalled();
@@ -319,7 +319,7 @@ it('returns an accepted answer when no further work is needed', async () => {
   const h = setup(['12']);
   const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools }).run(
     'stock?',
-    { limits: { maxTokens: 11 } },
+    { limitTokens: 11 },
   );
   expect(result.text).toBe('12');
   expect(result.usage.budgetStopped).toBeUndefined();
@@ -339,7 +339,7 @@ it('does not advance an unreviewed checkpoint when summarization consumes the bu
   const messages = Array.from({ length: 18 }, (_, i) => 'turn ' + i);
   const result = await managedRuntime({ provider: { models: h.models, jev: h.decide }, tools: h.tools }).run(
     'when?',
-    execution({ limits: { maxTokens: 7 } }),
+    execution({ limitTokens: 7 }),
     { history: { messages }, recent: messages.slice(-6) },
   );
   expect(result.state.checkpoint).toBeUndefined();
@@ -392,59 +392,22 @@ it('uses the OpenRouter connection for Jev and model selection', async () => {
   expect(result.usage.totalTokens).toBe(10);
 });
 
-it('serializes a public thread and settles each reservation once', async () => {
+it('serializes a public thread', async () => {
   const h = setup(['one', 'two', 'three']);
   let saved: string | undefined;
   const save = vi.fn(async (_key: string, state: NonNullable<typeof saved>) => {
     saved = state;
   });
-  const settle = vi.fn(async () => {});
-  const reserve = vi.fn(async () => ({ settle }));
   const thread = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools })
     .threads({ conversations: { load: async () => saved, save } })
     .thread({ scope: ['local'] });
-  const settings = { budget: { reserve, maxTurnTokens: 100 } };
+  const settings = { limitTokens: 100 };
   const [first, second] = await Promise.all([thread.run('first', settings), thread.run('next', settings)]);
   expect([first.text, second.text]).toEqual(['one', 'two']);
   expect(threadSnapshot.decode(saved!).recent).toEqual(['first', 'one', 'next', 'two']);
-  expect(reserve.mock.calls).toEqual([[100], [100]]);
   expect((await thread.run('final', settings)).text).toBe('three');
   expect(threadSnapshot.decode(saved!).recent).toEqual(['first', 'one', 'next', 'two', 'final', 'three']);
   expect(save).toHaveBeenCalledTimes(3);
-  expect(settle).toHaveBeenCalledTimes(3);
-});
-
-it('passes HTTP denials through before inference and settles failed turns without saving them', async () => {
-  const h = setup([[call('red')]]);
-  const load = vi.fn(async () => undefined);
-  const save = vi.fn(async () => {});
-  const settle = vi.fn(async () => {});
-  const reserve = vi
-    .fn(async () => ({ settle }) as { settle: typeof settle } | { reply: Response })
-    .mockResolvedValueOnce({ reply: new Response(null, { status: 429 }) });
-  const assistant = createAgent({
-    model: aiSdk({
-      models: h.models,
-      async jev(input) {
-        if (input.questions.review) throw Error('offline');
-        return h.decide(input);
-      },
-    }),
-    tools: h.tools,
-  }).threads({ conversations: { load, save } });
-  expect(
-    (await assistant.thread({ scope: ['local'] }).run('hi', { budget: { maxTurnTokens: 100, reserve } })).toResponse()
-      .status,
-  ).toBe(429);
-  expect(load).toHaveBeenCalledOnce();
-  expect(h.decide).not.toHaveBeenCalled();
-  expect(settle).not.toHaveBeenCalled();
-  expect(
-    (await assistant.thread({ scope: ['local'] }).run('hi', { budget: { maxTurnTokens: 100, reserve } })).usage
-      .totalTokens,
-  ).toBeNull();
-  expect(settle.mock.calls).toEqual([[expect.objectContaining({ totalTokens: 9 })]]);
-  expect(save).not.toHaveBeenCalled();
 });
 
 it('selects the cheaper capable provider model and charges actual rates', async () => {
@@ -462,7 +425,6 @@ it('selects the cheaper capable provider model and charges actual rates', async 
 
 it('loads before reserving and never charges a failed load', async () => {
   const h = setup([]);
-  const reserve = vi.fn(async () => ({ async settle() {} }));
   const agent = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) }).threads({
     conversations: {
       async load() {
@@ -471,11 +433,8 @@ it('loads before reserving and never charges a failed load', async () => {
       save: vi.fn(),
     },
   });
-  expect(
-    (await agent.thread({ scope: ['local'] }).run('hi', { budget: { maxTurnTokens: 100, reserve } })).errorCode,
-  ).toBe('internal_error');
+  expect((await agent.thread({ scope: ['local'] }).run('hi', { limitTokens: 100 })).errorCode).toBe('internal_error');
   expect(h.decide).not.toHaveBeenCalled();
-  expect(reserve).not.toHaveBeenCalled();
 });
 
 it('keeps one-shot dialogue outside the conversation store, including streamed turns', async () => {
@@ -525,7 +484,6 @@ it('routes a catalog read, reconsiders only reads without repeating the lookup',
   const schema = z.strictObject({ sku: z.string() });
   const wrong = vi.fn(() => 1);
   const write = vi.fn(() => 1);
-  const reserve = vi.fn(async () => ({ settle: vi.fn(async () => {}) }));
   const assistant = managedRuntime({
     provider: {
       models: { routine: 'routine', reasoning: 'reasoning', advanced: 'advanced' },
@@ -559,14 +517,13 @@ it('routes a catalog read, reconsiders only reads without repeating the lookup',
       }),
     },
   });
-  const result = await assistant.run('red stock', execution({ allowance: { maxTurnTokens: 100, reserve } }));
+  const result = await assistant.run('red stock', execution({ limitTokens: 100 }));
   expect(result.reply).toBe('12');
   expect(h.offered).toEqual([['wrong'], ['wrong', 'stock'], ['wrong', 'stock']]);
   expect(wrong).not.toHaveBeenCalled();
   expect(write).not.toHaveBeenCalled();
   expect(h.read).toHaveBeenCalledOnce();
   expect(result.usage.totalTokens).toBe(27);
-  expect((await reserve.mock.results[0]!.value).settle).toHaveBeenCalledWith(result.usage);
 });
 
 it('mixes hosted tools and portable reads while restricting an evidence retry to authorized reads', async () => {
@@ -599,87 +556,17 @@ it('mixes hosted tools and portable reads while restricting an evidence retry to
   expect(other).not.toHaveBeenCalled();
 });
 
-it('reserves and settles an external token hold through the root assistant', async () => {
-  const h = setup(['done']);
-  const reserve = vi.fn(async () => ({ status: 'reserved' as const, id: 'ticket' }));
-  const settle = vi.fn(async () => {});
-  const budget = reservedTokens({
-    scope: 'tenant',
-    period: () => 'month',
-    limitTokens: 400,
-    maxTurnTokens: 100,
-    store: { reserve, settle },
-  });
-  const assistant = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools });
-  const result = await assistant.run('question', { budget });
-  expect(result.text).toBe('done');
-  expect(reserve.mock.calls).toEqual([['tenant', 'month', 100, 400]]);
-  expect(settle.mock.calls).toEqual([['tenant', 'month', 'ticket', result.usage.totalTokens]]);
-});
-
-it('keeps a shared token allowance across a month boundary without adding the opening balance twice', async () => {
-  const h = setup(['one', 'two']);
-  const store = memoryBudgetStore();
-  const assistant = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) });
-  const budget = { limitTokens: 28, usedTokens: 10, store };
-  for (const usedTokens of [-1, 0.5, NaN, Infinity])
-    await expect(assistant.run('invalid', { budget: { ...budget, usedTokens } })).rejects.toThrow(RangeError);
-  vi.useFakeTimers({ toFake: ['Date'] });
-  try {
-    vi.setSystemTime(new Date('2026-12-31T23:59:59Z'));
-    expect((await assistant.run('one', { budget })).budget?.usedTokens).toBe(19);
-    vi.setSystemTime(new Date('2027-01-01T00:00:00Z'));
-    expect((await assistant.run('two', { budget })).budget).toEqual({
-      limitTokens: 28,
-      usedTokens: 28,
-      remainingTokens: 0,
-    });
-    expect((await assistant.run('three', { budget: { ...budget, usedTokens: 0 } })).toResponse().status).toBe(429);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it('reuses a token allowance and denies exhausted requests before classification', async () => {
-  const h = setup(['one', 'two']);
-  const assistant = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) });
-  const settings = { budget: { limitTokens: 118, usedTokens: 100 } };
-  for (const [message, usedTokens] of [
-    ['one', 109],
-    ['two', 118],
-  ] as const) {
-    const turn = await assistant.run(message, settings);
-    expect(turn.usage.totalTokens).toBe(9);
-    expect(turn.budget).toEqual({ limitTokens: 118, usedTokens, remainingTokens: 118 - usedTokens });
-  }
-  const response = (await assistant.run('three', settings)).toResponse();
-  expect(response.status).toBe(429);
-  expect(h.decide).toHaveBeenCalledTimes(2);
-});
-it('limits subsequent calls to the remaining grant and accounts for the complete last call', async () => {
-  const h = setup(['one']);
-  const assistant = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) });
-  const budget = { limitTokens: 10 };
-  await assistant.run('one', { budget });
-  expect(await assistant.run('two', { budget })).toMatchObject({
-    usage: { budgetStopped: true, totalTokens: 2 },
-    budget: { usedTokens: 11, remainingTokens: 0 },
-  });
-  expect(h.seen).toEqual(['small']);
-});
-
 it('threads keep the approved conversation and hide the server-side state over HTTP', async () => {
   const h = setup([[call('red')], '12', 'again']);
   const assistant = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools });
   const thread = assistant.thread();
-  const settings = { budget: { limitTokens: 100, usedTokens: 2 } };
+  const settings = { limitTokens: 98 };
   const stream = thread.runStreamed('red?', settings);
   const events = [];
   for await (const event of stream.events) events.push(event);
   const turn = await stream.result;
   expect(turn.text).toBe('12');
   expect(turn.usage.totalTokens).toBe(18);
-  expect(turn.budget).toEqual({ limitTokens: 100, usedTokens: 20, remainingTokens: 80 });
   expect(events).toContainEqual(expect.objectContaining({ type: 'tool.started', name: 'stock' }));
   expect(events.at(-1)).toMatchObject({ type: 'run.completed', runId: events[0]?.runId, result: turn });
   const response = (await assistant.thread({ id: thread.id }).run('repeat', settings)).toResponse();
@@ -688,7 +575,6 @@ it('threads keep the approved conversation and hide the server-side state over H
     meta: {
       threadId: thread.id,
       usage: { totalTokens: 9 },
-      budget: { limitTokens: 100, usedTokens: 29, remainingTokens: 71 },
     },
   });
   expect(JSON.stringify(h.prompts.at(-1))).toContain('red?');
@@ -800,7 +686,6 @@ it('releases the reservation on abort or catalog timeout and keeps manual prices
   try {
     for (const abort of [true, false]) {
       const h = setup(['ok']);
-      const settle = vi.fn(async () => {});
       const controller = new AbortController();
       const prices = vi.fn(() => new Promise<never>(() => {}));
       const assistant = managedRuntime({
@@ -812,10 +697,7 @@ it('releases the reservation on abort or catalog timeout and keeps manual prices
         },
         rates: { small: { input: 1, output: 1 } },
       });
-      const turn = assistant.run(
-        'hello',
-        execution({ signal: controller.signal, allowance: { maxTurnTokens: 100, reserve: async () => ({ settle }) } }),
-      );
+      const turn = assistant.run('hello', execution({ signal: controller.signal }));
       await vi.advanceTimersByTimeAsync(0);
       expect(prices).toHaveBeenCalledOnce();
       if (abort) {
@@ -826,7 +708,6 @@ it('releases the reservation on abort or catalog timeout and keeps manual prices
         await vi.advanceTimersByTimeAsync(1000);
         expect((await turn).usage.calls.find(s => s.stage === 'generate')?.cost).toBe(7 / 1_000_000);
       }
-      expect(settle).toHaveBeenCalledOnce();
     }
   } finally {
     vi.useRealTimers();
@@ -934,22 +815,20 @@ it('stops when rejected arguments repeat even with steps to spare', async () => 
   expect(h.seen).toEqual(['small', 'small']);
 });
 
-it('settles missing reviews without saving fallback text across HTTP and threads', async () => {
+it('reports missing reviews without saving fallback text across HTTP and threads', async () => {
   const h = setup([[call('red')], [call('red')]]);
   const save = vi.fn(async () => {});
-  const settle = vi.fn(async () => {});
   const jev: JevDecision = input =>
     input.questions.review ? Promise.resolve({ answers: {}, tokens: 0 }) : h.decide(input);
-  const budget = { maxTurnTokens: 100, reserve: async () => ({ settle }) };
   const options = { tools: h.tools, model: aiSdk({ models: h.models, jev }) };
   const assistant = createAgent({ ...options }).threads({ conversations: { load: async () => undefined, save } });
-  const response = (await assistant.run('hello', { budget, scope: ['local'] })).toResponse();
+  const response = (await assistant.run('hello', { limitTokens: 100, scope: ['local'] })).toResponse();
   expect(response.status).toBe(503);
   expect(await response.json()).toMatchObject({ code: 'unavailable' });
-  expect((await assistant.thread({ scope: ['local'] }).run('hello', { budget })).errorCode).toBe('unavailable');
+  expect((await assistant.thread({ scope: ['local'] }).run('hello', { limitTokens: 100 })).errorCode).toBe(
+    'unavailable',
+  );
   expect(save).not.toHaveBeenCalled();
-  expect(settle).toHaveBeenCalledTimes(2);
-  expect(settle).toHaveBeenCalledWith(expect.objectContaining({ totalTokens: 9 }));
 });
 
 it.each(['wrapped', 'read'])('reviews the advertised %s tool description only on calls', async form => {
@@ -969,37 +848,8 @@ it.each(['wrapped', 'read'])('reviews the advertised %s tool description only on
   expect(reviews).toHaveLength(1);
 });
 
-it('settles before saving and keeps an undelivered reply out of the next prompt', async () => {
-  const h = setup(['never delivered', 'delivered']);
-  const settle = vi.fn(async () => {}).mockRejectedValueOnce(Error('settlement failed'));
-  const save = vi.fn(async () => {});
-  const assistant = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) }).threads({
-    conversations: { load: async () => undefined, save },
-  });
-  expect(
-    await assistant.thread({ scope: ['local'] }).run('first', {
-      budget: { maxTurnTokens: 100, reserve: async () => ({ settle }) },
-    }),
-  ).toMatchObject({
-    errorCode: 'internal_error',
-    usage: { totalTokens: 9 },
-  });
-  expect(save).not.toHaveBeenCalled();
-  expect(
-    (
-      await assistant.thread({ scope: ['local'] }).run('second', {
-        budget: { maxTurnTokens: 100, reserve: async () => ({ settle }) },
-      })
-    ).text,
-  ).toBe('delivered');
-  expect(JSON.stringify(h.prompts[1])).not.toContain('never delivered');
-  expect(settle).toHaveBeenCalledTimes(2);
-  expect(save).toHaveBeenCalledOnce();
-});
-
-it('settles exactly once even when the conversation store rejects the save', async () => {
+it('retains usage when the conversation store rejects the save', async () => {
   const h = setup(['hello']);
-  const settle = vi.fn(async () => {});
   const save = vi.fn(async () => {
     throw Error('save failed');
   });
@@ -1008,14 +858,12 @@ it('settles exactly once even when the conversation store rejects the save', asy
   });
   expect(
     await assistant.thread({ scope: ['local'] }).run('first', {
-      budget: { maxTurnTokens: 100, reserve: async () => ({ settle }) },
+      limitTokens: 100,
     }),
   ).toMatchObject({
     errorCode: 'internal_error',
     usage: { totalTokens: 9 },
   });
-  expect(settle).toHaveBeenCalledOnce();
-  expect(settle.mock.invocationCallOrder[0]).toBeLessThan(save.mock.invocationCallOrder[0]!);
 });
 
 it('caps the managed classifier cues without truncating the verbatim tail', async () => {
@@ -1162,14 +1010,12 @@ it.each([
     }),
   );
   const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) }).run('test', {
-    limits: { maxTokens: 100 },
-    budget: { limitTokens: 10000 },
+    limitTokens: 100,
   });
   expect(generate).toHaveBeenCalledOnce();
   const sample = result.usage.calls.find(c => c.stage === 'generate');
   expect(sample).toMatchObject({ tokens, cost: 0.02 });
   expect(sample?.usageStatus).toBe(status);
-  expect(result.budget?.usedTokens).toBe(2 + tokens);
 });
 
 it('separates provider tokens, host estimates, and cost inferred from rates', async () => {

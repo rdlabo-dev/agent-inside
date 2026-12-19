@@ -6,12 +6,12 @@ for the protocol and `@agent-inside/core/tools` for input validation, approval a
 It runs without an AI SDK, agent, provider or conversation store.
 
 ```sh
-npm install @agent-inside/core @agent-inside/mcp 'zod@^4.5.4'
+npm install @agent-inside/core @agent-inside/mcp
 ```
 
 ## Connect a route
 
-For MCP alone, install `@agent-inside/core`, `@agent-inside/mcp` and Zod as above.
+Reuse your existing tool schemas. The examples below use Zod 4 (`npm install zod@4`).
 Reuse just the [table lookup](https://github.com/rdlabo-dev/agent-inside/blob/main/README.md).
 Import `tool` from `@agent-inside/core` and `z` from `zod`, then define `tools`
 with your restaurant’s `venue`. Skip the model and chat setup.
@@ -285,6 +285,8 @@ Set `maxCallsPerSecond` to a positive integer to match local capacity.
 Excess calls return `isError` before validation, approval consumption or dispatch.
 Apply tenant and account quotas at the gateway for distributed deployments.
 A local counter cannot coordinate processes, isolates or recreated servers.
+To enforce one business limit across chat and MCP, check it in the shared
+application service. Direct MCP calls do not consume a chat token allowance.
 Only return intended public data from a Read. A host can use a stripping
 output schema for field selection. The adapter bounds results, rejects
 non-finite numbers and keeps private errors out of tool responses.

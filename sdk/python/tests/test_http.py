@@ -104,7 +104,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
         for accept in ("application/json", "text/event-stream"):
             for code, status, options in (
                 ("thread_not_found", 404, {"thread_id": "missing"}),
-                ("budget_exceeded", 429, {"limits": {"max_tokens": 0}}),
+                ("budget_exceeded", 429, {"limit_tokens": 0}),
                 ("exhausted", 422, {"limits": {"max_steps": 0}}),
             ):
                 for store in (None, memory_store()):

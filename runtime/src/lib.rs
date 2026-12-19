@@ -2,7 +2,6 @@
 // The host must authorize a write after review and before calling its handler.
 mod billing;
 mod bindings;
-mod budget;
 #[cfg(any(test, target_arch = "wasm32", feature = "python"))]
 mod chat_previews;
 mod dialogue;
@@ -62,7 +61,6 @@ pub struct Turn {
     catalog: Vec<Tool>,
     phase: Phase,
     events: Option<events::Events>,
-    interrupted_stage: Option<&'static str>,
     flow: Flow<Call>,
     max_parallel_reads: Option<u64>,
     terminal_instructions: Option<String>,
@@ -527,7 +525,7 @@ impl Turn {
             return Err("unexpected steering");
         }
         self.phase = Phase::End;
-        // Journal recovery owns neither a model route nor a new budget grant.
+        // Journal recovery has no model route.
         // Keep the correction queued and the original approval untouched.
         if self.tiers.is_empty() {
             return Ok(json!({"stop":"thread_conflict"}));
@@ -585,15 +583,10 @@ impl Turn {
                     receipt.value = Value::Null;
                 }
             }
-            if let Some(grant) = receipt.grant.as_ref() {
-                self.usage.grant(grant)?;
-            }
             if classified {
                 self.usage
-                    .add("classify", receipt.tokens, &receipt.charge)?;
+                    .record("classify", receipt.tokens, &receipt.charge)?;
             }
-        } else if receipt.grant.is_some() {
-            return Err("unexpected grant");
         }
         if receipt.dialogue.is_some() && !matches!(self.phase, Phase::Start) {
             return Err("unexpected dialogue");
@@ -635,7 +628,7 @@ impl Turn {
         }
         if provider {
             self.usage
-                .add(self.stage(), receipt.tokens, &receipt.charge)?;
+                .record(self.stage(), receipt.tokens, &receipt.charge)?;
         }
 
         match (receipt.operation, receipt.journal) {
@@ -651,7 +644,8 @@ impl Turn {
         }
 
         // Account for the full response before accepting a proposal.
-        if !matches!(self.phase, Phase::Reconcile) && self.usage.exhausted() {
+        // An existing approval can resume or reconcile without model work.
+        if (matches!(self.phase, Phase::Start) || provider) && self.usage.exhausted() {
             self.phase = Phase::End;
             return Ok(json!({"stop":"budget_exceeded"}));
         }
@@ -699,7 +693,6 @@ fn start_with_retries(
         catalog,
         phase: Phase::Start,
         events: None,
-        interrupted_stage: None,
         flow: Flow::new(remaining.into(), retries),
         max_parallel_reads: None,
         terminal_instructions: None,

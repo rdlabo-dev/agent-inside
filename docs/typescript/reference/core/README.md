@@ -16,7 +16,6 @@
 - [@agent-inside/core/openrouter](@agent-inside.core.openrouter.md)
 - [@agent-inside/core/portable](@agent-inside.core.portable.md)
 - [@agent-inside/core/provider](@agent-inside.core.provider.md)
-- [@agent-inside/core/structured](@agent-inside.core.structured.md)
 - [@agent-inside/core/testing](@agent-inside.core.testing.md)
 - [@agent-inside/core/tools](@agent-inside.core.tools.md)
 - [@agent-inside/core/vercel](@agent-inside.core.vercel.md)

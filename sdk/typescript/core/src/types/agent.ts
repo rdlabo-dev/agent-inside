@@ -36,14 +36,6 @@ type RunSettings<T, O> = T &
     : unknown);
 type Args<C, O> = object extends C ? [options?: O] : [options: O];
 type Mode = ExecutionConfig | undefined;
-type Ledger<E> = E extends { checkpoints: true }
-  ? { budget?: import('../agent/request.js').BudgetOptions }
-  : E extends { interrupts: true }
-    ? {
-        budget?:
-          import('../agent/request.js').BudgetOptions | { approval: import('../usage/policy.js').ApprovalBudget };
-      }
-    : unknown;
 type Id = string | null;
 type RunMethods<C, O, E extends Mode, I extends Id> = true extends (
   E extends { readonly checkpoints?: infer Enabled } ? Enabled : false
@@ -106,7 +98,7 @@ type Resume<C, O> = {
     ...args: Args<C, RunSettings<T, O>>
   ) => Promise<RunResult<never, string>>;
 };
-type DiscardOptions<O> = Pick<O, keyof O & ('context' | 'signal' | 'budget')>;
+type DiscardOptions<O> = Pick<O, keyof O & ('context' | 'signal')>;
 type ThreadMethods<C, O, E extends Mode> = { readonly id: string } & (E extends { interrupts: true }
   ? Resume<C, O>
   : E extends { interrupts: boolean }
@@ -127,7 +119,7 @@ type ThreadMethods<C, O, E extends Mode> = { readonly id: string } & (E extends 
         /**
          * With checkpoints enabled, discard a read or pending approval checkpoint. Returns false if removal is unsafe.
          * @param runId - The run ID saved with the checkpoint.
-         * @param args - Owner context and budget for the stored run.
+         * @param args - Owner context for the stored run.
          * @since 0.1.0
          */
         discard<T extends DiscardOptions<O> = DiscardOptions<O>>(
@@ -151,11 +143,11 @@ type ThreadMethods<C, O, E extends Mode> = { readonly id: string } & (E extends 
  */
 export type Thread<C extends object = object, E extends Mode = undefined> = RunMethods<
   C,
-  ThreadRunOptions<C> & Ledger<E>,
+  ThreadRunOptions<C>,
   E,
   string
 > &
-  ThreadMethods<C, ThreadRunOptions<C> & Ledger<E>, E>;
+  ThreadMethods<C, ThreadRunOptions<C>, E>;
 type Http<C, O> = {
   /**
    * Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
@@ -190,5 +182,5 @@ export type Agent<C extends object = object> = SingleTurn<C> &
 export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined
   ? RunMethods<C & Scoped, RunOptions<C> & Scoped, undefined, null>
   : unknown) &
-  Http<C & Scoped, HttpOptions<C> & Scoped & Ledger<E> & (E extends undefined ? unknown : { threadId?: string })> &
+  Http<C & Scoped, HttpOptions<C> & Scoped & (E extends undefined ? unknown : { threadId?: string })> &
   Conversations<C, E, ThreadOptions & Scoped>;

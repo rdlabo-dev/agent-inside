@@ -11,7 +11,8 @@ npm install @agent-inside/core @agent-inside/mcp @agent-inside/auth
 ```
 
 Use your issuer's verifier and the same membership lookup and services as
-the rest of your app. In this example the stock tool uses
+the rest of your app. This setup needs no personal token store, management
+UI or MySQL adapter. In this example the stock tool uses
 `enabled: context => context.canReadStock`.
 
 ```ts

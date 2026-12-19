@@ -25,7 +25,7 @@ export function providerFailure(error: unknown) {
   const retryAfterMs = typeof delay === 'string' ? runtimePolicy(delay).retry_after() : NaN;
   return {
     status: 'unavailable' as const,
-    ...failureUsage(error),
+    ...providerUsage(error),
     reason,
     ...(!Number.isNaN(retryAfterMs) && { retryAfterMs }),
   };
@@ -40,8 +40,8 @@ export function cachedTokens(usage: Record<string, unknown>) {
 }
 
 // A partial report is a lower bound, independent of retry eligibility.
-export function failureUsage(error: unknown): ModelUsage {
-  const outer = object(error);
+export function providerUsage(response: unknown): ModelUsage {
+  const outer = object(response);
   const usage = object(outer.usage ?? object(outer.data).usage);
   const inputTokens = tokenCount(usage.input_tokens ?? usage.prompt_tokens ?? usage.inputTokens);
   const outputTokens = tokenCount(usage.output_tokens ?? usage.completion_tokens ?? usage.outputTokens);
@@ -61,7 +61,7 @@ export function failureUsage(error: unknown): ModelUsage {
 }
 
 // Unknown exceptions can be application errors. Preserve their original
-// cause and let the caller's normal settlement path run.
+// cause while reporting the work that ran.
 export class FailedDecision {
   readonly answers = undefined;
   readonly tokens: number;
@@ -70,15 +70,15 @@ export class FailedDecision {
     error: unknown,
     readonly model: string,
   ) {
-    this.usage = failureUsage(error);
+    this.usage = providerUsage(error);
     this.tokens = this.usage.tokens;
   }
 }
 
-export function requestFailed(error: unknown, record: (usage: ReturnType<typeof failureUsage>) => void) {
+export function requestFailed(error: unknown, record: (usage: ReturnType<typeof providerUsage>) => void) {
   const failure = providerFailure(error);
   if (!failure) {
-    record(failureUsage(error));
+    record(providerUsage(error));
     throw error;
   }
   return failure;

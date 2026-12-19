@@ -44,11 +44,11 @@ async function prepare(engine, host) {
         : "import wasm from './turn.wasm';"
     }
     initSync({ module: wasm });
-    const run = (options, question) => direct({ ...options, question, signal: new AbortController().signal });
+    const run = ({limitTokens, limits, ...options}, question) => direct({ ...options, limits: {...limits, maxTokens:limitTokens}, question, signal: new AbortController().signal });
   `
     : `
     import { createAgent } from '@agent-inside/core';
-    const run = (options, question) => createAgent(options).run(question);
+    const run = ({provider: model, tools, ...options}, question) => createAgent({ model, tools }).run(question, options);
   `;
   const main = node ? 'await lookup(run);' : 'export default { test() { return lookup(run); } };';
   const { metafile } = await build({

@@ -92,7 +92,7 @@ createAgent({
   tools: registry,
 }).thread();
 
-// @ts-expect-error A token budget cannot be a context byte count.
+// @ts-expect-error No account or token limits on agent registration.
 createAgent({ model: aiSdk(preset), budget: 12000 });
 // @ts-expect-error Tool names come from the map.
 createAgent({ model: aiSdk(preset), tools: [check] });
@@ -117,7 +117,7 @@ const _providers: (Provider | AiSdkConnection)[] = [
 ];
 createAgent({ model: direct, tools: { check, note, reserve: action } })
   .thread()
-  .run('stock?', { budget: { limitTokens: 300 } });
+  .run('stock?', { limitTokens: 300 });
 // @ts-expect-error A direct provider cannot assume that an SDK handler is a read.
 createAgent({ model: direct, tools: { legacy } });
 // @ts-expect-error A direct preset already owns the decision function.
@@ -162,7 +162,7 @@ const req = 'red';
 server.run(req, {
   scope: ['a'],
   context: { inventory: { count: () => 2 } },
-  budget: { limitTokens: 10, usedTokens: 1 },
+  limitTokens: 9,
 });
 // @ts-expect-error Context-bound tools require a request.
 server.run(req);
@@ -218,13 +218,12 @@ if (completed.finishReason === FinishReason.Completed) {
 } else {
   completed.errorCode satisfies string;
 }
-// @ts-expect-error A budget account is distinct from a conversation scope.
+// @ts-expect-error The caller owns balances and passes only a per-run limit.
 shared.run(req, { ...scopeOptions, budget: { limitTokens: 20, scope: 'org' } });
 
 import { createAgentClient, createReplyDecoder, type ClientResult } from '@agent-inside/core/client';
 const browser = await createAgentClient({ endpoint: '/chat' }).send('red');
 browser.meta.usage.totalTokens satisfies number | null;
-browser.meta.budget?.remainingTokens satisfies number | undefined;
 // @ts-expect-error Old structured field names are invalid on a text turn.
 void browser.meta.usage.tokens;
 // @ts-expect-error A type argument cannot validate an unknown network payload.
@@ -262,8 +261,8 @@ const fixedGrants = { model: aiSdk(preset), allowedTools: [] };
 createAgent(fixedGrants);
 // @ts-expect-error A thread stores only identity.
 agent.thread(grants);
-// @ts-expect-error Budgets belong on execution or registration.
-agent.thread({ id: 'id', ...grants, budget: { limitTokens: 0 } });
+// @ts-expect-error Token limits belong on each run.
+agent.thread({ id: 'id', ...grants, limitTokens: 0 });
 const price = operation({
   kind: ToolKind.Read,
   description: 'Price',
@@ -539,12 +538,3 @@ portable({ ...stockOutput, execute: async () => (Math.random() > 0.5 ? null : 2)
 agent.run({ content: [{ type: 'image', mediaType: 'image/png', data: new Uint8Array(10) }] });
 // @ts-expect-error Remote URLs cannot be substituted for attachment bytes.
 agent.runStreamed({ content: [{ type: 'image', mediaType: 'image/png', data: 'https://invalid.example' }] });
-
-import { createBudget } from '@agent-inside/core';
-createAgent({
-  model: aiSdk(openRouter('test')),
-}).run('hi', {
-  budget: createBudget({ limits: [{ metric: 'tokens', period: 'day', limit: 100000, reserve: 10000 }] }),
-});
-// @ts-expect-error Only dispatch limits can select a tool.
-createBudget({ limits: [{ metric: 'tokens', period: 'day', limit: 10, reserve: 5, tool: 'stock' }] });

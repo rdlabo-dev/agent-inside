@@ -1,8 +1,7 @@
 import policy from '../loop/policy.js';
 import { record } from '../utils/json.js';
 import { rejectBatch } from './inference.js';
-import { providerFailure, failureUsage } from './failure.js';
-import { reportedCost } from '../usage/cost.js';
+import { providerFailure, providerUsage } from './failure.js';
 import type { StructuredTransport } from '../types/provider.js';
 import { EventSourceParserStream } from 'eventsource-parser/stream';
 import { z } from 'zod';
@@ -17,17 +16,6 @@ function toResponsesTool(def: { name: string; description: string; parameters: o
     strict: def.strict ?? true,
   };
 }
-
-const count = z.number().int().nonnegative();
-const usage = z.object({
-  usage: z.object({
-    total_tokens: count,
-    cost: z.unknown().transform(reportedCost).optional(),
-    input_tokens_details: z.object({ cached_tokens: count }).optional().catch(undefined),
-    input_tokens: count.optional().catch(undefined),
-    output_tokens: count.optional().catch(undefined),
-  }),
-});
 
 const output = z.object({
   status: z.literal('completed'),
@@ -78,23 +66,12 @@ function callResult(
   requiredName: string | undefined,
   maximum: number,
 ): Awaited<ReturnType<StructuredTransport>> {
-  const reported = usage.safeParse(body).data?.usage;
-  const tokens = reported?.total_tokens;
   const failure = providerFailure(body);
-  if (tokens === undefined) {
-    if (failure) return failure;
-    return { status: 'unavailable', ...failureUsage(body) };
-  }
-  const sample = {
-    tokens,
-    ...(reported?.cost !== undefined && { cost: reported.cost }),
-    cachedInputTokens: reported?.input_tokens_details?.cached_tokens,
-    inputTokens: reported?.input_tokens,
-    outputTokens: reported?.output_tokens,
-  };
-  if (failure) return { ...failure, ...sample };
+  if (failure) return failure;
+  const sample = providerUsage(body);
   const results = output.safeParse(body).data?.output;
   if (!results) {
+    if (sample.usageStatus === 'unknown') return { status: 'unavailable', ...sample };
     // Wire metadata can be invalid while the tool name and arguments are intact.
     // Inspect the raw proposals only for conflicts, never for dispatch.
     const raw = record(body) && Array.isArray(body.output) ? body.output : [];
@@ -161,7 +138,7 @@ export function responsesTransport(
       }).then(body => (selected && isStream(body) ? readResponsesStream(body, selected) : body));
       return callResult(body, required, maxParallelReads);
     } catch (error) {
-      return providerFailure(error) ?? { status: 'unavailable', ...failureUsage(error) };
+      return providerFailure(error) ?? { status: 'unavailable', ...providerUsage(error) };
     }
   };
 }

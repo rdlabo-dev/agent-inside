@@ -23,8 +23,8 @@ export function checkpointPolicy(
     throw new TypeError('Checkpoints require portable reads and actions');
   return { reads, writes, version, ttlMs };
 }
-export function matchesCheckpoint(policy: Policy | undefined, row: ExecutionCheckpoint, current?: string): boolean {
-  return !!policy && row.version === policy.version && row.budgetScope === current;
+export function matchesCheckpoint(policy: Policy | undefined, row: ExecutionCheckpoint): boolean {
+  return !!policy && row.version === policy.version;
 }
 
 export type Policy = ReturnType<typeof checkpointPolicy>;
@@ -67,7 +67,6 @@ export class Journal {
     state: ThreadState | undefined,
     message: string,
     runId: string,
-    budgetScope: string | undefined,
     saved: () => void,
   ) {
     const row = structuredClone(
@@ -77,7 +76,6 @@ export class Journal {
         version: policy.version,
         expiresAt: Date.now() + policy.ttlMs,
         totalTokens: 0,
-        budgetScope,
         facts: [],
       },
     );

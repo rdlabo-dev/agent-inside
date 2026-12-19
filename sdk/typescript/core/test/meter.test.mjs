@@ -9,7 +9,7 @@ import { actionSdk, lockedStore } from './action-fixture.mjs';
 import { Observation } from '../dist/conversation/observation.js';
 import { usageLedger } from '../dist/usage/accounting.js';
 
-test('usage records distinguish unknown from zero and survive repeated settlement reads', () => {
+test('usage records distinguish unknown from zero and survive repeated snapshots', () => {
   const ledger = usageLedger(new Observation(), { m: { input: 0.01, output: 0.2 } });
   ledger.add({ stage: 'generate', model: 'm', tokens: 0, usageStatus: 'unknown' }, 'failed');
   ledger.add({ stage: 'generate', model: 'm', tokens: 1, inputTokens: 1, outputTokens: 0 });

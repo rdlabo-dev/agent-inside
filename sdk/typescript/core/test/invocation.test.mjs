@@ -106,38 +106,38 @@ for (const kind of ['workers', 'sdk']) {
   test(kind + ' charges actual usage across admission limits', async () => {
     const { provider, requests } = setup(kind);
     const agent = createAgent({ provider });
-    for (const [maxTokens, used] of [
+    for (const [limitTokens, used] of [
       [0, 0],
       [1, 2],
       [3, 7],
     ]) {
-      const turn = await agent.run('hi', { limits: { maxTokens }, budget: { limitTokens: 100000 } });
+      const turn = await agent.run('hi', { limitTokens });
       assert.equal(turn.finishReason, 'budget_exceeded');
       assert.equal(turn.usage.totalTokens, used);
     }
     assert.equal(requests.length, 1);
   });
 
-  test(kind + ' reserves the narrower limit and never widens it to a larger grant', async () => {
-    const { provider } = setup(kind);
-    const reservations = [],
-      charges = [];
-    const budget = {
-      maxTurnTokens: 400,
-      async reserve(amount) {
-        reservations.push(amount);
-        return {
-          grantedTokens: 500,
-          async settle(usage) {
-            charges.push(usage.totalTokens);
-          },
-        };
-      },
-    };
+  test(kind + ' reports all tokens to the host even when the HTTP turn stops at its limit', async () => {
+    const { provider, requests } = setup(kind);
     const agent = createAgent({ provider });
-    for (const maxTokens of [12, 3, 0]) await agent.run('hi', { budget, limits: { maxTokens } });
-    assert.deepEqual(reservations, [12, 3]);
-    assert.deepEqual(charges, [7, 7]);
+    const totals = [];
+    const response = await agent.handle(
+      new Request('https://shop.test/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: 'hi' }),
+      }),
+      {
+        limitTokens: 3,
+        onEvent(event) {
+          if (event.type === 'run.completed') totals.push(event.totalTokens);
+        },
+      },
+    );
+    assert.equal(response.status, 429);
+    assert.deepEqual(totals, [7]);
+    assert.equal(requests.length, 1);
   });
 
   test(kind + ' charges generation recoveries to both retry and step ceilings', async () => {
@@ -312,13 +312,13 @@ for (const kind of ['sdk', 'workers']) {
   });
 }
 
-test('a failed generation and retry settle once even after unsubscribe and observer failure', async () => {
+test('a failed generation and retry report one total after unsubscribe and observer failure', async () => {
   const { provider } = setup('sdk', { failures: 1, failedTokens: 21 });
   const totals = [];
   assert.throws(() => createAgent({ provider, onUsage() {} }), /onUsage/);
   const agent = createAgent({ provider });
   const { events, result } = agent.runStreamed('hi', {
-    budget: { limitTokens: 100000 },
+    limitTokens: 100000,
     onEvent(event) {
       if (event.type === 'run.completed') totals.push(event.totalTokens);
       throw Error('observer offline');
@@ -333,17 +333,6 @@ test('a failed generation and retry settle once even after unsubscribe and obser
   assert.equal(turn.finishReason, 'completed');
   assert.equal(turn.usage.totalTokens, 28);
   assert.deepEqual(totals, [28]);
-  assert.equal(turn.budget.usedTokens, 28);
-});
-
-test('reservation factories retain supported caps and reject misplaced ceilings', async () => {
-  const { monthlyBudget, reservedTokens } = await import('@agent-inside/core');
-  const options = { scope: 'shop', monthlyTokens: 100000, maxTurnTokens: 100 };
-  assert.throws(() => monthlyBudget({ ...options, maxOutputTokens: 11 }), /maxOutputTokens/);
-  for (const factory of [monthlyBudget, reservedTokens]) {
-    for (const mistake of [{ maxTokens: 0 }, { limits: { maxTokens: 0 } }])
-      assert.throws(() => factory({ ...options, ...mistake }), /limit/i);
-  }
 });
 
 test('registration settings cannot silently disappear on threads or runs', async () => {
@@ -391,8 +380,15 @@ for (const kind of ['sdk', 'workers'])
       assert.throws(() => register({ model, [obsolete]: undefined }), new RegExp(obsolete));
     }
     const agent = register({ model });
-    assert.throws(() => register({ model: Object.assign(model, { modelHistory: {} }) }), /modelHistory/);
-    await assert.rejects(agent.run('hi', { budget: { limitTokens: 100, store: {} } }), /budget.store/);
+    for (const limitTokens of [-1, 0.5, Infinity, NaN, 2 ** 53, null, false, '1'])
+      await assert.rejects(agent.run('hi', { limitTokens }), /Invalid limitTokens/);
+    for (const limits of [
+      { maxTokens: 1 },
+      Object.create({ maxTokens: 0 }),
+      Object.defineProperty({}, 'maxTokens', { value: 0 }),
+    ])
+      await assert.rejects(agent.run('hi', { limits }), /maxTokens/);
+    await assert.rejects(agent.run('hi', { budget: { limitTokens: 100, store: {} } }), /budget/);
   });
 
 for (const kind of ['workers', 'sdk']) {
@@ -418,7 +414,7 @@ for (const kind of ['workers', 'sdk']) {
     assert.equal(progress[0].threadId, null);
     assert.equal(progress.at(-1).runId, result.runId);
     assert.equal(events.at(-1).runId, result.runId);
-    const blocked = await agent.run('hi', { ...config, limits: { maxTokens: 0 } });
+    const blocked = await agent.run('hi', { ...config, limitTokens: 0 });
     assert.equal(blocked.finishReason, 'budget_exceeded');
     assert.equal(requests.length, 1);
   });

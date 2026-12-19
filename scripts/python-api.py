@@ -83,14 +83,8 @@ for group, method in (("Run", "Agent.run"), ("Turn", "Thread.run")):
         raise ValueError(f"Expected {method} to take a question and return Result")
     fields(group, options | public)
 decision = parameters("Thread.resume")
-del decision["context"], decision["budget"]
+del decision["context"]
 fields("Decision", decision)
-allowance = parameters("_TokenAccount.__init__")
-del allowance["accounts"]
-# TypeScript can derive the account from a trusted scope. Compare explicit accounts.
-if allowance.pop("account_id") != "!":
-    raise ValueError("Python token accounts require an explicit account ID")
-fields("Allowance", dict(allowance, account_id="?"))
 fields("Limits", dict.fromkeys(literal_eval(str(package["_LIMITS"].value)), "?"))
 
 for group, name in (("Result", "Result"), ("Accounting", "Usage")):

@@ -19,7 +19,7 @@ function compile(cwd, ...flags) {
 // Exercise both type and value exports from the installed package. A missing
 // peer must not be hidden by skipLibCheck or by the checkout's node_modules.
 function checkToolContract(cwd, sdk) {
-  const entries = ['', '/tools', '/structured', ...(sdk ? ['/ai-sdk'] : [])];
+  const entries = ['', '/tools', ...(sdk ? ['/ai-sdk'] : [])];
   const removed = [
     'defineTool',
     'defineTerminalTool',
@@ -37,8 +37,7 @@ function checkToolContract(cwd, sdk) {
     .map((entry, index) => {
       const path = '@agent-inside/core' + entry;
       const names = [...removed];
-      if (entry === '/ai-sdk') names.push('tool');
-      if (entry === '/ai-sdk' || entry === '/structured') names.push('createAgent');
+      if (entry === '/ai-sdk') names.push('tool', 'createAgent');
       return [
         `import * as entry${index} from '${path}';`,
         ...names.map(
@@ -117,14 +116,18 @@ const consumers = {
   client: {
     packages: ['core'],
     peers: [],
-    entries: ['', '/client', '/provider', '/testing', '/context', '/structured'],
+    entries: ['', '/client', '/provider', '/testing', '/context', '/tools'],
   },
-  tools: { packages: ['core'], peers: ['zod'], entries: ['/tools', '/context/schema', '/cloudflare'] },
+  tools: { packages: ['core'], peers: ['zod'], entries: ['/context/schema', '/cloudflare'] },
   runtime: { packages: ['core'], peers: ['ai', 'zod', '@types/node'], entries: ['', '/ai-sdk', '/vercel'] },
   mcp: {
     entries: ['/tools'],
     packages: ['core', 'mcp'],
     peers: ['zod', '@types/node', '@modelcontextprotocol/client'],
+  },
+  issuer: {
+    packages: ['core', 'mcp', 'auth'],
+    peers: ['@types/node', '@modelcontextprotocol/client'],
   },
   agent: {
     entries: ['/openrouter'],
@@ -159,7 +162,12 @@ try {
         ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-offline', ...dependencies],
         { cwd },
       );
-    install(...packages.map(tarball), ...peers.map(pinned));
+    // The MCP SDK's own Zod dependency must not mask a dependency of our adapters.
+    install(
+      ...(name === 'issuer' ? ['--install-strategy=nested'] : []),
+      ...packages.map(tarball),
+      ...peers.map(pinned),
+    );
     for (const pkg of packages.map(workspace)) {
       if (checked.has(pkg.name)) continue;
       checkPackage(pkg, cwd, workspace('core').version);
@@ -220,10 +228,13 @@ try {
           '-e',
           `
         import assert from 'node:assert/strict';
+        import { readFileSync } from 'node:fs';
+        const core = JSON.parse(readFileSync('node_modules/@agent-inside/core/package.json', 'utf8'));
         await import('@agent-inside/core/access');
-        for (const path of ['http', 'errors', 'presentation', 'experimental/agent', 'experimental/structured'])
+        for (const path of ['http', 'errors', 'presentation', 'structured', 'experimental/agent', 'experimental/structured'])
           assert.throws(() => import.meta.resolve('@agent-inside/core/' + path), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
-        for(const peer of ['ai','zod','@nestjs/common'])assert.throws(()=>import.meta.resolve(peer),{code:'ERR_MODULE_NOT_FOUND'});
+        for (const peer of [...Object.keys(core.peerDependencies), '@nestjs/common', '@agent-inside/mcp', '@agent-inside/auth', '@agent-inside/otel'])
+          assert.throws(() => import.meta.resolve(peer), {code:'ERR_MODULE_NOT_FOUND'});
       `,
         ],
         { cwd },
@@ -350,8 +361,14 @@ try {
       assert.ok(snippet, 'Document the AI SDK provider in a TypeScript block');
       writeFileSync(join(cwd, 'provider.mts'), snippet);
     }
-    if (name === 'shared') {
+    if (name === 'issuer') {
       await checkAuthBundle(cwd);
+      copyFileSync('sdk/typescript/mcp/test/issuer-only.mts', join(cwd, 'issuer-only.mts'));
+      compile(cwd, '--exactOptionalPropertyTypes', 'issuer-only.mts');
+      execFileSync(process.execPath, ['issuer-only.mjs'], { cwd, stdio: 'inherit' });
+      continue;
+    }
+    if (name === 'shared') {
       for (const file of [
         'shared',
         'approval',

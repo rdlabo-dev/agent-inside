@@ -58,10 +58,6 @@
       "types": "./dist/providers/cloudflare/binding.d.ts",
       "default": "./dist/providers/cloudflare/binding.js"
     },
-    "./structured": {
-      "types": "./dist/structured.d.ts",
-      "default": "./dist/structured.js"
-    },
     "./tools": {
       "types": "./dist/tools.d.ts",
       "default": "./dist/tools.js"

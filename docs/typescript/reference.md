@@ -156,29 +156,14 @@ Generated from source comments by `npm run api:update`.
 - `ToolKind` Identifies a read, an action that can change application state, or a proposal for the host to handle.
 - `agentError` Create a JSON error response with the HTTP status for the code and an optional public message.
 - `createAgent` Connect a model to optional tools once, then reuse the agent with each caller's context.
-- `createBudget` Reserve and settle multiple spending limits together. Supply a shared store to coordinate workers.
-  - `approval.admit` Charge an approved dispatch against the remaining tool allowance.
-  - `reserve` Reserve capacity under all applicable limits before starting a turn.
-  - `reserve().admitTool` Consume one dispatch from each matching tool allowance if all permit it.
-  - `reserve().settle` Settle reserved capacity against recorded usage once.
-  - `reserve().release` Return an unused reservation without charging it.
 - `errorMessage` Return the default display message for an agent error code.
-- `memoryBudgetStore` Create an in-memory account store for runs sharing this instance in one process.
 - `memoryThreadStore` Keep up to 100 conversations by default, evicting the least recently saved when full.
 - `messageHistory` Request-local adapter for one authorized, chronological host transcript. The host persists the new pair.
   - `conversations.withLock` Hold a shared, exclusive lock for the entire read, execution and commit. Run work exactly once.
   - `conversations.load` Read the saved conversation snapshot if present.
   - `conversations.save` Persist the conversation snapshot under its scoped key.
   - `checkpoint` Return the newly accepted checkpoint with its original reply ID, if one was saved.
-- `monthlyBudget` A budget reserving against a UTC-monthly account; pair with a shared `BudgetStore` across workers.
-  - `snapshot` Read a copy of the current monthly account.
-  - `reserve` Hold capacity before generation or return a refusal.
-  - `reserve().settle` Apply actual usage to the hold once, sharing the result across retries.
 - `readAgentRequest` Parse a JSON or multipart message and untrusted context. Authenticate and limit body size first.
-- `reservedTokens` Reserve a fixed turn ceiling or estimate a hold from the output allowance.
-  - `reserve` Hold capacity before generation or return a refusal.
-  - `reserve().settle` Apply actual usage to the hold once, sharing the result across retries.
-- `summarizeRun` Server-side reporting only. External calls do not change the turn or settle a budget.
 - `tool` Declare a portable read, proposal or confirmed action. The map key supplies its name.
 
 ### Types
@@ -206,10 +191,6 @@ Generated from source comments by `npm run api:update`.
   - `conversations.withLock` Hold a shared, exclusive lock for the entire read, execution and commit. Run work exactly once.
   - `conversations.load` Read the saved conversation snapshot if present.
   - `conversations.save` Persist the conversation snapshot under its scoped key.
-- `BudgetPolicyStore` Serialize transactions per account and commit the returned snapshot atomically.
-  - `update` Atomically update the budget snapshot for this scope.
-- `BudgetStore` Apply each update atomically to one account and commit the callback's changes before returning.
-  - `update` Apply a change atomically to the monthly account and return its result.
 - `ExecutionConfig` Configure versioned action approvals and optional recovery checkpoints on a locked thread store.
   - `reviewPreview` Optional host model review. Continuing never satisfies human approval.
 - `Interrupt` Display this preview to the user and return its interruptId with their decision before it expires.
@@ -291,13 +272,11 @@ Generated from source comments by `npm run api:update`.
 
 - `AgentClientError` Report an unsuccessful agent request to the caller.
   - `static fromResponse` Build an error from an HTTP status and a parsed or raw response body.
-- `agentAccept` Request an event stream with JSON as a fallback.
 - `createAgentClient` Create an HTTP client for an agent endpoint.
 - `createReplyDecoder` Decode streamed reply events incrementally.
   - `feed` Append the next chunk of a server-sent event stream.
   - `cumulative` Supply all response text received so far and decode only the new suffix.
   - `finish` Close the decoder and validate the final reply, optionally supplied as a JSON body.
-- `isEventStream` Check whether a response carries server-sent events.
 
 ### Types
 
@@ -379,24 +358,6 @@ Generated from source comments by `npm run api:update`.
 - `WorkersProviderOptions` Request overrides and the default generation output limit.
   - `settings` Resolve the request settings for a model.
 
-## @agent-inside/core/structured
-
-### Values
-
-- `createReservationStore` Expiry releases capacity. A receipt remains chargeable once until reconciled by the host.
-  - `reserve` Hold tokens within this scope and period or report why the hold failed.
-  - `settle` Reconcile the hold with actual usage and any new model statistics.
-- `mergeOutcomes` Add a newly completed turn's statistics to an existing history.
-- `modelHistory` Track generation costs and review verdicts by model and difficulty.
-  - `record` Add generation costs and reviewer verdicts from a turn.
-  - `snapshot` Return an independent copy of the model statistics.
-
-### Types
-
-- `Outcomes` Model statistics keyed by difficulty and model identifier.
-- `TokenHold` A temporary reservation of token capacity, identified by its settlement ID and expiration time.
-- `ToolCall` A model's requested operation and arguments, optionally accompanied by a provider-side result or error.
-
 ## @agent-inside/core/tools
 
 ### Values
@@ -406,7 +367,6 @@ Generated from source comments by `npm run api:update`.
   - `consume` Claim approval for this input and invocation exactly once.
   - `execute` Run only with the unchanged input and matching approval receipt.
 - `bindTools` Bind named tools for direct invocation with argument validation, access checks and approval handling.
-- `pageCursor` Optional Zod input for the opaque cursor returned by pageToolResult.
 - `pageToolResult` Call with a freshly authorized JSON result. A cursor identifies content, never access.
 
 ### Types
@@ -461,12 +421,10 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `testBudgetStore` Verify that a custom `BudgetStore` satisfies Agent Inside's transactional update, key-isolation, concurrency, and monthly-budget settlement contracts.
 - `testThreadStore` Verify that a custom `ThreadStore` satisfies Agent Inside's persistence, key-isolation, locking, and approval/idempotency contracts.
 
 ### Types
 
-- `BudgetStoreFactory` Create a budget store for contract testing.
 - `StoreTestOptions` Configure the thread store contract tests.
 - `ThreadStoreFactory` Create a thread store for contract testing.
 

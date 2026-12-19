@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as core from '@agent-inside/core';
 import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
-const { createAgent, memoryBudgetStore } = core;
+const { createAgent } = core;
 const model = {
   models: { routine: 'a', reasoning: 'b', advanced: 'c' },
   jev: localProvider.jev,
@@ -29,11 +29,10 @@ test('agent definitions never accept host settings, even inherited accessors', (
 });
 test('the host applies current per-user limits to every entry point', async () => {
   let calls = 0;
-  const store = memoryBudgetStore();
   const budgets = { trial: 0, paid: 10000 };
   const settings = user => ({
     context: { user },
-    budget: { store, accountId: user, monthlyTokens: budgets[user] },
+    limitTokens: budgets[user],
     limits: { maxSteps: 2 },
   });
   const agent = createAgent({
@@ -59,21 +58,6 @@ test('the host applies current per-user limits to every entry point', async () =
   budgets.trial = 10000;
   assert.equal((await thread.run('hi', settings('trial'))).finishReason, 'completed');
   assert.equal(calls, 2);
-});
-
-test('one named account spans stores and storage handles independently of history', async () => {
-  const agent = createAgent({ model });
-  const storage = { conversations: core.memoryThreadStore() };
-  const budget = { limitTokens: 10000, accountId: 'tenant/alice' };
-  const one = await agent.run('hi', { scope: ['alice', 'one'], budget });
-  for (const n of [2, 3]) {
-    const turn = await agent.threads(storage).run('hi', { scope: ['alice', String(n)], budget });
-    assert.equal(turn.budget.usedTokens, n * one.usage.totalTokens);
-  }
-  await assert.rejects(agent.run('hi', { budget: { ...budget, accountId: Symbol() } }), /accountId/);
-  await assert.rejects(agent.run('hi', { principal: 'alice' }), /principal/);
-  assert.equal('sharedAccount' in core, false);
-  assert.equal('authorizedTools' in core, false);
 });
 
 test('attaching history never reconnects the model', () => {

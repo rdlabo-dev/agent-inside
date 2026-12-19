@@ -5,12 +5,10 @@ import json
 import uuid
 from collections import OrderedDict
 from copy import copy, deepcopy
-from datetime import UTC, datetime
 
-from ._contracts import Interrupt, Metered, ProviderFailure, Result, Usage
+from ._contracts import Interrupt, Metered, ProviderFailure, Result, Usage, _attach_usage
 from ._schema import _matches, _portable, _schema
 from ._thread import Thread, _dialogue, _stream, _ThreadError
-from ._thread import budget_scope as _budget_scope
 from ._tools import Operations as _Operations
 from ._tools import ToolKind, _AccessRevoked, tool
 from ._turn import Turn
@@ -22,7 +20,6 @@ __all__ = ["Agent", "Interrupt", "Metered", "ProviderFailure", "Result", "Thread
 # None marks a ceiling applied by the host before calling the runtime.
 _LIMITS = {
     "max_steps": "maxSteps",
-    "max_tokens": "maxTokens",
     "max_parallel_reads": "maxParallelReads",
     "max_retries": "maxRetries",
     "max_tool_output_bytes": "maxToolOutputBytes",
@@ -86,30 +83,16 @@ def _visible(history, plan):
     return deepcopy(rows)
 
 
-class _TokenAccount:
-    """Process-local token holds. Rust owns admission and settlement."""
-
-    def __init__(
-        self, accounts, *, account_id, limit_tokens=None, monthly_tokens=None, used_tokens=0, max_turn_tokens=None
-    ):
-        if (
-            not isinstance(account_id, str)
-            or not account_id.strip()
-            or (limit_tokens is None) == (monthly_tokens is None)
-        ):
-            raise ValueError("Expected an account ID and exactly one token limit")
-        month = datetime.now(UTC).strftime("%Y-%m") if monthly_tokens is not None else None
-        self.scope = _wire(["tokens", account_id, monthly_tokens is not None])
-        self.balance = (self.scope, month)
-        self.accounts = accounts
-        self.allowance = dict(
-            limitTokens=monthly_tokens if month else limit_tokens, usedTokens=used_tokens, maxTurnTokens=max_turn_tokens
-        )
-
-    def update(self, change):
-        result = change(self.accounts.get(self.balance))
-        self.accounts[self.balance] = result["account"]
-        return result
+def _usage(turn, summary=None):
+    if summary is None:
+        summary = json.loads(turn.usage_summary())
+    return Usage(
+        summary["inputTokens"],
+        summary["outputTokens"],
+        summary["totalTokens"],
+        summary["cost"],
+        tuple(json.loads(turn.attempts())),
+    )
 
 
 class Agent:
@@ -119,14 +102,10 @@ class Agent:
 
     def __init__(self, model, *, tools=()):
         self._storage = None
-        self._accounts = {}
         self._threads = OrderedDict()
         self._running = {}
         self._model = model
         self._operations = _Operations(tools)
-
-    def _account(self, budget):
-        return _TokenAccount(self._accounts, **budget) if type(budget) is dict else budget
 
     def threads(self, storage, *, version=None):
         """Store completed turns. Supply a version to checkpoint reads and journal actions."""
@@ -156,7 +135,6 @@ class Agent:
         """Run one turn without retaining history. Supply completed pairs as prior."""
         if self._operations.version is not None:
             raise ValueError("Versioned actions require a stored thread")
-        options["budget"] = self._account(options.get("budget"))
         async with _deadline(options):
             return await self._run(question, _dialogue(prior), None, None, **options)
 
@@ -174,7 +152,7 @@ class Agent:
         limits=None,
         ephemeral=None,
         steering=None,
-        budget=None,
+        limit_tokens=None,
         on_event=None,
         run_id=None,
     ) -> Result:
@@ -202,7 +180,10 @@ class Agent:
                 raise ValueError("Ephemeral data exceeds 16 KiB")
         schema = _schema(output, result="answer") if output is not None else None
         catalog = [entry async for entry in self._operations.available(context, writes=journal is not None)]
-        turn = Turn.configured(_wire({v: limits[k] for k, v in _LIMITS.items() if v and k in limits}), _wire(catalog))
+        native_limits = {v: limits[k] for k, v in _LIMITS.items() if v and k in limits}
+        if limit_tokens is not None:
+            native_limits["maxTokens"] = limit_tokens
+        turn = Turn.configured(_wire(native_limits), _wire(catalog))
         reads = await bind_catalog(catalog) if bind_catalog is not None else None
         trace = []
         turn.watch()
@@ -216,54 +197,31 @@ class Agent:
             cancelled = None
             for event in events:
                 try:
-                    await _invoke(on_event, {**event, "run_id": run_id})
+                    detail = {**event, "run_id": run_id}
+                    if event["type"] == "run.completed":
+                        detail["total_tokens"] = json.loads(turn.usage_summary())["totalTokens"]
+                    await _invoke(on_event, detail)
                 except asyncio.CancelledError as error:
                     cancelled = error
                 except Exception:
                     pass  # Diagnostic observers cannot change dispatch.
             if cancelled is not None:
                 raise cancelled
-            if events:
-                # A synchronous observer can also cancel the current task.
-                await asyncio.sleep(0)
 
-        budget_scope = _budget_scope(budget) if self._operations.version is not None else None
         saved = await _invoke(journal.load) if journal is not None else None
-        grant = None
-        active = {}
-
-        async def update(**data):
-            def change(account):
-                return json.loads(turn.budget(json.dumps(dict(account=account, id=key, **data), allow_nan=False)))
-
-            return await _invoke(budget.update, change)
-
-        if budget is not None and saved is None and limits.get("max_steps") != 0:
-            key = str(uuid.uuid4())
-            tokens_only = isinstance(budget, _TokenAccount)
-            reservation = (
-                await update(allowance=budget.allowance) if tokens_only else await update(policy=budget.policy)
-            )
-            if not reservation["granted"]:
-                return Result(None, "budget_exceeded", Usage(0, 0, 0, 0), run_id=run_id, error_code="budget_exceeded")
-            grant = {
-                "tokens": reservation["tokens"],
-                **({"tokenOnly": True} if tokens_only else {"cost": reservation["cost"]}),
-            }
+        pending = {}
         try:
             return await self._drive(
                 turn,
+                pending,
                 publish,
                 trace,
                 question,
                 journal,
                 saved,
                 prior,
-                grant,
-                active,
                 steering,
                 run_id,
-                budget_scope,
                 context,
                 instructions,
                 schema,
@@ -272,36 +230,28 @@ class Agent:
                 reads,
             )
         except BaseException as error:
-            await publish(json.loads(turn.finish(isinstance(error, asyncio.CancelledError))))
+            # The provider may have run even if validation failed before turn.step.
+            try:
+                receipt = _wire(pending["usage"]) if pending else None
+            except (TypeError, ValueError, RecursionError):
+                receipt = "{}"
+            events = turn.finish(isinstance(error, asyncio.CancelledError), receipt)
+            _attach_usage(error, _usage(turn))
+            await publish(json.loads(events))
             raise
-        finally:
-            if grant:
-                settlement = asyncio.create_task(update(pending=active.get("pending")))
-                # Closing the stream and cancelling close itself must both wait for the hold.
-                cancelled = None
-                while not settlement.done():
-                    try:
-                        await asyncio.shield(settlement)
-                    except asyncio.CancelledError as error:
-                        cancelled = cancelled or error
-                settlement.result()
-                if cancelled is not None:
-                    raise cancelled
 
     async def _drive(
         self,
         turn,
+        pending,
         publish,
         trace,
         question,
         journal,
         saved,
         prior,
-        grant,
-        active,
         steering,
         run_id,
-        budget_scope,
         context,
         instructions,
         schema,
@@ -315,9 +265,9 @@ class Agent:
         request = {}
 
         async def infer(fn, *args, **kwargs):
-            active["pending"] = {}
+            pending["usage"] = {}
             value, metadata = _unpack(await _invoke(fn, question, *args, **kwargs))
-            active["pending"] = metadata
+            pending["usage"] = {k: metadata[k] for k in ("tokens", "charge") if k in metadata}
             return value, metadata
 
         def finish(reason):
@@ -329,14 +279,7 @@ class Agent:
             )
             if failure:
                 code = Turn.failure_reason(_wire(failure)) or reason
-            summary = json.loads(turn.usage_summary()) if reason == "forbidden" else request["usage"]
-            usage = Usage(
-                summary["inputTokens"],
-                summary["outputTokens"],
-                summary["totalTokens"],
-                summary["cost"],
-                tuple(json.loads(turn.attempts())),
-            )
+            usage = _usage(turn, request.get("usage"))
             return Result(
                 request.get("complete"),
                 reason,
@@ -360,34 +303,28 @@ class Agent:
         if saved is None and turn.can_classify():
             classify = getattr(self._model, "classify", None)
             if classify is not None:
-                active["pending"] = {}
-                response, usage = _unpack(await _invoke(classify, question))
-                if grant and not usage:
-                    raise ValueError("A budgeted classifier must report usage")
+                response, usage = await infer(classify)
+                # A classifier that returned no route still ran.
+                usage.setdefault("charge", {})
             rates = getattr(self._model, "rates", None)
             if rates is not None:
                 response = {**(response or {}), "rates": rates}
-        if grant:
-            active["pending"] = usage.copy() if usage else None
-            usage["grant"] = grant
         if prior:
             usage["dialogue"] = {"question": question, "prior": prior}
         if journal is not None:
             usage["operation"] = run_id
             usage["journal"] = {"question": question, "saved": saved}
-            if budget_scope is not None:
-                usage["journal"]["budgetScope"] = budget_scope
         while True:
-            # Deliver pending cancellation before claiming or dispatching work,
-            # even when the preceding callback was synchronous.
-            await asyncio.sleep(0)
             receipt = {"value": response, **usage}
             if request.get("steerable") and steering is not None and "failure" not in usage:
                 receipt["steer"] = steering.peek()
             encoded = _wire(receipt)
-            active.clear()
+            pending.clear()
             request = json.loads(turn.step(encoded))
             await publish(request.get("events", ()))
+            # Record a synchronous provider receipt and deliver its events
+            # before yielding to cancellation. No new work has started yet.
+            await asyncio.sleep(0)
             usage = {}
             if "generate" in request:
                 if self._model is None:

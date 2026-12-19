@@ -2,9 +2,19 @@
 
 ## Unreleased
 
-- **Breaking change for custom reservation stores.** Return `outcomes: true`
-  instead of a statistics object to receive the current turn’s delta.
-  Omit the field to keep four-argument settlement. Stored account rows are unchanged.
+- **Breaking change.** Pass the remaining tokens for one run as `limitTokens`
+  in TypeScript or `limit_tokens` in Python. This replaces `limits.maxTokens`,
+  `max_tokens`, `limits["max_tokens"]` and the SDK budget APIs. Applications own balances, reservations,
+  periods and model statistics. Record actual usage after each run. Finish
+  pending operations with the original runtime before upgrading.
+  HTTP responses keep `meta.usage.totalTokens` and omit `meta.budget`.
+  [Account for usage across requests](docs/architecture.md#account-for-usage-across-requests).
+- Use `createAgentClient` for content negotiation. The standalone `agentAccept`,
+  `isEventStream` and `summarizeRun` exports and the `/structured` subpath are removed.
+  See the [server report example](examples/typescript/usage.mjs).
+- `@agent-inside/core/tools` and MCP no longer require a Zod peer. Replace the
+  `pageCursor` export with [automatic paging](docs/typescript/tools.md) or
+  declare the cursor in your own input schema.
 - Preserve explicit JSON nulls in modern Python MCP tool results.
 - Provide tool attributes when starting OpenTelemetry spans so samplers can use them.
 

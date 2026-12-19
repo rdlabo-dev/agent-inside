@@ -40,7 +40,7 @@ test('shared exports retain their identity across entry points', async () => {
   }
 });
 
-test('structured assistants, transport and tool types do not pull in the AI SDK', async () => {
+test('portable tool types do not pull in the AI SDK', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.peerDependenciesMeta.ai.optional, true);
   const visited = new Set();
@@ -65,13 +65,7 @@ test('structured assistants, transport and tool types do not pull in the AI SDK'
   await visit(portable);
   await visit(portable.replace(/\.js$/, '.d.ts'));
   for (const url of visited) assert.doesNotMatch(url, /\/dist\/(agent|loop|providers|conversation)\//);
-  visited.clear();
-  const entry = import.meta.resolve('@agent-inside/core/structured');
-  await visit(entry);
-  await visit(entry.replace(/\.js$/, '.d.ts'));
-  const screen = import.meta.resolve('@agent-inside/core/context/schema');
-  for (const url of [screen, screen.replace(/\.js$/, '.d.ts')])
-    assert.ok(!visited.has(url), 'Structured text must not import the context schema');
+  assert.throws(() => import.meta.resolve('@agent-inside/core/structured'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 });
 
 test('public request and assistant types work with exact optional properties', () => {

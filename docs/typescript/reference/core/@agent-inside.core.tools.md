@@ -31,16 +31,6 @@ Select the fields of a private action result that may be shared with the model.
 \| `Record`\<`string`, `unknown`\>
 \| `Promise`\<`Record`\<`string`, `unknown`\>\>
 
-## Variables
-
-### pageCursor
-
-```ts
-const pageCursor: ZodOptional<ZodNullable<ZodString>>;
-```
-
-Optional Zod input for the opaque cursor returned by pageToolResult.
-
 ## Functions
 
 ### approvedAction()

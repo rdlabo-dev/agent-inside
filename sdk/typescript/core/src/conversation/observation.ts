@@ -24,7 +24,6 @@ function clock() {
 }
 
 export class Observation {
-  modelHistory?: import('../routing/outcomes.js').ModelHistory;
   titles?: ReadonlyMap<string, string>;
   readonly runId = crypto.randomUUID();
   readonly meter = new Meter(this.runId, entry => {
@@ -59,7 +58,6 @@ export class Observation {
   tokens = 0;
   budgetStopped = false;
   reauthorize?: () => Promise<void>;
-  admitTool?: (name: string) => boolean | Promise<boolean>;
   rejected = (reason: import('../types/events.js').Rejection) =>
     this.notify({
       type: 'tool.rejected',
@@ -119,7 +117,7 @@ export class Observation {
   instant(): TraceTiming {
     return { ...this.step(), durationMs: 0, status: 'completed' };
   }
-  // Complete unmetered failures before settlement snapshots the trace.
+  // Complete unmetered failures before taking a trace snapshot.
   async stage<T>(stage: Sample['stage'], signal: AbortSignal | undefined, work: () => Promise<T>): Promise<T> {
     this.start(stage);
     try {
@@ -243,11 +241,6 @@ export class Observation {
             complete: () => journal.complete(this.tokens),
           });
         }
-      }
-      if (this.admitTool && !(await this.admitTool(name))) {
-        this.budgetStopped = true;
-        end('rejected');
-        return undefined;
       }
       if (this.reauthorize) await this.reauthorize();
       this.meter.tool(name);

@@ -30,7 +30,7 @@ a table lookup to a confirmed booking change. Use the
 | Start a conversation | `agent.thread()` | `agent.thread()` |
 | Reopen a conversation | `agent.thread({ id, scope })` | `agent.thread(id=key, scope=scope)` |
 | Ask a follow-up | `thread.run(message)` | `thread.run(message)` |
-| Set a per-user token allowance | `budget: { accountId, limitTokens }` | `budget={"account_id": key, "limit_tokens": limit}` |
+| Pass the remaining tokens for one run | `{ limitTokens: remaining }` | `limit_tokens=remaining` |
 | Limit attempts | `{ limits: { maxSteps: 3 } }` | `limits={"max_steps": 3}` |
 | Start a chat over HTTP | `agent.handle(request)` | `agent.handle(request)` |
 | Continue over HTTP | `agent.handle(request, { threadId: id })` | `agent.handle(request, thread_id=key)` |
@@ -42,9 +42,10 @@ the authenticated owner when starting and resuming a thread. Each SDK
 uses its own storage format. Keep outstanding operations with their
 original binding and store.
 
-For a one-off run with storage attached, TypeScript requires a trusted
-`scope` to select the default budget account. In Python pass the account
-itself as `budget`. Both SDKs require a trusted owner scope for stored threads.
+Both SDKs require a trusted owner scope for stored threads. When the
+TypeScript agent has storage attached, supply the scope on direct runs too.
+Keep the [user’s balance](architecture.md#account-for-usage-across-requests)
+in the application, independently of conversation IDs.
 
 TypeScript returns a stream with events and a result promise. Python yields
 the final result in the last event of an async iterator. TypeScript attaches
@@ -60,12 +61,11 @@ Python also exposes the runtime's detailed `finish_reason`, a draft
 `proposal` and provider retry delay. TypeScript can turn a result into a
 Fetch response with `toResponse()`. Python hosts use the Starlette handler.
 
-Both report token totals, cost and calls. TypeScript additionally exposes
-the account balance, ledger entries and budget stop details for its
-transactional store. The store controls its clock and reservation lifetime.
-A busy reservation can produce `budget_busy`. Python uses an explicit account ID and a host-owned journal
-with `run_id` for correlation. A changed journal revision can produce
-`version_conflict`.
+Both report token totals, cost and calls. Unknown counts are `null` in
+TypeScript and `None` in Python. A run can stop with `budget_exceeded`.
+TypeScript also includes individual model and tool dispatch entries in
+`usage.entries`. Python uses a host-owned journal with `run_id` for
+correlation. A changed journal revision can produce `version_conflict`.
 
 If access is revoked during review, before a read or the initial action
 preview, both SDKs return status `error` and code `forbidden`. Neither
@@ -88,7 +88,7 @@ These controls are specific to the execution environment.
 | Answer a preview | `thread.resume({ interruptId, approved }, { context })` | `thread.resume(interrupt_id=key, approved=approved, context=shop)` |
 | Abandon an unfinished checkpoint | `thread.discard(runId, { context })` | `thread.discard(run_id)` |
 
-Pass the original budget account when one was used. Use ordinary history
+Supply the current token allowance when recovering reads. Use ordinary history
 for typed output. Checkpointed turns accept text. Recovery can call the model
 again and reuse an identical saved read. A correction invalidates those reads.
 Treat the store as private application data. Change the version for incompatible

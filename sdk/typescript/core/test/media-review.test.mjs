@@ -123,3 +123,37 @@ for (const unsupported of [true, false]) {
     assert.deepEqual(actions, unsupported ? [] : ['approve', 'write']);
   });
 }
+
+for (const tokens of [496, 700, undefined]) {
+  test('final media review stops at the limit or on missing usage: ' + tokens, async () => {
+    const model = new MockLanguageModelV3({
+      modelId: 'stock',
+      async doGenerate() {
+        return {
+          content: [{ type: 'text', text: 'Red.' }],
+          finishReason: { unified: 'stop' },
+          usage: { inputTokens: { total: 2 }, outputTokens: { total: 1 } },
+          warnings: [],
+        };
+      },
+    });
+    const agent = createAgent({
+      model: aiSdk({
+        ...actionSdk([]),
+        models: { routine: model, reasoning: model, advanced: model },
+        media: { stock: rule },
+        reviewMedia: {
+          ...rule,
+          async decide() {
+            const usage = tokens === undefined ? { tokens: 0, usageStatus: 'unknown' } : { tokens };
+            return { answers: { review: { type: 'choice', choice: 'accept' } }, ...usage };
+          },
+        },
+      }),
+      tools: {},
+    });
+    const result = await agent.run({ content }, { limitTokens: 500 });
+    assert.equal(result.finishReason, 'budget_exceeded');
+    assert.equal(result.usage.totalTokens, tokens === undefined ? null : 4 + tokens);
+  });
+}

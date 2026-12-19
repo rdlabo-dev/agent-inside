@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { summarizeRun } from '@agent-inside/core';
+import { summarizeRun } from '../../../../examples/typescript/usage.mjs';
 
 test('report completed operations and last generation without modifying billed usage', () => {
   const usage = Object.freeze({

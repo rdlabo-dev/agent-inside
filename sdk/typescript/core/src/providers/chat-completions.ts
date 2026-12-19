@@ -2,7 +2,7 @@ import policy from '../loop/policy.js';
 import { asObject, isNonArrayObject } from '../utils/json.js';
 import { rejectBatch } from './inference.js';
 import type { StructuredTransport } from '../types/provider.js';
-import { failureUsage, providerFailure } from './failure.js';
+import { providerUsage, providerFailure } from './failure.js';
 
 function argumentsOf(value: unknown) {
   if (typeof value !== 'string') throw new Error('Expected JSON arguments');
@@ -69,15 +69,15 @@ export function chatCompletions({
           providerFailure({ ...body, status: response.status, headers: response.headers }) ?? {
             status: 'unavailable',
             reason: 'unavailable',
-            ...failureUsage(body),
+            ...providerUsage(body),
           }
         );
       }
     } catch (error) {
       signal?.throwIfAborted();
-      return providerFailure(error) ?? { status: 'unavailable', reason: 'unavailable', ...failureUsage(error) };
+      return providerFailure(error) ?? { status: 'unavailable', reason: 'unavailable', ...providerUsage(error) };
     }
-    const usage = failureUsage(body);
+    const usage = providerUsage(body);
     const choice = asObject(Array.isArray(body.choices) && body.choices.length === 1 && body.choices[0]);
     const raw = asObject(choice.message).tool_calls;
     if (choice.finish_reason !== 'tool_calls' || !Array.isArray(raw) || !raw.length)

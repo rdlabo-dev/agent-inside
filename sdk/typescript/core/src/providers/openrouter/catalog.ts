@@ -8,7 +8,7 @@ function perMillion(value: unknown): number | undefined {
 }
 
 // Use the SDK's paged catalog. Only compare text token tariffs that apply
-// without a fixed request fee. Actual provider cost always wins on settlement.
+// without a fixed request fee. A reported provider charge takes precedence.
 export function catalogRates(models: Pick<OpenRouter['models'], 'list'>): () => Promise<Rates> {
   let cached: Promise<Rates> | undefined;
   let expires = 0;

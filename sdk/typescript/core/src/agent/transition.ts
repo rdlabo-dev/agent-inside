@@ -40,7 +40,7 @@ export async function prepareTurn(
     if (command.kind !== 'start' || execution) throw new TypeError('Durable execution requires a thread');
     return { message: command.input, state: undefined, restored: false };
   }
-  const { key, activeNames, signal, budgetScope } = session;
+  const { key, activeNames, signal } = session;
   let { state } = session;
   const policy = execution?.checkpoints;
   if (command.kind === 'resume' && !execution?.interrupts)
@@ -56,7 +56,7 @@ export async function prepareTurn(
       !state ||
       !row ||
       row.runId !== command.runId ||
-      !matchesCheckpoint(policy, row, budgetScope) ||
+      !matchesCheckpoint(policy, row) ||
       !Number.isSafeInteger(row.expiresAt) ||
       row.expiresAt <= Date.now()
     )
@@ -116,7 +116,6 @@ export function openCheckpoint(
     restored ? state : state && { ...state, execution: undefined, interrupt: undefined },
     message,
     observation.runId,
-    session.budgetScope,
     saved,
   );
   observation.journal = journal;
@@ -125,13 +124,13 @@ export function openCheckpoint(
 }
 
 export async function discardCheckpoint(policy: Policy, store: StateStore, session: AuthorizedThread, runId: string) {
-  const { state, key, budgetScope, signal } = session;
+  const { state, key, signal } = session;
   const row = state?.execution;
   if (
     !state ||
     !row ||
     row.runId !== runId ||
-    !matchesCheckpoint(policy, row, budgetScope) ||
+    !matchesCheckpoint(policy, row) ||
     row.write !== undefined ||
     (state.interrupt !== undefined && !pendingApproval(state.interrupt)) ||
     !row.facts.every(f => policy.reads.has(f.name))

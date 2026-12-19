@@ -58,11 +58,6 @@ export function preparePlan<C>(plan: StructuredPlan<C>, question: string) {
     tools: plan.tools,
     currentQuestion: current?.role === 'user' && current.content === question ? current : undefined,
     readQuestion,
-    estimates() {
-      const queries = [prepare(0, {}), ...candidates.map(tool => prepare(0, { read: tool.name }))];
-      if (alternative) queries.push(alternative);
-      return queries;
-    },
     replyForRead(target: string, required?: string) {
       const read = required ?? rejectedRead;
       return read && byName.has(read) ? plan.tools.find(tool => tool.name === target && replyKind(tool)) : undefined;

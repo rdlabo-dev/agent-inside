@@ -15,6 +15,7 @@ const mcp = createMcpServer({ name: 'restaurant', version: '1', tools, auth });
 const shortage = z.strictObject({ sku: z.string(), missing: z.int().nonnegative() });
 const estimate = shortage.extend({ budget: z.int().nonnegative() });
 const centsPerBottle = 1500;
+const limitTokens = 1000;
 
 // The server supplies the signed-in staff member and a separate token allowance.
 async function estimateOrder(request) {
@@ -27,7 +28,7 @@ async function estimateOrder(request) {
     context,
     signal: request.signal,
     output: shortage,
-    budget: { limitTokens: 1000, usedTokens: 0 },
+    limitTokens,
   });
   if (turn.finishReason !== 'completed') return turn.toResponse();
   return turn.toResponse({
@@ -45,11 +46,9 @@ const result = await client.send('red');
 assert.equal(result.finishReason, 'completed');
 const { data, meta } = result;
 assert.deepEqual(data, { sku: 'red', missing: 8, budget: 12000 });
-assert.equal(meta.budget.limitTokens, 1000);
 assert.ok(meta.usage.totalTokens > 0);
-assert.equal(meta.budget.usedTokens, meta.usage.totalTokens);
 console.log(`Chat: order ${data.missing} bottles of ${data.sku}. Estimated cost $${(data.budget / 100).toFixed(2)}.`);
-console.log(`Model: ${meta.usage.totalTokens} of ${meta.budget.limitTokens} tokens used.`);
+console.log(`Model: ${meta.usage.totalTokens} of ${limitTokens} tokens used.`);
 
 const staff = await connect(mcp, auth, [Scope.Read]);
 try {

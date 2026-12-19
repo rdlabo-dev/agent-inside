@@ -52,18 +52,40 @@ saving chat history. Each run returns a `RunResult`.
 | Chat and MCP → tools | Share validation, permissions, approval and public result projection. MCP clients own their loop. |
 | Thread → run | Lock by owner before resolving current access. Persist evidence and receipts without service objects or grants. |
 | Run → provider | Check model capabilities before routing. Keep transport and provider details out of execution policy. |
-| Run → usage | Settle once even after cancellation, a failed save or a closed stream. Observers never authorize work or settle charges. |
+| Run → usage | Report observed usage even after cancellation, a failed save or a closed stream. Observers never authorize work or settle charges. |
 | Run → transport | Project public responses explicitly. Keep prompts, arguments and execution IDs server-side. |
 
-A checkpoint identifies the original operation. Each new attempt has its own
-observation ID and accounts only for new work. Recovery rechecks ownership,
-execution version and billing scope. Reconcile uncertain writes before continuing.
+A checkpoint identifies the original operation. Each new attempt accounts
+only for new work. Give each attempt a unique ID in your application. Recovery rechecks ownership,
+execution version and access. Reconcile uncertain writes before continuing.
 The lifetime includes persistence and lock release even after HTTP headers are sent.
 
 See [recovery](typescript/execution.md), [usage](typescript/usage.md) and [distribution tests](../test/README.md).
 The runtime should depend on operation and provider contracts. SDK bindings,
 schema conversion and telemetry export belong at the edges. The current
 [peer matrix](typescript/api.md#compatibility-before-10) describes installed dependencies.
+
+## Account for usage across requests
+
+Suppose a guest has 400 tokens left this month. Your app can reserve 300
+for one chat, leaving 100 for a simultaneous request on another device.
+Resolve the account from the authenticated session. Check available
+capacity and reserve it in one transaction. Pass the reserved amount
+to the [TypeScript](typescript/usage.md) or [Python](python/usage.md) run.
+
+| Situation | Application responsibility |
+| --- | --- |
+| The first chat reports 320 tokens | Record all 320 once. A model call can cross the limit. Use provider quotas for a hard spending ceiling. |
+| The allowance is exhausted | Pass zero to stop inference. A token limit does not revoke access to tools or cancel approved work. |
+| A turn pauses for approval | Record the usage so far. Release unused capacity. A new inference attempt needs its own allowance, even if it reuses the original run ID. |
+| A call fails, a stream closes or a hold expires | Keep observed charges. Reconcile incomplete or missing reports with the provider before releasing disputed capacity. Deduplicate late reports by attempt. |
+| A response arrives after the monthly reset | Charge the original period using the account and period captured at admission. Apply your plan’s time zone to the next request. |
+
+A direct MCP tool call bypasses the chat model. For a limit of three booking
+changes per month across chat and MCP, count them in the booking service.
+Commit the change, its receipt and one debit under the same business
+operation ID. Count a repeated receipt only once. Quotes and declined
+changes consume no booking allowance. Keep request rate limits separate.
 
 ## A booking across turns
 
