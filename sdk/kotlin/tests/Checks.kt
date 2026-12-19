@@ -53,13 +53,14 @@ private fun approval() {
         check(turn.exchange(Wire.START).has("generate"))
         check(!turn.reply("""{"calls":[{"name":$tool,"args":{}}]}""").has("review"))
     }
-    val writes = mutableListOf<Int>()
     for (case in fixture.getAsJsonArray("cases").map { it.asJsonObject }) {
         if (case.has("versionAtWrite")) continue // Conditional updates belong to the host.
+        val expected = case.getAsJsonObject("expected")
+        var writes = 0
         Turn.open(0, catalog).use { turn ->
             check(turn.exchange(start)["preview"] == JsonParser.parseString(call))
             val request = turn.reply(case["resumedPreview"].toString())
-            if (case["expected"].asJsonObject["requiresNewApproval"].asBoolean) {
+            if (expected["requiresNewApproval"].asBoolean) {
                 check(request["stop"].asString == "confirmation_required")
             } else {
                 check(request["pending"] == JsonParser.parseString(pending))
@@ -69,11 +70,11 @@ private fun approval() {
                 check(write["expectedVersion"] == preview["revision"])
                 val action = write["execute"].asJsonArray.single().asJsonObject
                 check(action == JsonParser.parseString(call))
-                writes += action.getAsJsonObject("args")["guests"].asInt
+                writes++
             }
         }
+        check(writes == expected["writeCount"].asInt)
     }
-    check(writes == listOf(fixture.getAsJsonObject("input")["guests"].asInt))
 }
 
 fun main() {
