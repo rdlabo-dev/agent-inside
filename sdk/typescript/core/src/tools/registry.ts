@@ -243,7 +243,7 @@ function register(options: Explicit<ToolInput, unknown>, output?: ToolOperation[
       output = () => outputShape(outputSchema);
     } else throw new TypeError('Only reads and projected actions accept outputSchema');
   }
-  const { paginate, outputSchema: _, ...definition } = options;
+  const { paginate, ...definition } = options;
   if (paginate) {
     const { inputSchema, execute } = definition;
     if (typeof execute !== 'function') throw new TypeError('A tool needs an execute handler');

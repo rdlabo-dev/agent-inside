@@ -22,7 +22,7 @@ const repairs: Partial<Record<Outcome, Repair>> = {
   [Outcome.Clarify]: 'clarify',
   [Outcome.Blocked]: 'blocked',
 };
-export function turnProgress(restoredReads = false) {
+export function turnProgress(restoredReads: boolean) {
   const instance = runtime();
   const { core, id } = instance;
   let selected: string | undefined;
@@ -42,7 +42,7 @@ export function turnProgress(restoredReads = false) {
       const identify = outcome === 'arguments' || (operation && (read ? outcome === 'lookup' : outcome === 'retry'));
       return !!core.record(outcomes[outcome], call && identify ? id(signature(call)) : 0, !!call, read, restoredReads);
     },
-    canGenerate(remaining: number, hasTool = true, reply: 'tool' | 'text' = 'tool') {
+    canGenerate(remaining: number, hasTool: boolean, reply: 'tool' | 'text' = 'tool') {
       return !!core.can_generate(remaining, hasTool, reply === 'text');
     },
     get selection() {
