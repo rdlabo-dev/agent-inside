@@ -13,3 +13,7 @@ A confirmed change must still pass your service’s permission and version check
 
 Compare [SDK differences](sdk-differences.md), then explore the
 [shared tool contract](tool-contract.md) and [how a turn works](architecture.md).
+
+## Experimental bindings
+
+- [Kotlin inventory walkthrough](kotlin/README.md) · [API and TypeScript topic map](kotlin/reference.md#typescript-topic-map)
