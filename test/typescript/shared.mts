@@ -1,5 +1,5 @@
 import { createAgent, tool, type Provider, type ToolContext } from '@agent-inside/core';
-import { createAuth, type TokenStore } from '@agent-inside/auth';
+import { createAuth, type Grant, type TokenStore } from '@agent-inside/auth';
 import { ToolKind } from '@agent-inside/core';
 
 import { createMcpServer, type AuthenticatedMcpServerOptions } from '@agent-inside/mcp';
@@ -19,20 +19,12 @@ export const tools = {
 };
 async function authorize() {
   return {
-    context: { count: 12 },
+    context: ({ scopes }: Grant) => (scopes.includes('inventory.read') ? { count: 12 } : null),
     scopes: ['inventory.read'] as const,
     accessVersion: '1',
   };
 }
-const resource = createAuth({ authorize, resource: 'https://example.com/mcp', storage });
-const auth = {
-  async authenticate(request: Request) {
-    const grant = await resource.authenticate(request);
-    if (grant instanceof Response) return grant;
-    if (!grant.scopes.includes('inventory.read')) return new Response(null, { status: 403 });
-    return { context: grant.context, accessVersion: grant.accessVersion };
-  },
-};
+const auth = createAuth({ authorize, resource: 'https://example.com/mcp', storage });
 const options = { name: 'inventory', version: '1', tools, auth } satisfies AuthenticatedMcpServerOptions<typeof tools>;
 export const mcp = createMcpServer(options);
 

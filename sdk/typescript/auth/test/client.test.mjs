@@ -10,14 +10,16 @@ function deferred() {
   });
   return { promise, resolve };
 }
-const defaults = { label: '', write: false, lifetime: 90 };
+const defaults = { label: '', scopes: ['workspace.read'], lifetime: 90 };
 const policy = tokenOptions(['tokens.issue', 'workspace.read']);
 const data = {
   endpoint: 'https://shop.example/mcp',
   tokenOptions: policy,
   approvalMinutes: 5,
-  tokens: [{ id: 'same', label: 'handheld', expiresAt: null, scopes: ['workspace.read', 'reports.read'] }],
-  grants: [{ id: 'same', clientId: 'oauth', scope: ['workspace.write', 'tokens.issue', 'expenses.submit'] }],
+  items: [
+    { kind: 'grant', id: 'same', label: 'oauth', scopes: ['workspace.write', 'tokens.issue', 'expenses.submit'] },
+    { kind: 'token', id: 'same', label: 'handheld', expiresAt: null, scopes: ['workspace.read', 'reports.read'] },
+  ],
   pending: [{ id: 'receipt' }],
 };
 function view(override = {}) {
@@ -27,7 +29,6 @@ function view(override = {}) {
   const client = createWorkspaceClient({
     url: 'https://example.org/manage',
     authenticate: async () => ({ name: 'A' }),
-    account: user => user.name,
     headers: async () => ({ authorization: 'app' }),
     isCurrent: () => current,
     watch: () => () => {},
@@ -59,13 +60,16 @@ function view(override = {}) {
 test('only permissions and lifetimes allowed by the server are offered', async () => {
   assert.equal(tokenOptions(['workspace.read']), null);
   assert.equal(tokenOptions(['tokens.issue']), null);
-  assert.deepEqual(policy.lifetimes, [7, 30, 90]);
-  assert.deepEqual(policy.defaults, defaults);
-  assert.equal(policy.canWrite, false);
+  assert.deepEqual(policy.lifetimes, [90, 30, 7]);
   const v = view();
   await v.client.open();
   await v.client.withIssuer(async issuer => {
-    for (const form of [{ write: true }, { lifetime: 'never' }, { label: ' ' }, { label: 'x'.repeat(81) }]) {
+    for (const form of [
+      { scopes: ['workspace.write'] },
+      { lifetime: 'never' },
+      { label: ' ' },
+      { label: 'x'.repeat(81) },
+    ]) {
       await issuer.issue({ ...defaults, label: 'x', ...form });
       assert.equal(v.state.failed, true);
     }
@@ -84,15 +88,13 @@ test('issue once, suppress concurrent requests and discard the secret when the d
     await send();
     assert.equal(dialog.secret, 'once');
     assert.ok(!('secret' in v.state));
-    assert.equal(issuer.canDismiss(false), false);
-    assert.equal(issuer.canDismiss(true), true);
   });
   assert.equal(dialog, null);
   await stale.issue({ ...defaults, label: 'second' });
   assert.ok(v.calls[1].requestId);
   assert.deepEqual(v.calls, [
     null,
-    { action: 'issue', requestId: v.calls[1].requestId, label: 'test', write: false, lifetime: 90 },
+    { action: 'issue', requestId: v.calls[1].requestId, label: 'test', scopes: ['workspace.read'], lifetime: 90 },
     null,
   ]);
 });
@@ -100,11 +102,8 @@ test('old approval and connection handles cannot target a new login with matchin
   const v = view();
   await v.client.open();
   const { items, pending } = v.state.connections;
-  assert.deepEqual(items[0].scopes, data.grants[0].scope);
-  assert.deepEqual(items[1].scopes, data.tokens[0].scopes);
-  assert.equal(items[0].canWrite, true);
-  assert.equal(items[0].canIssue, true);
-  assert.equal(items[1].canWrite, false);
+  assert.deepEqual(items[0].scopes, data.items[0].scopes);
+  assert.deepEqual(items[1].scopes, data.items[1].scopes);
   await v.client.open();
   await v.client.revoke(items[0]);
   await v.client.approve(pending[0]);
@@ -123,7 +122,6 @@ test('consent stays separate and a changed session cannot receive a redirect', a
   await v.client.open('#%3Fclient_id%3Ddemo');
   assert.equal(v.state.connections, null);
   assert.deepEqual(v.state.consent.requestedScopes, ['workspace.write', 'expenses.submit']);
-  assert.equal(v.state.consent.canWrite, true);
   const result = v.client.decide(true);
   v.leave();
   assert.equal(await result, undefined);
@@ -146,7 +144,6 @@ test('late authentication cannot replace a later login', async () => {
   await v.client.open();
   login.resolve({ name: 'A' });
   await old;
-  assert.equal(v.state.account, 'B');
   assert.equal(v.calls.length, 1);
 });
 test('an ignored abort cannot reveal a secret after logout', async () => {
@@ -173,22 +170,6 @@ test('an ignored abort cannot reveal a secret after logout', async () => {
   assert.ok(!('secret' in v.state));
   assert.equal(v.state.busy, false);
 });
-test('clipboard feedback follows only the latest visible value', async () => {
-  const pending = deferred();
-  const v = view({ writeClipboard: value => (value === 'once' ? pending.promise : Promise.resolve()) });
-  await v.client.open();
-  await v.client.copyUrl();
-  assert.equal(v.state.copied, 'url');
-  let copy;
-  await v.client.withIssuer(async issuer => {
-    await issuer.issue({ ...defaults, label: 'A' });
-    copy = issuer.copy();
-  });
-  pending.resolve();
-  await copy;
-  assert.equal(v.state.copied, null);
-});
-
 test('a failed list refresh preserves the issued secret and blocks a second issue', async () => {
   let calls = 0,
     issues = 0;
@@ -225,7 +206,6 @@ test('an issuer still opening on logout cannot observe a later login or issue a 
     await delayed.promise;
     issuer.subscribe(value => previous.push(value));
     await issuer.issue({ ...defaults, label: 'stale' });
-    assert.equal(issuer.canDismiss(false), true);
   });
   await v.client.open();
   await v.client.withIssuer(async issuer => {
@@ -279,7 +259,6 @@ test('a lost issue response seals the dialog and refreshes once after dismissal'
     issuer.subscribe(s => (dialog = s));
     await issuer.issue({ ...defaults, label: 'A' });
     assert.equal(dialog.uncertain, true);
-    assert.equal(issuer.canDismiss(false), true);
     await issuer.issue({ ...defaults, label: 'B' });
     assert.equal(sent, 1);
     assert.equal(gets, 1);
@@ -287,10 +266,9 @@ test('a lost issue response seals the dialog and refreshes once after dismissal'
   assert.equal(gets, 2);
 });
 
-test('retry initial list failure and preserve stale-list warning across clipboard success', async () => {
+test('retry initial list failure and preserve stale-list warning', async () => {
   let gets = 0;
   const v = view({
-    async writeClipboard() {},
     async fetch() {
       if (++gets !== 2) throw Error('offline');
       return Response.json(data);
@@ -301,8 +279,6 @@ test('retry initial list failure and preserve stale-list warning across clipboar
   await v.client.refresh();
   assert.equal(v.state.failed, false);
   await v.client.refresh();
-  await v.client.copyUrl();
-  assert.equal(v.state.copied, 'url');
   assert.equal(v.state.failed, true);
 });
 
@@ -360,14 +336,11 @@ test('closing cancels a pending request without AbortSignal.any', async () => {
 
 test('workspace selects fractional days and a default without changing OAuth or the standard policy', () => {
   const access = ['tokens.issue', 'workspace.read'];
-  const durations = { days: [0.5, 1, 7], defaultDays: 7 };
-  const options = tokenOptions(access, true, durations);
-  assert.deepEqual(options.lifetimes, [0.5, 1, 7, 'never']);
-  assert.equal(options.defaults.lifetime, 7);
-  assert.deepEqual(tokenOptions(access, false, durations).lifetimes, durations.days);
-  assert.throws(() => tokenOptions(access, true, { ...durations, defaultDays: 90 }));
+  const lifetimes = [7, 0.5, 1, 'never'];
+  assert.deepEqual(tokenOptions(access, lifetimes).lifetimes, lifetimes);
+  assert.throws(() => tokenOptions(access, []));
   for (const days of [0, -1, 0.000000001, 100_000_000, Infinity]) {
-    assert.throws(() => tokenOptions(access, true, { ...durations, days: [days, 7] }), TypeError);
+    assert.throws(() => tokenOptions(access, [days, 7]), TypeError);
   }
 });
 
@@ -376,7 +349,7 @@ test('the management view shows last use only for the matching personal token', 
     fetch: async () =>
       Response.json({
         ...data,
-        tokens: [{ ...data.tokens[0], expiresAt: 2000, lastUsedAt: 1000 }],
+        items: [data.items[0], { ...data.items[1], expiresAt: 2000, lastUsedAt: 1000 }],
       }),
   });
   await v.client.open();

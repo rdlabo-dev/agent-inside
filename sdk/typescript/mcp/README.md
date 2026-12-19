@@ -58,7 +58,7 @@ const mcp = createMcpServer({ name: 'inventory', version: '1.0.0', tools });
 ```
 
 For built-in authentication, use [Agent Inside Auth](https://github.com/rdlabo-dev/agent-inside/blob/main/sdk/typescript/auth/README.md).
-Set `enabled` on each tool. A bearer server calls `auth.authenticate(request)`
+Pass `createAuth(...)` directly as `auth` and set `enabled` on each tool. A bearer server calls `auth.authenticate(request)`
 to obtain `{ context, accessVersion }` or an HTTP denial. Apply effective OAuth
 grants before returning context. The server checks the current context and
 version again before execution. Raw scope lists are rejected.

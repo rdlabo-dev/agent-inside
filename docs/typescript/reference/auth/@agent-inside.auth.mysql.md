@@ -112,4 +112,4 @@ MySQL 8 workspace records. Both record_key and id must be unique.
 
 #### Returns
 
-[`WorkspaceStore`](@agent-inside.auth.workspace.md#workspacestore)
+[`WorkspaceStore`](@agent-inside.auth.cloudflare.md#workspacestore)
