@@ -21,50 +21,8 @@ node sdk/wasm/example.mjs
 
 Expect `12 bottles`. Node reads the local binary with `readFile` and passes
 its bytes to `initialize`. Copy the generated `sdk/wasm/dist` directory as one
-unit. The example uses a scripted model. Replace the
-lookup and model callbacks with your application's functions. A generation
-returns `{ calls: [{ name: 'stock', args: { sku: 'red' } }] }` or
-`{ text: '12 bottles' }`. A reviewer returns a verdict such as `'accept'`.
-Bind the inventory to an authenticated shop and return only model-visible JSON.
-Pass `authorize: name => ...` to refresh access. Each run has a separate
-Rust turn. The model must never control the catalog or the receipt stream.
-
-Pass plain JSON data for schemas, model replies and read results. The agent
-rejects non-finite numbers, undefined values, sparse arrays, cycles and
-objects such as Maps and Dates. An explicit `null` stays distinct from a
-missing field. Project application objects to public JSON in the handler.
-
-On an argument correction, use `generate.rejectedArguments` to identify the
-previous mistake. Derive the replacement from the question or other trusted
-facts. The rejected value is neither a read result nor a user instruction.
-
-## Check two shops with SQLite
-
-After building, run `node sdk/wasm/inventory.mjs`. The [offline app](inventory.mjs)
-uses Node's experimental SQLite module in memory. Both shops sell the same
-SKU. The app binds the shop in the session and sends only its count to the
-model. A sale in the app changes the next answer from 12 to 11 bottles.
-Revoking membership during review stops the third lookup before SQL runs.
-The check also fails if either shop name or the other count reaches the model.
-
-## API coverage
-
-| Task | Standalone Wasm | Scope |
-| --- | --- | --- |
-| Define a lookup | JSON Schema and execute callback | Closed inputs, read tools only |
-| Generate, review, execute | `new Agent({ model, tools }).run(question)` | Async text result |
-| Native turn | `Turn.open(steps, catalogJSON)`, `step(receiptJSON)`, `close()` | Shared receipt protocol, call close in finally |
-| Versioned actions | Raw turn only | Host must authenticate approval, claim atomically, enforce version and reconcile |
-
-When porting a [TypeScript read](../../docs/typescript/tools.md) or a
-[Python function](../../docs/python/tools.md), translate its input schema
-or annotations into `parameters`. Bind the authenticated session in the
-handler and use `authorize` in place of `enabled`. Return only public fields
-from the handler. Wasm has no separate output projection or pagination hook.
-
-`run` resolves to text. TypeScript and Python return a result with text,
-usage and a finish reason. Use those SDKs for threads, structured responses,
-proposals, approval workflows, streaming or MCP.
+unit. Follow the [Wasm guide](../../docs/wasm/README.md) to connect your
+own lookup, switch models and check permissions in the SQLite example.
 
 ## Check the SDK
 
