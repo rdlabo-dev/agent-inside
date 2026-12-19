@@ -12,6 +12,10 @@ from ._turn import Turn, chat_previews
 from ._utils import _invoke, _optional_keyword, _wire
 
 
+class _AccessRevoked(PermissionError):
+    pass
+
+
 class _Handler(NamedTuple):
     fn: Callable
     project: Callable | None = None
@@ -222,7 +226,7 @@ class Operations:
 
     async def require(self, name, context):
         if not await self.allowed(name, context):
-            raise PermissionError("Tool unavailable")
+            raise _AccessRevoked("Tool unavailable")
 
     async def read(self, name, args, context):
         await self.require(name, context)

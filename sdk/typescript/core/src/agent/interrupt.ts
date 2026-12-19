@@ -13,7 +13,8 @@ import { reconcilers, resolveWrite, resumable, RenewApproval, type Pause } from 
 import type { ExecutionConfig, InterruptDecision, Pending } from '../types/approval.js';
 import type { Runtime } from '../types/runtime.js';
 import type { TurnAccounting } from '../types/result.js';
-import { AccessRevoked, type AuthorizedThread } from './authorization.js';
+import { AccessRevoked } from '../tools/contract.js';
+import type { AuthorizedThread } from './authorization.js';
 import { finishTurn } from './turn.js';
 
 export function decision(input: InterruptDecision): InterruptDecision {

@@ -789,24 +789,13 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(TypeError):
             Agent(model, enabled=lambda *_: True)
 
-    async def test_revoked_before_read(self):
-        ctx = {"allowed": True}
+    async def test_application_permission_error_is_not_an_sdk_revocation(self):
+        def stock():
+            raise PermissionError("private app failure")
 
-        @tool(kind=ToolKind.READ, enabled=lambda ctx: ctx["allowed"])
-        def stock(*, context):
-            self.fail("revoked")
-
-        class Revoke(Model):
-            def review(self, *args, **kwargs):
-                ctx["allowed"] = False
-                return "accept"
-
-        agent = Agent(
-            Revoke({"calls": [{"name": "stock", "args": {}}]}),
-            tools=[stock],
-        )
-        with self.assertRaises(PermissionError):
-            await agent.run("count", context=ctx)
+        agent = Agent(Model({"calls": [{"name": "stock", "args": {}}]}), tools=[stock])
+        with self.assertRaisesRegex(PermissionError, "private app failure"):
+            await agent.run("count")
 
     async def test_context_is_private_and_concurrent(self):
         async def stock(*, context):

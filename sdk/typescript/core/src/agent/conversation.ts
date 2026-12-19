@@ -15,7 +15,8 @@ import { openCheckpoint, discardCheckpoint, prepareTurn, type RunCommand } from 
 import { start } from '../utils/input.js';
 import type { AgentInput } from '../types/input.js';
 
-import { AccessRevoked, loadAuthorized } from './authorization.js';
+import { AccessRevoked } from '../tools/contract.js';
+import { loadAuthorized } from './authorization.js';
 import {
   enqueue,
   historyKey,

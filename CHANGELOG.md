@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Breaking change.** A standalone SDK run keeps no conversation history.
+  Use `agent.thread()` in both SDKs for follow-ups. Reopen by ID with a trusted
+  scope. [Compare the conversation APIs](docs/sdk-differences.md#shared-conversation-contract).
+- When access is revoked before a read or initial action preview, check `errorCode` in TypeScript
+  or `error_code` in Python for `forbidden`. Python callers previously caught
+  `PermissionError` for this SDK check. Exceptions raised by the application
+  still follow the application error path.
+
 - TypeScript and Python chat can quote a change and request approval from
   a single action with `preview`. MCP registration stays explicit.
 - **Breaking change.** Chat previews inherit the action's access check.

@@ -50,6 +50,12 @@ export function checkBoundTool(tool: object) {
   );
 }
 
+export class AccessRevoked extends Error {
+  constructor() {
+    super('Tool disabled');
+  }
+}
+
 export type Availability<C = unknown> = boolean | ((context: C) => boolean);
 
 export function available<C>(enabled: Availability<C> | undefined, context: C) {

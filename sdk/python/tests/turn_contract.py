@@ -1,4 +1,4 @@
-"""Observe public wheel behavior. The cross-SDK runner owns the assertions."""
+"""Replay synthetic inputs through the installed wheel, without access to expected results."""
 
 import asyncio
 import json
@@ -7,41 +7,113 @@ import sys
 from contextlib import nullcontext
 from unittest.mock import patch
 
-from agent_inside import Agent
-from test_journeys import Model, Stock, update
+from agent_inside import Agent, Metered, ToolKind, tool
+from test_journeys import Stock, quote
 from thread_store import action_thread, memory_store
 
 
 async def observe(case):
     name = case["id"]
+    script = case["script"]
+    trace, prompts, events = [], [], []
+    allowed = True
+
+    class Model:
+        def classify(self, question):
+            trace.append("classify")
+            return Metered({"classification": {"choice": "routine", "confidence": 1}}, 2)
+
+        def generate(self, question, **request):
+            trace.append("generate")
+            step = script[len(prompts)]
+            prompts.append((question, request))
+            value = {"calls": [dict(name=step["name"], args=step["args"])]} if "name" in step else step
+            return Metered(value, 67)
+
+        def review(self, question, proposal, **request):
+            nonlocal allowed
+            trace.append(["review", proposal.get("name", "answer"), proposal.get("args", {})])
+            if case.get("revokeOnReview"):
+                allowed = False
+            return Metered(script[len(prompts) - 1].get("verdict", "accept"), 2)
+
+    model = Model()
     if "limits" in case or "budget" in case:
-        model = Model()
         options = {
             group: {re.sub("[A-Z]", lambda m: "_" + m[0].lower(), k): v for k, v in values.items()}
             for group, values in case.items()
-            if group != "id"
+            if group in ("limits", "budget")
         }
         turn = await Agent(model).run("count", **options)
-        return dict(status=turn.status, code=turn.error_code, calls=len(model.requests))
+        return dict(status=turn.status, code=turn.error_code, trace=trace, tokens=turn.usage.total_tokens)
     if name == "typed":
-        answer = json.dumps(case["answer"], separators=(",", ":"))
-        model = Model({"text": answer}, {"text": "four"})
         agent = Agent(model).threads(memory_store())
         thread = agent.thread(scope="owner")
         turn = await thread.run("count", output=Stock)
-        await agent.thread(scope="owner", id=thread.id).run("repeat")
+        follow = await agent.thread(scope="owner", id=thread.id).run("repeat")
+        history = [[role, value] for row in prompts[1][1]["history"] for role, value in row.items()]
+        history.append(["user", prompts[1][0]])
         return dict(
             status=turn.status,
             output=turn.output,
-            remembered=model.requests[1]["history"] == [{"user": "count", "assistant": answer}],
+            history=history,
+            reply=follow.text,
+            trace=trace,
+            tokens=[turn.usage.total_tokens, follow.usage.total_tokens],
+        )
+    if name in ("repair", "revoked"):
+
+        def enabled(ctx):
+            trace.append(["enabled", allowed])
+            return allowed
+
+        @tool(kind=ToolKind.READ, enabled=enabled)
+        def tables(guests: int):
+            trace.append(["tables", guests])
+            return "8 pm"
+
+        def price(guests: int):
+            trace.append(["price", guests])
+            return 40
+
+        tools = [tables, price] if name == "repair" else [tables]
+        turn = await Agent(model, tools=tools).run("find seats and price for four", on_event=events.append)
+        return dict(
+            status=turn.status,
+            code=turn.error_code,
+            trace=trace,
+            tokens=turn.usage.total_tokens,
+            events=[{k: e[k] for k in ("type", "name", "stage") if k in e} for e in events],
+            **({"reply": turn.text} if name == "repair" else {}),
         )
 
     writes = []
-    context = dict(writes=writes, revision="v1")
-    thread = action_thread(Model({"calls": [{"name": "update", "args": {"guests": 4}}]}, {"text": "saved"}), [update])
+
+    def preview(guests: int, *, context):
+        trace.append(["preview", guests])
+        return quote(guests, context=context)
+
+    @tool(kind=ToolKind.ACTION, enabled=lambda _: allowed, preview=preview)
+    def update(guests: int, *, expected_version):
+        trace.append(["execute", guests, expected_version])
+        writes.append(guests)
+        return "saved"
+
+    context = dict(revision="v1")
+    thread = action_thread(model, [update])
     pending = await thread.run("change", context=context)
+    if case.get("revokeOnReview"):
+        return dict(
+            status=pending.status,
+            code=pending.error_code,
+            trace=trace,
+            tokens=pending.usage.total_tokens,
+            writes=writes,
+        )
     if pending.status != "interrupted" or writes:
         raise AssertionError("Expected approval before any write")
+    tokens = [pending.usage.total_tokens]
+    trace.append("interrupted")
     if name == "discard" and not await thread.discard(pending.run_id):
         raise AssertionError("Expected discard to clear the pending approval")
     clock = (
@@ -57,14 +129,17 @@ async def observe(case):
                 rejected=(name == "expiry" and "expired" in str(error))
                 or (name == "discard" and "matching" in str(error)),
                 writes=writes,
+                trace=trace,
+                tokens=tokens,
             )
     if name not in ("approve", "decline"):
         raise AssertionError(name)
-    return dict(status=turn.status, writes=writes)
+    tokens.append(turn.usage.total_tokens)
+    return dict(status=turn.status, writes=writes, trace=trace, tokens=tokens)
 
 
 async def main():
-    print(json.dumps([dict(id=case["id"], **await observe(case)) for case in json.load(sys.stdin)]))
+    print(json.dumps([dict(id=case["id"], result=await observe(case)) for case in json.load(sys.stdin)]))
 
 
 if __name__ == "__main__":

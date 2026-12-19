@@ -12,7 +12,7 @@ from ._schema import _matches, _portable, _schema
 from ._thread import Thread, _dialogue, _stream
 from ._thread import budget_scope as _budget_scope
 from ._tools import Operations as _Operations
-from ._tools import ToolKind, tool
+from ._tools import ToolKind, _AccessRevoked, tool
 from ._turn import Turn
 from ._utils import _deadline, _invoke, _optional_keyword, _wire
 
@@ -334,7 +334,7 @@ class Agent:
             )
             if failure:
                 code = Turn.failure_reason(_wire(failure)) or reason
-            summary = request["usage"]
+            summary = json.loads(turn.usage_summary()) if reason == "forbidden" else request["usage"]
             usage = Usage(
                 summary["inputTokens"],
                 summary["outputTokens"],
@@ -473,13 +473,22 @@ class Agent:
 
                 response = await asyncio.gather(*(execute(call) for call in request["execute"]), return_exceptions=True)
                 for result in response:
+                    if isinstance(result, _AccessRevoked):
+                        await publish(json.loads(turn.finish(False)))
+                        return finish("forbidden")
                     if isinstance(result, BaseException):
                         raise result
                 usage["resultBytes"] = [len(_wire(value).encode()) for value in response]
                 if reads is not None:
                     await reads.record(request["execute"], response)
             elif any(key in request for key in ("preview", "approve", "claim", "reconcile", "execute")):
-                response = await self._operations.action_step(request, journal, context, journal.check_deadline)
+                try:
+                    response = await self._operations.action_step(request, journal, context, journal.check_deadline)
+                except _AccessRevoked:
+                    if saved is not None or not ("preview" in request or "approve" in request):
+                        raise
+                    await publish(json.loads(turn.finish(False)))
+                    return finish("forbidden")
             elif "proposal" in request:
                 await self._operations.require(request["proposal"]["name"], context)
                 return finish("proposal")

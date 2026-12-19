@@ -77,6 +77,9 @@ fn public_preview(data: &str) -> Option<String> {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Turn {
+    pub fn usage_summary(&self) -> String {
+        self.usage.summary().to_string()
+    }
     pub fn attempts(&self) -> String {
         serde_json::to_string(&self.usage.attempts).unwrap()
     }
@@ -125,6 +128,9 @@ impl Turn {
 #[cfg(all(not(target_arch = "wasm32"), feature = "python"))]
 #[pymethods]
 impl Turn {
+    fn usage_summary(&self) -> String {
+        self.usage.summary().to_string()
+    }
     fn attempts(&self) -> String {
         serde_json::to_string(&self.usage.attempts).unwrap()
     }

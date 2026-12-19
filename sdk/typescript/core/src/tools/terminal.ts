@@ -17,7 +17,7 @@ import { approvalKey, reconcilers, writeBoundary, RenewApproval, Pause, resumabl
 import { checkReadOutput, toolOutcomes } from './outcomes.js';
 import { snapshotArguments, agentInput } from './arguments.js';
 import { hasUndeclaredFields, lostUnionFields, toolSchema, type SchemaView } from './schema.js';
-import { available, type Availability, ToolKind } from './contract.js';
+import { AccessRevoked, available, type Availability, ToolKind } from './contract.js';
 import { acceptArguments, parsedArguments, lostTargets } from './arguments.js';
 import type { ToolCall } from '../types/tool.js';
 
@@ -219,7 +219,7 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
       const required = !!consume || requirement === 'required';
       let hostKey: string | undefined;
       if (consume && preview && !receipt) {
-        if (!available(options.enabled, request.context)) throw new Error('Tool disabled');
+        if (!available(options.enabled, request.context)) throw new AccessRevoked();
         if (reauthorize) await reauthorize();
         request.abortSignal?.throwIfAborted();
         hostKey = await consume(name, structuredClone(args), structuredClone(preview));
@@ -256,7 +256,7 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
       if (key) Object.assign(invocation, { idempotencyKey: key });
       if (preview) Object.assign(invocation, { expectedVersion: preview.revision });
       const businessKey = key ?? receiptKeys.get(request);
-      if (!available(options.enabled, request.context)) throw new Error('Tool disabled');
+      if (!available(options.enabled, request.context)) throw new AccessRevoked();
       (ctx as DispatchObserver | undefined)?.[actionStart]?.(businessKey);
       request.abortSignal?.throwIfAborted();
       const result = await options.execute(preview ? structuredClone(args) : args, invocation);

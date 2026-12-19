@@ -8,6 +8,7 @@ on:
       - 'sdk/typescript/core/**'
       - 'test/python-client.mjs'
       - 'test/sdk-contract.mjs'
+      - 'eval/replay.mjs'
       - 'examples/typescript/support/**'
       - 'package-lock.json'
       - 'examples/python/**'

@@ -54,8 +54,7 @@ const operations = new Set();
 for (const reason of Object.values(FinishReason)) operations.add('Status.' + reason);
 // Host-specific admission failures have no portable HTTP counterpart.
 for (const code of Object.values(AgentErrorCode))
-  if (code !== AgentErrorCode.BudgetBusy && code !== AgentErrorCode.Forbidden)
-    operations.add('HTTP.' + code + '=' + agentError(code).status);
+  if (code !== AgentErrorCode.BudgetBusy) operations.add('HTTP.' + code + '=' + agentError(code).status);
 const contract = resolve('scripts/sdk-contract.mts');
 function checkFields(program, checker) {
   const source = program.getSourceFile(contract);

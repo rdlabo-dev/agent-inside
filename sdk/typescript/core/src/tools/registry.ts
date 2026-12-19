@@ -15,7 +15,7 @@ import type { ToolContext } from '../types/tool.js';
 import { policy, policyText } from '../wasm.js';
 import { availability } from './access.js';
 import { checkKeys } from '../utils/options.js';
-import { available, type Availability, pairedDescription, operationKeys } from './contract.js';
+import { AccessRevoked, available, type Availability, pairedDescription, operationKeys } from './contract.js';
 import { bindOperation, previewRead, ToolKind, type Operation } from './define.js';
 
 // Only actions that opt into chat consultation have a derived read.
@@ -168,7 +168,7 @@ export function tool(options: object): unknown {
   const { execute, kind } = definition;
   if (typeof execute === 'function') {
     definition.execute = (input: object, request: ToolContext<unknown>) => {
-      if (kind === ToolKind.Read && !available(enabled, request.context)) throw new Error('Tool disabled');
+      if (kind === ToolKind.Read && !available(enabled, request.context)) throw new AccessRevoked();
       return finalOutput(execute(input, request), request.abortSignal);
     };
   }

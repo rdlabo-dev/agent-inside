@@ -5,9 +5,15 @@ import { z } from 'zod';
 
 const responses = execFileSync('python', ['sdk/python/tests/client_contract.py'], { encoding: 'utf8' });
 const lines = responses.trim().split('\n');
-assert.equal(lines.length, 10);
+const remaining = new Set(
+  ['text', 'structured', 'draft', 'approval', 'failure', 'revoked'].flatMap(name => [
+    name + ':application/json',
+    name + ':text/event-stream',
+  ]),
+);
 for (const line of lines) {
   const [name, accept, status, body] = JSON.parse(line);
+  assert.ok(remaining.delete(name + ':' + accept), `Unexpected or repeated ${name} ${accept}`);
   const stages = [];
   const card = z.object({ count: z.number() });
   const client = createAgentClient({
@@ -18,6 +24,11 @@ for (const line of lines) {
   });
   const stream = accept === 'text/event-stream';
   const turn = client.send('four', { onProgress: stage => stages.push(stage) });
+  if (name === 'revoked') {
+    assert.equal(status, stream ? 200 : 403);
+    await assert.rejects(turn, { status: 403, code: 'forbidden' });
+    continue;
+  }
   if (name === 'failure') {
     await assert.rejects(turn, { status: 429, code: 'rate_limited' });
     continue;
@@ -36,3 +47,4 @@ for (const line of lines) {
     assert.deepEqual(reply.data, name === 'text' ? { text: 'four' } : { count: 4 });
   }
 }
+assert.deepEqual([...remaining], [], 'Missing Python responses');

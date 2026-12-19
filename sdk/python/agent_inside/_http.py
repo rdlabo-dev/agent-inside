@@ -9,6 +9,7 @@ _ERRORS = {
     "invalid_request": (400, "Invalid request."),
     "method_not_allowed": (405, "Use POST for assistant requests."),
     "unsupported_media_type": (415, "Unsupported request or attachment media type."),
+    "forbidden": (403, "Access denied."),
     "thread_not_found": (404, "Thread not found."),
     "version_conflict": (409, "The record changed. Request a fresh preview."),
     "thread_conflict": (409, "Thread already exists."),
