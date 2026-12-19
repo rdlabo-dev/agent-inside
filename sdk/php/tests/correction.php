@@ -16,34 +16,32 @@ foreach (json_decode($fixtures, true, flags: JSON_THROW_ON_ERROR) as $case) {
     $reviews = 0;
     $post = function (array $payload) use ($case, &$attempts, &$reviews): array {
         check(!str_contains(json_encode($payload, JSON_THROW_ON_ERROR), 'hiddenTool'));
-        $messages = $payload['messages'];
+        $data = chatData($payload);
         if ($payload['model'] === 'judge') {
             ++$reviews;
-            $state = json_decode($messages[1]['content'], true, flags: JSON_THROW_ON_ERROR);
-            check(!isset($state['rejectedArguments']));
-            check($state['proposal']['name'] === 'stock');
-            $sku = $state['proposal']['args']['sku'];
-            $choice = $sku !== $state['question'] ? 'arguments' : 'accept';
+            check(!array_key_exists('rejectedArguments', $data));
+            check($data['question'] === $case['question']);
+            check($data['proposal']['name'] === 'stock');
+            $sku = $data['proposal']['args']['sku'];
+            $choice = $sku !== $data['question'] ? 'arguments' : 'accept';
             return completion('decide', json_encode(['choice' => $choice], JSON_THROW_ON_ERROR));
         }
 
-        $question = $messages[1]['content'];
+        $question = $case['question'];
+        check(in_array(['role' => 'user', 'content' => $question], $payload['messages'], true));
         ++$attempts;
-        $data = isset($messages[2]) ? json_decode($messages[2]['content'], true, flags: JSON_THROW_ON_ERROR) : null;
-        if ($data === null) {
+        if (!$data) {
             check($attempts === 1);
-            check(count($messages) === 2 && !isset($payload['tool_choice']));
+            check(!isset($payload['tool_choice']));
             $sku = $case['initialSku'];
         } elseif (isset($data['rejectedArguments'])) {
-            check(isset($messages[2]) && $messages[2]['role'] === 'user');
             check($data === ['rejectedArguments' => ['sku' => $case['initialSku']]]);
             check($data['rejectedArguments']['sku'] !== $question);
-            check(count($messages) === 3 && $question === $case['question']);
             check($payload['tool_choice']['function']['name'] === 'stock');
             check($payload['parallel_tool_calls'] === false);
             $sku = $question;
         } else {
-            check(count($messages) === 3 && !isset($payload['tool_choice']));
+            check(!isset($payload['tool_choice']));
             check(array_keys($data) === ['evidence']);
             $text = $data['evidence'][0]['result'].' bottles';
             return ['choices' => [['finish_reason' => 'stop', 'message' => ['content' => $text]]]];

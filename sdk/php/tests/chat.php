@@ -13,6 +13,22 @@ function checkChat(bool $ok): void
     }
 }
 
+/** Find structured user data independently of prompt wording and message order. */
+function chatData(array $payload): array
+{
+    $data = [];
+    foreach ($payload['messages'] as $message) {
+        $value = json_decode($message['content'], true);
+        if (!is_array($value)) {
+            continue;
+        }
+        checkChat($message['role'] === 'user');
+        checkChat(!array_intersect_key($data, $value));
+        $data += $value;
+    }
+    return $data;
+}
+
 function completion(string $name, string $args): array
 {
     $function = ['name' => $name, 'arguments' => $args];
@@ -37,20 +53,21 @@ $tools = [[
 $generation = ['generate' => ['system' => 'Read inventory', 'maxParallelReads' => 1], 'private' => true];
 $call = $model('Stock?', $generation, $tools)['calls'][0];
 checkChat($call['name'] === 'stock' && $call['args']->sku === 'red');
-checkChat($requests[0]['messages'][0]['content'] === 'Read inventory');
+checkChat(in_array(['role' => 'system', 'content' => 'Read inventory'], $requests[0]['messages'], true));
 checkChat($requests[0]['tools'][0]['function']['name'] === 'stock');
 checkChat($requests[0]['parallel_tool_calls'] === false);
 $evidence = [['call' => $call, 'result' => 12]];
 $text = $model('Stock?', $generation + ['evidence' => $evidence], []);
 checkChat($text === ['text' => '12 bottles'] && !isset($requests[1]['tools']));
-checkChat(str_contains($requests[1]['messages'][2]['content'], '"result":12'));
+$expected = [['call' => ['name' => 'stock', 'args' => ['sku' => 'red']], 'result' => 12]];
+checkChat(chatData($requests[1])['evidence'] === $expected);
 $review = [
     'review' => $call, 'rubric' => '{"criteria":{"accept":"supported","retry":"incorrect"}}',
     'evidence' => $evidence, 'private' => true,
 ];
 checkChat($model('Stock?', $review, $tools) === 'accept');
 checkChat($requests[2]['model'] === 'judge' && $requests[2]['tool_choice']['function']['name'] === 'decide');
-checkChat(str_contains($requests[2]['messages'][1]['content'], '"result":12'));
+checkChat(chatData($requests[2])['evidence'] === $expected);
 checkChat(!str_contains(json_encode($requests, JSON_THROW_ON_ERROR), 'private'));
 
 $duplicate = completion('stock', '{}');

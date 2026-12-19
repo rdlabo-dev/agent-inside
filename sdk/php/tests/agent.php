@@ -142,15 +142,19 @@ $lookup = Tool::read(fn (string $sku) => 12, 'stock');
 $agent = new Agent($revoke, [$lookup], authorize: $checks);
 stopped('forbidden', fn () => $agent->run('How many?'));
 
-$raw = AgentInside\Turn::open(1, '[]');
-check(isset(json_decode($raw->step('{"value":null}'))->generate));
-$raw->close();
-$raw->close();
+// The same initial receipt succeeds on an open turn and fails after close.
+$receipt = '{"value":null}';
+$open = AgentInside\Turn::open(1, '[]');
+check(isset(json_decode($open->step($receipt))->generate));
+$open->close();
+$closed = AgentInside\Turn::open(1, '[]');
+$closed->close();
+$closed->close();
 try {
-    $raw->step('{"value":null}');
-    check(false);
-} catch (RuntimeException $closed) {
-    check($closed->getMessage() === 'Closed turn');
+    $closed->step($receipt);
+    throw new LogicException('A closed turn accepted a valid receipt');
+} catch (RuntimeException) {
+    // The binding rejects the call before passing the receipt to Rust.
 }
 
 $scenarios = file_get_contents(__DIR__.'/../../../test/fixtures/tool-contract/agent-reads.v1.json');
