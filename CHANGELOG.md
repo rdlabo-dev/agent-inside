@@ -2,13 +2,12 @@
 
 ## Unreleased
 
-- **Breaking change.** A standalone SDK run keeps no conversation history.
-  Use `agent.thread()` in both SDKs for follow-ups. Reopen by ID with a trusted
-  scope. [Compare the conversation APIs](docs/sdk-differences.md#shared-conversation-contract).
-- When access is revoked before a read or initial action preview, check `errorCode` in TypeScript
-  or `error_code` in Python for `forbidden`. Python callers previously caught
-  `PermissionError` for this SDK check. Exceptions raised by the application
-  still follow the application error path.
+- **Breaking change for custom reservation stores.** Return `outcomes: true`
+  instead of a statistics object to receive the current turn’s delta.
+  Omit the field to keep four-argument settlement. Stored account rows are unchanged.
+- Preserve explicit JSON nulls in modern Python MCP tool results.
+- Provide tool attributes when starting OpenTelemetry spans so samplers can use them.
+
 - Import `scopeGrant` and `tokenIssueScope` from `@agent-inside/auth`.
   Define selection and history reads with `tool` and screen proposals with
   your own schema. Built-in terminal names are internal. Validate client
@@ -19,6 +18,14 @@
   including TypeScript threads without checkpoints.
 - Update dashboards to read `gen_ai.invoke_agent.duration` and
   `gen_ai.execute_tool.duration` in seconds. Stage durations remain in milliseconds.
+
+- **Breaking change.** A standalone SDK run keeps no conversation history.
+  Use `agent.thread()` in both SDKs for follow-ups. Reopen by ID with a trusted
+  scope. [Compare the conversation APIs](docs/sdk-differences.md#shared-conversation-contract).
+- When access is revoked before a read or initial action preview, check `errorCode` in TypeScript
+  or `error_code` in Python for `forbidden`. Python callers previously caught
+  `PermissionError` for this SDK check. Exceptions raised by the application
+  still follow the application error path.
 
 - **Breaking changes for MCP adapters.** Key TypeScript `toolMetadata` by
   tool object in a `Map` and Python `tool_metadata` by function.

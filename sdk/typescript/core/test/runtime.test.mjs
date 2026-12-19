@@ -158,6 +158,16 @@ test('budget holds are scoped, settled once and charged to their original UTC mo
   assert.equal((await a.reserve(1)).reply.status, 429);
 });
 
+test('model history owns its samples and returns independent snapshots', () => {
+  const initial = { small: { attempts: 1, accepted: 1, tokens: 3, cost: null } };
+  const history = modelHistory(initial);
+  initial.small.tokens = 4;
+  const snapshot = history.snapshot();
+  assert.equal(snapshot.small.tokens, 3);
+  snapshot.small.tokens = 5;
+  assert.equal(history.snapshot().small.tokens, 3);
+});
+
 test('metering records rejected attempts and escalations without overriding prices', async () => {
   const history = modelHistory();
   const prices = {
@@ -346,7 +356,13 @@ test('external token holds settle only once under the original scope and billing
   });
   const hold = await budget.reserve(20);
   period = 'next';
-  await Promise.all([hold.settle({ totalTokens: 18 }), hold.settle({ totalTokens: 99 })]);
+  await Promise.all([
+    hold.settle({
+      totalTokens: 18,
+      calls: [{ stage: 'generate', difficulty: 'routine', model: 'small', tokens: 18, cost: 1 }],
+    }),
+    hold.settle({ totalTokens: 99 }),
+  ]);
   assert.deepEqual(calls, [
     ['team', 'last', 20, 200],
     ['team', 'last', 'a', 18],

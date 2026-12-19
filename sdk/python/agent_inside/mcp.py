@@ -130,6 +130,20 @@ def _result(data, failed=False):
     )
 
 
+async def _preserve_null(ctx, call_next):
+    result = await call_next(ctx)
+    # MCP 2.x strips null fields during protocol projection. Our text block
+    # contains JSON, so a string "null" is quoted and cannot match JSON null.
+    if (
+        ctx.method == "tools/call"
+        and ctx.protocol_version in MODERN_PROTOCOL_VERSIONS
+        and not result.get("isError")
+        and result.get("content") == [{"type": "text", "text": "null"}]
+    ):
+        result.setdefault("structuredContent", None)
+    return result
+
+
 def create_mcp_server(
     name,
     *,
@@ -278,10 +292,7 @@ def create_mcp_server(
             if ctx.protocol_version not in MODERN_PROTOCOL_VERSIONS and not isinstance(data, dict):
                 data = {"result": data}
             result = _result(data, failed)
-            if (
-                len(result.model_dump_json(by_alias=True, exclude_none=True, exclude_unset=True).encode())
-                > max_result_bytes
-            ):
+            if len(result.model_dump_json(by_alias=True, exclude_unset=True).encode()) > max_result_bytes:
                 if spec["kind"] == "action" and data["status"] == "completed":
                     return _result({"status": "completed", "outputOmitted": True})
                 return _error("Result too large")
@@ -307,4 +318,5 @@ def create_mcp_server(
         get_tool_input_schema=lambda name: {},
         **sdk_options,
     )
+    server.middleware.append(_preserve_null)
     return server.streamable_http_app(stateless_http=True, json_response=True, transport_security=security)

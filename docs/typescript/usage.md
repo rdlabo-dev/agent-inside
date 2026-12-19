@@ -124,7 +124,7 @@ change the selected model or override the configured prices.
 
 Use `agent.threads({ conversations })` for shared history. Supply an atomic
 `BudgetStore` as `budget.store` alongside `limitTokens`.
-A reservation can return `outcomes` (initially `{}`) to `reservedTokens`.
+With `reservedTokens`, return `{ status: 'reserved', id, outcomes: true }` to collect model statistics.
 Its store then receives a fifth settlement argument with only this turn’s
 statistics. Use `mergeOutcomes` once inside the same transaction as usage.
 

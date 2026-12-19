@@ -8,12 +8,13 @@ test('overlapping runs isolate parents and close every span despite telemetry fa
     counts = [],
     times = [];
   const tracer = {
-    startSpan(name, _, parent) {
+    startSpan(name, options, parent) {
       const span = {
         name,
         parent: trace.getSpan(parent),
         ended: 0,
-        attributes: {},
+        initial: { ...options.attributes },
+        attributes: { ...options.attributes },
         setAttribute(k, v) {
           this.attributes[k] = v;
         },
@@ -68,7 +69,7 @@ test('overlapping runs isolate parents and close every span despite telemetry fa
   assert.ok(spans.every(span => span.ended === 1));
   assert.doesNotMatch(JSON.stringify(spans), /secret/);
   assert.deepEqual(counts, [10]);
-  assert.equal(spans[4].attributes['gen_ai.tool.name'], 'stock');
+  assert.deepEqual(spans[4].initial, { 'gen_ai.operation.name': 'execute_tool', 'gen_ai.tool.name': 'stock' });
   assert.deepEqual(times, [
     ['agent.duration', 'ms', 12, { operation: 'generate', status: 'failed' }],
     [
