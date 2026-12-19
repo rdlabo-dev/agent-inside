@@ -7,8 +7,6 @@ Start at [createAgent](agent/create.ts). The [conversation interface](agent/conv
 
 [Authorization](agent/authorization.ts) loads trusted context and [selects enabled tools](tools/access.ts) before reading a thread. [Tool registration](tools/registry.ts) binds the [shared preview names and descriptions](../../../../runtime/src/chat_previews.rs) to chat actions. [Thread storage](conversation/thread-store.ts) partitions and serializes work by owner. [Thread state](conversation/thread-state.ts) defines persisted checkpoints and receipts. [Stream delivery](conversation/stream.ts) publishes events from the same run for both transports. The billing key stays independent of permission changes. [Execution services](agent/interrupt.ts) index resumable actions once per thread configuration. Each authorized turn carries its own approval budget.
 
-Core, MCP and Auth use the same [option checks](utils/options.ts) for inherited and non-enumerable properties. The adapters import them from [access](access.ts).
-
 ## Follow one turn
 
 1. [Routing](routing/questions.ts) skips automatic classification when there is only one model and no lookup choice. Otherwise [Jev](routing/jev.ts) informs [model selection](routing/route-model.ts).

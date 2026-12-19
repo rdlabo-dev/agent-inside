@@ -1,7 +1,6 @@
-import { knownKeys } from '@agent-inside/core/access';
 import { resourceRoutes } from './resource-routes.js';
 import { personalTokens, type TokenOptions } from './tokens.js';
-import { bearerChallenge, grant, type Identity, type Policy, type Dispatch } from './policy.js';
+import { bearerChallenge, knownKeys, grant, type Identity, type Policy, type Dispatch } from './policy.js';
 export type { PersonalToken, TokenStore, TokenInput } from './tokens.js';
 export type { Identity, Access, Principal, Grant } from './policy.js';
 

@@ -132,9 +132,10 @@ For `thread_conflict`, stop and check the operation binding. A confirmed
 ## Resources and prompts
 
 Pass `title`, `description`, `website_url`, `icons` and `instructions` to
-`create_mcp_server` for server information. Use
-`tool_metadata={tables: {"title": "Table availability", "openWorldHint": False}}` for a tool.
-Key metadata by the function itself. The adapter derives `readOnlyHint`
+`create_mcp_server` for server information. For the [stock lookup](#share-a-lookup),
+pass `tool_metadata={stock: {"title": "Available stock", "openWorldHint": False}}`.
+Metadata follows the function object. A request resolver must return that
+same function to reuse its metadata. The adapter derives `readOnlyHint`
 from the tool kind. Supply `destructiveHint`, `idempotentHint` and
 `openWorldHint` only when known. The client can also display `icons`
 and read public `_meta` values.

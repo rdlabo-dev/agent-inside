@@ -264,7 +264,6 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `knownKeys` Check adapter settings without evaluating inherited or non-enumerable accessors.
 - `scopeGrant` Intersect current access with credential scopes and check requested grants and delegation limits.
 - `tokenIssueScope` Scope required to issue a personal token through delegation.
 

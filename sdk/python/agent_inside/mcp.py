@@ -175,7 +175,7 @@ def create_mcp_server(
 
     # Static definitions are bound once. Access is still resolved for each request.
     fixed = None if callable(tools) and not isinstance(tools, Agent) else bind(tools)
-    if fixed and metadata.keys() - {fixed.handler(name) for name, _ in fixed.mcp_specs()}:
+    if metadata and fixed is not None and metadata.keys() - {fixed.handler(name) for name, _ in fixed.mcp_specs()}:
         raise ValueError("Expected metadata for a registered tool")
 
     def pages(handler, field):
@@ -207,7 +207,7 @@ def create_mcp_server(
         entries = {}
         try:
             private = await _invoke(context, ctx.request) if context else None
-            operations = fixed or bind(await _invoke(tools, ctx.request))
+            operations = fixed if fixed is not None else bind(await _invoke(tools, ctx.request))
             for key, spec in operations.mcp_specs():
                 if selected is not None and key != selected:
                     continue

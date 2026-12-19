@@ -58,7 +58,6 @@ Public
 
 Public
 
-- knownKeys
 - scopeGrant
 - tokenIssueScope
 
@@ -199,7 +198,6 @@ Public
 ```ts
 
 // access.d.ts
-export { knownKeys } from './utils/options.js';
 export { tokenIssueScope };
 export declare function scopeGrant(input: {
     current: readonly string[];
@@ -2285,7 +2283,6 @@ export declare function summarizeRun(turn: Pick<RunResult, 'trace' | 'usage'>, .
 };
 
 // utils/options.d.ts
-export declare function knownKeys(value: object, keys: readonly string[]): boolean;
 type Keys<T> = T extends unknown ? keyof T : never;
 export type ExactKeys<T, Shape> = Record<Exclude<Keys<T>, Keys<Shape>>, never>;
 ```

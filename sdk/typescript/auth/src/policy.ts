@@ -80,6 +80,20 @@ export function snapshot({ userId, tenantId, scopeId }: Principal): Principal {
     ...(scopeId !== undefined && { scopeId }),
   });
 }
+export function knownKeys(value: object, keys: readonly string[]) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  for (
+    let current: object | null = value;
+    current && current !== Object.prototype;
+    current = Object.getPrototypeOf(current)
+  ) {
+    for (const key of Object.getOwnPropertyNames(current)) {
+      if (current !== value && key === 'constructor') continue;
+      if (!keys.includes(key)) return false;
+    }
+  }
+  return true;
+}
 export async function resolveAccess<C extends object>(policy: Policy<C>, input: Principal) {
   const access = await policy.authorize(snapshot(input));
   if (!access) return null;
