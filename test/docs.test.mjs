@@ -15,7 +15,7 @@ test('local links in the guides resolve to files and headings in this checkout',
     'examples/php-laravel/README.md',
     'test/README.md',
     'runtime/*.md',
-    'sdk/python/README.md',
+    'sdk/*/README.md',
     'eval/turn/*.md',
   ];
   for (const file of globSync(guides)) {
@@ -53,7 +53,7 @@ test('the first conversation stops before the follow-up when authentication fail
   assert.ok(requests.every(body => !body.includes('For six?')));
 });
 
-test('each shared documentation topic has its own page in both SDKs', () => {
+test('SDK guides follow the TypeScript documentation topics', () => {
   const table = prose('README.md')
     .split('## Documentation')[1]
     .trim()
@@ -67,6 +67,23 @@ test('each shared documentation topic has its own page in both SDKs', () => {
     assert.ok(page && !pages.has(page), row);
     assert.deepEqual(links, ['docs/typescript/' + page, 'docs/python/' + page], row);
     pages.add(page);
+  }
+
+  // Each binding has its own shared guides. Map TypeScript-only topics in its API index.
+  const topics = globSync(['*.md', 'providers/*.md'], { cwd: 'docs/typescript' });
+  for (const sdk of globSync('sdk/*')) {
+    if (sdk === 'sdk/typescript' || sdk === 'sdk/python') continue;
+    const root = 'docs/' + sdk.slice(4);
+    const index = prose(root + '/reference.md');
+    const overview = prose(root + '/README.md');
+    for (const page of [...pages, 'reference.md']) {
+      if (page !== 'README.md') assert.ok(overview.includes('](' + page + ')'), root + '/' + page);
+    }
+    for (const topic of topics) {
+      const file = root + '/' + topic;
+      const guide = pages.has(topic) ? prose(file) : index;
+      assert.ok(guide.includes('/typescript/' + topic + ')'), file);
+    }
   }
 });
 
