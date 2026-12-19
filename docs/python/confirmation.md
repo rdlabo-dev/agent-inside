@@ -11,76 +11,76 @@ Use the booking service’s receipt to show a confirmed change.
 
 ## Define the action
 
-Mark writes with `@tool(kind=ToolKind.ACTION)` and register them in `tools`. Your app owns persistence and idempotency.
-For [unversioned actions](api.md#agent), only a literal `True` from
-`approve(record)` permits execution.
+Reuse the [booking preview and update](tools.md#preview-a-change). The
+action receives the approved revision as a keyword-only `expected_version`.
+Keep the booking, operation ID and current authority in trusted context.
 
-Set `contract_version` on the action to bind consent to its preview. Change the
-version when the meaning of that operation changes. The record now includes
-the operation ID, contract version and full preview.
-The journal must preserve the preview and its revision. Resuming a pending
-or claimed record without them returns `thread_conflict`.
-Each action accepts a keyword-only `expected_version`
-from the runtime. The model supplies only the business arguments.
+## Register once, decide per request
 
-Bind `reservations` and `journal` to the authenticated caller. Inside your async handler,
-use the same `operation_id` for the write and the journal.
+Bind a [locking conversation store](store-recipes.md#bind-the-operation-journal)
+with a journal for each run. Use a unique server-generated run ID as the
+booking service’s operation ID. Keep both the thread ID and run ID for recovery.
 
 ```python
-from agent_inside import Agent, ToolKind, tool
-
-async def change_booking(model, question, reservations, operation_id, journal, approve):
-    @tool(kind=ToolKind.ACTION, contract_version="1", approve=approve)
-    async def update_reservation(reservation_id: str, guests: int, *, expected_version: str):
-        return await reservations.update_if_current(
-            reservation_id, guests, expected_version, operation_id
-        )
-
-    agent = Agent(model, tools=[update_reservation])
-    return await agent.run(question, operation=operation_id, journal=journal)
+agent = Agent(model, tools=[update]).threads(conversations, version="booking-v1")
+thread = agent.thread(scope=[tenant_id, user_id])
+turn = await thread.run("Change my booking to three", context=ctx, run_id=ctx.operation_id)
+while turn.interrupt is not None:
+    approved = await show_confirmation(turn.interrupt.preview)
+    turn = await thread.resume(
+        interrupt_id=turn.interrupt.id, approved=approved, context=ctx,
+    )
+print(turn.finish_reason, turn.text)
 ```
+
+The preview expires after five minutes. Check `turn.interrupt.expires_at` in Unix milliseconds. If `resume` returns `thread_conflict` after expiry, discard the pending run and request a fresh quote. A decision for a discarded preview returns `invalid_request`.
+
+Show the full summary, changes and any warnings. Collect an explicit decision
+in your app. Never interpret a message from the model as the guest’s approval.
+On a separate request, [reopen the thread](conversations.md#resume-an-action)
+and pass fresh context for the same guest, booking and operation. The runtime
+checks the pending record, access and preview again. A changed price requires
+another decision. The service must enforce the approved revision at commit.
 
 ## Resume the operation
 
-For a stored conversation, use [thread.resume](conversations.md#resume-an-action).
-For a standalone `agent.run`, run again with the same question, ID and journal.
-If you supply a budget, give it a stable, nonempty `scope` string that
+The locked row supplies `journal(run_id)`. Chat uses the explicit decision
+passed to `thread.resume`. [MCP](mcp.md#offer-a-change) checks approval
+through the journal because the external client cannot authorize a write.
+
+For an [application budget](usage.md#use-an-application-account), supply a stable, nonempty `scope` string that
 identifies the account and billing policy. Changing, removing or adding
 a scope prevents approval and reconciliation of an existing operation.
 
 - If the action declares a [preview](tools.md#preview-a-change), both paths use that function. Otherwise `journal.preview(name, args)` reads the current revision, summary and changes.
-- `approve(pending)` checks consent for that exact record. Return `False` to
-  defer. On approval,
-  return the record under `approved` with current `authorized`, `valid` and
-  `revision` facts. A changed preview requires new consent.
 - `journal.pending(record)` stores a deferred request or verifies an identical pending record.
   When the preview changes, atomically replace only the previous pending
   record for the same operation after checking it still matches the record loaded.
   Return literal `True` on success. Any other result, including `None`, stops the run with `thread_conflict`. Never overwrite a claim.
 - `journal.claim(record)` rechecks permission and expiry, atomically claims
-  the operation and returns the acquired record under `claimed` with those
-  same facts. Return `False` if the claim fails.
+  the operation at its current revision and returns the acquired record
+  under `claimed` with `authorized`, `valid` and `revision` facts. Return `False` if the claim fails.
 - Recheck permission at commit. Store the receipt with the update. Return
   a string on success or `{"status": "version_conflict"}` if the conditional
-  update failed. Start a new operation for a confirmed conflict. If the
+  update failed. The run ends with `error_code="version_conflict"` and no
+  pending decision. Request a fresh preview and approval on a new run. If the
   response is lost, `journal.load()` must return the saved claim so
   `journal.reconcile(call)` can look up the receipt without another write.
 
 The [recovery example](examples.md#inspect-a-recovery) shows how a lost response is reconciled.
 See the [SQLite reservation tests](../../sdk/python/tests/test_agent.py) for versioned writes.
-For unversioned actions, `journal.claim(record)` returns literal `True` on success.
 
 ## Cancel before dispatch
 
 From an authenticated application route, use
-`await thread.discard(run_id, context=shop, operation=key, journal=journal)`
+`await thread.discard(run_id)`
 for a checkpointed request. The conversation owner can withdraw that exact
 pending request even after losing permission to execute it or after the
 action contract changes. This also works if the first pending record was
 saved but its acknowledgement was lost. The thread saves a comparison
 key before the journal write. This never authorizes execution.
 
-For a standalone chat or MCP operation, the host owns cancellation.
+For an MCP operation, the host owns cancellation.
 When using a budget, also pass the original `budget` to `discard`.
 Both `discard` and a negative `resume` require `journal.cancel(expected, replacement)` to atomically compare
 the entire pending record and persist the cancelled replacement only on a

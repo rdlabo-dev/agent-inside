@@ -207,7 +207,7 @@ for (const path of ['direct', 'sdk'])
           }),
         };
         const agent = scriptedAgent(path, config, decide, next);
-        const thread = recover ? agent.startThread({ scope: ['shop'] }) : agent;
+        const thread = recover ? agent.thread({ scope: ['shop'] }) : agent;
         const first = await thread.run(
           'How many red bottles are available and how many sold?',
           recover ? { limits: { maxSteps: 1 } } : repair === 'arguments' ? { limits: { maxSteps: 5 } } : undefined,
@@ -346,7 +346,7 @@ for (const path of ['direct', 'sdk'])
           return { name: 'answer_question', args: { message: fresh ? '9 bottles' : 'Which day?' } };
         },
       );
-      const thread = agent.startThread({ scope: ['store'] });
+      const thread = agent.thread({ scope: ['store'] });
       execution = thread.runStreamed(refresh ? 'Friday stock?' : 'Stock?', {
         limits: { maxSteps: scenario === 'recover' ? 2 : 4 },
       });

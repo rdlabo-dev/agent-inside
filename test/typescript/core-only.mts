@@ -85,9 +85,9 @@ export const agent = createAgent({ model: provider, tools: { groups, stock } });
 const result = await agent.run('List groups and count red bottles.');
 if (!listed || reads !== 1 || result.text !== '12 bottles') throw new Error('Expected a reviewed stock answer');
 
-const thread = agent.startThread();
+const thread = agent.thread();
 const first = await thread.run('What was the count?');
-const next = await agent.resumeThread(thread.id).run('Repeat that.');
+const next = await agent.thread({ id: thread.id }).run('Repeat that.');
 if (!first.text || !next.text || first.threadId !== next.threadId) throw new Error('Thread failed without peers');
 
 const request = new Request('https://example.test/chat', {
@@ -99,7 +99,7 @@ const { message } = await readAgentRequest(request.clone());
 if (message !== 'Repeat the count.') throw Error('Root HTTP helpers failed');
 if (agentError(AgentErrorCode.Forbidden).status !== 403 || !errorMessage(AgentErrorCode.Forbidden))
   throw Error('Root error helpers failed');
-const response = (await agent.run(request, { threadId: null })).toResponse();
+const response = (await agent.run(request)).toResponse();
 const body = await response.json();
 if (!response.ok || body.data.text !== '12 bottles' || body.meta.threadId !== null)
   throw new Error('HTTP failed without peers');

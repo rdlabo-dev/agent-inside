@@ -50,7 +50,7 @@ for (const workers of [false, true])
         return createAgent({ model, tools: { update } }).threads({ conversations: store }, { version: '1' });
       }
       const options = { scope: ['tenant', 'member'] };
-      let thread = build().startThread(options);
+      let thread = build().thread(options);
       const pending = thread.runStreamed('Update it', { instructions: 'Use the current shop.' });
       const body = await (await pending.toResponse()).text();
       const {
@@ -63,7 +63,7 @@ for (const workers of [false, true])
       assert.equal(decision.finishReason, approved ? 'cancelled' : 'completed');
       assert.equal(writes, Number(approved));
       generations.length = reviews.length = 0;
-      thread = build().resumeThread(thread.id, options);
+      thread = build().thread({ id: thread.id, ...options });
       const turn = await thread.run('Wait', {
         instructions: 'Use the current shop.',
         ephemeral: { selected: 'visible-item' },

@@ -15,7 +15,8 @@ import { openCheckpoint, discardCheckpoint, prepareTurn, type RunCommand } from 
 import { start } from '../utils/input.js';
 import type { AgentInput } from '../types/input.js';
 
-import { AccessRevoked, loadAuthorized } from './authorization.js';
+import { AccessRevoked } from '../tools/contract.js';
+import { loadAuthorized } from './authorization.js';
 import {
   enqueue,
   historyKey,
@@ -34,6 +35,8 @@ import { responseCode } from '../transport/errors.js';
 import {
   requestScope,
   owner,
+  priorDialogue,
+  type HttpOptions,
   type ResolvedRequest,
   type ExecutionOptions,
   type RunOptions,
@@ -70,18 +73,22 @@ export function bindAgent(
   const resolve = requestScope(options);
   const titles = new Map(runtime.catalog.flatMap(t => (t.title ? [[t.name, t.title] as const] : [])));
 
-  function open(id: string | null, fresh: boolean, identity: { scope?: readonly string[] }) {
+  function open(
+    id: string | null,
+    fresh: boolean,
+    identity: { scope?: readonly string[] },
+    prior?: ReturnType<typeof priorDialogue>,
+  ) {
     const scope = owner(identity);
     if (options.storage?.conversations && !scope) throw new TypeError('Supply a trusted scope for this conversation');
-    if (id !== null) threadKey(id, scope);
-    else if (options.execution) throw new TypeError('Durable execution requires a thread');
+    if (id === null && options.execution) throw new TypeError('Durable execution requires a thread');
+    const lock = id === null ? undefined : threadKey(id, scope);
     async function submit(
       input: Submission,
       settings: ExecutionOptions,
       emit?: (event: StreamSignal) => void,
       control?: Control,
     ): Promise<RunResult> {
-      if (options.execution && !scope) throw new TypeError('Durable execution requires a trusted scope');
       if (options.execution?.checkpoints && settings.output !== undefined)
         throw new InvalidAdmission('Durable execution requires a text turn');
       const request = resolve(settings, scope);
@@ -91,9 +98,8 @@ export function bindAgent(
         request.signal = request.signal ? AbortSignal.any([incoming, request.signal]) : incoming;
       }
       if (control) request.signal = control.bind(request.signal);
-      const lock = id === null ? undefined : threadKey(id, scope);
       // Reserve the local queue before reading a POST. Take the storage lock only after validation.
-      const run = () => dispatch(input, request, lock, emit, control);
+      const run = () => dispatch(input, request, emit, control);
       if (input.kind !== 'http' || !lock) return run();
       return enqueue(store, lock, run, {
         signal: request.signal ?? input.request.signal,
@@ -104,7 +110,6 @@ export function bindAgent(
     async function dispatch(
       input: Submission,
       request: ResolvedRequest,
-      lock: string | undefined,
       emit?: (event: StreamSignal) => void,
       control?: Control,
     ): Promise<RunResult> {
@@ -150,7 +155,6 @@ export function bindAgent(
         observation.titles = titles;
         observation.modelHistory = options.modelHistory;
         observation.interrupts = !!execution?.interrupts;
-        observation.requireApproval = !!execution?.requireApproval;
         observation.reviewPreview = execution?.reviewPreview;
         const session = await loadAuthorized(
           lock ? store : undefined,
@@ -187,7 +191,7 @@ export function bindAgent(
           return true;
         });
         if ('finishReason' in ready) return ready;
-        const { state, message } = ready;
+        const { state = prior, message } = ready;
         signal.throwIfAborted();
         if (policy)
           openCheckpoint(policy, store, session, ready, observation, () => {
@@ -297,11 +301,10 @@ export function bindAgent(
     async function discard(runId: string, settings: Pick<ExecutionOptions, 'context' | 'signal' | 'budget'> = {}) {
       checkLimitPlacement(settings);
       const policy = options.execution?.checkpoints;
-      if (id === null || !scope || !policy || !runId || typeof runId !== 'string') return false;
+      if (!lock || !scope || !policy || !runId || typeof runId !== 'string') return false;
       checkKeys(settings, ['context', 'signal', 'budget'], 'discard');
       const request = resolve(settings, scope);
       const { signal } = request;
-      const lock = threadKey(id, scope);
       return serialize(store, lock, async () => {
         signal?.throwIfAborted();
         if (fresh) return false;
@@ -314,13 +317,16 @@ export function bindAgent(
     return { submit, discard };
   }
 
-  function thread(id: string, fresh: boolean, identity: ThreadOptions) {
-    if (id === null) throw new TypeError('A thread requires an ID');
+  function thread(identity: ThreadOptions = {}) {
     checkLimitPlacement(identity);
-    checkKeys(identity, ['scope'], 'thread');
-    const { submit, discard } = open(id, fresh, identity);
+    checkKeys(identity, ['id', 'scope'], 'thread');
+    const existing = identity.id;
+    const id = existing === undefined ? crypto.randomUUID() : existing;
+    if (id === null) throw new TypeError('A thread requires an ID');
+    const { submit, discard } = open(id, existing === undefined, identity);
     function checkThreadOptions(settings: ThreadRunOptions) {
-      if ('threadId' in settings || 'scope' in settings) throw new TypeError('A thread already owns its ID and scope');
+      if ('threadId' in settings || 'scope' in settings || 'prior' in settings)
+        throw new TypeError('A thread already owns its ID, scope and history');
     }
     async function run(
       message: AgentInput | Request,
@@ -362,21 +368,31 @@ export function bindAgent(
     emit?: (event: StreamSignal) => void,
     control?: Control,
   ) {
-    const { threadId } = settings;
-    if (threadId != null && !validThreadId(threadId))
-      return finishTurn(crypto.randomUUID(), undefined, { errorCode: 'thread_not_found' });
-    const { submit } = open(threadId === undefined ? crypto.randomUUID() : threadId, threadId == null, settings);
-    return submit(commandFor(message), settings, emit, control);
+    if ('threadId' in settings) throw new TypeError('Use agent.thread({ id }) to continue a conversation');
+    return open(null, true, settings, priorDialogue(settings.prior)).submit(
+      commandFor(message),
+      settings,
+      emit,
+      control,
+    );
   }
+  async function handle(request: Request, settings: HttpOptions = {}) {
+    if ('output' in settings) throw new TypeError('Use run with an explicit output projection');
+    if ('prior' in settings) throw new TypeError('Use run with external history');
+    const { threadId } = settings;
+    async function deliver(emit?: (event: StreamSignal) => void, control?: Control) {
+      if (threadId != null && !validThreadId(threadId))
+        return finishTurn(crypto.randomUUID(), undefined, { errorCode: 'thread_not_found' });
+      const { submit } = open(threadId === undefined ? crypto.randomUUID() : threadId, threadId == null, settings);
+      return submit({ kind: 'http', request }, settings, emit, control);
+    }
+    if (acceptsEvents(request)) return controlled(deliver).toResponse();
+    return (await deliver()).toResponse();
+  }
+  if (options.execution) return { handle, thread };
   return {
-    async handle(request: Request, settings: RunOptions = {}) {
-      if ('output' in settings) throw new TypeError('Use run with an explicit output projection');
-      if (acceptsEvents(request))
-        return controlled((emit, control) => run(request, settings, emit, control)).toResponse();
-      return (await run(request, settings)).toResponse();
-    },
-    startThread: (options: ThreadOptions = {}) => thread(crypto.randomUUID(), true, options),
-    resumeThread: (id: string, options: ThreadOptions = {}) => thread(id, false, options),
+    handle,
+    thread,
     run: (message: AgentInput | Request, settings?: RunOptions) => run(message, settings),
     runStreamed: (message: AgentInput | Request, settings?: RunOptions) =>
       controlled((emit, control) => run(message, settings, emit, control)),

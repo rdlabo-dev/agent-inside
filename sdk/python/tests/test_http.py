@@ -1,0 +1,189 @@
+"""Exercise the Starlette adapter in-process, with no network or model credentials."""
+
+import json
+import unittest
+
+import httpx2
+from agent_inside import Agent
+from starlette.applications import Starlette
+from starlette.routing import Route
+from test_journeys import Model, update
+from thread_store import memory_store
+
+
+class ChatHTTP(unittest.IsolatedAsyncioTestCase):
+    def client(self, agent, options):
+        async def chat(request):
+            return await agent.handle(request, scope="owner", **options)
+
+        app = Starlette(routes=[Route("/chat", chat, methods=["POST"])])
+        return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="https://test")
+
+    async def send(self, client, accept, message):
+        response = await client.post("/chat", json={"message": message}, headers={"accept": accept})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        if accept == "application/json":
+            return response.json()
+        events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
+        for event in events[:-1]:
+            self.assertEqual(set(event), {"stage"})
+        self.assertEqual(response.text.count("event: reply"), 1)
+        return events[-1]
+
+    async def test_create_continue_and_opt_out(self):
+        for first, second in [("application/json", "text/event-stream"), ("text/event-stream", "application/json")]:
+            model = Model({"text": "four"}, {"text": "six"}, {"text": "alone"})
+            options = {}
+            async with self.client(Agent(model), options) as client:
+                opened = await self.send(client, first, "table")
+                options["thread_id"] = opened["meta"]["threadId"]
+                self.assertTrue(options["thread_id"])
+                resumed = await self.send(client, second, "again")
+                self.assertEqual(
+                    resumed, {"data": {"text": "six", "finishReason": "completed"}, "meta": opened["meta"]}
+                )
+                self.assertEqual(model.requests[1]["history"], [{"user": "table", "assistant": "four"}])
+                options["thread_id"] = None
+                one = await self.send(client, first, "single")
+                self.assertEqual(
+                    one,
+                    {
+                        "data": {"text": "alone", "finishReason": "completed"},
+                        "meta": {"threadId": None, "usage": {"totalTokens": None}},
+                    },
+                )
+                self.assertFalse(model.requests[2]["history"])
+
+    async def test_public_interrupt_and_host_only_decision(self):
+        for accept in ("application/json", "text/event-stream"):
+            model = Model({"calls": [{"name": "update", "args": {"guests": 4}}]})
+            ctx = dict(revision="v1", writes=[])
+            agent = Agent(model, tools=[update]).threads(memory_store(), version="1")
+            async with self.client(agent, {"context": ctx}) as client:
+                data = await self.send(client, accept, "change")
+                thread_id = data["meta"]["threadId"]
+                key = data["meta"]["interrupt"]["interruptId"]
+                expires = data["meta"]["interrupt"]["expiresAt"]
+                self.assertGreater(expires, 0)
+                self.assertTrue(key)
+                self.assertEqual(
+                    data,
+                    {
+                        "data": {"text": "Change seats"},
+                        "meta": {
+                            "threadId": thread_id,
+                            "usage": {"totalTokens": None},
+                            "interrupt": {
+                                "interruptId": key,
+                                "expiresAt": expires,
+                                "summary": "Change seats",
+                                "changes": {"guests": {"after": 4}},
+                            },
+                        },
+                    },
+                )
+                for extra in ({"threadId": thread_id}, {"interruptId": key, "approved": True}, {"context": ctx}):
+                    response = await client.post(
+                        "/chat", json={"message": "approve", **extra}, headers={"accept": accept}
+                    )
+                    self.assertEqual(response.status_code, 400)
+                async with self.client(agent, {"thread_id": thread_id, "context": ctx}) as pending_client:
+                    blocked = await pending_client.post(
+                        "/chat", json={"message": "approve"}, headers={"accept": accept}
+                    )
+                    self.assertEqual(blocked.status_code, 409)
+                    self.assertEqual(blocked.json()["code"], "thread_conflict")
+                self.assertFalse(ctx["writes"])
+                self.assertEqual(len(model.requests), 1)
+                thread = agent.thread(id=thread_id, scope="owner")
+                await thread.resume(interrupt_id=key, approved=True, context=ctx)
+                self.assertEqual(ctx["writes"], [4])
+
+    async def test_errors_before_progress_keep_their_http_status(self):
+        for accept in ("application/json", "text/event-stream"):
+            for code, status, options in (
+                ("thread_not_found", 404, {"thread_id": "missing"}),
+                ("budget_exceeded", 429, {"limits": {"max_tokens": 0}}),
+                ("exhausted", 422, {"limits": {"max_steps": 0}}),
+            ):
+                for store in (None, memory_store()):
+                    model = Model()
+                    agent = Agent(model)
+                    if store:
+                        agent = agent.threads(store)
+                    async with self.client(agent, options) as client:
+                        response = await client.post("/chat", json={"message": "hello"}, headers={"accept": accept})
+                    self.assertEqual(response.status_code, status)
+                    self.assertEqual(response.headers["cache-control"], "no-store")
+                    self.assertEqual(set(response.json()), {"code", "message"})
+                    self.assertEqual(response.json()["code"], code)
+                    self.assertFalse(model.requests)
+
+    async def test_only_sdk_thread_errors_are_not_found(self):
+        store = memory_store()
+        store.records["owner", "a"] = {"id": "a", "scope": "another"}
+        agent = Agent(Model()).threads(store)
+        async with self.client(agent, {"thread_id": "a"}) as client:
+            response = await client.post("/chat", json={"message": "hello"})
+            self.assertEqual(response.status_code, 404)
+            self.assertEqual(response.json()["code"], "thread_not_found")
+
+        def broken_store(scope, key):
+            raise PermissionError("private app error")
+
+        for accept in ("application/json", "text/event-stream"):
+            async with self.client(Agent(Model()).threads(broken_store), {}) as client:
+                response = await client.post("/chat", json={"message": "hello"}, headers={"accept": accept})
+                self.assertEqual(response.status_code, 500)
+                self.assertEqual(response.json()["code"], "internal_error")
+                self.assertNotIn("private", response.text)
+
+    async def test_runtime_errors_are_safe_after_progress(self):
+        from agent_inside import ProviderFailure
+
+        class BrokenModel:
+            def generate(self, *args, **kwargs):
+                raise PermissionError("private app error")
+
+        for model, code, status in (
+            (Model(*[ProviderFailure("thread_not_found")] * 2), "unavailable", 503),
+            (Model(*[ProviderFailure(status=429)] * 2), "rate_limited", 429),
+            (BrokenModel(), "internal_error", 500),
+        ):
+            async with self.client(Agent(model), {}) as client:
+                response = await client.post("/chat", json={"message": "hello"})
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response.json()["code"], code)
+                self.assertNotIn("private", response.text)
+                response = await client.post(
+                    "/chat", json={"message": "hello"}, headers={"accept": "text/event-stream"}
+                )
+                self.assertEqual(response.status_code, 200)
+                last = response.text.strip().split("\n\n")[-1]
+                self.assertTrue(last.startswith("event: error\ndata: "))
+                data = json.loads(last.split("data: ")[1])
+                self.assertEqual(set(data), {"status", "code", "message"})
+                self.assertEqual((data["status"], data["code"]), (status, code))
+                self.assertNotIn("private", response.text)
+
+    async def test_local_id_resolves_on_run_and_failures_do_not_evict_history(self):
+        model = Model({"text": "four"}, {"text": "six"})
+        agent = Agent(model)
+        first = agent.thread(scope="owner")
+        reopened = agent.thread(scope="owner", id=first.id)
+        await first.run("table")
+        for _ in range(100):
+            await agent.thread(scope="owner").run("blocked", limits={"max_steps": 0})
+        result = await reopened.run("again")
+        self.assertEqual(result.text, "six")
+        self.assertEqual(model.requests[1]["history"], [{"user": "table", "assistant": "four"}])
+
+    async def test_sse_and_host_observer_both_receive_completion(self):
+        seen = []
+        async with self.client(Agent(Model({"text": "ok"})), {"on_event": seen.append}) as client:
+            result = await self.send(client, "text/event-stream", "hello")
+        self.assertEqual(result["data"]["text"], "ok")
+        self.assertEqual(seen[0]["type"], "run.started")
+        self.assertEqual(seen[-1]["type"], "run.completed")
+        self.assertNotIn("result", seen[-1])

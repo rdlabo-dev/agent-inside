@@ -13,7 +13,7 @@ const history = messageHistory([
   { id: 'a', role: 'assistant', content: 'red: 11 bottles' },
 ]);
 const agent = createAgent({ model: aiSdk(localProvider), tools }).threads({ conversations: history.conversations });
-const current = await agent.run('red', { threadId: history.threadId, scope: ['demo-shop', 'staff'] });
+const current = await agent.thread({ id: history.threadId, scope: ['demo-shop', 'staff'] }).run('red');
 assert.equal(current.text, 'red: 12 bottles');
 console.log('Fresh lookup', current.text);
 

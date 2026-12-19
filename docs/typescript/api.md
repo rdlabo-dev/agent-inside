@@ -1,5 +1,7 @@
 # Agent API
 
+Compare [conversation and recovery calls](../sdk-differences.md#shared-conversation-contract) across SDKs.
+
 Use the [first conversation](README.md#ask-about-a-table) for a runnable example.
 Browse the [Core reference](reference/core/@agent-inside.core.md) for signatures and parameters, or the [API index](reference.md) for all public imports.
 Here you can look up how to register tools, run a turn and read its result.
@@ -31,7 +33,7 @@ The agent infers the required context and tool names from the registry. Pass
 the services at execution time. See the
 [typed approval example](invocation.mts).
 
-Both methods also accept an authenticated [Fetch Request](http.md) as the first argument.
+`run` and `runStreamed` also accept an authenticated [Fetch Request](http.md) as the first argument.
 Validate [custom request bodies](screen.md) in the application.
 Ordinary text agents can return `turn.toResponse()` directly. A completed
 [structured result](invocation.md#get-a-typed-result) requires a serializer.
@@ -53,20 +55,20 @@ current caller on each run.
 
 | Method                                  | Returns         | When to use it                                      |
 | --------------------------------------- | --------------- | --------------------------------------------------- |
-| `agent.run(message, options?)`          | `Promise<RunResult>` | Start a chat or supply a saved ID                   |
+| `agent.run(message, options?)`          | `Promise<RunResult>` | Ask once without saving history                   |
 | `agent.runStreamed(message, options?)`  | `StreamedRun`  | Observe live progress and await the final result    |
-| `agent.startThread({ scope }?)`         | `Thread`        | Keep a handle with a new `id`                       |
-| `agent.resumeThread(id, { scope }?)`    | `Thread`        | Bind a saved ID and check ownership on the next run |
+| `agent.handle(request, options?)` | `Promise<Response>` | Serve [JSON or progress events](http.md) |
+| `agent.threads(storage, execution?)` | `ScopedAgent` | Attach [persistent storage](store-recipes.md) and a version for actions |
+| `agent.thread({ id, scope }?)` | `Thread` | Start a [conversation](conversations.md) or reopen one by ID under the same owner |
 | `thread.run(message, options?)`         | `Promise<RunResult>` | Continue with the handle's owner and ID             |
 | `thread.runStreamed(message, options?)` | `StreamedRun`  | Continue with progress events                       |
 | `thread.resume(decision, options?)` | `Promise<RunResult>` | With a versioned portable action. [Approve or decline a stored action](confirmation.md) |
 | `thread.recover(runId, options?)` | `Promise<RunResult>` | With checkpoints enabled. [Recover a saved execution](execution.md) |
-| `thread.discard(runId, options?)` | `Promise<boolean>` | With checkpoints enabled. Discard an eligible read checkpoint. |
-| `agent.handle(request, options?)` | `Promise<Response>` | Serve [JSON or SSE](http.md) from a POST route |
-| `agent.threads({ conversations })` | `ScopedAgent` | Attach a [conversation store](conversations.md#persist-a-conversation) |
+| `thread.discard(runId, options?)` | `Promise<boolean>` | With checkpoints enabled. Abandon an unfinished read or pending approval. |
 
-On the returned agent, supply a server-derived
-`scope` when you start or resume a thread, or on each direct agent run.
+When you attach a conversation store, supply a server-derived
+`scope` on `thread`, `handle` and any direct run. A versioned agent requires a thread for
+programmatic runs. Use `thread.run` or `thread.runStreamed`.
 A thread ID selects a conversation. A scope identifies who may use it.
 
 Keep using the returned agent for requests that need the store. The original
@@ -92,16 +94,17 @@ saved answer or tool argument. Keep secrets in private `context`.
 When resuming an approval or recovering a checkpoint, use the same budget account.
 Read recovery meters new model calls.
 
-Send a nonempty string or [ordered content parts](client-input.md). The runtime restores history. TypeScript infers
+Send a nonempty string or [ordered content parts](client-input.md). A thread restores history. TypeScript infers
 the tool names and required service context from the registered tools.
-A thread handle accepts only its owner scope. Supply access facts, services and
+Bind the ID and owner scope when opening the thread. Supply access facts, services and
 cancellation on every run. Passing these to the constructor or putting a budget
 on the thread handle throws before any model or tool is called.
 
 | Option         | Default                                    | Meaning                                                                                                          |
 | -------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `threadId`     | New UUID                                   | Agent only. Save the completed turn's ID per chat.                                                               |
-| `scope`        | Optional for local, non-durable chat | Required for configured conversation stores and durable execution. Use trusted IDs such as `[tenantId, userId]`.           |
+| `scope` | Optional without a store | On a direct run, identify the owner for accounting. Use `[tenantId, userId]` from the authenticated session. |
+| `prior` | None | On a direct run, pass authorized [question and answer pairs](context.md) in chronological order. |
+| `ephemeral` | None | Model-visible screen data for this turn. See [screen context](screen.md). |
 | `context`      | No services                                | Private object or function returning the current context or null. Required for tools typed with a required context.                        |
 | `budget`       | None | Supply a token allowance per run. Use `{ limitTokens, usedTokens, accountId }` to share a balance. |
 | `limits` | Runtime defaults | [Narrow steps, tokens, retries, output or timeout](invocation.md) for this call. |
@@ -120,15 +123,13 @@ and enforce access inside each tool. See [permission changes](http.md#per-user-t
 ### Run without conversation history
 
 ```ts
-const result = await agent.run('Summarize current stock', { threadId: null });
+const result = await agent.run('Summarize current stock');
 ```
 
-Omit `threadId` to start a chat. Pass an existing ID to continue it.
-Pass `null` for one request without a thread. The agent skips conversation
-locks, reads and writes. The same permissions, owner requirements, limits
-and usage accounting still apply. The result has `threadId: null` and
-the response omits `X-Thread-Id`. Interrupts and execution checkpoints
-require a thread. A stored thread handle always keeps its own identity.
+`agent.run` and `agent.runStreamed` skip conversation storage. The result
+has `threadId: null`. Use `agent.thread()` for history, approval or recovery.
+For [HTTP](http.md), `agent.handle` starts a new chat by default. Pass
+`threadId` to continue or `threadId: null` for a single request.
 
 ## RunResult
 
@@ -175,8 +176,9 @@ from a failed RunResult. A well-formed ID under the wrong scope returns
 
 ## Streaming
 
-Pass the incoming POST directly to your agent after authenticating the caller
-and limiting the request size. Choose how your route responds.
+Authenticate the caller and limit the request size. Use `agent.handle` for
+a conversation with content negotiation. For a single request without
+history, choose the response format explicitly.
 
 ```ts
 // JSON

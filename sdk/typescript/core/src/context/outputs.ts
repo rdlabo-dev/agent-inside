@@ -1,10 +1,12 @@
+import minToolOutputBytes from './min-output.js';
+
 // Budget only the model-facing data. Keep complete records for storage and
 // never make a partial list look like a complete result.
 const encoder = new TextEncoder();
 
 export function validateOutputLimit(bytes: number) {
-  if (!Number.isSafeInteger(bytes) || bytes < 128)
-    throw new RangeError('maxToolOutputBytes must be an integer of at least 128');
+  if (!Number.isSafeInteger(bytes) || bytes < minToolOutputBytes)
+    throw new RangeError('maxToolOutputBytes must be an integer of at least ' + minToolOutputBytes);
   return bytes;
 }
 

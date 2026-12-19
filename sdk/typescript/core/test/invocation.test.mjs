@@ -93,7 +93,7 @@ for (const kind of ['workers', 'sdk']) {
 
   test(kind + ' applies independent generation ceilings without mutating shared settings', async () => {
     const { provider, requests } = setup(kind);
-    const thread = createAgent({ provider }).startThread();
+    const thread = createAgent({ provider }).thread();
     for (const cap of [41, 95, 88]) {
       const limits = { maxOutputTokens: cap };
       const result = thread.run('hi', { limits });
@@ -190,7 +190,7 @@ for (const kind of ['sdk', 'workers']) {
   test(kind + ' validates and repairs output before accepting and saving exactly one validated turn', async () => {
     const { provider, requests } = setup(kind, { answers: ['{"count":"invalid"}', '{"count":12}'] });
     const events = [];
-    const thread = createAgent({ provider }).startThread();
+    const thread = createAgent({ provider }).thread();
     let parsed = 0;
     const output = z.object({ count: z.number() }).transform(async ({ count }) => {
       parsed++;
@@ -282,8 +282,7 @@ for (const kind of ['sdk', 'workers']) {
         },
       },
     });
-    const turn = await agent.run('quantity', {
-      scope: ['local'],
+    const turn = await agent.thread({ scope: ['local'] }).run('quantity', {
       output: z.object({ count: z.number() }),
       limits: { maxSteps: 1 },
     });
@@ -307,7 +306,7 @@ for (const kind of ['sdk', 'workers']) {
         },
       },
     });
-    const turn = await agent.run('quantity', { scope: ['local'], limits: { timeoutMs: 5 } });
+    const turn = await agent.thread({ scope: ['local'] }).run('quantity', { limits: { timeoutMs: 5 } });
     assert.equal(turn.finishReason, 'cancelled');
     assert.equal(requests.length, 0);
   });
@@ -367,12 +366,12 @@ test('registration settings cannot silently disappear on threads or runs', async
   });
   for (const key of ['storage', 'instructions', 'recentCount', 'tools', 'provider']) {
     const options = Object.create({ [key]: {} });
-    assert.throws(() => agent.startThread(options), new RegExp(key));
+    assert.throws(() => agent.thread(options), new RegExp(key));
     await assert.rejects(agent.run('hi', Object.assign(Object.create(options), { scope: ['local'] })), new RegExp(key));
-    await assert.rejects(agent.startThread({ scope: ['local'] }).runStreamed('hi', options).result, new RegExp(key));
+    await assert.rejects(agent.thread({ scope: ['local'] }).runStreamed('hi', options).result, new RegExp(key));
   }
   assert.equal(requests.length, 0);
-  await agent.run('hi', { scope: ['local'] });
+  await agent.thread({ scope: ['local'] }).run('hi');
   assert.equal(reads, 1);
   assert.equal(saves, 1);
 });
@@ -405,14 +404,14 @@ for (const kind of ['workers', 'sdk']) {
       provider,
       storage: { conversations: { load: unexpected, save: unexpected, withLock: unexpected } },
     });
-    await assert.rejects(agent.run('hi', { threadId: null }), /scope/);
-    const config = { onEvent: event => events.push(event), threadId: null, scope: ['shop'] };
+    await assert.rejects(agent.run('hi'), /scope/);
+    const config = { onEvent: event => events.push(event), scope: ['shop'] };
     const stream = agent.runStreamed('hi', config);
     const result = await stream.result;
     assert.equal(result.finishReason, 'completed');
     assert.equal(result.threadId, null);
     assert.equal(result.usage.totalTokens, 7);
-    assert.throws(() => agent.resumeThread(null, { scope: ['shop'] }), TypeError);
+    assert.throws(() => agent.thread({ id: null, scope: ['shop'] }), TypeError);
     assert.equal(result.toResponse().headers.has('x-thread-id'), false);
     assert.equal((await result.toResponse().json()).meta.threadId, null);
     const progress = await Array.fromAsync(stream.events);
@@ -429,7 +428,7 @@ test('a history-free request cannot bypass a revoked grant or opt out of durable
   const { provider, requests } = setup('workers');
   const scope = ['shop'];
   const agent = createAgent({ provider, tools: {} });
-  const denied = await agent.run('hi', { scope, context: async () => null, threadId: null });
+  const denied = await agent.run('hi', { scope, context: async () => null });
   assert.equal(denied.errorCode, 'forbidden');
   assert.equal(denied.threadId, null);
   const storage = { conversations: { load: assert.fail, save: assert.fail, withLock: assert.fail } };
@@ -445,7 +444,9 @@ test('a history-free request cannot bypass a revoked grant or opt out of durable
     storage,
     execution: { version: '1', checkpoints: true },
   });
-  await assert.rejects(durable.run('hi', { scope, threadId: null }), /requires a thread/);
+  assert.equal(durable.run, undefined);
+  assert.equal(durable.runStreamed, undefined);
+  await assert.rejects(durable.handle(new Request('https://app.test'), { scope, threadId: null }), /requires a thread/);
   assert.deepEqual(requests, []);
 });
 
@@ -507,4 +508,19 @@ test('the same projection round trips through JSON and SSE without reserving bus
       });
     }
   }
+});
+
+test('external history is validated before inference and cannot override stored history', async () => {
+  const { provider, requests } = setup('workers');
+  const agent = createAgent({ provider });
+  for (const prior of [null, 'red', ['red'], [['red']], [['red', 'blue', 'green']], [['red', {}]]]) {
+    await assert.rejects(agent.run('hi', { prior }), TypeError);
+    await assert.rejects(agent.runStreamed('hi', { prior }).result, TypeError);
+  }
+  const prior = [['Which one?', 'Red']];
+  const thread = agent.thread();
+  await assert.rejects(thread.run('hi', { prior }), TypeError);
+  await assert.rejects(thread.runStreamed('hi', { prior }).result, TypeError);
+  await assert.rejects(agent.handle(new Request('https://app.test'), { prior }), TypeError);
+  assert.deepEqual(requests, []);
 });

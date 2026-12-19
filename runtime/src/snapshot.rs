@@ -13,9 +13,15 @@ struct Snapshot {
 pub struct Snapshots {
     rows: Vec<Snapshot>,
     compressed: usize,
+    pub output_bytes: Option<u64>,
 }
 
 impl Snapshots {
+    pub fn clear(&mut self) {
+        self.rows.clear();
+        self.compressed = 0;
+    }
+
     pub fn append(
         &mut self,
         calls: &[Call],
@@ -61,7 +67,7 @@ impl Snapshots {
     // Each visible dispatch index maps to its replacement, or null to keep
     // the original host value. Hidden pages are absent from both plans.
     fn project(&self) -> (Value, bool) {
-        let mut remaining = engine::OUTPUT_BYTES;
+        let mut remaining = self.output_bytes.unwrap_or(engine::OUTPUT_BYTES);
         let mut replaced = Vec::new();
         let mut review = serde_json::Map::new();
         let mut generation = serde_json::Map::new();

@@ -133,62 +133,15 @@ Run individual turns, handle HTTP requests or continue a conversation through a 
 
 #### Properties
 
-##### resumeThread
-
-```ts
-resumeThread: <T>(threadId: string, options?: T & ExactKeys<T, ThreadOptions>) => Thread<C>;
-```
-
-Open an existing conversation by ID under the same owner scope used to start it.
-
-###### Type Parameters
-
-| Type Parameter                | Default type    |
-| ----------------------------- | --------------- |
-| `T` _extends_ `ThreadOptions` | `ThreadOptions` |
-
-###### Parameters
-
-| Parameter  | Type                                      | Description                                                                  |
-| ---------- | ----------------------------------------- | ---------------------------------------------------------------------------- |
-| `threadId` | `string`                                  | ID returned when the thread was created.                                     |
-| `options?` | `T` & `ExactKeys`\<`T`, `ThreadOptions`\> | Conversation settings, including the trusted owner scope for stored threads. |
-
-###### Returns
-
-[`Thread`](#thread)\<`C`\>
-
-###### Since
-
-0.1.0
-
 ##### run
 
 ```ts
 run: (<S, T>(
   message: AgentInput | Request,
-  options: T &
-    ExactKeys<
-      T,
-      Omit<
-        NoInvocationLimits & object & object & (object extends C ? object : object) & OwnerOptions & object & object,
-        'output'
-      > &
-        object
-    > &
-    (T extends object ? object : unknown) &
-    object,
-) => Promise<Identified<InferOutput<S>, string>>) &
-  (<T>(
-    message: AgentInput | Request,
-    ...args: Args<
-      C,
-      RunSettings<
-        T,
-        NoInvocationLimits & object & object & (object extends C ? object : object) & OwnerOptions & object & object
-      >
-    >
-  ) => Promise<Identified<never, string>>);
+  options: T & ExactKeys<T, Omit<RunOptions<C>, 'output'> & object> & (T extends object ? object : unknown) & object,
+) => Promise<RunResult<InferOutput<S>, null>>) &
+  (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, RunOptions<C>>>) =>
+    Promise<RunResult<never, null>>);
 ```
 
 Run a turn with an output schema. Read output only when finishReason is completed.
@@ -214,28 +167,9 @@ Context and turn settings, including the schema for the final answer.
 ```ts
 runStreamed: (<S, T>(
   message: AgentInput | Request,
-  options: T &
-    ExactKeys<
-      T,
-      Omit<
-        NoInvocationLimits & object & object & (object extends C ? object : object) & OwnerOptions & object & object,
-        'output'
-      > &
-        object
-    > &
-    (T extends object ? object : unknown) &
-    object,
-) => StreamedRun<InferOutput<S>, string>) &
-  (<T>(
-    message: AgentInput | Request,
-    ...args: Args<
-      C,
-      RunSettings<
-        T,
-        NoInvocationLimits & object & object & (object extends C ? object : object) & OwnerOptions & object & object
-      >
-    >
-  ) => StreamedRun<never, string>);
+  options: T & ExactKeys<T, Omit<RunOptions<C>, 'output'> & object> & (T extends object ? object : unknown) & object,
+) => StreamedRun<InferOutput<S>, null>) &
+  (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, RunOptions<C>>>) => StreamedRun<never, null>);
 ```
 
 Start a turn and follow progress while waiting for the validated output or a stop reason.
@@ -256,13 +190,13 @@ Context and turn settings, including the schema for the final answer.
 
 0.1.0
 
-##### startThread
+##### thread
 
 ```ts
-startThread: <T>(options?: T & ExactKeys<T, ThreadOptions>) => Thread<C>;
+thread: <T>(options?: T & ExactKeys<T, ThreadOptions>) => Thread<C, undefined>;
 ```
 
-Create a handle for a new conversation and reuse it for subsequent turns.
+Start a conversation or reopen one by ID. Stored conversations require a trusted scope.
 
 ###### Type Parameters
 
@@ -272,40 +206,36 @@ Create a handle for a new conversation and reuse it for subsequent turns.
 
 ###### Parameters
 
-| Parameter  | Type                                      | Description                                                                  |
-| ---------- | ----------------------------------------- | ---------------------------------------------------------------------------- |
-| `options?` | `T` & `ExactKeys`\<`T`, `ThreadOptions`\> | Conversation settings, including the trusted owner scope for stored threads. |
+| Parameter  | Type                                      | Description                  |
+| ---------- | ----------------------------------------- | ---------------------------- |
+| `options?` | `T` & `ExactKeys`\<`T`, `ThreadOptions`\> | Optional ID and owner scope. |
 
 ###### Returns
 
-[`Thread`](#thread)\<`C`\>
-
-###### Since
-
-0.1.0
+[`Thread`](#thread-3)\<`C`, `undefined`\>
 
 #### Methods
 
 ##### handle()
 
 ```ts
-handle<T extends NoInvocationLimits & object & object & ({ context?: Context<C> | undefined; } | { context: Context<C>; }) & OwnerOptions & { output?: undefined; threadId?: string | null | undefined; } = RunOptions<C>>(request: Request, ...args: Args<C, RunSettings<T, RunOptions<C>>>): Promise<Response>;
+handle<T extends HttpOptions<C> = HttpOptions<C>>(request: Request, ...args: Args<C, RunSettings<T, HttpOptions<C>>>): Promise<Response>;
 ```
 
 Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
 
 ###### Type Parameters
 
-| Type Parameter                                                                                                                                                                                                                                           | Default type                       |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| <a id="type-parameter-t"></a> `T` _extends_ `NoInvocationLimits` & `object` & `object` & (\{ context?: Context\<C\> \| undefined; \} \| \{ context: Context\<C\>; \}) & OwnerOptions & \{ output?: undefined; threadId?: string \| null \| undefined; \} | [`RunOptions`](#runoptions)\<`C`\> |
+| Type Parameter                                                   | Default type         |
+| ---------------------------------------------------------------- | -------------------- |
+| <a id="type-parameter-t"></a> `T` _extends_ `HttpOptions`\<`C`\> | `HttpOptions`\<`C`\> |
 
 ###### Parameters
 
-| Parameter | Type                                                                    | Description                                                                |
-| --------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `request` | `Request`                                                               | A POST with a JSON message. Request text/event-stream for progress events. |
-| ...`args` | `Args`\<`C`, `RunSettings`\<`T`, [`RunOptions`](#runoptions)\<`C`\>\>\> | Turn options. Supply context when required by your tools.                  |
+| Parameter | Type                                                      | Description                                                                |
+| --------- | --------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `request` | `Request`                                                 | A POST with a JSON message. Request text/event-stream for progress events. |
+| ...`args` | `Args`\<`C`, `RunSettings`\<`T`, `HttpOptions`\<`C`\>\>\> | Turn options. Supply context when required by your tools.                  |
 
 ###### Returns
 
@@ -329,74 +259,20 @@ Agent with the context requirements and thread capabilities inferred from its to
 
 #### Properties
 
-##### resumeThread
-
-```ts
-resumeThread: <T>(threadId: string, options?: T & ExactKeys<T, ThreadOptions>) => Thread<Services<Entries<O>>>;
-```
-
-Open an existing conversation by ID under the same owner scope used to start it.
-
-###### Type Parameters
-
-| Type Parameter                | Default type    |
-| ----------------------------- | --------------- |
-| `T` _extends_ `ThreadOptions` | `ThreadOptions` |
-
-###### Parameters
-
-| Parameter  | Type                                      | Description                                                                  |
-| ---------- | ----------------------------------------- | ---------------------------------------------------------------------------- |
-| `threadId` | `string`                                  | ID returned when the thread was created.                                     |
-| `options?` | `T` & `ExactKeys`\<`T`, `ThreadOptions`\> | Conversation settings, including the trusted owner scope for stored threads. |
-
-###### Returns
-
-[`Thread`](#thread)\<`Services`\<`Entries`\<`O`\>\>\>
-
-###### Since
-
-0.1.0
-
 ##### run
 
 ```ts
 run: (<S, T>(
   message: AgentInput | Request,
   options: T &
-    ExactKeys<
-      T,
-      Omit<
-        NoInvocationLimits &
-          object &
-          object &
-          (object extends Services<Entries<O>> ? object : object) &
-          OwnerOptions &
-          object &
-          object,
-        'output'
-      > &
-        object
-    > &
+    ExactKeys<T, Omit<RunOptions<Services<Entries<O>>>, 'output'> & object> &
     (T extends object ? object : unknown) &
     object,
-) => Promise<Identified<InferOutput<S>, string>>) &
+) => Promise<RunResult<InferOutput<S>, null>>) &
   (<T>(
     message: AgentInput | Request,
-    ...args: Args<
-      Services<Entries<O>>,
-      RunSettings<
-        T,
-        NoInvocationLimits &
-          object &
-          object &
-          (object extends Services<Entries<O>> ? object : object) &
-          OwnerOptions &
-          object &
-          object
-      >
-    >
-  ) => Promise<Identified<never, string>>);
+    ...args: Args<Services<Entries<O>>, RunSettings<T, RunOptions<Services<Entries<O>>>>>
+  ) => Promise<RunResult<never, null>>);
 ```
 
 Run a turn with an output schema. Read output only when finishReason is completed.
@@ -423,39 +299,14 @@ Context and turn settings, including the schema for the final answer.
 runStreamed: (<S, T>(
   message: AgentInput | Request,
   options: T &
-    ExactKeys<
-      T,
-      Omit<
-        NoInvocationLimits &
-          object &
-          object &
-          (object extends Services<Entries<O>> ? object : object) &
-          OwnerOptions &
-          object &
-          object,
-        'output'
-      > &
-        object
-    > &
+    ExactKeys<T, Omit<RunOptions<Services<Entries<O>>>, 'output'> & object> &
     (T extends object ? object : unknown) &
     object,
-) => StreamedRun<InferOutput<S>, string>) &
+) => StreamedRun<InferOutput<S>, null>) &
   (<T>(
     message: AgentInput | Request,
-    ...args: Args<
-      Services<Entries<O>>,
-      RunSettings<
-        T,
-        NoInvocationLimits &
-          object &
-          object &
-          (object extends Services<Entries<O>> ? object : object) &
-          OwnerOptions &
-          object &
-          object
-      >
-    >
-  ) => StreamedRun<never, string>);
+    ...args: Args<Services<Entries<O>>, RunSettings<T, RunOptions<Services<Entries<O>>>>>
+  ) => StreamedRun<never, null>);
 ```
 
 Start a turn and follow progress while waiting for the validated output or a stop reason.
@@ -476,13 +327,13 @@ Context and turn settings, including the schema for the final answer.
 
 0.1.0
 
-##### startThread
+##### thread
 
 ```ts
-startThread: <T>(options?: T & ExactKeys<T, ThreadOptions>) => Thread<Services<Entries<O>>>;
+thread: <T>(options?: T & ExactKeys<T, ThreadOptions>) => Thread<Services<Entries<O>>, undefined>;
 ```
 
-Create a handle for a new conversation and reuse it for subsequent turns.
+Start a conversation or reopen one by ID. Stored conversations require a trusted scope.
 
 ###### Type Parameters
 
@@ -492,40 +343,36 @@ Create a handle for a new conversation and reuse it for subsequent turns.
 
 ###### Parameters
 
-| Parameter  | Type                                      | Description                                                                  |
-| ---------- | ----------------------------------------- | ---------------------------------------------------------------------------- |
-| `options?` | `T` & `ExactKeys`\<`T`, `ThreadOptions`\> | Conversation settings, including the trusted owner scope for stored threads. |
+| Parameter  | Type                                      | Description                  |
+| ---------- | ----------------------------------------- | ---------------------------- |
+| `options?` | `T` & `ExactKeys`\<`T`, `ThreadOptions`\> | Optional ID and owner scope. |
 
 ###### Returns
 
-[`Thread`](#thread)\<`Services`\<`Entries`\<`O`\>\>\>
-
-###### Since
-
-0.1.0
+[`Thread`](#thread-3)\<`Services`\<`Entries`\<`O`\>\>, `undefined`\>
 
 #### Methods
 
 ##### handle()
 
 ```ts
-handle<T extends NoInvocationLimits & object & object & ({ context?: Context<Services<Entries<O>>> | undefined; } | { context: Context<Services<Entries<O>>>; }) & OwnerOptions & { ...; } = RunOptions<Services<Entries<O>>>>(request: Request, ...args: Args<Services<Entries<O>>, RunSettings<T, RunOptions<Services<Entries<O>>>>>): Promise<Response>;
+handle<T extends HttpOptions<Services<Entries<O>>> = HttpOptions<Services<Entries<O>>>>(request: Request, ...args: Args<Services<Entries<O>>, RunSettings<T, HttpOptions<Services<Entries<O>>>>>): Promise<Response>;
 ```
 
 Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
 
 ###### Type Parameters
 
-| Type Parameter                                                                                                                                                                                                                                    | Default type                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| <a id="type-parameter-t-1"></a> `T` _extends_ `NoInvocationLimits` & `object` & `object` & (\{ context?: Context\<Services\<Entries\<O\>\>\> \| undefined; \} \| \{ context: Context\<Services\<Entries\<O\>\>\>; \}) & OwnerOptions & \{ ...; \} | [`RunOptions`](#runoptions)\<`Services`\<`Entries`\<`O`\>\>\> |
+| Type Parameter                                                                                | Default type                                    |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| <a id="type-parameter-t-1"></a> `T` _extends_ `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\> | `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\> |
 
 ###### Parameters
 
-| Parameter | Type                                                                                                                          | Description                                                                |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `request` | `Request`                                                                                                                     | A POST with a JSON message. Request text/event-stream for progress events. |
-| ...`args` | `Args`\<`Services`\<`Entries`\<`O`\>\>, `RunSettings`\<`T`, [`RunOptions`](#runoptions)\<`Services`\<`Entries`\<`O`\>\>\>\>\> | Turn options. Supply context when required by your tools.                  |
+| Parameter | Type                                                                                                            | Description                                                                |
+| --------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `request` | `Request`                                                                                                       | A POST with a JSON message. Request text/event-stream for progress events. |
+| ...`args` | `Args`\<`Services`\<`Entries`\<`O`\>\>, `RunSettings`\<`T`, `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\>\>\> | Turn options. Supply context when required by your tools.                  |
 
 ###### Returns
 
@@ -1169,137 +1016,52 @@ A resumable operation must be bound to an owner on its first request.
 
 #### Properties
 
-##### resumeThread
+##### thread
 
 ```ts
-resumeThread: <T>(id: string, options: T & Scoped & ExactKeys<T, ThreadOptions>) => Thread<C, E>;
+thread: <T>(options: T & ExactKeys<T, OwnerOptions & object & Scoped>) => Thread<C, E>;
 ```
 
-Open an existing conversation by ID under the same owner scope used to start it.
+Start a conversation or reopen one by ID. Stored conversations require a trusted scope.
 
 ###### Type Parameters
 
-| Type Parameter                | Default type    |
-| ----------------------------- | --------------- |
-| `T` _extends_ `ThreadOptions` | `ThreadOptions` |
+| Type Parameter                                     | Default type                         |
+| -------------------------------------------------- | ------------------------------------ |
+| `T` _extends_ `OwnerOptions` & `object` & `Scoped` | `OwnerOptions` & `object` & `Scoped` |
 
 ###### Parameters
 
-| Parameter | Type                                                 | Description                                                                  |
-| --------- | ---------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `id`      | `string`                                             | ID returned when the thread was created.                                     |
-| `options` | `T` & `Scoped` & `ExactKeys`\<`T`, `ThreadOptions`\> | Conversation settings, including the trusted owner scope for stored threads. |
+| Parameter | Type                                                           | Description                  |
+| --------- | -------------------------------------------------------------- | ---------------------------- |
+| `options` | `T` & `ExactKeys`\<`T`, `OwnerOptions` & `object` & `Scoped`\> | Optional ID and owner scope. |
 
 ###### Returns
 
-[`Thread`](#thread)\<`C`, `E`\>
-
-###### Since
-
-0.1.0
-
-##### run
-
-```ts
-run:
-  | (<T>(message: AgentInput | Request, ...args: Args<C & Scoped, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & OwnerOptions & object & Scoped & Ledger<E> & (E extends undefined ? unknown : object) & object>>) => Promise<Identified<never, string>>)
-  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<NoInvocationLimits & object & object & (object extends C ? object : object) & OwnerOptions & object & Scoped & Ledger<E> & (E extends undefined ? unknown : object) & object, "output"> & object> & (T extends object ? object : unknown) & object) => Promise<Identified<InferOutput<S>, string>>) & (<T>(message: AgentInput | Request, ...args: Args<C & Scoped, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & OwnerOptions & object & Scoped & Ledger<E> & (E extends undefined ? unknown : object) & object>>) => Promise<Identified<never, string>>);
-```
-
-Run one turn and inspect finishReason before displaying the reply or requesting approval.
-
-###### Param
-
-**message**
-
-User input or an HTTP request containing the message.
-
-###### Param
-
-**args**
-
-Turn options. Supply context when required by your tools.
-
-###### Since
-
-0.1.0
-
-##### runStreamed
-
-```ts
-runStreamed:
-  | (<T>(message: AgentInput | Request, ...args: Args<C & Scoped, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & OwnerOptions & object & Scoped & Ledger<E> & (E extends undefined ? unknown : object) & object>>) => StreamedRun<never, string>)
-  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<NoInvocationLimits & object & object & (object extends C ? object : object) & OwnerOptions & object & Scoped & Ledger<E> & (E extends undefined ? unknown : object) & object, "output"> & object> & (T extends object ? object : unknown) & object) => StreamedRun<InferOutput<S>, string>) & (<T>(message: AgentInput | Request, ...args: Args<C & Scoped, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & OwnerOptions & object & Scoped & Ledger<E> & (E extends undefined ? unknown : object) & object>>) => StreamedRun<never, string>);
-```
-
-Start a turn immediately and return controls for progress, corrections and cancellation.
-
-###### Param
-
-**message**
-
-User input or an HTTP request containing the message.
-
-###### Param
-
-**args**
-
-Turn options. Supply context when required by your tools.
-
-###### Since
-
-0.1.0
-
-##### startThread
-
-```ts
-startThread: <T>(options: T & Scoped & ExactKeys<T, ThreadOptions>) => Thread<C, E>;
-```
-
-Create a handle for a new conversation and reuse it for subsequent turns.
-
-###### Type Parameters
-
-| Type Parameter                | Default type    |
-| ----------------------------- | --------------- |
-| `T` _extends_ `ThreadOptions` | `ThreadOptions` |
-
-###### Parameters
-
-| Parameter | Type                                                 | Description                                                                  |
-| --------- | ---------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `options` | `T` & `Scoped` & `ExactKeys`\<`T`, `ThreadOptions`\> | Conversation settings, including the trusted owner scope for stored threads. |
-
-###### Returns
-
-[`Thread`](#thread)\<`C`, `E`\>
-
-###### Since
-
-0.1.0
+[`Thread`](#thread-3)\<`C`, `E`\>
 
 #### Methods
 
 ##### handle()
 
 ```ts
-handle<T extends NoInvocationLimits & object & object & (({ context?: Context<C> | undefined; } | { context: Context<C>; }) & OwnerOptions) & { output?: undefined; threadId?: string | null | undefined; } & Scoped = NoInvocationLimits & object & object & (object extends C ? object : object) & OwnerOptions & object & Scoped & Ledger<E> & (E extends undefined ? unknown : object)>(request: Request, ...args: Args<C & Scoped, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & OwnerOptions & object & Scoped & Ledger<E> & (E extends undefined ? unknown : object)>>): Promise<Response>;
+handle<T extends Omit<RunOptions<C>, "prior"> & object & Scoped = Omit<RunOptions<C>, "prior"> & object & Scoped & Ledger<E> & (E extends undefined ? unknown : object)>(request: Request, ...args: Args<C & Scoped, RunSettings<T, Omit<RunOptions<C>, "prior"> & object & Scoped & Ledger<E> & (E extends undefined ? unknown : object)>>): Promise<Response>;
 ```
 
 Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
 
 ###### Type Parameters
 
-| Type Parameter                                                                                                                                                                                                                                                        | Default type                                                                                                                                                                                              |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="type-parameter-t-4"></a> `T` _extends_ `NoInvocationLimits` & `object` & `object` & ((\{ context?: Context\<C\> \| undefined; \} \| \{ context: Context\<C\>; \}) & OwnerOptions) & \{ output?: undefined; threadId?: string \| null \| undefined; \} & Scoped | `NoInvocationLimits` & `object` & `object` & (`object` _extends_ `C` ? `object` : `object`) & `OwnerOptions` & `object` & `Scoped` & `Ledger`\<`E`\> & (`E` _extends_ `undefined` ? `unknown` : `object`) |
+| Type Parameter                                                                                                              | Default type                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="type-parameter-t-4"></a> `T` _extends_ `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` & `Scoped` | `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` & `Scoped` & `Ledger`\<`E`\> & (`E` _extends_ `undefined` ? `unknown` : `object`) |
 
 ###### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                      | Description                                                                |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `request` | `Request`                                                                                                                                                                                                                                                 | A POST with a JSON message. Request text/event-stream for progress events. |
-| ...`args` | `Args`\<`C` & `Scoped`, `RunSettings`\<`T`, `NoInvocationLimits` & `object` & `object` & (`object` _extends_ `C` ? `object` : `object`) & `OwnerOptions` & `object` & `Scoped` & `Ledger`\<`E`\> & (`E` _extends_ `undefined` ? `unknown` : `object`)\>\> | Turn options. Supply context when required by your tools.                  |
+| Parameter | Type                                                                                                                                                                                                 | Description                                                                |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `request` | `Request`                                                                                                                                                                                            | A POST with a JSON message. Request text/event-stream for progress events. |
+| ...`args` | `Args`\<`C` & `Scoped`, `RunSettings`\<`T`, `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` & `Scoped` & `Ledger`\<`E`\> & (`E` _extends_ `undefined` ? `unknown` : `object`)\>\> | Turn options. Supply context when required by your tools.                  |
 
 ###### Returns
 
@@ -1335,7 +1097,7 @@ Iterate once for progress and the final result. Calling toResponse also consumes
 ##### result
 
 ```ts
-result: Promise<Identified<T, I>>;
+result: Promise<RunResult<T, I>>;
 ```
 
 Wait for the final result even if you skip the event stream.
@@ -1439,8 +1201,8 @@ readonly id: string;
 
 ```ts
 run:
-  | (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E> & object>>) => Promise<Identified<never, string>>)
-  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E> & object, "output"> & object> & (T extends object ? object : unknown) & object) => Promise<Identified<InferOutput<S>, string>>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E> & object>>) => Promise<Identified<never, string>>);
+  | (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E>>>) => Promise<RunResult<never, string>>)
+  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E>, "output"> & object> & (T extends object ? object : unknown) & object) => Promise<RunResult<InferOutput<S>, string>>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E>>>) => Promise<RunResult<never, string>>);
 ```
 
 Run one turn and inspect finishReason before displaying the reply or requesting approval.
@@ -1465,8 +1227,8 @@ Turn options. Supply context when required by your tools.
 
 ```ts
 runStreamed:
-  | (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E> & object>>) => StreamedRun<never, string>)
-  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E> & object, "output"> & object> & (T extends object ? object : unknown) & object) => StreamedRun<InferOutput<S>, string>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E> & object>>) => StreamedRun<never, string>);
+  | (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E>>>) => StreamedRun<never, string>)
+  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E>, "output"> & object> & (T extends object ? object : unknown) & object) => StreamedRun<InferOutput<S>, string>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, NoInvocationLimits & object & object & (object extends C ? object : object) & object & Ledger<E>>>) => StreamedRun<never, string>);
 ```
 
 Start a turn immediately and return controls for progress, corrections and cancellation.
@@ -2112,14 +1874,6 @@ readonly checkpoints?: true;
 
 Persist intermediate results for recovery.
 
-##### requireApproval?
-
-```ts
-readonly requireApproval?: boolean;
-```
-
-Require a valid preview and human confirmation for every action.
-
 ##### reviewPreview?
 
 ```ts
@@ -2216,7 +1970,7 @@ models: Record<Tier, string>;
 ### RunEvent
 
 ```ts
-type RunEvent<T = never, I extends Id = Id> = StreamEvent<Identified<T, I>>;
+type RunEvent<T = never, I extends Id = Id> = StreamEvent<RunResult<T, I>>;
 ```
 
 A streamed progress update or the final run.completed event carrying the result.
@@ -2236,7 +1990,7 @@ A streamed progress update or the final run.completed event carrying the result.
 type RunOptions<C extends object = object> = ExecutionOptions<C> & OwnerOptions & object;
 ```
 
-Host settings for one text response, including caller context, thread selection and spending limits.
+Settings for one turn without stored history.
 
 #### Type Parameters
 
@@ -2252,29 +2006,31 @@ Host settings for one text response, including caller context, thread selection 
 output?: never;
 ```
 
-##### threadId?
+##### prior?
 
 ```ts
-threadId?: string | null;
+prior?: readonly (readonly [string, string])[];
 ```
 
-Omit for a new chat. Use null for a run without history. Unknown IDs never start a replacement conversation.
+Authorized [user, assistant] pairs in chronological order, used only during this turn.
 
 ---
 
 ### RunResult
 
 ```ts
-type RunResult<T = never> = Result<Completed<T>>;
+type RunResult<T = never, I extends string | null = string | null> = TurnDetails<I> &
+  ((object & Completed<T>) | I extends null ? never : (object & PublicResponse) | (object & PublicResponse));
 ```
 
 Inspect finishReason to distinguish a completed reply, a pending decision or a stopped run.
 
 #### Type Parameters
 
-| Type Parameter                      | Default type |
-| ----------------------------------- | ------------ |
-| <a id="type-parameter-t-8"></a> `T` | `never`      |
+| Type Parameter                                                   | Default type       |
+| ---------------------------------------------------------------- | ------------------ |
+| <a id="type-parameter-t-8"></a> `T`                              | `never`            |
+| <a id="type-parameter-i-2"></a> `I` _extends_ `string` \| `null` | `string` \| `null` |
 
 ---
 
@@ -2304,12 +2060,6 @@ output?: never;
 
 ```ts
 scope?: never;
-```
-
-##### threadId?
-
-```ts
-threadId?: never;
 ```
 
 ---

@@ -1,5 +1,6 @@
 import importlib
 import json
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 from time import perf_counter
 
@@ -18,13 +19,30 @@ class WalkthroughJournal:
         return True
 
 
+@asynccontextmanager
+async def demo_store(scope, key):
+    """The isolated reservation demo ends at its first confirmation."""
+
+    class Row:
+        async def load(self):
+            return None
+
+        async def save(self, snapshot):
+            pass
+
+        def journal(self, run_id):
+            return WalkthroughJournal()
+
+    yield Row()
+
+
 class Session:
     def __init__(self, source, infer=None):
         self.source = source
         self.infer = infer
         module = importlib.import_module(source)
-        agent = Agent(self, tools=module.tools)
-        self.thread = agent.start_thread()
+        self.agent = Agent(self, tools=module.tools)
+        self.thread = self.agent.thread()
 
     async def definitions(self):
         operations = self.thread._agent._operations
@@ -96,19 +114,24 @@ class Session:
                 event["durationMs"] = (perf_counter() - started.pop(key)) * 1000
             self.trace["events"].append(event)
 
-        journal = WalkthroughJournal() if self.source == "walkthrough" else None
-        reply = await self.thread.run(
+        target = self.thread
+        if self.source == "walkthrough" and self.name == "reserve":
+            target = self.agent.threads(demo_store, version="1").thread(scope=["demo"])
+        reply = await target.run(
             question,
-            max_steps=5,
-            max_tokens=0 if self.call.get("exhausted") else 12000,
+            limits={
+                "max_steps": 5,
+                "max_tokens": 0 if self.call.get("exhausted") else 12000,
+                "max_retries": 0,
+                "timeout_ms": 60000,
+            },
             on_event=observe,
-            **(dict(journal=journal, operation="demo") if journal else {}),
         )
         for event in self.trace["events"]:
             if event["type"] == "run.completed":
                 event["totalTokens"] = reply.usage.total_tokens
-        if journal and reply.finish_reason == "confirmation_required":
-            preview = journal.record["previewResult"]
+        if reply.interrupt:
+            preview = reply.interrupt.preview
             self.trace["result"] = {key: preview[key] for key in ("summary", "changes")}
         answer = reply.text or {
             "confirmation_required": "Confirmation required. No action taken.",

@@ -66,9 +66,9 @@ async function handler(event) {
   let response;
   if (event.path === '/resume') {
     const { threadId, ...decision } = await request.json();
-    response = (await agent.resumeThread(threadId, { scope }).resume(decision, { context })).toResponse();
+    response = (await agent.thread({ id: threadId, scope }).resume(decision, { context })).toResponse();
   } else {
-    response = (await agent.run(request, { scope, context })).toResponse();
+    response = (await agent.thread({ scope }).run(request, { context })).toResponse();
   }
   return { statusCode: response.status, body: await response.text() };
 }

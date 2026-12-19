@@ -176,11 +176,31 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await fetch("prompts/list"))["prompts"][0]["name"], "count")
             self.assertEqual((await fetch("prompts/get", name="count"))["messages"][0]["content"]["text"], "count")
 
+    async def test_reuse_static_chat_tools_with_request_access(self):
+        from agent_inside import ToolKind, tool
+
+        @tool(kind=ToolKind.READ, enabled=lambda ctx: ctx["open"])
+        def tables():
+            return "available"
+
+        tools = [tables]
+        owner = {"open": True}
+        app = create_mcp_server("restaurant", tools=tools, context=lambda request: owner, allowed_hosts=["test"])
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as client,
+            Client(streamable_http_client("https://test/mcp", http_client=client)) as mcp,
+        ):
+            self.assertEqual([t.name for t in (await mcp.list_tools()).tools], ["tables"])
+            owner["open"] = False
+            with self.assertRaises(MCPError):
+                await mcp.call_tool("tables", {})
+
     async def test_mixed_catalog_keeps_drafts_inert_and_hides_unversioned_writes(self):
         from agent_inside import ToolKind, tool
 
         @tool(kind=ToolKind.ACTION)
-        def reserve():
+        def reserve(*, expected_version):
             self.fail("unversioned write")
 
         @tool(kind=ToolKind.PROPOSAL)
@@ -190,8 +210,8 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         def tables():
             return "available"
 
-        agent = Agent(None, tools=[tables, edit, reserve])
-        app = create_mcp_server("restaurant", tools=agent, allowed_hosts=["test"])
+        tools = [tables, edit, reserve]
+        app = create_mcp_server("restaurant", tools=tools, allowed_hosts=["test"])
         async with (
             app.router.lifespan_context(app),
             httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as client,
@@ -209,7 +229,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         def tables():
             return "available"
 
-        @tool(kind=ToolKind.ACTION, contract_version="v1", preview=tables)
+        @tool(kind=ToolKind.ACTION, preview=tables)
         def reserve(*, expected_version):
             self.fail("writes require the host journal")
 
@@ -238,12 +258,12 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         def quote():
             self.fail("A chat-only preview must not run through MCP")
 
-        @tool(kind=ToolKind.ACTION, contract_version="v1", preview=quote)
+        @tool(kind=ToolKind.ACTION, preview=quote)
         def reserve(*, expected_version):
             self.fail("No write")
 
-        agent = Agent(None, tools=[reserve, stock])
-        app = create_mcp_server("restaurant", tools=agent, allowed_hosts=["test"])
+        tools = [reserve, stock]
+        app = create_mcp_server("restaurant", tools=tools, allowed_hosts=["test"])
         async with (
             app.router.lifespan_context(app),
             httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as client,
@@ -291,12 +311,11 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.calls, [("North", 4, None)] * 2)
 
     async def test_versioned_action_requires_host_approval_and_recovers_after_disconnect(self):
-        for reuse in (False, True):
-            for case in ("completed", "projected", "oversized"):
-                with self.subTest(reuse_agent=reuse, receipt=case):
-                    await self._versioned_action(reuse, case)
+        for case in ("completed", "projected", "oversized"):
+            with self.subTest(receipt=case):
+                await self._versioned_action(case)
 
-    async def _versioned_action(self, reuse, case):
+    async def _versioned_action(self, case):
         from agent_inside import ToolKind, tool
 
         state = {"revision": "internal", "allowed": True, "approved": False}
@@ -313,6 +332,11 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
                     return False
                 self.saved = record
                 return True
+
+            def approve(self, record, *, context):
+                if not context["approved"] or record != self.saved:
+                    return False
+                return {"approved": record, "authorized": True, "valid": True, "revision": context["revision"]}
 
             def claim(self, record):
                 if self.saved != {**record, "state": "pending"}:
@@ -341,18 +365,11 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         def estimate(guests: int, note: str | None = None, *, context):
             return {"summary": preview(guests, note, context=context)["summary"]}
 
-        def approve(record, *, context):
-            if not context["approved"] or record != journal.saved:
-                return False
-            return {"approved": record, "authorized": True, "valid": True, "revision": context["revision"]}
-
         @tool(
             kind=ToolKind.ACTION,
             enabled=lambda ctx: ctx["allowed"],
             preview=preview,
-            approve=approve,
             to_model_output=None if case == "completed" else lambda _: "Saved" if case == "projected" else "€" * 500,
-            contract_version="1",
         )
         def update(guests: int, note: str | None = None, *, context, expected_version):
             """Update seats."""
@@ -364,9 +381,10 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         tools = [estimate, update]
         app = create_mcp_server(
             "test",
-            tools=Agent(None, tools=tools) if reuse else tools,
+            tools=tools,
             context=lambda req: state,
             allowed_hosts=["test"],
+            version="1",
             max_result_bytes=512,
             operation=lambda req, name, args: ("booking-1", journal),
         )

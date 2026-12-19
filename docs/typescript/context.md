@@ -1,5 +1,20 @@
 # History and recent messages
 
+Keep the guest’s first question and answer in a [thread](conversations.md)
+so the next question can be as short as “For six?”. When your app already
+owns the transcript, pass completed pairs directly.
+
+```ts
+const result = await agent.run('For six?', {
+  prior: [['A table for four tonight?', '7 or 8 pm']],
+});
+```
+
+Load pairs only for the authenticated owner. A direct run saves no history.
+Fetch a new quote when the current price matters.
+
+## Longer conversations
+
 “Why did you say 12 yesterday when you now say 14?” requires both dated
 observations. A fresh lookup gives today's number. The most recent chat
 page may only mention delivery.

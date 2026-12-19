@@ -211,8 +211,8 @@ the entire batch against the same shape before review. Invalid JSON argument
 shapes consume a generation and can be corrected. A batch mixing reads and writes is rejected as a whole and can be
 corrected within the same step budget. Nonportable native values and
 unavailable tools still raise errors.
-Python and Workers default to one read per step. Set `max_parallel_reads=2`
-in Python or `maxParallelReads: 2` in Workers to allow pairs. Rust enforces
+Python and Workers default to one read per step. Pass `limits={"max_parallel_reads": 2}`
+in Python or `limits: { maxParallelReads: 2 }` in Workers to allow pairs. Rust enforces
 the limit even when a provider returns a larger batch. Each rejected
 batch consumes a generation without review or dispatch.
 This covers the closed objects in the probe. Standard Schema transforms and
@@ -224,9 +224,10 @@ values. Use async functions for nontrivial I/O as sync functions run inline.
   proposal. Each run has its own history of proposals, verdicts and results.
   The host maps `tier` to a model ID. Rust selects `routine`, `reasoning` or
   `advanced` on each attempt and stays at the highest eligible tier once reached.
-- For a follow-up, pass completed text pairs oldest first, e.g.
-  `run("今は何本？", prior=[("赤の在庫は？", "12本です")])`. The host loads
-  only dialogue the caller can still access. Rust reserves the question and
+- For a follow-up, reuse a [thread](../docs/python/conversations.md). If the
+  host owns the transcript, pass completed pairs oldest first, for example
+  `await agent.run("And now?", prior=[("How many red bottles?", "12")])`.
+  The host loads only dialogue the caller can still access. Rust reserves the question and
   retains the newest whole pairs in Core's 16,384-byte packed text envelope.
   If the question alone exceeds that size it passes through with no prior pairs.
   This budget excludes tool traffic and provider framing. Both generation
@@ -252,8 +253,8 @@ values. Use async functions for nontrivial I/O as sync functions run inline.
   Rust reports input, output, total and cost separately under `usage`.
   Missing input counts leave `result.usage.input_tokens` unknown even when
   the provider reports a total. A reservation denied before inference has
-  zero usage. Without complete totals, `result.usage.total_tokens` is unknown. An optional
-  `max_tokens` requires counts on all model calls. Rust charges the full
+  zero usage. Without complete totals, `result.usage.total_tokens` is unknown. Setting
+  `limits={"max_tokens": 8000}` requires counts on all model calls. Rust charges the full
   response before admitting more work, including approval. Accepted final
   text needs no further work.
 - `Metered(value, tokens, charge)` accepts optional provider metadata.
@@ -264,18 +265,21 @@ values. Use async functions for nontrivial I/O as sync functions run inline.
   precedes conversion to a numeric total. An optional private account can settle these charges.
 - A transport adapter can return `ProviderFailure(reason, retry_after_ms,
   replay_safe=True)` on a failed generation or review, optionally inside `Metered`.
-  Rust allows one retry per turn for a replay-safe generation. A transient
+  Rust defaults to one retry per turn for a replay-safe generation.
+  Set `max_retries` in the [run limits](../docs/python/invocation.md) to change it. A transient
   error defaults to 100 ms. Rate limits require an explicit delay. Delays
   must be whole milliseconds between 0 and 1000. On `context_length_exceeded`
   a retry requires a smaller projection of actual read results. The projection
   explicitly marks omissions and preserves small scalar facts when possible.
   The reviewer retains the original results. Other failures stop with
   `unavailable`. Review and tool execution never receive a transport retry.
-- Register reads and writes in `tools`. An unversioned action declares
-  `approve(record)`. Only literal True permits dispatch. Otherwise the
-  result is `confirmation_required` with no saved approval. The application
-  enforces permissions and idempotency. A write returns its display string
-  directly. Exceptions propagate without an automatic retry.
+- Register reads, drafts and actions together in `Agent(model, tools=tools)`.
+  Mark writes with `@tool(kind=ToolKind.ACTION)` and accept the approved
+  revision as a keyword-only `expected_version`. For chat, attach a
+  [versioned store](../docs/python/store-recipes.md#bind-the-operation-journal)
+  and run on a thread. Direct runs can quote a change without offering a write.
+  For [MCP](../docs/python/mcp.md#offer-a-change), pass the tools, version
+  and operation resolver directly to the server.
 
 ## Reserve and settle a private test account
 
@@ -303,49 +307,46 @@ generation tier, `classify` or `review`. Use the actual billed model's rates.
 
 ## Recover a lost write response
 
-[recovery.py](../examples/python/recovery.py) closes SQLite after committing a reservation,
-then reopens it and retrieves the receipt without a model. The optional
-`run(question, journal=...)` accepts a host journal bound to one operation ID.
-The host must bind the ID to the authenticated caller, budget, application
-version and original request including its dialogue snapshot. A new follow-up
-needs a new ID even when the question is identical. Recheck current permissions
-before disclosing or writing data.
+Run `python -I examples/python/recovery.py` with the installed wheel.
+The [SQLite example](../examples/python/recovery.py) simulates a lost
+response after committing a reservation. It reopens the conversation,
+rejects an unrelated request and prints `Reserved red.` after checking
+the receipt. It asserts that only one reservation exists.
 
-- `load()` returns the saved question and call, or `None` only for a new ID.
-  Storage errors must propagate.
-- After approval, `claim(record)` must atomically save the exact
-  question and call before execution. Only the winner returns `True`. Use the same
-  idempotency key in the business service.
-- On restart Rust checks the request, action and argument schema. It only
-  asks `reconcile(call)` for the business outcome. A completed action needs
-  nonblank receipt text on both the first run and recovery. Missing confirmation
-  stays blocked without replaying the write. A confirmed non-execution
-  requires a new request with a new ID.
+Keep the owner scope, thread ID and server-generated run ID. The locked
+row supplies `journal(run_id)` for that operation. Keep this journal private.
+A new request needs its own run ID even when the question is identical.
+After a disconnect, use the same store, tool contract and budget account.
 
-The single-shop example assumes a trusted local database. No persistent
-protection is provided without a journal. This covers writes only.
+```python
+saved = Agent(model, tools=tools).threads(store, version="booking-v1")
+thread = saved.thread(id=thread_id, scope=owner)
+turn = await thread.recover(run_id, context=services)
+```
+
+A saved claim leads to `journal.reconcile(call)`. Check current access
+before disclosing a receipt. An uncertain outcome must stay unresolved
+until the business service can verify it. Recovery never repeats a claimed
+write. See [recovery](../docs/python/execution.md) for read checkpoints.
 
 ### Resume a pending approval
 
-Pass a trusted, nonblank `operation` ID with a journal to opt into resumable
-approval. Bind the ID to the authenticated caller, exact original request
-and permissions as above. Use a fresh ID when any of these change. Store
-only trusted records produced by Rust. Keep storage inaccessible to the model.
-The host implements `load()` and `reconcile(call)` as above, plus two atomic
-operations returning literal `True` on success.
+Recovery cannot supply consent. Show `turn.interrupt.preview` to the
+authenticated guest and bind the decision to `turn.interrupt.id`. On an
+explicit response, resume the same scoped thread. Pass the original
+budget on both recovery and resume when one was supplied.
 
-- `pending(record)` inserts a pending record or verifies an identical pending
-  record. Never replace a claim. A later run with the same ID and question
-  requests approval of that exact call without another model request.
-- `claim(record)` rechecks current authority and atomically consumes approval
-  for the exact operation. Insert a new claim or transition a matching pending
-  record once. The only permitted change is from pending to claimed. Reject
-  a stale decision, changed arguments, lost race or revoked permission.
+```python
+turn = await thread.resume(
+    interrupt_id=interrupt_id, approved=approved, context=services,
+)
+```
 
-The approval callback must consult an authenticated decision for the same
-operation and arguments. Recheck permissions at the actual business commit
-and before disclosing a receipt. The host must enforce idempotency even if
-the process dies after claiming. A claimed record can only be reconciled.
+Rust compares the pending record with the fresh preview. Changed terms
+require a new decision. The host must verify authority, expiry and revision
+when claiming the exact record, then enforce the revision and idempotency
+key at commit. See the [journal contract](../docs/python/confirmation.md#resume-the-operation)
+for the checks and return values.
 
 ## Evidence
 
@@ -429,9 +430,9 @@ responses and read batches, before Rust accepts their receipts. Rust
 appends the correction to the question, drops the pending proposal and
 current read evidence, and allows a fresh lookup. Usage and generation
 limits do not reset. Steering closes before approval, claim, execution
-of a write or reconciliation. Keep later input for a new turn. When
-recovering a journaled write use the question at claim time, including
-corrections separated by newlines.
+of a write or reconciliation. Keep later input for a new turn. The Python
+thread restores the saved question and its acknowledged corrections when
+recovering a run.
 
 ## Progress and interruption
 
@@ -451,9 +452,10 @@ For provider failures the host can supply a normalized reason or native
 HTTP status and machine code. Rust classifies these signals before checking
 retry safety. Exception text is never used to authorize a retry.
 
-In Python cancel the task running `Agent.run`. Pending cancellation is delivered
-between steps, including after a synchronous approval. Cancellation cannot undo
-a remote commit. Resume an interrupted write with its original journal and ID.
+In Python, cancel the task running the turn. Cancellation can stop work
+between steps. It cannot revoke a durable approval request or undo a remote
+commit. [Discard a pending request](../docs/python/confirmation.md#cancel-before-dispatch)
+or [check a claimed write](#recover-a-lost-write-response) using its original run ID.
 
 ## Protected operations without a model
 
@@ -508,6 +510,11 @@ node eval/turn/pack-baseline.mjs "$out" &&
 
 ## Versioned tools in the Rust replay
 
+This section describes the internal receipt protocol. Native probes can
+replay fixed action decisions without a journal. Application writes through
+the Python SDK use [versioned threads](../docs/python/confirmation.md) or
+[versioned MCP tools](../docs/python/mcp.md#offer-a-change).
+
 The private step protocol accepts a name, optional description, kind and
 closed input schema (`parameters`). A read can
 run after review. A proposal ends with `stop: "proposal"` and the reviewed
@@ -541,7 +548,6 @@ commit time and use `expectedVersion` from the dispatch for conditional writes.
 Return `{"status":"version_conflict"}` only when that condition prevented the
 write. A retry needs a new operation, preview and consent. An uncertain
 outcome requires reconciliation. A recovered claim requests reconciliation.
-Legacy Python actions retain their boolean receipts.
 
 The direct Workers adapter requires a trusted journal for actions. Bind
 `operation` and `version` to a single authorized operation and contract.

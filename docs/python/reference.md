@@ -15,7 +15,7 @@ Bind a model to application tools. Plain functions are reads.
 #### `handle`
 
 ```python
-handle(self, request, *, output=None, serialize=None, serialize_proposal=None, **options)
+handle(self, request, *, thread_id=..., scope=None, output=None, serialize=None, serialize_proposal=None, **options)
 ```
 
 Handle a Starlette POST containing a message and return JSON or a server-sent event stream.
@@ -23,26 +23,18 @@ Handle a Starlette POST containing a message and return JSON or a server-sent ev
 #### `threads`
 
 ```python
-threads(storage)
+threads(storage, *, version=None)
 ```
 
-Attach an exclusive conversation store to a new agent sharing this model and its tools.
+Store completed turns. Supply a version to checkpoint reads and journal actions.
 
-#### `start_thread`
+#### `thread`
 
 ```python
-start_thread(*, scope=None)
+thread(*, id=None, scope=None)
 ```
 
-Start an empty conversation. Supply a trusted owner scope when using durable storage.
-
-#### `resume_thread`
-
-```python
-resume_thread(thread_id, *, scope=None)
-```
-
-Resume a stored thread by ID under its original owner scope.
+Start a conversation, or reopen one under its original owner scope.
 
 #### `run_streamed`
 
@@ -55,10 +47,18 @@ Yield progress events and a final run.completed event with the Result. Closing c
 #### `run`
 
 ```python
-run(question: str, *, context=None, instructions: str | None = None, output=None, max_steps=None, max_tokens=None, journal=None, prior=(), max_parallel_reads=None, steering=None, operation=None, budget=None, on_event=None, run_id=None) -> Result
+run(question: str, *, prior=(), **options) -> Result
 ```
 
-Run one turn and return its Result. Reuse the operation ID and journal to recover a write.
+Run one turn without retaining history. Supply completed pairs as prior.
+
+### `Interrupt`
+
+```python
+Interrupt(id: str, preview: dict, expires_at: int)
+```
+
+A decision identifier and the public change shown to the person approving it.
 
 ### `Metered`
 
@@ -79,7 +79,7 @@ Report a failed provider call. Set replay_safe only when the generation can safe
 ### `Result`
 
 ```python
-Result(text: str | None, finish_reason: str, usage: Usage, run_id: str = (lambda: str(uuid.uuid4()))(), error_code: str | None = None, retry_after_ms: int | None = None, output: object = None, proposal: dict | None = None, interrupt_id: str | None = None, trace: tuple = ())
+Result(text: str | None, finish_reason: str, usage: Usage, run_id: str = (lambda: str(uuid.uuid4()))(), error_code: str | None = None, retry_after_ms: int | None = None, output: object = None, proposal: dict | None = None, interrupt: Interrupt | None = None, trace: tuple = (), thread_id: str | None = None)
 ```
 
 The outcome of one turn, including its finish reason, usage and any answer or proposal.
@@ -99,7 +99,7 @@ Serialize turns in one conversation and retain completed question and answer pai
 #### `run`
 
 ```python
-run(question, **options)
+run(question, **options) -> Result
 ```
 
 Run a question with the conversation history and save the exchange on completion.
@@ -107,7 +107,7 @@ Run a question with the conversation history and save the exchange on completion
 #### `resume`
 
 ```python
-resume(interrupt_id, *, approved: bool, journal, **options)
+resume(*, interrupt_id, approved: bool, context=None, budget=None)
 ```
 
 Approve or decline the exact pending action in this stored conversation. The host rechecks approval.
@@ -123,7 +123,7 @@ Recover a checkpoint by run ID with its original journal. Recovery never grants 
 #### `discard`
 
 ```python
-discard(run_id, *, context=None, journal=None, operation=None, budget=None)
+discard(run_id, *, budget=None)
 ```
 
 Return True when the matching checkpoint is cleared. A claimed write requires reconciliation.
@@ -151,7 +151,7 @@ Token counts and cost in USD for a turn, with per-call details. Unknown totals a
 ### `tool`
 
 ```python
-tool(*, kind: ToolKind, enabled=True, title=None, preview=None, approve=None, contract_version=None, to_model_output=None, paginate=False)
+tool(*, kind: ToolKind, enabled=True, title=None, preview=None, to_model_output=None, paginate=False)
 ```
 
 Declare a tool role and access policy. Chat can quote an action's preview under the same access check.

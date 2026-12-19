@@ -30,7 +30,7 @@ impl Turn {
     }
 
     pub(super) fn preview_or_approve(&mut self, call: Call) -> Value {
-        if self.tool(&call).contract_version.is_none() {
+        if self.operation.is_none() {
             return self.approval_request(call);
         }
         let request = json!({"preview":call});
@@ -50,7 +50,7 @@ impl Turn {
     // A versioned approval is bound to the exact pending record. The host
     // rechecks permission and expiry and atomically claims against that revision.
     pub(super) fn matches_receipt(&self, call: &Call, input: &Value, state: &str) -> bool {
-        if self.tool(call).contract_version.is_none() {
+        if self.operation.is_none() {
             return input == true;
         }
         let field = if state == "pending" {
@@ -104,48 +104,41 @@ impl Turn {
         }) else {
             return conflict;
         };
-        let versioned = tool.contract_version.is_some();
-        if versioned {
-            if self.operation.is_none() || !valid_preview(&saved["previewResult"]) {
-                return conflict;
-            }
-            self.preview = Some(saved["previewResult"].clone());
-        }
-        if self.operation.is_some() {
-            let Some(state) = saved["state"].as_str() else {
-                return conflict;
-            };
-            if saved != self.record(&call, state) {
-                return conflict;
-            }
-            if state == "cancelled" && versioned {
-                return json!({"stop":"cancelled"});
-            }
-            // Only the application can supply an authoritative completion receipt.
-            let recovery = super::policy::recover(state, false);
-            if recovery == "approve" {
-                if self.usage.exhausted() {
-                    return json!({"stop":"budget_exceeded"});
-                }
-                return self.preview_or_approve(call);
-            }
-            if recovery != "reconcile" {
-                return conflict;
-            }
-        } else if saved.get("state").is_some()
-            || saved.get("operation").is_some()
-            || saved.get("budgetScope").is_some()
-            || saved.get("contractVersion").is_some()
-            || saved.get("previewResult").is_some()
+        if self.operation.is_none()
+            || tool.contract_version.is_none()
+            || !valid_preview(&saved["previewResult"])
         {
             return conflict;
         }
-        self.phase = Phase::Reconcile;
-        json!({"reconcile":call})
+        self.preview = Some(saved["previewResult"].clone());
+        let Some(state) = saved["state"].as_str() else {
+            return conflict;
+        };
+        if saved != self.record(&call, state) {
+            return conflict;
+        }
+        if state == "cancelled" {
+            return json!({"stop":"cancelled"});
+        }
+        // A claimed operation can only be reconciled against a business receipt.
+        match super::policy::recover(state, false) {
+            "approve" if self.usage.exhausted() => json!({"stop":"budget_exceeded"}),
+            "approve" => self.preview_or_approve(call),
+            "reconcile" => {
+                self.phase = Phase::Reconcile;
+                json!({"reconcile":call})
+            }
+            _ => conflict,
+        }
     }
 
     pub(super) fn bind(&mut self, id: String, journal: &Journal) -> Result<(), &'static str> {
-        if !has_text(&id)
+        if !matches!(self.phase, Phase::Start)
+            || self
+                .catalog
+                .iter()
+                .any(|tool| tool.kind == Kind::Action && tool.contract_version.is_none())
+            || !has_text(&id)
             || !has_text(&journal.question)
             || journal
                 .budget_scope

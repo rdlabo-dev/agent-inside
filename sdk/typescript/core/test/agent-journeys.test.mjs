@@ -29,8 +29,8 @@ test('one authorized stock read per turn, including streamed and resumed turns',
   });
   const agent = createAgent({ model: aiSdk(localProvider), tools: { stock } });
   const context = { canRead: true, shop: 'private-shop' };
-  const first = await agent.run('red', { context });
-  const second = await agent.resumeThread(first.threadId).runStreamed('blue', { context }).result;
+  const first = await agent.thread().run('red', { context });
+  const second = await agent.thread({ id: first.threadId }).runStreamed('blue', { context }).result;
   for (const turn of [first, second]) {
     assert.equal(turn.finishReason, 'completed');
     assert.doesNotMatch(turn.text, /private-shop/);
@@ -157,12 +157,12 @@ test('reply tools see only the current turn context on direct, HTTP and thread c
   const guest = { context: { canRead: false } };
   await agent.run('Stock?', staff);
   await agent.handle(post({ message: 'Stock?' }), guest);
-  const thread = agent.startThread({ scope: ['staff'] });
+  const thread = agent.thread({ scope: ['staff'] });
   lookup = true;
   await thread.runStreamed('Stock?', staff).result;
   assert.match(sent.join(''), /123456/);
   sent.length = 0;
-  await agent.startThread({ scope: ['guest'] }).run('Stock?', guest);
+  await agent.thread({ scope: ['guest'] }).run('Stock?', guest);
   assert.doesNotMatch(sent.join(''), /123456/);
   assert.deepEqual(offered, [true, false, true, false]);
 });

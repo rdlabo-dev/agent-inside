@@ -327,11 +327,9 @@ owner scope. Change the membership revision when access changes.
 
 ```ts
 const agent = createAgent({ model, tools });
-await agent.run(message, {
-  context: services,
-  scope: [tenantId, userId, membershipId],
-  threadId,
-});
+const scope = [tenantId, userId, membershipId];
+const thread = agent.thread({ id: threadId, scope });
+await thread.run(message, { context: services });
 ```
 
 For a direct call, import `bindTools` from `@agent-inside/core/tools`.
@@ -353,7 +351,8 @@ For an app that already owns its chat transcript, load authorized rows in chrono
 ```ts
 const history = messageHistory(rows, previousCheckpoint) // @agent-inside/core
 const agent = createAgent({ model, tools }).threads({ conversations: history.conversations })
-const turn = await agent.run(message, { threadId: history.threadId, scope: [session.tenantId, session.userId] })
+const thread = agent.thread({ id: history.threadId, scope: [session.tenantId, session.userId] })
+const turn = await thread.run(message)
 if (turn.finishReason === 'completed') {
   await appendPair(message, turn.text, history.checkpoint())
 }

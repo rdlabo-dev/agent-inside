@@ -3,8 +3,13 @@
 import asyncio
 import json
 import sys
+from pathlib import Path
 
-from agent_inside import Agent, Metered, ToolKind, tool
+from agent_inside import Metered, ToolKind, tool
+
+# Share the offline host fixtures. The SDK itself comes from the installed wheel.
+sys.path.append(str(Path(__file__).resolve().parents[2] / "sdk/python/tests"))
+from thread_store import action_thread  # noqa: E402
 
 
 async def replay(case):
@@ -17,12 +22,9 @@ async def replay(case):
         calls.append("stock:" + sku)
         return 12 if sku == "red" else 4
 
-    def approve(record):
-        approvals.append(record["call"])
-        return case.get("approved")
-
-    @tool(kind=ToolKind.ACTION, approve=approve)
-    async def reserve(sku: str) -> str:
+    @tool(kind=ToolKind.ACTION)
+    async def reserve(sku: str, *, expected_version) -> str:
+        assert expected_version == "v1"
         calls.append("reserve:" + sku)
         return f"Reserved {sku}."
 
@@ -43,13 +45,23 @@ async def replay(case):
             reviewed.append(proposal["name"] + ":" + proposal["args"]["sku"])
             return Metered(case["reviews"][len(reviewed) - 1][1], **next(charges))
 
-    agent = Agent(Provider(), tools=[stock, reserve])
-    result = await agent.run(
-        case["question"],
-        max_parallel_reads=2,
-        max_steps=case.get("maxSteps"),
-        max_tokens=case.get("maxTokens"),
-    )
+    thread = action_thread(Provider(), [stock, reserve])
+    limits = {"max_parallel_reads": 2}
+    for name, key in (("maxSteps", "max_steps"), ("maxTokens", "max_tokens")):
+        if name in case:
+            limits[key] = case[name]
+    result = await thread.run(case["question"], limits=limits)
+    usage = result.usage
+    if result.interrupt:
+        approvals.append(
+            {
+                "name": result.interrupt.preview["summary"],
+                "args": result.interrupt.preview["changes"]["selection"]["after"],
+            }
+        )
+        if case.get("approved"):
+            result = await thread.resume(interrupt_id=result.interrupt.id, approved=True)
+            assert not result.usage.total_tokens
     if result.finish_reason == "max_steps":
         assert result.error_code == "exhausted"
     outcome = {"complete": result.text} if result.finish_reason == "completed" else {"stop": result.finish_reason}
@@ -62,8 +74,8 @@ async def replay(case):
         offered=offered,
         generations=generations,
         evidence=evidence,
-        totalTokens=result.usage.total_tokens,
-        cost=result.usage.cost,
+        totalTokens=usage.total_tokens,
+        cost=usage.cost,
         outcome=outcome,
         finishReason=result.finish_reason,
         text=result.text,

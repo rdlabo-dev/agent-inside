@@ -18,14 +18,14 @@ test('thread handles snapshot their owner and distinguish delimiters in scope ke
     conversations: memoryThreadStore(),
   });
   const scope = ['a/b', 'c'];
-  const thread = agent.startThread({ scope });
+  const thread = agent.thread({ scope });
   scope[0] = 'changed';
   assert.equal((await thread.run('private')).text, 'ok');
   for (const owner of [['a', 'b/c'], scope, ['a/b', 'other']]) {
-    const foreign = await agent.resumeThread(thread.id, { scope: owner }).run('foreign');
+    const foreign = await agent.thread({ id: thread.id, scope: owner }).run('foreign');
     assert.equal(foreign.errorCode, 'thread_not_found');
   }
-  assert.equal((await agent.resumeThread(thread.id, { scope: ['a/b', 'c'] }).run('next')).text, 'ok');
+  assert.equal((await agent.thread({ id: thread.id, scope: ['a/b', 'c'] }).run('next')).text, 'ok');
 });
 
 const stages = ['classify', 'generate', 'review', 'tool'];
@@ -69,7 +69,7 @@ test('incomplete usage stays unknown across thread replies, SSE and completion e
     inputTokens: 7,
     usageStatus: 'unknown',
   });
-  const thread = createAgent({ model: { models, jev: localProvider.jev, transport } }).startThread();
+  const thread = createAgent({ model: { models, jev: localProvider.jev, transport } }).thread();
   const events = [];
   const run = thread.runStreamed('red', { onEvent: event => events.push(event) });
   assert.match(await (await run.toResponse()).text(), /"totalTokens":null/);
@@ -103,7 +103,7 @@ test('large read results stay in thread storage but are bounded for generation',
     },
   };
   const agent = createAgent({ model, tools: { stock } }).threads({ conversations });
-  assert.equal((await agent.run('stock?', { scope: ['owner'] })).text, 'Narrow the search');
+  assert.equal((await agent.thread({ scope: ['owner'] }).run('stock?')).text, 'Narrow the search');
   assert.equal(reviews.length, 1);
   assert.match(prompts[1], /outputOmitted/);
   assert.ok(prompts[1].length < 4096);

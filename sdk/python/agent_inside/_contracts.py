@@ -2,6 +2,7 @@
 
 import uuid
 from dataclasses import dataclass, field
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -16,6 +17,15 @@ class Usage:
 
 
 @dataclass(frozen=True)
+class Interrupt:
+    """A decision identifier and the public change shown to the person approving it."""
+
+    id: str
+    preview: dict
+    expires_at: int
+
+
+@dataclass(frozen=True)
 class Result:
     """The outcome of one turn, including its finish reason, usage and any answer or proposal."""
 
@@ -27,11 +37,12 @@ class Result:
     retry_after_ms: int | None = None
     output: object = None
     proposal: dict | None = None
-    interrupt_id: str | None = None
+    interrupt: Interrupt | None = None
     trace: tuple = field(default=(), compare=False, repr=False)
+    thread_id: str | None = field(default=None, compare=False)
 
     @property
-    def status(self) -> str:
+    def status(self) -> Literal["completed", "interrupted", "max_steps", "budget_exceeded", "cancelled", "error"]:
         """Group finish reasons for display, reporting proposals and pending approvals as interrupted."""
         if self.finish_reason in ("confirmation_required", "proposal"):
             return "interrupted"

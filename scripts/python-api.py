@@ -16,7 +16,7 @@ def describe(item, *, method=False):
         raise ValueError(f"Missing docstring for {item.path}")
     print(f"{heading} `{item.name}`\n")
     if item.is_function or (item.is_class and "__init__" in item.members):
-        print(f"```python\n{item.signature()}\n```\n")
+        print(f"```python\n{(item.final_target if item.is_alias else item).signature()}\n```\n")
     print(doc.value.strip(), "\n", sep="")
 
 
@@ -53,6 +53,65 @@ for module in [package, *sorted(package.modules.values(), key=lambda m: m.name)]
                 describe(member, method=True)
                 if module is package and name in ("Agent", "Thread"):
                     operations.add(f"{name}.{key}")
+
+
+def parameters(path, *, forwarded=False):
+    params = package[path].parameters
+    if forwarded and not any(p.kind == griffe.ParameterKind.var_keyword for p in params):
+        raise ValueError(f"Check the forwarding contract of {path}")
+    return {
+        p.name: "!" if p.required else "?"
+        for p in params
+        if p.name != "self" and not (forwarded and p.kind == griffe.ParameterKind.var_keyword)
+    }
+
+
+def fields(group, options):
+    operations.update(f"{group}.{name}{marker}" for name, marker in options.items())
+
+
+fields("Constructor", parameters("Agent.__init__"))
+fields("Open", parameters("Agent.thread"))
+# Follow the keyword options to the implementation behind **options.
+options = parameters("Agent._run")
+for internal in ("question", "prior", "journal", "bind_catalog"):
+    del options[internal]
+del options["steering"], options["run_id"]  # asyncio control and host journal identity
+for group, method in (("Run", "Agent.run"), ("Turn", "Thread.run")):
+    public = parameters(method, forwarded=True)
+    if public.pop("question") != "!" or str(package[method].returns) != "Result":
+        raise ValueError(f"Expected {method} to take a question and return Result")
+    fields(group, options | public)
+decision = parameters("Thread.resume")
+del decision["context"], decision["budget"]
+fields("Decision", decision)
+allowance = parameters("_TokenAccount.__init__")
+del allowance["accounts"]
+# TypeScript can derive the account from a trusted scope. Compare explicit accounts.
+if allowance.pop("account_id") != "!":
+    raise ValueError("Python token accounts require an explicit account ID")
+fields("Allowance", dict(allowance, account_id="?"))
+fields("Limits", dict.fromkeys(literal_eval(str(package["_LIMITS"].value)), "?"))
+
+for group, name in (("Result", "Result"), ("Accounting", "Usage")):
+    # Nullable counts and text are always reported. A field defaulting to None
+    # represents a payload present only on particular outcomes.
+    attributes = {
+        k: "?" if v.value is not None and str(v.value) == "None" else "!"
+        for k, v in package[name].members.items()
+        if v.is_attribute and not k.startswith("_")
+    }
+    if name == "Result":
+        # Python exposes raw runtime diagnostics alongside the portable status.
+        del attributes["proposal"], attributes["retry_after_ms"], attributes["finish_reason"]
+        attributes["finish_reason"] = attributes.pop("status")
+    fields(group, attributes)
+
+for status in literal_eval(str(package["Result.status"].annotation).removeprefix("Literal")):
+    operations.add(f"Status.{status}")
+for code, (status, _) in literal_eval(str(package["_http._ERRORS"].value)).items():
+    if code != "version_conflict":  # Python journal revision conflict
+        operations.add(f"HTTP.{code}={status}")
 
 if sys.argv[1:]:
     expected = set(sys.argv[1:])

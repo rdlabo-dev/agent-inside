@@ -1,81 +1,73 @@
 # Conversations
 
 “For six?” makes sense after [the first availability check](README.md).
-Create a thread once and call `await thread.run(question, context=shop)`
-for each turn. `thread.run_streamed` accepts the same options. Each thread
-serializes its turns and appends only completed question and answer pairs.
-If the user corrects a request mid-turn, the saved question includes each
-correction acknowledged by the steering queue, in order. Unconsumed
-corrections stay in the queue. See [run options](api.md).
+Keep those turns together even if they arrive in separate HTTP requests.
 
 ## Continue a conversation
 
-Attach a store once and use a trusted owner scope from your application.
+Use `agent.run(question)` for one question without saving history. For
+follow-ups, create a thread before the first question and reuse it.
 
 ```python
-async def reply(agent, store, owner, question, shop, thread_id=None):
-    saved = agent.threads(store)
-    thread = (saved.resume_thread(thread_id, scope=owner) if thread_id is not None
-              else saved.start_thread(scope=owner))
-    return thread.id, await thread.run(question, context=shop)
+thread = agent.thread()
+first = await thread.run("A table for four tonight?")
+if first.finish_reason == "completed":
+    next_turn = await thread.run("For six?")
+    if next_turn.finish_reason == "completed":
+        print(next_turn.text)
 ```
 
-Use a stable nonempty owner string. Never accept a client-supplied scope.
+Expect 7 or 8 pm for four and only 8 pm for six. The agent keeps the 100
+most recently saved conversations in memory. A restart or eviction clears
+them. With either storage option, an unknown ID or a different owner returns
+`status="error"` and `error_code="thread_not_found"` before inference.
+If the first turn fails without a checkpoint, retry on the original thread.
+Its ID becomes available to other requests after the first completed turn.
+
+Each thread serializes turns and appends only completed question and answer
+pairs. Use `thread.run_streamed` to follow progress. The saved question
+includes corrections acknowledged by the steering queue, in order.
+Unconsumed corrections stay in the queue. See [run options](api.md).
+
+## Persist a conversation
+
+Attach a [store](store-recipes.md) once. For separate requests, save
+`thread.id` in the authenticated session after a successful turn.
+Use `None` for a new conversation and supply its ID to continue.
+
+```python
+saved = agent.threads(store)
+
+async def reply(session, question, shop):
+    scope = [session.tenant_id, session.user_id]
+    thread = saved.thread(id=session.thread_id, scope=scope)
+    turn = await thread.run(question, context=shop)
+    if turn.finish_reason == "completed":
+        session.thread_id = thread.id
+    return turn
+```
+
+Use a nonempty sequence such as `[tenant_id, user_id]` or a stable owner string. Never accept a client-supplied scope.
 Change the scope when the same tools expose different records. Start a new
 thread when the tool set changes. Keep a retention policy for saved answers.
 If you already manage history, `agent.run(question, prior=pairs)` accepts
 ordered question and answer pairs.
 
-To quote a change and commit it later in the same stored thread, pass
-`operation` and its `journal` to `thread.run` from the first turn. Adding
-them later can change the available tools and prevent the thread from
-loading its history. Give each new turn a fresh operation ID. Keep the
-original ID and journal when resuming or recovering that operation.
-
 ## Resume an action
 
-For a stored thread, show the pending preview from the [journal](confirmation.md)
-and bind the user's decision to the returned `interrupt_id`.
+For a [versioned action](confirmation.md), save the thread ID when the
+turn pauses too. Reopen the thread under its original scope. Pass the
+guest’s explicit decision with the ID of the preview they saw.
 
 ```python
-async def decide(thread, pending, approved, journal, shop):
-    return await thread.resume(pending.interrupt_id, approved=approved,
-                               journal=journal, context=shop)
+saved = agent.threads(store, version="booking-v1")
+thread = saved.thread(id=thread_id, scope=scope)
+turn = await thread.resume(interrupt_id=interrupt_id, approved=approved, context=shop)
 ```
 
-Approval still requires the host's `approve` callback to verify the exact
-record and current authority. A changed preview requires a new decision.
-Use `recover` after a lost response. It cannot approve a pending change.
+A changed preview requires a new decision. Use `recover` after a lost
+response. It cannot approve a pending change.
 
 ## Recover after a restart
 
-[Run the SQLite example](../../examples/python/thread.py) with
-`python -I examples/python/thread.py`. It reopens the database after a lost
-connection and answers a follow-up using the completed turn.
-
-For durable conversations, use `agent.threads(store)`. The host supplies
-an async context manager `store(scope, thread_id)` holding an exclusive lock
-across the turn. It yields an object with async `load()` and `save(snapshot)`.
-Load returns the saved dictionary or `None` for a new conversation. Each save
-must commit independently, including when the rest of the turn is interrupted.
-Use a trusted owner scope and an operation journal separate from this store.
-
-```python
-async def resume(agent, owner, thread_id, run_id, shop):
-    thread = agent.resume_thread(thread_id, scope=owner)
-    return await thread.recover(run_id, context=shop)
-```
-
-Start with `agent.start_thread(scope=owner)`. Keep the thread ID and pass a
-unique server-generated `run_id` to `thread.run` before work begins. Recovery
-restarts a read from its saved question and completed history. Supply current
-access and the original budget again. A durable budget needs a stable
-nonempty `budget.scope`. Recovery and discard require the same account
-scope. Keep the account balance in trusted storage. A budget stop during
-approval leaves the pending decision available. The thread saves a
-correction before acknowledging it to the queue. Repeated inference can incur charges.
-For versioned actions, pass the original `operation` and
-`journal` on both calls. A claim resumes through reconciliation. Never create
-a new operation to bypass an uncertain outcome. Use [discard](confirmation.md#cancel-before-dispatch)
-to stop a pending request. Checkpointed turns reject `output`. Use a
-local thread for typed turns.
+Open the [persistent store](store-recipes.md) and [recover the saved run](execution.md).

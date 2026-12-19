@@ -68,7 +68,7 @@ test('a chat approval cannot be consumed by MCP or reused after UI confirmation'
   };
   const thread = createAgent({ model: options.model, tools })
     .threads(options.storage, options.execution)
-    .startThread({ scope: [principal.tenantId, principal.userId, principal.scopeId] });
+    .thread({ scope: [principal.tenantId, principal.userId, principal.scopeId] });
   const { interrupt } = await thread.run('予約を4人に変更して。');
   assert.equal(interrupt.changes.guests.after, 4);
   assert.equal((await call('update')).status, 'confirmation_required');

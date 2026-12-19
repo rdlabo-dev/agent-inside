@@ -109,7 +109,10 @@ import { openTranscript } from '@agent-inside/core/context';
 openTranscript([], { project: () => '', compaction: { countTokens: () => 1 } });
 
 declare const threadId: string | undefined;
+agent.handle(new Request('https://app.test'), { ...settings, threadId });
+// @ts-expect-error One-off runs cannot be routed to a thread.
 agent.run('red', { ...settings, threadId });
+// @ts-expect-error Streamed runs use the same options.
 agent.runStreamed('red', { ...settings, threadId });
 const misplaced = { ...settings, maxTokens: 0 };
 // @ts-expect-error A top-level cap must not disappear through structural typing.
@@ -124,7 +127,7 @@ const interrupts = { version: '1' } as const;
 const both = { ...checkpoints, ...interrupts };
 const decision = { interruptId: 'i', approved: false };
 const shape = { output: z.object({ total: z.number() }) };
-const ordinary = agent.startThread(identity);
+const ordinary = agent.thread(identity);
 // @ts-expect-error No durable approval.
 ordinary.resume(decision);
 // @ts-expect-error No recovery without checkpoints.
@@ -144,22 +147,22 @@ const protectedOptions = {
     ...{ reserve: tool(action) },
   },
 };
-const approval = createAgent(protectedOptions).threads(storage, interrupts).startThread(identity);
+const approval = createAgent(protectedOptions).threads(storage, interrupts).thread(identity);
 approval.resume(decision, { context });
 approval.run('red', { context, ...shape });
 // @ts-expect-error Approval only.
 approval.discard('r');
 const durable = createAgent(options).threads(storage, checkpoints);
-const recovery = durable.resumeThread('t', identity);
+const recovery = durable.thread({ id: 't', ...identity });
 recovery.discard('r', { context });
 recovery.recover('r', { context });
 // @ts-expect-error No approval.
 recovery.resume(decision);
 // @ts-expect-error Checkpoints only support text.
 recovery.run('red', shape);
-// @ts-expect-error Same for the agent.
+// @ts-expect-error Durable agents require a thread for streaming.
 durable.runStreamed('red', { ...settings, ...shape });
-const combined = createAgent(protectedOptions).threads(storage, both).startThread(identity);
+const combined = createAgent(protectedOptions).threads(storage, both).thread(identity);
 combined.recover('r', { context });
 combined.resume(decision, { context });
 combined.discard('r', { context });
@@ -171,12 +174,12 @@ const plain = {
 };
 const owner = { scope: ['shop'] as const };
 // @ts-expect-error No approval configured.
-createAgent(plain).startThread().resume(decision);
+createAgent(plain).thread().resume(decision);
 // @ts-expect-error Checkpoints require a tool catalog.
 createAgent({ model: provider }).threads(storage, checkpoints);
-// @ts-expect-error Read-only catalogs cannot require approval.
+// @ts-expect-error Approval belongs to the tool, even for a catalog with actions.
 createAgent(plain).threads(storage, { ...checkpoints, requireApproval: true });
-const manual = createAgent(plain).threads(storage, checkpoints).startThread(owner);
+const manual = createAgent(plain).threads(storage, checkpoints).thread(owner);
 manual.recover('r');
 manual.discard('r');
 // @ts-expect-error Checkpoints only support text.
@@ -185,7 +188,7 @@ manual.runStreamed('red', shape);
 manual.resume(decision);
 const all = createAgent({ ...plain, tools: { ...plain.tools, reserve: tool(action) } })
   .threads(storage, both)
-  .startThread(owner);
+  .thread(owner);
 all.resume(decision);
 all.recover('r');
 const billing = { context, budget: { limitTokens: 100 } };
@@ -211,6 +214,9 @@ combined.recover('r', threadOptions);
 combined.discard('r', scopeOptions);
 // @ts-expect-error Discard cannot replace the thread ID.
 combined.discard('r', threadOptions);
+const externalHistory = { ...billing, prior: [['Question', 'Answer']] as const };
+// @ts-expect-error Discard cannot accept external history through a variable.
+combined.discard('r', externalHistory);
 // @ts-expect-error Discard does not run inference.
 combined.discard('r', limited);
 // @ts-expect-error Checkpoints only support text.
@@ -235,7 +241,7 @@ const retained = createAgent({
   model: sdkModel,
   tools: { stock: { tool: plain.tools.stock, retain: () => undefined }, reserve: tool(action) },
 });
-retained.threads(storage, interrupts).startThread(owner).resume(decision);
+retained.threads(storage, interrupts).thread(owner).resume(decision);
 // @ts-expect-error Retained SDK reads are not checkpointable.
 retained.threads(storage, checkpoints);
 declare const useSdk: boolean;
@@ -282,16 +288,16 @@ declare const input: AgentInput;
 injected.run(input);
 injected.run(input, { ...settings });
 const restored = createAgent(plain).threads(storage, checkpoints);
-restored.startThread(owner).recover('run');
+restored.thread(owner).recover('run');
 // @ts-expect-error A checkpoint-only configuration cannot approve an action.
-restored.startThread(owner).resume(decision);
+restored.thread(owner).resume(decision);
 
 // @ts-expect-error A transcript belongs to a request handler.
 createAgent({ model: provider, transcript: {} });
 // @ts-expect-error Misspelled ceilings must not silently disappear.
 createAgent({ model: provider }).run('hi', { limits: { maxTokens: 2, maxStep: 1 } });
 createAgent(plain)
-  .startThread(owner)
+  .thread(owner)
   .run('stock', {
     context: { inventory: 1 },
     output: z.string(),
@@ -309,7 +315,7 @@ createAgent(misplacedTranscript);
 // @ts-expect-error Unknown execution keys must not silently select a default TTL.
 createAgent(plain).threads(storage, { ...checkpoints, ttl: 1 });
 // @ts-expect-error A reservation adapter has no stable recovery account.
-restored.run('hi', { ...owner, budget: adapter });
+restored.thread(owner).run('hi', { budget: adapter });
 // @ts-expect-error Dependency injection cannot discard the requirement for a trusted owner.
 createAgent({ model: provider }).threads(storage) satisfies AgentOf<{ provider: Provider }>;
 
@@ -320,7 +326,7 @@ if (projected.finishReason === 'completed') {
 }
 
 // @ts-expect-error Keeping only the factory cannot discard its owner parameter.
-createAgent({ model: provider }).threads(storage) satisfies Pick<import('@agent-inside/core').Agent, 'startThread'>;
+createAgent({ model: provider }).threads(storage) satisfies Pick<import('@agent-inside/core').Agent, 'thread'>;
 export function forwardProtected(o: typeof options) {
   return createAgent(o).run('x', { ...settings, ...shape });
 }
@@ -342,15 +348,21 @@ if (projected.finishReason === 'completed') {
   projected.toResponse({ serialize: value => ({ nested: Promise.resolve(value) }) });
 }
 
-(await agent.run('red', { ...settings })).threadId satisfies string;
-(await agent.runStreamed('red', { ...settings, threadId: null }).result).threadId satisfies null;
+(await ordinary.run('red', { context })).threadId satisfies string;
+(await agent.run('red', settings)).threadId satisfies null;
+const prior = [['Which bottle?', 'Red']] as const;
+(await agent.runStreamed('red', { ...settings, prior }).result).threadId satisfies null;
+// @ts-expect-error A thread already owns its history.
+ordinary.run('red', { context, prior });
+// @ts-expect-error History entries must be pairs.
+agent.run('red', { ...settings, prior: [['Red']] });
 const maybeTemporary: { threadId?: null } = {};
-// @ts-expect-error An omitted threadId starts a conversation.
+// @ts-expect-error Even an optional threadId cannot be supplied to run.
 (await agent.run('red', { ...settings, ...maybeTemporary })).threadId satisfies null;
 // @ts-expect-error A thread always owns its ID.
 ordinary.run<null>('red');
 // @ts-expect-error Checkpoints need persistent state.
-durable.run('red', { ...settings, threadId: null });
+durable.handle(new Request('https://app.test'), { ...settings, threadId: null });
 
 import { toStandardJsonSchema } from '@valibot/to-json-schema';
 const inventorySchema = v.pipe(
@@ -428,7 +440,7 @@ stockChoices.run('Stock?', { context: { shop: 'a' } });
 // @ts-expect-error A reply with private services still needs its context.
 stockChoices.run('Stock?');
 // @ts-expect-error Streaming on a thread must use the same context.
-stockChoices.startThread().runStreamed('Stock?', { context: { shop: 42 } });
+stockChoices.thread().runStreamed('Stock?', { context: { shop: 42 } });
 
 const oldRequest = { model: tiered, request: z.object({ message: z.string() }) };
 const oldReplies = { model: tiered, replies: {} };
@@ -454,34 +466,34 @@ agent.run('stock', { ...identity, context: async () => ({}) });
 
 const widened: import('@agent-inside/core').Tools<object> = { reserve: tool(action) };
 const dynamic = createAgent({ model: provider, tools: widened });
-dynamic.threads(storage, interrupts).startThread(owner).resume(decision);
-const maybeAction = dynamic.threads(storage, checkpoints).startThread(owner);
+dynamic.threads(storage, interrupts).thread(owner).resume(decision);
+const maybeAction = dynamic.threads(storage, checkpoints).thread(owner);
 maybeAction.resume?.(decision);
 // @ts-expect-error A widened catalog with checkpoints can contain just reads.
 maybeAction.resume(decision);
 
 const indexed: typeof plain.tools & Record<`action_${string}`, typeof protectedOptions.tools.reserve> = plain.tools;
-const indexedThread = createAgent({ model: provider, tools: indexed }).threads(storage, checkpoints).startThread(owner);
+const indexedThread = createAgent({ model: provider, tools: indexed }).threads(storage, checkpoints).thread(owner);
 indexedThread.resume?.(decision);
 // @ts-expect-error A patterned index signature does not guarantee a registered action.
 indexedThread.resume(decision);
 
 const selected = useSdk ? tool(action) : plain.tools.stock;
 const conditional = createAgent({ model: provider, tools: { selected } });
-const conditionalThread = conditional.threads(storage, checkpoints).startThread(owner);
+const conditionalThread = conditional.threads(storage, checkpoints).thread(owner);
 conditionalThread.resume?.(decision);
 // @ts-expect-error The selected tool could be a read at runtime.
 conditionalThread.resume(decision);
-conditional.threads(storage, interrupts).startThread(owner).resume(decision);
+conditional.threads(storage, interrupts).thread(owner).resume(decision);
 createAgent({ model: provider, tools: { selected, reserve: tool(action) } })
   .threads(storage, checkpoints)
-  .startThread(owner)
+  .thread(owner)
   .resume(decision);
 
 const scopedTools: import('@agent-inside/core').Tools<typeof context> = protectedOptions.tools;
 const scopedThread = createAgent({ model: provider, tools: scopedTools })
-  .threads(storage, { ...checkpoints, requireApproval: true })
-  .startThread(identity);
-scopedThread.resume(decision, { context });
+  .threads(storage, checkpoints)
+  .thread(identity);
+scopedThread.resume?.(decision, { context });
 // @ts-expect-error A dynamic catalog must retain the required application context.
-scopedThread.resume(decision);
+scopedThread.resume?.(decision);

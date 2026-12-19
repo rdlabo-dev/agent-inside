@@ -8,9 +8,9 @@ export function setupExample(file: Exclude<FileName, 'tools'>, language: 'ts' | 
 from tools import tools
 
 
-def start(model):
-    agent = Agent(model, tools=tools)
-    return agent.start_thread()
+def start(model${demo === 'walkthrough' ? ', store' : ''}):
+    agent = Agent(model, tools=tools)${demo === 'walkthrough' ? '.threads(store, version="1")' : ''}
+    return agent.thread(${demo === 'walkthrough' ? 'scope=["demo"]' : ''})
 `;
 
     return `from agent_inside.mcp import create_mcp_server
@@ -32,7 +32,7 @@ import { ${shared ? 'context, ' : ''}tools } from './tools';
 
 export function start(model: AiSdkConnection) {
   const agent = createAgent({ model, tools });
-  const thread = agent.startThread(${shared ? "{ scope: ['shop', 'alice'] }" : ''});
+  const thread = agent.thread(${shared ? "{ scope: ['shop', 'alice'] }" : ''});
   return (message: string) => thread.run(message${shared ? ', { context }' : ''});
 }
 `;

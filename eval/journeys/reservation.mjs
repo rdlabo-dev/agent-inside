@@ -169,8 +169,8 @@ async function journey(row, live) {
       tools,
     }).threads({ conversations }, { version: '1' });
   }
-  let thread = build().startThread(owner);
-  const reconnect = () => build().resumeThread(thread.id, owner);
+  let thread = build().thread(owner);
+  const reconnect = () => build().thread({ ...owner, id: thread.id });
   function state() {
     assert.equal(conversations.rows.size, 1);
     return conversations.rows.values().next().value;
@@ -246,11 +246,11 @@ async function journey(row, live) {
     saved.pending = saved.history.messages.slice(0, -6);
     saved.recent = saved.history.messages.slice(-6);
   }
-  const resumeThread = id === 'restart' || id === 'reconnect';
-  if (resumeThread) thread = reconnect();
+  const reconnectNeeded = id === 'restart' || id === 'reconnect';
+  if (reconnectNeeded) thread = reconnect();
   quote(await ask(messages.next), 3, 15500);
   assert.deepEqual(row.dispatched, ['preview_update', 'preview_update']);
-  if (resumeThread) {
+  if (reconnectNeeded) {
     row.compacted = !!state().checkpoint;
     if (id === 'restart') assert.ok(row.compacted, 'missing history checkpoint');
     thread = reconnect();
@@ -265,7 +265,7 @@ async function journey(row, live) {
   assert.equal(JSON.parse(state().interrupt.previewJson).revision, 'A-1');
   assert.deepEqual(row.dispatched, ['preview_update', 'preview_update', 'update']);
   assert.equal(row.confirmations, 1);
-  if (resumeThread) thread = reconnect();
+  if (reconnectNeeded) thread = reconnect();
   async function resume(handle, approved = true, signal) {
     return record(
       approved ? 'approve' : 'decline',

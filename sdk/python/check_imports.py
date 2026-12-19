@@ -7,7 +7,12 @@ import grimp
 graph = grimp.build_graph("agent_inside", cache_dir=None)
 dependencies = TopologicalSorter()
 for module in sorted(graph.modules):
-    dependencies.add(module, *sorted(graph.find_modules_directly_imported_by(module)))
+    imports = graph.find_modules_directly_imported_by(module)
+    if module == "agent_inside" or module.startswith("agent_inside._"):
+        for target in imports:
+            if target in {"agent_inside.mcp", "agent_inside.providers"}:
+                raise SystemExit(f"Core cannot import an adapter: {module} -> {target}")
+    dependencies.add(module, *sorted(imports))
 
 try:
     dependencies.prepare()

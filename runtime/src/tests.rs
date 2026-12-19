@@ -335,74 +335,26 @@ fn steering_cannot_reopen_a_terminal_provider_failure() {
 }
 
 #[test]
-fn pending_approval_resumes_only_the_saved_call_and_rechecks_authority() {
-    let action = json!({"name":"reserve","args":{"sku":"red"}});
-    fn start_request(saved: Value) -> Value {
-        json!({"value":null, "journal":{
-        "question":"Reserve", "saved":saved}, "operation":"order-1"})
-    }
-    let mut turn = inventory();
-    step(&mut turn, start_request(Value::Null));
-    step(&mut turn, json!({"value":{"calls":[action]}}));
-    let approval = step(&mut turn, json!({"value":"accept"}));
-    assert_eq!(approval["approve"], action);
-    let pending = step(&mut turn, json!({"value":false}))["pending"].clone();
-    assert_eq!(approval["pending"], pending);
-    assert_eq!(pending["call"], action);
-    assert_eq!(pending["operation"], "order-1");
-    let mut unverified = pending.clone();
-    unverified["state"] = json!("completed");
-    assert_eq!(
-        step(&mut inventory(), start_request(unverified))["stop"],
-        "thread_conflict"
-    );
-    let mut other = pending.clone();
-    other["operation"] = json!("other");
-    assert_eq!(
-        step(&mut inventory(), start_request(other))["stop"],
-        "thread_conflict"
-    );
-    let mut resumed = inventory();
-    assert_eq!(
-        step(&mut resumed, start_request(pending.clone()))["approve"],
-        action
-    );
-    let claim = step(&mut resumed, json!({"value":true}))["claim"].clone();
-    assert_eq!(claim["call"], action);
-    assert_eq!(claim["state"], "claimed");
-    assert_eq!(
-        step(&mut resumed, json!({"value":false}))["stop"],
-        "thread_conflict"
-    );
-    for (status, field, expected) in [
-        ("completed", "complete", "Reserved"),
-        ("not_executed", "stop", "not_executed"),
-        ("unknown", "stop", "thread_conflict"),
-        ("constructor", "stop", "thread_conflict"),
+fn durable_actions_require_a_version_and_an_operation() {
+    for input in [
+        json!({"value":null, "journal":{"question":"Reserve","saved":null}}),
+        json!({"value":null, "operation":"op","journal":{"question":"Reserve","saved":null}}),
     ] {
-        let mut recovered = inventory();
-        assert_eq!(
-            step(&mut recovered, start_request(claim.clone()))["reconcile"],
-            action
-        );
-        let reply = step(
-            &mut recovered,
-            json!({"value":{"status":status,"text":"Reserved"}}),
-        );
-        assert_eq!(reply[field], expected);
-        assert!(reply.get("execute").is_none() && reply.get("generate").is_none());
+        assert!(inventory().step_json(&input.to_string()).is_err());
     }
-    let mut winner = inventory();
-    step(&mut winner, start_request(pending));
-    step(&mut winner, json!({"value":true}));
-    assert_eq!(
-        step(&mut winner, json!({"value":true}))["execute"],
-        json!([action])
-    );
 }
 
 #[test]
 fn budget_scope_binds_pending_and_claimed_operations() {
+    fn booking() -> Turn {
+        let params = parameters(&[("sku", "string")]);
+        start(
+            4,
+            &json!([{"name":"reserve","kind":"action","contractVersion":"v1","parameters":params}])
+                .to_string(),
+        )
+        .unwrap()
+    }
     fn begin(saved: Value, scope: Option<&str>) -> Value {
         let mut journal = json!({"question":"Reserve","saved":saved});
         if let Some(scope) = scope {
@@ -410,22 +362,57 @@ fn budget_scope_binds_pending_and_claimed_operations() {
         }
         json!({"value":null, "journal":journal, "operation":"order-1"})
     }
-    let mut turn = inventory();
+    let mut turn = booking();
     step(&mut turn, begin(Value::Null, Some("shop")));
     let call = json!({"name":"reserve","args":{"sku":"red"}});
     step(&mut turn, json!({"value":{"calls":[call]}}));
     step(&mut turn, json!({"value":"accept"}));
+    let diff = json!({"revision":"r","summary":"Reserve","changes":{"count":{"after":1}}});
+    step(&mut turn, json!({"value":diff}));
     let pending = step(&mut turn, json!({"value":false}))["pending"].clone();
-    let mut resumed = inventory();
-    let request = step(&mut resumed, begin(pending.clone(), Some("shop")));
-    assert_eq!(request["approve"], call);
-    let claim = step(&mut resumed, json!({"value":true}))["claim"].clone();
-    for saved in [pending, claim] {
+    let mut resumed = booking();
+    assert_eq!(
+        step(&mut resumed, begin(pending.clone(), Some("shop")))["preview"],
+        call
+    );
+    assert_eq!(step(&mut resumed, json!({"value":diff}))["approve"], call);
+    let claim = step(
+        &mut resumed,
+        json!({"value":{"approved":pending,"authorized":true,"valid":true,"revision":"r"}}),
+    )["claim"]
+        .clone();
+    for saved in [&pending, &claim] {
         assert_eq!(saved["budgetScope"], "shop");
         for scope in [None, Some("other")] {
-            let result = step(&mut inventory(), begin(saved.clone(), scope));
+            let result = step(&mut booking(), begin(saved.clone(), scope));
             assert_eq!(result["stop"], "thread_conflict");
         }
+        for (key, value) in [("operation", "other"), ("state", "completed")] {
+            let mut changed = saved.clone();
+            changed[key] = json!(value);
+            assert_eq!(
+                step(&mut booking(), begin(changed, Some("shop")))["stop"],
+                "thread_conflict"
+            );
+        }
+    }
+    for (status, field, expected) in [
+        ("completed", "complete", "Reserved"),
+        ("not_executed", "stop", "not_executed"),
+        ("unknown", "stop", "thread_conflict"),
+        ("constructor", "stop", "thread_conflict"),
+    ] {
+        let mut recovered = booking();
+        assert_eq!(
+            step(&mut recovered, begin(claim.clone(), Some("shop")))["reconcile"],
+            call
+        );
+        let reply = step(
+            &mut recovered,
+            json!({"value":{"status":status,"text":"Reserved"}}),
+        );
+        assert_eq!(reply[field], expected);
+        assert!(reply.get("execute").is_none() && reply.get("generate").is_none());
     }
 }
 
@@ -449,6 +436,19 @@ fn generation_and_review_have_independent_projection_plans() {
     assert_eq!(retry["generation"]["0"], view["review"]["0"]);
     assert_eq!(retry["review"], view["review"]);
     assert_eq!(retry["review"].get("1"), Some(&Value::Null));
+}
+
+#[test]
+fn configured_retry_and_output_limits_apply_on_every_attempt() {
+    let mut turn = Turn::configured(r#"{"maxRetries":0,"maxToolOutputBytes":128}"#, "[]").unwrap();
+    step(&mut turn, json!({"value":null}));
+    let stop = turn.failure(json!({"reason":"transient","replaySafe":true}));
+    assert_eq!(stop["stop"], "unavailable");
+    assert_eq!(turn.snapshots.output_bytes, Some(128));
+    assert_eq!(
+        Turn::configured(r#"{"maxToolOutputBytes":127}"#, "[]").err(),
+        Some("invalid_limit")
+    );
 }
 
 #[test]
@@ -845,6 +845,10 @@ fn approval_replay_revalidates_before_claim_and_checks_version_at_commit() {
                 json!({"status":"version_conflict"})
             };
             result = step(&mut turn, json!({"value":response}));
+            if writes == 0 {
+                assert_eq!(result["stop"], "version_conflict");
+                assert!(result.get("pending").is_none());
+            }
         } else {
             assert_eq!(result["pending"]["previewResult"], case["resumedPreview"]);
             assert!(result.get("execute").is_none() && result.get("claim").is_none());
@@ -852,7 +856,7 @@ fn approval_replay_revalidates_before_claim_and_checks_version_at_commit() {
         assert_eq!(
             case["expected"],
             json!({"executionCount":executions,"writeCount":writes,
-            "requiresNewApproval":result["stop"]=="confirmation_required"}),
+            "requiresNewApproval":matches!(result["stop"].as_str(),Some("confirmation_required"|"version_conflict"))}),
             "{}",
             case["id"]
         );

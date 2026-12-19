@@ -198,12 +198,12 @@ export async function testThreadStore(
     const agent = createAgent({ model, tools }).threads({ conversations: store }, { version: 'conformance-v1' });
 
     const getExecutions = () => state.executions;
-    const first = await agent.run('Change to table-3', { scope });
+    const first = await agent.thread({ scope }).run('Change to table-3');
     check(first.finishReason === 'interrupted', `expected interrupted turn, got ${first.finishReason}`);
     check(typeof first.threadId === 'string' && first.threadId.length > 0, 'interrupted turn must persist a threadId');
     check(getExecutions() === 0, 'action must not execute before human approval');
 
-    const resumed = agent.resumeThread(first.threadId, { scope });
+    const resumed = agent.thread({ id: first.threadId, scope });
     const approved = await resumed.resume({ interruptId: first.interrupt.interruptId, approved: true });
     check(approved.finishReason === 'completed', `expected completed resume, got ${approved.finishReason}`);
     check(approved.text === 'Updated table-3', `unexpected resume reply: ${approved.text}`);

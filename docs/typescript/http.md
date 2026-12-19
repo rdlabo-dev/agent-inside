@@ -1,5 +1,7 @@
 # HTTP
 
+See the [shared JSON and SSE contract](../sdk-differences.md#shared-http-contract) for both SDKs.
+
 Let staff check stock from your app. Bind every request to the restaurant
 the caller can access.
 
@@ -9,18 +11,19 @@ After authentication and request size checks, pass the Fetch request to
 your existing agent. Both Core and AI SDK agents support these methods.
 
 ```js
-// Send progress and a final reply for a single question.
+// Answer one question without saving history.
 export function POST(request) {
-  return agent.runStreamed(request, { threadId: null }).toResponse();
+  return agent.handle(request, { threadId: null });
 }
 ```
 
-For JSON, use `return (await agent.run(request, options)).toResponse()`.
-The method selects the format regardless of `Accept`. A stream opens on
+Send `Accept: text/event-stream` for progress and a final reply. Otherwise
+`handle` returns JSON. Omit `threadId` for a new chat or pass a saved ID
+to continue. A versioned agent always needs a conversation. A stream opens on
 the first public progress event. An earlier refusal keeps its HTTP status
 and JSON body. After opening, the stream ends with one `reply` or `error`
 unless the client disconnects. Cancelling the response body signals the
-active run. Both methods also honor `request.signal` and any caller signal.
+active run. The handler also honors `request.signal` and any caller signal.
 
 Requests on the same thread wait in submission order, including while
 the first POST body is being read. Cancelling a queued POST returns HTTP
@@ -45,7 +48,7 @@ including the first request. Keep the thread store and usage ledger durable
 when multiple workers serve the same user.
 
 Register the model and tools once per worker and bind the conversation store. At request time, authenticate the user and
-resolve their permissions before passing a private context to `run`.
+resolve their permissions. Use a thread to inspect the result before saving the session.
 
 ```ts
 import { createAgent } from '@agent-inside/core';
@@ -78,9 +81,8 @@ export async function handle(
   usedTokens: number,
 ) {
   const { tenantId, userId, threadId, canReadStock } = session;
-  const turn = await agent.run(request, {
-    scope: [tenantId, userId],
-    threadId,
+  const thread = agent.thread({ id: threadId, scope: [tenantId, userId] });
+  const turn = await thread.run(request, {
     context: { ...context, canReadStock },
     budget: { limitTokens, usedTokens },
   });
@@ -90,8 +92,8 @@ export async function handle(
 }
 ```
 
-For a single question without conversation storage, pass `threadId: null` and
-skip the session update. Authorization, limits and accounting still apply.
+For a single question without conversation storage, use `agent.run(request, options)`
+on an unversioned agent. Keep the owner scope and skip the session update. Authorization, limits and accounting still apply.
 Approval and recovery require a conversation.
 
 Both `preview` and
@@ -101,7 +103,8 @@ the user loses access to prior history. Keep one session entry per chat.
 
 Wrap the handler above in a session lock. The linked route example queues turns sharing one session object in one process. Across workers, lock the shared session from reading the chat ID through saving it, including the first request. A thread lock alone cannot protect allocation of a new ID. See the [route example](../../examples/typescript/server.mjs).
 
-For streaming, return `run.toResponse()` as soon as the first progress event
+For streaming, use `const run = thread.runStreamed(request, options)` and return
+`run.toResponse()` as soon as the first progress event
 is ready. Keep the session lock until `run.result` settles and session updates
 finish, including on cancellation. An HTTP 200 only means the stream opened.
 Use the final turn to save the thread ID. The browser receives it in
@@ -125,7 +128,7 @@ the turn.
 
 ```ts
 const { tenantId, userId, shopId, revision } = session;
-const scope = [tenantId, userId, shopId, revision];
+const scope = [tenantId, userId, shopId, revision] as const;
 const context = async () => {
   const member = await membership(tenantId, userId, shopId);
   return member?.revision === revision ? member.services : null;
@@ -244,7 +247,7 @@ already provide authentication, use `createReplyDecoder` with the existing HTTP 
 ## Return an HTTP response
 
 For a standard conversation, `agent.handle(request, { context })` negotiates
-JSON or SSE. Supply the same trusted scope as for `run`. Use
+JSON or SSE. Supply the same trusted scope as for `thread`. Use
 `run` and an explicit output projection for typed data.
 
 For custom bodies, validate input in your handler and pass the message to

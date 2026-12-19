@@ -20,8 +20,7 @@ literals `'read'`, `'action'` and `'proposal'` with `ToolKind.Read`,
 `ToolKind.Action` and `ToolKind.Proposal`. The serialized values are unchanged.
 
 Remove `handleAgent` and its callback. In your authenticated HTTP route, return
-`(await agent.run(request, options)).toResponse()` for JSON or
-`agent.runStreamed(request, options).toResponse()` for SSE. Keep permissions,
+`agent.handle(request, options)` for JSON or SSE. Keep permissions,
 context and thread ownership in server-supplied options. See [HTTP](http.md)
 for session updates and error handling.
 
@@ -142,6 +141,11 @@ Keep only `model` and `tools` on `createAgent`. Old keys are rejected even when 
 | `rates`, `modelInputBytes` | Set them alongside `modelHistory` on the model connection. |
 | `maxToolOutputBytes` | Set `limits.maxToolOutputBytes` per run. |
 
+Direct `agent.run` and `agent.runStreamed` calls no longer save history.
+For follow-ups, use `agent.thread({ id, scope })` before running the first
+turn. Omit `id` when starting a conversation. For HTTP, `agent.handle`
+accepts `threadId`. See [conversations](conversations.md) for examples.
+
 Before switching ownership keys, settle pending writes with the original handlers.
 Start new threads under the new scope. Migrate an unnamed balance to a stable
 named account with the settled `usedTokens` for its period before accepting new runs.
@@ -160,7 +164,7 @@ Remove imports of `guardReads`, `draftReply`, `formatReply`, `formatToolError`,
 Use `typeof stock` for a registered read and let `tool()` infer the result.
 Remove `screenReply`, `replyTools` and `fromEvidence`. Return public data
 from reads and select the reply schema on the run. Use `RunResult` for
-the outcome and `agent.startThread()` for a conversation.
+the outcome and `agent.thread()` for a conversation.
 Replace `ScreenReply` with the inferred output of your screen schema.
 
 Authenticate callers and reject missing shop access in the host before
@@ -258,7 +262,7 @@ Keep `paginate` on reads. For streamed results the final yield becomes the resul
 ## Review every old approval callback
 
 - Review what `approve: () => true` actually meant. Choose `'not_required'` only when immediate execution is safe or a trusted layer enforces the decision. Preserve denial rules in authorization. Returning `'required'` requests confirmation and does not deny access.
-- Both `'required'` and a function such as `approval: ({ quantity }) => quantity > 100 ? 'required' : 'not_required'` require a preview. A host can tighten policy with `execution.requireApproval`. Supply a preview for every action subject to that policy.
+- Both `'required'` and a function such as `approval: ({ quantity }) => quantity > 100 ? 'required' : 'not_required'` require a preview.
 - If the model needs to review the proposed changes, set `execution.reviewPreview` to an async callback returning `'continue'` or `'stop'`. It receives display fields without the revision. Continuing still requires any human approval specified by policy.
 - Keep previews side-effect free. Return at most 16 KiB of plain JSON with nonblank `revision` and `summary`, a `changes` object and optional string `warnings`. Each change contains `before`, `after` or both. Include fees, targets and other material facts. Never put secrets in display fields.
 - Use the normalized arguments in `execute`. Enforce authorization and `expectedVersion` in the write transaction. Return `{ status: 'version_conflict' }` only when the operation had **no effect**. Persist the idempotency key and result in the business service. The runtime alone cannot guarantee exactly-once delivery to another system.

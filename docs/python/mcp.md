@@ -35,26 +35,27 @@ and the credential's scopes from your authentication layer. Neither value
 comes from model arguments or MCP request metadata.
 
 ```python
-from agent_inside import Agent
+from agent_inside import ToolKind, tool
 from agent_inside.mcp import create_mcp_server
 
-def tools_for(principal):
-    def tables(guests: int) -> list[str]:
-        """Find tables tonight"""
-        if guests < 1:
-            raise ValueError("Expected at least one guest")
-        return principal.venue.find_tables(guests)
+@tool(kind=ToolKind.READ, enabled=lambda user: user.can_view_tables)
+def tables(guests: int, *, context) -> list[str]:
+    """Find tables tonight"""
+    if guests < 1:
+        raise ValueError("Expected at least one guest")
+    return context.venue.find_tables(guests)
 
-    return [tables] if principal.can_view_tables and "tables.read" in principal.scopes else []
-
-def chat(model, principal):
-    return Agent(model, tools=tools_for(principal))
-
+tools = [tables]
 app = create_mcp_server(
     "restaurant", allowed_hosts=["booking.example.com"],
-    tools=lambda request: tools_for(request.state.user),
+    tools=tools, context=lambda request: request.state.user,
 )
 ```
+
+Derive `can_view_tables` from current membership and granted access.
+For in-app chat, use `Agent(model, tools=tools)` and pass the same trusted
+user as `context` to `agent.run`. Listing and
+dispatch each evaluate `enabled` with the current request's user.
 
 Run the returned ASGI app with lifespan enabled. Protect `/mcp` with your
 authentication middleware. Verify credentials and load the current user,
@@ -70,7 +71,7 @@ authorized callers. Reuse the pricing function and return only the public
 quote fields. Check that a caller with quote access alone can list and
 call the read and cannot invoke the action.
 
-- `tools(request)` may be synchronous or async. Return only authorized
+- `tools(request)` may be synchronous or async. Return only authorized,
   functions. An empty list hides all tools. Listing
   and calling both resolve the catalog again, including calls by name.
 - Check the target venue in the service. Mark writes explicitly with `ToolKind.ACTION`.
@@ -90,33 +91,38 @@ call the read and cannot invoke the action.
 
 ## Offer a change
 
-Use the same [action and preview](tools.md#preview-a-change) as chat.
+Reuse the [action and preview](tools.md#preview-a-change) from chat. The MCP server needs no model.
 This server expects middleware to authenticate the request and provide
 a trusted operation ID, a journal and request-scoped services.
 
 ```python
 from agent_inside.mcp import create_mcp_server
 
-def booking_server(update):
+def booking_server(tools):
     def operation(request, name, args):
         ctx = request.state.booking
         return ctx.operation_id, ctx.journal
 
     return create_mcp_server(
-        "booking", tools=[update], allowed_hosts=["booking.example.com"],
+        "booking", tools=tools, version="booking-v1", allowed_hosts=["booking.example.com"],
         context=lambda request: request.state.booking, operation=operation,
     )
+
+app = booking_server([update])
 ```
 
-Pass the same decorated `update` function to chat and MCP. The function owns
-its preview, approval callback and contract version. To share the entire
-catalog of a chat agent, pass `tools=agent`.
-With no `operation` resolver the adapter hides writes. Only versioned
-actions are eligible. A direct call bypasses model inference. The resolver
+Static and request-scoped tool lists expose reads and drafts by default.
+To expose writes, supply both `version` and `operation`. Bump the
+version when the action contract changes. A direct call bypasses model inference. The resolver
 must bind a stable business ID and durable journal to the authenticated
 tenant, user and intended operation. Reuse them across retries, but never
 derive identity from model arguments. Keep outstanding operations on the
 original transport. A different call with the same ID conflicts.
+
+Implement `journal.approve(record, *, context)` to verify the guest’s
+decision for the exact saved record. Return `False` while waiting. On approval,
+return the record under `approved` with current `authorized`, `valid` and
+`revision` facts. Check permission, expiry and revision again at claim time.
 
 On `confirmation_required`, review the private pending record in the app.
 Clients supporting form elicitation can request a recheck. Their response
@@ -129,7 +135,7 @@ A draft returns `proposed` without executing a write. On a lost response, the se
 reconciliation and a later call can resume it. For `outcome_unknown`, keep
 the original ID and check the business record. Never start a second write.
 For `thread_conflict`, stop and check the operation binding. A confirmed
-`not_executed` requires a fresh operation.
+`not_executed` or `version_conflict` requires a fresh operation.
 
 ## Resources and prompts
 

@@ -154,7 +154,7 @@ async function requestChange() {
           { data: { message: 'Select a booking first.' }, meta: { threadId: null, usage: { totalTokens: 0 } } },
           { headers: { 'cache-control': 'no-store' } },
         );
-      return (await agent.startThread(owner).run(message, { context })).toResponse();
+      return (await agent.thread(owner).run(message, { context })).toResponse();
     },
   });
   const early = await client.send('Change it to three.');
@@ -180,7 +180,7 @@ try {
     db.close();
     db.open();
     const agent = await openAgent();
-    const thread = agent.resumeThread(meta.threadId, owner);
+    const thread = agent.thread({ ...owner, id: meta.threadId });
     const confirmed = await thread.resume({ interruptId: interrupt.interruptId, approved: true }, { context });
     assert.equal(confirmed.finishReason, 'completed');
     assert.equal(confirmed.usage.totalTokens, 0);

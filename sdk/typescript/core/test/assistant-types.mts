@@ -19,7 +19,7 @@ const action = tool({
 const proposal = tool({ ...base, kind: ToolKind.Proposal });
 const config = { model: aiSdk(openRouter('test')), tools: { reserve: action, draft: proposal } } satisfies AgentOptions;
 const agent: Agent<object> = createAgent(config);
-(await agent.startThread().run('reserve one')).text satisfies string;
+(await agent.thread().run('reserve one')).text satisfies string;
 // @ts-expect-error A write cannot run without a confirmation policy.
 tool({ ...base, kind: ToolKind.Action, execute: () => 1 });
 // @ts-expect-error Static approval requires a preview.
@@ -90,7 +90,7 @@ createAgent({ model: aiSdk(preset), tools: registry });
 createAgent({
   model: aiSdk(vercelGateway('test'), { routine: 'openai/gpt-6.1-terra' }),
   tools: registry,
-}).startThread();
+}).thread();
 
 // @ts-expect-error A token budget cannot be a context byte count.
 createAgent({ model: aiSdk(preset), budget: 12000 });
@@ -116,7 +116,7 @@ const _providers: (Provider | AiSdkConnection)[] = [
   aiSdk(vercelGateway('test')),
 ];
 createAgent({ model: direct, tools: { check, note, reserve: action } })
-  .startThread()
+  .thread()
   .run('stock?', { budget: { limitTokens: 300 } });
 // @ts-expect-error A direct provider cannot assume that an SDK handler is a read.
 createAgent({ model: direct, tools: { legacy } });
@@ -138,16 +138,15 @@ const deployed = [
   createAgent({ model: aiSdk(connection), tools: portableTools }),
 ];
 for (const assistant of deployed) {
-  const turn = await assistant.startThread().run('red?');
+  const turn = await assistant.thread().run('red?');
   turn.text satisfies string;
   turn.usage.totalTokens satisfies number | null;
 }
 
 const directOptions = { model: direct, tools: { check } } satisfies AgentOptions;
 const selected: Agent<object> = createAgent(directOptions);
-(await selected.startThread({ scope: ['tenant', 'user'] }).run('Check stock')).text satisfies string;
-// @ts-expect-error Shared thread storage requires an explicit scope.
-selected.startThread({ id: 'conversation' });
+(await selected.thread({ scope: ['tenant', 'user'] }).run('Check stock')).text satisfies string;
+selected.thread({ id: crypto.randomUUID() });
 
 import type { ToolContext } from '@agent-inside/core';
 type InventoryContext = { inventory: { count(sku: string): number } };
@@ -183,7 +182,7 @@ const withAction = operation({
 const shared = createAgent({ model: aiSdk(preset), tools: { scopedStock, withAction, note } });
 shared.run(req, { scope: ['shop', 'user'], context: { inventory: { count: () => 42 } } });
 // @ts-expect-error Every turn must bind the current authorization.
-shared.startThread().run(req);
+shared.thread().run(req);
 // @ts-expect-error Missing inventory on AI SDK connections.
 shared.run(req, { scope: ['a'], context: {} });
 
@@ -201,7 +200,7 @@ const scopedAgent = createAgent(scopedConfig);
 scopedAgent.run(req, { ...scopeOptions });
 
 import { FinishReason, type RunResult } from '@agent-inside/core';
-const resumed = shared.resumeThread('id', { scope: ['tenant', 'user'] });
+const resumed = shared.thread({ id: 'id', scope: ['tenant', 'user'] });
 const streamed: Promise<RunResult> = resumed.runStreamed(req, { context: scopeOptions.context }).result;
 // @ts-expect-error Streamed runs need the current services too.
 shared.runStreamed(req);
@@ -262,9 +261,9 @@ const fixedGrants = { model: aiSdk(preset), allowedTools: [] };
 // @ts-expect-error A legacy grant list must fail even through a variable.
 createAgent(fixedGrants);
 // @ts-expect-error A thread stores only identity.
-agent.startThread(grants);
+agent.thread(grants);
 // @ts-expect-error Budgets belong on execution or registration.
-agent.resumeThread('id', { ...grants, budget: { limitTokens: 0 } });
+agent.thread({ id: 'id', ...grants, budget: { limitTokens: 0 } });
 const price = operation({
   kind: ToolKind.Read,
   description: 'Price',
@@ -298,9 +297,14 @@ const { confidential } = {
 const secured = createAgent({ model: selectedProvider, tools: { confidential } });
 const ownerSettings = { scope: ['org', 'user', 'A'] as const };
 const services = { context: { prices: { red: 2 } } };
-secured.run(req, { ...ownerSettings, ...services, threadId: 'id' });
-secured.startThread(ownerSettings).run('red', services);
-secured.resumeThread('id', ownerSettings).runStreamed('red', services);
+const retargeted = { ...ownerSettings, ...services, threadId: 'id' };
+secured.handle(new Request('https://app.test'), retargeted);
+// @ts-expect-error Only HTTP options accept a thread ID, even through a variable.
+secured.run(req, retargeted);
+// @ts-expect-error Streamed one-off runs cannot select history.
+secured.runStreamed(req, retargeted);
+secured.thread(ownerSettings).run('red', services);
+secured.thread({ id: 'id', ...ownerSettings }).runStreamed('red', services);
 // @ts-expect-error Private reads require services.
 secured.run('red', ownerSettings);
 // @ts-expect-error A caller cannot supply a grant list.
@@ -327,7 +331,7 @@ boundCheck.execute({ sku: 'red' }, legacyCallOptions);
 
 const misplacedAuth = { auth: {}, scope: ['shop'] };
 // @ts-expect-error Authorization is bound at construction.
-agent.startThread(misplacedAuth);
+agent.thread(misplacedAuth);
 // @ts-expect-error A per-run policy would be ignored.
 agent.run(req, misplacedAuth);
 const legacyScreen = { model: direct, tools: {}, request: z.object({ message: z.string() }) };
@@ -350,9 +354,9 @@ const wrongScope = { ...scopeOptions, storage: {} };
 // @ts-expect-error Shared storage belongs on the agent.
 server.run(req, wrongScope);
 // @ts-expect-error Thread handles cannot install storage either.
-server.startThread(wrongScope);
+server.thread(wrongScope);
 
-mixedServices.startThread().run(req, { context: scopeOptions.context });
+mixedServices.thread().run(req, { context: scopeOptions.context });
 const mixedDirect = createAgent({ model: direct, tools: { scopedStock, reserve: action } });
 mixedDirect.run(req, scopeOptions);
 // @ts-expect-error A bound direct action does not make inventory optional.
@@ -376,11 +380,15 @@ const durableMixed = {
 } as const;
 // @ts-expect-error Register local tools with the portable tool API.
 createAgent({ model: durableMixed.model, tools: durableMixed.tools });
-createAgent({ model: durableMixed.model, tools: { scopedStock } }).threads(
+const durable = createAgent({ model: durableMixed.model, tools: { scopedStock } }).threads(
   durableMixed.storage,
   durableMixed.execution,
 );
 
+// @ts-expect-error Checkpointed turns require a thread.
+durable.run(req, scopeOptions);
+// @ts-expect-error Streaming cannot bypass checkpoints.
+durable.runStreamed(req, scopeOptions);
 const dictionary = z.record(z.string(), z.string());
 createReplyDecoder({ replySchema: dictionary });
 createAgentClient({ endpoint: '/screen', replySchema: dictionary });
@@ -432,10 +440,15 @@ const storedAgent = createAgent({
   },
 });
 // @ts-expect-error A conversation store is shared unless the owner is supplied.
-storedAgent.startThread();
+storedAgent.thread();
 // @ts-expect-error An arbitrary conversation ID is not an owner.
 storedAgent.runStreamed('red', { threadId: 'other' });
-storedAgent.run('red', { scope: ['tenant', 'staff'] });
+(await storedAgent.run('red', { scope: ['tenant', 'staff'] })).threadId satisfies null;
+// @ts-expect-error Shared storage requires a scope for billing.
+storedAgent.run('red');
+// @ts-expect-error Reopening a stored thread requires its owner.
+storedAgent.thread({ id: crypto.randomUUID() });
+(await storedAgent.thread({ scope: ['shop'] }).run('red')).threadId satisfies string;
 
 import { tool as portableOperation } from '@agent-inside/core';
 const pageConfig = { inputSchema: base.inputSchema, description: base.description, paginate: true } as const;

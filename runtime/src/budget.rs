@@ -12,6 +12,15 @@ use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Allowance {
+    limit_tokens: u64,
+    #[serde(default)]
+    used_tokens: u64,
+    max_turn_tokens: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Policy {
     token_limit: u64,
     cost_limit: Value,
@@ -42,6 +51,7 @@ struct Transaction {
     account: Option<Account>,
     id: String,
     policy: Option<Policy>,
+    allowance: Option<Allowance>,
     pending: Option<Value>,
 }
 
@@ -55,6 +65,7 @@ impl Turn {
             account,
             id,
             policy,
+            allowance,
             pending,
         } = serde_json::from_str(data).map_err(|_| "invalid account")?;
         if id.trim().is_empty() {
@@ -68,6 +79,34 @@ impl Turn {
             holds: BTreeMap::new(),
         });
         let mut usd = balance(&row.usd, 700)?;
+        if let Some(p) = allowance {
+            let requested = p.max_turn_tokens.unwrap_or(crate::policy::TURN_TOKENS);
+            if policy.is_some()
+                || pending.is_some()
+                || row.holds.contains_key(&id)
+                || p.limit_tokens > MAX
+                || requested == 0
+                || requested > MAX
+            {
+                return Err("invalid token allowance");
+            }
+            row.tokens = sum(0, row.tokens.max(p.used_tokens))?;
+            let used = row
+                .holds
+                .values()
+                .try_fold(row.tokens, |total, hold| sum(total, hold.tokens))?;
+            let tokens = limits::grant(p.limit_tokens, used, requested, true, row.unknown_tokens);
+            if tokens > 0 {
+                row.holds.insert(
+                    id,
+                    Hold {
+                        tokens,
+                        usd: "0".into(),
+                    },
+                );
+            }
+            return Ok(json!({"account":row,"granted":tokens>0,"tokens":tokens}).to_string());
+        }
         if let Some(p) = policy {
             let cap = decimal(&p.cost_limit).ok_or("invalid cost limit")?;
             let cost = decimal(&p.reserve_cost)

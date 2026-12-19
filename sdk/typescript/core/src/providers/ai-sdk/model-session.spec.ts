@@ -86,10 +86,10 @@ it('resolves the second item after restoring a thread with reused call IDs and o
       }),
     },
   });
-  const first = await agent.run('Find two wines');
+  const first = await agent.thread().run('Find two wines');
   expect(first.text).toBe('I found two wines.');
   expect(search.mock.calls.map(([input]) => input.q)).toEqual(['first', 'second']);
-  const next = await agent.resumeThread(first.threadId).run('Tell me about the second wine');
+  const next = await agent.thread({ id: first.threadId }).run('Tell me about the second wine');
   expect(next.text).toBe('Chambolle-Musigny');
   expect(details.mock.calls).toEqual([[{ id: 'w2' }, expect.anything()]]);
   expect(retained).toMatchObject([{ args: { q: 'second' }, result: [{ id: 'w1' }, { id: 'w2' }] }]);

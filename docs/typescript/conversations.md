@@ -5,26 +5,34 @@ Keep those turns together even if they arrive in separate HTTP requests.
 
 ### Continue a thread
 
-Use a handle in a CLI, or keep just the ID in a server session. Both routes
-use the same execution queue and history. A standalone `agent.run(message)`
-creates a new thread and returns its ID.
+Use `agent.run(message)` for one question without saving history. For
+follow-ups, create a thread before the first question and reuse it.
 
 ```js
-const thread = agent.startThread();
+const thread = agent.thread();
 const first = await thread.run('A table for four tonight?');
 if (first.finishReason === 'completed') {
-  const resumed = agent.resumeThread(first.threadId);
-  await resumed.run('For six?');
-  await agent.run('And for five?', { threadId: first.threadId });
+  const next = await thread.run('For six?');
+  if (next.finishReason === 'completed') console.log(next.text);
 }
 ```
 
-The agent returned by `agent.threads({ conversations })` requires a trusted scope.
-On a shared server pass `{ scope: [tenantId, userId] }` to both handle
-factories or directly to `agent.run`. Keep handles private. Bind the current
-`context`, `budget` and `signal` on each run. An unknown
-ID or mismatched scope returns `thread_not_found` before inference.
-[HTTP example](http.md#share-one-agent)
+Expect 7 or 8 pm for four and only 8 pm for six. For separate requests,
+save `thread.id` in the authenticated session after a successful turn.
+Omit `id` for a new conversation and supply it to continue.
+
+```ts
+const saved = agent.threads({ conversations });
+const scope = [session.tenantId, session.userId] as const;
+const thread = saved.thread({ id: session.threadId, scope });
+const turn = await thread.run(question, { context });
+if (turn.finishReason === 'completed') session.threadId = thread.id;
+```
+
+A configured store requires a trusted scope. Keep handles private and bind
+current services, budget and cancellation on each call. An unknown ID or
+mismatched scope returns `thread_not_found` before inference.
+See the [HTTP example](http.md#share-one-agent) for session locking.
 
 ### Persist a conversation
 
@@ -34,7 +42,7 @@ and call `agent.threads({ conversations: memoryThreadStore(500) })`. This limits
 chat count, not bytes or billing accounts. A restart clears local history.
 An evicted ID returns `thread_not_found` before inference.
 
-For persistence implement a `ThreadStore` with `load(key)` and
+For persistence use a `ThreadStore` with `load(key)` and
 `save(key, snapshot)`. Treat the key as opaque and persist the opaque string,
 including checkpoints. Runs sharing a store object and key serialize in
 one isolate. Across workers, implement `ThreadStore.withLock` on every
@@ -50,7 +58,7 @@ const conversations: ThreadStore = {
   withLock: (key, work) => locks.exclusive(key, work),
 };
 const saved = agent.threads({ conversations });
-const thread = saved.startThread({ scope: [tenantId, userId] });
+const thread = saved.thread({ scope: [tenantId, userId] });
 ```
 
 Verify a custom `ThreadStore` or `BudgetStore` with the conformance helpers from `@agent-inside/core/testing`:
@@ -93,9 +101,12 @@ async function connect() {
   return createAgent({ model: aiSdk(provider), tools }).threads({ conversations: await fileThreads(dir) });
 }
 try {
-  const first = await (await connect()).run('red', { scope: ['local'] });
+  const scope = ['local'];
+  const thread = (await connect()).thread({ scope });
+  const first = await thread.run('red');
+  if (first.finishReason !== 'completed') throw new Error(first.finishReason);
   const restarted = await connect();
-  const next = await restarted.run('blue', { scope: ['local'], threadId: first.threadId });
+  const next = await restarted.thread({ id: thread.id, scope }).run('blue');
   console.log(next.finishReason, next.threadId === first.threadId);
 } finally {
   await rm(dir, { recursive: true, force: true });

@@ -17,7 +17,7 @@ from agent_inside._turn import Turn
 def quote(guests: int):
     return dict(revision="private", summary="Change seats", changes={"guests": {"after": guests}})
 
-@tool(kind=ToolKind.ACTION, preview=quote, contract_version="1")
+@tool(kind=ToolKind.ACTION, preview=quote)
 def change(guests: int, *, expected_version):
     raise AssertionError("A quote cannot write")
 
@@ -60,7 +60,7 @@ def private() -> str:
 
 sys.modules["paged"] = types.SimpleNamespace(tools=[report, private])
 session = Session("paged")
-session.thread = Agent(session, tools=[report, private]).start_thread()
+session.thread = Agent(session, tools=[report, private]).thread()
 await session.definitions()
 `),
   );

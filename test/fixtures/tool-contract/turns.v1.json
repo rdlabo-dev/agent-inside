@@ -1,0 +1,260 @@
+{
+  "scripts": {
+    "blocked": [],
+    "typed": [{ "text": "{\"count\":4}" }, { "text": "four" }],
+    "booking": [{ "name": "update", "args": { "guests": 4 } }],
+    "repair": [
+      { "name": "tables", "args": { "guests": 3 }, "verdict": "arguments" },
+      { "name": "tables", "args": { "guests": 4 } },
+      { "name": "price", "args": { "guests": 4 } },
+      { "text": "8 pm for 40" }
+    ],
+    "revoked": [{ "name": "tables", "args": { "guests": 4 } }],
+    "text": [{ "text": "four" }],
+    "invalid": [
+      { "name": "tables", "args": { "guests": "four" } },
+      { "name": "tables", "args": { "guests": "four" } },
+      { "name": "tables", "args": { "guests": "four" } },
+      { "name": "tables", "args": { "guests": "four" } },
+      { "name": "tables", "args": { "guests": "four" } },
+      { "text": "unexpected" }
+    ]
+  },
+  "cases": [
+    {
+      "id": "steps",
+      "limits": { "maxSteps": 0 },
+      "expected": { "status": "max_steps", "code": "exhausted", "trace": [], "tokens": 0 },
+      "script": "blocked"
+    },
+    {
+      "id": "tokens",
+      "limits": { "maxTokens": 0 },
+      "expected": { "status": "budget_exceeded", "code": "budget_exceeded", "trace": [], "tokens": 0 },
+      "script": "blocked"
+    },
+    {
+      "id": "allowance",
+      "budget": { "accountId": "user", "limitTokens": 0 },
+      "expected": { "status": "budget_exceeded", "code": "budget_exceeded", "trace": [], "tokens": 0 },
+      "script": "blocked"
+    },
+    {
+      "id": "typed",
+      "expected": {
+        "status": "completed",
+        "output": { "count": 4 },
+        "trace": ["classify", "generate", "classify", "generate"],
+        "tokens": [69, 69],
+        "history": [
+          ["user", "count"],
+          ["assistant", "{\"count\":4}"],
+          ["user", "repeat"]
+        ],
+        "reply": "four"
+      },
+      "script": "typed",
+      "storage": "stored"
+    },
+    {
+      "id": "approve",
+      "expected": {
+        "status": "completed",
+        "writes": [4],
+        "trace": [
+          "classify",
+          "generate",
+          ["review", "update", { "guests": 4 }],
+          ["preview", 4],
+          "interrupted",
+          ["preview", 4],
+          ["execute", 4, "v1"]
+        ],
+        "tokens": [71, 0, 0],
+        "replay": "completed",
+        "recovered": "interrupted"
+      },
+      "script": "booking"
+    },
+    {
+      "id": "decline",
+      "expected": {
+        "status": "completed",
+        "writes": [],
+        "trace": ["classify", "generate", ["review", "update", { "guests": 4 }], ["preview", 4], "interrupted"],
+        "tokens": [71, 0, 0],
+        "replay": "completed"
+      },
+      "script": "booking"
+    },
+    {
+      "id": "discard",
+      "expected": {
+        "writes": [],
+        "trace": ["classify", "generate", ["review", "update", { "guests": 4 }], ["preview", 4], "interrupted"],
+        "tokens": [71, 0],
+        "status": "error",
+        "code": "invalid_request"
+      },
+      "script": "booking"
+    },
+    {
+      "id": "expiry-during-save",
+      "script": "booking",
+      "expected": {
+        "status": "error",
+        "code": "thread_conflict",
+        "trace": ["classify", "generate", ["review", "update", { "guests": 4 }], ["preview", 4]],
+        "tokens": 71,
+        "calls": [2, 67, 2],
+        "interrupted": false,
+        "writes": []
+      }
+    },
+    {
+      "id": "expiry",
+      "expected": {
+        "writes": [],
+        "trace": ["classify", "generate", ["review", "update", { "guests": 4 }], ["preview", 4], "interrupted"],
+        "tokens": [71, 0],
+        "status": "error",
+        "code": "thread_conflict"
+      },
+      "script": "booking"
+    },
+    {
+      "id": "repair",
+      "script": "repair",
+      "expected": {
+        "status": "completed",
+        "code": null,
+        "trace": [
+          ["enabled", true],
+          "classify",
+          "generate",
+          ["review", "tables", { "guests": 3 }],
+          "generate",
+          ["review", "tables", { "guests": 4 }],
+          ["enabled", true],
+          ["tables", 4],
+          "generate",
+          ["review", "price", { "guests": 4 }],
+          ["price", 4],
+          "generate"
+        ],
+        "tokens": 276,
+        "events": [
+          "run.started",
+          "stage.started:generate",
+          "stage.completed:generate",
+          "stage.started:review",
+          "stage.completed:review",
+          "stage.started:generate",
+          "stage.completed:generate",
+          "stage.started:review",
+          "stage.completed:review",
+          "tool.started:tables",
+          "tool.completed:tables",
+          "stage.started:generate",
+          "stage.completed:generate",
+          "stage.started:review",
+          "stage.completed:review",
+          "tool.started:price",
+          "tool.completed:price",
+          "stage.started:generate",
+          "stage.completed:generate",
+          "run.completed"
+        ],
+        "reply": "8 pm for 40"
+      }
+    },
+    {
+      "id": "revoked-action",
+      "script": "booking",
+      "revokeOnReview": true,
+      "expected": {
+        "status": "error",
+        "code": "forbidden",
+        "trace": ["classify", "generate", ["review", "update", { "guests": 4 }]],
+        "tokens": 71,
+        "writes": []
+      }
+    },
+    {
+      "id": "revoked",
+      "revokeOnReview": true,
+      "script": "revoked",
+      "expected": {
+        "status": "error",
+        "code": "forbidden",
+        "trace": [["enabled", true], "classify", "generate", ["review", "tables", { "guests": 4 }], ["enabled", false]],
+        "tokens": 71,
+        "events": [
+          "run.started",
+          "stage.started:generate",
+          "stage.completed:generate",
+          "stage.started:review",
+          "stage.completed:review",
+          "tool.started:tables",
+          "tool.completed:tables",
+          "run.completed"
+        ]
+      }
+    },
+    {
+      "id": "lifecycle-local",
+      "storage": "local",
+      "script": "text",
+      "expected": {
+        "failed": "budget_exceeded",
+        "reopen": "thread_not_found",
+        "missing": "thread_not_found",
+        "saved": "completed",
+        "foreign": "thread_not_found",
+        "trace": ["classify", "generate"],
+        "tokens": 69
+      }
+    },
+    {
+      "id": "typed-local",
+      "storage": "local",
+      "script": "typed",
+      "expected": {
+        "status": "completed",
+        "output": { "count": 4 },
+        "trace": ["classify", "generate", "classify", "generate"],
+        "tokens": [69, 69],
+        "history": [
+          ["user", "count"],
+          ["assistant", "{\"count\":4}"],
+          ["user", "repeat"]
+        ],
+        "reply": "four"
+      }
+    },
+    {
+      "id": "lifecycle-stored",
+      "storage": "stored",
+      "script": "text",
+      "expected": {
+        "failed": "budget_exceeded",
+        "reopen": "thread_not_found",
+        "missing": "thread_not_found",
+        "saved": "completed",
+        "foreign": "thread_not_found",
+        "trace": ["classify", "generate"],
+        "tokens": 69
+      }
+    },
+    {
+      "id": "default-steps",
+      "script": "invalid",
+      "expected": {
+        "status": "max_steps",
+        "code": "exhausted",
+        "trace": ["classify", "generate", "generate", "generate", "generate", "generate"],
+        "tokens": 337
+      }
+    }
+  ]
+}

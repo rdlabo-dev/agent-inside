@@ -5,7 +5,8 @@ from enum import IntEnum
 from pathlib import Path
 from typing import Literal, NotRequired, TypedDict
 
-from agent_inside import Agent, Metered, ProviderFailure, ToolKind, Usage, tool
+from agent_inside import Agent, Metered, ProviderFailure, Result, ToolKind, Usage, tool
+from thread_store import PendingJournal, action_thread, memory_store
 
 
 def classifier(decide):
@@ -54,6 +55,14 @@ class Steering(list):
 
 
 class TurnReplayTests(unittest.TestCase):
+    def test_public_status_groups_runtime_reasons(self):
+        usage = Usage(0, 0, 0, 0)
+        for reason in ("completed", "max_steps", "budget_exceeded", "cancelled"):
+            self.assertEqual(Result(None, reason, usage).status, reason)
+        for reason in ("confirmation_required", "proposal"):
+            self.assertEqual(Result(None, reason, usage).status, "interrupted")
+        self.assertEqual(Result(None, "unavailable", usage).status, "error")
+
     def test_versioned_approval(self):
         from agent_inside._turn import Turn
 
@@ -117,7 +126,7 @@ class TurnReplayTests(unittest.TestCase):
                     {
                         "executionCount": len(executions),
                         "writeCount": len(writes),
-                        "requiresNewApproval": result.get("stop") == "confirmation_required",
+                        "requiresNewApproval": result.get("stop") in ("confirmation_required", "version_conflict"),
                     },
                 )
 
@@ -213,13 +222,13 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     queue.append("cancel")
                     return Metered("accept", 1)
 
-            @tool(kind=ToolKind.ACTION, approve=lambda _: self.fail("unexpected approval"))
-            def reserve():
+            @tool(kind=ToolKind.ACTION)
+            def reserve(*, expected_version):
                 self.fail("stale write")
 
             provider = Provider(Metered({"calls": [call("reserve")]}, 1))
-            agent = Agent(provider, tools=[reserve])
-            result = await agent.run("reserve", max_steps=steps, max_tokens=tokens, steering=queue)
+            agent = action_thread(provider, [reserve])
+            result = await agent.run("reserve", limits={"max_steps": steps, "max_tokens": tokens}, steering=queue)
             self.assertEqual(result.finish_reason, reason)
             self.assertEqual(queue, ["cancel"])
 
@@ -284,7 +293,9 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             {"calls": [active, pending]},
             {"text": "2"},
         )
-        result = await Agent(provider, tools=[count]).run("Total?", max_steps=len(invalid) + 2, max_parallel_reads=2)
+        result = await Agent(provider, tools=[count]).run(
+            "Total?", limits={"max_steps": len(invalid) + 2, "max_parallel_reads": 2}
+        )
         self.assertEqual(result.text, "2")
         self.assertEqual(seen, [(active["args"]["filters"], None), (pending["args"]["filters"], "east")])
         normalized = call("count", filters=active["args"]["filters"], venue=None)
@@ -295,25 +306,24 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             sku: Literal["red", "blue"]
             qty: int
 
-        approved, written = [], []
+        written = []
 
-        def approve(record):
-            args = record["call"]["args"]
-            approved.append(args)
-            return True
-
-        @tool(kind=ToolKind.ACTION, approve=approve)
-        def reserve(lines: list[Line]):
+        @tool(kind=ToolKind.ACTION)
+        def reserve(lines: list[Line], *, expected_version):
             written.append(lines)
             return "Reserved."
 
         valid = call("reserve", lines=[{"sku": "red", "qty": 1}])
         invalid = call("reserve", lines=[{"sku": "red", "qty": 2**53}])
         provider = Script({"calls": [invalid]}, {"calls": [valid]})
-        result = await Agent(provider, tools=[reserve]).run("Reserve")
+        store = memory_store()
+        thread = action_thread(provider, [reserve], store=store)
+        pending = await thread.run("Reserve")
+        self.assertEqual(store.journals["owner", thread.id, pending.run_id].saved["call"], valid)
+        self.assertFalse(written)
+        result = await thread.resume(interrupt_id=pending.interrupt.id, approved=True)
         self.assertEqual(result.text, "Reserved.")
         self.assertEqual(provider.reviews, [valid])
-        self.assertEqual(approved, [valid["args"]])
         self.assertEqual(written, [valid["args"]["lines"]])
 
         # Native tuples and nested enum subclasses must not become valid
@@ -324,21 +334,23 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         for lines in [tuple(valid["args"]["lines"]), [{"sku": "red", "qty": Qty.ONE}]]:
             provider = Script({"calls": [call("reserve", lines=lines)]})
             with self.assertRaises(ValueError):
-                await Agent(provider, tools=[reserve]).run("Reserve")
+                await action_thread(provider, [reserve]).run("Reserve")
             self.assertEqual(provider.reviews, [])
-        self.assertEqual(len(approved), 1)
+
         self.assertEqual(len(written), 1)
 
     async def test_steering_prevents_stale_approval_and_reselects_history(self):
         pending, writes = Steering(), []
 
-        @tool(kind=ToolKind.ACTION, approve=lambda _: True)
-        def reserve():
+        @tool(kind=ToolKind.ACTION)
+        def reserve(*, expected_version):
             writes.append(True)
             return "saved"
 
         class Provider:
             def generate(self, question, *, history, **kwargs):
+                if question == "a":
+                    return {"text": "b"}
                 if question == "reserve":
                     assert len(history) == 1
                     return {"calls": [call("reserve")]}
@@ -351,8 +363,9 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     pending.append("x" * 16384 + "cancel")
                 return "accept"
 
-        agent = Agent(Provider(), tools=[reserve])
-        result = await agent.run("reserve", prior=[("a", "b")], steering=pending)
+        agent = action_thread(Provider(), [reserve])
+        await agent.run("a")
+        result = await agent.run("reserve", steering=pending)
         self.assertEqual(result.text, "cancelled")
         self.assertEqual(pending, [])
         self.assertEqual(writes, [])
@@ -368,7 +381,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
             model = FollowUp({"text": "four"}, {"text": "updated"})
             agent = Agent(model)
-            thread = agent.start_thread(scope="guest")
+            thread = agent.thread(scope="guest")
             pending = Steering(["actually three"])
             if streamed:
                 async for _ in thread.run_streamed("four", steering=pending):
@@ -381,13 +394,14 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_write_seals_steering_before_approval(self):
         pending = Steering()
 
-        @tool(kind=ToolKind.ACTION, approve=lambda _: True)
-        def reserve():
+        @tool(kind=ToolKind.ACTION)
+        def reserve(*, expected_version):
             pending.append("new input")
             return "saved"
 
-        agent = Agent(Script({"calls": [call("reserve")]}), tools=[reserve])
-        result = await agent.run("reserve", steering=pending)
+        agent = action_thread(Script({"calls": [call("reserve")]}), [reserve])
+        turn = await agent.run("reserve", steering=pending)
+        result = await agent.resume(interrupt_id=turn.interrupt.id, approved=True)
         self.assertEqual(result.text, "saved")
         self.assertEqual(pending, ["new input"])
 
@@ -411,7 +425,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             {"calls": [call("page", sku="red", cursor="a")]},
             {"text": "fresh"},
         )
-        result = await Agent(script, tools=[page]).run("red", max_parallel_reads=2)
+        result = await Agent(script, tools=[page]).run("red", limits={"max_parallel_reads": 2})
         self.assertEqual(result.text, "fresh")
 
     async def test_versioned_reservation_journal(self):
@@ -454,11 +468,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 ).fetchone()
                 return {"status": "completed", "text": str(row[0])} if row else {"status": "unknown"}
 
-        @tool(
-            kind=ToolKind.ACTION,
-            contract_version="1",
-            approve=lambda record: approve(record) if journal.saved else False,
-        )
+        @tool(kind=ToolKind.ACTION)
         def updateReservation(reservationId: str, guests: int, *, expected_version: str):
             executions.append((reservationId, guests, expected_version))
             changed = db.execute(
@@ -472,14 +482,6 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 raise ConnectionError("lost after commit")
             return "Updated"
 
-        def approve(pending):
-            self.assertEqual(pending, journal.saved)
-            if mode == "tamper":
-                pending["call"]["args"]["guests"] += 1
-            return {"approved": pending, **facts}
-
-        config = {"tools": [updateReservation]}
-
         class ReservationModel(Script):
             def generate(self, question, *, tools, **kwargs):
                 params = tools[data["tool"]]["parameters"]
@@ -491,8 +493,10 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             other.scope = "another-shop"
             saved = json.dumps(journal.saved)
             for account in (None, other):
-                result = await agent.run("book", **{**options, "budget": account})
-                self.assertEqual(result.finish_reason, "thread_conflict")
+                denied = await agent.recover(operation, budget=account)
+                self.assertEqual(denied.error_code, "thread_conflict")
+                denied = await agent.resume(interrupt_id=pending.interrupt.id, approved=True, budget=account)
+                self.assertEqual(denied.error_code, "thread_conflict")
                 self.assertEqual(json.dumps(journal.saved), saved)
             self.assertIsNone(other.snapshot)
 
@@ -501,10 +505,13 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(case=mode):
                 operation = "booking-" + mode
                 journal = Journal()
-                options = {"journal": journal, "operation": operation}
+                store = memory_store(lambda: journal)
+                options = {}
                 executions = []
                 db.execute("INSERT OR REPLACE INTO reservations VALUES ('123', 2, ?, NULL)", (initial["revision"],))
-                first = Agent(ReservationModel(verdict=Metered("accept", 1, {"cost": 0.01})), **config)
+                first = action_thread(
+                    ReservationModel(verdict=Metered("accept", 1, {"cost": 0.01})), [updateReservation], store=store
+                )
                 if mode == "lost":
                     account = Account()
                     with self.assertRaisesRegex(ValueError, "scope"):
@@ -512,40 +519,60 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNone(account.snapshot)
                     account.scope = "shop"
                     options["budget"] = account
-                self.assertEqual((await first.run("book", **options)).status, "interrupted")
+                pending = await first.run("book", run_id=operation, **options)
+                self.assertEqual(pending.status, "interrupted")
+                self.assertEqual(pending.interrupt.preview, {k: v for k, v in initial.items() if k != "revision"})
                 self.assertEqual(journal.saved["previewResult"], initial)
                 journal.preview_result = case.get("resumedPreview", initial)
                 if "versionAtWrite" in case:
                     db.execute("UPDATE reservations SET revision=?", (case["versionAtWrite"],))
-                resumed = Agent(None, **config)
+                resumed = (
+                    Agent(None, tools=[updateReservation])
+                    .threads(store, version="1")
+                    .thread(id=first.id, scope="owner")
+                )
+
+                async def confirm():
+                    return await resumed.resume(interrupt_id=pending.interrupt.id, approved=True, **options)
+
                 if mode == "cancel":
                     with self.assertRaises(asyncio.CancelledError):
-                        await asyncio.create_task(resumed.run("book", **options))
-                    self.assertEqual((await resumed.run("book", **options)).finish_reason, "thread_conflict")
+                        await asyncio.create_task(confirm())
+                    self.assertEqual((await resumed.recover(operation)).finish_reason, "thread_conflict")
                 elif mode == "lost":
                     self.assertEqual(journal.saved["budgetScope"], "shop")
                     await reject_budget_changes(resumed)
                     correction = Steering(["cancel"])
                     saved = json.dumps(journal.saved)
                     ledger = json.dumps(account.snapshot)
-                    stopped = await resumed.run("book", steering=correction, **options)
+                    stopped = await resumed.recover(operation, steering=correction, **options)
                     self.assertEqual(stopped.finish_reason, "thread_conflict")
                     self.assertEqual(correction, ["cancel"])
                     self.assertEqual(json.dumps(journal.saved), saved)
                     self.assertEqual(json.dumps(account.snapshot), ledger)
                     self.assertEqual(executions, [])
                     with self.assertRaises(ConnectionError):
-                        await resumed.run("book", **options)
+                        await confirm()
                     self.assertEqual(journal.saved["budgetScope"], "shop")
                     await reject_budget_changes(resumed)
-                    self.assertEqual((await resumed.run("book", **options)).text, "4")
+                    self.assertEqual((await resumed.recover(operation, **options)).text, "4")
+                elif mode == "tamper":
+                    journal.saved["call"]["args"]["guests"] += 1
+                    denied = await confirm()
+                    self.assertEqual(denied.error_code, "thread_conflict")
                 else:
-                    result = await resumed.run("book", **options)
+                    result = await confirm()
                     if mode == "revoked":
                         self.assertEqual(result.finish_reason, "thread_conflict")
                     else:
                         renew = case.get("expected", {}).get("requiresNewApproval", True)
-                        self.assertEqual(result.status, "interrupted" if renew else "completed")
+                        if "versionAtWrite" in case:
+                            self.assertEqual(result.status, "error")
+                            self.assertEqual(result.error_code, "version_conflict")
+                            self.assertIsNone(result.interrupt)
+                            self.assertNotIn("checkpoint", store.records["owner", first.id])
+                        else:
+                            self.assertEqual(result.status, "interrupted" if renew else "completed")
                 expected = case.get("expected", {})
                 self.assertEqual(executions, [("123", 4, "v1")] * expected.get("executionCount", int(mode == "lost")))
                 guests, receipt = db.execute("SELECT guests, receipt FROM reservations").fetchone()
@@ -557,64 +584,41 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_resume_authorizes_exact_saved_action_and_losing_claim_stops(self):
         writes = []
 
-        @tool(kind=ToolKind.ACTION, approve=lambda record: approve(record) if journal.saved else False)
-        def reserve(sku: str):
+        @tool(kind=ToolKind.ACTION)
+        def reserve(sku: str, *, expected_version):
             writes.append(sku)
             return "Reserved"
 
-        class Journal:
-            saved = None
-            authorized = False
-
-            def load(self):
-                return self.saved
-
-            def pending(self, record):
-                self.saved = record
-                return True
-
+        class Journal(PendingJournal):
             claims = 0
+            authorized = False
 
             def claim(self, record):
                 self.claims += 1
-                if not self.authorized or self.saved != {**record, "state": "pending"}:
-                    return False
-                self.saved = record
-                return True
-
-            def reconcile(self, action):
-                return {"status": "completed", "text": "Reserved"}
+                return super().claim(record) if self.authorized else False
 
         journal = Journal()
-        args = {"journal": journal, "operation": "order-1"}
         proposal = {"calls": [call("reserve", sku="red")]}
-        first = Agent(Script(proposal), tools=[reserve])
-        self.assertEqual((await first.run("Reserve", **args)).finish_reason, "confirmation_required")
-        approvals = []
-
-        def approve(record):
-            name, values = record["call"]["name"], record["call"]["args"]
-            approvals.append((name, values["sku"]))
-            values["sku"] = "blue"
-            return True
-
-        resumed = Agent(None, tools=[reserve])
-        exhausted = await resumed.run("Reserve", max_tokens=0, **args)
+        thread = action_thread(Script(proposal), [reserve], store=memory_store(lambda: journal))
+        pending = await thread.run("Reserve", run_id="order-1")
+        self.assertEqual(pending.finish_reason, "confirmation_required")
+        exhausted = await thread.recover(pending.run_id, limits={"max_tokens": 0})
         self.assertEqual(exhausted.finish_reason, "budget_exceeded")
-        self.assertEqual((approvals, journal.claims, writes), ([], 0, []))
-        self.assertEqual((await resumed.run("Other", **args)).finish_reason, "thread_conflict")
-        self.assertEqual((await resumed.run("Reserve", **args)).finish_reason, "thread_conflict")
+        self.assertEqual((journal.claims, writes), (0, []))
+        denied = await thread.resume(interrupt_id="other", approved=True)
+        self.assertEqual(denied.error_code, "invalid_request")
+        decision = dict(interrupt_id=pending.interrupt.id, approved=True)
+        self.assertEqual((await thread.resume(**decision)).finish_reason, "thread_conflict")
         self.assertEqual(writes, [])
         journal.authorized = True
-        self.assertEqual((await resumed.run("Reserve", max_steps=0, **args)).text, "Reserved")
-        self.assertEqual((await resumed.run("Reserve", max_tokens=0, **args)).text, "Reserved")
+        self.assertEqual((await thread.resume(**decision)).text, "Reserved")
+        self.assertEqual((await thread.resume(**decision)).text, "Action completed.")
         self.assertEqual(journal.claims, 2)
         self.assertEqual(writes, ["red"])
-        self.assertEqual(approvals, [("reserve", "red")] * 2)
 
     async def test_unmetered_classification_cannot_bypass_a_limit(self):
         with self.assertRaisesRegex(ValueError, "missing token count"):
-            await Agent(classifier(lambda: {"classification": None})).run("ready", max_tokens=1)
+            await Agent(classifier(lambda: {"classification": None})).run("ready", limits={"max_tokens": 1})
 
     async def test_default_generation_budget(self):
         provider = Script(*[{"calls": [call("stock", sku=42)]} for _ in range(5)], {"text": "unexpected"})
@@ -628,7 +632,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_zero_generations_preserves_the_python_stop_reason(self):
         account = Account()
-        result = await Agent(classifier(self.fail)).run("ready", max_steps=0, budget=account)
+        result = await Agent(classifier(self.fail)).run("ready", limits={"max_steps": 0}, budget=account)
         self.assertIsNone(account.snapshot)
         self.assertEqual(result.finish_reason, "max_steps")
 
@@ -648,19 +652,27 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(limits=limits):
                 invoked = []
                 with self.assertRaises(ValueError):
-                    await Agent(classifier(classify)).run("ready", **limits)
+                    await Agent(classifier(classify)).run("ready", limits=limits)
                 self.assertEqual(invoked, [])
+
+    async def test_invalid_limits_do_not_leave_a_checkpoint(self):
+        store = memory_store()
+        thread = Agent(Script({"text": "ready"})).threads(store).thread(scope="owner")
+        with self.assertRaises(ValueError):
+            await thread.run("invalid", limits={"max_parallel_reads": 0})
+        self.assertFalse(store.records)
+        self.assertEqual((await thread.run("valid")).text, "ready")
 
     async def test_zero_tokens_prevent_classification(self):
         account = Account()
-        result = await Agent(classifier(self.fail)).run("ready", budget=account, max_tokens=0)
+        result = await Agent(classifier(self.fail)).run("ready", budget=account, limits={"max_tokens": 0})
         self.assertEqual(result.finish_reason, "budget_exceeded")
         self.assertEqual(account.attempts, [])
 
     async def test_configuration_error_before_classification_never_reserves(self):
         account = Account()
         with self.assertRaises(ValueError):
-            await Agent(None).run("ready", max_parallel_reads=0, budget=account)
+            await Agent(None).run("ready", limits={"max_parallel_reads": 0}, budget=account)
         self.assertIsNone(account.snapshot)
 
     async def test_classifier_failure_still_settles_reported_usage(self):
@@ -783,34 +795,43 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(account.snapshot["holds"], {})
 
     async def test_recovery_does_not_reserve_or_reclassify(self):
-        class Journal:
-            def load(self):
-                return {"question": "reserve", "call": call("reserve")}
-
+        class Journal(PendingJournal):
             def reconcile(self, proposal):
                 return {"status": "completed", "text": "saved"}
 
         @tool(kind=ToolKind.ACTION)
-        def reserve():
-            self.fail("duplicate write")
+        def reserve(*, expected_version):
+            raise ConnectionError()
 
         account = Account()
-        agent = Agent(classifier(self.fail), tools=[reserve])
-        result = await agent.run("reserve", journal=Journal(), budget=account)
+        account.scope = "shop"
+        store = memory_store(Journal)
+        provider = Script(
+            Metered({"calls": [call("reserve")]}, 1, {"cost": 0.01}), verdict=Metered("accept", 1, {"cost": 0.01})
+        )
+        thread = action_thread(provider, [reserve], store=store)
+        pending = await thread.run("reserve", budget=account)
+        with self.assertRaises(ConnectionError):
+            await thread.resume(interrupt_id=pending.interrupt.id, approved=True, budget=account)
+        saved = json.dumps(account.snapshot)
+        agent = Agent(classifier(self.fail), tools=[reserve]).threads(store, version="1")
+        resumed = agent.thread(id=thread.id, scope="owner")
+        result = await resumed.recover(pending.run_id, budget=account)
         self.assertEqual(result.text, "saved")
-        self.assertIsNone(account.snapshot)
+        self.assertEqual(json.dumps(account.snapshot), saved)
 
     async def test_reserved_dollars_stop_a_write_before_approval(self):
         account = Account()
+        account.scope = "shop"
 
-        @tool(kind=ToolKind.ACTION, approve=lambda _: self.fail("unexpected approval"))
-        def write():
+        @tool(kind=ToolKind.ACTION)
+        def write(*, expected_version):
             self.fail("unexpected write")
 
         provider = Script(
             Metered({"calls": [call("write")]}, 3, {"cost": 0.2}), verdict=Metered("accept", 4, {"cost": 0.3})
         )
-        agent = Agent(provider, tools=[write])
+        agent = action_thread(provider, [write])
         result = await agent.run("write", budget=account)
         self.assertEqual(result.finish_reason, "budget_exceeded")
         self.assertEqual(account.snapshot["tokens"], 7)
@@ -834,13 +855,15 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             self.fail("read dispatched")
 
         @tool(kind=ToolKind.ACTION)
-        def reserve(sku: str):
+        def reserve(sku: str, *, expected_version):
             self.fail("write dispatched")
 
         calls = [call("stock", sku="red"), call("stock", sku="blue"), call("reserve", sku="red")]
         for limit in (2, 3):
             provider = Script({"calls": calls}, {"text": "Reserved red."})
-            result = await Agent(provider, tools=[stock, reserve]).run("compare", max_parallel_reads=limit)
+            result = await action_thread(provider, [stock, reserve]).run(
+                "compare", limits={"max_parallel_reads": limit}
+            )
             self.assertEqual(result.text, "No action taken. Could you clarify your request?")
             self.assertEqual(provider.reviews, [])
 
@@ -854,35 +877,26 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             seen.append(sku)
             return 1
 
-        await Agent(provider, tools=[stock]).run("compare", max_parallel_reads=3)
+        await Agent(provider, tools=[stock]).run("compare", limits={"max_parallel_reads": 3})
         self.assertEqual(seen, ["red", "blue", "white"])
 
     async def test_blank_receipt_never_completes_or_repeats_a_write(self):
         writes = []
 
-        @tool(kind=ToolKind.ACTION, approve=lambda _: True)
-        def reserve():
+        @tool(kind=ToolKind.ACTION)
+        def reserve(*, expected_version):
             writes.append(True)
             return "  "
 
-        class Journal:
-            saved = None
-
-            def load(self):
-                return self.saved
-
-            def claim(self, record):
-                self.saved = record
-                return True
-
+        class Journal(PendingJournal):
             def reconcile(self, call):
                 return {"status": "completed", "text": "  "}
 
-        journal = Journal()
-        agent = Agent(Script({"calls": [call("reserve")]}), tools=[reserve])
-        for _ in range(2):
-            result = await agent.run("Reserve", journal=journal)
-            self.assertEqual(result.finish_reason, "thread_conflict")
+        thread = action_thread(Script({"calls": [call("reserve")]}), [reserve], store=memory_store(Journal))
+        pending = await thread.run("Reserve")
+        result = await thread.resume(interrupt_id=pending.interrupt.id, approved=True)
+        self.assertEqual(result.finish_reason, "thread_conflict")
+        self.assertEqual((await thread.recover(pending.run_id)).finish_reason, "thread_conflict")
         self.assertEqual(writes, [True])
 
     async def test_blank_answer_is_corrected_without_model_review(self):
@@ -905,15 +919,15 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 return next(self.steps)
 
         provider = Provider({"calls": [call("stock", sku="red"), call("stock", sku="blue")]}, {"text": "3"})
-        result = await Agent(provider, tools=[stock]).run("Total?", max_parallel_reads=2)
+        result = await Agent(provider, tools=[stock]).run("Total?", limits={"max_parallel_reads": 2})
         self.assertEqual(result.text, "3")
         self.assertEqual(provider.results, [{"count": 1}, {"count": 2}])
 
     async def test_history_review_and_execution_share_the_original_proposal(self):
         seen = []
 
-        @tool(kind=ToolKind.ACTION, approve=lambda _: True)
-        def reserve(sku: str):
+        @tool(kind=ToolKind.ACTION)
+        def reserve(sku: str, *, expected_version):
             seen.append(sku)
             return "Reserved"
 
@@ -927,8 +941,9 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 seen.extend([history[-1]["proposal"]["calls"][0]["args"]["sku"], proposal["args"]["sku"]])
                 return "accept"
 
-        agent = Agent(Provider(), tools=[reserve])
-        await agent.run("reserve red")
+        agent = action_thread(Provider(), [reserve])
+        pending = await agent.run("reserve red")
+        await agent.resume(interrupt_id=pending.interrupt.id, approved=True)
         self.assertEqual(seen, ["red"] * 3)
 
     async def test_observer_cancellation_does_not_lose_the_terminal_event(self):
@@ -985,65 +1000,52 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         committed = asyncio.Event()
         writes = []
 
-        @tool(kind=ToolKind.ACTION, approve=lambda _: True)
-        async def reserve(sku: str):
+        @tool(kind=ToolKind.ACTION)
+        async def reserve(sku: str, *, expected_version):
             writes.append(sku)
             committed.set()
             await asyncio.Future()  # The downstream reply never arrives.
 
-        class Journal:
-            saved = None
-
-            def load(self):
-                return self.saved
-
-            def claim(self, record):
-                self.saved = record
-                return True
-
+        class Journal(PendingJournal):
             def reconcile(self, call):
                 return {"status": "completed", "text": f"Reserved {writes[0]}"}
 
-        journal = Journal()
+        store = memory_store(Journal)
         provider = Script({"calls": [call("reserve", sku="red")]})
-        agent = Agent(provider, tools=[reserve])
-        progress = []
-        run = asyncio.create_task(agent.run("reserve red", journal=journal, on_event=progress.append))
+        thread = action_thread(provider, [reserve], store=store)
+        pending = await thread.run("reserve red")
+        run = asyncio.create_task(thread.resume(interrupt_id=pending.interrupt.id, approved=True))
         await asyncio.wait_for(committed.wait(), timeout=5)
         run.cancel()
         with self.assertRaises(asyncio.CancelledError):
             await run
-        self.assertEqual(
-            [(e["type"], e["status"]) for e in progress[-2:]],
-            [("tool.completed", "outcome_unknown"), ("run.completed", "cancelled")],
-        )
-        result = await Agent(None, tools=[reserve]).run("reserve red", journal=journal)
+        agent = Agent(None, tools=[reserve]).threads(store, version="1")
+        result = await agent.thread(id=thread.id, scope="owner").recover(pending.run_id)
         self.assertEqual(result.text, "Reserved red")
         self.assertEqual(writes, ["red"])
 
     async def test_cancelled_approval_cannot_claim_or_dispatch(self):
         events = []
 
-        def approve(*args):
-            asyncio.current_task().cancel()
-            return True
-
-        @tool(kind=ToolKind.ACTION, approve=approve)
-        def reserve():
+        @tool(kind=ToolKind.ACTION)
+        def reserve(*, expected_version):
             events.append("write")
             return "Reserved"
 
-        class Journal:
-            def load(self):
-                return None
+        class Journal(PendingJournal):
+            def preview(self, name, args):
+                if self.saved:
+                    asyncio.current_task().cancel()
+                return super().preview(name, args)
 
             def claim(self, record):
                 events.append("claim")
-                return True
+                return super().claim(record)
 
-        agent = Agent(Script({"calls": [call("reserve")]}), tools=[reserve])
+        thread = action_thread(Script({"calls": [call("reserve")]}), [reserve], store=memory_store(Journal))
+        pending = await thread.run("reserve")
         with self.assertRaises(asyncio.CancelledError):
-            await asyncio.create_task(agent.run("reserve", journal=Journal()))
+            await asyncio.create_task(thread.resume(interrupt_id=pending.interrupt.id, approved=True))
         self.assertEqual(events, [])
 
     async def test_followup_uses_dialogue_but_reads_fresh_stock(self):
@@ -1090,7 +1092,9 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 return {"text": str(history[-1]["results"])}
 
         agent = Agent(Provider(), tools=[stock, price])
-        results = await asyncio.gather(agent.run("red", max_parallel_reads=2), agent.run("white", max_parallel_reads=2))
+        results = await asyncio.gather(
+            agent.run("red", limits={"max_parallel_reads": 2}), agent.run("white", limits={"max_parallel_reads": 2})
+        )
         self.assertEqual([r.text for r in results], ["[3, 'RED']", "[5, 'WHITE']"])
 
     async def test_validate_the_entire_batch_before_review_or_dispatch(self):
@@ -1111,7 +1115,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         ]:
             provider = Script({"calls": [call("count", qty=1), invalid]})
             with self.assertRaises(ValueError):
-                await Agent(provider, tools=[count]).run("count", max_parallel_reads=2)
+                await Agent(provider, tools=[count]).run("count", limits={"max_parallel_reads": 2})
             self.assertEqual(provider.reviews, [])
             self.assertEqual(calls, [])
 
@@ -1124,7 +1128,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             call("count", qty=-(2**53)),
         ]:
             provider = Script({"calls": [call("count", qty=1), invalid]})
-            result = await Agent(provider, tools=[count]).run("count", max_steps=1, max_parallel_reads=2)
+            result = await Agent(provider, tools=[count]).run("count", limits={"max_steps": 1, "max_parallel_reads": 2})
             self.assertEqual(result.finish_reason, "max_steps")
             self.assertEqual(result.error_code, "exhausted")
             self.assertEqual(provider.reviews, [])
@@ -1145,19 +1149,19 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_budget_stops_new_work_and_counts_the_whole_response(self):
         for cap, total in [(0, 0), (1, 2), (3, 69), (70, 71), (71, 71)]:
 
-            @tool(kind=ToolKind.ACTION, approve=lambda _: self.fail("unexpected approval"))
-            def reserve():
+            @tool(kind=ToolKind.ACTION)
+            def reserve(*, expected_version):
                 self.fail("over-budget write")
 
             provider = Script(Metered({"calls": [call("reserve")]}, 67), verdict=Metered("accept", 2))
-            agent = Agent(provider, tools=[reserve])
+            agent = action_thread(provider, [reserve])
             provider.classify = lambda question: Metered({"classification": {}}, 2)
-            result = await agent.run("reserve", max_tokens=cap)
+            result = await agent.run("reserve", limits={"max_tokens": cap})
             self.assertEqual((result.finish_reason, result.usage.total_tokens), ("budget_exceeded", total))
 
     async def test_final_answer_needs_no_further_budget(self):
         provider = Script(Metered({"text": "12"}, 9), verdict=Metered("accept", 2))
-        result = await Agent(provider).run("count", max_tokens=11)
+        result = await Agent(provider).run("count", limits={"max_tokens": 11})
         self.assertEqual((result.text, result.usage.total_tokens), ("12", 9))
 
     async def test_cost_uses_reports_then_cached_rates_and_never_a_partial_sum(self):
@@ -1195,39 +1199,39 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         for tokens in [None, -1, True, 2**53]:
             provider = Script(Metered({"text": "12"}, tokens))
             with self.assertRaises(ValueError):
-                await Agent(provider).run("count", max_tokens=10)
+                await Agent(provider).run("count", limits={"max_tokens": 10})
             self.assertEqual(provider.reviews, [])
 
     async def test_no_write_without_explicit_approval(self):
-        for approval in [None, lambda record: False, lambda record: "yes"]:
+        @tool(kind=ToolKind.ACTION)
+        def reserve(sku: str, *, expected_version):
+            self.fail("unapproved action")
 
-            @tool(kind=ToolKind.ACTION, approve=approval)
-            def reserve(sku: str):
-                self.fail("unapproved action")
+        provider = Script({"calls": [call("reserve", sku="red")]})
+        thread = action_thread(provider, [reserve])
+        result = await thread.run("reserve red")
+        self.assertEqual(result.finish_reason, "confirmation_required")
+        self.assertIsNone(result.text)
+        for approval in [None, 1, "yes"]:
+            with self.assertRaises(ValueError):
+                await thread.resume(interrupt_id=result.interrupt.id, approved=approval)
+        declined = await thread.resume(interrupt_id=result.interrupt.id, approved=False)
+        self.assertEqual(declined.text, "Action declined. No action taken.")
 
-            provider = Script({"calls": [call("reserve", sku="red")]})
-            agent = Agent(provider, tools=[reserve])
-            result = await agent.run("reserve red")
-            self.assertEqual(result.finish_reason, "confirmation_required")
-            self.assertIsNone(result.text)
-
-    async def test_host_receipt_is_final_even_if_callbacks_edit_their_inputs(self):
+    async def test_mutating_a_public_preview_cannot_change_the_approved_write(self):
         writes = []
 
-        async def approve(record):
-            name, args = record["call"]["name"], record["call"]["args"]
-            self.assertEqual((name, args), ("reserve", {"sku": "red"}))
-            args["sku"] = "blue"
-            return True
-
-        @tool(kind=ToolKind.ACTION, approve=approve)
-        async def reserve(sku: str):
+        @tool(kind=ToolKind.ACTION)
+        async def reserve(sku: str, *, expected_version):
             writes.append(sku)
             return "Reserved " + sku
 
         provider = Script({"calls": [call("reserve", sku="red")]})
-        agent = Agent(provider, tools=[reserve])
-        self.assertEqual((await agent.run("reserve red")).text, "Reserved red")
+        thread = action_thread(provider, [reserve])
+        pending = await thread.run("reserve red")
+        pending.interrupt.preview["changes"].clear()
+        result = await thread.resume(interrupt_id=pending.interrupt.id, approved=True)
+        self.assertEqual(result.text, "Reserved red")
         self.assertEqual(writes, ["red"])
 
     async def test_retry_reuses_read_and_counts_the_failure(self):
@@ -1288,43 +1292,40 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_budget_and_review_failures_prevent_approval(self):
         failure = Metered(ProviderFailure("transient", 0, replay_safe=True), 4)
-        stopped = await Agent(Script(failure)).run("red", max_tokens=4)
+        stopped = await Agent(Script(failure)).run("red", limits={"max_tokens": 4})
         self.assertEqual(stopped.finish_reason, "budget_exceeded")
 
-        @tool(kind=ToolKind.ACTION, approve=lambda _: self.fail("unexpected approval"))
-        def reserve():
+        @tool(kind=ToolKind.ACTION)
+        def reserve(*, expected_version):
             self.fail("unexpected write")
 
         provider = Script({"calls": [call("reserve")]}, verdict=failure)
-        agent = Agent(provider, tools=[reserve])
+        agent = action_thread(provider, [reserve])
         self.assertEqual((await agent.run("reserve")).finish_reason, "unavailable")
         self.assertEqual(len(provider.reviews), 1)
 
     async def test_no_retry_on_uncertain_write(self):
         writes = []
 
-        @tool(kind=ToolKind.ACTION, approve=lambda _: True)
-        def reserve():
+        @tool(kind=ToolKind.ACTION)
+        def reserve(*, expected_version):
             writes.append(1)
             raise OSError("receipt unavailable")
 
         provider = Script({"calls": [call("reserve")]})
-        agent = Agent(provider, tools=[reserve])
+        agent = action_thread(provider, [reserve])
+        pending = await agent.run("reserve")
         with self.assertRaises(OSError):
-            await agent.run("reserve")
+            await agent.resume(interrupt_id=pending.interrupt.id, approved=True)
         self.assertEqual(writes, [1])
 
     async def test_journal_never_redispatches_a_claimed_write(self):
-        @tool(kind=ToolKind.ACTION, approve=lambda _: True)
-        def reserve(sku: str):
+        @tool(kind=ToolKind.ACTION)
+        def reserve(sku: str, *, expected_version):
             self.fail("unexpected dispatch")
 
-        class Journal:
-            saved = None
+        class Journal(PendingJournal):
             lookups = 0
-
-            def load(self):
-                return self.saved
 
             def claim(self, record):
                 self.saved = record
@@ -1335,28 +1336,33 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 return {"status": self.outcome}
 
         journal = Journal()
+        store = memory_store(lambda: journal)
         proposal = {"calls": [call("reserve", sku="red")]}
-        agent = Agent(Script(proposal), tools=[reserve])
-        self.assertEqual((await agent.run("red", journal=journal)).finish_reason, "thread_conflict")
+        thread = action_thread(Script(proposal), [reserve], store=store)
+        pending = await thread.run("red")
+        result = await thread.resume(interrupt_id=pending.interrupt.id, approved=True)
+        self.assertEqual(result.finish_reason, "thread_conflict")
+        denied = await Agent(None).threads(store).thread(id=thread.id, scope="owner").recover(pending.run_id)
+        self.assertEqual(denied.error_code, "thread_conflict")
+        from unittest.mock import patch
+
+        with patch.dict(journal.saved["call"], args={"sku": 42}):
+            self.assertEqual((await thread.recover(pending.run_id)).error_code, "thread_conflict")
         for outcome, expected in [
             ("unknown", "thread_conflict"),
             ("completed", "thread_conflict"),
             ("not_executed", "not_executed"),
         ]:
             journal.outcome = outcome
-            self.assertEqual((await agent.run("red", journal=journal)).finish_reason, expected)
-        # Removed capability and stale schema cannot expose the receipt.
-        self.assertEqual((await Agent(None).run("red", journal=journal)).finish_reason, "thread_conflict")
-        journal.saved["call"]["args"] = {"sku": 42}
-        self.assertEqual((await agent.run("red", journal=journal)).finish_reason, "thread_conflict")
+            self.assertEqual((await thread.recover(pending.run_id)).finish_reason, expected)
         self.assertEqual(journal.lookups, 3)
 
     async def test_argument_correction_cannot_switch_to_a_write(self):
         def stock(sku: str):
             self.fail("rejected read")
 
-        @tool(kind=ToolKind.ACTION, approve=lambda _: True)
-        def reserve(sku: str):
+        @tool(kind=ToolKind.ACTION)
+        def reserve(sku: str, *, expected_version):
             self.fail("unexpected write")
 
         class Provider(Script):
@@ -1364,7 +1370,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 return "arguments" if proposal["name"] == "stock" else "accept"
 
         provider = Provider({"calls": [call("stock", sku="blue")]}, {"calls": [call("reserve", sku="red")]})
-        agent = Agent(provider, tools=[stock, reserve])
+        agent = action_thread(provider, [stock, reserve])
         with self.assertRaises(ValueError):
             await agent.run("count red")
 
@@ -1379,21 +1385,21 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
         provider = Script({"calls": [call("count", sku="blue"), call("count", sku="red")]})
         with self.assertRaises(OSError):
-            await Agent(provider, tools=[count]).run("compare", max_parallel_reads=2)
+            await Agent(provider, tools=[count]).run("compare", limits={"max_parallel_reads": 2})
         self.assertEqual(completed, ["red"])
 
     async def test_answer_finishes_without_a_second_proposal(self):
         def stock(sku: str):
             return 12
 
-        @tool(kind=ToolKind.ACTION, approve=lambda _: True)
-        def reserve(sku: str):
+        @tool(kind=ToolKind.ACTION)
+        def reserve(sku: str, *, expected_version):
             self.fail("unexpected write")
 
         provider = Script(
             {"calls": [call("stock", sku="red")]}, {"text": "12"}, {"calls": [call("reserve", sku="red")]}
         )
-        result = await Agent(provider, tools=[stock, reserve]).run("count red")
+        result = await action_thread(provider, [stock, reserve]).run("count red")
         self.assertEqual(result.text, "12")
         self.assertEqual(provider.reviews, [call("stock", sku="red")])
 
@@ -1415,8 +1421,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         )
         provider.classify = lambda question: next(decisions)
         agent = Agent(provider)
-        await agent.run("count", max_steps=3)
-        await agent.run("count", max_steps=1)
+        await agent.run("count", limits={"max_steps": 3})
+        await agent.run("count", limits={"max_steps": 1})
         with self.assertRaisesRegex(ValueError, "no eligible model"):
             await agent.run("count")
         self.assertEqual(tiers, ["routine", "advanced", "advanced", "reasoning"])

@@ -19,26 +19,26 @@
 - Update dashboards to read `gen_ai.invoke_agent.duration` and
   `gen_ai.execute_tool.duration` in seconds. Stage durations remain in milliseconds.
 
-- **Breaking Python change.** Define `contract_version` and `approve` once
-  on each action. Both `approve(record)` and `journal.claim(record)` receive
-  a record containing `call`. Reuse the same functions with
-  `Agent(model, tools=tools)` and `create_mcp_server(..., tools=tools)`.
-  Update the browser Wasm and Python wheel together. The Rust approval
-  command carries the preview inside `pending.previewResult`.
+- **Breaking change.** A standalone SDK run keeps no conversation history.
+  Use `agent.thread()` in both SDKs for follow-ups. Reopen by ID with a trusted
+  scope. [Compare the conversation APIs](docs/sdk-differences.md#shared-conversation-contract).
+- When access is revoked before a read or initial action preview, check `errorCode` in TypeScript
+  or `error_code` in Python for `forbidden`. Python callers previously caught
+  `PermissionError` for this SDK check. Exceptions raised by the application
+  still follow the application error path.
 
 - **Breaking changes for MCP adapters.** Key TypeScript `toolMetadata` by
-  tool object in a `Map` and Python `tool_metadata` by function. Move
-  TypeScript `annotations` hints into those entries and set titles on tools.
+  tool object in a `Map` and Python `tool_metadata` by function.
+  In Python, pass the same tool list to chat and MCP instead of passing
+  an Agent to MCP. Use `version`, `operation` and `journal.approve` for writes.
+  Set Python tool titles on `@tool`. Drafts return `proposed` over MCP.
+  An action with `to_model_output` also shares its projected receipt over MCP.
+  Move TypeScript `annotations` hints into those entries and set titles on tools.
   For manual HTTP access, replace `consumeApproval: null` with `readOnly: true`
   and move the third `handle` argument into `access.challenge`. Forward
   `register` when wrapping a manual server for Workers. The `authorization`
   tag is gone. See the [TypeScript](sdk/typescript/mcp/README.md) and
   [Python](docs/python/mcp.md) examples.
-  Move Python `tool_metadata` titles to `@tool(title=..., kind=...)`.
-  Python drafts now return `{"status":"proposed"}`. Check every
-  action's `to_model_output` before sharing it over MCP. The projected
-  public receipt is now included as `text`. Without a projection the
-  client receives only the status.
 
 - **Breaking change for TypeScript Auth.** Pass `createAuth()` directly to
   `createMcpServer({ auth, ... })`. Replace `forCredential` with a membership

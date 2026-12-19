@@ -1,6 +1,6 @@
 import { policy } from '../wasm.js';
 import { encode } from '../utils/json.js';
-import { available, type Availability } from './contract.js';
+import { AccessRevoked, available, type Availability } from './contract.js';
 import type { ToolContext } from '../types/tool.js';
 
 type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
@@ -92,7 +92,7 @@ export async function inspectAction<I, C>(
   args: I,
   request: ToolContext<C>,
 ) {
-  if (!available(options.enabled, request.context)) throw new Error('Tool disabled');
+  if (!available(options.enabled, request.context)) throw new AccessRevoked();
   const requirement =
     typeof options.approval === 'function'
       ? await options.approval(structuredClone(args), { ...request })

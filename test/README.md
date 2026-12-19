@@ -7,6 +7,51 @@ Run `npm run conformance` from the repository root after `npm ci`.
 The suite uses the distributed JavaScript entry points, local tools, an in-process
 MCP transport and offline model responses. It makes no paid inference requests.
 
+## SDK agreement
+
+Run `npm ci` at the repository root. Install the [docs dependencies](../scripts/requirements-docs.txt)
+and the candidate Python wheel with its `chat` and `mcp` extras in the
+active environment. Use `python` and `python3` from that environment.
+
+| Check | What a failure means |
+| --- | --- |
+| `node scripts/api.mjs` | Public methods, portable option and result fields, tool kinds, statuses, HTTP codes or option guides disagree. This checks names and required fields, not full type equivalence. |
+| `node test/sdk-contract.mjs` | The TypeScript AI SDK adapter, Workers adapter or installed Python SDK deviated from a shared journey. |
+| `node test/python-client.mjs` | The TypeScript client could not consume a Starlette JSON or SSE response as expected. |
+
+The Verify workflow checks the API. The Linux wheel job runs the public
+journeys and HTTP client tests. No provider credentials are needed.
+[Runtime replay](native/check.sh) checks Rust, Swift and Kotlin separately.
+
+### Compare decisions and outcomes
+
+In [turns.v1.json](fixtures/tool-contract/turns.v1.json), `scripts` supplies
+synthetic provider replies and verdicts. Each case names a script and has
+an independent `expected` record. The runners receive only inputs. The
+[replay provider](../eval/replay.mjs) and Python model record actual calls,
+including classification and review. The test compares both SDKs and checks
+the common expectation, so matching mistakes fail too.
+
+For example, `repair` rejects a request for three guests, accepts four and
+checks availability before price. It records the calls, arguments, access
+checks, public event order and total tokens. `revoked` and `revoked-action`
+remove access during review, before a read or an initial preview. Both SDKs must preserve the charge and skip the handler. The
+approval cases record previews, the stop for a decision, writes and the
+revision supplied to the handler. Recovery must preserve the preview and
+replaying a decision must preserve the write count. The lifecycle and typed
+cases run with local and persistent history. `default-steps` checks the
+generation limit when the caller omits it. These scripted cases measure adapter behavior, not
+live model accuracy or latency.
+
+When adding a shared behavior, specify the forbidden effects and expected
+trace before changing either adapter. Give the case a unique ID. Reuse
+a script when only the host decision changes. For a new operation, add
+the public calls to both runners. On failure inspect the first different
+entry. Keep transport-only events, timestamps and generated IDs out of the
+common sequence. The Workers reply tool has its own checked event pair.
+Never regenerate expectations from observed results. See [SDK differences](../docs/sdk-differences.md)
+for host-specific behavior.
+
 ## Stock contract v1
 
 [stock.v1.json](fixtures/stock.v1.json) is a language-neutral fixture. Define the

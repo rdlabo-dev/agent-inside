@@ -52,7 +52,7 @@ const tools = {
   }),
 };
 
-const chat = createAgent({ model, tools }).startThread();
+const chat = createAgent({ model, tools }).thread();
 for (const question of ['A table for four tonight?', 'For six?']) {
   const turn = await chat.run(question);
   if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);

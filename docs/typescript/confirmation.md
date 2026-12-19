@@ -27,7 +27,7 @@ import { createAgent } from '@agent-inside/core';
 
 const agent = createAgent({ model, tools: bookingTools })
   .threads({ conversations }, { version: 'booking-v1', ttlMs: 300_000 });
-const thread = agent.startThread({ scope });
+const thread = agent.thread({ scope });
 let turn = await thread.run('Change my booking to three', { context });
 while (turn.finishReason === 'interrupted') {
   const { interruptId, summary, changes, warnings, expiresAt } = turn.interrupt;
@@ -39,7 +39,7 @@ console.log(turn.finishReason, turn.text);
 
 Derive [scope and context](http.md#per-user-tool-permissions) from the current
 server session. On a separate approval request, reopen the saved thread with
-`agent.resumeThread(threadId, { scope })` and pass fresh context to `resume`.
+`agent.thread({ id: threadId, scope })` and pass fresh context to `resume`.
 Forward only `{ interruptId, approved }` from the explicit decision UI. The runtime
 rejects extra fields. Never treat a free-text reply as approval.
 
@@ -91,9 +91,7 @@ another trusted layer enforces confirmation.
 
 ## Choose who reviews a preview
 
-Set `execution.requireApproval: true` with interrupts to require human
-approval even for immediate actions. An action without a valid preview
-cannot run under that policy. Supply `execution.reviewPreview` to ask a
+Choose the approval requirement on the tool. Supply `execution.reviewPreview` to ask a
 host-selected model whether to continue. For example, a host can ask a
 review model to check the fee against the customer's stated limit.
 
@@ -148,7 +146,7 @@ saved approval request. To cancel it, submit `approved: false` for its exact
 interrupt ID. The first durable decision wins across devices. Cancellation
 cannot undo a dispatched write. Only the original principal under the same
 authorization scope can decide. Do not impersonate a requester to delegate
-approval. MCP and `bindTools()` independently enforce grants and confirmation
+approval. MCP and `bindTools()` independently enforce access checks and confirmation
 and have no access to the saved decision.
 
 ### Reconcile an uncertain write

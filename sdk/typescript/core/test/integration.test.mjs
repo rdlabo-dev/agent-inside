@@ -68,7 +68,7 @@ test('shared storage restores threads and model counts separately from server-on
   const budget = { store: usage, limitTokens: 500 };
   const scope = ['a'];
   const model = { ...provider(), models };
-  const first = await createAgent({ model }).threads(storage).run('secret', { scope, budget });
+  const first = await createAgent({ model }).threads(storage).thread({ scope }).run('secret', { budget });
   assert.deepEqual(
     first.trace.map(row => row.stage),
     ['classify', 'route', 'generate', 'tool'],

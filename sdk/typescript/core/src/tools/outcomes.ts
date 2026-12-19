@@ -14,7 +14,6 @@ export const toolOutcomes = new WeakMap<
   {
     end(status: ToolStatus, receipt?: string): void;
     interrupts?: boolean;
-    requireApproval?: boolean;
     reviewPreview?: import('../types/approval.js').ExecutionConfig['reviewPreview'];
     reauthorize?: () => Promise<void>;
   }

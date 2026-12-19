@@ -32,7 +32,6 @@ export async function workerAction(request, tools, pending, journal, signal, ste
   const revoked = Error('forbidden');
   toolOutcomes.set(call, {
     end() {},
-    requireApproval: true,
     async reauthorize() {
       if (!(await authorize())) throw revoked;
     },

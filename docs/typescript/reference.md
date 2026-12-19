@@ -187,20 +187,16 @@ Generated from source comments by `npm run api:update`.
   - `progress` Optional screen progress channel. Use only display-safe stage and detail values.
 - `Agent` Run individual turns, handle HTTP requests or continue a conversation through a thread.
   - `run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
-  - `run().toResponse` Convert the turn result to an HTTP response. Project structured output before returning it in an HTTP response.
   - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
   - `handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
-  - `startThread` Create a handle for a new conversation and reuse it for subsequent turns.
-  - `resumeThread` Open an existing conversation by ID under the same owner scope used to start it.
+  - `thread` Start a conversation or reopen one by ID. Stored conversations require a trusted scope.
 - `AgentEvent` A sequenced observation delivered to the host's onEvent callback during a run.
 - `AgentInput` A user message supplied as plain text or an ordered sequence of text and media parts.
 - `AgentOf` Agent with the context requirements and thread capabilities inferred from its tool definitions.
   - `run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
-  - `run().toResponse` Convert the turn result to an HTTP response. Project structured output before returning it in an HTTP response.
   - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
   - `handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
-  - `startThread` Create a handle for a new conversation and reuse it for subsequent turns.
-  - `resumeThread` Open an existing conversation by ID under the same owner scope used to start it.
+  - `thread` Start a conversation or reopen one by ID. Stored conversations require a trusted scope.
   - `threads` Attach a conversation store and require an owner scope for each thread. Use a store with exclusive locking to support action approvals or checkpoint recovery.
 - `AgentOptions` Model and named tools shared across runs. Supply the caller's context and limits at run time.
 - `AgentResponse` Successful JSON body or terminal SSE reply, before client validation.
@@ -224,28 +220,25 @@ Generated from source comments by `npm run api:update`.
   - `jev` Classify requests and review proposed responses.
   - `transport` Send a structured query to the selected model and return its response and usage.
 - `RunEvent` A streamed progress update or the final run.completed event carrying the result.
-- `RunOptions` Host settings for one text response, including caller context, thread selection and spending limits.
+- `RunOptions` Settings for one turn without stored history.
   - `onEvent` Observe events from this turn as they occur.
 - `RunResult` Inspect finishReason to distinguish a completed reply, a pending decision or a stopped run.
   - `toResponse` Convert the turn result to an HTTP response. Project structured output before returning it in an HTTP response.
 - `ScopedAgent` A resumable operation must be bound to an owner on its first request.
-  - `run` Run one turn and inspect finishReason before displaying the reply or requesting approval. Run a turn with an output schema. Read output only when finishReason is completed.
-  - `run().toResponse` Convert the turn result to an HTTP response. Project structured output before returning it in an HTTP response.
-  - `runStreamed` Start a turn immediately and return controls for progress, corrections and cancellation. Start a turn and follow progress while waiting for the validated output or a stop reason.
+  - `run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
+  - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
   - `handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
-  - `startThread` Create a handle for a new conversation and reuse it for subsequent turns.
-  - `resumeThread` Open an existing conversation by ID under the same owner scope used to start it.
+  - `thread` Start a conversation or reopen one by ID. Stored conversations require a trusted scope.
 - `StreamedRun` A running turn with optional progress events, controls and an independently awaitable result.
   - `toResponse` Consume the events as an HTTP stream. For structured output, serialize only fields the client may see.
   - `steer` Queue a correction for this turn. Returns false if the run can no longer accept changes.
   - `cancel` Request cancellation of pending work. Completed writes remain in effect.
 - `Thread` A conversation handle that keeps the same ID and owner scope across turns.
   - `run` Run one turn and inspect finishReason before displaying the reply or requesting approval. Run a turn with an output schema. Read output only when finishReason is completed.
-  - `run().toResponse` Convert the turn result to an HTTP response. Project structured output before returning it in an HTTP response.
   - `runStreamed` Start a turn immediately and return controls for progress, corrections and cancellation. Start a turn and follow progress while waiting for the validated output or a stop reason.
   - `resume` With interrupts enabled, submit the user's decision for a pending action.
   - `recover` With checkpoints enabled, continue a run by ID or check the outcome of a claimed write.
-  - `discard` With checkpoints enabled, discard a read checkpoint. Returns false if removal is unsafe.
+  - `discard` With checkpoints enabled, discard a read or pending approval checkpoint. Returns false if removal is unsafe.
 - `ThreadRunOptions` Settings for one turn on a thread that already holds its ID and owner scope.
   - `onEvent` Observe events from this turn as they occur.
 - `ThreadStore` Persist serialized conversations under the full opaque key. Durable execution also requires an exclusive lock.

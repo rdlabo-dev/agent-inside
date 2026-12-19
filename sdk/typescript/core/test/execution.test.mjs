@@ -40,7 +40,7 @@ for (const kind of ['direct', 'sdk'])
       },
       store,
     );
-    const thread = agent.startThread({ scope });
+    const thread = agent.thread({ scope });
     const ephemeral = { screen: 'transient-42' };
     const running = thread.run('red', { onEvent: e => events.push(e), ephemeral, context: { secret: 'private-42' } });
     ephemeral.screen = 'changed-42';
@@ -132,19 +132,19 @@ for (const kind of ['direct', 'sdk'])
     };
     const create = () => register(kind === 'direct' ? direct(log, 'stock') : localProvider, tools, store);
     rejectFinal(store);
-    const thread = create().startThread({ scope });
+    const thread = create().thread({ scope });
     const first = await thread.run('red');
     assert.equal(first.errorCode, 'internal_error');
     const { runId, totalTokens } = checkpoint(store);
     assert.equal(first.runId, runId);
     assert.ok(totalTokens > 0);
-    const reopen = create().resumeThread(thread.id, { scope });
+    const reopen = create().thread({ id: thread.id, scope });
     assert.equal((await reopen.run('replace')).errorCode, 'thread_conflict');
     assert.equal((await reopen.recover('other')).errorCode, 'thread_conflict');
     assert.equal(
       (
         await create()
-          .resumeThread(thread.id, { scope: ['other'] })
+          .thread({ id: thread.id, scope: ['other'] })
           .recover(runId)
       ).errorCode,
       'thread_not_found',
@@ -178,7 +178,7 @@ for (const kind of ['direct', 'sdk'])
         },
       });
       const agent = register(kind === 'direct' ? direct(log) : sdk, { stock }, store);
-      const thread = agent.startThread({ scope });
+      const thread = agent.thread({ scope });
       const first = await thread.run('red', recover ? { limits: { maxSteps: 1 } } : {});
       if (recover) assert.equal(first.finishReason, 'max_steps');
       const turn = recover ? await thread.recover(first.runId) : first;
@@ -186,7 +186,7 @@ for (const kind of ['direct', 'sdk'])
       assert.doesNotMatch(turn.text, /inventory-42/);
       const { history } = [...store.rows.values()][0];
       log.length = 0;
-      await agent.resumeThread(thread.id, { scope }).run('What was its ID?');
+      await agent.thread({ id: thread.id, scope }).run('What was its ID?');
       assert.match(JSON.stringify(log[0]), /inventory-42/);
       return history.observations;
     }
@@ -234,7 +234,7 @@ for (const reason of ['arguments', 'lookup'])
       },
     });
     const store = lockedStore();
-    const thread = register(provider, { stock }, store).startThread({ scope });
+    const thread = register(provider, { stock }, store).thread({ scope });
     const first = await thread.run('red', { limits: { maxSteps: 1 } });
     assert.equal(checkpoint(store).facts.length, 1);
     recovering = true;
@@ -267,7 +267,7 @@ for (const uncertain of [true, false])
       }),
     };
     if (!uncertain) rejectFinal(store);
-    const thread = register(actionSdk(log), tools, store).startThread({ scope });
+    const thread = register(actionSdk(log), tools, store).thread({ scope });
     const first = await thread.run('reserve');
     assert.equal(first.text, uncertain ? 'Action outcome unknown. Check before retrying.' : 'Action completed.');
     const row = checkpoint(store);
@@ -310,7 +310,7 @@ for (const mode of ['abort', 'expire'])
         else t.mock.method(Date, 'now', () => JSON.parse(row).state.execution.expiresAt);
       }
     };
-    const thread = register(actionSdk([]), tools, store).startThread({ scope });
+    const thread = register(actionSdk([]), tools, store).thread({ scope });
     const result = await thread.run('reserve', { signal: ctrl.signal });
     assert.notEqual(result.finishReason, 'completed');
     assert.equal(calls, 0);
@@ -330,7 +330,7 @@ test('direct recovery retains the aggregate output cap and clears stale approval
   };
   const grant = { limits: { maxToolOutputBytes: 128 } };
   const agent = register(direct(log), tools, store);
-  const thread = agent.resumeThread(crypto.randomUUID(), { scope });
+  const thread = agent.thread({ id: crypto.randomUUID(), scope });
   const state = { access: JSON.stringify(['stock']), history: { messages: [] }, recent: [] };
   const load = store.load;
   store.load = async key => (await load(key)) ?? JSON.stringify({ schemaVersion: 1, state });
@@ -356,7 +356,7 @@ test('direct recovery retains the aggregate output cap and clears stale approval
   assert.doesNotMatch(JSON.stringify(log), /ZZZZ/);
 });
 
-for (const approved of [true, false])
+for (const approved of [true, false, 'discard'])
   test('checkpointed approval ends without inference: ' + approved, async () => {
     const store = lockedStore(),
       log = [];
@@ -376,14 +376,26 @@ for (const approved of [true, false])
       }),
     };
     const agent = register(actionSdk(log), tools, store);
-    const thread = agent.startThread({ scope });
+    const thread = agent.thread({ scope });
     const first = await thread.run('reserve');
     assert.equal(first.finishReason, 'interrupted');
-    const decision = { interruptId: first.interrupt.interruptId, approved };
     const runId = checkpoint(store).runId;
-    assert.equal((await thread.recover(runId)).errorCode, 'thread_conflict');
+    if (approved === 'discard') {
+      assert.equal(await thread.discard('wrong'), false);
+      assert.equal(await thread.discard(runId), true);
+      assert.equal(await thread.discard(runId), false);
+      const late = await thread.resume({ interruptId: first.interrupt.interruptId, approved: true });
+      assert.notEqual(late.finishReason, 'completed');
+      assert.equal(writes, 0);
+      return;
+    }
+    const decision = { interruptId: first.interrupt.interruptId, approved };
     const before = log.length;
-    const second = await agent.resumeThread(thread.id, { scope }).resume(decision);
+    const restored = await thread.recover(runId);
+    assert.deepEqual(restored.interrupt, first.interrupt);
+    assert.equal(restored.runId, runId);
+    assert.equal(writes, 0);
+    const second = await agent.thread({ id: thread.id, scope }).resume(decision);
     assert.equal(second.finishReason, 'completed');
     assert.equal(writes, approved ? 1 : 0);
     assert.equal(second.usage.totalTokens, 0);
@@ -412,11 +424,11 @@ test('a checkpoint cannot move its run budget to another worker account or drop 
   };
   const create = () => register(actionSdk(log), tools, store);
   const settings = accountId => (accountId ? { budget: { accountId, limitTokens: 50000 } } : {});
-  const thread = create().startThread({ scope });
+  const thread = create().thread({ scope });
   const first = await thread.run('reserve', settings('a'));
   const decision = { interruptId: first.interrupt.interruptId, approved: true };
   for (const account of ['b', undefined]) {
-    const other = create().resumeThread(thread.id, { scope });
+    const other = create().thread({ id: thread.id, scope });
     assert.equal((await other.resume(decision, settings(account))).errorCode, 'thread_conflict');
   }
   assert.equal(writes, 0);
@@ -429,7 +441,7 @@ test('a checkpoint cannot move its run budget to another worker account or drop 
   assert.equal(writes, 1);
   const runId = checkpoint(store).runId;
   assert.equal(
-    (await create().resumeThread(thread.id, { scope }).recover(runId, settings('b'))).errorCode,
+    (await create().thread({ id: thread.id, scope }).recover(runId, settings('b'))).errorCode,
     'thread_conflict',
   );
   store.save = failSave;
@@ -536,7 +548,7 @@ test('a confirmed action does not resubmit large reads for generation', async ()
     store,
     { modelInputBytes: { stock: 6500 } },
   );
-  const thread = agent.startThread({ scope });
+  const thread = agent.thread({ scope });
   const turn = await thread.run('reserve');
   assert.equal(turn.finishReason, 'interrupted');
   assert.equal(checkpoint(store).facts.length, 1);
@@ -590,7 +602,7 @@ for (const stage of ['generate', 'review'])
       }),
     };
     let steered;
-    const thread = register(actionSdk(log), tools, store).startThread({ scope });
+    const thread = register(actionSdk(log), tools, store).thread({ scope });
     const execution = thread.runStreamed('reserve', {
       onEvent(event) {
         if (event.type === 'stage.started' && event.stage === stage && steered === undefined)
@@ -682,7 +694,7 @@ for (const kind of ['direct', 'sdk'])
     };
     const agent = register(kind === 'direct' ? direct(log) : sdk, tools, store);
     rejectFinal(store);
-    const thread = agent.startThread({ scope });
+    const thread = agent.thread({ scope });
     const execution = thread.runStreamed('red');
     assert.equal((await execution.result).errorCode, 'internal_error');
     const row = checkpoint(store);
@@ -795,11 +807,12 @@ for (const kind of ['sdk', 'direct']) {
         },
         'gw',
       );
-      const result = await register(kind === 'sdk' ? sdk : workers, tools, lockedStore()).run('Compare stock', {
-        scope,
-        limits: { maxParallelReads: label === 'mixed' ? 3 : 2, ...(rejected && { maxSteps: 1 }) },
-        onEvent: event => events.push(event),
-      });
+      const result = await register(kind === 'sdk' ? sdk : workers, tools, lockedStore())
+        .thread({ scope })
+        .run('Compare stock', {
+          limits: { maxParallelReads: label === 'mixed' ? 3 : 2, ...(rejected && { maxSteps: 1 }) },
+          onEvent: event => events.push(event),
+        });
       assert.equal(started.length, expected, JSON.stringify(result));
 
       if (label === 'mixed') assert.equal(result.finishReason, 'completed');
@@ -951,7 +964,7 @@ for (const kind of ['direct', 'sdk'])
         }),
       },
     });
-    const thread = agent.resumeThread(crypto.randomUUID(), { scope });
+    const thread = agent.thread({ id: crypto.randomUUID(), scope });
     for (const msg of ['red', 'blue']) {
       const result = await thread.run(msg);
       assert.notEqual(result.finishReason, 'completed');
@@ -1114,16 +1127,16 @@ test('discard only the exact authorized read checkpoint after cancellation', asy
     },
     store,
   );
-  const thread = agent.startThread({ scope });
+  const thread = agent.thread({ scope });
   const turn = await thread.run('red', { signal: controller.signal });
   assert.equal(turn.finishReason, 'cancelled');
   assert.equal(checkpoint(store).runId, turn.runId);
   const cancelled = await thread.recover(turn.runId, { signal: AbortSignal.abort() });
   assert.equal(cancelled.runId, turn.runId);
-  for (const key of ['threadId', 'scope', 'permissions', 'principal', 'context'])
+  for (const key of ['threadId', 'prior', 'scope', 'permissions', 'principal', 'context'])
     await assert.rejects(thread.discard(turn.runId, { [key]: 'other' }), TypeError);
   assert.equal(await thread.discard('wrong'), false);
-  assert.equal(await agent.resumeThread(thread.id, { scope: ['other'] }).discard(turn.runId), false);
+  assert.equal(await agent.thread({ id: thread.id, scope: ['other'] }).discard(turn.runId), false);
   assert.equal(await thread.discard(turn.runId), true);
   assert.equal(await thread.discard(turn.runId), false);
   assert.equal((await thread.recover(turn.runId)).errorCode, 'thread_conflict');
@@ -1158,7 +1171,9 @@ test('an explicit interrupt override cannot disable required approval', async ()
           return true;
         },
       },
-    }).run('reserve', { scope, budget: { maxTurnTokens: 100, async reserve() {} } }),
+    })
+      .thread({ scope })
+      .run('reserve', { budget: { maxTurnTokens: 100, async reserve() {} } }),
     /identifiable/,
   );
   assert.equal(reads, 1);
@@ -1195,7 +1210,7 @@ test('closed streams and rejected observers do not lose charges after final stor
     },
     store,
   );
-  const thread = agent.startThread({ scope });
+  const thread = agent.thread({ scope });
   const stream = thread.runStreamed('red', {
     async onEvent() {
       throw Error('offline');
@@ -1266,7 +1281,7 @@ test('threads expose only configured execution methods and reject incompatible o
       storage: { conversations },
       ...((interrupts || checkpoints) && { execution: { version: '1', checkpoints } }),
     });
-    const thread = agent.startThread({ scope: ['owner'] });
+    const thread = agent.thread({ scope: ['owner'] });
     assert.equal('resume' in thread, interrupts);
     assert.equal('recover' in thread, checkpoints);
     assert.equal('discard' in thread, checkpoints);
@@ -1294,7 +1309,7 @@ test('a checkpoint claim preserves the host receipt for the approved invocation 
     ),
   });
   const agent = register(actionSdk([]), { reserve }, lockedStore());
-  await agent.startThread({ scope }).run('reserve');
+  await agent.thread({ scope }).run('reserve');
   assert.deepEqual(keys, ['host-receipt']);
   assert.equal('idempotencyKey' in approval, false);
 });
@@ -1321,9 +1336,9 @@ test('a mutating validator cannot alter the original command during approval', a
     execute: args => written.push(args.sku),
   });
   const agent = register(actionSdk([]), { reserve }, store);
-  const thread = agent.startThread({ scope });
+  const thread = agent.thread({ scope });
   const first = await thread.run('reserve');
-  const result = await agent.resumeThread(thread.id, { scope }).resume({
+  const result = await agent.thread({ id: thread.id, scope }).resume({
     interruptId: first.interrupt.interruptId,
     approved: true,
   });
@@ -1369,13 +1384,13 @@ test('after revocation only the owner may discard a read checkpoint, without res
     },
     store,
   );
-  const thread = agent.startThread({ scope });
+  const thread = agent.thread({ scope });
   const turn = await thread.run('red', { context: { canRead: true }, signal: controller.signal });
   assert.equal(turn.finishReason, 'cancelled');
   const denied = { context: { canRead: false } };
   const before = log.length;
   assert.equal((await thread.recover(turn.runId, denied)).errorCode, 'thread_not_found');
-  assert.equal(await agent.resumeThread(thread.id, { scope: ['other'] }).discard(turn.runId, denied), false);
+  assert.equal(await agent.thread({ id: thread.id, scope: ['other'] }).discard(turn.runId, denied), false);
   assert.equal(await thread.discard(turn.runId, denied), true);
   assert.equal(await thread.discard(turn.runId, denied), false);
   assert.equal((await thread.run('repeat', denied)).errorCode, 'thread_not_found');

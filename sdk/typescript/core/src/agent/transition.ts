@@ -58,11 +58,11 @@ export async function prepareTurn(
       row.runId !== command.runId ||
       !matchesCheckpoint(policy, row, budgetScope) ||
       !Number.isSafeInteger(row.expiresAt) ||
-      row.expiresAt <= Date.now() ||
-      pendingApproval(state.interrupt)
+      row.expiresAt <= Date.now()
     )
       return finishTurn(id, undefined, { errorCode: 'thread_conflict' });
     if (!(await restoreMedia(row))) return finishTurn(id, undefined, { errorCode: 'thread_conflict' });
+    if (pendingApproval(state.interrupt)) return execution.pending(id, session, state.interrupt);
     if (row.write) {
       if (
         recovery(row.write.state) !== 'acknowledge' ||
@@ -133,13 +133,12 @@ export async function discardCheckpoint(policy: Policy, store: StateStore, sessi
     row.runId !== runId ||
     !matchesCheckpoint(policy, row, budgetScope) ||
     row.write !== undefined ||
-    state.interrupt !== undefined ||
-    !row.facts.length ||
+    (state.interrupt !== undefined && !pendingApproval(state.interrupt)) ||
     !row.facts.every(f => policy.reads.has(f.name))
   )
     return false;
   signal?.throwIfAborted();
-  const { execution, ...history } = state;
+  const { execution, interrupt, ...history } = state;
   await store.save(key, history);
   return true;
 }

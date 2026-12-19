@@ -38,7 +38,7 @@ const tools = {
 };
 
 console.log('Offline demo • scripted model and reviewer • no API calls');
-const thread = createAgent({ model: aiSdk(provider), tools }).startThread();
+const thread = createAgent({ model: aiSdk(provider), tools }).thread();
 async function ask(question) {
   const turn = await thread.run(question, { onEvent: printEvent });
   const steps = turn.trace.flatMap(entry => {

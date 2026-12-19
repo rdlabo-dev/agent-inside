@@ -21,7 +21,7 @@ if (!key) throw new Error('Set AI_GATEWAY_API_KEY');
 const provider = vercelGateway(key);
 
 const agent = createAgent({ model: aiSdk(provider), tools });
-const thread = agent.startThread();
+const thread = agent.thread();
 const turn = await thread.run('A table for four tonight?');
 console.log(turn.text, turn.usage.totalTokens, turn.usage.cost);
 ```

@@ -1,3 +1,4 @@
+import writePolicy from '../tools/write-policy.js';
 import { checkKeys } from '../utils/options.js';
 import { policy as runtimePolicy, policyText } from '../wasm.js';
 import { encode } from '../utils/json.js';
@@ -9,10 +10,11 @@ import { type ExecutionCheckpoint, type ThreadState, type Receipt } from '../con
 import type { StateStore, StateKey } from '../conversation/thread-store.js';
 import type { Observation } from '../conversation/observation.js';
 import { reconcilers, resolveWrite, resumable, RenewApproval, type Pause } from '../tools/confirmation.js';
-import type { ExecutionConfig, InterruptDecision } from '../types/approval.js';
+import type { ExecutionConfig, InterruptDecision, Pending } from '../types/approval.js';
 import type { Runtime } from '../types/runtime.js';
 import type { TurnAccounting } from '../types/result.js';
-import { AccessRevoked, type AuthorizedThread } from './authorization.js';
+import { AccessRevoked } from '../tools/contract.js';
+import type { AuthorizedThread } from './authorization.js';
 import { finishTurn } from './turn.js';
 
 export function decision(input: InterruptDecision): InterruptDecision {
@@ -42,7 +44,6 @@ const executionKeys = {
   version: true,
   ttlMs: true,
   checkpoints: true,
-  requireApproval: true,
   reviewPreview: true,
 } satisfies Record<keyof ExecutionConfig, true>;
 
@@ -57,11 +58,9 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
     if (handler) handlers.set(operation.name, handler);
   }
   const interrupts = handlers.size > 0;
-  const { version, ttlMs = 300000, checkpoints: enabled = false, requireApproval = false, reviewPreview } = settings;
+  const { version, ttlMs = writePolicy.approvalTtlMs, checkpoints: enabled = false, reviewPreview } = settings;
   if (reviewPreview !== undefined && typeof reviewPreview !== 'function')
     throw new TypeError('Expected a preview reviewer');
-  if (typeof requireApproval !== 'boolean' || (requireApproval && !interrupts))
-    throw new TypeError('requireApproval requires a portable action');
   if (typeof enabled !== 'boolean' || !(interrupts || enabled))
     throw new TypeError('Enable checkpoints for a read-only thread');
   if (
@@ -99,9 +98,32 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
   return {
     checkpoints,
     interrupts,
-    requireApproval,
     reviewPreview,
     finishWrite,
+    pending(id: string, session: AuthorizedThread, command: Pending) {
+      const { interruptId, name, summary, expiresAt } = command;
+      if (
+        !session.state?.execution?.write &&
+        command.version === version &&
+        handlers.has(name) &&
+        (!session.activeNames || session.activeNames.includes(name)) &&
+        matchesBudget(session, command) &&
+        Number.isSafeInteger(expiresAt) &&
+        expiresAt > Date.now()
+      ) {
+        try {
+          const preview = validatePreview(JSON.parse(command.previewJson));
+          if (preview.summary === summary) {
+            return finishTurn(id, undefined, {
+              interrupt: { interruptId, summary, expiresAt, ...displayPreview(name, preview) },
+            });
+          }
+        } catch {
+          // Never expose a malformed saved preview.
+        }
+      }
+      return finishTurn(id, undefined, { errorCode: 'thread_conflict' });
+    },
     async reconcile(
       id: string,
       session: AuthorizedThread,
