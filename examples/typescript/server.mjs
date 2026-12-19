@@ -28,7 +28,7 @@ export async function handleAgent(agent, request, options = {}) {
   return dispatch(agent, request, requestOptions(options));
 }
 async function dispatch(agent, request, runOptions) {
-  return (await agent.run(request, runOptions)).toResponse();
+  return agent.handle(request, runOptions);
 }
 
 function requestOptions(options) {

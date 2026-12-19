@@ -12,6 +12,8 @@ def accepts_arguments(schema, arguments, *, output=False):
 
 
 class Turn:
+    temporary = staticmethod(wasm.Turn.temporary)
+
     @staticmethod
     def configured(limits, catalog):
         turn = wasm.Turn.configured(limits, catalog)

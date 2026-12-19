@@ -74,7 +74,7 @@ async function journey(redCount, expected) {
     { conversations },
     { version: 'dinner-v1' },
   );
-  const thread = agent.startThread({ scope: ['restaurant', 'manager'] });
+  const thread = agent.thread({ scope: ['restaurant', 'manager'] });
   const context = { inventory: { count: sku => (sku === 'white' ? 20 : redCount) } };
   const run = thread.runStreamed(question, {
     context,

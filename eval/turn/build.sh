@@ -13,9 +13,9 @@ echo '{"type":"module","private":true}' > dist/package.json
 python3 -m venv .venv
 wheel=$(python3 -c 'from bundle import built_wheel; print(built_wheel())')
 .venv/bin/python -m pip install --force-reinstall --no-index "$wheel"
-.venv/bin/python -I ../../sdk/python/tests/test_agent.py
-.venv/bin/python -I ../../sdk/python/tests/test_journeys.py
-.venv/bin/python -I ../../sdk/python/tests/test_openai_compatible.py
+.venv/bin/python -I -m unittest discover -s ../../sdk/python/tests -p 'test_agent.py'
+.venv/bin/python -I -m unittest discover -s ../../sdk/python/tests -p 'test_journeys.py'
+.venv/bin/python -I -m unittest discover -s ../../sdk/python/tests -p 'test_openai_compatible.py'
 .venv/bin/python -I intent_sources.py
 .venv/bin/python -I ../../examples/python/recovery.py
 node compare.mjs

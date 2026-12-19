@@ -15,7 +15,7 @@ function post(signal) {
   });
 }
 function options(count) {
-  return { context: { canReadStock: true, inventory: { count }, secret: 'private-ctx' }, threadId: null };
+  return { context: { canReadStock: true, inventory: { count }, secret: 'private-ctx' } };
 }
 
 test('the client receives progress before the read finishes and the same public reply as JSON', async () => {
@@ -58,9 +58,9 @@ test('the client receives progress before the read finishes and the same public 
 test('streaming keeps early errors as HTTP and does not publish server diagnostics', async () => {
   const agent = inventoryAgent(localProvider);
   const settings = options(() => 12);
-  const unknown = agent.runStreamed(post(), { ...settings, threadId: crypto.randomUUID() });
+  const unknown = agent.thread({ id: crypto.randomUUID() }).runStreamed(post(), settings);
   assert.equal((await unknown.toResponse()).status, 404);
-  const thread = agent.startThread();
+  const thread = agent.thread();
   const run = thread.runStreamed(post(), { context: settings.context });
   const body = await (await run.toResponse()).text();
   assert.doesNotMatch(body, /private-ctx|runId|trace|verdict|stock|toolCallId/);
@@ -114,7 +114,7 @@ for (const source of ['request', 'options', 'control']) {
 
 for (const source of ['request', 'options', 'control']) {
   test(source + ' cancels a queued POST without releasing the preceding turn', async () => {
-    const thread = inventoryAgent(localProvider).startThread();
+    const thread = inventoryAgent(localProvider).thread();
     const reads = [];
     const { context } = options(sku => {
       reads.push(sku);
@@ -165,7 +165,7 @@ test('an error after progress produces a single sanitized terminal event', async
       },
     },
   });
-  const run = agent.runStreamed(post(), { scope: ['venue'], context: options(() => 12).context });
+  const run = agent.thread({ scope: ['venue'] }).runStreamed(post(), { context: options(() => 12).context });
   const body = await (await run.toResponse()).text();
   assert.match(body, /event: progress/);
   assert.equal(body.match(/event: error/g)?.length, 1);
@@ -184,7 +184,7 @@ test('opening SSE keeps the thread locked until storage commits', async () => {
     await release.promise;
     await originalSave(key, value);
   };
-  const thread = inventoryAgent(localProvider, { conversations: store }).startThread({ scope: ['venue'] });
+  const thread = inventoryAgent(localProvider, { conversations: store }).thread({ scope: ['venue'] });
   const settings = { context: options(() => 12).context };
   const first = thread.runStreamed(post(), settings);
   const response = await first.toResponse();
@@ -214,7 +214,7 @@ test('budget refusal before progress retains its HTTP status', async () => {
 for (const mode of ['valid', 'invalid', 'cancelled']) {
   test('a slow ' + mode + ' POST keeps its place before the next text turn', async () => {
     const reads = [];
-    const thread = inventoryAgent(localProvider).startThread();
+    const thread = inventoryAgent(localProvider).thread();
     const { context } = options(sku => {
       reads.push(sku);
       return 12;

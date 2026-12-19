@@ -103,7 +103,7 @@ export function generationGate(
   steps: number,
   canStart: () => boolean,
   signal?: AbortSignal,
-  retries = 1,
+  retries: number = policy.defaultRetries,
 ) {
   core.budget(steps, retries);
   const allowed = () => core.remaining() > 0 && !signal?.aborted && canStart();

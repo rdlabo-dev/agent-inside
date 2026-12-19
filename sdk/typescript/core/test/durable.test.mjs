@@ -110,7 +110,7 @@ function setup({ title, checkpoints = false, approval = true, reconcile, execute
     execution: { version: 'v1', checkpoints },
     storage: { conversations: store },
   });
-  const thread = agent.startThread({ scope });
+  const thread = agent.thread({ scope });
   return { store, log, thread, agent };
 }
 for (const [approval, checkpoints] of [
@@ -142,7 +142,7 @@ for (const [approval, checkpoints] of [
       const saved = [...store.rows.values()][0];
       if (checkpoints) saved.execution.expiresAt = 0;
       function retry() {
-        const t = agent.resumeThread(thread.id, { scope });
+        const t = agent.thread({ id: thread.id, scope });
         return approval ? t.resume(decision) : t.recover(saved.execution.runId);
       }
       const count = log.length;
@@ -194,7 +194,7 @@ test('old approval cannot resolve a newer request and duplicate submissions do n
         execute: () => ++writes,
       }),
     },
-  }).resumeThread(thread.id, { scope });
+  }).thread({ id: thread.id, scope });
   const next = await again.run('reserve');
   const valid = { ...stale, interruptId: next.interrupt.interruptId };
   const calls = log.length;
@@ -320,7 +320,7 @@ for (const route of ['sdk', 'workers'])
 
         storage: { conversations: store },
       });
-      const turn = await agent.run('continue ' + i, { scope: ['local'], threadId });
+      const turn = await agent.thread({ scope: ['local'], id: threadId }).run('continue ' + i);
       assert.equal(turn.finishReason, 'completed');
       const entry = turn.trace.find(t => t.stage === 'compact');
       assert.equal(entry.compaction.accepted, true);
@@ -389,8 +389,8 @@ test('recover looks up the business receipt after a committed action loses its r
       storage: { conversations: store },
     });
   }
-  const first = await connect().run('reserve', { scope, budget });
-  const thread = connect().resumeThread(first.threadId, { scope });
+  const first = await connect().thread({ scope }).run('reserve', { budget });
+  const thread = connect().thread({ id: first.threadId, scope });
   for (const other of [
     undefined,
     { ...budget, accountId: 'other' },
@@ -427,10 +427,10 @@ test('a v1 pending action survives a change in schema field order', async () => 
   }
   const sku = z.string(),
     qty = z.number().default(2);
-  const first = await connect({ sku, qty }).run('reserve', { scope });
+  const first = await connect({ sku, qty }).thread({ scope }).run('reserve');
   const row = [...store.rows.values()][0];
   assert.equal(row.interrupt.args, '{"sku":"red","qty":2}');
-  const thread = connect({ qty, sku }).resumeThread(first.threadId, { scope });
+  const thread = connect({ qty, sku }).thread({ id: first.threadId, scope });
   await thread.resume({ interruptId: first.interrupt.interruptId, approved: true });
   assert.deepEqual(writes, [{ sku: 'red', qty: 2 }]);
 });
@@ -451,7 +451,7 @@ test('reject misplaced transcripts, misspelled settings and unrecoverable reserv
       throw Error('unused');
     },
   };
-  await assert.rejects(createAgent(options).run('hi', { scope, budget }), /identifiable token allowance/);
+  await assert.rejects(createAgent(options).thread({ scope }).run('hi', { budget }), /identifiable token allowance/);
 });
 
 test('an omitted projection drops the whole exchange while retaining host references', async () => {
@@ -471,7 +471,7 @@ test('an omitted projection drops the whole exchange while retaining host refere
     tools: { reserve },
     storage: { conversations: store },
   });
-  const turn = await agent.run('reserve', { scope: ['shop'] });
+  const turn = await agent.thread({ scope: ['shop'] }).run('reserve');
   assert.equal(turn.finishReason, 'completed');
   const [state] = store.rows.values();
   const saved = state.history.observations.at(-1);
@@ -497,7 +497,7 @@ for (const checkpoints of [false, true])
       storage: { conversations: store },
       ...(checkpoints && { execution: { version: '1', checkpoints } }),
     });
-    const turn = await agent.run('stock', { scope: ['shop'] });
+    const turn = await agent.thread({ scope: ['shop'] }).run('stock');
     assert.equal(turn.finishReason, 'completed');
     assert.match(JSON.stringify(log), /1970-01-01T00:00:00.000Z/);
     const [state] = store.rows.values();
@@ -579,7 +579,7 @@ test('a cheaper quote needs fresh consent and cannot replace the original spendi
     execution: { version: 'v1' },
     storage: { conversations: lockedStore() },
   });
-  const thread = agent.startThread({ scope });
+  const thread = agent.thread({ scope });
   const first = await thread.run('Reserve up to 20000 JPY');
   const approve = turn => thread.resume({ interruptId: turn.interrupt.interruptId, approved: true });
   price = 18000;

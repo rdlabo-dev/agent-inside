@@ -66,10 +66,7 @@ jobs:
           test "$#" -eq 1
           python -m pip install "$1[chat,mcp]"
           python -m pip check
-          python -I sdk/python/tests/test_agent.py
-          python -I sdk/python/tests/test_journeys.py
-          python -I sdk/python/tests/test_openai_compatible.py
-          python -I sdk/python/tests/test_mcp.py
+          python -I -m unittest discover -s sdk/python/tests
       # Exercise the same stable-ABI wheel on the latest Python minor.
       - uses: actions/setup-python@v6
         with:
@@ -103,17 +100,19 @@ jobs:
           assert {'chat', 'mcp'} <= set(dist.metadata.get_all('Provides-Extra', []))
           PY
           python -I examples/python/inventory.py
-          python -I sdk/python/tests/test_agent.py
-          python -I sdk/python/tests/test_journeys.py
+          python -I -m unittest discover -s sdk/python/tests -p 'test_agent.py'
+          python -I -m unittest discover -s sdk/python/tests -p 'test_journeys.py'
+          python -I -m unittest discover -s sdk/python/tests -p 'test_invocation.py'
           python -I examples/python/recovery.py
           python -I examples/python/thread.py
           python -m pip install "$1[chat]"
           python -m pip check
           python -I -c 'import httpx'
-          python -I sdk/python/tests/test_openai_compatible.py
+          python -I -m unittest discover -s sdk/python/tests -p 'test_openai_compatible.py'
           python -m pip install "$1[mcp]"
           python -m pip check
-          python -I sdk/python/tests/test_mcp.py
+          python -I -m unittest discover -s sdk/python/tests -p 'test_mcp.py'
+          python -I -m unittest discover -s sdk/python/tests -p 'test_http.py'
           python -I examples/python/shared.py
           python -I examples/python/screen.py
       - uses: actions/upload-artifact@v4

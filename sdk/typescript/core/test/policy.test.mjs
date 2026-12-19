@@ -158,30 +158,29 @@ for (const limit of [1, 2]) {
       });
     const scope = ['one'];
     await assert.rejects(
-      agent().run('Reserve', {
-        scope,
-        budget: {
-          maxTurnTokens: budget.maxTurnTokens,
-          async reserve(n) {
-            const g = await budget.reserve(n);
-            return { grantedTokens: g.grantedTokens, settle: g.settle };
+      agent()
+        .thread({ scope })
+        .run('Reserve', {
+          budget: {
+            maxTurnTokens: budget.maxTurnTokens,
+            async reserve(n) {
+              const g = await budget.reserve(n);
+              return { grantedTokens: g.grantedTokens, settle: g.settle };
+            },
           },
-        },
-      }),
+        }),
       /budget.approval/,
     );
-    const thread = agent().startThread({ scope });
+    const thread = agent().thread({ scope });
     const first = await thread.run('Reserve', { budget });
     assert.equal(first.finishReason, 'interrupted');
     const decision = { approved: true, interruptId: first.interrupt.interruptId };
     for (const replacement of [undefined, createBudget({ scope: 'other', limits: [tokens] })]) {
-      const wrong = await agent().resumeThread(thread.id, { scope }).resume(decision, { budget: replacement });
+      const wrong = await agent().thread({ id: thread.id, scope }).resume(decision, { budget: replacement });
       assert.equal(wrong.errorCode, 'thread_conflict');
       assert.equal(writes, 0);
     }
-    const restored = agent().resumeThread(thread.id, {
-      scope,
-    });
+    const restored = agent().thread({ id: thread.id, scope });
     const result = await restored.resume(decision, { budget: { ...budget, reserve: n => budget.reserve(n) } });
     assert.equal(result.finishReason, limit === 1 ? 'budget_exceeded' : 'completed');
     assert.equal((await budget.reserve(1)).reply.status, 429);

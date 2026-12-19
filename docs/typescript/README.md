@@ -53,7 +53,7 @@ const tools = {
   }),
 };
 
-const chat = createAgent({ model, tools }).startThread();
+const chat = createAgent({ model, tools }).thread();
 for (const question of ['A table for four tonight?', 'For six?']) {
   const turn = await chat.run(question);
   if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);
@@ -74,5 +74,7 @@ and makes no claim about tomorrow. See [how review works](../architecture.md#the
 Replace the sample venue with [a lookup scoped to the caller](http.md#pass-private-context-to-a-read).
 Keep [each guest’s conversation](conversations.md) private. To let an external
 assistant check the same times, [serve the lookup over MCP](mcp.md).
+
+For a screen, [serve a typed result](screen.md) over JSON or SSE.
 
 A lookup never holds a table. To change a booking, [ask for approval](confirmation.md).

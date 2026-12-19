@@ -27,11 +27,16 @@ def tables(guests: int) -> list[str]:
     return ["7 pm", "8 pm"] if guests <= 4 else ["8 pm"]
 
 async def ask(model):
-    agent = Agent(model=model, tools=[tables])
-    return await agent.run("A table for four tonight?")
+    thread = Agent(model, tools=[tables]).thread()
+    for question in ("A table for four tonight?", "For six?"):
+        turn = await thread.run(question)
+        if turn.finish_reason != "completed":
+            raise RuntimeError(turn.finish_reason)
+        print(turn.text)
 ```
 
-Expect 7 or 8 pm for four guests. Try six and only 8 pm is available.
+Call `await ask(model)` with your model. Expect 7 or 8 pm for four guests,
+then only 8 pm for six.
 See the [Python guide](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/python/README.md)
 for model configuration and approval handling.
 

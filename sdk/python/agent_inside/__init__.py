@@ -3,19 +3,19 @@
 import asyncio
 import json
 import uuid
+from collections import OrderedDict
 from copy import copy, deepcopy
 
-from ._contracts import Metered, ProviderFailure, Result, Usage
+from ._contracts import Interrupt, Metered, ProviderFailure, Result, Usage
 from ._schema import _matches, _portable, _schema
-from ._thread import Thread, _History, _RecoveryJournal
+from ._thread import Thread, _dialogue, _stream
 from ._thread import budget_scope as _budget_scope
-from ._thread import interrupt_id as _interrupt_id
 from ._tools import Operations as _Operations
 from ._tools import ToolKind, tool
 from ._turn import Turn
-from ._utils import _invoke, _optional_keyword, _wire
+from ._utils import _deadline, _invoke, _optional_keyword, _wire
 
-__all__ = ["Agent", "Metered", "ProviderFailure", "Result", "Thread", "Usage", "ToolKind", "tool"]
+__all__ = ["Agent", "Interrupt", "Metered", "ProviderFailure", "Result", "Thread", "Usage", "ToolKind", "tool"]
 
 
 def _unpack(result):
@@ -74,103 +74,103 @@ def _visible(history, plan):
 
 
 class Agent:
-    """Bind a model to application tools and an optional approval callback. Plain functions are reads."""
+    """Bind a model to application tools. Plain functions are reads."""
 
     from ._http import handle
 
-    def __init__(
-        self,
-        model,
-        *,
-        tools=(),
-        approve=None,
-        contract_version=None,
-    ):
-        """Use a model that generates and reviews proposals, or pass None for journal recovery alone."""
+    def __init__(self, model, *, tools=()):
         self._storage = None
+        self._threads = OrderedDict()
+        self._running = {}
         self._model = model
-        self._operations = _Operations(
-            tools,
-            approve=approve,
-            contract_version=contract_version,
-        )
+        self._operations = _Operations(tools)
 
-    def threads(self, storage):
-        """Attach an exclusive conversation store to a new agent sharing this model and its tools."""
+    def threads(self, storage, *, version=None):
+        """Attach a locking conversation store and optionally bind the version of its actions."""
         if not callable(storage):
             raise TypeError("Expected a thread store")
         agent = copy(self)
         agent._storage = storage
+        if version is not None:
+            agent._operations = self._operations.with_version(version)
+        agent._threads = OrderedDict()
+        agent._running = {}
         return agent
 
-    def start_thread(self, *, scope=None):
-        """Start an empty conversation. Supply a trusted owner scope when using durable storage."""
-        return Thread(self, scope=scope)
-
-    def resume_thread(self, thread_id, *, scope=None):
-        """Resume a stored thread by ID under its original owner scope."""
-        if not isinstance(thread_id, str) or not thread_id.strip():
+    def thread(self, *, id=None, scope=None):
+        """Start a conversation, or reopen one under its original owner scope."""
+        if id is not None and (not isinstance(id, str) or not id.strip()):
             raise ValueError("Invalid thread ID")
-        return Thread(self, thread_id, scope=scope)
+        return Thread(self, id, scope=scope)
 
-    async def run_streamed(self, question: str, **options):
+    def run_streamed(self, question: str, **options):
         """Yield progress events and a final run.completed event with the Result. Closing cancels unfinished work."""
-        queue = asyncio.Queue()
-        task = asyncio.create_task(self.run(question, on_event=queue.put_nowait, **options))
-        task.add_done_callback(lambda _: queue.put_nowait(None))
-        try:
-            while (event := await queue.get()) is not None and event["type"] != "run.completed":
-                yield event
-            result = await task
-            yield {
-                **(event or {"type": "run.completed", "sequence": 1}),
-                "run_id": result.run_id,
-                "status": result.status,
-                "result": result,
-            }
-        finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-            if not task.cancelled():
-                task.result()  # Surface settlement failures on early close.
+        return _stream(self.run, question, options)
 
-    async def run(
+    async def run(self, question: str, *, prior=(), **options) -> Result:
+        """Run one turn without retaining history. Supply completed pairs as prior."""
+        if self._operations.versioned:
+            raise ValueError("Versioned actions require a stored thread")
+        async with _deadline(options):
+            return await self._run(question, _dialogue(prior), None, None, **options)
+
+    async def _run(
         self,
-        question: str,
+        question,
+        prior,
+        journal,
+        bind_catalog,
+        /,
         *,
         context=None,
         instructions: str | None = None,
         output=None,
-        max_steps=None,
-        max_tokens=None,
-        journal=None,
-        prior=(),
-        max_parallel_reads=None,
+        limits=None,
+        ephemeral=None,
         steering=None,
-        operation=None,
         budget=None,
         on_event=None,
         run_id=None,
     ) -> Result:
-        """Run one turn and return its Result. Reuse the operation ID and journal to recover a write."""
-        if instructions is not None and not isinstance(instructions, str):
-            raise TypeError("Expected instructions text")
         run_id = str(uuid.uuid4()) if run_id is None else run_id
         if not isinstance(run_id, str) or not run_id.strip():
             raise ValueError("Expected a run ID")
-        limits = {"maxSteps": max_steps, "maxTokens": max_tokens, "maxParallelReads": max_parallel_reads}
-        if any(value is not None and type(value) is not int for value in limits.values()):
+        if instructions is not None and not isinstance(instructions, str):
+            raise TypeError("Expected instructions text")
+        limits = limits or {}
+        runtime_limits = {
+            "max_steps": "maxSteps",
+            "max_tokens": "maxTokens",
+            "max_parallel_reads": "maxParallelReads",
+            "max_retries": "maxRetries",
+            "max_tool_output_bytes": "maxToolOutputBytes",
+        }
+        if limits.keys() - runtime_limits.keys() - {"max_output_tokens", "timeout_ms"}:
             raise ValueError("invalid_limit")
+        provider_options = {}
+        if "max_output_tokens" in limits:
+            if not limits["max_output_tokens"]:
+                raise ValueError("invalid_limit")
+            provider_options = _optional_keyword(self._model.generate, "max_output_tokens", limits["max_output_tokens"])
+            if not provider_options:
+                raise TypeError("Provider must support max_output_tokens")
+        temporary = None
+        if ephemeral is not None:
+            if type(ephemeral) is not dict or not _portable(ephemeral, output=True):
+                raise ValueError("Expected a temporary JSON object")
+            temporary = Turn.temporary(_wire(ephemeral))
+            if not temporary:
+                raise ValueError("Ephemeral data exceeds 16 KiB")
         schema = _schema(output, result="answer") if output is not None else None
         catalog = [
             entry
             for entry in self._operations.catalog.values()
-            if ("contractVersion" not in entry or (journal is not None and operation is not None))
+            if (entry["kind"] != "action" or journal is not None)
             and await self._operations.allowed(entry["name"], context)
         ]
-        if isinstance(prior, _History):
-            prior = await prior.open(catalog)
-        turn = Turn.configured(_wire(limits), _wire(catalog))
+        turn = Turn.configured(_wire({v: limits[k] for k, v in runtime_limits.items() if k in limits}), _wire(catalog))
+        if bind_catalog is not None:
+            await bind_catalog(catalog)
         trace = []
         turn.watch()
 
@@ -205,7 +205,7 @@ class Agent:
 
             return await _invoke(budget.update, change)
 
-        if budget is not None and saved is None and max_steps != 0:
+        if budget is not None and saved is None and limits.get("max_steps") != 0:
             key = str(uuid.uuid4())
             reservation = await update(policy=budget.policy)
             if not reservation["granted"]:
@@ -222,13 +222,14 @@ class Agent:
                 prior,
                 grant,
                 active,
-                operation,
                 steering,
                 run_id,
                 budget_scope,
                 context,
                 instructions,
                 schema,
+                temporary,
+                provider_options,
             )
         except BaseException as error:
             await publish(json.loads(turn.finish(isinstance(error, asyncio.CancelledError))))
@@ -258,13 +259,14 @@ class Agent:
         prior,
         grant,
         active,
-        operation,
         steering,
         run_id,
         budget_scope,
         context,
         instructions,
         schema,
+        temporary,
+        provider_options,
     ):
         # Keep host guidance out of the user question and saved dialogue.
         guidance = "\n" + instructions if instructions else ""
@@ -302,8 +304,8 @@ class Agent:
                 output=answer if reason == "completed" and request["complete"] == accepted_text else None,
                 trace=tuple(trace),
                 proposal=request.get("proposal"),
-                interrupt_id=(
-                    _interrupt_id(request["pending"])
+                interrupt=(
+                    journal.public_interrupt(request["pending"])
                     if reason == "confirmation_required" and "pending" in request
                     else None
                 ),
@@ -329,9 +331,8 @@ class Agent:
             usage["grant"] = grant
         if prior:
             usage["dialogue"] = {"question": question, "prior": prior}
-        if operation is not None:
-            usage["operation"] = operation
         if journal is not None:
+            usage["operation"] = run_id
             usage["journal"] = {"question": question, "saved": saved}
             if budget_scope is not None:
                 usage["journal"]["budgetScope"] = budget_scope
@@ -367,13 +368,20 @@ class Agent:
                     system += "\nThe last answer failed validation. Correct the JSON response."
                 if schema:
                     system += "\nReturn the final answer as JSON matching this schema: " + _wire(schema)
+                generation_history = _visible(history, view["generation"])
+                if temporary is not None:
+                    boundary = next(
+                        (i for i, row in enumerate(generation_history) if "user" not in row), len(generation_history)
+                    )
+                    generation_history.insert(boundary, {"ephemeral": temporary})
                 generate = self._model.generate
                 response, usage = await infer(
                     generate,
                     **_optional_keyword(generate, "max_parallel_reads", data["maxParallelReads"]),
                     tools=deepcopy(offered),
                     system=system,
-                    history=_visible(history, view["generation"]),
+                    history=generation_history,
+                    **provider_options,
                     tier=data["tier"],
                 )
                 if "failure" in usage:
@@ -420,14 +428,8 @@ class Agent:
                     if isinstance(result, BaseException):
                         raise result
                 usage["resultBytes"] = [len(_wire(value).encode()) for value in response]
-            elif (
-                "approve" in request
-                and isinstance(journal, _RecoveryJournal)
-                and not journal.approves(request["pending"])
-            ):
-                response = False
             elif any(key in request for key in ("preview", "approve", "claim", "reconcile", "execute")):
-                response = await self._operations.action_step(request, journal, operation, question, context)
+                response = await self._operations.action_step(request, journal, context)
             elif "proposal" in request:
                 await self._operations.require(request["proposal"]["name"], context)
                 return finish("proposal")

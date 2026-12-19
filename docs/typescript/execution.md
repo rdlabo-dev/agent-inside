@@ -12,7 +12,7 @@ import { createAgent } from '@agent-inside/core';
 
 const agent = createAgent({ model, tools })
   .threads({ conversations }, { version: 'inventory-v1', checkpoints: true });
-const thread = agent.startThread({ scope });
+const thread = agent.thread({ scope });
 const execution = thread.runStreamed('Analyze red wine inventory', { context });
 for await (const event of execution.events) {
   if (event.type === 'run.started') await remember(thread.id, event.runId);
@@ -24,7 +24,7 @@ Keep the IDs on the server. To restore the last saved checkpoint in another
 worker, derive the current scope and use the original run ID.
 
 ```ts
-const thread = agent.resumeThread(threadId, { scope });
+const thread = agent.thread({ id: threadId, scope });
 const turn = await thread.recover(runId, { context });
 ```
 

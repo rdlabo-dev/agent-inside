@@ -80,7 +80,10 @@ test('AI SDK reservations exclude messages already covered by a summary', async 
       content: i < covered ? 'x'.repeat(500) : 'same',
     }));
     const { conversations, threadId } = messageHistory(rows, { through: String(covered - 1), summary: 'same' });
-    await agent.threads({ conversations }).run('hello', { threadId, scope: ['shop'], budget });
+    await agent
+      .threads({ conversations })
+      .thread({ id: threadId, scope: ['shop'] })
+      .run('hello', { budget });
   }
   assert.equal(holds.length, 2);
   assert.equal(holds[1], holds[0]);

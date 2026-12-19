@@ -23,6 +23,9 @@ mod meter;
 mod read_summaries;
 #[path = "src/signals.rs"]
 mod signals;
+#[cfg(target_arch = "wasm32")]
+#[path = "src/prompts/temporary.rs"]
+mod temporary;
 #[path = "src/tiers.rs"]
 mod tiers;
 #[cfg(target_arch = "wasm32")]
@@ -51,6 +54,7 @@ macro_rules! binding {
             println!("  readonly memory: WebAssembly.Memory;");
             println!("  buffer(size: number): number;");
             println!("  chat_previews(): number;");
+            println!("  temporary(): number;");
             println!("  read_summaries(): number;");
             println!("  measure(): number;");
             println!("  valid_preview(withRevision: boolean): 0 | 1;");

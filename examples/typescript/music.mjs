@@ -38,7 +38,7 @@ const listeners = [
 for (const { name, library } of listeners) {
   // In production, resolve the library from each authenticated request.
   const access = { context: { library } };
-  const turn = await agent.run('What was the last song I saved?', { ...access, threadId: null });
+  const turn = await agent.run('What was the last song I saved?', access);
   if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);
 
   const client = new Client({ name: 'offline', version: '1.0.0' });

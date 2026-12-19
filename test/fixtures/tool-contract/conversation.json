@@ -1,0 +1,9 @@
+{
+  "owner": ["venue", "staff"],
+  "other": ["venue/staff"],
+  "question": "A table for four tonight?",
+  "reply": "7 pm or 8 pm",
+  "followUp": "For six?",
+  "nextReply": "Only 8 pm",
+  "missing": "thread_not_found"
+}

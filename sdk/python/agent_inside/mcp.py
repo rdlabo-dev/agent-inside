@@ -10,9 +10,8 @@ from mcp.server import Server
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
-from . import Agent
 from ._mcp_tools import tool_fields
-from ._tools import Operations, tool_kind
+from ._tools import Operations
 from ._turn import Turn, accepts_arguments
 from ._utils import _invoke, _wire
 
@@ -30,6 +29,7 @@ _ACTION_OUTPUT = {
                 "confirmation_required",
                 "outcome_unknown",
                 "not_executed",
+                "version_conflict",
                 "thread_conflict",
                 "cancelled",
             ],
@@ -99,7 +99,7 @@ async def _direct(operations, name, args, context, operation, journal):
         reconciling = "reconcile" in request
         dispatched = dispatched or "execute" in request or reconciling
         try:
-            reply = await operations.action_step(request, journal, operation, None, context)
+            reply = await operations.action_step(request, journal, context)
             request = json.loads(turn.step(_wire({"value": reply})))
         except Exception:
             if not dispatched:
@@ -139,7 +139,13 @@ def create_mcp_server(
     on_get_prompt=None,
     on_completion=None,
 ):
-    """Serve an Agent or a request-scoped tool catalog at /mcp as a Streamable HTTP ASGI app."""
+    """Serve a tool sequence or request-scoped catalog at /mcp as a Streamable HTTP ASGI app."""
+
+    def bind(source):
+        operations = Operations(source)
+        return operations.with_version(version) if operation is not None else operations
+
+    fixed = None if callable(tools) else bind(tools)
     security = TransportSecuritySettings(allowed_hosts=allowed_hosts, allowed_origins=allowed_origins)
     if type(max_calls_per_second) is not int or max_calls_per_second < 1:
         raise ValueError("Expected a positive call limit")
@@ -155,17 +161,11 @@ def create_mcp_server(
         entries = {}
         try:
             private = await _invoke(context, ctx.request) if context else None
-            source = tools if isinstance(tools, Agent) else await _invoke(tools, ctx.request)
-            # Only a bound agent can supply the versioned approval contract.
-            operations = (
-                source._operations
-                if isinstance(source, Agent)
-                else Operations(fn for fn in source if tool_kind(fn) != "action")
-            )
+            operations = fixed or bind(await _invoke(tools, ctx.request))
             for key, spec in operations.mcp_specs():
                 if selected is not None and key != selected:
                     continue
-                if spec["kind"] == "action" and (operation is None or not operations.versioned):
+                if spec["kind"] == "action" and not operations.versioned:
                     continue
                 if not await operations.allowed(key, private):
                     continue

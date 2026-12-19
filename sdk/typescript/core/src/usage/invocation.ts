@@ -1,3 +1,4 @@
+import minToolOutputBytes from '../context/min-output.js';
 import policy from '../loop/policy.js';
 
 export function stepLimit(maxSteps: number = policy.defaultSteps) {
@@ -21,7 +22,7 @@ export interface InvocationLimits {
 const minima = {
   maxParallelReads: 1,
   maxSteps: 0,
-  maxToolOutputBytes: 128,
+  maxToolOutputBytes: minToolOutputBytes,
   maxRetries: 0,
   maxTokens: 0,
   maxOutputTokens: 1,

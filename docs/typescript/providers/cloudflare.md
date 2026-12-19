@@ -16,7 +16,7 @@ import { workersProvider } from '@agent-inside/core/cloudflare';
 // Inside the authenticated Worker handler, where env is available.
 const model = workersProvider(env.AI, env.GATEWAY_ID);
 const agent = createAgent({ model, tools });
-const thread = agent.startThread();
+const thread = agent.thread();
 const turn = await thread.run('A table for four tonight?');
 console.log(turn.text, turn.usage.totalTokens);
 ```
@@ -120,7 +120,8 @@ export function ask(env, question, storage, session, tools) {
     }),
     tools,
   }).threads(storage);
-  return agent.run(question, { scope: [session.tenantId, session.userId], threadId: session.threadId });
+  const scope = [session.tenantId, session.userId];
+  return agent.thread({ id: session.threadId, scope }).run(question);
 }
 ```
 
