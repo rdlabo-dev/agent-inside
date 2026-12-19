@@ -13,6 +13,21 @@ Include `chat` if you also use the built-in Chat Completions provider.
 python -m pip install './sdk/python[mcp]'
 ```
 
+## Share a lookup
+
+Pass existing functions directly when the same tools are available to
+every authenticated caller. No model or chat agent is required.
+
+```python
+from agent_inside.mcp import create_mcp_server
+
+def stock():
+    """Look up available stock."""
+    return {"available": 12}
+
+app = create_mcp_server("shop", tools=[stock], allowed_hosts=["shop.example.com"])
+```
+
 ## Share a permission rule
 
 Bind the venue to the authenticated caller. Use the current membership
@@ -65,12 +80,13 @@ call the read and cannot invoke the action.
 - Responses include JSON text and structured content. Older protocol versions
   keep records at the top level and wrap non-object values under `result`.
   For `PublicStock | None`, a missing record becomes `{"result": null}`.
-  Check [which fields are public](tools.md#validate-a-read-result) before enabling MCP. Results are limited to 1 MiB.
+  Check [which fields are public](tools.md#validate-a-read-result) before enabling MCP. The default `max_result_bytes` is 1 MiB (minimum 256 bytes).
 - Set `allowed_hosts` to your HTTP hostnames including nonstandard ports.
   List trusted browser origins in `allowed_origins` when needed. The default
   limit is 100 tool calls per second per server instance. Configure
   `max_calls_per_second` locally and enforce distributed quotas at your gateway.
-
+- Set `page_size` to paginate complete lists of visible tools, resources,
+  templates and prompts. Omit it if your callbacks handle their own cursors.
 
 ## Offer a change
 
@@ -92,7 +108,10 @@ def booking_server(agent):
     )
 ```
 
-A request resolver returning a list exposes reads and drafts.
+For MCP alone, replace `tools=agent` with `tools=[update]`,
+`contract_version="1"` and the same `approve=approve` callback as chat.
+A bound agent already owns these settings. Both forms use the same
+`context` and `operation` resolvers.
 With no `operation` resolver the adapter hides writes. Only versioned
 actions are eligible. A direct call bypasses model inference. The resolver
 must bind a stable business ID and durable journal to the authenticated
@@ -113,9 +132,13 @@ For `thread_conflict`, stop and check the operation binding. A confirmed
 ## Resources and prompts
 
 Pass `title`, `description`, `website_url`, `icons` and `instructions` to
-`create_mcp_server` for server information. Use
-`tool_metadata={"tables": {"title": "Table availability"}}` for a tool.
-Only `title`, `icons` and `_meta` may decorate visible tools.
+`create_mcp_server` for server information. For the [stock lookup](#share-a-lookup),
+pass `tool_metadata={stock: {"title": "Available stock", "openWorldHint": False}}`.
+Metadata follows the function object. A request resolver must return that
+same function to reuse its metadata. The adapter derives `readOnlyHint`
+from the tool kind. Supply `destructiveHint`, `idempotentHint` and
+`openWorldHint` only when known. The client can also display `icons`
+and read public `_meta` values.
 
 Reuse the installed MCP SDK's async callbacks for `on_list_resources`,
 `on_list_resource_templates`, `on_read_resource`, `on_list_prompts`,

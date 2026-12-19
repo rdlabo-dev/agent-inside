@@ -10,14 +10,6 @@
 
 Handles HTTP requests using the configured bearer authenticator to determine tool access.
 
-#### Properties
-
-##### authorization
-
-```ts
-readonly authorization: "bearer";
-```
-
 #### Methods
 
 ##### handle()
@@ -83,24 +75,12 @@ Handles requests or registers tools on a fresh SDK server using access supplied 
 | ----------------------------------------------------------- |
 | <a id="type-parameter-t"></a> `T` _extends_ `PortableTools` |
 
-#### Properties
-
-##### authorization
-
-```ts
-readonly authorization: "manual";
-```
-
 #### Methods
 
 ##### handle()
 
 ```ts
-handle<A extends McpRequestOptions<T>>(
-   request: Request,
-   options: AccessOptions<T, A>,
-   challenge?: (tool: ToolOperation<never>) => Promise<Response | undefined>
-): Promise<Response>;
+handle<A extends McpRequestOptions<T>>(request: Request, options: AccessOptions<T, A>): Promise<Response>;
 ```
 
 Handle an MCP request with caller-provided access.
@@ -113,11 +93,10 @@ Handle an MCP request with caller-provided access.
 
 ###### Parameters
 
-| Parameter    | Type                                                                           |
-| ------------ | ------------------------------------------------------------------------------ |
-| `request`    | `Request`                                                                      |
-| `options`    | `AccessOptions`\<`T`, `A`\>                                                    |
-| `challenge?` | (`tool`: `ToolOperation`\<`never`\>) => `Promise`\<`Response` \| `undefined`\> |
+| Parameter | Type                        |
+| --------- | --------------------------- |
+| `request` | `Request`                   |
+| `options` | `AccessOptions`\<`T`, `A`\> |
 
 ###### Returns
 
@@ -181,7 +160,7 @@ auth: McpAuth<ToolServices<NoInfer<T>>>;
 type McpRequestOptions<T extends PortableTools> = RequestAccess<ToolServices<T>>;
 ```
 
-Supplies trusted tool context and approval handling. Set `consumeApproval` to null to hide actions.
+Supplies trusted tool context and approval handling. Use readOnly to hide actions.
 
 #### Type Parameters
 

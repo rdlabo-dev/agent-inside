@@ -315,10 +315,10 @@ export type WorkersAuthOptions<Env, C extends object> = Omit<OAuthProviderOption
         scopes_supported?: never;
     };
     mcp: {
-        readonly authorization: 'manual';
-        handle: (request: Request, access: Pick<Dispatch<C>, 'context'> & {
-            consumeApproval?: Dispatch<C>['consumeApproval'] | null;
-        }, challenge?: Dispatch<C>['challenge']) => Promise<Response>;
+        register: (...args: never[]) => unknown;
+        handle: (request: Request, access: Omit<Dispatch<C>, 'accessVersion'> & {
+            readOnly?: boolean;
+        }) => Promise<Response>;
     };
     authorize(principal: Principal, env: Env): Promise<Access<NoInfer<C>> | null>;
     storage?(env: Env): TokenStore;
