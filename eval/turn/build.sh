@@ -4,10 +4,8 @@ cd "$(dirname "$0")/../../runtime"
 cmp ../LICENSE ../sdk/python/LICENSE
 cargo fmt --check
 cargo test --locked
-cargo build --locked --release --target wasm32-unknown-unknown
+sh ../eval/turn/build-host.sh
 cd ../eval/turn
-wasm-bindgen ../../runtime/target/wasm32-unknown-unknown/release/turn_probe.wasm --target web --out-dir dist
-echo '{"type":"module","private":true}' > dist/package.json
 (cd ../../sdk/python && maturin build --locked --release --out ../../eval/turn/dist/python --interpreter python3)
 ../../node_modules/.bin/tsc --skipLibCheck --noEmit --strict --allowImportingTsExtensions --resolveJsonModule --module preserve --target es2022 host.ts
 python3 -m venv .venv

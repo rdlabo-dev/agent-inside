@@ -4,7 +4,6 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { gzipSync } from 'node:zlib';
-import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 
 import { packTurns } from '../../sdk/typescript/core/dist/context/history.js';
@@ -17,7 +16,6 @@ rmSync(report, { force: true });
 const { reference, runDirect } = await import('./baseline.mjs');
 const { direct } = await import('./direct.mjs');
 
-await build({ entryPoints: ['host.ts'], outfile: 'dist/host.js', format: 'esm', bundle: true });
 const { initSync, replay, Turn, stockTool: stock } = await import('./dist/host.js');
 const wasm = readFileSync('dist/turn_probe_bg.wasm');
 const start = performance.now();
