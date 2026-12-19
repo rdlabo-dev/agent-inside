@@ -185,10 +185,32 @@ async function observe({ id, limits, budget, script, revokeOnReview, storage }, 
       return 'saved';
     },
   });
+  const conversations = lockedStore();
+  const now = Date.now;
+  if (id === 'expiry-during-save') {
+    const save = conversations.save;
+    conversations.save = async (key, value) => {
+      await save(key, value);
+      const interrupt = JSON.parse(value).state.interrupt;
+      if (interrupt?.state === 'pending') Date.now = () => interrupt.expiresAt;
+    };
+  }
   const thread = createAgent({ model, tools: { update } })
-    .threads({ conversations: lockedStore() }, { version: '1', checkpoints: true })
+    .threads({ conversations }, { version: '1', checkpoints: true })
     .thread({ scope });
-  const pending = await thread.run('change');
+  const pending = await thread.run('change').finally(() => {
+    Date.now = now;
+  });
+  if (id === 'expiry-during-save')
+    return {
+      status: pending.finishReason,
+      code: pending.errorCode,
+      trace,
+      tokens: pending.usage.totalTokens,
+      calls: pending.usage.calls.map(call => call.tokens),
+      interrupted: !!pending.interrupt,
+      writes,
+    };
   if (revokeOnReview)
     return { status: pending.finishReason, code: pending.errorCode, trace, tokens: pending.usage.totalTokens, writes };
   assert.equal(pending.finishReason, 'interrupted');
@@ -204,7 +226,6 @@ async function observe({ id, limits, budget, script, revokeOnReview, storage }, 
     assert.deepEqual(writes, []);
   }
   if (id === 'discard') assert.equal(await thread.discard(pending.runId), true);
-  const now = Date.now;
   try {
     if (id === 'expiry') Date.now = () => expiresAt;
     const turn = await thread.resume({ interruptId, approved: id !== 'decline' });

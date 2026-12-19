@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 from ._contracts import Interrupt, Metered, ProviderFailure, Result, Usage
 from ._schema import _matches, _portable, _schema
-from ._thread import Thread, _dialogue, _stream
+from ._thread import Thread, _dialogue, _stream, _ThreadError
 from ._thread import budget_scope as _budget_scope
 from ._tools import Operations as _Operations
 from ._tools import ToolKind, _AccessRevoked, tool
@@ -497,6 +497,13 @@ class Agent:
             elif "complete" in request:
                 return finish("completed")
             else:
-                if "pending" in request and await _invoke(journal.pending, deepcopy(request["pending"])) is not True:
-                    return finish("thread_conflict")
-                return finish(request["stop"])
+                if "pending" not in request:
+                    return finish(request["stop"])
+                # A deadline can pass during storage or before publishing the preview.
+                # Finish this turn with its recorded usage, just as for a rejected save.
+                try:
+                    if await _invoke(journal.pending, deepcopy(request["pending"])) is not True:
+                        return finish("thread_conflict")
+                    return finish(request["stop"])
+                except _ThreadError as error:
+                    return finish(error.code)

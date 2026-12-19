@@ -99,6 +99,19 @@
       "script": "booking"
     },
     {
+      "id": "expiry-during-save",
+      "script": "booking",
+      "expected": {
+        "status": "error",
+        "code": "thread_conflict",
+        "trace": ["classify", "generate", ["review", "update", { "guests": 4 }], ["preview", 4]],
+        "tokens": 71,
+        "calls": [2, 67, 2],
+        "interrupted": false,
+        "writes": []
+      }
+    },
+    {
       "id": "expiry",
       "expected": {
         "writes": [],

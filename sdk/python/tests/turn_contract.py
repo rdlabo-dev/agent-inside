@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from agent_inside import Agent, Metered, ToolKind, tool
 from test_journeys import Stock, quote
-from thread_store import action_thread, memory_store
+from thread_store import PendingJournal, action_thread, memory_store
 
 
 async def observe(case):
@@ -127,6 +127,26 @@ async def observe(case):
         return "saved"
 
     context = dict(revision="v1")
+    if name == "expiry-during-save":
+        with patch("time.time_ns", return_value=1_000_000_000) as clock:
+
+            class SlowJournal(PendingJournal):
+                def pending(self, record):
+                    saved = super().pending(record)
+                    clock.return_value += 10**18
+                    return saved
+
+            thread = action_thread(model, [update], store=memory_store(SlowJournal))
+            pending = await thread.run("change", context=context)
+        return dict(
+            status=pending.status,
+            code=pending.error_code,
+            trace=trace,
+            tokens=pending.usage.total_tokens,
+            calls=[call["tokens"] for call in pending.usage.calls],
+            interrupted=pending.interrupt is not None,
+            writes=writes,
+        )
     thread = action_thread(model, [update])
     pending = await thread.run("change", context=context)
     if case.get("revokeOnReview"):
