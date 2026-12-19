@@ -9,7 +9,7 @@ Configure your OpenTelemetry SDK in the host before creating the observer.
 npm install @agent-inside/core @agent-inside/otel '@opentelemetry/api@^1.10.0'
 ```
 
-Keep your existing [provider and tools](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/api.md#create-an-agent) and add `onEvent` when creating the agent.
+Keep your existing [provider and tools](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/api.md#create-an-agent) and pass `onEvent` to each run you want to trace.
 For AI SDK providers, use `aiSdk(provider)` from `@agent-inside/core/ai-sdk` as the model.
 
 ```ts
