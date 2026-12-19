@@ -699,7 +699,10 @@ fn reservation_contract() {
     let resume = || {
         let mut t = start(4, &catalog("v1")).unwrap();
         assert_eq!(step(&mut t, begin(pending.clone()))["preview"], call);
-        assert_eq!(step(&mut t, json!({"value":diff}))["pending"]["previewResult"], diff);
+        assert_eq!(
+            step(&mut t, json!({"value":diff}))["pending"]["previewResult"],
+            diff
+        );
         t
     };
     let consent = json!({"approved":pending,"authorized":true,"valid":true,"revision":"r1"});
