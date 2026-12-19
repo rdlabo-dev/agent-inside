@@ -1,3 +1,4 @@
+export { knownKeys } from './utils/options.js';
 import { tokenIssueScope } from './portable.js';
 import { runtime } from './wasm.js';
 

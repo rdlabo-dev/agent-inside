@@ -6,6 +6,27 @@
 
 ## Functions
 
+### knownKeys()
+
+```ts
+function knownKeys(value: object, keys: readonly string[]): boolean;
+```
+
+Check adapter settings without evaluating inherited or non-enumerable accessors.
+
+#### Parameters
+
+| Parameter | Type                |
+| --------- | ------------------- |
+| `value`   | `object`            |
+| `keys`    | readonly `string`[] |
+
+#### Returns
+
+`boolean`
+
+---
+
 ### scopeGrant()
 
 ```ts

@@ -227,8 +227,9 @@ export function createWorkersWorkspace<C extends object>(options: WorkspaceOptio
         const credential = 'id' in identity ? identity.id : identity.grantId;
         const client = 'label' in identity && typeof identity.label === 'string' ? identity.label : identity.clientId;
         const audience = actionAudience(identity.principal, identity.credentialVersion);
-        const approve =
-          store && typeof credential === 'string' && credential
+        const receipt =
+          consumeApproval ??
+          (store && typeof credential === 'string' && credential
             ? actionInbox(
                 store,
                 identity.principal.userId,
@@ -236,17 +237,15 @@ export function createWorkersWorkspace<C extends object>(options: WorkspaceOptio
                 client ?? 'Personal token',
                 JSON.stringify([audience, 'id' in identity ? 'pat' : 'oauth', credential]),
               )
-            : undefined;
+            : undefined);
         // Use dispatch time even if the token expires while the operation runs.
         const started = Date.now();
-        const response = await options.mcp.handle(
-          request,
-          {
-            context,
-            consumeApproval: consumeApproval ?? approve ?? null,
-          },
+        const response = await options.mcp.handle(request, {
+          context,
+          consumeApproval: receipt,
+          readOnly: !receipt,
           challenge,
-        );
+        });
         const personal = 'id' in identity && !('parent' in identity && identity.parent);
         if (response.ok && personal && typeof identity.id === 'string' && store?.recordTokenUse) {
           // A bookkeeping failure must never turn a completed mutation into a retry.

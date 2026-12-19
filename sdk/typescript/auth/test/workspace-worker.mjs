@@ -35,10 +35,10 @@ const options = {
   managementPath: '/user/mcp',
   consentPage: 'https://app.example/connect',
   mcp: {
-    authorization: 'manual',
-    async handle(request, access, challenge) {
-      const { context, consumeApproval: approve } = access;
-      if (request.headers.has('test-catalog')) return mcp.handle(request, access, challenge);
+    ...mcp,
+    async handle(request, access) {
+      const { context, consumeApproval: approve, challenge } = access;
+      if (request.headers.has('test-catalog')) return mcp.handle(request, access);
       if (request.headers.has('test-writes')) return Response.json(writes);
       if (request.headers.has('test-step-up')) {
         return (

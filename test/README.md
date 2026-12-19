@@ -23,6 +23,8 @@ without changing the fixture. Incompatible contracts get a new version.
 
 ## Other boundaries
 
+- [mcp-transport.json](fixtures/mcp-transport.json) checks visible pages, invalid
+  cursors and UTF-8 result limits over HTTP in TypeScript and Python.
 - [Permission and approval tests](shared.test.mjs) exercise the same action
   through a scoped agent, thread, standalone binding and MCP.
 - [Thread snapshot v1](../sdk/typescript/core/test/snapshot.v1.json) is the
