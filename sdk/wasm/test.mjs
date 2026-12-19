@@ -25,8 +25,8 @@ if (process.argv[3] === '--replay') {
   assert.ok(JSON.parse(turn.step('{"value":null}')).generate);
   turn.close();
   turn.close();
-  assert.throws(() => turn.step('{}'));
-  assert.throws(() => Turn.open(-1, '[]'));
+  assert.throws(() => turn.step('{"value":null}'), /closed turn/i);
+  assert.throws(() => Turn.open(-1, '[]'), TypeError);
 
   const defaultTurn = Turn.open(undefined, '[]');
   try {
@@ -34,7 +34,7 @@ if (process.argv[3] === '--replay') {
   } finally {
     defaultTurn.close();
   }
-  assert.throws(() => Turn.open(null, '[]'));
+  assert.throws(() => Turn.open(null, '[]'), TypeError);
 
   const parameters = {
     type: 'object',
@@ -95,7 +95,9 @@ if (process.argv[3] === '--replay') {
       tools: {
         stock: {
           parameters,
-          execute({ sku }) {
+          execute(args) {
+            const { sku } = args;
+            args.sku = 'edited by handler';
             history.push(sku);
             return sku === 'red' ? 12 : 4;
           },
@@ -108,8 +110,11 @@ if (process.argv[3] === '--replay') {
           input.evidence,
           history.map(sku => ({ call: { name: 'stock', args: { sku } }, result: sku === 'red' ? 12 : 4 })),
         );
+        // Edits in one callback must not change the next callback's evidence or dispatch.
+        if (input.evidence.length) input.evidence[0].call.args.sku = 'edited by model';
         if (input.review) {
           assert.deepEqual(input.review, proposed);
+          input.review.args.sku = 'edited by reviewer';
           proposed = undefined;
           if (name === 'revoked') enabled = false;
           return review[verdict++];

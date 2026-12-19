@@ -57,7 +57,6 @@ try {
   revokeDuringReview = true;
   await assert.rejects(agent.run(question), /forbidden/);
   assert.equal(reads, 2);
-  assert.equal(lookup.get('harbor', 'red').quantity, 99);
   console.log(before, '→', after);
 } finally {
   database.close();

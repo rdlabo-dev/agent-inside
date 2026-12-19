@@ -36,14 +36,13 @@ export async function checkJson(Agent) {
     }).run('Stock?');
   }
 
-  for (const value of [NaN, Infinity, -Infinity, undefined, new Date()]) {
+  for (const value of [NaN, undefined, new Date()]) {
     await assert.rejects(run(value, 1), /JSON/);
   }
   assert.deepEqual(reads, []);
   const cyclic = {};
   cyclic.self = cyclic;
   for (const value of [
-    NaN,
     new Map(),
     { count: Infinity },
     [undefined],

@@ -68,8 +68,8 @@ proposals, approval workflows, streaming or MCP.
 
 ## Check the SDK
 
-Run `sh sdk/wasm/check.sh` for a clean build, examples and tests. After
-preparing the existing [turn comparison](../../eval/turn/build.sh), run
+Run `sh sdk/wasm/check.sh` for a clean build, examples and tests. For the
+same replay as CI, run `npm ci`, `sh eval/turn/build-host.sh` and then
 `sh sdk/wasm/check.sh "$PWD/runtime"` for the cross-binding replay.
 
 Both APIs release their native handle through `Turn.close()`. Use
