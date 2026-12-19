@@ -99,7 +99,7 @@ Serialize turns in one conversation and retain completed question and answer pai
 #### `run`
 
 ```python
-run(question, **options)
+run(question, **options) -> Result
 ```
 
 Run a question with the conversation history and save the exchange on completion.

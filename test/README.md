@@ -7,6 +7,26 @@ Run `npm run conformance` from the repository root after `npm ci`.
 The suite uses the distributed JavaScript entry points, local tools, an in-process
 MCP transport and offline model responses. It makes no paid inference requests.
 
+## SDK agreement
+
+After building the TypeScript packages and installing the Python wheel with
+its chat and MCP extras, run `node test/sdk-contract.mjs` and
+`node test/python-client.mjs`. The wheel workflow runs both. The first sends
+the inputs from [turns.v1.json](fixtures/tool-contract/turns.v1.json) to each
+SDK and checks the ordered outcomes, including calls and writes. The second
+consumes real Starlette JSON and SSE responses with the TypeScript client.
+Add expected behavior to the fixture before changing a decision. Give each
+case a unique ID. A skipped case or an unexpected observation fails the run.
+
+With the [docs dependencies](../scripts/requirements-docs.txt) installed,
+`node scripts/api.mjs` compares public methods, constructor, turn and thread
+inputs, limits, allowances, decision fields, result and usage fields, tool
+kinds, statuses and shared HTTP codes. It also checks the option guides.
+This checks portable names and input presence, not complete type equivalence.
+See [SDK differences](../docs/sdk-differences.md) for host boundaries.
+Rust, Swift and Kotlin currently exercise [runtime replay](native/check.sh)
+only. Run the public cases before claiming SDK support.
+
 ## Stock contract v1
 
 [stock.v1.json](fixtures/stock.v1.json) is a language-neutral fixture. Define the

@@ -1,5 +1,11 @@
 export default {
   forbidden: [
+    {
+      name: 'no-adapters-in-core',
+      severity: 'error',
+      from: { path: '^sdk/typescript/core/src/' },
+      to: { path: '^sdk/typescript/(auth|mcp|otel)/src/' },
+    },
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
     {
       name: 'adapters-without-agent-root',

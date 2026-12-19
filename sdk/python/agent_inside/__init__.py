@@ -19,6 +19,18 @@ from ._utils import _deadline, _invoke, _optional_keyword, _wire
 __all__ = ["Agent", "Interrupt", "Metered", "ProviderFailure", "Result", "Thread", "Usage", "ToolKind", "tool"]
 
 
+# None marks a ceiling applied by the host before calling the runtime.
+_LIMITS = {
+    "max_steps": "maxSteps",
+    "max_tokens": "maxTokens",
+    "max_parallel_reads": "maxParallelReads",
+    "max_retries": "maxRetries",
+    "max_tool_output_bytes": "maxToolOutputBytes",
+    "max_output_tokens": None,
+    "timeout_ms": None,
+}
+
+
 def _unpack(result):
     metadata = {}
     if isinstance(result, Metered):
@@ -172,14 +184,7 @@ class Agent:
         if instructions is not None and not isinstance(instructions, str):
             raise TypeError("Expected instructions text")
         limits = limits or {}
-        runtime_limits = {
-            "max_steps": "maxSteps",
-            "max_tokens": "maxTokens",
-            "max_parallel_reads": "maxParallelReads",
-            "max_retries": "maxRetries",
-            "max_tool_output_bytes": "maxToolOutputBytes",
-        }
-        if limits.keys() - runtime_limits.keys() - {"max_output_tokens", "timeout_ms"}:
+        if limits.keys() - _LIMITS.keys():
             raise ValueError("invalid_limit")
         provider_options = {}
         if "max_output_tokens" in limits:
@@ -202,7 +207,7 @@ class Agent:
             if (entry["kind"] != "action" or journal is not None)
             and await self._operations.allowed(entry["name"], context)
         ]
-        turn = Turn.configured(_wire({v: limits[k] for k, v in runtime_limits.items() if k in limits}), _wire(catalog))
+        turn = Turn.configured(_wire({v: limits[k] for k, v in _LIMITS.items() if v and k in limits}), _wire(catalog))
         reads = await bind_catalog(catalog) if bind_catalog is not None else None
         trace = []
         turn.watch()

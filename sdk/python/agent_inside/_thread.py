@@ -423,7 +423,7 @@ class Thread:
         await self._finish(row, messages, result)
         return replace(result, thread_id=self.id)
 
-    async def run(self, question, **options):
+    async def run(self, question, **options) -> Result:
         """Run a question with the conversation history and save the exchange on completion."""
         return await self._run(question, options)
 

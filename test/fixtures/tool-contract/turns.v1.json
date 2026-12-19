@@ -1,0 +1,26 @@
+[
+  {
+    "id": "steps",
+    "limits": { "maxSteps": 0 },
+    "expected": { "status": "max_steps", "code": "exhausted", "calls": 0 }
+  },
+  {
+    "id": "tokens",
+    "limits": { "maxTokens": 0 },
+    "expected": { "status": "budget_exceeded", "code": "budget_exceeded", "calls": 0 }
+  },
+  {
+    "id": "allowance",
+    "budget": { "accountId": "user", "limitTokens": 0 },
+    "expected": { "status": "budget_exceeded", "code": "budget_exceeded", "calls": 0 }
+  },
+  {
+    "id": "typed",
+    "answer": { "count": 4 },
+    "expected": { "status": "completed", "output": { "count": 4 }, "remembered": true }
+  },
+  { "id": "approve", "expected": { "status": "completed", "writes": [4] } },
+  { "id": "decline", "expected": { "status": "completed", "writes": [] } },
+  { "id": "discard", "expected": { "rejected": true, "writes": [] } },
+  { "id": "expiry", "expected": { "rejected": true, "writes": [] } }
+]

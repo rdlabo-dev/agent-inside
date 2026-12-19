@@ -2,6 +2,7 @@
 
 import uuid
 from dataclasses import dataclass, field
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -41,7 +42,7 @@ class Result:
     thread_id: str | None = field(default=None, compare=False)
 
     @property
-    def status(self) -> str:
+    def status(self) -> Literal["completed", "interrupted", "max_steps", "budget_exceeded", "cancelled", "error"]:
         """Group finish reasons for display, reporting proposals and pending approvals as interrupted."""
         if self.finish_reason in ("confirmation_required", "proposal"):
             return "interrupted"

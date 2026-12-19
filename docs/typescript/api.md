@@ -104,6 +104,7 @@ on the thread handle throws before any model or tool is called.
 | -------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | `scope` | Optional without a store | On a direct run, identify the owner for accounting. Use `[tenantId, userId]` from the authenticated session. |
 | `prior` | None | On a direct run, pass authorized [question and answer pairs](context.md) in chronological order. |
+| `ephemeral` | None | Model-visible screen data for this turn. See [screen context](screen.md). |
 | `context`      | No services                                | Private object or function returning the current context or null. Required for tools typed with a required context.                        |
 | `budget`       | None | Supply a token allowance per run. Use `{ limitTokens, usedTokens, accountId }` to share a balance. |
 | `limits` | Runtime defaults | [Narrow steps, tokens, retries, output or timeout](invocation.md) for this call. |

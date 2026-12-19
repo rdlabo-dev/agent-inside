@@ -53,6 +53,25 @@ with an async context manager. For actions, the Python host provides a journal
 and checks authorization at claim time. Both services must verify a write
 against the approved revision and handle duplicate delivery.
 
+## Interpret a run
+
+Use TypeScript `finishReason` or Python `status` to branch on the outcome.
+Python also exposes the runtime's detailed `finish_reason`, a draft
+`proposal` and provider retry delay. TypeScript can turn a result into a
+Fetch response with `toResponse()`. Python hosts use the Starlette handler.
+
+Both report token totals, cost and calls. TypeScript additionally exposes
+the account balance, ledger entries and budget stop details for its
+transactional store. The store controls its clock and reservation lifetime.
+A busy reservation can produce `budget_busy` and denied access can produce
+`forbidden`. Python uses an explicit account ID and a host-owned journal
+with `run_id` for correlation. A changed journal revision can produce
+`version_conflict`.
+
+Pass an AbortSignal or use the stream controls in TypeScript. In Python,
+cancel the asyncio task and supply corrections through `steering`.
+These controls are specific to the execution environment.
+
 ## Shared conversation contract
 
 | Goal | TypeScript | Python |

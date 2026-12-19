@@ -5,7 +5,7 @@ from enum import IntEnum
 from pathlib import Path
 from typing import Literal, NotRequired, TypedDict
 
-from agent_inside import Agent, Metered, ProviderFailure, ToolKind, Usage, tool
+from agent_inside import Agent, Metered, ProviderFailure, Result, ToolKind, Usage, tool
 from thread_store import PendingJournal, action_thread, memory_store
 
 
@@ -55,6 +55,14 @@ class Steering(list):
 
 
 class TurnReplayTests(unittest.TestCase):
+    def test_public_status_groups_runtime_reasons(self):
+        usage = Usage(0, 0, 0, 0)
+        for reason in ("completed", "max_steps", "budget_exceeded", "cancelled"):
+            self.assertEqual(Result(None, reason, usage).status, reason)
+        for reason in ("confirmation_required", "proposal"):
+            self.assertEqual(Result(None, reason, usage).status, "interrupted")
+        self.assertEqual(Result(None, "unavailable", usage).status, "error")
+
     def test_versioned_approval(self):
         from agent_inside._turn import Turn
 
