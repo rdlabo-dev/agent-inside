@@ -180,6 +180,52 @@ test('a store ID connects sibling reads but cannot override the host scope', asy
 });
 
 for (const direct of [true, false])
+  test((direct ? 'direct' : 'SDK') + ' requires evidence without pinning the last read in a chain', async () => {
+    const calls = [];
+    const steps = [
+      direct
+        ? {
+            output: [
+              { type: 'function_call', name: 'answer_question', arguments: JSON.stringify({ message: 'unverified' }) },
+            ],
+          }
+        : { text: 'unverified' },
+      { name: 'product', args: {} },
+      { name: 'sales', args: { id: 12 } },
+      { text: 'seven' },
+    ];
+    const provider = replay({ read: 'sales', next: () => steps.shift() }, direct);
+    const tools = {
+      product: tool({
+        kind: 'read',
+        description: 'Product ID',
+        inputSchema: z.strictObject({}),
+        outputSchema: z.strictObject({ id: z.number() }),
+        execute() {
+          calls.push('product');
+          return { id: 12 };
+        },
+      }),
+      sales: tool({
+        kind: 'read',
+        description: 'Sales by product ID',
+        inputSchema: z.strictObject({ id: z.number() }),
+        execute({ id }) {
+          calls.push('sales');
+          assert.equal(id, 12);
+          return 7;
+        },
+      }),
+    };
+    const result = await createAgent({ model: direct ? provider : aiSdk(provider), tools }).run(
+      'Look up the product ID and report sales.',
+    );
+    assert.equal(result.text, 'seven');
+    assert.deepEqual(calls, ['product', 'sales']);
+    assert.equal(steps.length, 0);
+  });
+
+for (const direct of [true, false])
   test((direct ? 'direct' : 'SDK') + ' preserves classified reads alongside writes', async () => {
     let writes = 0,
       reads = 0;
