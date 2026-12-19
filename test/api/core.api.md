@@ -49,9 +49,7 @@ Public
 - monthlyBudget
 - readAgentRequest
 - reservedTokens
-- scopeGrant
 - summarizeRun
-- tokenIssueScope
 - tool
 
 ## @agent-inside/core/access
@@ -59,7 +57,6 @@ Public
 Public
 
 - scopeGrant
-- tokenIssueScope
 
 ## @agent-inside/core/portable
 
@@ -69,7 +66,6 @@ Public
 - PortableTools
 - ToolPreview
 - ToolServices
-- tokenIssueScope
 
 ## @agent-inside/core/provider
 
@@ -101,11 +97,6 @@ Public
 
 - storedCheckpoint
 
-Experimental
-
-- memorySchemas
-- screenStep
-
 ## @agent-inside/core/context
 
 Public
@@ -136,7 +127,6 @@ Public
 Public
 
 - Outcomes
-- ReplyTool
 - TokenHold
 - ToolCall
 - createReservationStore
@@ -151,10 +141,8 @@ Public
 - ToolKind
 - approvedAction
 - bindTools
-- currentSelection
 - pageCursor
 - pageToolResult
-- previousRead
 
 ## @agent-inside/core/ai-sdk
 
@@ -198,8 +186,7 @@ Public
 ```ts
 
 // access.d.ts
-export { tokenIssueScope };
-export declare function scopeGrant(input: {
+export declare function scopeGrant(tokenIssueScope: string, input: {
     current: readonly string[];
     scopes: readonly string[];
     requested?: readonly string[];
@@ -721,47 +708,6 @@ export declare const storedCheckpoint: z.ZodObject<{
     summary: z.ZodString;
     constraints: z.ZodOptional<z.ZodArray<z.ZodString>>;
 }, z.core.$strict>;
-export declare function memorySchemas({ maxIdLength, maxTextLength }: {
-    maxIdLength: number;
-    maxTextLength: number;
-}): {
-    checkpoint: z.ZodObject<{
-        through: z.ZodString;
-        summary: z.ZodString;
-    }, z.core.$strip>;
-    memory: z.ZodObject<{
-        checkpoint: z.ZodOptional<z.ZodObject<{
-            through: z.ZodString;
-            summary: z.ZodString;
-        }, z.core.$strip>>;
-        pending: z.ZodOptional<z.ZodArray<z.ZodObject<{
-            id: z.ZodOptional<z.ZodString>;
-            text: z.ZodString;
-        }, z.core.$strip>>>;
-        incomplete: z.ZodOptional<z.ZodBoolean>;
-        batch: z.ZodOptional<z.ZodObject<{
-            through: z.ZodString;
-            ids: z.ZodArray<z.ZodString>;
-            turns: z.ZodArray<z.ZodString>;
-        }, z.core.$strip>>;
-    }, z.core.$strip>;
-};
-export declare function screenStep(controls?: readonly {
-    id: number;
-    kind: 'input' | 'open' | 'press' | 'manual';
-}[]): z.ZodObject<{
-    message: z.ZodString;
-    fields: z.ZodArray<z.ZodObject<{
-        id: z.ZodInt | z.ZodLiteral<number>;
-        value: z.ZodString;
-    }, z.core.$strict>>;
-    replyOptions: z.ZodOptional<z.ZodArray<z.ZodString>>;
-    clarification: z.ZodOptional<z.ZodEnum<{
-        none: "none";
-        yes_no: "yes_no";
-    }>>;
-    action: z.ZodNull | z.ZodNullable<z.ZodLiteral<number>>;
-}, z.core.$strict>;
 
 // context/transcript.d.ts
 import type { Checkpoint, TranscriptThresholds, Memory } from './compaction.js';
@@ -818,7 +764,6 @@ export { type RunResult, type Usage } from './types/result.js';
 export type { ActionContext, ToolContext } from './types/tool.js';
 export { tool } from './tools/registry.js';
 export type { PortableRead, PortableAction, ToolOperation, PortableTools, Tools, ToolServices, } from './tools/registry.js';
-export { scopeGrant, tokenIssueScope } from './access.js';
 export { ToolKind } from './tools/define.js';
 export { monthlyBudget, reservedTokens } from './usage/budget.js';
 export { memoryBudgetStore } from './usage/budget-store.js';
@@ -838,7 +783,6 @@ export type Repair = 'retry' | 'arguments' | 'lookup' | 'clarify' | 'blocked';
 export type { AgentEvent } from './types/events.js';
 export type { PortableTools, ToolServices } from './tools/registry.js';
 export type { ToolPreview } from './tools/preview.js';
-export declare const tokenIssueScope = "tokens.issue";
 
 // provider.d.ts
 import type { DecisionProvider, StructuredTransport, Tier } from './types/provider.js';
@@ -1069,7 +1013,6 @@ export type ModelSchema = StandardSchemaV1 & StandardJSONSchemaV1;
 
 // structured.d.ts
 export type { ToolCall } from './types/tool.js';
-export { ReplyTool } from './tools/replies.js';
 export { modelHistory, mergeOutcomes, type Outcomes } from './routing/outcomes.js';
 export { createReservationStore, type TokenHold } from './usage/reservations.js';
 
@@ -1089,7 +1032,6 @@ import { z } from 'zod';
 export { ToolKind } from './tools/contract.js';
 export { bindTools } from './tools/binding.js';
 export type { ActionProjection } from './types/tool.js';
-export { currentSelection, previousRead } from './tools/builtins.js';
 export { approvedAction } from './tools/receipt.js';
 export { pageToolResult } from './tools/result-page.js';
 export declare const pageCursor: z.ZodOptional<z.ZodNullable<z.ZodString>>;
@@ -1120,19 +1062,6 @@ declare function bindCatalog<C extends object>(tools: Record<string, ToolOperati
     outputSchema: Record<string, unknown> | undefined;
     execute<O extends CallOptions<C>>(args: unknown, options: O & ExactKeys<O, CallOptions<C>>): Promise<unknown>;
 }[];
-
-// tools/builtins.d.ts
-import { z } from 'zod';
-export declare function currentSelection<C extends object>(name: (context: C) => string | null, description?: string): import("./registry.js").PortableRead<C extends object ? C : object, NoInfer<{
-    name: string | null;
-}>, z.ZodObject<{}, z.core.$strict>>;
-export declare function previousRead<C extends object, Value, Result>(options: {
-    description: string;
-    history: (context: C) => ReadonlyMap<number, Value>;
-    project: (value: Value | undefined, context: C) => Result;
-}): import("./registry.js").PortableRead<C extends object ? C : object, NoInfer<import("./output.js").FinalOutput<Awaited<Result>>>, z.ZodObject<{
-    readTurn: z.ZodNullable<z.ZodNumber>;
-}, z.core.$strict>>;
 
 // tools/confirmation.d.ts
 import writePolicy from './write-policy.js';
@@ -1400,14 +1329,6 @@ export declare function tool<S extends ToolInput | undefined = undefined, Result
 export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Output = FinalOutput<Result>, Raw = unknown, T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read>): PortableRead<C extends object ? C : object, NoInfer<Output>, InputOf<S>>;
 export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action>): PortableAction<C extends object ? C : object, InputOf<S>>;
 export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action | ToolKind.Proposal>): ToolOperation<C extends object ? C : object>;
-
-// tools/replies.d.ts
-export declare const ReplyTool: Readonly<{
-    readonly Answer: 'answer_question';
-    readonly Ask: 'ask_user';
-    readonly Blocker: 'explain_blocker';
-}>;
-export type ReplyTool = (typeof ReplyTool)[keyof typeof ReplyTool];
 
 // tools/result-page.d.ts
 export declare function pageToolResult<T>(value: T, cursor?: string | null): Promise<T | {

@@ -1,6 +1,5 @@
 import { ToolKind, tool } from '@agent-inside/core';
 import { createAgent, reservedTokens, type Provider } from '@agent-inside/core';
-import { ReplyTool } from '@agent-inside/core/structured';
 declare const provider: Provider;
 const assistant = createAgent({ model: provider, tools: {} });
 declare const account: Parameters<typeof reservedTokens<string>>[0];
@@ -9,9 +8,6 @@ await assistant.run('Hello', { budget: reservedTokens(account) });
 reservedTokens({ ...account, maxTurnTokens: 20, maxOutputTokens: 10 });
 const resultTurn = await assistant.run('Hello');
 resultTurn.text.toUpperCase();
-ReplyTool.Answer satisfies ReplyTool;
-// @ts-expect-error An unregistered name is not a built-in reply.
-'ask_usr' satisfies ReplyTool;
 import { z } from 'zod';
 const lookup = tool({
   kind: ToolKind.Read,
@@ -25,8 +21,7 @@ stock.text.toUpperCase();
 // @ts-expect-error Raw evidence is not a response field.
 void stock.count;
 
-const { screenStep } = await import('@agent-inside/core/context/schema');
-const typed = await assistant.run('stock?', { output: screenStep() });
+const typed = await assistant.run('stock?', { output: z.object({ fields: z.array(z.object({ id: z.number() })) }) });
 if (typed.finishReason === 'completed') typed.output.fields.map(field => field.id);
 const oldOptions = { model: provider, tools: {}, replies: { budget: { limitTokens: 100 } } };
 // @ts-expect-error Reply settings cannot override the ordinary agent.

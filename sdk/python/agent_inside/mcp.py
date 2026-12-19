@@ -143,19 +143,9 @@ def create_mcp_server(
     context=None,
     operation=None,
     tool_metadata=None,
-    title=None,
-    description=None,
-    instructions=None,
-    website_url=None,
-    icons=None,
-    on_list_resources=None,
-    on_list_resource_templates=None,
-    on_read_resource=None,
-    on_list_prompts=None,
-    on_get_prompt=None,
-    on_completion=None,
+    **sdk_options,
 ):
-    """Serve tools directly, from a request resolver or from an existing Agent at /mcp."""
+    """Serve authorized tools at /mcp. Pass server info and non-tool callbacks directly to the MCP SDK's Server."""
     security = TransportSecuritySettings(allowed_hosts=allowed_hosts, allowed_origins=allowed_origins)
     if type(max_calls_per_second) is not int or max_calls_per_second < 1:
         raise ValueError("Expected a positive call limit")
@@ -299,24 +289,22 @@ def create_mcp_server(
         except Exception:
             return _error("Tool failed")
 
-    # No Python parameter maps to a transport header. Avoid a second tools/list
-    # and permission lookup during the SDK's Mcp-Param header check.
+    # The SDK owns server metadata and extensions. Only wrap complete lists
+    # when the host requests the same page size across capabilities.
+    if page_size is not None:
+        for field in ("resources", "resource_templates", "prompts"):
+            key = "on_list_" + field
+            if key in sdk_options:
+                sdk_options[key] = pages(sdk_options[key], field)
+
+    # Explicit keywords prevent extensions from replacing authorized tool dispatch.
+    # No Python parameter maps to a transport header.
     server = Server(
         name,
         version=version,
-        title=title,
-        description=description,
-        instructions=instructions,
-        icons=icons,
-        website_url=website_url,
         on_list_tools=pages(list_tools, "tools"),
         on_call_tool=call_tool,
-        on_list_resources=pages(on_list_resources, "resources"),
-        on_list_resource_templates=pages(on_list_resource_templates, "resource_templates"),
-        on_read_resource=on_read_resource,
-        on_list_prompts=pages(on_list_prompts, "prompts"),
-        on_get_prompt=on_get_prompt,
-        on_completion=on_completion,
         get_tool_input_schema=lambda name: {},
+        **sdk_options,
     )
     return server.streamable_http_app(stateless_http=True, json_response=True, transport_security=security)

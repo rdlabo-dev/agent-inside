@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { checkWorker } from './worker-consumer.mjs';
+import { checkAuthBundle, checkWorker } from './worker-consumer.mjs';
 import { checkPackage, packWorkspaces, pinned } from './packages.mjs';
 
 // The consumer must resolve only the installed tarballs and their declared dependencies.
@@ -351,6 +351,7 @@ try {
       writeFileSync(join(cwd, 'provider.mts'), snippet);
     }
     if (name === 'shared') {
+      await checkAuthBundle(cwd);
       for (const file of [
         'shared',
         'approval',

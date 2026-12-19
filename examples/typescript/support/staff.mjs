@@ -1,4 +1,4 @@
-import { tokenIssueScope } from '@agent-inside/core';
+import { tokenIssueScope } from '@agent-inside/auth';
 import { inventory } from './inventory.mjs';
 import { tools } from './staff-tools.mjs';
 import { localAuth, principal } from './local-auth.mjs';

@@ -568,6 +568,16 @@ Configures an HTTPS resource with a personal token store, an OAuth verifier, or 
 | ------------------------------------------------------ |
 | <a id="type-parameter-c-2"></a> `C` _extends_ `object` |
 
+## Variables
+
+### tokenIssueScope
+
+```ts
+const tokenIssueScope: 'tokens.issue' = 'tokens.issue';
+```
+
+Scope required to issue a personal token through delegation.
+
 ## Functions
 
 ### createAuth()
@@ -599,3 +609,55 @@ OAuth discovery, personal tokens and delegation are exposed only when configured
 #### Returns
 
 [`ResourceAuth`](#resourceauth)\<`C`\> & (`O` _extends_ `object` ? `Metadata` : `unknown`) & (`O` _extends_ `TokenOptions` ? `object` : `unknown`) & (`O` _extends_ `Required`\<`TokenOptions`\> ? `Issuer` : `unknown`)
+
+---
+
+### scopeGrant()
+
+```ts
+function scopeGrant(input: object): object;
+```
+
+Check current membership, requested scopes and delegation against the verified credential.
+
+#### Parameters
+
+| Parameter                          | Type                                                                                                                                                                                                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `input`                            | \{ `current`: readonly `string`[]; `delegation?`: \{ `active`: readonly `string`[]; `expiresAt`: `number`; `parentExpiresAt`: `number`; `required`: readonly `string`[]; \}; `requested?`: readonly `string`[]; `scopes`: readonly `string`[]; \} |
+| `input.current`                    | readonly `string`[]                                                                                                                                                                                                                               |
+| `input.delegation?`                | \{ `active`: readonly `string`[]; `expiresAt`: `number`; `parentExpiresAt`: `number`; `required`: readonly `string`[]; \}                                                                                                                         |
+| `input.delegation.active`          | readonly `string`[]                                                                                                                                                                                                                               |
+| `input.delegation.expiresAt`       | `number`                                                                                                                                                                                                                                          |
+| `input.delegation.parentExpiresAt` | `number`                                                                                                                                                                                                                                          |
+| `input.delegation.required`        | readonly `string`[]                                                                                                                                                                                                                               |
+| `input.requested?`                 | readonly `string`[]                                                                                                                                                                                                                               |
+| `input.scopes`                     | readonly `string`[]                                                                                                                                                                                                                               |
+
+#### Returns
+
+`object`
+
+##### allowsRequested
+
+```ts
+allowsRequested: boolean;
+```
+
+##### canDelegate
+
+```ts
+canDelegate: boolean;
+```
+
+##### canIssue
+
+```ts
+canIssue: boolean;
+```
+
+##### scopes
+
+```ts
+scopes: string[];
+```

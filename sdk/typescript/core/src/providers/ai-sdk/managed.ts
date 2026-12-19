@@ -276,7 +276,6 @@ function managedAssistant(
         usage: ledger.total(),
         trace: observation.trace(),
       }),
-      options.modelHistory,
     );
     if (balance) result.budget = balance;
     return result;
@@ -284,7 +283,7 @@ function managedAssistant(
   return { catalog, names, run, mediaTiers: mediaRouter(models, media, reviewer) };
 }
 
-const modelKeys = ['tools', 'models', 'rates', 'modelInputBytes', 'modelHistory'];
+const modelKeys = ['tools', 'models', 'rates', 'modelInputBytes'];
 export function managedRuntime(options: ConnectedOptions, automatic = false): Runtime {
   checkKeys(options, [...modelKeys, 'provider'], 'AI SDK');
   if (

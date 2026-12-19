@@ -294,6 +294,45 @@ for (const channel of ['sdk', 'workers'])
       });
     }
 
+    for (const checkpoints of [false, true]) {
+      test('contract change with an unchanged preview rejects prior consent, checkpoints=' + checkpoints, async () => {
+        const { before, after, errorCode, writeCount } = approval.contractChange;
+        const storage = { conversations: lockedStore() };
+        const scope = ['restaurant', 'staff'];
+        let writes = 0;
+        const action = tool({
+          kind: ToolKind.Action,
+          description: 'Change reservation',
+          inputSchema: z.strictObject({ reservationId: z.string(), guests: z.int() }),
+          preview: () => approval.initialPreview,
+          approval: 'required',
+          execute() {
+            writes++;
+            return 'Saved';
+          },
+        });
+        function connect(version) {
+          const provider = reservationProvider();
+          return createAgent({
+            model: channel === 'workers' ? provider : aiSdk(provider),
+            tools: { [approval.tool]: action },
+          }).threads(storage, { version, ...(checkpoints && { checkpoints }) });
+        }
+        const first = connect(before).startThread({ scope });
+        const { interrupt } = await first.run('Update reservation 123');
+        const resumed = connect(after).resumeThread(first.id, { scope });
+        const result = await resumed.resume({ interruptId: interrupt.interruptId, approved: true });
+        assert.equal(writes, writeCount);
+        assert.equal(result.errorCode, errorCode);
+        const cancelled = await resumed.resume({ interruptId: interrupt.interruptId, approved: false });
+        assert.equal(cancelled.finishReason, 'completed');
+        const next = await resumed.run('Update reservation 123');
+        assert.equal(next.finishReason, 'interrupted');
+        assert.notEqual(next.interrupt.interruptId, interrupt.interruptId);
+        assert.equal(writes, writeCount);
+      });
+    }
+
     for (const scenario of approval.cases) {
       const { id, resumedPreview, expected } = scenario;
       test(id + ' ' + scenario.scenario + ' approval and write counts', async () => {

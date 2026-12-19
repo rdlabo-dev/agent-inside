@@ -171,45 +171,6 @@ Bind named tools for direct invocation with argument validation, access checks a
 
 ---
 
-### currentSelection()
-
-```ts
-function currentSelection<C extends object>(
-  name: (context: C) => string | null,
-  description?: string,
-): PortableRead<
-  C extends object ? C : object,
-  NoInfer<{
-    name: string | null;
-  }>,
-  ZodObject<{}, $strict>
->;
-```
-
-Expose just the display name selected by the host for this request.
-
-#### Type Parameters
-
-| Type Parameter                                         |
-| ------------------------------------------------------ |
-| <a id="type-parameter-c-1"></a> `C` _extends_ `object` |
-
-#### Parameters
-
-| Parameter      | Type                                   | Default value                               |
-| -------------- | -------------------------------------- | ------------------------------------------- |
-| `name`         | (`context`: `C`) => `string` \| `null` | `undefined`                                 |
-| `description?` | `string`                               | `'Read the name of the current selection.'` |
-
-#### Returns
-
-[`PortableRead`](@agent-inside.core.md#portableread)\<`C` _extends_ `object` ? `C` : `object`, `NoInfer`\<\{
-`name`: `string` \| `null`;
-\}\>, `ZodObject`\<\{
-\}, `$strict`\>\>
-
----
-
 ### pageToolResult()
 
 ```ts
@@ -250,50 +211,6 @@ Call with a freshly authorized JSON result. A cursor identifies content, never a
 `restarted`: `boolean`;
 `text`: `string`;
 \}\>
-
----
-
-### previousRead()
-
-```ts
-function previousRead<C extends object, Value, Result>(
-  options: object,
-): PortableRead<
-  C extends object ? C : object,
-  NoInfer<FinalOutput<Awaited<Result>>>,
-  ZodObject<
-    {
-      readTurn: ZodNullable<ZodNumber>;
-    },
-    $strict
-  >
->;
-```
-
-Address one authorized observation. Never infer a substitute turn or publish the record by default.
-
-#### Type Parameters
-
-| Type Parameter                                         |
-| ------------------------------------------------------ |
-| <a id="type-parameter-c-2"></a> `C` _extends_ `object` |
-| <a id="type-parameter-value"></a> `Value`              |
-| <a id="type-parameter-result"></a> `Result`            |
-
-#### Parameters
-
-| Parameter             | Type                                                                                                                                                                        |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `options`             | \{ `description`: `string`; `history`: (`context`: `C`) => `ReadonlyMap`\<`number`, `Value`\>; `project`: (`value`: `Value` \| `undefined`, `context`: `C`) => `Result`; \} |
-| `options.description` | `string`                                                                                                                                                                    |
-| `options.history`     | (`context`: `C`) => `ReadonlyMap`\<`number`, `Value`\>                                                                                                                      |
-| `options.project`     | (`value`: `Value` \| `undefined`, `context`: `C`) => `Result`                                                                                                               |
-
-#### Returns
-
-[`PortableRead`](@agent-inside.core.md#portableread)\<`C` _extends_ `object` ? `C` : `object`, `NoInfer`\<`FinalOutput`\<`Awaited`\<`Result`\>\>\>, `ZodObject`\<\{
-`readTurn`: `ZodNullable`\<`ZodNumber`\>;
-\}, `$strict`\>\>
 
 ## References
 
