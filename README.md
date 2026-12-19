@@ -113,21 +113,31 @@ flowchart TD
 
 ## Why Agent Inside?
 
-| Task | [Vercel AI SDK](https://ai-sdk.dev/docs/reference/ai-sdk-core/tool-loop-agent) | [Official MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) | Agent Inside |
-| --- | --- | --- | --- |
-| Main use | Build a model-driven tool loop | Build MCP clients and servers | Run chat and serve MCP from the same app tools |
-| Chat | Stream text as the model generates it | The host runs the conversation | Stream progress, then return the final reply |
-| Before a tool runs | Configure [tool approval](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling) | The host and server enforce their policies | Review the proposed call against the request and pause for approval when required |
-| If a quote changes during approval | Your app compares the terms | Your service checks the terms | The chat harness rechecks the preview and asks for fresh approval |
-| MCP | [Connect to servers](https://ai-sdk.dev/docs/ai-sdk-core/mcp-tools) | Expose or consume tools, resources and prompts | Serve the same lookups and access rules you use in chat |
+| Built-in TypeScript features | [AI SDK 7.1](https://vercel.com/blog/ai-sdk-7-1) | [MCP SDK 2.6](https://github.com/modelcontextprotocol/typescript-sdk/releases/tag/v2.6.0) | Agent Inside |
+| --- | :---: | :---: | :---: |
+| Agent execution loop | ✅ | — | ✅ |
+| Stream answer text as it’s generated | ✅ | — | — |
+| MCP client | ✅ | ✅ | — |
+| MCP server | — | ✅ | ✅ |
+| Human approval for tool calls in chat | ✅ | — | ✅ |
+| Model review of proposed tool calls before execution in chat | — | — | ✅ |
+| Shared tools and access rules for chat and MCP servers | — | — | ✅ |
+| Automatic read-only chat tool from an action’s preview | — | — | ✅ |
+| Fresh approval when a preview changes in chat | — | — | ✅ |
 
-Already using AI SDK? You can [keep your model connection](docs/typescript/providers/README.md#ai-sdk)
-and use Agent Inside for the tool loop. Your app still checks access and
-saves the approved change against the current version.
+✅ means the SDK or an official package provides the feature. A dash means
+your app or another library supplies it. For example, the MCP SDK supports
+[elicitation](https://ts.sdk.modelcontextprotocol.io/v2/servers/elicitation)
+while the chat host decides when to require approval.
 
-The external assistant runs its own model loop. MCP exposes the tools you
-register. To offer a quote over MCP, register a read that reuses the pricing
-logic. Automatic previews are available only in chat.
+Agent Inside streams progress, then sends the final reply. Its optional
+[AI SDK adapter](docs/typescript/providers/README.md#ai-sdk) currently targets
+[AI SDK 6](sdk/typescript/core/package.json). The table compares standalone SDKs.
+
+An [automatic chat preview](docs/typescript/tools.md#ask-what-would-change)
+shares the action’s `enabled` check. To give a quote its own access rule or
+offer it over MCP, register a separate read that reuses the pricing logic.
+Your app checks access and saves the change against the approved version.
 
 ## Documentation
 
