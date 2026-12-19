@@ -9,19 +9,11 @@ with external assistants over MCP.
 
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) without installing anything or using an API key.
 
-## Getting started
+## Examples
+
+Both examples use your app’s `model` and a `venue` the caller can access.
 
 ### TypeScript
-
-```sh
-npm install @agent-inside/core 'zod@^4.5.4'
-```
-
-#### Define your first lookup
-
-Use a `venue` the caller can access. The [TypeScript quickstart](docs/typescript/README.md)
-shows how to set up `model` and run the example on Node.js 22.19+.
-Live generation and review calls may incur charges.
 
 ```js
 import { ToolKind, createAgent, tool } from '@agent-inside/core';
@@ -44,14 +36,9 @@ if (result.finishReason !== 'completed') throw new Error(result.finishReason);
 console.log(result.text);
 ```
 
-#### Share the lookup over MCP
+#### Share the same tools over MCP
 
-Reuse the same `tools` object. [Authorize each request](docs/typescript/mcp.md) before exposing
-the venue’s tools to the external assistant.
-
-```sh
-npm install @agent-inside/mcp
-```
+Authorize each request before exposing the venue’s tools.
 
 ```js
 import { createMcpServer } from '@agent-inside/mcp';
@@ -60,19 +47,6 @@ const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
 ```
 
 ### Python
-
-Use CPython 3.12+ on Linux (x86_64, arm64), macOS arm64 or Windows x86_64.
-For both chat and MCP, use `[chat,mcp]` in place of `[chat]`.
-
-```sh
-# From the repository root with Rust installed
-python -m pip install './sdk/python[chat]'
-```
-
-#### Define your first lookup
-
-Use a `venue` the caller can access. The [Python quickstart](docs/python/README.md)
-shows how to set up `model` and run the example. Live generation and review calls may incur charges.
 
 ```python
 import asyncio
@@ -91,9 +65,9 @@ if result.finish_reason != "completed":
 print(result.text)
 ```
 
-#### Share the lookup over MCP
+#### Share the same tools over MCP
 
-Use the `tables` function above for a single venue behind [authentication middleware](docs/python/mcp.md).
+Authentication middleware supplies `request.state.user`.
 
 ```python
 from agent_inside.mcp import create_mcp_server
