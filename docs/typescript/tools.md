@@ -496,13 +496,12 @@ Direct and AI SDK agents derive this context when multiple reads are
 available and at least one declares a public output schema. The summary
 shows field names, primitive types and arrays. It omits record values.
 
-Declaring an output schema does not change routing. A single direct read
-can be selected when it resolves the request on its own. When an input
-requires another lookup, the model should choose the prerequisite first.
-For a read-only catalog with multiple reads, automatic routing skips
-classification when all tiers use the same model. An explicit classifier
-or a multi-model router can require a lookup before an answer, while
-keeping all authorized reads available for prerequisites.
+In a read-only catalog with multiple reads and a declared output schema,
+a classifier can require evidence before an answer while keeping all
+authorized reads available for prerequisites. Automatic routing skips
+classification for this catalog when all tiers use the same model.
+In other catalogs, a confident selection still narrows the first call
+to the selected read.
 
 The reviewer receives the summary only when it fits within 4,096 UTF-16
 code units, counting each JSON-encoded signature plus one separator.

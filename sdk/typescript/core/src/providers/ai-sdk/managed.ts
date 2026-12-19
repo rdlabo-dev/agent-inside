@@ -231,7 +231,7 @@ function managedAssistant(
               (async (question, prior) => {
                 const result = await decide(question, prior);
                 if (!thread.media)
-                  progress.selectRead(initialRead(observation, result?.metadata.read), readQuestion?.multipleReadsOnly);
+                  progress.selectRead(initialRead(observation, result?.metadata.read), readQuestion?.keepReadChoices);
                 return result;
               }),
           },

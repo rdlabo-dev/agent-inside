@@ -181,6 +181,7 @@ test('a store ID connects sibling reads but cannot override the host scope', asy
 
 for (const direct of [true, false])
   test((direct ? 'direct' : 'SDK') + ' requires evidence without pinning the last read in a chain', async () => {
+    const calls = [];
     const steps = [
       direct
         ? {
@@ -200,13 +201,17 @@ for (const direct of [true, false])
         description: 'Product ID',
         inputSchema: z.strictObject({}),
         outputSchema: z.strictObject({ id: z.number() }),
-        execute: () => ({ id: 12 }),
+        execute: () => {
+          calls.push('product');
+          return { id: 12 };
+        },
       }),
       sales: tool({
         kind: 'read',
         description: 'Sales by product ID',
         inputSchema: z.strictObject({ id: z.number() }),
         execute: ({ id }) => {
+          calls.push('sales');
           assert.equal(id, 12);
           return 7;
         },
@@ -216,6 +221,7 @@ for (const direct of [true, false])
       'Look up the product ID and report sales.',
     );
     assert.equal(result.text, 'seven');
+    assert.deepEqual(calls, ['product', 'sales']);
     assert.equal(steps.length, 0);
   });
 
