@@ -87,7 +87,10 @@ test('Python SDK runs the displayed reads, typed outputs and reviews in WASM', a
       assert.deepEqual(trace.result, result);
       assert.equal(trace.finishReason, 'completed');
       assert.deepEqual(trace.args, call.args);
-      assert.equal(trace.reviews.length, 1);
+      assert.deepEqual(
+        trace.reviews.map(r => r.decision),
+        ['accept'],
+      );
       assert.ok(inspect(trace, 'Reviewer').rows[0][1].includes(call.name));
       assert.ok(trace.events.some(e => e.type === 'tool.completed'));
       if (source === 'tables')

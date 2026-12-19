@@ -31,12 +31,18 @@ calculation buffer.
 Run `sh runtime/npm.sh` from the repository root with Rust 1.100.1,
 rustfmt and the wasm32-unknown-unknown target. Commit the generated ABI
 and Wasm together. The producer build uses the locked Cargo dependencies
-for exact decimal arithmetic. The npm compiler wrapper normalizes crate
+for exact decimal arithmetic. The shared Wasm compiler wrapper normalizes crate
 metadata and registry paths so macOS and Linux produce identical bytes.
 The same command with `--check` runs the Rust driver tests and checks both
 files. The ordinary npm build embeds the module for
 Node and browsers. Workers use the workerd export condition and a Wasm
 module loader. Consumers need no Rust installation or runtime downloads.
+
+For the Python Playground, install wasm-bindgen-cli 0.2.105 and run
+`sh runtime/python-web.sh` from the repository root. Commit the JS bridge
+and Wasm together. Both scripts accept `--check` to compare generated files
+without changing the checkout. The browser build uses its own Cargo target
+directory, separate from Python wheels and evaluation builds.
 
 The [Rust export test](src/policy.rs) checks the TypeScript prompt catalog,
 provider error vocabulary and standalone write rules. Regenerate them here with
