@@ -1,0 +1,26 @@
+name: Experimental Wasm SDK
+on:
+  pull_request:
+    paths:
+      - 'sdk/wasm/**'
+      - 'runtime/**'
+      - 'eval/turn/**'
+      - '.github/actions/prepare-replay/**'
+      - 'test/native/**'
+      - 'test/fixtures/tool-contract/**'
+      - '.github/workflows/sdk-wasm.yml'
+permissions:
+  contents: read
+jobs:
+  check-wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown
+      - uses: ./.github/actions/prepare-replay
+      - run: sh sdk/wasm/check.sh "$PWD/runtime"

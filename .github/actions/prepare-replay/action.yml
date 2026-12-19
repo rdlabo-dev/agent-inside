@@ -1,0 +1,21 @@
+name: Prepare SDK replay
+description: Build the TypeScript and Wasm reference for the native receipt comparison.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 22.23.3
+        cache: npm
+    - uses: actions/cache@v4
+      id: bindgen
+      with:
+        path: ~/.cargo/bin/wasm-bindgen
+        key: wasm-bindgen-${{ runner.os }}-${{ runner.arch }}-0.2.105-rust-1.100.1
+    - if: steps.bindgen.outputs.cache-hit != 'true'
+      shell: bash
+      run: cargo install wasm-bindgen-cli --version 0.2.105 --locked --bin wasm-bindgen
+    - shell: bash
+      run: |
+        npm ci
+        sh eval/turn/build-host.sh
