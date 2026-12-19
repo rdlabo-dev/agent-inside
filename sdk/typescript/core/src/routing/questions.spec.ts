@@ -1,3 +1,4 @@
+import { publicOutput } from '../tools/registry.js';
 import { expect, it } from 'vitest';
 import { lookupQuestion, readOptions, turnClassifier, turnQuestions } from './questions.js';
 
@@ -67,6 +68,14 @@ it('keeps the fallback local even when other is a selectable read', async () => 
 it('preserves explicit decisions and automatic multi-model routing', () => {
   const single = { routine: 'one', reasoning: 'one', advanced: 'one' };
   const decide = async () => undefined;
+  const reads = ['stock', 'sales'].map(name => ({ name, description: name, parameters: {} }));
+  expect(turnClassifier(decide, single, true, readOptions(lookupQuestion(reads, true)))).toBeTypeOf('function');
+  const typed = reads.map(read => ({ ...read, [publicOutput]: { type: 'object' } }));
+  const multiple = readOptions(lookupQuestion(typed, true));
+  expect(turnClassifier(decide, single, true, multiple)).toBeUndefined();
+  expect(turnClassifier(decide, single, false, multiple)).toBeTypeOf('function');
+  expect(turnClassifier(decide, { ...single, advanced: 'two' }, true, multiple)).toBeTypeOf('function');
+  expect(turnClassifier(decide, single, true, readOptions(lookupQuestion(typed, false)))).toBeTypeOf('function');
   const options = readOptions(undefined);
   expect(turnClassifier(decide, single, true, options)).toBeUndefined();
   expect(turnClassifier(decide, single, false, options)).toBeTypeOf('function');

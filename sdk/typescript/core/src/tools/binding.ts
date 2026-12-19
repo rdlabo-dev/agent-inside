@@ -15,11 +15,7 @@ import { publicOutput, toolEntries, type PortableTools, type ToolOperation, type
 type CallOptions<C> = Omit<ToolContext<C>, 'toolCallId'> & {
   reauthorize?: () => Promise<void>;
   /** Trusted hosts atomically consume an exact approval and return its business key. */
-  consumeApproval?: (
-    name: string,
-    input: unknown,
-    preview: import('./preview.js').ToolPreview,
-  ) => Promise<string | undefined>;
+  consumeApproval?: import('./preview.js').HostApproval;
   onInvalidArguments?: (fields: string[]) => void;
   /** Best-effort dispatch notification. Use authorization for admission decisions. */
   onActionStart?: () => void;

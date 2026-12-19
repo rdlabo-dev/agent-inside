@@ -7,10 +7,10 @@ Generated from source comments by `npm run api:update`.
 ### `Agent`
 
 ```python
-Agent(model, *, tools=(), approve=None, contract_version=None)
+Agent(model, *, tools=())
 ```
 
-Bind a model to application tools and an optional approval callback. Plain functions are reads.
+Bind a model to application tools. Plain functions are reads.
 
 #### `handle`
 
@@ -151,7 +151,7 @@ Token counts and cost in USD for a turn, with per-call details. Unknown totals a
 ### `tool`
 
 ```python
-tool(*, kind: ToolKind, enabled=True, preview=None, to_model_output=None, paginate=False)
+tool(*, kind: ToolKind, enabled=True, title=None, preview=None, approve=None, contract_version=None, to_model_output=None, paginate=False)
 ```
 
 Declare a tool role and access policy. Chat can quote an action's preview under the same access check.
@@ -161,7 +161,7 @@ Declare a tool role and access policy. Chat can quote an action's preview under 
 ### `create_mcp_server`
 
 ```python
-create_mcp_server(name, *, tools, allowed_hosts, allowed_origins=(), version='', max_calls_per_second=100, max_result_bytes=1024 * 1024, page_size=None, context=None, operation=None, approve=None, contract_version=None, tool_metadata=None, title=None, description=None, instructions=None, website_url=None, icons=None, on_list_resources=None, on_list_resource_templates=None, on_read_resource=None, on_list_prompts=None, on_get_prompt=None, on_completion=None)
+create_mcp_server(name, *, tools, allowed_hosts, allowed_origins=(), version='', max_calls_per_second=100, max_result_bytes=1024 * 1024, page_size=None, context=None, operation=None, tool_metadata=None, title=None, description=None, instructions=None, website_url=None, icons=None, on_list_resources=None, on_list_resource_templates=None, on_read_resource=None, on_list_prompts=None, on_get_prompt=None, on_completion=None)
 ```
 
 Serve tools directly, from a request resolver or from an existing Agent at /mcp.

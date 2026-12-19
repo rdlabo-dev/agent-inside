@@ -70,10 +70,10 @@ authorized callers. Reuse the pricing function and return only the public
 quote fields. Check that a caller with quote access alone can list and
 call the read and cannot invoke the action.
 
-- `tools(request)` may be synchronous or async. Return only authorized,
-  side-effect-free functions. An empty list hides every read. Listing
+- `tools(request)` may be synchronous or async. Return only authorized
+  functions. An empty list hides all tools. Listing
   and calling both resolve the catalog again, including calls by name.
-- Check the target venue in the service. Keep write handlers out of the read list.
+- Check the target venue in the service. Mark writes explicitly with `ToolKind.ACTION`.
 - The client sees docstrings, parameter schemas, declared output schemas and the
   [public result](tools.md#select-public-fields). Select public fields in the lookup. The adapter rejects invalid
   inputs before dispatch and keeps handler exception details private.
@@ -90,28 +90,27 @@ call the read and cannot invoke the action.
 
 ## Offer a change
 
-Use the same [agent and preview](tools.md#preview-a-change) as chat.
+Use the same [action and preview](tools.md#preview-a-change) as chat.
 This server expects middleware to authenticate the request and provide
 a trusted operation ID, a journal and request-scoped services.
 
 ```python
 from agent_inside.mcp import create_mcp_server
 
-def booking_server(agent):
+def booking_server(update):
     def operation(request, name, args):
         ctx = request.state.booking
         return ctx.operation_id, ctx.journal
 
     return create_mcp_server(
-        "booking", tools=agent, allowed_hosts=["booking.example.com"],
+        "booking", tools=[update], allowed_hosts=["booking.example.com"],
         context=lambda request: request.state.booking, operation=operation,
     )
 ```
 
-For MCP alone, replace `tools=agent` with `tools=[update]`,
-`contract_version="1"` and the same `approve=approve` callback as chat.
-A bound agent already owns these settings. Both forms use the same
-`context` and `operation` resolvers.
+Pass the same decorated `update` function to chat and MCP. The function owns
+its preview, approval callback and contract version. To share the entire
+catalog of a chat agent, pass `tools=agent`.
 With no `operation` resolver the adapter hides writes. Only versioned
 actions are eligible. A direct call bypasses model inference. The resolver
 must bind a stable business ID and durable journal to the authenticated
@@ -123,7 +122,10 @@ On `confirmation_required`, review the private pending record in the app.
 Clients supporting form elicitation can request a recheck. Their response
 cannot grant approval. Other clients can call again with the same arguments.
 The app must verify and atomically claim the [exact approval](confirmation.md#resume-the-operation).
-Only status crosses MCP. On a lost response, the server attempts receipt
+By default, only the status crosses MCP. An action with `to_model_output`
+shares the explicitly projected receipt as `text`. Keep private data out of
+that projection. A large receipt returns `completed` with `outputOmitted: true`.
+A draft returns `proposed` without executing a write. On a lost response, the server attempts receipt
 reconciliation and a later call can resume it. For `outcome_unknown`, keep
 the original ID and check the business record. Never start a second write.
 For `thread_conflict`, stop and check the operation binding. A confirmed
@@ -132,10 +134,11 @@ For `thread_conflict`, stop and check the operation binding. A confirmed
 ## Resources and prompts
 
 Pass `title`, `description`, `website_url`, `icons` and `instructions` to
-`create_mcp_server` for server information. For the [stock lookup](#share-a-lookup),
-pass `tool_metadata={stock: {"title": "Available stock", "openWorldHint": False}}`.
-Metadata follows the function object. A request resolver must return that
-same function to reuse its metadata. The adapter derives `readOnlyHint`
+`create_mcp_server` for server information. Set a display name with
+`@tool(kind=ToolKind.READ, title="Available stock")`. For the [stock lookup](#share-a-lookup),
+pass `tool_metadata={stock: {"openWorldHint": False}}`. Metadata follows the
+function object. A request resolver must return that same function to reuse
+its metadata. The adapter derives `readOnlyHint`
 from the tool kind. Supply `destructiveHint`, `idempotentHint` and
 `openWorldHint` only when known. The client can also display `icons`
 and read public `_meta` values.

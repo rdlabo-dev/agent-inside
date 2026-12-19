@@ -17,11 +17,11 @@ from agent_inside._turn import Turn
 def quote(guests: int):
     return dict(revision="private", summary="Change seats", changes={"guests": {"after": guests}})
 
-@tool(kind=ToolKind.ACTION, preview=quote)
+@tool(kind=ToolKind.ACTION, preview=quote, contract_version="1")
 def change(guests: int, *, expected_version):
     raise AssertionError("A quote cannot write")
 
-agent = Agent(None, tools=[change], contract_version="1")
+agent = Agent(None, tools=[change])
 json.dumps(await agent._operations.read("preview_change", {"guests": 3}, None))
 `);
   assert.deepEqual(JSON.parse(result), { summary: 'Change seats', changes: { guests: { after: 3 } } });

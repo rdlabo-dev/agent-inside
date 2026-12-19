@@ -42,7 +42,8 @@ export function structuredTools<Context extends object>(options: {
     const metadata = routing();
     const prepared = plan.prepare(step - successfulSteps.size, metadata);
     let { tools, required } = prepared;
-    if (catalog && !repair && required && required === metadata.read) progress.selectRead(required);
+    if (catalog && !repair && required && required === metadata.read)
+      progress.selectRead(required, plan.readQuestion?.keepReadChoices);
     const input: StructuredQuery['input'] = [...prepared.input];
     const facts = options.observation.journal?.restored;
     const combined = currentFacts(facts?.length ? [...facts, ...evidence] : evidence);
