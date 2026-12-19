@@ -1,5 +1,5 @@
 import { scopeGrant, tokenIssueScope } from '@agent-inside/core/access';
-import type { PortableTools, ToolAccess } from '@agent-inside/core/portable';
+import type { PortableTools, ToolPreview } from '@agent-inside/core/portable';
 
 /** The verified user. Supply tenant and scope only when they are part of the app's identity. */
 export interface Principal {
@@ -36,7 +36,7 @@ export interface Access<C extends object> extends Grant {
   /** Only identify operations this member may discover and obtain through additional OAuth consent. */
   stepUp?(context: C, tool: Tool): readonly string[] | undefined;
   /** Use an existing approval journal. Core still requires confirmation when no approval is available. */
-  consumeApproval?: ToolAccess<C>['consumeApproval'];
+  consumeApproval?(name: string, input: unknown, preview: ToolPreview): Promise<string | undefined>;
 }
 
 export interface Policy<C extends object> {
@@ -80,6 +80,20 @@ export function snapshot({ userId, tenantId, scopeId }: Principal): Principal {
     ...(scopeId !== undefined && { scopeId }),
   });
 }
+export function knownKeys(value: object, keys: readonly string[]) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  for (
+    let current: object | null = value;
+    current && current !== Object.prototype;
+    current = Object.getPrototypeOf(current)
+  ) {
+    for (const key of Object.getOwnPropertyNames(current)) {
+      if (current !== value && key === 'constructor') continue;
+      if (!keys.includes(key)) return false;
+    }
+  }
+  return true;
+}
 export async function resolveAccess<C extends object>(policy: Policy<C>, input: Principal) {
   const access = await policy.authorize(snapshot(input));
   if (!access) return null;
@@ -95,7 +109,14 @@ export async function resolveAccess<C extends object>(policy: Policy<C>, input: 
   return { access, scopes: [...new Set(scopes)], resourceIds, accessVersion, credentialVersion };
 }
 
-export type Dispatch<C extends object> = ToolAccess<C> & { accessVersion: string };
+export interface Dispatch<C extends object> {
+  context: C;
+  accessVersion: string;
+  /** Return a challenge only for a disclosable scope denial. */
+  challenge?(tool: Tool): Promise<Response | undefined>;
+  /** Consume the current caller's exact approval once. */
+  consumeApproval?: Access<C>['consumeApproval'];
+}
 
 export function bearerChallenge(metadataUrl?: string) {
   return metadataUrl ? 'Bearer resource_metadata="' + metadataUrl + '"' : 'Bearer';

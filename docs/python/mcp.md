@@ -135,9 +135,10 @@ For `thread_conflict`, stop and check the operation binding. A confirmed
 
 Pass `title`, `description`, `website_url`, `icons` and `instructions` to
 `create_mcp_server` for server information. Set a display name with
-`@tool(kind=ToolKind.READ, title="Table availability")`. For MCP-specific
-metadata, use `tool_metadata={tables: {"openWorldHint": False}}`.
-Key metadata by the function itself. The adapter derives `readOnlyHint`
+`@tool(kind=ToolKind.READ, title="Available stock")`. For the [stock lookup](#share-a-lookup),
+pass `tool_metadata={stock: {"openWorldHint": False}}`. Metadata follows the
+function object. A request resolver must return that same function to reuse
+its metadata. The adapter derives `readOnlyHint`
 from the tool kind. Supply `destructiveHint`, `idempotentHint` and
 `openWorldHint` only when known. The client can also display `icons`
 and read public `_meta` values.

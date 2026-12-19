@@ -250,6 +250,9 @@ return mcp.handle(request, {
 });
 ```
 
+Only HTTP `handle(request, access)` uses `access.challenge` to request
+additional OAuth consent. With `register()`, your transport owns HTTP responses.
+
 Omit `consumeApproval` to follow each action's approval requirement. Set `readOnly: true`
 to hide actions for this request. A callback requires a matching approval for every action,
 even one marked `not_required`. An action without a preview cannot run in this mode.

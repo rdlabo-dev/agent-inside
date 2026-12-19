@@ -1,10 +1,11 @@
-import { knownKeys, type ToolAccess, type PortableTools, type ToolServices } from '@agent-inside/core/portable';
 import { z } from 'zod';
+import type { PortableTools, ToolServices } from '@agent-inside/core/portable';
 import { bindTools, ToolKind } from '@agent-inside/core/tools';
 import type {
   AuthenticatedMcpServer,
   AuthenticatedMcpServerOptions,
   McpAuth,
+  RequestAccess,
   McpRequestOptions,
   McpServer,
   McpServerOptions,
@@ -57,9 +58,24 @@ export function createMcpServer<T extends PortableTools>(
   return buildServer(options);
 }
 
+function knownKeys(value: object, keys: readonly string[]) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  for (
+    let current: object | null = value;
+    current && current !== Object.prototype;
+    current = Object.getPrototypeOf(current)
+  ) {
+    for (const key of Object.getOwnPropertyNames(current)) {
+      if (current !== value && key === 'constructor') continue;
+      if (!keys.includes(key)) return false;
+    }
+  }
+  return true;
+}
+
 const requestKeys = ['context', 'consumeApproval', 'challenge', 'readOnly'];
 const bearerKeys = [...requestKeys, 'accessVersion'];
-function validAccess<C>(access: ToolAccess<C> & { accessVersion?: string }, bearer: boolean) {
+function validAccess<C>(access: RequestAccess<C> & { accessVersion?: string }, bearer: boolean) {
   return (
     knownKeys(access, bearer ? bearerKeys : requestKeys) &&
     !!access.context &&

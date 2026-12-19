@@ -181,17 +181,17 @@ mcp: object;
 ###### mcp.handle
 
 ```ts
-handle: (request: Request, access: ToolAccess<C>) => Promise<Response>;
+handle: (request: Request, access: ManualAccess<C>) => Promise<Response>;
 ```
 
 Dispatch the authenticated MCP request with the resolved access.
 
 ###### Parameters
 
-| Parameter | Type                |
-| --------- | ------------------- |
-| `request` | `Request`           |
-| `access`  | `ToolAccess`\<`C`\> |
+| Parameter | Type                  |
+| --------- | --------------------- |
+| `request` | `Request`             |
+| `access`  | `ManualAccess`\<`C`\> |
 
 ###### Returns
 

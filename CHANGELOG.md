@@ -8,10 +8,17 @@
   `Agent(model, tools=tools)` and `create_mcp_server(..., tools=tools)`.
   Update the browser Wasm and Python wheel together. The Rust approval
   command carries the preview inside `pending.previewResult`.
-- **Breaking MCP change.** Key tool metadata by the tool object or
-  function. Set the title on the tool. On TypeScript manual servers pass
-  `challenge` in the request options and use `readOnly: true` for read-only
-  access. Python drafts now return `{"status":"proposed"}`. Check every
+
+- **Breaking changes for MCP adapters.** Key TypeScript `toolMetadata` by
+  tool object in a `Map` and Python `tool_metadata` by function. Move
+  TypeScript `annotations` hints into those entries and set titles on tools.
+  For manual HTTP access, replace `consumeApproval: null` with `readOnly: true`
+  and move the third `handle` argument into `access.challenge`. Forward
+  `register` when wrapping a manual server for Workers. The `authorization`
+  tag is gone. See the [TypeScript](sdk/typescript/mcp/README.md) and
+  [Python](docs/python/mcp.md) examples.
+  Move Python `tool_metadata` titles to `@tool(title=..., kind=...)`.
+  Python drafts now return `{"status":"proposed"}`. Check every
   action's `to_model_output` before sharing it over MCP. The projected
   public receipt is now included as `text`. Without a projection the
   client receives only the status.

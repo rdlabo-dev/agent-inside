@@ -48,7 +48,7 @@ Change `accessVersion` whenever effective access changes.
 ##### authenticate()
 
 ```ts
-authenticate(request: Request): Promise<Response | ToolAccess<C> & object>;
+authenticate(request: Request): Promise<Response | RequestAccess<C> & object>;
 ```
 
 Resolve MCP request credentials or return an authentication response.
@@ -61,7 +61,7 @@ Resolve MCP request credentials or return an authentication response.
 
 ###### Returns
 
-`Promise`\<`Response` \| `ToolAccess`\<`C`\> & `object`\>
+`Promise`\<`Response` \| `RequestAccess`\<`C`\> & `object`\>
 
 ---
 
@@ -157,7 +157,7 @@ auth: McpAuth<ToolServices<NoInfer<T>>>;
 ### McpRequestOptions
 
 ```ts
-type McpRequestOptions<T extends PortableTools> = ToolAccess<ToolServices<T>>;
+type McpRequestOptions<T extends PortableTools> = RequestAccess<ToolServices<T>>;
 ```
 
 Supplies trusted tool context and approval handling. Use readOnly to hide actions.

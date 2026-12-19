@@ -26,6 +26,12 @@ thread when the tool set changes. Keep a retention policy for saved answers.
 If you already manage history, `agent.run(question, prior=pairs)` accepts
 ordered question and answer pairs.
 
+To quote a change and commit it later in the same stored thread, pass
+`operation` and its `journal` to `thread.run` from the first turn. Adding
+them later can change the available tools and prevent the thread from
+loading its history. Give each new turn a fresh operation ID. Keep the
+original ID and journal when resuming or recovering that operation.
+
 ## Resume an action
 
 For a stored thread, show the pending preview from the [journal](confirmation.md)

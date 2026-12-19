@@ -150,7 +150,7 @@ export interface MysqlWorkspaceOptions<Q, Table> {
 export declare function createMysqlWorkspaceStore<Q, Table>({ sql, table, tokenHistoryMs, execute, transaction, }: MysqlWorkspaceOptions<Q, Table>): WorkspaceStore;
 
 // policy.d.ts
-import type { PortableTools, ToolAccess } from '@agent-inside/core/portable';
+import type { PortableTools, ToolPreview } from '@agent-inside/core/portable';
 export interface Principal {
     readonly userId: string;
     readonly tenantId?: string;
@@ -173,14 +173,17 @@ export interface Access<C extends object> extends Grant {
     accessVersion: string;
     credentialVersion?: string;
     stepUp?(context: C, tool: Tool): readonly string[] | undefined;
-    consumeApproval?: ToolAccess<C>['consumeApproval'];
+    consumeApproval?(name: string, input: unknown, preview: ToolPreview): Promise<string | undefined>;
 }
 export interface Policy<C extends object> {
     authorize(principal: Principal): Promise<Access<C> | null>;
 }
-export type Dispatch<C extends object> = ToolAccess<C> & {
+export interface Dispatch<C extends object> {
+    context: C;
     accessVersion: string;
-};
+    challenge?(tool: Tool): Promise<Response | undefined>;
+    consumeApproval?: Access<C>['consumeApproval'];
+}
 
 // tokens.d.ts
 import { type Policy, type Grant, type Principal, type Identity } from './policy.js';
@@ -304,17 +307,19 @@ export interface WorkspaceClient {
 }
 
 // workers-oauth.d.ts
-import { type ToolAccess } from '@agent-inside/core/portable';
 import OAuthProvider, { type OAuthProviderOptions } from '@cloudflare/workers-oauth-provider';
 import { type Dispatch, type Access, type Principal, type Identity } from './policy.js';
 import { type TokenStore } from './tokens.js';
+type ManualAccess<C extends object> = Omit<Dispatch<C>, 'accessVersion'> & {
+    readOnly?: boolean;
+};
 export type WorkersAuthOptions<Env, C extends object> = Omit<OAuthProviderOptions<Env>, 'resourceMetadata' | 'apiRoute' | 'apiHandler' | 'apiHandlers' | 'resolveExternalToken'> & {
     resourceMetadata: OAuthProviderOptions<Env>['resourceMetadata'] & {
         scopes_supported?: never;
     };
     mcp: {
         register: (...args: never[]) => unknown;
-        handle: (request: Request, access: ToolAccess<C>) => Promise<Response>;
+        handle: (request: Request, access: ManualAccess<C>) => Promise<Response>;
     };
     authorize(principal: Principal, env: Env): Promise<Access<NoInfer<C>> | null>;
     storage?(env: Env): TokenStore;

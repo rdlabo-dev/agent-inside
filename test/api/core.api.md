@@ -67,10 +67,8 @@ Public
 
 - AgentEvent
 - PortableTools
-- ToolAccess
 - ToolPreview
 - ToolServices
-- knownKeys
 - tokenIssueScope
 
 ## @agent-inside/core/provider
@@ -837,19 +835,10 @@ export { createBudget, type BudgetPolicyStore } from './usage/policy.js';
 export type Repair = 'retry' | 'arguments' | 'lookup' | 'clarify' | 'blocked';
 
 // portable.d.ts
-import type { PortableTools, ToolServices } from './tools/registry.js';
-import type { HostApproval, ToolPreview } from './tools/preview.js';
-export { knownKeys } from './utils/options.js';
 export type { AgentEvent } from './types/events.js';
-export type { PortableTools, ToolServices };
-export type { ToolPreview };
+export type { PortableTools, ToolServices } from './tools/registry.js';
+export type { ToolPreview } from './tools/preview.js';
 export declare const tokenIssueScope = "tokens.issue";
-export interface ToolAccess<C> {
-    readOnly?: boolean;
-    challenge?: ((tool: PortableTools[string]) => Promise<Response | undefined>) | undefined;
-    context: C;
-    consumeApproval?: HostApproval | undefined;
-}
 
 // provider.d.ts
 import type { DecisionProvider, StructuredTransport, Tier } from './types/provider.js';
@@ -2295,7 +2284,6 @@ export declare function summarizeRun(turn: Pick<RunResult, 'trace' | 'usage'>, .
 };
 
 // utils/options.d.ts
-export declare function knownKeys(value: object, keys: readonly string[]): boolean;
 type Keys<T> = T extends unknown ? keyof T : never;
 export type ExactKeys<T, Shape> = Record<Exclude<Keys<T>, Keys<Shape>>, never>;
 ```

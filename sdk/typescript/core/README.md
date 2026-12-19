@@ -71,3 +71,8 @@ Expect **7 or 8 pm** for four and **only 8 pm** for six. Change the times in
 - [Share tools and permissions](https://github.com/rdlabo-dev/agent-inside/blob/main/examples/typescript/shared.mjs) across chat and MCP.
 
 [Public API](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/api.md) · [Peer dependencies](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/api.md#compatibility-before-10) · [Source map](https://github.com/rdlabo-dev/agent-inside/blob/main/sdk/typescript/core/src/README.md)
+
+## Upgrading tools
+
+Define operations with Core and supply them to the model adapter. An action with just `preview` offers a quote in chat and requires approval to execute.
+See the [breaking changes and migration guide](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/tool-migration.md).
