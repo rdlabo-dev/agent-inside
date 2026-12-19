@@ -80,20 +80,16 @@ first.execute({}, { context });
 
 import { createAuth } from '@agent-inside/auth';
 
-const resource = createAuth({
+const auth = createAuth({
   resource: 'https://app.example/mcp',
   oauth: { issuer: 'https://issuer.example', verify: async () => null },
-  authorize: async () => ({ context, scopes: [Permission.InventoryRead], accessVersion: '1' }),
+  authorize: async () => ({
+    context: ({ scopes }) => (scopes.includes(Permission.InventoryRead) ? context : null),
+    scopes: [Permission.InventoryRead],
+    accessVersion: '1',
+  }),
 });
 import type { AuthenticatedMcpServerOptions } from '@agent-inside/mcp';
-const auth = {
-  async authenticate(request: Request) {
-    const grant = await resource.authenticate(request);
-    if (grant instanceof Response) return grant;
-    if (!grant.scopes.includes('inventory.read')) return new Response(null, { status: 403 });
-    return { context: grant.context, accessVersion: grant.accessVersion };
-  },
-};
 const protectedTools = { inventory };
 const configured = {
   name: 'shop',
@@ -102,14 +98,18 @@ const configured = {
   auth,
 } satisfies AuthenticatedMcpServerOptions<typeof protectedTools>;
 const protectedServer = createMcpServer(configured);
-// @ts-expect-error ResourceAuth returns raw OAuth scopes that the host must apply first.
-createMcpServer({ ...configured, auth: resource });
 declare const mixedAccess:
   { context: Services; scopes: readonly string[] } | { context: Services; consumeApproval: null };
 // @ts-expect-error Every member of the access union must be ready for dispatch.
 mcp.handle(request, mixedAccess);
 // @ts-expect-error Authentication requires a credential verifier.
-createAuth({ authorize: async () => ({ context, scopes: [], accessVersion: '1' }) });
+createAuth({
+  authorize: async () => ({
+    context: ({ scopes }) => (scopes.includes(Permission.InventoryRead) ? context : null),
+    scopes: [],
+    accessVersion: '1',
+  }),
+});
 
 protectedServer.handle(request);
 // @ts-expect-error Bearer approval callbacks must come from the authenticated grant.
@@ -119,7 +119,7 @@ protectedServer.handle(request, { context });
 const missing = createAuth({
   resource: 'https://app.example/mcp',
   oauth: { issuer: 'https://issuer.example', verify: async () => null },
-  authorize: async () => ({ context: {}, scopes: [], accessVersion: '1' }),
+  authorize: async () => ({ context: () => ({}), scopes: [], accessVersion: '1' }),
 });
 // @ts-expect-error Required services cannot be omitted.
 createMcpServer({ name: 'shop', version: '1', tools: { inventory }, auth: missing });
@@ -128,7 +128,11 @@ declare const storage: import('@agent-inside/auth').TokenStore;
 const personal = createAuth({
   resource: 'https://app.example/mcp',
   storage,
-  authorize: async () => ({ context, scopes: [Permission.InventoryRead], accessVersion: '1' }),
+  authorize: async () => ({
+    context: ({ scopes }) => (scopes.includes(Permission.InventoryRead) ? context : null),
+    scopes: [Permission.InventoryRead],
+    accessVersion: '1',
+  }),
 });
 personal.tokens.list({ userId: 'alice', tenantId: 'org', scopeId: 'shop' });
 

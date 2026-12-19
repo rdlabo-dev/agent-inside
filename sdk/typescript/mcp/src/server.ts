@@ -75,7 +75,10 @@ function validAccess(access: { context: unknown; accessVersion?: string }, beare
   if (
     !access.context ||
     typeof access.context !== 'object' ||
-    !knownKeys(access, bearer ? ['context', 'consumeApproval', 'accessVersion'] : ['context', 'consumeApproval'])
+    !knownKeys(
+      access,
+      bearer ? ['context', 'consumeApproval', 'accessVersion', 'challenge'] : ['context', 'consumeApproval'],
+    )
   )
     return false;
   return !bearer || (typeof access.accessVersion === 'string' && !!access.accessVersion.trim());
@@ -382,6 +385,9 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
     const access = auth ? await auth.authenticate(request) : supplied;
     if (access instanceof Response) return access;
     if (!access || !validAccess(access, !!auth)) return new Response('Forbidden', { status: 403 });
+    if (auth)
+      challenge =
+        'challenge' in access && typeof access.challenge === 'function' ? (access.challenge as Challenge) : undefined;
     // A batch may already contain a successful write. Never replace it with a retry challenge.
     const batch = challenge ? { operations: 0, denied: undefined as PortableTools[string] | undefined } : undefined;
     const response = await createMcpHandler(() => attach(access, request, batch)).fetch(request);

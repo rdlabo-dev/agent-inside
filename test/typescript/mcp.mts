@@ -1,4 +1,4 @@
-import { createAuth, type TokenStore } from '@agent-inside/auth';
+import { createAuth, type Grant, type TokenStore } from '@agent-inside/auth';
 import { tool, ToolKind } from '@agent-inside/core';
 import { createMcpServer, type AuthenticatedMcpServerOptions } from '@agent-inside/mcp';
 import { z } from 'zod';
@@ -14,17 +14,13 @@ export const tools = {
   }),
 };
 async function authorize() {
-  return { context: {}, scopes: ['inventory.read'] as const, accessVersion: '1' };
+  return {
+    context: ({ scopes }: Grant) => (scopes.includes('inventory.read') ? {} : null),
+    scopes: ['inventory.read'] as const,
+    accessVersion: '1',
+  };
 }
-const resource = createAuth({ authorize, resource: 'https://example.com/mcp', storage });
-const auth = {
-  async authenticate(request: Request) {
-    const grant = await resource.authenticate(request);
-    if (grant instanceof Response) return grant;
-    if (!grant.scopes.includes('inventory.read')) return new Response(null, { status: 403 });
-    return { context: grant.context, accessVersion: grant.accessVersion };
-  },
-};
+const auth = createAuth({ authorize, resource: 'https://example.com/mcp', storage });
 const options = { name: 'inventory', version: '1', tools, auth } satisfies AuthenticatedMcpServerOptions<typeof tools>;
 export const mcp = createMcpServer(options);
 // @ts-expect-error PAT storage needs an audience.

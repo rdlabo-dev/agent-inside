@@ -9,6 +9,13 @@
   or `error_code` in Python for `forbidden`. Python callers previously caught
   `PermissionError` for this SDK check. Exceptions raised by the application
   still follow the application error path.
+- **Breaking change for TypeScript Auth.** Pass `createAuth()` directly to
+  `createMcpServer({ auth, ... })`. Replace `forCredential` with a membership
+  `context(grant)` factory and replace restrictions with selected `resourceIds`.
+  Import `createWorkspaceHandler` from `@agent-inside/auth/cloudflare`.
+  Before switching traffic, revoke old grants and personal tokens, expire
+  pending approvals, rotate the membership credential version and require
+  fresh consent. See the [Auth guide](sdk/typescript/auth/README.md).
 
 - TypeScript and Python chat can quote a change and request approval from
   a single action with `preview`. MCP registration stays explicit.

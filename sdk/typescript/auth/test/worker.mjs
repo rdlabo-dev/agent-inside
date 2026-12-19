@@ -35,7 +35,6 @@ try {
 if (!rejected) throw new Error('Workers OAuth must own the grant');
 
 export default createWorkersOAuthProvider({
-  restrictions: { apply: (ctx, value) => (value === 'limited' ? { ...ctx, tenant: 'limited' } : null) },
   resourceMetadata: { resource: 'https://shop.example/mcp' },
   requiredScopes: ['mcp.access'],
   scopesSupported: ['mcp.access', 'inventory.read', 'inventory.write', 'tokens.issue'],
@@ -57,7 +56,7 @@ export default createWorkersOAuthProvider({
         ...workersGrant(
           { userId: 'alice', tenantId: 'shop', scopeId: 'paris' },
           '1',
-          new URL(request.url).searchParams.get('state') === 'limited' ? 'limited' : undefined,
+          new URL(request.url).searchParams.get('state') === 'limited' ? ['limited'] : ['shop', 'limited'],
         ),
         scope: ['mcp.access', 'inventory.read', 'tokens.issue'],
       });
@@ -73,25 +72,20 @@ export default createWorkersOAuthProvider({
     delete: id => env.OAUTH_KV.delete('pat:' + id),
     list: async () => [],
   }),
-  async authorize({ userId, tenantId, scopeId }, env) {
+  async authorize({ userId, scopeId }, env) {
     if (scopeId !== 'paris') return null;
     if (await env.OAUTH_KV.get('test-policy-failure')) throw new Error('internal details');
     return {
-      context: { subject: userId, tenant: tenantId },
+      resourceIds: ['shop', 'limited'],
+      context: ({ scopes, resourceIds }) => ({
+        subject: userId,
+        tenant: resourceIds[0],
+        canRead: scopes.includes('inventory.read'),
+        canWrite: scopes.includes('inventory.write'),
+      }),
       accessVersion: (await env.OAUTH_KV.get('membership')) ?? '1',
       scopes: ['mcp.access', 'inventory.read', 'inventory.write', 'tokens.issue'],
     };
   },
-  mcp: {
-    authorization: 'manual',
-    handle(request, { context, scopes }) {
-      return mcp.handle(request, {
-        context: {
-          ...context,
-          canRead: scopes.includes('inventory.read'),
-          canWrite: scopes.includes('inventory.write'),
-        },
-      });
-    },
-  },
+  mcp,
 });

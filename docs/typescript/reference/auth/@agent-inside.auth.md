@@ -8,14 +8,17 @@
 
 ### Access
 
-Describes current access for a principal. Only scopes shared with the presented credential remain effective.
+Resolve current access once per request. Supplying resourceIds requires an explicit selection.
+
+#### Extends
+
+- [`Grant`](#grant)
 
 #### Type Parameters
 
-| Type Parameter                                       | Default type |
-| ---------------------------------------------------- | ------------ |
-| <a id="type-parameter-c"></a> `C` _extends_ `object` | -            |
-| <a id="type-parameter-p"></a> `P` _extends_ `string` | `string`     |
+| Type Parameter                                       |
+| ---------------------------------------------------- |
+| <a id="type-parameter-c"></a> `C` _extends_ `object` |
 
 #### Properties
 
@@ -27,12 +30,6 @@ accessVersion: string;
 
 Change on visibility changes. Never reuse within a credential lifetime.
 
-##### context
-
-```ts
-context: C;
-```
-
 ##### credentialVersion?
 
 ```ts
@@ -41,17 +38,125 @@ credentialVersion?: string;
 
 Stable across role changes, unique per membership. Defaults to accessVersion.
 
-##### scopes?
+##### resourceIds?
 
 ```ts
-scopes?: readonly P[];
+readonly resourceIds?: readonly string[];
+```
+
+###### Inherited from
+
+[`Grant`](#grant).[`resourceIds`](#resourceids-1)
+
+##### scopes
+
+```ts
+readonly scopes: readonly string[];
+```
+
+###### Inherited from
+
+[`Grant`](#grant).[`scopes`](#scopes-1)
+
+#### Methods
+
+##### consumeApproval()?
+
+```ts
+consumeApproval?(
+   name: string,
+   input: unknown,
+   preview: ToolPreview
+): Promise<string | undefined>;
+```
+
+Use an existing approval journal. Core still requires confirmation when no approval is available.
+
+###### Parameters
+
+| Parameter | Type          |
+| --------- | ------------- |
+| `name`    | `string`      |
+| `input`   | `unknown`     |
+| `preview` | `ToolPreview` |
+
+###### Returns
+
+`Promise`\<`string` \| `undefined`\>
+
+##### context()
+
+```ts
+context(grant: Grant): C | Promise<C | null> | null;
+```
+
+Bind application services only after narrowing the grant. Return null to deny.
+
+###### Parameters
+
+| Parameter | Type              |
+| --------- | ----------------- |
+| `grant`   | [`Grant`](#grant) |
+
+###### Returns
+
+`C` \| `Promise`\<`C` \| `null`\> \| `null`
+
+##### stepUp()?
+
+```ts
+stepUp?(context: C, tool: ToolOperation): readonly string[] | undefined;
+```
+
+Only identify operations this member may discover and obtain through additional OAuth consent.
+
+###### Parameters
+
+| Parameter | Type            |
+| --------- | --------------- |
+| `context` | `C`             |
+| `tool`    | `ToolOperation` |
+
+###### Returns
+
+readonly `string`[] \| `undefined`
+
+---
+
+### Grant
+
+Access shared by the current membership and this credential.
+
+#### Extended by
+
+- [`TokenInput`](#tokeninput)
+- [`Identity`](#identity)
+- [`Access`](#access)
+- [`TokenForm`](@agent-inside.auth.client.md#tokenform)
+
+#### Properties
+
+##### resourceIds?
+
+```ts
+readonly resourceIds?: readonly string[];
+```
+
+##### scopes
+
+```ts
+readonly scopes: readonly string[];
 ```
 
 ---
 
 ### Identity
 
-Captures the principal, scopes and credential version granted at consent or token issuance.
+Snapshot taken by the issuer at consent.
+
+#### Extends
+
+- [`Grant`](#grant)
 
 #### Properties
 
@@ -66,8 +171,6 @@ clientId?: string;
 ```ts
 credentialVersion: string;
 ```
-
-Captured at consent or issuance.
 
 ##### expiresAt?
 
@@ -89,17 +192,25 @@ grantId?: string;
 principal: Principal;
 ```
 
-##### restriction?
+##### resourceIds?
 
 ```ts
-restriction?: string;
+readonly resourceIds?: readonly string[];
 ```
+
+###### Inherited from
+
+[`Grant`](#grant).[`resourceIds`](#resourceids-1)
 
 ##### scopes
 
 ```ts
-scopes: readonly string[];
+readonly scopes: readonly string[];
 ```
+
+###### Inherited from
+
+[`Grant`](#grant).[`scopes`](#scopes-1)
 
 ---
 
@@ -212,44 +323,44 @@ principal: Principal;
 resource: string;
 ```
 
-##### restriction?
+##### resourceIds?
 
 ```ts
-restriction?: string;
+readonly resourceIds?: readonly string[];
 ```
 
 ###### Inherited from
 
-[`TokenInput`](#tokeninput).[`restriction`](#restriction-2)
+[`TokenInput`](#tokeninput).[`resourceIds`](#resourceids-4)
 
 ##### scopes
 
 ```ts
-scopes: readonly string[];
+readonly scopes: readonly string[];
 ```
 
 ###### Inherited from
 
-[`TokenInput`](#tokeninput).[`scopes`](#scopes-3)
+[`TokenInput`](#tokeninput).[`scopes`](#scopes-4)
 
 ---
 
 ### Principal
 
-Server-verified identity. Use null only for explicitly tenant-wide access.
+The verified user. Supply tenant and scope only when they are part of the app's identity.
 
 #### Properties
 
-##### scopeId
+##### scopeId?
 
 ```ts
-readonly scopeId: string | null;
+readonly scopeId?: string | null;
 ```
 
-##### tenantId
+##### tenantId?
 
 ```ts
-readonly tenantId: string;
+readonly tenantId?: string;
 ```
 
 ##### userId
@@ -262,7 +373,7 @@ readonly userId: string;
 
 ### ResourceAuth
 
-Authenticates resource requests and exposes handlers for OAuth metadata and delegated token issuance.
+Pass this verifier directly to createMcpServer.
 
 #### Type Parameters
 
@@ -270,35 +381,15 @@ Authenticates resource requests and exposes handlers for OAuth metadata and dele
 | ------------------------------------------------------ |
 | <a id="type-parameter-c-1"></a> `C` _extends_ `object` |
 
-#### Properties
-
-##### metadataUrl
-
-```ts
-metadataUrl: string | undefined;
-```
-
-##### tokens
-
-```ts
-tokens: PersonalTokens | undefined;
-```
-
 #### Methods
 
 ##### authenticate()
 
 ```ts
-authenticate(request: Request): Promise<
-  | Response
-  | {
-  accessVersion: string;
-  context: C;
-  scopes: readonly string[];
-}>;
+authenticate(request: Request): Promise<Response | Dispatch<C>>;
 ```
 
-Resolve request credentials into access or an authentication challenge.
+Verify credentials and resolve a fresh tool context or return an HTTP denial.
 
 ###### Parameters
 
@@ -308,106 +399,17 @@ Resolve request credentials into access or an authentication challenge.
 
 ###### Returns
 
-`Promise`\<
-\| `Response`
-\| \{
-`accessVersion`: `string`;
-`context`: `C`;
-`scopes`: readonly `string`[];
-\}\>
-
-##### issueToken()
-
-```ts
-issueToken(request: Request): Promise<Response>;
-```
-
-Handle a token issuance request.
-
-###### Parameters
-
-| Parameter | Type      |
-| --------- | --------- |
-| `request` | `Request` |
-
-###### Returns
-
-`Promise`\<`Response`\>
-
-##### metadata()
-
-```ts
-metadata(): Response;
-```
-
-Return the protected resource metadata response.
-
-###### Returns
-
-`Response`
-
----
-
-### Restrictions
-
-Narrows the tool context to a selected restriction. Return null from `apply` to deny access.
-
-#### Type Parameters
-
-| Type Parameter                                         |
-| ------------------------------------------------------ |
-| <a id="type-parameter-c-2"></a> `C` _extends_ `object` |
-
-#### Methods
-
-##### apply()
-
-```ts
-apply(
-   context: C,
-   value: string,
-   effective: readonly string[]
-): C | null;
-```
-
-Narrow the context to the requested restriction or return null to deny it.
-
-###### Parameters
-
-| Parameter   | Type                |
-| ----------- | ------------------- |
-| `context`   | `C`                 |
-| `value`     | `string`            |
-| `effective` | readonly `string`[] |
-
-###### Returns
-
-`C` \| `null`
-
-##### contains()?
-
-```ts
-contains?(parent: string, child: string): boolean;
-```
-
-Required only to delegate a different restriction. Unknown subsets are refused.
-
-###### Parameters
-
-| Parameter | Type     |
-| --------- | -------- |
-| `parent`  | `string` |
-| `child`   | `string` |
-
-###### Returns
-
-`boolean`
+`Promise`\<`Response` \| `Dispatch`\<`C`\>\>
 
 ---
 
 ### TokenInput
 
 Requests a personal token for one principal with a nonempty scope set that excludes token issuance.
+
+#### Extends
+
+- [`Grant`](#grant)
 
 #### Extended by
 
@@ -435,17 +437,25 @@ label: string;
 principal: Principal;
 ```
 
-##### restriction?
+##### resourceIds?
 
 ```ts
-restriction?: string;
+readonly resourceIds?: readonly string[];
 ```
+
+###### Inherited from
+
+[`Grant`](#grant).[`resourceIds`](#resourceids-1)
 
 ##### scopes
 
 ```ts
-scopes: readonly string[];
+readonly scopes: readonly string[];
 ```
+
+###### Inherited from
+
+[`Grant`](#grant).[`scopes`](#scopes-1)
 
 ---
 
@@ -532,7 +542,7 @@ Persist the personal token record.
 ### AuthOptions
 
 ```ts
-type AuthOptions<C extends object, P extends string = string> = Policy<C, P> &
+type AuthOptions<C extends object> = Policy<C> &
   (
     | {
         activeScopes?: never;
@@ -554,65 +564,38 @@ Configures an HTTPS resource with a personal token store, an OAuth verifier, or 
 
 #### Type Parameters
 
-| Type Parameter                                         | Default type |
-| ------------------------------------------------------ | ------------ |
-| <a id="type-parameter-c-3"></a> `C` _extends_ `object` | -            |
-| <a id="type-parameter-p-1"></a> `P` _extends_ `string` | `string`     |
+| Type Parameter                                         |
+| ------------------------------------------------------ |
+| <a id="type-parameter-c-2"></a> `C` _extends_ `object` |
 
 ## Functions
 
 ### createAuth()
 
-#### Call Signature
-
 ```ts
-function createAuth<C extends object, P extends string = string>(
-  options: AuthOptions<C, P> & TokenOptions,
-): ResourceAuth<C> & object;
+function createAuth<C extends object, O extends AuthOptions<C>>(
+  options: O & Policy<C>,
+): ResourceAuth<C> &
+  (O extends object ? Metadata : unknown) &
+  (O extends TokenOptions ? object : unknown) &
+  (O extends Required<TokenOptions> ? Issuer : unknown);
 ```
 
-Authenticate OAuth or personal tokens. With storage, also manage personal tokens.
-Apply the returned scopes to the tool context before MCP dispatch.
+OAuth discovery, personal tokens and delegation are exposed only when configured.
 
-##### Type Parameters
+#### Type Parameters
 
-| Type Parameter                                         | Default type |
-| ------------------------------------------------------ | ------------ |
-| <a id="type-parameter-c-4"></a> `C` _extends_ `object` | -            |
-| <a id="type-parameter-p-2"></a> `P` _extends_ `string` | `string`     |
+| Type Parameter                                                                   |
+| -------------------------------------------------------------------------------- |
+| <a id="type-parameter-c-3"></a> `C` _extends_ `object`                           |
+| <a id="type-parameter-o"></a> `O` _extends_ [`AuthOptions`](#authoptions)\<`C`\> |
 
-##### Parameters
+#### Parameters
 
-| Parameter | Type                                                       |
-| --------- | ---------------------------------------------------------- |
-| `options` | [`AuthOptions`](#authoptions)\<`C`, `P`\> & `TokenOptions` |
+| Parameter | Type                  |
+| --------- | --------------------- |
+| `options` | `O` & `Policy`\<`C`\> |
 
-##### Returns
+#### Returns
 
-[`ResourceAuth`](#resourceauth)\<`C`\> & `object`
-
-#### Call Signature
-
-```ts
-function createAuth<C extends object, P extends string = string>(options: AuthOptions<C, P> & object): ResourceAuth<C>;
-```
-
-Authenticate OAuth or personal tokens. With storage, also manage personal tokens.
-Apply the returned scopes to the tool context before MCP dispatch.
-
-##### Type Parameters
-
-| Type Parameter                                         | Default type |
-| ------------------------------------------------------ | ------------ |
-| <a id="type-parameter-c-5"></a> `C` _extends_ `object` | -            |
-| <a id="type-parameter-p-3"></a> `P` _extends_ `string` | `string`     |
-
-##### Parameters
-
-| Parameter | Type                                                 |
-| --------- | ---------------------------------------------------- |
-| `options` | [`AuthOptions`](#authoptions)\<`C`, `P`\> & `object` |
-
-##### Returns
-
-[`ResourceAuth`](#resourceauth)\<`C`\>
+[`ResourceAuth`](#resourceauth)\<`C`\> & (`O` _extends_ `object` ? `Metadata` : `unknown`) & (`O` _extends_ `TokenOptions` ? `object` : `unknown`) & (`O` _extends_ `Required`\<`TokenOptions`\> ? `Issuer` : `unknown`)

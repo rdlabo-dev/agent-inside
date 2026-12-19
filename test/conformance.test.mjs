@@ -30,14 +30,11 @@ function answers(q) {
 }
 for (const channel of ['workers', 'openrouter', 'sdk', 'mcp'])
   test(channel + ' stock v1 input and execution contract', async t => {
-    const auth = localAuth(
-      async () => ({
-        context: {},
-        scopes: ['inventory.read', 'tokens.issue'],
-        accessVersion: '1',
-      }),
-      (_, scopes) => ({ canRead: scopes.includes('inventory.read') }),
-    );
+    const auth = localAuth(async () => ({
+      context: ({ scopes }) => ({ canRead: scopes.includes('inventory.read') }),
+      scopes: ['inventory.read', 'tokens.issue'],
+      accessVersion: '1',
+    }));
     const calls = [];
     const tools = {
       stock: tool({

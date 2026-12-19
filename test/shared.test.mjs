@@ -37,18 +37,15 @@ async function setup(t, confirmation = false, skuSchema = z.string()) {
   const writes = [],
     log = [];
   let active = true;
-  const auth = localAuth(
-    async owner => {
-      assert.deepEqual(owner, principal);
-      return {
-        context: { shop: owner.tenantId, active },
-        scopes: active ? ['stock.write', 'tokens.issue'] : [],
-        credentialVersion: 'membership',
-        accessVersion: active ? '1' : '2',
-      };
-    },
-    (ctx, scopes) => ({ ...ctx, active: ctx.active && scopes.includes('stock.write') }),
-  );
+  const auth = localAuth(async owner => {
+    assert.deepEqual(owner, principal);
+    return {
+      context: ({ scopes }) => ({ shop: owner.tenantId, active: scopes.includes('stock.write') }),
+      scopes: active ? ['stock.write', 'tokens.issue'] : [],
+      credentialVersion: 'membership',
+      accessVersion: active ? '1' : '2',
+    };
+  });
   const tools = {
     reserve: tool({
       enabled: ctx => ctx.active,
@@ -179,10 +176,7 @@ test('approval cannot rebuild the order from a changed selection', async t => {
 });
 
 test('MCP requires explicit availability even for an otherwise public chat tool', () => {
-  const auth = localAuth(
-    async () => null,
-    () => null,
-  );
+  const auth = localAuth(async () => null);
   const tools = {
     stock: tool({
       kind: ToolKind.Read,
@@ -297,7 +291,7 @@ test('screen and MCP share the same read and honor permission removal on the nex
   let allowed = true;
   function access() {
     return {
-      context: { inventory, canReadInventory: allowed },
+      context: ({ scopes }) => ({ inventory, canReadInventory: scopes.includes(Scope.Read) }),
       scopes: allowed ? [Scope.Read, Scope.Issue] : [Scope.Issue],
       accessVersion: allowed ? '1' : '2',
       credentialVersion: 'member',
@@ -310,16 +304,13 @@ test('screen and MCP share the same read and honor permission removal on the nex
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ message: 'How many red bottles?' }),
     }),
-    { context: access().context },
+    { context: access().context(access()) },
   );
   assert.equal(response.status, 200);
   assert.deepEqual(reads, ['red']);
   assert.deepEqual((await response.json()).data, { text: 'red: 12 bottles', finishReason: 'completed' });
 
-  const auth = localAuth(
-    async () => access(),
-    (ctx, scopes) => ({ ...ctx, canReadInventory: ctx.canReadInventory && scopes.includes(Scope.Read) }),
-  );
+  const auth = localAuth(async () => access());
   const mcp = createMcpServer({ name: 'shop', version: '1', tools, auth });
   const client = await connect(mcp, auth, [Scope.Read]);
   t.after(() => client.close());
@@ -328,20 +319,17 @@ test('screen and MCP share the same read and honor permission removal on the nex
   assert.deepEqual(reads, ['red', 'red']);
 
   allowed = false;
-  await screen.run('Check again', { context: access().context });
+  await screen.run('Check again', { context: access().context(access()) });
   await assert.rejects(call());
   assert.deepEqual(reads, ['red', 'red']);
 });
 
 test('authenticated MCP advertises the application ISO date schema', async t => {
-  const auth = localAuth(
-    async () => ({
-      context: {},
-      scopes: [Scope.Read, Scope.Issue],
-      accessVersion: '1',
-    }),
-    (_, scopes) => ({ canRead: scopes.includes(Scope.Read) }),
-  );
+  const auth = localAuth(async () => ({
+    context: ({ scopes }) => ({ canRead: scopes.includes(Scope.Read) }),
+    scopes: [Scope.Read, Scope.Issue],
+    accessVersion: '1',
+  }));
   const stock = tool({
     enabled: ctx => ctx.canRead,
     kind: ToolKind.Read,
@@ -368,7 +356,7 @@ test('the shared playground retains scopes when starting a new thread', () => {
   assert.match(output, /"missing":8.*New conversation.*"missing":12/s);
 });
 
-for (const entry of ['auth/client', 'auth', 'auth/workspace', 'mcp', 'core/ai-sdk']) {
+for (const entry of ['auth/client', 'auth', 'mcp', 'core/ai-sdk']) {
   test(entry + ' loads independently of the Agent runtime', () => {
     execFileSync(process.execPath, [
       '--input-type=module',
