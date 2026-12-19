@@ -1,4 +1,5 @@
-import { scopeGrant, tokenIssueScope } from '@agent-inside/core/access';
+import { scopeGrant } from './scope.js';
+import { tokenIssueScope } from './token-scope.js';
 import type { PortableTools, ToolPreview } from '@agent-inside/core/portable';
 
 /** The verified user. Supply tenant and scope only when they are part of the app's identity. */
@@ -80,20 +81,6 @@ export function snapshot({ userId, tenantId, scopeId }: Principal): Principal {
     ...(scopeId !== undefined && { scopeId }),
   });
 }
-export function knownKeys(value: object, keys: readonly string[]) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  for (
-    let current: object | null = value;
-    current && current !== Object.prototype;
-    current = Object.getPrototypeOf(current)
-  ) {
-    for (const key of Object.getOwnPropertyNames(current)) {
-      if (current !== value && key === 'constructor') continue;
-      if (!keys.includes(key)) return false;
-    }
-  }
-  return true;
-}
 export async function resolveAccess<C extends object>(policy: Policy<C>, input: Principal) {
   const access = await policy.authorize(snapshot(input));
   if (!access) return null;
@@ -118,8 +105,14 @@ export interface Dispatch<C extends object> {
   consumeApproval?: Access<C>['consumeApproval'];
 }
 
-export function bearerChallenge(metadataUrl?: string) {
-  return metadataUrl ? 'Bearer resource_metadata="' + metadataUrl + '"' : 'Bearer';
+export function bearerChallenge(
+  metadataUrl?: string,
+  error?: 'invalid_token' | 'invalid_request' | 'insufficient_scope',
+) {
+  const fields = [];
+  if (metadataUrl) fields.push('resource_metadata="' + metadataUrl + '"');
+  if (error) fields.push('error="' + error + '"');
+  return fields.length ? 'Bearer ' + fields.join(', ') : 'Bearer';
 }
 
 export async function grant<C extends object>(
@@ -130,13 +123,15 @@ export async function grant<C extends object>(
   required: readonly string[] = [],
   supported?: readonly string[],
 ): Promise<Dispatch<C> | Response> {
-  const challenge = bearerChallenge(metadataUrl);
   if (
     !validScopes(identity.scopes) ||
     (identity.expiresAt !== undefined &&
       (!Number.isSafeInteger(identity.expiresAt) || identity.expiresAt <= Date.now()))
   )
-    return new Response('Unauthorized', { status: 401, headers: { 'WWW-Authenticate': challenge } });
+    return new Response('Unauthorized', {
+      status: 401,
+      headers: { 'WWW-Authenticate': bearerChallenge(metadataUrl, 'invalid_token') },
+    });
   const forbidden = () => new Response('Forbidden', { status: 403 });
   try {
     const current = await resolveAccess(policy, identity.principal);
@@ -148,7 +143,27 @@ export async function grant<C extends object>(
     )
       return forbidden();
     const { scopes } = scopeGrant({ current: current.scopes, scopes: identity.scopes });
-    if (!required.every(scope => scopes.includes(scope))) return forbidden();
+    const available = current.scopes;
+    function requestScopes(needed: readonly string[] | undefined) {
+      if (
+        source !== 'oauth' ||
+        !metadataUrl ||
+        !validScopes(needed) ||
+        !needed.some(scope => !identity.scopes.includes(scope)) ||
+        needed.includes(tokenIssueScope) ||
+        !scopeGrant({ current: available, scopes: supported ?? available, requested: needed }).allowsRequested
+      )
+        return;
+      const requested = [...new Set([...required, ...needed])].join(' ');
+      return new Response('Forbidden', {
+        status: 403,
+        headers: {
+          'WWW-Authenticate': bearerChallenge(metadataUrl, 'insufficient_scope') + ', scope="' + requested + '"',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+    if (!required.every(scope => scopes.includes(scope))) return requestScopes(required) ?? forbidden();
     const access = current.access;
     const context = await access.context({
       scopes: Object.freeze(scopes),
@@ -169,22 +184,7 @@ export async function grant<C extends object>(
       ...(stepUp && {
         async challenge(tool: Tool) {
           const needed = stepUp.call(access, context, tool);
-          if (
-            !validScopes(needed) ||
-            !needed.some(scope => !identity.scopes.includes(scope)) ||
-            needed.includes(tokenIssueScope) ||
-            !scopeGrant({ current: current.scopes, scopes: supported ?? current.scopes, requested: needed })
-              .allowsRequested
-          )
-            return;
-          const requested = [...new Set([...required, ...needed])].join(' ');
-          return new Response('Forbidden', {
-            status: 403,
-            headers: {
-              'WWW-Authenticate': challenge + ', error="insufficient_scope", scope="' + requested + '"',
-              'Cache-Control': 'no-store',
-            },
-          });
+          return requestScopes(needed);
         },
       }),
     };

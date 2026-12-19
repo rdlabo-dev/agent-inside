@@ -161,10 +161,10 @@ Declare a tool role and access policy. Chat can quote an action's preview under 
 ### `create_mcp_server`
 
 ```python
-create_mcp_server(name, *, tools, allowed_hosts, allowed_origins=(), version='', max_calls_per_second=100, max_result_bytes=1024 * 1024, page_size=None, context=None, operation=None, tool_metadata=None, title=None, description=None, instructions=None, website_url=None, icons=None, on_list_resources=None, on_list_resource_templates=None, on_read_resource=None, on_list_prompts=None, on_get_prompt=None, on_completion=None)
+create_mcp_server(name, *, tools, allowed_hosts, allowed_origins=(), version='', max_calls_per_second=100, max_result_bytes=1024 * 1024, page_size=None, context=None, operation=None, tool_metadata=None, **sdk_options)
 ```
 
-Serve tools directly, from a request resolver or from an existing Agent at /mcp.
+Serve authorized tools at /mcp. Pass server info and non-tool callbacks directly to the MCP SDK's Server.
 
 ## agent_inside.providers
 

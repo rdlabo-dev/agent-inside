@@ -65,10 +65,9 @@ const checkpoint = transcript.advance(result.checkpoint);
 Save the returned checkpoint with the reply. For a follow-up UI step, send
 `transcript.memory` again. A rejected or missing checkpoint restores the
 uncompressed turns. Only a matching checkpoint advances the batch.
-For Zod validation at an HTTP boundary, `memorySchemas({ maxIdLength, maxTextLength })`
-from `@agent-inside/core/context/schema` returns the checkpoint and memory schemas.
-These strip client-supplied `constraints`. When loading a checkpoint from your
-own database, use `storedCheckpoint.safeParse(value)` from the same module to
+Validate client-supplied memory with your request schema. Discard any
+client-supplied `constraints`. For checkpoints from trusted storage, use
+`storedCheckpoint.safeParse(value)` from `@agent-inside/core/context/schema` to
 preserve the original statements. Match `through` to a reply in the authorized
 transcript before using the summary. If validation fails, rebuild from the
 original messages. Full thread snapshots already perform this validation.

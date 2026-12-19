@@ -413,9 +413,8 @@ inventoryScreen.run('stock', { context: {} });
 // @ts-expect-error A client input is not a host context.
 inventoryScreen.handle(new Request('https://example.test'), { context: { message: 'stock' } });
 
-const { screenStep } = await import('@agent-inside/core/context/schema');
 const standardTurn = await createAgent({ model: direct, tools: {} }).run('test', {
-  output: screenStep([{ id: 1, kind: 'input' }]),
+  output: z.object({ fields: z.array(z.object({ id: z.number() })) }),
 });
 if (standardTurn.finishReason === 'completed') standardTurn.output.fields.map(field => field.id);
 // @ts-expect-error Legacy history tuning is not a public setting.
