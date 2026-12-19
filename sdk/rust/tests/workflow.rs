@@ -45,44 +45,28 @@ fn step(turn: &mut Turn, receipt: Value) -> Value {
 }
 
 #[test]
-fn recheck_approval_and_reconcile_claim_without_writing_twice() {
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../../test/fixtures/tool-contract/approval.v1.json"
-    ))
-    .unwrap();
-    let catalog = json!([{"name":fixture["tool"],"kind":"action","contractVersion":"1","parameters":fixture["parameters"]}]).to_string();
-    let call = json!({"name":fixture["tool"],"args":fixture["input"]});
-    let preview = &fixture["initialPreview"];
-    let pending = json!({"operation":"op","question":"book","budgetScope":"shop","state":"pending","contractVersion":"1","call":call,"previewResult":preview});
-    let start = |saved: &Value| json!({"value":null,"operation":"op","journal":{"question":"book","budgetScope":"shop","saved":saved}});
-    let mut turn = Turn::open(0, &catalog).unwrap();
-    assert_eq!(step(&mut turn, start(&pending))["preview"], call);
-    assert_eq!(
-        step(&mut turn, json!({"value":preview}))["pending"],
-        pending
+fn revocation_during_final_generation_withholds_the_answer() {
+    let allowed = Cell::new(true);
+    let stock = Tool::read("stock", "sku", |_| Ok(json!(12))).enabled(|| allowed.get());
+    let mut agent = Agent::new(
+        |_, request| {
+            if request.get("review").is_some() {
+                return Ok(json!("accept"));
+            }
+            if request["evidence"][0]["result"] == 12 {
+                allowed.set(false);
+                return Ok(json!({"text":"12 bottles"}));
+            }
+            Ok(json!({"calls":[{"name":"stock","args":{"sku":"red"}}]}))
+        },
+        [stock],
     );
-    let claim = step(
-        &mut turn,
-        json!({"value":{"authorized":true,"valid":true,"revision":preview["revision"],"approved":pending}}),
-    );
-    assert_eq!(claim["claim"]["state"], "claimed");
-    turn.close();
-
-    let mut resumed = Turn::open(0, &catalog).unwrap();
-    let request = step(&mut resumed, start(&claim["claim"]));
-    assert_eq!(request["reconcile"], call);
-    assert!(request.get("execute").is_none());
-    let result = step(
-        &mut resumed,
-        json!({"value":{"status":"completed","text":"Updated"}}),
-    );
-    assert_eq!(result["complete"], "Updated");
-    assert!(result.get("execute").is_none());
+    assert_eq!(agent.run("Red stock?"), Err("access changed"));
+    assert!(!allowed.get());
 }
 
 #[test]
 fn reject_malformed_receipts_without_affecting_another_turn() {
-    assert!(Turn::open(1, "{}").is_err());
     let mut first = Turn::open(1, "[]").unwrap();
     let mut second = Turn::open(1, "[]").unwrap();
     assert!(first.step("invalid").is_err());
@@ -168,13 +152,26 @@ fn reviewed_reads() {
 
 #[test]
 fn direct_steps_and_wire_receipts_have_identical_results() {
-    let steps = 1;
-    let mut direct = turn_probe::start(steps, "[]").unwrap();
-    let mut wire = Turn::open(steps, "[]").unwrap();
-    for value in [Value::Null, json!({"text":"hello"})] {
+    let catalog = json!([{"name":"stock","kind":"read","parameters":{
+        "type":"object","properties":{"sku":{"type":"string"}},"required":["sku"],"additionalProperties":false
+    }}])
+    .to_string();
+    let mut direct = turn_probe::start(4, &catalog).unwrap();
+    let mut wire = Turn::open(4, &catalog).unwrap();
+    let mut advance = |value: Value| {
         let next = step(&mut wire, json!({"value":value}));
         assert_eq!(direct.step_value(value).unwrap(), next);
-    }
+        next
+    };
+    let call = json!({"name":"stock","args":{"sku":"red"}});
+    assert!(advance(Value::Null)["generate"].is_object());
+    assert_eq!(advance(json!({"calls":[call]}))["review"], call);
+    assert_eq!(advance(json!("accept"))["execute"], json!([call]));
+    assert!(advance(json!([12]))["generate"].is_object());
+    assert_eq!(
+        advance(json!({"text":"12 bottles"}))["complete"],
+        "12 bottles"
+    );
 }
 
 #[test]

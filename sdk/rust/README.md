@@ -64,14 +64,14 @@ adapter. The JSON protocol is private and may change.
 For native replay, `Turn::open(steps, catalog_json)?` owns a single runtime
 instance. Pass a receipt to `turn.step(receipt_json)?` to get an owned JSON
 request string. Access requires a mutable borrow. `turn.close()` consumes the
-handle, and ordinary drop also releases it. The [journal test](tests/workflow.rs)
-checks a pending approval and resumes a claimed write through reconciliation.
+handle, and ordinary drop also releases it.
 A host must bind records to a principal, validate human consent, check current
 permissions, claim atomically, and reconcile uncertain outcomes before retrying.
 
-With the [shared fixtures](../../test/native/check.mjs) and generated Wasm
-and TypeScript dependencies prepared, run `sh sdk/rust/check.sh runtime`
-to compare every request with Wasm using the same receipt stream.
+For the [shared replay](../../test/native/check.mjs) used in CI, run
+`npm ci`, `sh eval/turn/build-host.sh` and then `sh sdk/rust/check.sh runtime`
+to compare every request with Wasm using the same receipt stream. This covers
+pending approval and reconciliation after a claimed write.
 
 ## Check the SDK
 

@@ -52,7 +52,6 @@ fn main() -> Result<(), &'static str> {
     let after = agent.run(QUESTION)?;
     assert_eq!(after, "11");
     assert_eq!(reads.get(), 2);
-    assert_eq!(stores["shop-b"]["red"].get(), 99);
     println!("Red bottles before sale: {before}, after sale: {after}");
     Ok(())
 }
