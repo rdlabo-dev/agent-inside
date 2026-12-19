@@ -59,7 +59,8 @@ export type McpServerOptions<T extends PortableTools> = ServerOptions<T> & { aut
 interface RequestAccess<C> {
   context: C;
   /** Match this principal's exact, unexpired approval once and return its business idempotency key. */
-  consumeApproval?: null | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
+  consumeApproval?:
+    undefined | null | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
 }
 /**
  * Resolves bearer credentials to a tool context or an HTTP response.
@@ -67,7 +68,15 @@ interface RequestAccess<C> {
  */
 export interface McpAuth<C extends object> {
   /** Resolve MCP request credentials or return an authentication response. */
-  authenticate(request: Request): Promise<(RequestAccess<C> & { scopes?: never; accessVersion: string }) | Response>;
+  authenticate(request: Request): Promise<
+    | (RequestAccess<C> & {
+        scopes?: never;
+        accessVersion: string;
+        /** Challenge a disclosable operation that needs additional OAuth consent. */
+        challenge?: ((tool: PortableTools[string]) => Promise<Response | undefined>) | undefined;
+      })
+    | Response
+  >;
 }
 /** Configures an HTTP MCP server with an authenticator that resolves access from each request. */
 export type AuthenticatedMcpServerOptions<T extends PortableTools> = ServerOptions<T> & {
