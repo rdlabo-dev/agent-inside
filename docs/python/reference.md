@@ -7,15 +7,15 @@ Generated from source comments by `npm run api:update`.
 ### `Agent`
 
 ```python
-Agent(model, *, tools=(), approve=None, contract_version=None)
+Agent(model, *, tools=())
 ```
 
-Bind a model to application tools and an optional approval callback. Plain functions are reads.
+Bind a model to application tools. Plain functions are reads.
 
 #### `handle`
 
 ```python
-handle(self, request, *, output=None, serialize=None, serialize_proposal=None, **options)
+handle(self, request, *, thread_id=..., scope=None, output=None, serialize=None, serialize_proposal=None, **options)
 ```
 
 Handle a Starlette POST containing a message and return JSON or a server-sent event stream.
@@ -23,26 +23,18 @@ Handle a Starlette POST containing a message and return JSON or a server-sent ev
 #### `threads`
 
 ```python
-threads(storage)
+threads(storage, *, version=None)
 ```
 
-Attach an exclusive conversation store to a new agent sharing this model and its tools.
+Attach a locking conversation store and optionally bind the version of its actions.
 
-#### `start_thread`
+#### `thread`
 
 ```python
-start_thread(*, scope=None)
+thread(*, id=None, scope=None)
 ```
 
-Start an empty conversation. Supply a trusted owner scope when using durable storage.
-
-#### `resume_thread`
-
-```python
-resume_thread(thread_id, *, scope=None)
-```
-
-Resume a stored thread by ID under its original owner scope.
+Start a conversation, or reopen one under its original owner scope.
 
 #### `run_streamed`
 
@@ -55,10 +47,18 @@ Yield progress events and a final run.completed event with the Result. Closing c
 #### `run`
 
 ```python
-run(question: str, *, context=None, instructions: str | None = None, output=None, max_steps=None, max_tokens=None, journal=None, prior=(), max_parallel_reads=None, steering=None, operation=None, budget=None, on_event=None, run_id=None) -> Result
+run(question: str, *, prior=(), **options) -> Result
 ```
 
-Run one turn and return its Result. Reuse the operation ID and journal to recover a write.
+Run one turn without retaining history. Supply completed pairs as prior.
+
+### `Interrupt`
+
+```python
+Interrupt(id: str, preview: dict)
+```
+
+A decision identifier and the public change shown to the person approving it.
 
 ### `Metered`
 
@@ -79,7 +79,7 @@ Report a failed provider call. Set replay_safe only when the generation can safe
 ### `Result`
 
 ```python
-Result(text: str | None, finish_reason: str, usage: Usage, run_id: str = (lambda: str(uuid.uuid4()))(), error_code: str | None = None, retry_after_ms: int | None = None, output: object = None, proposal: dict | None = None, interrupt_id: str | None = None, trace: tuple = ())
+Result(text: str | None, finish_reason: str, usage: Usage, run_id: str = (lambda: str(uuid.uuid4()))(), error_code: str | None = None, retry_after_ms: int | None = None, output: object = None, proposal: dict | None = None, interrupt: Interrupt | None = None, trace: tuple = (), thread_id: str | None = None)
 ```
 
 The outcome of one turn, including its finish reason, usage and any answer or proposal.
@@ -107,7 +107,7 @@ Run a question with the conversation history and save the exchange on completion
 #### `resume`
 
 ```python
-resume(interrupt_id, *, approved: bool, journal, **options)
+resume(*, interrupt_id, approved: bool, context=None, budget=None)
 ```
 
 Approve or decline the exact pending action in this stored conversation. The host rechecks approval.
@@ -123,7 +123,7 @@ Recover a checkpoint by run ID with its original journal. Recovery never grants 
 #### `discard`
 
 ```python
-discard(run_id, *, context=None, journal=None, operation=None, budget=None)
+discard(run_id, *, context=None, budget=None)
 ```
 
 Return True when the matching checkpoint is cleared. A claimed write requires reconciliation.
@@ -164,7 +164,7 @@ Declare a tool role and access policy. Chat can quote an action's preview under 
 create_mcp_server(name, *, tools, allowed_hosts, allowed_origins=(), version='', max_calls_per_second=100, context=None, operation=None, tool_metadata=None, title=None, description=None, instructions=None, website_url=None, icons=None, on_list_resources=None, on_list_resource_templates=None, on_read_resource=None, on_list_prompts=None, on_get_prompt=None, on_completion=None)
 ```
 
-Serve an Agent or a request-scoped tool catalog at /mcp as a Streamable HTTP ASGI app.
+Serve a tool sequence or request-scoped catalog at /mcp as a Streamable HTTP ASGI app.
 
 ## agent_inside.providers
 

@@ -29,7 +29,8 @@ const agent = createAgent({ model, tools: { update } })
   .threads({ conversations }, { version: 'booking-v1' });
 ```
 
-In TypeScript, call `thread.run()` in the guest’s thread. When it pauses,
+Open `agent.thread({ scope: [tenantId, userId] })` from the signed-in session.
+Call `thread.run()` on that handle. When it pauses,
 show the preview in your app and pass the guest’s decision to `thread.resume()`.
 See the full approval flow in [TypeScript](docs/typescript/confirmation.md)
 or [Python](docs/python/confirmation.md).
@@ -101,8 +102,8 @@ npm install @agent-inside/core 'zod@^4.5.4'
 
 #### Define your first lookup
 
-Use a `venue` the caller can access. The [TypeScript quickstart](docs/typescript/README.md)
-shows how to set up `model` and run the example. Live generation and review calls may incur charges.
+[Run the full TypeScript example](docs/typescript/README.md) or use your own `model`
+and a `venue` the caller can access. Live generation and review calls may incur charges.
 
 ```js
 import { ToolKind, createAgent, tool } from '@agent-inside/core';
@@ -152,8 +153,8 @@ python -m pip install './sdk/python[chat]'
 
 #### Define your first lookup
 
-Use a `venue` the caller can access. The [Python quickstart](docs/python/README.md)
-shows how to set up `model` and run the example. Live generation and review calls may incur charges.
+[Run the full Python example](docs/python/README.md) or use your own `model`
+and a `venue` the caller can access. Live generation and review calls may incur charges.
 
 ```python
 import asyncio
@@ -165,7 +166,8 @@ def tables(guests: int) -> list[str]:
         raise ValueError("Expected at least one guest")
     return venue.find_tables(guests)
 
-agent = Agent(model=model, tools=[tables])
+tools = [tables]
+agent = Agent(model, tools=tools)
 result = asyncio.run(agent.run("A table for four tonight?"))
 if result.finish_reason != "completed":
     raise RuntimeError(result.finish_reason)
@@ -174,16 +176,20 @@ print(result.text)
 
 #### Share the lookup over MCP
 
-Use the `tables` function above for a single venue behind authentication middleware.
+Reuse the same `tools` list. Authenticate each request and check access to
+the venue in middleware before it reaches this single-venue server.
 
 ```python
 from agent_inside.mcp import create_mcp_server
 
 app = create_mcp_server(
-    "restaurant", allowed_hosts=["booking.example.com"],
-    tools=lambda request: [tables] if request.state.user.can_view(venue) else [],
+    "restaurant", version="1.0.0", tools=tools, allowed_hosts=["booking.example.com"],
 )
 ```
+
+For a single question, `agent.run` leaves no saved conversation. For a
+follow-up like “For six?”, call `agent.thread()` before the first question
+and use `thread.run` for both turns in either SDK.
 
 ## Documentation
 

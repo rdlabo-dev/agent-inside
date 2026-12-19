@@ -45,7 +45,7 @@ test('composes multiple read results, keeps evidence private and recalls it on t
       stock: tool({ kind: 'read', description: 'Inventory', inputSchema: schema, execute: () => ({ bottles: 3 }) }),
       sales: tool({ kind: 'read', description: 'Sales', inputSchema: schema, execute: () => ({ sold: 4 }) }),
     },
-  }).startThread();
+  }).thread();
   const first = await thread.run('stock and sales?');
   assert.equal(first.text, 'seven');
   assert.deepEqual(

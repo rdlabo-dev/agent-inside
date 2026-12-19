@@ -20,8 +20,7 @@ literals `'read'`, `'action'` and `'proposal'` with `ToolKind.Read`,
 `ToolKind.Action` and `ToolKind.Proposal`. The serialized values are unchanged.
 
 Remove `handleAgent` and its callback. In your authenticated HTTP route, return
-`(await agent.run(request, options)).toResponse()` for JSON or
-`agent.runStreamed(request, options).toResponse()` for SSE. Keep permissions,
+`agent.handle(request, options)` for JSON or SSE. Keep permissions,
 context and thread ownership in server-supplied options. See [HTTP](http.md)
 for session updates and error handling.
 
@@ -142,6 +141,11 @@ Keep only `model` and `tools` on `createAgent`. Old keys are rejected even when 
 | `rates`, `modelInputBytes` | Set them alongside `modelHistory` on the model connection. |
 | `maxToolOutputBytes` | Set `limits.maxToolOutputBytes` per run. |
 
+Direct `agent.run` and `agent.runStreamed` calls no longer save history.
+For follow-ups, use `agent.thread({ id, scope })` before running the first
+turn. Omit `id` when starting a conversation. For HTTP, `agent.handle`
+accepts `threadId`. See [conversations](conversations.md) for examples.
+
 Before switching ownership keys, settle pending writes with the original handlers.
 Start new threads under the new scope. Migrate an unnamed balance to a stable
 named account with the settled `usedTokens` for its period before accepting new runs.
@@ -160,7 +164,7 @@ Remove imports of `guardReads`, `draftReply`, `formatReply`, `formatToolError`,
 Use `typeof stock` for a registered read and let `tool()` infer the result.
 Remove `screenReply`, `replyTools` and `fromEvidence`. Return public data
 from reads and select the reply schema on the run. Use `RunResult` for
-the outcome and `agent.startThread()` for a conversation.
+the outcome and `agent.thread()` for a conversation.
 Replace `ScreenReply` with the inferred output of your screen schema.
 
 Authenticate callers and reject missing shop access in the host before

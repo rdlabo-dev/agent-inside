@@ -66,6 +66,7 @@ async def main():
         streamed = await client.post("/chat", json=body, headers={"accept": "text/event-stream"})
         events = [json.loads(line[6:]) for line in streamed.text.splitlines() if line.startswith("data: ")]
         assert all("card" not in event for event in events[:-1])
+        assert result["meta"]["threadId"] != events[-1]["meta"]["threadId"]
         assert events[-1]["card"] == result["card"] == {"sku": "red", "available": 12}
         print("JSON and SSE:", result["card"])
         draft = {"message": "Draft a change"}

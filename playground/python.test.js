@@ -21,7 +21,7 @@ def quote(guests: int):
 def change(guests: int, *, expected_version):
     raise AssertionError("A quote cannot write")
 
-agent = Agent(None, tools=[change], contract_version="1")
+agent = Agent(None, tools=[change])
 json.dumps(await agent._operations.read("preview_change", {"guests": 3}, None))
 `);
   assert.deepEqual(JSON.parse(result), { summary: 'Change seats', changes: { guests: { after: 3 } } });
@@ -60,7 +60,7 @@ def private() -> str:
 
 sys.modules["paged"] = types.SimpleNamespace(tools=[report, private])
 session = Session("paged")
-session.thread = Agent(session, tools=[report, private]).start_thread()
+session.thread = Agent(session, tools=[report, private]).thread()
 await session.definitions()
 `),
   );
@@ -87,7 +87,7 @@ test('Python SDK runs the displayed reads, typed outputs and reviews in WASM', a
       assert.deepEqual(trace.result, result);
       assert.equal(trace.finishReason, 'completed');
       assert.deepEqual(trace.args, call.args);
-      assert.equal(trace.reviews.length, 2);
+      assert.equal(trace.reviews.length, 1);
       assert.ok(inspect(trace, 'Reviewer').rows[0][1].includes(call.name));
       assert.ok(trace.events.some(e => e.type === 'tool.completed'));
       if (source === 'tables')
@@ -110,11 +110,11 @@ test('Python walkthrough keeps history, rejects blue and stops before writing or
     const first = await ask('Check red');
     assert.deepEqual(
       first.reviews.map(r => r.decision),
-      ['arguments', 'accept', 'accept'],
+      ['arguments', 'accept'],
     );
     assert.equal(first.events.filter(e => e.type === 'tool.completed').length, 1);
-    assert.equal(first.usage.total_tokens, 24);
-    assert.equal(first.events.at(-1).totalTokens, 24);
+    assert.equal(first.usage.total_tokens, 23);
+    assert.equal(first.events.at(-1).totalTokens, 23);
     assert.ok(first.events.at(-1).durationMs >= 0);
     const fresh = create('walkthrough');
     try {
@@ -181,8 +181,8 @@ test('Python live bridge uses SDK-selected tools, evidence and review criteria',
     const result = await session.ask('在庫を調べてください');
     assert.equal(result.answer, 'Twelve.');
     assert.equal(calls, 2);
-    assert.equal(reviews, 2);
-    assert.equal(result.usage.total_tokens, 16);
+    assert.equal(reviews, 1);
+    assert.equal(result.usage.total_tokens, 15);
   } finally {
     session.close();
   }

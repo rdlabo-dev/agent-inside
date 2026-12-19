@@ -122,7 +122,7 @@ test('a portable read receives the model call ID through the AI SDK preset', asy
     },
   });
   const assistant = createAgent({ provider, tools: { stock } });
-  const result = await assistant.startThread().run('red stock?');
+  const result = await assistant.thread().run('red stock?');
   assert.equal(result.text, '12 bottles');
   assert.ok(executed);
   assert.ok(calls.some(({ input }) => input.questions?.review));
@@ -173,7 +173,7 @@ test('an HTTP run keeps server context private and bills the entire turn', async
 test('Workers Jev and AI SDK models handle Jev, tool feedback, review and server-only state', async () => {
   const { provider, calls } = fixture();
   const assistant = createAgent({ provider, tools });
-  const saved = await assistant.run('stock red?');
+  const saved = await assistant.thread().run('stock red?');
   const response = saved.toResponse();
   assert.equal((await response.json()).data.text, '12 bottles');
   assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -232,7 +232,7 @@ test('real OpenRouter clients use the same key for classification, chat and revi
     tools,
     models: { reasoning: 'openai/gpt-6.2-sol' },
   });
-  const { text: reply, usage } = await assistant.startThread().run('hello');
+  const { text: reply, usage } = await assistant.thread().run('hello');
   assert.equal(reply, 'Hello');
   assert.deepEqual(models, ['typesafe/jev-1.14', 'openai/gpt-6.2-sol']);
   assert.equal(usage.totalTokens, 5);
@@ -246,7 +246,7 @@ for (const [tier, model] of [
   test('Jev routes reviewed tool use through ' + tier, async () => {
     const { provider, calls } = fixture(tier);
     const assistant = createAgent({ provider, tools });
-    const thread = assistant.startThread();
+    const thread = assistant.thread();
     const result = await thread.run('red stock?');
     assert.equal(result.text, '12 bottles');
     assert.deepEqual(
@@ -459,15 +459,15 @@ test('two users can share a provider without sharing thread history or resume ac
   });
   const alice = createAgent({ provider });
   const bob = createAgent({ provider });
-  const a = alice.startThread();
-  const b = bob.startThread();
+  const a = alice.thread();
+  const b = bob.thread();
   assert.notEqual(a.id, b.id);
   await Promise.all([a.run('alice-private'), b.run('bob-private')]);
   calls.length = 0;
-  const foreign = (await bob.resumeThread(a.id).run('show the conversation')).toResponse();
+  const foreign = (await bob.thread({ id: a.id }).run('show the conversation')).toResponse();
   assert.equal(foreign.status, 404);
   assert.equal(calls.length, 0);
-  await Promise.all([alice.resumeThread(a.id).run('alice-followup'), b.run('bob-followup')]);
+  await Promise.all([alice.thread({ id: a.id }).run('alice-followup'), b.run('bob-followup')]);
   const prompts = calls.filter(({ input }) => input.messages).map(({ input }) => JSON.stringify(input.messages));
   assert.equal(prompts.length, 2);
   for (const [owner, other] of [

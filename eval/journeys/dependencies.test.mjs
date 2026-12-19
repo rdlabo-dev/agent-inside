@@ -104,7 +104,7 @@ for (const workers of [true, false])
         bottles: read('Wines', { storeId: z.string() }, { bottleId: z.string() }, { bottleId: 'B' }),
         detail: read('Detail', { bottleId: z.string() }, { vintage: z.number() }, { vintage: 2021 }),
       };
-      const thread = createAgent({ model: workers ? provider : aiSdk(provider), tools }).startThread();
+      const thread = createAgent({ model: workers ? provider : aiSdk(provider), tools }).thread();
       const context = { storeId: 'private' };
       assert.equal((await thread.run('List wines', { context })).text, '2021');
       assert.equal((await thread.run('List groups instead', { context })).text, '青空');

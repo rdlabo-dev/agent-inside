@@ -242,7 +242,11 @@ test('review does not replace human approval', async () => {
   );
   const pendingClient = createAgentClient({
     endpoint: 'https://example.test/chat',
-    fetch: async () => pendingAgent.runStreamed('Book for 4', { scope: ['tenant-1'] }).toResponse(),
+    fetch: async () =>
+      pendingAgent
+        .thread({ scope: ['tenant-1'] })
+        .runStreamed('Book for 4')
+        .toResponse(),
   });
   const pendingReply = await pendingClient.send('Book for 4');
   assert.equal(writes, 0);

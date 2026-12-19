@@ -48,6 +48,7 @@ def assemble():
         "lib/" + native: runtime / "target/native/release" / native,
     }
     for name in [
+        "sdk/typescript/core/src/context/min-output.ts",
         "runtime/Cargo.toml",
         "runtime/Cargo.lock",
         "runtime/npm.rs",
@@ -67,8 +68,8 @@ def assemble():
     for module in modules:
         name = "sdk/python/agent_inside/" + module
         files[name] = root / name
-    for source in sorted((runtime / "src").glob("*.rs")):
-        files["runtime/src/" + source.name] = source
+    for source in sorted((runtime / "src").rglob("*.rs")):
+        files[source.relative_to(root).as_posix()] = source
     for name in [
         "package.json",
         "turn_probe.js",

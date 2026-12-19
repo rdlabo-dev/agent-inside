@@ -6,28 +6,8 @@ Completions adapter for a compatible endpoint or implement `generate` and
 
 ## Connect a Chat Completions model
 
-[Install the `chat` extra](../README.md) and set `OPENROUTER_API_KEY` and
-`OPENROUTER_MODEL` on the server. Pass the connection to `Agent(model=model, tools=[tables])`
-as in the [table lookup](../README.md). Live requests may incur charges.
-
-```python
-import os
-from agent_inside.providers import openai_compatible
-
-model = openai_compatible(
-    base_url="https://openrouter.ai/api/v1",
-    api_key=os.environ["OPENROUTER_API_KEY"],
-    model=os.environ["OPENROUTER_MODEL"],
-)
-```
-
-The model must support function calls, forced function selection
-and `parallel_tool_calls=False`.
-Each review uses a separate request with the runtime rubric. Set
-`reviewer="another-model-id"` to review with a different model on the same endpoint.
-Use a trusted HTTPS API root including the version. The adapter appends `/chat/completions`.
-
-See [result fields and usage](../api.md#result) for token counts and cost.
+[Connect a compatible endpoint](chat-completions.md) or
+[use OpenRouter](openrouter.md) with the table lookup.
 
 ## Progress and independent review
 
@@ -56,8 +36,7 @@ async def ask(model, reviewer, question):
 
 Only the final stream event contains the settled result. Earlier events expose
 progress metadata. Use `contextlib.aclosing` if you may exit iteration early.
-Python task cancellation still raises `CancelledError`. Pass a trusted opaque
-`run_id` again when correlating a recovered run. Keep operation identity separate.
+Python task cancellation still raises `CancelledError`. Keep the trusted `run_id` for [recovery](../execution.md).
 Check `status` for `interrupted` when confirmation is needed or `error` for
 provider failures. The detailed `finish_reason` remains available. Check `error_code` and `retry_after_ms` for details.
 
@@ -70,7 +49,9 @@ Keep them separate from user messages.
 
 - `generate(question, *, tools, history, tier, system)` receives the offered
   tools keyed by name. Declare an optional keyword-only `max_parallel_reads`
-  parameter to receive the runtime limit. The built-in Chat Completions
+  parameter to receive the runtime limit. To support output caps, also declare
+  `max_output_tokens=None` as a keyword-only parameter and enforce it on generation.
+  The built-in Chat Completions
   adapter requests serial calls when the limit is one. Map `tier` to your model and pass the instructions,
   conversation and tools to it. Return a proposal such as
   `{"calls": [{"name": "stock", "args": {"sku": "red"}}]}` or

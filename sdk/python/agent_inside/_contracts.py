@@ -16,6 +16,14 @@ class Usage:
 
 
 @dataclass(frozen=True)
+class Interrupt:
+    """A decision identifier and the public change shown to the person approving it."""
+
+    id: str
+    preview: dict
+
+
+@dataclass(frozen=True)
 class Result:
     """The outcome of one turn, including its finish reason, usage and any answer or proposal."""
 
@@ -27,8 +35,9 @@ class Result:
     retry_after_ms: int | None = None
     output: object = None
     proposal: dict | None = None
-    interrupt_id: str | None = None
+    interrupt: Interrupt | None = None
     trace: tuple = field(default=(), compare=False, repr=False)
+    thread_id: str | None = field(default=None, compare=False)
 
     @property
     def status(self) -> str:

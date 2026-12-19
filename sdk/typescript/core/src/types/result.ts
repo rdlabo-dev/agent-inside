@@ -24,11 +24,11 @@ export interface TurnAccounting<U = TurnUsage> {
   budget?: TokenBudget;
 }
 
-interface TurnDetails extends TurnAccounting<Usage> {
+interface TurnDetails<I> extends TurnAccounting<Usage> {
   /** Original execution ID. Keep server-side for recovery. */
   runId: string;
   text: string;
-  threadId: string | null;
+  threadId: I;
 }
 type PublicResponse = {
   /** Convert the turn result to an HTTP response. */
@@ -43,19 +43,20 @@ type Completed<T> = [T] extends [never]
       toResponse<B>(options: Projection<T, B>): Response;
     };
 
-type Result<Success> = TurnDetails &
+/** Inspect finishReason to distinguish a completed reply, a pending decision or a stopped run. */
+export type RunResult<T = never, I extends string | null = string | null> = TurnDetails<I> &
   (
-    | ({ finishReason: 'completed'; errorCode?: never } & Success)
-    | ({
-        finishReason: 'interrupted';
-        threadId: string;
-        interrupt: Interrupt;
-        errorCode?: never;
-      } & PublicResponse)
+    | ({ finishReason: 'completed'; errorCode?: never } & Completed<T>)
+    | (I extends null
+        ? never
+        : {
+            finishReason: 'interrupted';
+            threadId: string;
+            interrupt: Interrupt;
+            errorCode?: never;
+          } & PublicResponse)
     | ({
         finishReason: Exclude<FinishReason, 'completed' | 'interrupted'>;
         errorCode: AgentErrorCode;
       } & PublicResponse)
   );
-/** Inspect finishReason to distinguish a completed reply, a pending decision or a stopped run. */
-export type RunResult<T = never> = Result<Completed<T>>;

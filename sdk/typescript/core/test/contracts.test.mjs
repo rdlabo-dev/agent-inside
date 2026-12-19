@@ -53,7 +53,7 @@ function workers() {
 for (const [name, connect] of Object.entries({ direct: workers, sdk: () => localProvider })) {
   for (const mode of ['agent', 'thread', 'agent stream', 'thread stream']) {
     async function run(agent, options) {
-      const runner = mode.startsWith('thread') ? agent.startThread({ scope: ['local'] }) : agent;
+      const runner = mode.startsWith('thread') ? agent.thread({ scope: ['local'] }) : agent;
       if (runner === agent) options = Object.assign(Object.create(options), { scope: ['local'] });
       if (!mode.endsWith('stream')) return runner.run('red', options);
       const { events, result } = runner.runStreamed('red', options);
@@ -133,8 +133,10 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
         });
         const turn = await run(agent, { budget: { store: usage, limitTokens: 50000 }, signal: controller.signal });
         assert.equal(reads, 1);
-        assert.equal(saves, Number(scenario === 'save'));
-        assert.equal(turn.finishReason, scenario === 'abort' ? 'cancelled' : 'error');
+        const persistent = mode.startsWith('thread');
+        assert.equal(saves, Number(scenario === 'save' && persistent));
+        const expected = scenario === 'save' && !persistent ? 'completed' : 'error';
+        assert.equal(turn.finishReason, scenario === 'abort' ? 'cancelled' : expected);
         assert.ok(charged > 0);
         assert.equal(turn.usage.totalTokens, charged);
         assert.equal(turn.budget.usedTokens, charged);
@@ -222,7 +224,7 @@ function testAgentContract(name, connect) {
           storage: { conversations: lockedStore() },
           execution: { checkpoints: true, version: '1' },
         });
-        const thread = agent.startThread({ scope: ['owner'] });
+        const thread = agent.thread({ scope: ['owner'] });
         const first = await thread.run('Reserve red');
         const turn = resume ? await thread.resume({ interruptId: first.interrupt.interruptId, approved: true }) : first;
         assert.equal(writes, Number(phase === 'execute'));
@@ -264,8 +266,7 @@ function testAgentContract(name, connect) {
         storage: { conversations },
         execution: { checkpoints: true, version: '1' },
       });
-      const turn = await agent.run('Reserve red', {
-        scope: ['owner'],
+      const turn = await agent.thread({ scope: ['owner'] }).run('Reserve red', {
         context: {},
       });
       assert.equal(consumed, true);
@@ -319,8 +320,9 @@ function testAgentContract(name, connect) {
           },
         },
       });
-      const options = { onEvent: e => observed.push(e), scope: ['owner'], budget: { limitTokens: 1000 } };
-      const turn = await agent.run('Reserve one', options);
+      const thread = agent.thread({ scope: ['owner'] });
+      const options = { onEvent: e => observed.push(e), budget: { limitTokens: 1000 } };
+      const turn = await thread.run('Reserve one', options);
       assert.equal(turn.finishReason, 'completed');
       assert.equal(turn.budget.usedTokens, turn.usage.totalTokens);
       assert.deepEqual(
@@ -330,7 +332,7 @@ function testAgentContract(name, connect) {
       assert.doesNotMatch(JSON.stringify(observed), /remainingStock|never-publish|public-operation|Reserve one/);
       assert.equal(observed.at(-1).totalTokens, turn.usage.totalTokens);
       assert.equal(turn.text, mode === 'denied' ? 'Confirmation required. No action taken.' : 'Action completed.');
-      const next = await agent.runStreamed('Check again', { ...options, threadId: turn.threadId }).result;
+      const next = await thread.runStreamed('Check again', options).result;
       assert.equal(next.finishReason, 'completed');
       assert.equal(next.budget.usedTokens, turn.usage.totalTokens + next.usage.totalTokens);
       assert.equal(writes, mode === 'denied' ? 0 : 1);
@@ -352,9 +354,9 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
   test(name + ' rejects grants, budgets and admission hooks in the wrong place', async () => {
     const options = { provider: connect(), tools };
     const agent = createAgent(options);
-    const id = agent.startThread().id;
+    const id = agent.thread().id;
     const admission = { allow: () => false };
-    assert.throws(() => agent.startThread(admission), TypeError);
+    assert.throws(() => agent.thread(admission), TypeError);
     await assert.rejects(agent.run('red', admission), TypeError);
     const inheritedCap = Object.create({ limits: { maxTokens: 0 } });
     const stopped = await agent.run('red', inheritedCap);
@@ -370,8 +372,8 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
       { threadId: id },
     ]) {
       const settings = Object.assign(Object.create(bad), { scope: ['tenant'] });
-      assert.throws(() => agent.startThread(settings), TypeError);
-      assert.throws(() => agent.resumeThread(id, settings), TypeError);
+      assert.throws(() => agent.thread(settings), TypeError);
+      assert.throws(() => agent.thread(Object.assign(settings, { id })), TypeError);
       assert.throws(() => createAgent({ ...options, ...bad }), TypeError);
     }
     assert.throws(
@@ -412,7 +414,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
       },
     };
     const agent = createScreen({ model: Object.assign(model, { modelHistory: history }), tools });
-    const thread = agent.startThread();
+    const thread = agent.thread();
     let spent = 0;
     for (const message of ['red', 'blue']) {
       const turn = await thread.run(message, { budget: { limitTokens: 5000 } });
@@ -458,11 +460,11 @@ test('rejects retired screen admission on plain objects and prototypes', () => {
 
 test('direct threads honor inherited budgets and reject misplaced grants', async () => {
   const assistant = createScreen({ model: workers() });
-  const thread = assistant.startThread();
+  const thread = assistant.thread();
   const options = Object.create({ budget: { limitTokens: 0 } });
   assert.equal((await thread.run('red', options)).toResponse().status, 429);
   for (const option of [{ context: {} }, { budget: { limitTokens: 0 } }, { allowedTools: [] }, { permissions: [] }])
-    assert.throws(() => assistant.startThread({ scope: ['a'], ...option }), TypeError);
+    assert.throws(() => assistant.thread({ scope: ['a'], ...option }), TypeError);
   for (const option of [{ allowedTools: [] }, { permissions: [] }]) {
     await assert.rejects(thread.run('red', option), TypeError);
     await assert.rejects(thread.runStreamed('red', option).result, TypeError);
@@ -487,8 +489,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
       },
     });
     const run = reply =>
-      agent.run('red', {
-        scope: ['local'],
+      agent.thread({ scope: ['local'] }).run('red', {
         budget: { maxTurnTokens: 100, reserve: async () => ({ reply }) },
       });
     const turn = await run(denial);
@@ -548,7 +549,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
 }
 
 for (const [transport, connect] of Object.entries({ direct: workers, sdk: () => localProvider })) {
-  for (const route of ['run', 'runStreamed', 'startThread', 'resumeThread']) {
+  for (const route of ['run', 'runStreamed', 'thread', 'reopen']) {
     test(transport + ' ' + route + ' checks live access before history, tools or billing', async () => {
       const scope = ['shop', 'alice', 'A'];
       const effects = [];
@@ -585,8 +586,8 @@ for (const [transport, connect] of Object.entries({ direct: workers, sdk: () => 
       const invoke = {
         run: () => agent.run('red', { scope, ...settings }),
         runStreamed: () => agent.runStreamed('red', { scope, ...settings }).result,
-        startThread: () => agent.startThread({ scope }).run('red', settings),
-        resumeThread: () => agent.resumeThread(crypto.randomUUID(), { scope }).runStreamed('red', settings).result,
+        thread: () => agent.thread({ scope }).run('red', settings),
+        reopen: () => agent.thread({ id: crypto.randomUUID(), scope }).runStreamed('red', settings).result,
       };
       const turn = await invoke[route]();
       assert.deepEqual(
@@ -632,8 +633,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
           },
         },
       });
-      const stream = agent.runStreamed('red', {
-        scope: ['sensitive-scope'],
+      const stream = agent.thread({ scope: ['sensitive-scope'] }).runStreamed('red', {
         budget: { limitTokens: 1000 },
         onEvent: observe
           ? e => {
@@ -719,7 +719,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
       },
     });
     const turns = [
-      await agent.run('red', { onEvent: e => events.push(e), scope: ['local'] }),
+      await agent.thread({ scope: ['local'] }).run('red', { onEvent: e => events.push(e) }),
       await agent.run('red', { onEvent: e => events.push(e), scope: ['local'], budget: { limitTokens: 0 } }),
       await agent.run('red', { onEvent: e => events.push(e), scope: ['local'], signal: AbortSignal.abort() }),
     ];
@@ -847,7 +847,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       );
     }
     const scope = ['tenant', 'owner'];
-    const thread = create().startThread({ scope });
+    const thread = create().thread({ scope });
     return {
       history,
       thread,
@@ -858,7 +858,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       change() {
         current = 'v2';
       },
-      reopen: (owner = scope) => create().resumeThread(thread.id, { scope: owner }),
+      reopen: (owner = scope) => create().thread({ id: thread.id, scope: owner }),
     };
   }
   test(name + ' finishes a checkpointed approval without spending an answer budget', async () => {
@@ -953,7 +953,9 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       }
       const expected = structuredClone(conversations.rows.values().next().value.interrupt);
       const owner = { scope: ['tenant', 'owner'] };
-      const other = createScreen({ model: workers() }).threads({ conversations }).resumeThread(thread.id, owner);
+      const other = createScreen({ model: workers() })
+        .threads({ conversations })
+        .thread({ id: thread.id, ...owner });
       assert.equal((await other.run('overwrite')).errorCode, 'thread_not_found');
       const same = createScreen({
         model: workers(),
@@ -967,7 +969,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
         },
       })
         .threads({ conversations })
-        .resumeThread(thread.id, owner);
+        .thread({ id: thread.id, ...owner });
       assert.equal((await same.run('overwrite')).errorCode, 'thread_conflict');
       assert.deepEqual(conversations.rows.values().next().value.interrupt, expected);
     });
@@ -1088,31 +1090,34 @@ for (const [name, connect] of Object.entries({ sdk: actionSdk, direct: actionWor
         storage: { conversations },
         execution: { version: 'v1' },
       });
-      const thread = agent.startThread(owner());
+      const thread = agent.thread(owner());
       const first = await thread.run('reserve', { context });
       assert.equal(first.finishReason, 'interrupted');
       const input = { interruptId: first.interrupt.interruptId, approved: true };
       active = false;
-      assert.equal((await agent.resumeThread(thread.id, owner()).resume(input, { context })).errorCode, 'forbidden');
+      assert.equal(
+        (await agent.thread({ id: thread.id, ...owner() }).resume(input, { context })).errorCode,
+        'forbidden',
+      );
       active = true;
       credentialVersion = 'v2';
       assert.equal(
-        (await agent.resumeThread(thread.id, owner()).resume(input, { context })).errorCode,
+        (await agent.thread({ id: thread.id, ...owner() }).resume(input, { context })).errorCode,
         'thread_not_found',
       );
       credentialVersion = 'v1';
       accessVersion = '2';
       assert.equal(
-        (await agent.resumeThread(thread.id, owner()).resume(input, { context })).errorCode,
+        (await agent.thread({ id: thread.id, ...owner() }).resume(input, { context })).errorCode,
         'thread_not_found',
       );
       accessVersion = '1';
       assert.equal(
-        (await agent.resumeThread(thread.id, owner('bob')).resume(input, { context })).errorCode,
+        (await agent.thread({ id: thread.id, ...owner('bob') }).resume(input, { context })).errorCode,
         'thread_not_found',
       );
       assert.equal(writes, 0);
-      const result = await agent.resumeThread(thread.id, owner()).resume(input, { context });
+      const result = await agent.thread({ id: thread.id, ...owner() }).resume(input, { context });
       assert.equal(result.finishReason, 'completed');
       assert.equal(writes, 1);
     },
@@ -1135,7 +1140,7 @@ test('direct approval needs no model output capability', async () => {
     storage: { conversations: lockedStore() },
     execution: { version: '1', checkpoints: true },
   });
-  const thread = agent.startThread({ scope: ['tenant'] });
+  const thread = agent.thread({ scope: ['tenant'] });
   const turn = await thread.run('Reserve red');
   const input = { interruptId: turn.interrupt.interruptId, approved: true };
   const confirmed = await thread.resume(input, { limits: { maxOutputTokens: 20 } });
@@ -1190,9 +1195,9 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
     ]) {
       const misplaced = { [key]: 0 };
       assert.throws(() => createAgent({ provider: options.provider, tools, ...misplaced }), new RegExp(key));
-      assert.throws(() => agent.startThread(misplaced), /limits/);
+      assert.throws(() => agent.thread(misplaced), /limits/);
       await assert.rejects(agent.run('red', misplaced), /limits/);
-      await assert.rejects(agent.startThread().runStreamed('red', misplaced).result, /limits/);
+      await assert.rejects(agent.thread().runStreamed('red', misplaced).result, /limits/);
     }
     const adapter = {
       maxTurnTokens: 100,

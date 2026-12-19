@@ -9,7 +9,7 @@ update. The caller should be able to account for all of them with one return val
 ## Thread acceptance plan
 
 1. Start with a provider and an authorized tool. Submit two turns using
-   `startThread` and `run` without manually transporting state.
+   `thread` and `run` without manually transporting state.
 2. Resume by ID with a new assistant. Check isolation, concurrent requests,
    cancellation, failed saves, review and budget settlement. Observe progress
    without exposing a draft or the tool's private arguments.

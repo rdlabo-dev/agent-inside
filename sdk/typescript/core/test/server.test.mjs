@@ -306,11 +306,8 @@ test('the first concurrent turns of a session share one thread and a failed requ
 test('preflight failures complete the iterator without starting a metered run', async () => {
   const observed = [];
   const agent = server();
-  for (const [message, options] of [
-    [' ', {}],
-    ['red', { threadId: 'invalid' }],
-  ]) {
-    const { events, result } = agent.runStreamed(message, { ...options, onEvent: event => observed.push(event) });
+  for (const runner of [agent, agent.thread()]) {
+    const { events, result } = runner.runStreamed(' ', { onEvent: event => observed.push(event) });
     const emitted = [];
     for await (const event of events) emitted.push(event.type);
     assert.deepEqual(emitted, ['run.completed']);
@@ -321,13 +318,11 @@ test('preflight failures complete the iterator without starting a metered run', 
 
 test('malformed thread ids do not enter storage or inference', async () => {
   const agent = server();
-  for (const turn of [
-    await agent.run('red', { threadId: 'bad' }),
-    await agent.runStreamed('red', { threadId: 'bad' }).result,
-  ]) {
-    assert.equal(turn.errorCode, 'thread_not_found');
-    assert.equal(turn.toResponse().status, 404);
-    assert.equal(turn.usage.totalTokens, 0);
+  assert.throws(() => agent.thread({ id: 'bad' }), TypeError);
+  assert.equal((await agent.handle(post(), { threadId: 'bad' })).status, 404);
+  for (const threadId of [null, undefined, crypto.randomUUID()]) {
+    await assert.rejects(agent.run('red', { threadId }), TypeError);
+    await assert.rejects(agent.runStreamed('red', Object.create({ threadId })).result, TypeError);
   }
 });
 

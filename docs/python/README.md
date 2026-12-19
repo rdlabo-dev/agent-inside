@@ -1,8 +1,6 @@
 # Use Agent Inside from Python
 
-Ask “A table for four tonight?” and let your model call a Python
-function to find out. Its type hints describe the input. Its docstring
-tells the model when to call it.
+Ask for a table for four, then change the party size without repeating the question.
 
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
 with **Python** and **Mock model**. Select **5 guests** to see the available times
@@ -17,7 +15,8 @@ Use CPython 3.12+ on Linux (x86_64, arm64), macOS arm64 or Windows x86_64.
 python -m pip install './sdk/python[chat]'
 ```
 
-Save this as `first.py`. Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`
+If you already have a [model connection](providers/README.md), use it in place
+of the sample model. To try the whole conversation, save this as `first.py`. Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`
 on the server and choose a model that supports forced function selection
 and `parallel_tool_calls`.
 Running `python first.py` makes **paid requests** for generation and review.
@@ -41,10 +40,11 @@ model = openai_compatible(
     api_key=os.environ["OPENROUTER_API_KEY"],
     model=os.environ["OPENROUTER_MODEL"],
 )
-agent = Agent(model=model, tools=[tables])
+tools = [tables]
+agent = Agent(model, tools=tools)
 
 async def main():
-    thread = agent.start_thread()
+    thread = agent.thread()
     for question in ("A table for four tonight?", "For six?"):
         result = await thread.run(question)
         if result.finish_reason != "completed":
@@ -68,6 +68,6 @@ Replace the sample times with [a lookup scoped to the caller](tools.md).
 Keep [each guest’s conversation](conversations.md) private. To let an external
 assistant check the same times, [serve the lookup over MCP](mcp.md).
 
-For a screen, [serve a typed result](api.md#agenthandle) over JSON or SSE.
+For a screen, [serve a typed result](screen.md) over JSON or SSE.
 
 A lookup never holds a table. To change a booking, [ask for approval](confirmation.md).

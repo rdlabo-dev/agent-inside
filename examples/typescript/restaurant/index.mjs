@@ -25,7 +25,6 @@ async function estimateOrder(request) {
   const turn = await agent.run(body.message, {
     scope,
     context,
-    threadId: null,
     signal: request.signal,
     output: shortage,
     budget: { limitTokens: 1000, usedTokens: 0 },

@@ -63,7 +63,7 @@ class CompatibleTest(unittest.IsolatedAsyncioTestCase):
             reply({"content": "7"}, "stop"),
             reply({"content": "Which date?"}, "stop"),
         ]
-        thread = Agent(self.provider, tools=[reservations]).start_thread()
+        thread = Agent(self.provider, tools=[reservations]).thread()
         facts = "Business date: 2026-12-19 (Saturday). Weeks start Monday."
         result = await thread.run("明日の予約は何件？", instructions=facts)
         self.assertEqual(result.text, "7")
@@ -91,7 +91,10 @@ class CompatibleTest(unittest.IsolatedAsyncioTestCase):
                 reply({"content": "done"}, "stop"),
                 reply({"tool_calls": [call("decide", '{"choice":"accept"}')]}),
             ]
-            await Agent(self.provider, tools=[stock]).run("stock", max_steps=1, max_parallel_reads=limit)
+            limits = {"max_steps": 1}
+            if limit is not None:
+                limits["max_parallel_reads"] = limit
+            await Agent(self.provider, tools=[stock]).run("stock", limits=limits)
             (generation,) = [r.args[2] for r in self.post.call_args_list]
             self.assertEqual(generation["parallel_tool_calls"], limit == 3)
 

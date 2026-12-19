@@ -1,7 +1,9 @@
 """Shared JSON encoding and sync or async callback invocation."""
 
+import asyncio
 import inspect
 import json
+from contextlib import nullcontext
 
 
 def _wire(value):
@@ -20,3 +22,19 @@ def _optional_keyword(fn, name, value):
 async def _invoke(fn, /, *args, **kwargs):
     result = fn(*args, **kwargs)
     return await result if inspect.isawaitable(result) else result
+
+
+def _deadline(options):
+    """Capture the per-turn ceilings before waiting for the thread lock."""
+    limits = options.get("limits")
+    if limits is None:
+        return nullcontext()
+    if not isinstance(limits, dict) or any(type(n) is not int or n < 0 or n >= 2**53 for n in limits.values()):
+        raise ValueError("invalid_limit")
+    options["limits"] = limits.copy()
+    if "timeout_ms" not in limits:
+        return nullcontext()
+    delay = limits["timeout_ms"]
+    if not 1 <= delay <= 2**31 - 1:
+        raise ValueError("invalid_limit")
+    return asyncio.timeout(delay / 1000)

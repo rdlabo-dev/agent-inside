@@ -86,7 +86,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         app = create_mcp_server(
             "shop",
             title="Shop",
-            tools=Agent(None, tools=[stock]),
+            tools=[stock],
             allowed_hosts=["test"],
             tool_metadata={"stock": {"title": "Inventory", "_meta": {"app/view": "card"}}},
             on_list_resources=resources,
@@ -112,11 +112,31 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await fetch("prompts/list"))["prompts"][0]["name"], "count")
             self.assertEqual((await fetch("prompts/get", name="count"))["messages"][0]["content"]["text"], "count")
 
+    async def test_reuse_static_chat_tools_with_request_access(self):
+        from agent_inside import ToolKind, tool
+
+        @tool(kind=ToolKind.READ, enabled=lambda ctx: ctx["open"])
+        def tables():
+            return "available"
+
+        tools = [tables]
+        owner = {"open": True}
+        app = create_mcp_server("restaurant", tools=tools, context=lambda request: owner, allowed_hosts=["test"])
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as client,
+            Client(streamable_http_client("https://test/mcp", http_client=client)) as mcp,
+        ):
+            self.assertEqual([t.name for t in (await mcp.list_tools()).tools], ["tables"])
+            owner["open"] = False
+            with self.assertRaises(MCPError):
+                await mcp.call_tool("tables", {})
+
     async def test_mixed_catalog_keeps_drafts_inert_and_hides_unversioned_writes(self):
         from agent_inside import ToolKind, tool
 
         @tool(kind=ToolKind.ACTION)
-        def reserve():
+        def reserve(*, expected_version):
             self.fail("unversioned write")
 
         @tool(kind=ToolKind.PROPOSAL)
@@ -126,8 +146,8 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         def tables():
             return "available"
 
-        agent = Agent(None, tools=[tables, edit, reserve])
-        app = create_mcp_server("restaurant", tools=agent, allowed_hosts=["test"])
+        tools = [tables, edit, reserve]
+        app = create_mcp_server("restaurant", tools=tools, allowed_hosts=["test"])
         async with (
             app.router.lifespan_context(app),
             httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as client,
@@ -150,7 +170,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             self.fail("writes require the host journal")
 
         tools = [tables, reserve]
-        Agent(None, tools=tools, contract_version="v1")
+        Agent(None, tools=tools)
         app = create_mcp_server("restaurant", tools=lambda request: tools, allowed_hosts=["test"])
         async with (
             app.router.lifespan_context(app),
@@ -171,8 +191,8 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         def reserve(*, expected_version):
             self.fail("No write")
 
-        agent = Agent(None, tools=[reserve], contract_version="v1")
-        app = create_mcp_server("restaurant", tools=agent, allowed_hosts=["test"])
+        tools = [reserve]
+        app = create_mcp_server("restaurant", tools=tools, allowed_hosts=["test"])
         async with (
             app.router.lifespan_context(app),
             httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as client,
@@ -236,6 +256,11 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
                 self.saved = record
                 return True
 
+            def approve(self, record, *, context):
+                if not context["approved"] or record != self.saved:
+                    return False
+                return {"approved": record, "authorized": True, "valid": True, "revision": context["revision"]}
+
             def claim(self, record):
                 if self.saved != {**record, "state": "pending"}:
                     return False
@@ -271,22 +296,13 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             writes.append(guests)
             raise OSError("connection lost")
 
-        def approve(record, *, context):
-            if not context["approved"] or record != journal.saved:
-                return False
-            return {"approved": record, "authorized": True, "valid": True, "revision": context["revision"]}
-
-        agent = Agent(
-            None,
-            tools=[estimate, update],
-            approve=approve,
-            contract_version="1",
-        )
+        tools = [estimate, update]
         app = create_mcp_server(
             "test",
-            tools=agent,
+            tools=tools,
             context=lambda req: state,
             allowed_hosts=["test"],
+            version="1",
             operation=lambda req, name, args: ("booking-1", journal),
         )
         transport = httpx.ASGITransport(app=app)

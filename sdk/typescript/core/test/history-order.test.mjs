@@ -19,7 +19,7 @@ async function render(turns, question, checkpoint) {
     };
   };
   const agent = createAgent({ model: aiSdk(provider) }).threads({ conversations: history.conversations });
-  const reply = await agent.run(question, { scope: ['reader'], threadId: history.threadId });
+  const reply = await agent.thread({ scope: ['reader'], id: history.threadId }).run(question);
   assert.equal(reply.errorCode, undefined);
   return prompt;
 }

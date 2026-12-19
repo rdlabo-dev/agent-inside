@@ -262,11 +262,14 @@ for (const channel of ['sdk', 'workers'])
             : [allowance('other'), { accountId: 'original', monthlyTokens: 50000, store }, undefined];
         const owner = { scope: ['restaurant', 'staff'] };
         const configured = agent();
-        const thread = configured.startThread(owner);
+        const thread = configured.thread(owner);
         const first = await thread.run('Update reservation 123', { budget });
         assert.equal(first.finishReason, 'interrupted');
         const decision = { interruptId: first.interrupt.interruptId, approved: true };
-        const resume = account => agent().resumeThread(thread.id, owner).resume(decision, { budget: account });
+        const resume = account =>
+          agent()
+            .thread({ ...owner, id: thread.id })
+            .resume(decision, { budget: account });
         if (kind === 'run') {
           const { interrupt } = storage.conversations.rows.values().next().value;
           const original = interrupt.tokenScope;
@@ -278,7 +281,7 @@ for (const channel of ['sdk', 'workers'])
         const calls = log.length;
         // A shared execution configuration must never retain the previous request's approval budget.
         for (const other of replacements) {
-          const attempt = await configured.resumeThread(thread.id, owner).resume(decision, { budget: other });
+          const attempt = await configured.thread({ ...owner, id: thread.id }).resume(decision, { budget: other });
           assert.equal(attempt.errorCode, 'thread_conflict');
         }
         assert.deepEqual(writes, []);
@@ -329,7 +332,7 @@ for (const channel of ['sdk', 'workers'])
           tools: { [approval.tool]: action },
         }).threads({ conversations: lockedStore() }, { version: '1', checkpoints: true });
         const scope = ['restaurant', 'staff'];
-        const thread = agent.startThread({ scope });
+        const thread = agent.thread({ scope });
         function checkInterrupt(interrupt) {
           assert.equal(interrupt.summary, current.summary);
           assert.deepEqual(interrupt.changes, current.changes);
@@ -341,7 +344,7 @@ for (const channel of ['sdk', 'workers'])
         checkInterrupt(first.interrupt);
         assert.equal(executionCount, 0);
         current = resumedPreview;
-        const resumed = agent.resumeThread(thread.id, { scope });
+        const resumed = agent.thread({ id: thread.id, scope });
         const decision = { interruptId: first.interrupt.interruptId, approved: true };
         const second = await resumed.resume(decision);
         if (expected.requiresNewApproval) {
@@ -405,7 +408,7 @@ for (const mode of ['stop', 'continue', 'stricter', 'cancel']) {
         },
       },
     );
-    const thread = agent.startThread({ scope: ['restaurant', 'staff'] });
+    const thread = agent.thread({ scope: ['restaurant', 'staff'] });
     const first = await thread.run('Update reservation', { signal: controller.signal });
     const { revision, ...display } = approval.initialPreview;
     assert.deepEqual(seen, mode === 'cancel' ? [] : [display]);
@@ -455,7 +458,7 @@ for (const mode of ['stop', 'conflict', 'failed_refresh']) {
         },
       },
     );
-    const thread = agent.startThread({ scope: ['restaurant', 'staff'] });
+    const thread = agent.thread({ scope: ['restaurant', 'staff'] });
     const first = await thread.run('Update reservation');
     assert.equal(first.finishReason, 'interrupted');
     if (mode === 'conflict') {
@@ -475,3 +478,29 @@ for (const mode of ['stop', 'conflict', 'failed_refresh']) {
     assert.deepEqual(calls, mode === 'stop' ? [] : ['1']);
   });
 }
+
+test('the SDK keeps history only for an explicit conversation and isolates owner segments', async () => {
+  const data = JSON.parse(readFileSync(new URL('fixtures/tool-contract/conversation.json', import.meta.url)));
+  const prompts = [];
+  const { offlineProvider } = await import('../examples/typescript/support/local-provider.mjs');
+  const provider = offlineProvider('tables', prompt => {
+    prompts.push(prompt);
+    return { type: 'text', text: prompts.length < 3 ? data.reply : data.nextReply };
+  });
+  const agent = createAgent({ model: aiSdk(provider) });
+  assert.equal((await agent.run(data.question)).threadId, null);
+  const chat = agent.thread({ scope: data.owner });
+  const first = await chat.run(data.question);
+  assert.ok(!JSON.stringify(prompts[1]).includes(data.reply));
+  assert.equal(first.threadId, chat.id);
+  const wrong = agent.thread({ scope: data.other, id: chat.id });
+  assert.equal((await wrong.run(data.followUp)).errorCode, data.missing);
+  assert.equal(prompts.length, 2);
+  const continued = agent.thread({ scope: data.owner, id: chat.id });
+  const result = await continued.runStreamed(data.followUp).result;
+  assert.equal(result.threadId, chat.id);
+  assert.equal(result.text, data.nextReply);
+  assert.ok(JSON.stringify(prompts[2]).includes(data.reply));
+  assert.equal((await agent.run(data.followUp, { prior: [[data.question, data.reply]] })).threadId, null);
+  assert.ok(JSON.stringify(prompts[3]).includes(data.reply));
+});

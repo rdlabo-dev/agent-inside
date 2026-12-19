@@ -3,6 +3,7 @@
 import hashlib
 import inspect
 import json
+from copy import copy
 from enum import StrEnum
 from typing import Callable, NamedTuple, get_args, get_type_hints
 
@@ -21,14 +22,14 @@ def _bind_read(fn):
     return _Handler(fn, *getattr(fn, "__agent_read__", ()))
 
 
-def _describe(handler, kind, versioned, description):
+def _describe(handler, kind, description):
     fn, project, paginate = handler
     hints = get_type_hints(fn)
     fields, required = {}, []
     parameters = dict(inspect.signature(fn).parameters)
     if "context" in parameters and parameters["context"].kind == inspect.Parameter.KEYWORD_ONLY:
         parameters.pop("context")
-    if versioned:
+    if kind == "action":
         version = parameters.pop("expected_version", None)
         if version is None or version.kind != version.KEYWORD_ONLY:
             raise TypeError(f"{fn.__name__} must accept keyword-only expected_version")
@@ -123,11 +124,8 @@ def tool(*, kind: ToolKind, enabled=True, preview=None, to_model_output=None, pa
 
 
 class Operations:
-    def __init__(self, tools, *, approve=None, contract_version=None):
-        if contract_version is not None and (not isinstance(contract_version, str) or not contract_version.strip()):
-            raise ValueError("Expected a nonempty contract version")
-        self.versioned = contract_version is not None
-        self._approve = approve
+    def __init__(self, tools):
+        self.versioned = False
         self._enabled = {}
         self._previews = {}
         self._chat_previews = {}
@@ -149,14 +147,11 @@ class Operations:
                 raise ValueError(f"Duplicate tool: {name}")
             enabled = _availability(fn)
             self._enabled[name] = (enabled,)
-            versioned = kind == "action" and self.versioned
             bound = _bind_read(fn) if kind == "read" else _Handler(fn, getattr(fn, "__agent_projection__", None))
-            tool = _describe(bound, kind, versioned, description)
+            tool = _describe(bound, kind, description)
             if preview is not None:
                 if tool_kind(preview) != "read":
                     raise TypeError("A preview must be a read")
-                if not versioned:
-                    raise TypeError("A previewed action requires contract_version")
                 # The action owns the input schema. The preview only needs
                 # to accept those same arguments, including explicit defaults.
                 inspect.signature(preview).bind(**tool["parameters"]["properties"], **_context_args(preview, None))
@@ -164,7 +159,7 @@ class Operations:
                 pair = pairs[name]
                 key = pair["read"]
                 self._chat_previews[key] = pair
-                self._enabled[key] = (enabled, _availability(preview))
+                self._enabled[name] = self._enabled[key] = (enabled, _availability(preview))
                 bound_preview = _bind_read(preview)
                 if bound_preview.paginate:
                     raise TypeError("A public preview cannot use paginate")
@@ -180,11 +175,20 @@ class Operations:
             self.specs[name] = tool
             self._handlers[name] = bound
             entry = {"name": name, "kind": kind, "parameters": tool["parameters"]}
-            if versioned:
-                entry["contractVersion"] = contract_version
             catalog.append(entry)
         self.has_actions = any(item["kind"] == "action" for item in catalog)
         self.catalog = {item["name"]: item for item in catalog}
+
+    def with_version(self, version):
+        if not isinstance(version, str) or not version.strip():
+            raise ValueError("Expected a nonempty contract version")
+        bound = copy(self)
+        bound.versioned = True
+        bound.catalog = {
+            name: {**entry, "contractVersion": version} if entry["kind"] == "action" else entry
+            for name, entry in self.catalog.items()
+        }
+        return bound
 
     def mcp_specs(self):
         return ((key, spec) for key, spec in self.specs.items() if key not in self._chat_previews)
@@ -238,7 +242,7 @@ class Operations:
             return json.loads(Turn.public_preview(_wire(value)))
         return _page(value, cursor) if paginate else value
 
-    async def action_step(self, request, journal, operation, question, context):
+    async def action_step(self, request, journal, context):
         if "preview" in request:
             call = request["preview"]
             name = call["name"]
@@ -248,21 +252,13 @@ class Operations:
                 return await _invoke(fn, **call["args"], **_context_args(fn, context))
             return await _invoke(journal.preview, name, call["args"])
         if "approve" in request:
-            call = request["approve"]
-            await self.require(call["name"], context)
-            if self._approve is None:
-                return False
-            private = _context_args(self._approve, context)
-            if "pending" in request:
-                return await _invoke(self._approve, request["pending"], **private)
-            return await _invoke(self._approve, call["name"], call["args"], **private) is True
+            await self.require(request["approve"]["name"], context)
+            approve = journal.approve
+            return await _invoke(approve, request["pending"], **_context_args(approve, context))
         if "claim" in request:
             claim = request["claim"]
-            await self.require((claim if operation is None else claim["call"])["name"], context)
-            if operation is None:
-                return await _invoke(journal.claim, question, claim) is True
-            claimed = await _invoke(journal.claim, claim)
-            return claimed if "contractVersion" in claim else claimed is True
+            await self.require(claim["call"]["name"], context)
+            return await _invoke(journal.claim, claim)
         if "reconcile" in request:
             name = request["reconcile"]["name"]
             await self.require(name, context)
@@ -275,10 +271,9 @@ class Operations:
         await self.require(name, context)
         fn = self._handlers[name].fn
         private = _context_args(fn, context)
-        if "expectedVersion" in request:
-            private["expected_version"] = request["expectedVersion"]
+        private["expected_version"] = request["expectedVersion"]
         result = await _invoke(fn, **call["args"], **private)
-        if "expectedVersion" in request and isinstance(result, dict) and result == {"status": "version_conflict"}:
+        if result == {"status": "version_conflict"}:
             return result
         return [await self._public_receipt(name, result, context)]
 

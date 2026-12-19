@@ -22,7 +22,7 @@ import { createAgent } from '@agent-inside/core';
 
 const agent = createAgent({ model, tools: bookingTools })
   .threads({ conversations }, { version: 'booking-v1', ttlMs: 300_000 });
-const thread = agent.startThread({ scope });
+const thread = agent.thread({ scope });
 let turn = await thread.run('Change my booking to three', { context });
 while (turn.finishReason === 'interrupted') {
   const { interruptId, summary, changes, warnings, expiresAt } = turn.interrupt;
@@ -34,7 +34,7 @@ console.log(turn.finishReason, turn.text);
 
 Derive [scope and context](http.md#per-user-tool-permissions) from the current
 server session. On a separate approval request, reopen the saved thread with
-`agent.resumeThread(threadId, { scope })` and pass fresh context to `resume`.
+`agent.thread({ id: threadId, scope })` and pass fresh context to `resume`.
 Forward only `{ interruptId, approved }` from the explicit decision UI. The runtime
 rejects extra fields. Never treat a free-text reply as approval.
 

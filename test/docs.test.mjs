@@ -80,3 +80,33 @@ test('published package links follow the release tag and resolve in that checkou
   assert.throws(() => checkDocs(pinned.replace('#documentation', '#first-conversation'), '1.2.3'), /Missing heading/);
   assert.throws(() => checkDocs(pinned.replace('docs/python/', 'docs/python.md'), '1.2.3'), /Missing package link/);
 });
+
+test('every SDK guide has a counterpart or an explicit platform-specific entry', () => {
+  const topics = language =>
+    Array.from(globSync('docs/' + language + '/**/*.md'))
+      .map(file => file.split('/').slice(2).join('/'))
+      .filter(page => !page.startsWith('reference/'));
+  const platform = prose('docs/sdk-differences.md').split('## Platform-specific guides')[1] ?? '';
+  const shared = language =>
+    topics(language)
+      .filter(page => !platform.includes('](' + language + '/' + page + ')'))
+      .sort();
+  assert.deepEqual(shared('python'), shared('typescript'));
+});
+
+test('both API guides explain every Agent and Thread method in the generated contract', () => {
+  const reference = readFileSync('docs/python/reference.md', 'utf8');
+  for (const owner of ['Agent', 'Thread']) {
+    const section = reference.split('### `' + owner + '`\n')[1].split('\n### `')[0];
+    const names = Array.from(section.matchAll(/^#### `(\w+)`/gm), m => m[1]);
+    assert.ok(names.length);
+    for (const language of ['typescript', 'python']) {
+      const api = readFileSync('docs/' + language + '/api.md', 'utf8');
+      for (const name of names) {
+        const method = language === 'python' ? name : name.replace(/_(\w)/g, (_, c) => c.toUpperCase());
+        const call = owner.toLowerCase() + '.' + method + '(';
+        assert.ok(api.includes(call), language + ' missing ' + call);
+      }
+    }
+  }
+});

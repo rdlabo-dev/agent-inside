@@ -49,15 +49,34 @@ test('direct preset runs a declared read and resumes with its own history and ac
     model: Object.assign(provider, { models: { ...provider.models, routine: 'small' } }),
     tools,
   });
-  const thread = assistant.startThread();
+  const thread = assistant.thread();
   const first = await thread.run('How many red bottles?', { budget: { limitTokens: 50000 } });
   assert.equal(first.text, '12 bottles');
   assert.deepEqual(reads, ['red']);
   assert.equal(requests[1].model, 'openai/small');
   assert.match(JSON.stringify(requests[3].body.input), /count/);
   assert.equal(first.usage.totalTokens, 10);
-  await assistant.resumeThread(thread.id).run('Again?');
+  await assistant.thread({ id: thread.id }).run('Again?');
   assert.match(JSON.stringify(requests.at(-1).body.input), /How many red bottles/);
+});
+
+test('a streamed turn snapshots external dialogue and leaves the next turn independent', async () => {
+  const { provider, requests } = workers([answer, answer]);
+  const agent = createAgent({ model: provider });
+  const prior = [
+    ['First choice?', 'Merlot'],
+    ['Second choice?', 'Tempranillo'],
+  ];
+  const stream = agent.runStreamed('Compare them', { prior });
+  prior[0][1] = 'Changed after admission';
+  assert.equal((await stream.result).threadId, null);
+  assert.match(
+    JSON.stringify(requests.at(-1).body.input),
+    /First choice.*Merlot.*Second choice.*Tempranillo.*Compare them/,
+  );
+  const result = await agent.run('Fresh inquiry');
+  assert.equal(result.threadId, null);
+  assert.doesNotMatch(JSON.stringify(requests.at(-1).body.input), /Merlot|Tempranillo|Compare them/);
 });
 
 test('direct review receives the current question once and retains identical history and evidence', async () => {
@@ -66,7 +85,7 @@ test('direct review receives the current question once and retains identical his
   const tools = {
     stock: tool({ ...stock, kind: ToolKind.Read, execute: () => ({ count: 12 }) }),
   };
-  const thread = createAgent({ model: provider, tools }).startThread();
+  const thread = createAgent({ model: provider, tools }).thread();
   await thread.run(question);
   await thread.run(question);
   const reviews = requests.filter(({ body }) => body.questions?.review).map(({ body }) => body.state);
@@ -84,7 +103,7 @@ test('empty tools still allow built-in answers and zero budget prevents all call
     429,
   );
   assert.equal(requests.length, 0);
-  assert.equal((await createAgent({ model: provider, tools: {} }).startThread().run('hi')).text, '12 bottles');
+  assert.equal((await createAgent({ model: provider, tools: {} }).thread().run('hi')).text, '12 bottles');
 });
 test('confirmation is separate from review, and action results stay private', async () => {
   for (const [verdict, allowed] of [
@@ -108,7 +127,7 @@ test('confirmation is separate from review, and action results stay private', as
         return 'private-id';
       },
     });
-    const thread = createAgent({ model: provider, tools: { reserve } }).startThread();
+    const thread = createAgent({ model: provider, tools: { reserve } }).thread();
     if (verdict === 'accept') {
       const result = await thread.run('Reserve red');
       assert.equal(result.text, allowed ? 'Action completed.' : 'Confirmation required. No action taken.');
@@ -267,10 +286,10 @@ test('a proposal yields only a safe public status and cancelled approval never w
     execute: () => ++writes,
   });
   const assistant = createAgent({ model: provider, tools: { draft, reserve } });
-  const result = await assistant.startThread().run('draft');
+  const result = await assistant.thread().run('draft');
   assert.equal(result.text, 'Proposal prepared. No action taken.');
   assert.doesNotMatch(JSON.stringify(result.text), /sku/);
-  assert.equal((await assistant.startThread().run('reserve', { signal: controller.signal })).finishReason, 'cancelled');
+  assert.equal((await assistant.thread().run('reserve', { signal: controller.signal })).finishReason, 'cancelled');
   assert.ok(controller.signal.aborted);
   assert.equal(writes, 0);
 });
@@ -278,10 +297,10 @@ test('a proposal yields only a safe public status and cancelled approval never w
 test('root direct preset uses text replies in run, HTTP, and streamed turns', async () => {
   const { provider, requests } = workers([answer, answer, answer, answer]);
   const assistant = createAgent({ model: provider });
-  const first = await assistant.run('First question');
+  const first = await assistant.thread().run('First question');
   assert.equal(first.text, '12 bottles');
   assert.equal('output' in first, false);
-  const next = await assistant.run('Again?', { threadId: first.threadId });
+  const next = await assistant.thread({ id: first.threadId }).run('Again?');
   assert.equal(next.text, '12 bottles');
   assert.match(JSON.stringify(requests.at(-1).body.input), /First question/);
   const http = await handleAgent(
@@ -293,7 +312,7 @@ test('root direct preset uses text replies in run, HTTP, and streamed turns', as
     }),
   );
   assert.equal((await http.json()).data.text, '12 bottles');
-  assert.equal((await assistant.startThread().runStreamed('stock?').result).text, '12 bottles');
+  assert.equal((await assistant.thread().runStreamed('stock?').result).text, '12 bottles');
 });
 
 test('a direct mid-turn budget stop preserves billed usage and skips persistence', async () => {
@@ -302,11 +321,11 @@ test('a direct mid-turn budget stop preserves billed usage and skips persistence
   const result = await assistant.run('How many?', { limits: { maxTokens: 1 } });
   assert.equal(result.errorCode, 'budget_exceeded');
   assert.equal(result.usage.totalTokens, 2);
-  const thread = assistant.startThread();
+  const thread = assistant.thread();
   const stopped = await thread.run('How many?', { limits: { maxTokens: 1 } });
   assert.equal(stopped.toResponse().status, 429);
   assert.equal(stopped.usage.totalTokens, 2);
-  assert.equal((await assistant.resumeThread(thread.id).run('Again?')).toResponse().status, 404);
+  assert.equal((await assistant.thread({ id: thread.id }).run('Again?')).toResponse().status, 404);
 });
 
 test('Workers filters reads and actions before routing and preserves only reply tools with an empty list', async () => {
@@ -472,7 +491,7 @@ test('direct async read validation is reused for execution and retains history',
       }),
     },
   }).threads({ conversations });
-  assert.equal((await agent.run('red stock?', { scope: ['local'] })).text, '12 bottles');
+  assert.equal((await agent.thread({ scope: ['local'] }).run('red stock?')).text, '12 bottles');
   assert.equal(checks, 1);
   assert.equal(reads, 1);
   assert.deepEqual(JSON.parse(saved).state.recent, ['red stock?', '12 bottles']);
@@ -537,7 +556,7 @@ test('structured threads isolate prior replies when enabled changes', async () =
     model: provider,
     tools: { stock: tool({ ...stock, kind: 'read', enabled: ctx => ctx.member, execute: () => 12 }) },
   });
-  const thread = agent.startThread();
+  const thread = agent.thread();
   await thread.run('hello', { context: { member: true } });
   const before = requests.length;
   assert.equal((await thread.run('again', { context: { member: false } })).errorCode, 'thread_not_found');

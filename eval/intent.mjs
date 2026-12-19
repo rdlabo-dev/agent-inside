@@ -62,7 +62,7 @@ async function probe([question, expected], session, gateway, scripted, mode = 'd
     tools: mode === 'derived' ? { update } : { preview_update: estimate(), update },
   }).threads({ conversations: lockedStore() }, { version: '1' });
   const start = performance.now();
-  const result = await agent.startThread({ scope: ['shop', 'member', 'booking'] }).run(question, {
+  const result = await agent.thread({ scope: ['shop', 'member', 'booking'] }).run(question, {
     instructions: '12月24日の2名の予約を扱います。日本語で応答してください。',
     limits: { maxSteps: 4, maxTokens: 12000 },
     onEvent(event) {

@@ -45,7 +45,7 @@ test('the host applies current per-user limits to every entry point', async () =
       },
     },
   });
-  const thread = agent.startThread({ scope: ['trial'] });
+  const thread = agent.thread({ scope: ['trial'] });
   const request = new Request('https://shop.test', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -102,7 +102,7 @@ test('a failed context refresh cannot reuse a prior turn or fall back to public 
       },
     },
   });
-  const thread = agent.startThread({ scope: ['tenant', 'alice', 'membership-1'] });
+  const thread = agent.thread({ scope: ['tenant', 'alice', 'membership-1'] });
   const first = await thread.run('hi', { context: async () => ({ user: 'alice' }) });
   assert.equal(first.finishReason, 'completed');
   for (const context of [
@@ -128,7 +128,7 @@ test('unknown settings are rejected without invoking getters', async () => {
     }),
   );
   assert.throws(() => createAgent(Object.assign(Object.create(options), { model })), /maxStpes/);
-  assert.throws(() => agent.startThread(options), /maxStpes/);
+  assert.throws(() => agent.thread(options), /maxStpes/);
   await assert.rejects(agent.run('hi', options), /maxStpes/);
-  await assert.rejects(agent.startThread().runStreamed('hi', options).result, /maxStpes/);
+  await assert.rejects(agent.thread().runStreamed('hi', options).result, /maxStpes/);
 });

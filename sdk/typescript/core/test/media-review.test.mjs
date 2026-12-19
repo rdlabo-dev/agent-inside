@@ -56,7 +56,7 @@ test('only the selected reviewer sees a copy before the operation', async () => 
       return { answers: { review: { type: 'choice', choice: 'accept' } }, tokens: 7 };
     },
   });
-  const thread = agent.startThread();
+  const thread = agent.thread();
   const result = await thread.run({ content }, { onEvent: event => events.push(event) });
   assert.equal(result.finishReason, 'completed');
   assert.deepEqual(actions, ['approve', 'write']);

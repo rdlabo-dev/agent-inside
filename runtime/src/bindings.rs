@@ -80,6 +80,9 @@ impl Turn {
     pub fn attempts(&self) -> String {
         serde_json::to_string(&self.usage.attempts).unwrap()
     }
+    pub fn temporary(data: &str) -> Option<String> {
+        crate::prompts::temporary(data)
+    }
     pub fn public_preview(data: &str) -> Option<String> {
         public_preview(data)
     }
@@ -148,7 +151,6 @@ impl Turn {
         };
         self.bind(operation, &journal)
             .map_err(PyValueError::new_err)?;
-        self.journaled = true;
         let next = if journal.saved.is_null() {
             self.preview_or_approve(call)
         } else if journal.saved["call"] == json!(call) {
@@ -158,6 +160,11 @@ impl Turn {
             json!({"stop":"thread_conflict"})
         };
         Ok(next.to_string())
+    }
+
+    #[staticmethod]
+    fn temporary(data: &str) -> Option<String> {
+        crate::prompts::temporary(data)
     }
 
     #[staticmethod]

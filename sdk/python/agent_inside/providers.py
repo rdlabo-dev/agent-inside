@@ -116,6 +116,8 @@ def _context(history):
             messages.extend(
                 [{"role": "user", "content": row["user"]}, {"role": "assistant", "content": row["assistant"]}]
             )
+        elif "ephemeral" in row:
+            messages.append({"role": "user", "content": row["ephemeral"]})
         elif "results" in row:
             calls = history[i - 1]["proposal"]["calls"]
             evidence.extend(
@@ -144,8 +146,10 @@ class _Chat:
         self._model = model
         self._reviewer = reviewer
 
-    async def _request(self, model, messages, tools, criteria=None, *, parallel=False):
+    async def _request(self, model, messages, tools, criteria=None, *, parallel=False, max_output_tokens=None):
         payload = {"model": model, "messages": messages}
+        if max_output_tokens is not None:
+            payload["max_completion_tokens"] = max_output_tokens
         if tools:
             payload["tools"] = [
                 {
@@ -182,7 +186,9 @@ class _Chat:
             value = ProviderFailure(reason="invalid_response")
         return _meter(value, body.get("usage"))
 
-    async def generate(self, question, *, tools, history, tier, system, max_parallel_reads=None):
+    async def generate(
+        self, question, *, tools, history, tier, system, max_parallel_reads=None, max_output_tokens=None
+    ):
         messages = [{"role": "system", "content": system}]
         prior, evidence = _context(history)
         messages.extend(prior)
@@ -190,7 +196,11 @@ class _Chat:
         if evidence:
             messages.append({"role": "user", "content": _wire({"evidence": evidence})})
         return await self._request(
-            self._model, messages, tools, parallel=max_parallel_reads is not None and max_parallel_reads > 1
+            self._model,
+            messages,
+            tools,
+            max_output_tokens=max_output_tokens,
+            parallel=max_parallel_reads is not None and max_parallel_reads > 1,
         )
 
     async def review(self, question, proposal, *, tools, history, rubric):
