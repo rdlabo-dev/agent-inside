@@ -39,7 +39,7 @@ test('resume retains logical run ID and never reuses a charge ID', async () => {
   });
   const thread = createAgent({ model: aiSdk(actionSdk([])), tools: { reserve } })
     .threads({ conversations: lockedStore() }, { checkpoints: true, version: 'v1' })
-    .startThread({ scope: ['owner'] });
+    .thread({ scope: ['owner'] });
   const first = await thread.run('Reserve', {
     onEvent() {
       throw Error('offline');

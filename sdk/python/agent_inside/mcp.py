@@ -10,7 +10,6 @@ from mcp.server import Server
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
-from . import Agent
 from ._mcp_tools import tool_fields
 from ._tools import Operations
 from ._turn import Turn, accepts_arguments
@@ -32,6 +31,7 @@ _ACTION_OUTPUT = {
                 "confirmation_required",
                 "outcome_unknown",
                 "not_executed",
+                "version_conflict",
                 "thread_conflict",
                 "cancelled",
             ],
@@ -104,7 +104,7 @@ async def _direct(operations, name, args, context, operation, journal):
         reconciling = "reconcile" in request
         dispatched = dispatched or "execute" in request or reconciling
         try:
-            reply = await operations.action_step(request, journal, operation, None, context)
+            reply = await operations.action_step(request, journal, context)
             request = json.loads(turn.step(_wire({"value": reply})))
         except Exception:
             if not dispatched:
@@ -179,10 +179,10 @@ def create_mcp_server(
         )
 
     def bind(source):
-        return source._operations if isinstance(source, Agent) else Operations(source)
+        operations = Operations(source)
+        return operations.with_version(version) if operation is not None else operations
 
-    # Static definitions are bound once. Access is still resolved for each request.
-    fixed = None if callable(tools) and not isinstance(tools, Agent) else bind(tools)
+    fixed = None if callable(tools) else bind(tools)
     if fixed and metadata and metadata.keys() - {fixed.handler(name).fn for name in fixed.specs}:
         raise ValueError("Expected metadata for a registered tool")
 
@@ -216,7 +216,7 @@ def create_mcp_server(
         try:
             private = await _invoke(context, ctx.request) if context else None
             operations = fixed or bind(await _invoke(tools, ctx.request))
-            async for key, spec in operations.mcp_specs(private, writes=operation is not None, selected=selected):
+            async for key, spec in operations.mcp_specs(private, selected=selected):
                 if not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key):
                     raise ValueError("Invalid MCP tool name")
                 entries[key] = (operations, private, spec)

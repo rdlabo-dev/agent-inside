@@ -242,9 +242,7 @@ type HasAction<T> = T extends Catalog ? Tools<Services<T>> extends T ? boolean :
     never
 ] ? false : boolean : true : false;
 type Capabilities<O, E extends ExecutionConfig> = HasAction<Entries<O>> extends false ? E : E & {
-    interrupts: E extends {
-        requireApproval: true;
-    } ? true : 'checkpoints' extends keyof E ? HasAction<Entries<O>> : true;
+    interrupts: 'checkpoints' extends keyof E ? HasAction<Entries<O>> : true;
 };
 type Threads<O> = {
     threads(storage: ThreadStorage): ScopedAgent<ThreadContext<O>, undefined>;
@@ -252,7 +250,6 @@ type Threads<O> = {
         checkpoints: true;
     } ? Entries<O> extends Record<string, ToolOperation<never>> ? unknown : never : unknown) & (HasAction<Entries<O>> extends false ? {
         checkpoints: true;
-        requireApproval?: false;
     } : unknown)): ScopedAgent<ThreadContext<O>, Capabilities<O, E>>;
 };
 export type AgentOf<O> = Agent<ThreadContext<O>> & Threads<O>;
@@ -274,19 +271,8 @@ type JsonValue = string | number | boolean | null | JsonValue[] | {
 interface OwnerOptions {
     scope?: readonly string[];
 }
-declare const runKeys: readonly [
-    'ephemeral',
-    'context',
-    'signal',
-    'threadId',
-    'instructions',
-    'onEvent',
-    'limits',
-    'output',
-    'limitTokens'
-];
-export type ThreadOptions = OwnerOptions & NoTopLevelLimits & {
-    [K in (typeof runKeys)[number]]?: never;
+export type ThreadOptions = OwnerOptions & {
+    id?: string | undefined;
 };
 type Context<C> = C | (() => C | null | Promise<C | null>);
 export type ExecutionOptions<C extends object = object> = NoTopLevelLimits & {
@@ -304,11 +290,16 @@ export type ExecutionOptions<C extends object = object> = NoTopLevelLimits & {
 });
 export type ThreadRunOptions<C extends object = object> = ExecutionOptions<C> & {
     output?: never;
-    threadId?: never;
     scope?: never;
 };
 export type RunOptions<C extends object = object> = ExecutionOptions<C> & OwnerOptions & {
     output?: never;
+    prior?: readonly (readonly [
+        string,
+        string
+    ])[];
+};
+export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior'> & {
     threadId?: string | null | undefined;
 };
 
@@ -1307,6 +1298,7 @@ declare const _default: {
             readonly journaled: "confirm";
         };
     };
+    readonly approvalTtlMs: 300000;
     readonly reconcile: {
         readonly completed: "completed";
         readonly not_executed: "invalidated";
@@ -1320,6 +1312,7 @@ declare const _default: {
         readonly invalidated: "conflict";
         readonly pending: "approve";
     };
+    readonly turnTokens: 12000;
 };
 
 // transport/errors.d.ts
@@ -1366,12 +1359,9 @@ import type { ModelSchema } from '../schema.js';
 import type { ExecutionConfig, InterruptDecision } from './approval.js';
 import type { StreamEvent } from './events.js';
 import type { ExactKeys } from '../utils/options.js';
-import type { RunOptions, ThreadOptions, ThreadRunOptions } from '../agent/request.js';
+import type { HttpOptions, RunOptions, ThreadOptions, ThreadRunOptions } from '../agent/request.js';
 import type { Projection, RunResult } from './result.js';
-type Identified<T, I> = RunResult<T> & {
-    threadId: I;
-};
-export type RunEvent<T = never, I extends Id = Id> = StreamEvent<Identified<T, I>>;
+export type RunEvent<T = never, I extends Id = Id> = StreamEvent<RunResult<T, I>>;
 export interface StreamedRun<T = never, I extends Id = Id> {
     toResponse<B>(...args: [
         T
@@ -1384,7 +1374,7 @@ export interface StreamedRun<T = never, I extends Id = Id> {
     steer(message: string): boolean;
     cancel(): boolean;
     events: AsyncIterable<RunEvent<T, I>>;
-    result: Promise<Identified<T, I>>;
+    result: Promise<RunResult<T, I>>;
 }
 type RunSettings<T, O> = T & ExactKeys<T, O> & (T extends {
     limits: infer L;
@@ -1398,11 +1388,6 @@ type Args<C, O> = object extends C ? [
 ];
 type Mode = ExecutionConfig | undefined;
 type Id = string | null;
-type Runner<C, O, E extends Mode = undefined> = RunMethods<C, O & {
-    threadId?: string | undefined;
-}, E, string> & (null extends O[keyof O & 'threadId'] ? RunMethods<never, O & {
-    threadId: null;
-}, E, null> & RunMethods<never, O, E, Id> : unknown);
 type RunMethods<C, O, E extends Mode, I extends Id> = true extends (E extends {
     readonly checkpoints?: infer Enabled;
 } ? Enabled : false) ? TextRunner<C, O, I> : StructuredRunner<Omit<O, 'output'>, I> & TextRunner<C, O, I>;
@@ -1415,7 +1400,7 @@ interface StructuredRunner<O, I extends Id> {
         output: S;
     }> & {
         output: S;
-    }) => Promise<Identified<StandardSchemaV1.InferOutput<S>, I>>;
+    }) => Promise<RunResult<StandardSchemaV1.InferOutput<S>, I>>;
     runStreamed: <S extends ModelSchema, T extends O & {
         output: S;
     } = O & {
@@ -1427,12 +1412,13 @@ interface StructuredRunner<O, I extends Id> {
     }) => StreamedRun<StandardSchemaV1.InferOutput<S>, I>;
 }
 interface TextRunner<C, O, I extends Id> {
-    run: <T extends O = O>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, O>>) => Promise<Identified<never, I>>;
+    run: <T extends O = O>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, O>>) => Promise<RunResult<never, I>>;
     runStreamed: <T extends O = O>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, O>>) => StreamedRun<never, I>;
 }
 type Resume<C, O> = {
-    resume: <T extends O = O>(input: InterruptDecision, ...args: Args<C, RunSettings<T, O>>) => Promise<Identified<never, string>>;
+    resume: <T extends O = O>(input: InterruptDecision, ...args: Args<C, RunSettings<T, O>>) => Promise<RunResult<never, string>>;
 };
+type DiscardOptions<O> = Pick<O, keyof O & ('context' | 'signal')>;
 type ThreadMethods<C, O, E extends Mode> = {
     readonly id: string;
 } & (E extends {
@@ -1442,36 +1428,27 @@ type ThreadMethods<C, O, E extends Mode> = {
 } ? Partial<Resume<C, O>> : unknown) & (E extends {
     checkpoints: true;
 } ? {
-    recover: <T extends O = O>(runId: string, ...args: Args<C, RunSettings<T, O>>) => Promise<Identified<never, string>>;
-    discard(runId: string, ...args: Args<C, O & {
-        instructions?: never;
-        onEvent?: never;
-        limits?: never;
-        ephemeral?: never;
-    }>): Promise<boolean>;
+    recover: <T extends O = O>(runId: string, ...args: Args<C, RunSettings<T, O>>) => Promise<RunResult<never, string>>;
+    discard<T extends DiscardOptions<O> = DiscardOptions<O>>(runId: string, ...args: Args<C, T & ExactKeys<T, DiscardOptions<O>>>): Promise<boolean>;
 } : unknown);
-export type Thread<C extends object = object, E extends Mode = undefined> = Runner<C, ThreadRunOptions<C>, E> & ThreadMethods<C, ThreadRunOptions<C>, E>;
+export type Thread<C extends object = object, E extends Mode = undefined> = RunMethods<C, ThreadRunOptions<C>, E, string> & ThreadMethods<C, ThreadRunOptions<C>, E>;
 type Http<C, O> = {
     handle<T extends O = O>(request: Request, ...args: Args<C, RunSettings<T, O>>): Promise<Response>;
 };
-export type Agent<C extends object = object> = Runner<C, RunOptions<C>> & Http<C, RunOptions<C>> & {
-    startThread: <T extends ThreadOptions = ThreadOptions>(options?: T & ExactKeys<T, ThreadOptions>) => Thread<C>;
-    resumeThread: <T extends ThreadOptions = ThreadOptions>(threadId: string, options?: T & ExactKeys<T, ThreadOptions>) => Thread<C>;
-};
+type SingleTurn<C extends object> = RunMethods<C, RunOptions<C>, undefined, null>;
 type Scoped = {
     scope: readonly [
         string,
         ...string[]
     ];
 };
-export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = Runner<C & Scoped, RunOptions<C> & Scoped & (E extends undefined ? unknown : {
-    threadId?: string | undefined;
-}), E> & Http<C & Scoped, RunOptions<C> & Scoped & (E extends undefined ? unknown : {
-    threadId?: string;
-})> & {
-    startThread: <T extends ThreadOptions = ThreadOptions>(options: T & Scoped & ExactKeys<T, ThreadOptions>) => Thread<C, E>;
-    resumeThread: <T extends ThreadOptions = ThreadOptions>(id: string, options: T & Scoped & ExactKeys<T, ThreadOptions>) => Thread<C, E>;
+type Conversations<C extends object, E extends Mode, Owner extends ThreadOptions> = {
+    thread: Owner extends Scoped ? <T extends Owner = Owner>(options: T & ExactKeys<T, Owner>) => Thread<C, E> : <T extends Owner = Owner>(options?: T & ExactKeys<T, Owner>) => Thread<C, E>;
 };
+export type Agent<C extends object = object> = SingleTurn<C> & Http<C, HttpOptions<C>> & Conversations<C, undefined, ThreadOptions>;
+export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined ? RunMethods<C & Scoped, RunOptions<C> & Scoped, undefined, null> : unknown) & Http<C & Scoped, HttpOptions<C> & Scoped & (E extends undefined ? unknown : {
+    threadId?: string;
+})> & Conversations<C, E, ThreadOptions & Scoped>;
 
 // types/ai-sdk.d.ts
 import type { ModelMessage } from 'ai';
@@ -1508,7 +1485,6 @@ export type ExecutionConfig = {
     readonly checkpoints?: true;
     readonly version: string;
     readonly ttlMs?: number;
-    readonly requireApproval?: boolean;
     readonly reviewPreview?: PreviewReview;
 };
 
@@ -1717,10 +1693,10 @@ export interface TurnAccounting<U = TurnUsage> {
     trace: readonly TraceEntry[];
     usage: U;
 }
-interface TurnDetails extends TurnAccounting<Usage> {
+interface TurnDetails<I> extends TurnAccounting<Usage> {
     runId: string;
     text: string;
-    threadId: string | null;
+    threadId: I;
 }
 type PublicResponse = {
     toResponse(): Response;
@@ -1736,10 +1712,10 @@ type Completed<T> = [
     output: T;
     toResponse<B>(options: Projection<T, B>): Response;
 };
-type Result<Success> = TurnDetails & (({
+export type RunResult<T = never, I extends string | null = string | null> = TurnDetails<I> & (({
     finishReason: 'completed';
     errorCode?: never;
-} & Success) | ({
+} & Completed<T>) | (I extends null ? never : {
     finishReason: 'interrupted';
     threadId: string;
     interrupt: Interrupt;
@@ -1748,7 +1724,6 @@ type Result<Success> = TurnDetails & (({
     finishReason: Exclude<FinishReason, 'completed' | 'interrupted'>;
     errorCode: AgentErrorCode;
 } & PublicResponse));
-export type RunResult<T = never> = Result<Completed<T>>;
 
 // types/runtime.d.ts
 import type { ToolOperation } from '../tools/registry.js';

@@ -145,7 +145,7 @@ export async function run(id, channel, live) {
       ...observe(workers ? { model: provider } : { provider }, check),
       tools: { pairing, order },
     }).threads({ conversations }, { version: '1' });
-    const thread = agent.startThread({
+    const thread = agent.thread({
       scope: [initial.shop, initial.user, initial.tab, initial.revision],
     });
     const first = await thread.run(message, {

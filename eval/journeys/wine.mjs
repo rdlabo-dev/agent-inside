@@ -60,7 +60,7 @@ export function inventory(record, remaining) {
 
 // Reproduce the historical controls at the classifier boundary only.
 function start(model, tools, variant) {
-  if (variant === 'C') return createAgent({ model, tools }).startThread();
+  if (variant === 'C') return createAgent({ model, tools }).thread();
   if (variant !== 'A' && variant !== 'B') throw Error('Unknown comparison');
   const control = Object.assign(models => {
     const provider = model(models);
@@ -76,7 +76,7 @@ function start(model, tools, variant) {
       },
     };
   }, model);
-  return createAgent({ model: control, tools }).startThread();
+  return createAgent({ model: control, tools }).thread();
 }
 
 // This script controls proposals only. Score the actual reads and model-visible history separately.

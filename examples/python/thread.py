@@ -53,13 +53,13 @@ class Online:
 async def main():
     with TemporaryDirectory() as directory:
         path = Path(directory) / "bookings.db"
-        thread = Agent(Offline()).threads(sqlite_store(path)).start_thread(scope="shop/user")
+        thread = Agent(Offline()).threads(sqlite_store(path), version="1").thread(scope="shop/user")
         try:
             await thread.run("How many seats?", run_id="lookup")
         except ConnectionError:
             pass
-        agent = Agent(Online()).threads(sqlite_store(path))
-        restored = agent.resume_thread(thread.id, scope="shop/user")
+        agent = Agent(Online()).threads(sqlite_store(path), version="1")
+        restored = agent.thread(id=thread.id, scope="shop/user")
         print((await restored.recover("lookup")).text)
         print((await restored.run("Was that four?")).text)
 

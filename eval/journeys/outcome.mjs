@@ -167,7 +167,7 @@ export async function run(id, channel, live) {
       tools: { reserve },
     })
       .threads({ conversations: lockedStore() }, { version: '1' })
-      .startThread({ scope: ['shop', 'member', 'booking'] });
+      .thread({ scope: ['shop', 'member', 'booking'] });
     const prompt = capture(
       await thread.run(request, {
         instructions: JSON.stringify({ store, calendar }),

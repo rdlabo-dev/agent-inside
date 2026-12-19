@@ -110,19 +110,16 @@ const checkpoint = object(
 const command = { interruptId: text, name: text, version: text };
 const interrupt = choice(
   'oneOf',
-  object(
-    {
-      ...command,
-      state: literal('pending'),
-      summary: text,
-      expiresAt: count,
-      previewJson: text,
-      input: text,
-      args: text,
-    },
-    [],
-  ),
-  object({ ...command, state: literal('claimed') }, []),
+  object({
+    ...command,
+    state: literal('pending'),
+    summary: text,
+    expiresAt: count,
+    previewJson: text,
+    input: text,
+    args: text,
+  }),
+  object({ ...command, state: literal('claimed') }),
   object({ interruptId: text, state: states('completed', 'declined', 'expired', 'invalidated') }),
 );
 const execution = object(

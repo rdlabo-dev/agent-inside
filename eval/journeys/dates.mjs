@@ -94,7 +94,7 @@ export async function runDates(scenario, model, count = syntheticCount) {
     .join(' ');
   const thread = createAgent({ model: model ?? scripted(scenario, reads), tools })
     .threads({ conversations: lockedStore() })
-    .startThread({ scope: ['restaurant'] });
+    .thread({ scope: ['restaurant'] });
   const results = [];
   for (const [question, expected] of turns) {
     const reviews = [],

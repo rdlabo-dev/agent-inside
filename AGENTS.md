@@ -77,6 +77,10 @@ work. If neither workflow changes, a one-line reason suffices.
 
 - **One fact, one owner.** Define each fact once and derive its other representations. A change should not require editing parallel lists, copied rules or display strings.
 - **One decision, one implementation.** Put each rule at the boundary that owns it. Share it across providers and SDKs, and keep adapters focused on translating inputs and outputs.
+- **One behavior, one contract, multiple SDKs.** Define shared outcomes once and test every SDK against the same examples, including failures and cross-language clients. Keep language idioms in the bindings.
+  - Keep public capabilities, defaults, decisions, errors and outcomes consistent. Resolve differences by removing unnecessary concepts first. Document platform-specific exceptions and their reasons in [SDK differences](docs/sdk-differences.md).
+  - Derive API checks from implementations. Use lint for import boundaries and shared offline cases through public APIs for behavior. Assert the expected outcome and forbidden effects independently of other SDKs. Contract adapters may translate language-specific representations but must preserve observable differences, including error codes and side effects. Never refresh snapshots to bless drift.
+  - Run every applicable case in CI. Experimental bindings must identify unsupported features and test what they claim. A stable SDK must run the full shared contract with its own toolchain. A native runtime probe alone does not qualify.
 - Keep a turn easy to follow from the user request to the result. A contributor should be able to find where a tool is authorized, executed and stopped without tracing a second implementation.
 - Keep Core and its public API small. Add a concept, export or tuning option only for a concrete need the existing API cannot meet. Explain the gap.
 - Reuse existing abstractions. Remove obsolete paths. Avoid designing for hypothetical integrations.

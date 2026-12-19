@@ -35,15 +35,15 @@ test('enabled requires all business conditions before an operation runs', async 
 test('trusted scope, membership version and enabled tools partition history', async () => {
   const agent = createAgent({ provider, tools });
   const scope = ['org', 'alice', 'A', 'membership-1'];
-  const first = await agent.run('red', { scope, context: policy.context });
+  const first = await agent.thread({ scope }).run('red', { context: policy.context });
   assert.match(first.text, /92/);
   for (const index of scope.keys()) {
     const changed = scope.with(index, 'other');
-    const turn = await agent.run('red', { scope: changed, threadId: first.threadId, context: policy.context });
+    const turn = await agent.thread({ scope: changed, id: first.threadId }).run('red', { context: policy.context });
     assert.equal(turn.errorCode, 'thread_not_found');
     assert.equal(turn.usage.totalTokens, 0);
   }
-  const thread = agent.resumeThread(first.threadId, { scope });
+  const thread = agent.thread({ id: first.threadId, scope });
   assert.equal((await thread.run('red', { context: async () => null })).errorCode, 'forbidden');
   assert.equal(
     (await thread.runStreamed('red', { context: { ...policy.context, canSeeCost: false } }).result).errorCode,
@@ -83,7 +83,7 @@ test('authorize after acquiring the thread lock and refresh services for each tu
     },
   });
   const scope = ['alice', 'A'];
-  const thread = agent.startThread({ scope });
+  const thread = agent.thread({ scope });
   scope[1] = 'B';
   const [first, second] = await Promise.all([thread.run('red', { context }), thread.run('red', { context })]);
   assert.match(first.text, /5 bottles/);
@@ -94,18 +94,18 @@ test('authorize after acquiring the thread lock and refresh services for each tu
 test('rejoining with the same local access version isolates history without resetting spending', async () => {
   let membership = 'first';
   const agent = createAgent({ provider, tools });
+  const handle = id => agent.thread({ scope: ['alice', membership], id });
   const settings = () => ({
-    scope: ['alice', membership],
     context: policy.context,
     limitTokens: 999,
   });
-  const first = await agent.run('red', settings());
+  const first = await handle().run('red', settings());
   assert.match(first.text, /92/);
   membership = 'second';
-  const stale = await agent.run('red', { ...settings(), threadId: first.threadId });
+  const stale = await handle(first.threadId).run('red', settings());
   assert.equal(stale.errorCode, 'thread_not_found');
   assert.equal(stale.usage.totalTokens, 0);
-  const next = await agent.run('red', settings());
+  const next = await handle().run('red', settings());
   assert.match(next.text, /92/);
 });
 
@@ -133,9 +133,9 @@ test('reject misplaced auth, including inherited configuration', async () => {
   }
   const agent = createPublicAgent({ model });
   const misplaced = { scope: ['tenant'], auth };
-  assert.throws(() => agent.startThread(misplaced), /auth/);
+  assert.throws(() => agent.thread(misplaced), /auth/);
   await assert.rejects(agent.run('red', misplaced), /auth/);
-  await assert.rejects(agent.startThread().runStreamed('red', { auth }).result, /auth/);
+  await assert.rejects(agent.thread().runStreamed('red', { auth }).result, /auth/);
 });
 
 test('delivery options cannot silently supply access to direct requests', async () => {
@@ -157,9 +157,9 @@ test('direct models reject misplaced limits before inference', async () => {
   const agent = createPublicAgent({ model });
   for (const settings of [{ limitTokens: 0 }, { maxTokens: 0 }]) {
     assert.throws(() => createPublicAgent({ model, ...settings }), /Unsupported agent/);
-    assert.throws(() => agent.startThread({ scope: ['x'], ...settings }), /limit|tokens/i);
+    assert.throws(() => agent.thread({ scope: ['x'], ...settings }), /limit|tokens/i);
   }
-  const thread = agent.startThread();
+  const thread = agent.thread();
   const invalid = { maxTurnTokens: 0 };
   await assert.rejects(thread.run('red', invalid), /maxTurnTokens/);
   await assert.rejects(thread.runStreamed('red', invalid).result, /maxTurnTokens/);
@@ -218,7 +218,7 @@ for (const when of ['generation', 'approval', 'resume']) {
       storage: { conversations: lockedStore() },
       execution: { version: '1', checkpoints: true },
     });
-    const thread = agent.startThread({ scope: ['alice'] });
+    const thread = agent.thread({ scope: ['alice'] });
     const first = await thread.run('Reserve red', { context });
     const result =
       when === 'resume'
@@ -330,7 +330,7 @@ for (const stage of ['preview', 'review', 'no reviewer'])
       },
     });
     const result = await agent
-      .startThread({ scope: ['alice'] })
+      .thread({ scope: ['alice'] })
       .run('Reserve red', { context: async () => (active ? policy.context : null) });
     assert.equal(active, false);
     assert.deepEqual(seen, []);
@@ -367,9 +367,9 @@ test('AI SDK offers each automatic forecast with its action', async () => {
     provider,
     tools,
     storage: { conversations: lockedStore() },
-    execution: { requireApproval: true, version: '1' },
+    execution: { version: '1' },
   });
-  const result = await agent.run('red', { scope: ['alice'], context });
+  const result = await agent.thread({ scope: ['alice'] }).run('red', { context });
   assert.deepEqual(seen, ['Release']);
   assert.match(result.text, /red/);
   assert.doesNotMatch(result.text, /private/);
@@ -398,7 +398,7 @@ test('authenticated chat uses fresh availability before executing a selected rea
   };
   const context = async () => ({ open: ++checks === 1 });
   const agent = createAgent({ provider, tools: scoped });
-  assert.equal((await agent.run('red', { scope: ['alice'], context })).errorCode, 'forbidden');
+  assert.equal((await agent.thread({ scope: ['alice'] }).run('red', { context })).errorCode, 'forbidden');
   assert.equal(calls, 0);
 });
 

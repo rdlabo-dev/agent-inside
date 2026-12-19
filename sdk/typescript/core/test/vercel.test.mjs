@@ -40,7 +40,7 @@ test('one Gateway key covers Jev, SDK tool calls, follow-up generation and revie
     model: aiSdk(vercelGateway('test-key'), { reasoning: 'openai/gpt-6.2-sol' }),
     tools,
   });
-  const result = await agent.startThread().run('red stock?');
+  const result = await agent.thread().run('red stock?');
   assert.equal(result.text, '12 bottles');
   assert.equal(requests.length, 4);
   for (const { req, body } of requests) {

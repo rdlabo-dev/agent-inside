@@ -65,9 +65,10 @@ async def main():
         result = (await client.post("/chat", json=body)).json()
         streamed = await client.post("/chat", json=body, headers={"accept": "text/event-stream"})
         events = [json.loads(line[6:]) for line in streamed.text.splitlines() if line.startswith("data: ")]
-        assert all("card" not in event for event in events[:-1])
-        assert events[-1]["card"] == result["card"] == {"sku": "red", "available": 12}
-        print("JSON and SSE:", result["card"])
+        assert all("data" not in event for event in events[:-1])
+        assert result["meta"]["threadId"] != events[-1]["meta"]["threadId"]
+        assert events[-1]["data"]["card"] == result["data"]["card"] == {"sku": "red", "available": 12}
+        print("JSON and SSE:", result["data"]["card"])
         draft = {"message": "Draft a change"}
         for accept in ("application/json", "text/event-stream"):
             response = await client.post("/chat", json=draft, headers={"accept": accept})
@@ -76,7 +77,7 @@ async def main():
                 if accept == "application/json"
                 else json.loads(response.text.strip().splitlines()[-1][6:])
             )
-            assert data["proposal"] == {"count": 3} and "edit" not in response.text
+            assert data["data"]["proposal"] == {"count": 3} and "edit" not in response.text
 
 
 if __name__ == "__main__":

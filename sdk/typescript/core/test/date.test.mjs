@@ -24,7 +24,7 @@ test('an approved date cannot drift across midnight', async t => {
     { conversations: lockedStore() },
     { version: 'v1', ttlMs: 172800000 },
   );
-  const thread = agent.startThread({ scope: ['user'] });
+  const thread = agent.thread({ scope: ['user'] });
   const first = await thread.run('reserve tomorrow', { instructions: 'Business date: 2027-01-01.' });
   assert.equal(first.interrupt?.summary, '2027-01-02');
   t.mock.timers.tick(86400000);

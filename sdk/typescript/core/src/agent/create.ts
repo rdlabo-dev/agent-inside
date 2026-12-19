@@ -67,11 +67,7 @@ type Capabilities<O, E extends ExecutionConfig> =
   HasAction<Entries<O>> extends false
     ? E
     : E & {
-        interrupts: E extends { requireApproval: true }
-          ? true
-          : 'checkpoints' extends keyof E
-            ? HasAction<Entries<O>>
-            : true;
+        interrupts: 'checkpoints' extends keyof E ? HasAction<Entries<O>> : true;
       };
 type Threads<O> = {
   /**
@@ -96,7 +92,7 @@ type Threads<O> = {
           ? unknown
           : never
         : unknown) &
-      (HasAction<Entries<O>> extends false ? { checkpoints: true; requireApproval?: false } : unknown),
+      (HasAction<Entries<O>> extends false ? { checkpoints: true } : unknown),
   ): ScopedAgent<ThreadContext<O>, Capabilities<O, E>>;
 };
 /**

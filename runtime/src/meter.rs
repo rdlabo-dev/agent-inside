@@ -19,6 +19,11 @@ pub extern "C" fn chat_previews() -> usize {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn temporary() -> usize {
+    transform(crate::temporary::temporary)
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn read_summaries() -> usize {
     transform(crate::read_summaries::summarize)
 }

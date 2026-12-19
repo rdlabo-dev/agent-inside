@@ -61,12 +61,10 @@ pub struct Turn {
     catalog: Vec<Tool>,
     phase: Phase,
     events: Option<events::Events>,
-    interrupted_stage: Option<&'static str>,
     flow: Flow<Call>,
     max_parallel_reads: Option<u64>,
     terminal_instructions: Option<String>,
     usage: usage::Usage,
-    journaled: bool,
     operation: Option<journal::Operation>,
     preview: Option<Value>,
     tiers: Vec<&'static str>,
@@ -98,14 +96,25 @@ impl Turn {
         #[serde(rename_all = "camelCase", deny_unknown_fields)]
         struct Limits {
             max_steps: Option<u32>,
+            max_retries: Option<u64>,
+            max_tool_output_bytes: Option<u64>,
             max_tokens: Option<u64>,
             max_parallel_reads: Option<u64>,
         }
         let limits: Limits = serde_json::from_str(limits).map_err(|_| "invalid_limit")?;
-        let mut turn = start(
+        if limits.max_retries.is_some_and(|n| n > limits::MAX)
+            || limits
+                .max_tool_output_bytes
+                .is_some_and(|n| !(policy::MIN_TOOL_OUTPUT_BYTES..=limits::MAX).contains(&n))
+        {
+            return Err("invalid_limit");
+        }
+        let mut turn = start_with_retries(
             limits.max_steps.unwrap_or(policy::DEFAULT_STEPS),
             definitions,
+            limits.max_retries.unwrap_or(policy::DEFAULT_RETRIES),
         )?;
+        turn.snapshots.output_bytes = limits.max_tool_output_bytes;
         turn.set_limits(
             limits.max_tokens,
             Some(
@@ -438,7 +447,7 @@ impl Turn {
             Phase::Approve(call) => {
                 match policy::approval(
                     self.matches_receipt(&call, &input, "pending"),
-                    self.journaled,
+                    self.operation.is_some(),
                 ) {
                     Write::Claim => {
                         let request = json!({"claim":self.record(&call, "claimed")});
@@ -466,7 +475,7 @@ impl Turn {
             Phase::Write
                 if self.preview.is_some() && input == json!({"status":"version_conflict"}) =>
             {
-                json!({"stop":"confirmation_required"})
+                json!({"stop":"version_conflict"})
             }
             Phase::Write
                 if matches!(
@@ -516,7 +525,7 @@ impl Turn {
             return Err("unexpected steering");
         }
         self.phase = Phase::End;
-        // Journal recovery owns neither a model route nor a new budget grant.
+        // Journal recovery owns neither a model route nor a new inference allowance.
         // Keep the correction queued and the original approval untouched.
         if self.tiers.is_empty() {
             return Ok(json!({"stop":"thread_conflict"}));
@@ -531,7 +540,7 @@ impl Turn {
             op.question.push('\n');
             op.question.push_str(&text);
         }
-        self.snapshots = Default::default();
+        self.snapshots.clear();
         let mut next = self.generate(Value::Null);
         if let Some(generate) = next.get_mut("generate") {
             if let Some(dialogue) = &mut self.dialogue {
@@ -622,21 +631,20 @@ impl Turn {
                 .add(self.stage(), receipt.tokens, &receipt.charge)?;
         }
 
-        if let Some(id) = receipt.operation {
-            self.bind(id, receipt.journal.as_ref().ok_or("missing journal")?)?;
-        }
-        if let Some(journal) = receipt.journal {
-            if !matches!(self.phase, Phase::Start) {
-                return Err("unexpected journal");
+        match (receipt.operation, receipt.journal) {
+            (Some(id), Some(journal)) => {
+                self.bind(id, &journal)?;
+                if !journal.saved.is_null() {
+                    return Ok(self.recover(journal));
+                }
             }
-            self.journaled = true;
-            if !journal.saved.is_null() {
-                return Ok(self.recover(journal));
-            }
+            (None, None) => {}
+            (Some(_), None) => return Err("missing journal"),
+            (None, Some(_)) => return Err("missing operation"),
         }
 
         // Account for the full response before accepting a proposal.
-        if !matches!(self.phase, Phase::Reconcile) && self.usage.exhausted() {
+        if (provider || matches!(self.phase, Phase::Start)) && self.usage.exhausted() {
             self.phase = Phase::End;
             return Ok(json!({"stop":"budget_exceeded"}));
         }
@@ -665,6 +673,14 @@ impl Turn {
 }
 
 pub fn start(remaining: u32, definitions: &str) -> Result<Turn, &'static str> {
+    start_with_retries(remaining, definitions, policy::DEFAULT_RETRIES)
+}
+
+fn start_with_retries(
+    remaining: u32,
+    definitions: &str,
+    retries: u64,
+) -> Result<Turn, &'static str> {
     let catalog: Vec<Tool> =
         serde_json::from_str(definitions).map_err(|_| "invalid tool catalog")?;
     for (i, tool) in catalog.iter().enumerate() {
@@ -676,12 +692,10 @@ pub fn start(remaining: u32, definitions: &str) -> Result<Turn, &'static str> {
         catalog,
         phase: Phase::Start,
         events: None,
-        interrupted_stage: None,
-        flow: Flow::new(remaining.into(), 1),
+        flow: Flow::new(remaining.into(), retries),
         max_parallel_reads: None,
         terminal_instructions: None,
         usage: usage::Usage::new(),
-        journaled: false,
         operation: None,
         preview: None,
         tiers: Vec::new(),

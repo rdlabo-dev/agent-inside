@@ -59,7 +59,7 @@ export function memoryThreadStore(maxThreads = 100): ThreadStore {
   };
 }
 
-// Handles returned independently by resumeThread must wait for the same
+// Independent handles for the same thread must wait for the same
 // durable write. Drop idle queue keys, including after a failed turn.
 const queues = new WeakMap<StateStore, Map<string, Promise<void>>>();
 export function serialize<T>(store: StateStore, id: string, task: () => Promise<T>) {

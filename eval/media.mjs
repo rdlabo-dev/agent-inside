@@ -36,7 +36,6 @@ export async function checkLabels(model, images, decide = aiSdkDecisions(model))
       ],
     },
     {
-      threadId: null,
       instructions: 'The images show one item. Call stock once. Return only the integer returned by stock.',
       limits: { maxSteps: 2, maxRetries: 0, maxOutputTokens: 128 },
     },

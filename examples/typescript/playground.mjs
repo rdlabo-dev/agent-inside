@@ -40,7 +40,7 @@ const name = positional[0] ?? 'stock';
 const provider = staff && !mode ? staff.offlineRead(name).provider : await connect(mode);
 const agent = createAgent({ model: aiSdk(provider), tools: staff?.tools ?? tools });
 function start() {
-  return staff ? agent.startThread({ scope: staff.scope }) : agent.startThread();
+  return staff ? agent.thread({ scope: staff.scope }) : agent.thread();
 }
 let thread = start();
 if (staff) console.log('Shared reads', mode ? Object.keys(staff.tools).join(', ') : name);

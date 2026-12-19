@@ -67,7 +67,7 @@ test('Node: the public AI SDK agent reviews reads and restores only retained evi
     },
   });
   const scope = ['local'];
-  const { text: reply, usage, threadId } = await assistant.run('stock?', { scope });
+  const { text: reply, usage, threadId } = await assistant.thread({ scope }).run('stock?');
   const output = prompts[1].at(-1).content[0];
   assert.equal(output.toolCallId, 'c');
   assert.equal(output.output.value.count, 12);
@@ -82,7 +82,7 @@ test('Node: the public AI SDK agent reviews reads and restores only retained evi
   assert.equal(JSON.parse(state).state.history.observations[0].tools[0].result.count, 12);
   assert.deepEqual(JSON.parse(state).state.recent, ['stock?', '12']);
   assert.equal(JSON.parse(state).state.history.observations[0].references[0].value, 42);
-  const next = await assistant.resumeThread(threadId, { scope }).run('repeat');
+  const next = await assistant.thread({ id: threadId, scope }).run('repeat');
   assert.equal(next.text, '12');
   assert.doesNotMatch(JSON.stringify(prompts[2]), /internalId|references/);
   assert.match(JSON.stringify(prompts[2]), /stock/);

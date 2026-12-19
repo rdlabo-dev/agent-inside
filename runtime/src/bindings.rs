@@ -6,6 +6,26 @@ use serde_json::json;
 use wasm_bindgen::prelude::*;
 
 impl Turn {
+    fn record_failed(
+        &mut self,
+        stage: &'static str,
+        raw: &serde_json::Value,
+    ) -> Result<(), &'static str> {
+        let tokens = raw["tokens"]
+            .as_u64()
+            .filter(|n| *n <= super::limits::MAX - self.usage.known_tokens);
+        self.usage.record(stage, tokens, &raw["charge"])
+    }
+
+    #[cfg(any(target_arch = "wasm32", feature = "python"))]
+    fn finish_host(&mut self, cancelled: bool, pending: Option<String>) -> String {
+        // A binding may reject the proposal before submitting the provider receipt.
+        if let Some(raw) = pending.and_then(|data| serde_json::from_str(&data).ok()) {
+            let _ = self.record_failed(self.stage(), &raw);
+        }
+        self.interrupt(cancelled)
+    }
+
     pub fn step_json(&mut self, response: &str) -> Result<String, &'static str> {
         // Serde also decodes structs from arrays. In particular, [true,null,null]
         // must never count as an explicit approval. Parse directly to retain
@@ -51,10 +71,7 @@ impl Turn {
                             || raw.get("charge").is_some()
                             || raw["value"].get("classification").is_some());
                     if provider || classified {
-                        let tokens = raw["tokens"]
-                            .as_u64()
-                            .filter(|n| *n <= super::limits::MAX - self.usage.known_tokens);
-                        self.usage.record(stage, tokens, &raw["charge"])?;
+                        self.record_failed(stage, &raw)?;
                     }
                 }
                 self.phase = Phase::End;
@@ -77,8 +94,14 @@ fn public_preview(data: &str) -> Option<String> {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Turn {
+    pub fn usage_summary(&self) -> String {
+        self.usage.summary().to_string()
+    }
     pub fn attempts(&self) -> String {
         serde_json::to_string(&self.usage.attempts).unwrap()
+    }
+    pub fn temporary(data: &str) -> Option<String> {
+        crate::prompts::temporary(data)
     }
     pub fn public_preview(data: &str) -> Option<String> {
         public_preview(data)
@@ -99,8 +122,8 @@ impl Turn {
     pub fn selection(&mut self, step: f64, name: &str) -> Option<String> {
         self.notice(step, name)
     }
-    pub fn finish(&mut self, cancelled: bool) -> String {
-        self.interrupt(cancelled)
+    pub fn finish(&mut self, cancelled: bool, pending: Option<String>) -> String {
+        self.finish_host(cancelled, pending)
     }
     #[wasm_bindgen(js_name = configured)]
     pub fn configured_js(limits: &str, definitions: &str) -> Result<Self, String> {
@@ -119,7 +142,7 @@ impl Turn {
 #[cfg(all(not(target_arch = "wasm32"), feature = "python"))]
 #[pymethods]
 impl Turn {
-    fn usage_json(&self) -> String {
+    fn usage_summary(&self) -> String {
         self.usage.summary().to_string()
     }
     fn attempts(&self) -> String {
@@ -147,7 +170,6 @@ impl Turn {
         };
         self.bind(operation, &journal)
             .map_err(PyValueError::new_err)?;
-        self.journaled = true;
         let next = if journal.saved.is_null() {
             self.preview_or_approve(call)
         } else if journal.saved["call"] == json!(call) {
@@ -157,6 +179,11 @@ impl Turn {
             json!({"stop":"thread_conflict"})
         };
         Ok(next.to_string())
+    }
+
+    #[staticmethod]
+    fn temporary(data: &str) -> Option<String> {
+        crate::prompts::temporary(data)
     }
 
     #[staticmethod]
@@ -177,8 +204,9 @@ impl Turn {
     fn selection(&mut self, step: f64, name: &str) -> Option<String> {
         self.notice(step, name)
     }
-    fn finish(&mut self, cancelled: bool) -> String {
-        self.interrupt(cancelled)
+    #[pyo3(signature = (cancelled, pending=None))]
+    fn finish(&mut self, cancelled: bool, pending: Option<String>) -> String {
+        self.finish_host(cancelled, pending)
     }
     #[staticmethod]
     fn retry_after(seconds: &str) -> Option<u64> {
@@ -254,14 +282,21 @@ pub fn page_result(source: &str, version: &str, cursor: Option<String>) -> Strin
 #[cfg(any(target_arch = "wasm32", feature = "python"))]
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 #[cfg_attr(all(not(target_arch = "wasm32"), feature = "python"), pyfunction)]
+pub fn approval_ttl_ms() -> u32 {
+    crate::policy::APPROVAL_TTL_MS
+}
+
+#[cfg(any(target_arch = "wasm32", feature = "python"))]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+#[cfg_attr(all(not(target_arch = "wasm32"), feature = "python"), pyfunction)]
 pub fn resume_decision(
     state: &str,
     approved: bool,
     same_target: bool,
+    expired: bool,
     has_receipt: bool,
 ) -> String {
-    // Journal expiry is checked by the host at approval and atomic claim.
-    crate::interrupt::resume(state, approved, same_target, false, has_receipt).to_owned()
+    crate::interrupt::resume(state, approved, same_target, expired, has_receipt).to_owned()
 }
 
 #[cfg(all(not(target_arch = "wasm32"), feature = "python"))]
@@ -271,6 +306,7 @@ fn _turn(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(read_summaries, module)?)?;
     module.add_function(wrap_pyfunction!(accepts_arguments, module)?)?;
     module.add_function(wrap_pyfunction!(page_result, module)?)?;
+    module.add_function(wrap_pyfunction!(approval_ttl_ms, module)?)?;
     module.add_function(wrap_pyfunction!(resume_decision, module)?)?;
     module.add_class::<Turn>()
 }

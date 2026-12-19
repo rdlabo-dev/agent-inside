@@ -60,7 +60,8 @@ def tables(guests: int) -> list[str]:
         raise ValueError("Expected at least one guest")
     return venue.find_tables(guests)
 
-agent = Agent(model=model, tools=[tables])
+tools = [tables]
+agent = Agent(model, tools=tools)
 result = asyncio.run(agent.run("A table for four tonight?"))
 if result.finish_reason != "completed":
     raise RuntimeError(result.finish_reason)
@@ -69,16 +70,20 @@ print(result.text)
 
 #### Share the same tools over MCP
 
-Authentication middleware supplies `request.state.user`.
+Reuse the same `tools` list. Authenticate each request and check access to
+the venue in middleware before it reaches this single-venue server.
 
 ```python
 from agent_inside.mcp import create_mcp_server
 
 app = create_mcp_server(
-    "restaurant", allowed_hosts=["booking.example.com"],
-    tools=lambda request: [tables] if request.state.user.can_view(venue) else [],
+    "restaurant", version="1.0.0", tools=tools, allowed_hosts=["booking.example.com"],
 )
 ```
+
+For a single question, `agent.run` leaves no saved conversation. For a
+follow-up like “For six?”, call `agent.thread()` before the first question
+and use `thread.run` for both turns in either SDK.
 
 ## How the harness runs a turn
 

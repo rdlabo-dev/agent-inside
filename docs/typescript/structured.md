@@ -9,7 +9,7 @@ import { z } from 'zod';
 
 const agent = createAgent({ model, tools });
 const output = z.strictObject({ message: z.string(), options: z.array(z.string()) });
-const turn = await agent.run('Which tables are available?', { output });
+const turn = await agent.run('Which tables are available for four tonight?', { output });
 if (turn.finishReason !== 'completed') return turn.toResponse();
 return turn.toResponse({ serialize: value => value });
 ```

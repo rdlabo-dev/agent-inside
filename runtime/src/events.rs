@@ -86,11 +86,6 @@ impl Turn {
     }
 
     pub(super) fn interrupt(&mut self, cancelled: bool) -> String {
-        // Settlement follows terminal event delivery. Retain the original
-        // provider tier even when cancellation races with a usage report.
-        if !matches!(self.phase, Phase::End) {
-            self.interrupted_stage = Some(self.stage());
-        }
         let write = matches!(self.phase, Phase::Write);
         self.phase = Phase::End;
         let mut out = vec![];

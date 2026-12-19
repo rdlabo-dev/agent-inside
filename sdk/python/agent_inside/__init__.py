@@ -3,22 +3,32 @@
 import asyncio
 import json
 import uuid
+from collections import OrderedDict
 from copy import copy, deepcopy
 
-from ._contracts import Metered, ProviderFailure, Result, Usage, _attach_usage
+from ._contracts import Interrupt, Metered, ProviderFailure, Result, Usage, _attach_usage
 from ._schema import _matches, _portable, _schema
-from ._thread import Thread, _History, _RecoveryJournal
-from ._thread import interrupt_id as _interrupt_id
+from ._thread import Thread, _dialogue, _stream, _ThreadError
 from ._tools import Operations as _Operations
-from ._tools import ToolKind, tool
+from ._tools import ToolKind, _AccessRevoked, tool
 from ._turn import Turn
-from ._utils import _invoke, _optional_keyword, _wire
+from ._utils import _deadline, _invoke, _optional_keyword, _wire
 
-__all__ = ["Agent", "Metered", "ProviderFailure", "Result", "Thread", "Usage", "ToolKind", "tool"]
+__all__ = ["Agent", "Interrupt", "Metered", "ProviderFailure", "Result", "Thread", "Usage", "ToolKind", "tool"]
 
 
-def _unpack(result):
-    metadata = {}
+# None marks a ceiling applied by the host before calling the runtime.
+_LIMITS = {
+    "max_steps": "maxSteps",
+    "max_parallel_reads": "maxParallelReads",
+    "max_retries": "maxRetries",
+    "max_tool_output_bytes": "maxToolOutputBytes",
+    "max_output_tokens": None,
+    "timeout_ms": None,
+}
+
+
+def _unpack(result, metadata):
     if isinstance(result, Metered):
         # An unmetered classification still ran, even if it chose no route.
         metadata.update(tokens=result.tokens, charge=result.charge if result.charge is not None else {})
@@ -31,8 +41,8 @@ def _unpack(result):
             "status": result.status,
             "code": result.code,
         }
-        return None, metadata
-    return result, metadata
+        return None
+    return result
 
 
 def _usage(turn, summary):
@@ -88,88 +98,92 @@ class Agent:
     from ._http import handle
 
     def __init__(self, model, *, tools=()):
-        """Use a model that generates and reviews proposals, or pass None for journal recovery alone."""
         self._storage = None
+        self._threads = OrderedDict()
+        self._running = {}
         self._model = model
         self._operations = _Operations(tools)
 
-    def threads(self, storage):
-        """Attach an exclusive conversation store to a new agent sharing this model and its tools."""
+    def threads(self, storage, *, version=None):
+        """Store completed turns. Supply a version to checkpoint reads and journal actions."""
+        if self._storage is not None:
+            raise ValueError("Bind storage on the original agent")
         if not callable(storage):
             raise TypeError("Expected a thread store")
         agent = copy(self)
         agent._storage = storage
+        if version is not None:
+            agent._operations = self._operations.with_version(version)
+        agent._threads = OrderedDict()
+        agent._running = {}
         return agent
 
-    def start_thread(self, *, scope=None):
-        """Start an empty conversation. Supply a trusted owner scope when using durable storage."""
-        return Thread(self, scope=scope)
-
-    def resume_thread(self, thread_id, *, scope=None):
-        """Resume a stored thread by ID under its original owner scope."""
-        if not isinstance(thread_id, str) or not thread_id.strip():
+    def thread(self, *, id=None, scope=None):
+        """Start a conversation, or reopen one under its original owner scope."""
+        if id is not None and (not isinstance(id, str) or not id.strip()):
             raise ValueError("Invalid thread ID")
-        return Thread(self, thread_id, scope=scope)
+        return Thread(self, id, scope=scope)
 
-    async def run_streamed(self, question: str, **options):
+    def run_streamed(self, question: str, **options):
         """Yield progress events and a final run.completed event with the Result. Closing cancels unfinished work."""
-        queue = asyncio.Queue()
-        task = asyncio.create_task(self.run(question, on_event=queue.put_nowait, **options))
-        task.add_done_callback(lambda _: queue.put_nowait(None))
-        try:
-            while (event := await queue.get()) is not None and event["type"] != "run.completed":
-                yield event
-            result = await task
-            yield {
-                **(event or {"type": "run.completed", "sequence": 1}),
-                "run_id": result.run_id,
-                "status": result.status,
-                "result": result,
-            }
-        finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-            if not task.cancelled():
-                task.result()  # Surface failures on early close.
+        return _stream(self.run, question, options)
 
-    async def run(
+    async def run(self, question: str, *, prior=(), **options) -> Result:
+        """Run one turn without retaining history. Supply completed pairs as prior."""
+        if self._operations.version is not None:
+            raise ValueError("Versioned actions require a stored thread")
+        async with _deadline(options):
+            return await self._run(question, _dialogue(prior), None, None, **options)
+
+    async def _run(
         self,
-        question: str,
+        question,
+        prior,
+        journal,
+        bind_catalog,
+        /,
         *,
         context=None,
         instructions: str | None = None,
         output=None,
-        max_steps=None,
-        limit_tokens=None,
-        journal=None,
-        prior=(),
-        max_parallel_reads=None,
+        limits=None,
+        ephemeral=None,
         steering=None,
-        operation=None,
+        limit_tokens=None,
         on_event=None,
         run_id=None,
     ) -> Result:
-        """Run one turn and return its Result. Reuse the operation ID and journal to recover a write."""
-        if instructions is not None and not isinstance(instructions, str):
-            raise TypeError("Expected instructions text")
         run_id = str(uuid.uuid4()) if run_id is None else run_id
         if not isinstance(run_id, str) or not run_id.strip():
             raise ValueError("Expected a run ID")
-        limits = {"maxSteps": max_steps, "maxTokens": limit_tokens, "maxParallelReads": max_parallel_reads}
-        if any(value is not None and type(value) is not int for value in limits.values()):
+        if instructions is not None and not isinstance(instructions, str):
+            raise TypeError("Expected instructions text")
+        limits = limits or {}
+        if limits.keys() - _LIMITS.keys():
             raise ValueError("invalid_limit")
+        provider_options = {}
+        if "max_output_tokens" in limits:
+            if not limits["max_output_tokens"]:
+                raise ValueError("invalid_limit")
+            provider_options = _optional_keyword(self._model.generate, "max_output_tokens", limits["max_output_tokens"])
+            if not provider_options:
+                raise TypeError("Provider must support max_output_tokens")
+        temporary = None
+        if ephemeral is not None:
+            if type(ephemeral) is not dict or not _portable(ephemeral, output=True):
+                raise ValueError("Expected a temporary JSON object")
+            temporary = Turn.temporary(_wire(ephemeral))
+            if not temporary:
+                raise ValueError("Ephemeral data exceeds 16 KiB")
         schema = _schema(output, result="answer") if output is not None else None
-        catalog = [
-            entry
-            async for entry in self._operations.available(
-                context,
-                durable=isinstance(prior, _History) and prior.row is not None,
-                journaled=journal is not None and operation is not None,
-            )
-        ]
-        if isinstance(prior, _History):
-            prior = await prior.open(catalog)
-        turn = Turn.configured(_wire(limits), _wire(catalog))
+        catalog = [entry async for entry in self._operations.available(context, writes=journal is not None)]
+        settings = {v: limits[k] for k, v in _LIMITS.items() if v and k in limits}
+        if limit_tokens is not None:
+            if type(limit_tokens) is not int or limit_tokens < 0:
+                raise ValueError("Invalid limit_tokens")
+            settings["maxTokens"] = limit_tokens
+        turn = Turn.configured(_wire(settings), _wire(catalog))
+        reads = await bind_catalog(catalog) if bind_catalog is not None else None
         trace = []
         turn.watch()
 
@@ -194,42 +208,56 @@ class Agent:
                 await asyncio.sleep(0)
 
         saved = await _invoke(journal.load) if journal is not None else None
+        pending = {}
         try:
             return await self._drive(
                 turn,
+                pending,
                 publish,
                 trace,
                 question,
                 journal,
                 saved,
                 prior,
-                operation,
                 steering,
                 run_id,
                 context,
                 instructions,
                 schema,
+                temporary,
+                provider_options,
+                reads,
             )
         except BaseException as error:
-            _attach_usage(error, _usage(turn, json.loads(turn.usage_json())))
-            await publish(json.loads(turn.finish(isinstance(error, asyncio.CancelledError))))
+            receipt = None
+            if "tokens" in pending:
+                try:
+                    receipt = _wire({"tokens": pending["tokens"], "charge": pending["charge"]})
+                except (ValueError, TypeError):
+                    receipt = "{}"
+            events = turn.finish(isinstance(error, asyncio.CancelledError), receipt)
+            _attach_usage(error, _usage(turn, json.loads(turn.usage_summary())))
+            await publish(json.loads(events))
             raise
 
     async def _drive(
         self,
         turn,
+        usage,
         publish,
         trace,
         question,
         journal,
         saved,
         prior,
-        operation,
         steering,
         run_id,
         context,
         instructions,
         schema,
+        temporary,
+        provider_options,
+        reads,
     ):
         # Keep host guidance out of the user question and saved dialogue.
         guidance = "\n" + instructions if instructions else ""
@@ -237,7 +265,10 @@ class Agent:
         request = {}
 
         async def infer(fn, *args, **kwargs):
-            return _unpack(await _invoke(fn, question, *args, **kwargs))
+            result = await _invoke(fn, question, *args, **kwargs)
+            if "generate" in request or "review" in request:
+                usage.update(tokens=None, charge={})
+            return _unpack(result, usage)
 
         def finish(reason):
             failure = receipt.get("failure") if reason == "unavailable" else None
@@ -248,7 +279,8 @@ class Agent:
             )
             if failure:
                 code = Turn.failure_reason(_wire(failure)) or reason
-            usage = _usage(turn, request["usage"])
+            summary = json.loads(turn.usage_summary()) if reason == "forbidden" else request["usage"]
+            usage = _usage(turn, summary)
             return Result(
                 request.get("complete"),
                 reason,
@@ -257,8 +289,8 @@ class Agent:
                 output=answer if reason == "completed" and request["complete"] == accepted_text else None,
                 trace=tuple(trace),
                 proposal=request.get("proposal"),
-                interrupt_id=(
-                    _interrupt_id(request["pending"])
+                interrupt=(
+                    journal.public_interrupt(request["pending"])
                     if reason == "confirmation_required" and "pending" in request
                     else None
                 ),
@@ -268,31 +300,30 @@ class Agent:
 
         answer = accepted_text = None
         offered = {}
-        response, usage = None, {}
+        response = None
         if saved is None and turn.can_classify():
             classify = getattr(self._model, "classify", None)
             if classify is not None:
-                response, usage = _unpack(await _invoke(classify, question))
+                response = await infer(classify)
             rates = getattr(self._model, "rates", None)
             if rates is not None:
                 response = {**(response or {}), "rates": rates}
         if prior:
             usage["dialogue"] = {"question": question, "prior": prior}
-        if operation is not None:
-            usage["operation"] = operation
         if journal is not None:
+            usage["operation"] = run_id
             usage["journal"] = {"question": question, "saved": saved}
         while True:
             receipt = {"value": response, **usage}
             if request.get("steerable") and steering is not None and "failure" not in usage:
                 receipt["steer"] = steering.peek()
             encoded = _wire(receipt)
+            usage.clear()  # Rust accounts for this receipt even if step rejects it.
             request = json.loads(turn.step(encoded))
             # Record a returned provider receipt before delivering cancellation.
             # No requested operation has been dispatched yet.
             await asyncio.sleep(0)
             await publish(request.get("events", ()))
-            usage = {}
             if "generate" in request:
                 if self._model is None:
                     raise TypeError("A model is required for generation")
@@ -313,13 +344,20 @@ class Agent:
                     system += "\nThe last answer failed validation. Correct the JSON response."
                 if schema:
                     system += "\nReturn the final answer as JSON matching this schema: " + _wire(schema)
+                generation_history = _visible(history, view["generation"])
+                if temporary is not None:
+                    boundary = next(
+                        (i for i, row in enumerate(generation_history) if "user" not in row), len(generation_history)
+                    )
+                    generation_history.insert(boundary, {"ephemeral": temporary})
                 generate = self._model.generate
-                response, usage = await infer(
+                response = await infer(
                     generate,
                     **_optional_keyword(generate, "max_parallel_reads", data["maxParallelReads"]),
                     tools=deepcopy(offered),
                     system=system,
-                    history=_visible(history, view["generation"]),
+                    history=generation_history,
+                    **provider_options,
                     tier=data["tier"],
                 )
                 if "failure" in usage:
@@ -347,7 +385,7 @@ class Agent:
             elif "review" in request:
                 rubric = json.loads(request["rubric"])
                 rubric["instructions"] += guidance
-                response, usage = await infer(
+                response = await infer(
                     self._model.review,
                     deepcopy(request["review"]),
                     rubric=rubric,
@@ -359,27 +397,43 @@ class Agent:
             elif "execute" in request and self._operations.specs[request["execute"][0]["name"]]["kind"] == "read":
 
                 async def execute(call):
+                    if reads is not None:
+                        return await reads.read(self._operations, call, context)
                     return deepcopy(await self._operations.read(call["name"], call["args"], context))
 
                 response = await asyncio.gather(*(execute(call) for call in request["execute"]), return_exceptions=True)
                 for result in response:
+                    if isinstance(result, _AccessRevoked):
+                        await publish(json.loads(turn.finish(False)))
+                        return finish("forbidden")
                     if isinstance(result, BaseException):
                         raise result
                 usage["resultBytes"] = [len(_wire(value).encode()) for value in response]
-            elif (
-                "approve" in request
-                and isinstance(journal, _RecoveryJournal)
-                and not journal.approves(request["pending"])
-            ):
-                response = False
+                if reads is not None:
+                    await reads.record(request["execute"], response)
             elif any(key in request for key in ("preview", "approve", "claim", "reconcile", "execute")):
-                response = await self._operations.action_step(request, journal, operation, question, context)
+                try:
+                    response = await self._operations.action_step(
+                        request, journal, context, journal.check_deadline, restored_preview=journal.restored_preview
+                    )
+                except _AccessRevoked:
+                    if saved is not None or not ("preview" in request or "approve" in request):
+                        raise
+                    await publish(json.loads(turn.finish(False)))
+                    return finish("forbidden")
             elif "proposal" in request:
                 await self._operations.require(request["proposal"]["name"], context)
                 return finish("proposal")
             elif "complete" in request:
                 return finish("completed")
             else:
-                if "pending" in request and await _invoke(journal.pending, deepcopy(request["pending"])) is not True:
-                    return finish("thread_conflict")
-                return finish(request["stop"])
+                if "pending" not in request:
+                    return finish(request["stop"])
+                # A deadline can pass during storage or before publishing the preview.
+                # Finish this turn with its recorded usage, just as for a rejected save.
+                try:
+                    if await _invoke(journal.pending, deepcopy(request["pending"])) is not True:
+                        return finish("thread_conflict")
+                    return finish(request["stop"])
+                except _ThreadError as error:
+                    return finish(error.code)

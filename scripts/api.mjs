@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { relative, resolve, sep } from 'node:path';
 import { Application, Comment, Context } from 'typedoc';
 import ts from 'typescript';
+import { AgentErrorCode, agentError, FinishReason } from '@agent-inside/core';
 
 const write = process.argv.includes('--write');
 const printer = ts.createPrinter({ removeComments: true, newLine: ts.NewLineKind.LineFeed });
@@ -50,6 +51,47 @@ async function reference(project, name) {
 }
 const index = heading('TypeScript');
 const operations = new Set();
+for (const reason of Object.values(FinishReason)) operations.add('Status.' + reason);
+// Host-specific admission failures have no portable HTTP counterpart.
+for (const code of Object.values(AgentErrorCode))
+  if (code !== AgentErrorCode.BudgetBusy) operations.add('HTTP.' + code + '=' + agentError(code).status);
+const contract = resolve('scripts/sdk-contract.mts');
+function checkFields(program, checker) {
+  const source = program.getSourceFile(contract);
+  for (const diagnostic of program.getSemanticDiagnostics(source))
+    throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'));
+  for (const statement of source.statements) {
+    if (!ts.isTypeAliasDeclaration(statement) || !(ts.getCombinedModifierFlags(statement) & ts.ModifierFlags.Export))
+      continue;
+    const group = statement.name.text;
+    const type = checker.getTypeAtLocation(statement);
+    const fields = new Map();
+    for (const part of type.isUnion() ? type.types : [type]) {
+      for (const field of part.getProperties()) {
+        const value = checker.getNonNullableType(checker.getTypeOfSymbol(field));
+        if (value.flags & ts.TypeFlags.Never) continue;
+        if (group === 'Limits' && !(value.flags & ts.TypeFlags.Number))
+          throw new Error('Expected a numeric limit: ' + field.name);
+        const key = field.name.replace(/[A-Z]/g, c => '_' + c.toLowerCase());
+        const common = type.getProperty(field.name);
+        const required = !!common && !(common.flags & ts.SymbolFlags.Optional);
+        fields.set(key, required);
+      }
+    }
+    if (!fields.size) throw new Error('No fields found for ' + group);
+    for (const [key, required] of fields) {
+      if (group === 'Run' || group === 'Limits') {
+        for (const language of ['typescript', 'python']) {
+          const name = language === 'typescript' ? key.replace(/_(\w)/g, (_, c) => c.toUpperCase()) : key;
+          const guide = 'docs/' + language + (group === 'Run' ? '/api.md' : '/invocation.md');
+          if (!read(guide).includes('| `' + name + '`')) throw new Error(guide + ' missing ' + name);
+        }
+      }
+      const marker = required ? '!' : '?';
+      operations.add(group + '.' + key + marker);
+    }
+  }
+}
 const packages = readdirSync('sdk/typescript').sort();
 if (write) mkdirSync('test/api', { recursive: true });
 for (const name of packages) {
@@ -62,7 +104,7 @@ for (const name of packages) {
   const src = resolve(dir, 'src') + sep;
   const sourceFile = file => resolve(src, relative(resolve(dir, 'dist'), file).replace(/\.d\.ts$/, '.ts'));
   const program = ts.createProgram(
-    entries.flatMap(([, file]) => [file, sourceFile(file)]),
+    [...entries.flatMap(([, file]) => [file, sourceFile(file)]), ...(name === 'core' ? [contract] : [])],
     {
       module: ts.ModuleKind.NodeNext,
       target: ts.ScriptTarget.ES2024,
@@ -71,6 +113,7 @@ for (const name of packages) {
     },
   );
   const checker = program.getTypeChecker();
+  if (name === 'core') checkFields(program, checker);
   const project = typedoc.converter.convert(
     entries.map(([displayName, file]) => ({
       displayName,

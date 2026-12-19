@@ -3,12 +3,17 @@
 import hashlib
 import inspect
 import json
+from copy import copy
 from enum import StrEnum
 from typing import Callable, NamedTuple, get_args, get_type_hints
 
 from ._schema import _matches, _object, _schema
 from ._turn import Turn, chat_previews
 from ._utils import _invoke, _optional_keyword, _wire
+
+
+class _AccessRevoked(PermissionError):
+    pass
 
 
 class _Handler(NamedTuple):
@@ -19,8 +24,6 @@ class _Handler(NamedTuple):
     project: Callable | None = None
     paginate: bool = False
     preview: Callable | None = None
-    approve: Callable | None = None
-    version: str | None = None
 
 
 def _bind(fn):
@@ -36,7 +39,7 @@ def _describe(handler, description):
     parameters = dict(inspect.signature(fn).parameters)
     if "context" in parameters and parameters["context"].kind == inspect.Parameter.KEYWORD_ONLY:
         parameters.pop("context")
-    if handler.version is not None:
+    if kind == "action":
         version = parameters.pop("expected_version", None)
         if version is None or version.kind != version.KEYWORD_ONLY:
             raise TypeError(f"{fn.__name__} must accept keyword-only expected_version")
@@ -94,8 +97,6 @@ def tool(
     enabled=True,
     title=None,
     preview=None,
-    approve=None,
-    contract_version=None,
     to_model_output=None,
     paginate=False,
 ):
@@ -103,12 +104,8 @@ def tool(
     kind = ToolKind(kind)
     if title is not None and (not isinstance(title, str) or not title.strip()):
         raise ValueError("Expected a nonempty title")
-    if kind != ToolKind.ACTION and any(value is not None for value in (preview, approve, contract_version)):
-        raise TypeError("Only actions support preview, approval and contract version")
-    if approve is not None and not callable(approve):
-        raise TypeError("Expected an approval callback")
-    if contract_version is not None and (not isinstance(contract_version, str) or not contract_version.strip()):
-        raise ValueError("Expected a nonempty contract version")
+    if kind != ToolKind.ACTION and preview is not None:
+        raise TypeError("Only actions support preview")
     if type(paginate) is not bool or (paginate and kind != ToolKind.READ):
         raise TypeError("Only reads support pagination")
     if to_model_output is not None and (not callable(to_model_output) or kind == ToolKind.PROPOSAL):
@@ -123,9 +120,7 @@ def tool(
         previous = getattr(fn, "__agent_tool__", None)
         if previous and previous.kind != kind.value:
             raise TypeError("Choose one tool role per function")
-        fn.__agent_tool__ = _Handler(
-            fn, kind.value, enabled, title, to_model_output, paginate, preview, approve, contract_version
-        )
+        fn.__agent_tool__ = _Handler(fn, kind.value, enabled, title, to_model_output, paginate, preview)
         return fn
 
     return decorate
@@ -133,6 +128,7 @@ def tool(
 
 class Operations:
     def __init__(self, tools):
+        self.version = None
         self._enabled = {}
         self._chat_previews = {}
         self._handlers = {}
@@ -157,15 +153,13 @@ class Operations:
                 bound_preview = _bind(preview)
                 if bound_preview.kind != "read":
                     raise TypeError("A preview must be a read")
-                if bound.version is None:
-                    raise TypeError("A previewed action requires contract_version")
                 # The action owns the input schema. The preview only needs
                 # to accept those same arguments, including explicit defaults.
                 inspect.signature(preview).bind(**tool["parameters"]["properties"], **_context_args(preview, None))
                 pair = pairs[name]
                 key = pair["read"]
                 self._chat_previews[key] = pair
-                self._enabled[key] = (bound.enabled, bound_preview.enabled)
+                self._enabled[name] = self._enabled[key] = (bound.enabled, bound_preview.enabled)
                 if bound_preview.paginate:
                     raise TypeError("A public preview cannot use paginate")
                 if bound_preview.project is not None:
@@ -180,26 +174,32 @@ class Operations:
             self.specs[name] = tool
             self._handlers[name] = bound
             entry = {"name": name, "kind": bound.kind, "parameters": tool["parameters"]}
-            if bound.version is not None:
-                entry["contractVersion"] = bound.version
             catalog.append(entry)
+        self.has_actions = any(item["kind"] == "action" for item in catalog)
         self.catalog = {item["name"]: item for item in catalog}
 
-    async def available(self, context, *, durable, journaled, selected=None, mcp=False):
+    def with_version(self, version):
+        if not isinstance(version, str) or not version.strip():
+            raise ValueError("Expected a nonempty contract version")
+        bound = copy(self)
+        bound.version = version
+        bound.catalog = {
+            name: {**entry, "contractVersion": version} if entry["kind"] == "action" else entry
+            for name, entry in self.catalog.items()
+        }
+        return bound
+
+    async def available(self, context, *, writes, selected=None, mcp=False):
         for name, entry in self.catalog.items():
             if (mcp and name in self._chat_previews) or (selected is not None and name != selected):
                 continue
-            if entry["kind"] == "action":
-                if "contractVersion" in entry:
-                    if not journaled:
-                        continue
-                elif durable:
-                    continue
+            if entry["kind"] == "action" and not writes:
+                continue
             if await self.allowed(name, context):
                 yield entry
 
-    async def mcp_specs(self, context, *, writes=False, selected=None):
-        async for entry in self.available(context, durable=True, journaled=writes, selected=selected, mcp=True):
+    async def mcp_specs(self, context, *, selected=None):
+        async for entry in self.available(context, writes=self.version is not None, selected=selected, mcp=True):
             name = entry["name"]
             yield name, self.specs[name]
 
@@ -232,7 +232,7 @@ class Operations:
 
     async def require(self, name, context):
         if not await self.allowed(name, context):
-            raise PermissionError("Tool unavailable")
+            raise _AccessRevoked("Tool unavailable")
 
     async def read(self, name, args, context):
         await self.require(name, context)
@@ -253,30 +253,25 @@ class Operations:
             return json.loads(Turn.public_preview(_wire(value)))
         return _page(value, cursor) if paginate else value
 
-    async def action_step(self, request, journal, operation, question, context):
+    async def action_step(self, request, journal, context, before_execute=None, *, restored_preview=None):
         if "preview" in request:
             call = request["preview"]
             name = call["name"]
             await self.require(name, context)
+            if restored_preview is not None:
+                return restored_preview
             fn = self._handlers[name].preview
             if fn:
                 return await _invoke(fn, **call["args"], **_context_args(fn, context))
             return await _invoke(journal.preview, name, call["args"])
         if "approve" in request:
-            call = request["approve"]
-            await self.require(call["name"], context)
-            approve = self._handlers[call["name"]].approve
-            if approve is None:
-                return False
-            record = request.get("pending") or {"question": question, "call": call}
-            decision = await _invoke(approve, record, **_context_args(approve, context))
-            return decision if "contractVersion" in record else decision is True
+            await self.require(request["approve"]["name"], context)
+            approve = journal.approve
+            return await _invoke(approve, request["pending"], **_context_args(approve, context))
         if "claim" in request:
             claim = request["claim"]
-            record = claim if operation is not None else {"question": question, "call": claim}
-            await self.require(record["call"]["name"], context)
-            claimed = await _invoke(journal.claim, record)
-            return claimed if "contractVersion" in claim else claimed is True
+            await self.require(claim["call"]["name"], context)
+            return await _invoke(journal.claim, claim)
         if "reconcile" in request:
             name = request["reconcile"]["name"]
             await self.require(name, context)
@@ -289,10 +284,11 @@ class Operations:
         await self.require(name, context)
         fn = self._handlers[name].fn
         private = _context_args(fn, context)
-        if "expectedVersion" in request:
-            private["expected_version"] = request["expectedVersion"]
+        private["expected_version"] = request["expectedVersion"]
+        if before_execute is not None:
+            before_execute()
         result = await _invoke(fn, **call["args"], **private)
-        if "expectedVersion" in request and isinstance(result, dict) and result == {"status": "version_conflict"}:
+        if result == {"status": "version_conflict"}:
             return result
         return [await self._public_receipt(name, result, context)]
 

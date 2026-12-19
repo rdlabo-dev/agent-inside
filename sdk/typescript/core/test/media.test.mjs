@@ -58,7 +58,7 @@ function image() {
 test('media stays ordered and private to generation, even when the caller mutates the buffer', async () => {
   const { agent, calls, decisions, saved, events } = setup();
   const part = image();
-  const thread = agent.startThread({ scope: ['owner'] });
+  const thread = agent.thread({ scope: ['owner'] });
   const run = thread.runStreamed(
     {
       content: [
@@ -97,7 +97,7 @@ test('unsupported inputs never reach routing, storage or inference', async () =>
 
 test('image-only questions select vision while text-only parts retain normal routing', async () => {
   const { agent, calls } = setup();
-  const thread = agent.startThread({ scope: ['owner'] });
+  const thread = agent.thread({ scope: ['owner'] });
   assert.equal((await thread.run({ content: [image()] })).text, 'Accepted.');
   assert.equal((await thread.run({ content: [{ type: 'text', text: 'Next' }] })).text, 'Accepted.');
   assert.deepEqual(
@@ -220,10 +220,12 @@ for (const mode of ['valid', 'missing', 'changed', 'expired', 'denied', 'decline
         return save(key, snapshot);
       };
     }
-    const first = await create().run({ content: [{ type: 'text', text: 'Reserve' }, image()] }, { scope });
+    const first = await create()
+      .thread({ scope })
+      .run({ content: [{ type: 'text', text: 'Reserve' }, image()] });
     const row = [...conversations.rows.values()][0];
     if (mode === 'reconcile' || mode === 'recover') {
-      const thread = create().resumeThread(first.threadId, { scope });
+      const thread = create().thread({ id: first.threadId, scope });
       const runId = row.execution.runId;
       const original = new Map(files);
       files.clear();
@@ -241,7 +243,7 @@ for (const mode of ['valid', 'missing', 'changed', 'expired', 'denied', 'decline
     if (mode === 'changed') [...files.values()][0][1].data.fill(1);
     if (mode === 'missing') files.clear();
     if (mode === 'expired') row.execution.attachment.expiresAt = 0;
-    const thread = create().resumeThread(first.threadId, { scope: mode === 'denied' ? ['other'] : scope });
+    const thread = create().thread({ id: first.threadId, scope: mode === 'denied' ? ['other'] : scope });
     const before = log.length;
     const decision = { interruptId: first.interrupt.interruptId, approved: mode !== 'declined' };
     const result = await thread.resume(decision);
@@ -307,7 +309,7 @@ for (const phase of ['proposal', 'save', 'write', 'immediate write']) {
         },
       },
       execution: { checkpoints: true, version: 'v1', ttlMs: 60000 },
-    }).startThread({ scope: ['owner'] });
+    }).thread({ scope: ['owner'] });
     const result = await thread.run({ content: [image()] }, { onEvent: e => events.push(e.type) });
     if (phase === 'proposal' || phase === 'save') {
       assert.equal(result.errorCode, 'thread_conflict');

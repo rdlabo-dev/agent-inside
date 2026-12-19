@@ -400,7 +400,7 @@ it('serializes a public thread', async () => {
   });
   const thread = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools })
     .threads({ conversations: { load: async () => saved, save } })
-    .startThread({ scope: ['local'] });
+    .thread({ scope: ['local'] });
   const settings = { limitTokens: 100 };
   const [first, second] = await Promise.all([thread.run('first', settings), thread.run('next', settings)]);
   expect([first.text, second.text]).toEqual(['one', 'two']);
@@ -433,17 +433,45 @@ it('loads before reserving and never charges a failed load', async () => {
       save: vi.fn(),
     },
   });
-  expect((await agent.run('hi', { limitTokens: 100, scope: ['local'] })).errorCode).toBe('internal_error');
+  expect((await agent.thread({ scope: ['local'] }).run('hi', { limitTokens: 100 })).errorCode).toBe('internal_error');
+  expect(h.decide).not.toHaveBeenCalled();
+});
+
+it('keeps one-shot dialogue outside the conversation store, including streamed turns', async () => {
+  const h = setup(['one', 'two']);
+  const conversations = { load: vi.fn(async () => undefined), save: vi.fn(async () => {}) };
+  const agent = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) }).threads({ conversations });
+  const prior: [string, string][] = [['first question', 'first answer']];
+  const first = agent.runStreamed('follow up', { prior, scope: ['owner'] });
+  prior[0]![0] = 'changed';
+  expect(await first.result).toMatchObject({ threadId: null, text: 'one' });
+  expect(JSON.stringify(h.prompts[0])).toContain('first question');
+  expect(JSON.stringify(h.prompts[0])).toContain('first answer');
+  expect(await agent.run('new', { scope: ['owner'] })).toMatchObject({ threadId: null, text: 'two' });
+  expect(JSON.stringify(h.prompts[1])).not.toContain('first question');
+  expect(conversations.load).not.toHaveBeenCalled();
+  expect(conversations.save).not.toHaveBeenCalled();
+});
+
+it('rejects incomplete prior turns and cannot merge caller history into a thread', async () => {
+  const h = setup([]);
+  const agent = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) });
+  for (const prior of [[['user']], [['user', 2]], [['user', 'answer', 'extra']]]) {
+    // @ts-expect-error Invalid host input must also be rejected at runtime.
+    await expect(agent.run('hi', { prior })).rejects.toThrow(TypeError);
+  }
+  // @ts-expect-error The thread already owns the history.
+  await expect(agent.thread().run('hi', { prior: [['user', 'answer']] })).rejects.toThrow(TypeError);
   expect(h.decide).not.toHaveBeenCalled();
 });
 
 it('queues a streamed turn before a subsequent run on the same thread', async () => {
   const h = setup(['one', 'two']);
   const agent = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) });
-  const thread = agent.startThread();
+  const thread = agent.thread();
   const [first, second] = await Promise.all([
     thread.runStreamed('first').result,
-    agent.run('second', { threadId: thread.id }),
+    agent.thread({ id: thread.id }).run('second'),
   ]);
   expect(first.text).toBe('one');
   expect(second.text).toBe('two');
@@ -531,7 +559,7 @@ it('mixes hosted tools and portable reads while restricting an evidence retry to
 it('threads keep the approved conversation and hide the server-side state over HTTP', async () => {
   const h = setup([[call('red')], '12', 'again']);
   const assistant = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools });
-  const thread = assistant.startThread();
+  const thread = assistant.thread();
   const settings = { limitTokens: 100 - 2 };
   const stream = thread.runStreamed('red?', settings);
   const events = [];
@@ -541,7 +569,7 @@ it('threads keep the approved conversation and hide the server-side state over H
   expect(turn.usage.totalTokens).toBe(18);
   expect(events).toContainEqual(expect.objectContaining({ type: 'tool.started', name: 'stock' }));
   expect(events.at(-1)).toMatchObject({ type: 'run.completed', runId: events[0]?.runId, result: turn });
-  const response = (await assistant.resumeThread(thread.id).run('repeat', settings)).toResponse();
+  const response = (await assistant.thread({ id: thread.id }).run('repeat', settings)).toResponse();
   expect(await response.json()).toEqual({
     data: { text: 'again', finishReason: 'completed' },
     meta: {
@@ -566,7 +594,7 @@ it('threads persist a reviewed checkpoint independently of the six recent messag
   };
   const create = () =>
     createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) }).threads({ conversations: threads });
-  const thread = create().startThread({ scope: ['local'] });
+  const thread = create().thread({ scope: ['local'] });
   for (let i = 0; i < 9; i++) await thread.run('turn-' + i);
   const turn = await thread.run('summarize');
   expect(turn.usage.calls.map(s => s.stage)).toEqual(['compact', 'review', 'classify', 'generate']);
@@ -582,7 +610,7 @@ it('threads persist a reviewed checkpoint independently of the six recent messag
     'done',
   ]);
   const resumed = await create()
-    .resumeThread(thread.id, { scope: ['local'] })
+    .thread({ id: thread.id, scope: ['local'] })
     .run('next');
   expect(resumed.text).toBe('resumed');
   expect(JSON.stringify(h.prompts.at(-1))).toContain('approved handoff');
@@ -591,12 +619,34 @@ it('threads persist a reviewed checkpoint independently of the six recent messag
 it('threads do not execute a rejected read or save the exhausted fallback', async () => {
   const h = setup([[call('red')], 'fixed'], ['retry', 'accept']);
   const assistant = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools });
-  const thread = assistant.startThread();
+  const thread = assistant.thread();
   expect((await thread.run('failed', { limits: { maxSteps: 1 } })).toResponse().status).toBe(422);
   const turn = await thread.run('new question');
   expect(turn.text).toBe('fixed');
   expect(h.read).not.toHaveBeenCalled();
   expect(JSON.stringify(h.prompts.at(-1))).not.toContain('failed');
+});
+
+it('can discuss the effect of a change in a single turn without claiming or writing it', async () => {
+  const h = setup([[{ ...call('red'), toolName: 'preview_reserve' }], 'One left']);
+  const execute = vi.fn();
+  const agent = createAgent({
+    model: aiSdk({ models: h.models, jev: h.decide }),
+    tools: {
+      reserve: tool({
+        description: 'Reserve',
+        kind: ToolKind.Action,
+        inputSchema: z.strictObject({ sku: z.string() }),
+        preview: () => ({ revision: 'private-revision', summary: 'One left', changes: { stock: { after: 1 } } }),
+        execute,
+      }),
+    },
+  });
+  const turn = await agent.run('How many would be left after reserving red?');
+  expect(turn).toMatchObject({ text: 'One left', threadId: null });
+  expect(JSON.stringify(h.prompts[1])).toContain('One left');
+  expect(JSON.stringify(h.prompts[1])).not.toContain('private-revision');
+  expect(execute).not.toHaveBeenCalled();
 });
 
 it.each([false, true])(
@@ -620,7 +670,7 @@ it.each([false, true])(
         draft: tool({ description: 'Draft only', kind: ToolKind.Proposal, inputSchema }),
       },
     });
-    const turn = await agent.startThread().run('Reserve red');
+    const turn = await agent.thread().run('Reserve red');
     expect(preview).toHaveBeenCalledWith(
       { sku: 'red' },
       { context: undefined, toolCallId: 'a', abortSignal: expect.any(AbortSignal) },
@@ -775,7 +825,7 @@ it('reports missing reviews without saving fallback text across HTTP and threads
   const response = (await assistant.run('hello', { limitTokens: 100, scope: ['local'] })).toResponse();
   expect(response.status).toBe(503);
   expect(await response.json()).toMatchObject({ code: 'unavailable' });
-  expect((await assistant.startThread({ scope: ['local'] }).run('hello', { limitTokens: 100 })).errorCode).toBe(
+  expect((await assistant.thread({ scope: ['local'] }).run('hello', { limitTokens: 100 })).errorCode).toBe(
     'unavailable',
   );
   expect(save).not.toHaveBeenCalled();
@@ -807,9 +857,8 @@ it('retains usage when the conversation store rejects the save', async () => {
     conversations: { load: async () => undefined, save },
   });
   expect(
-    await assistant.run('first', {
+    await assistant.thread({ scope: ['local'] }).run('first', {
       limitTokens: 100,
-      scope: ['local'],
     }),
   ).toMatchObject({
     errorCode: 'internal_error',

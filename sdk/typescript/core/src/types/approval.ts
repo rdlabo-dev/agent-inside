@@ -14,8 +14,6 @@ export type ExecutionConfig = {
   /** Change on incompatible handler or schema updates. */
   readonly version: string;
   readonly ttlMs?: number;
-  /** Require a valid preview and human confirmation for every action. */
-  readonly requireApproval?: boolean;
   /** Optional host model review. Continuing never satisfies human approval. */
   readonly reviewPreview?: PreviewReview;
 };

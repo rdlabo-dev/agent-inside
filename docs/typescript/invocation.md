@@ -24,6 +24,7 @@ these options. Derive the account and ceilings on the server.
 
 | Limit | What it counts |
 | --- | --- |
+| `maxParallelReads` | Independent reads in one step. The default is one. Choose a positive value your services can handle. |
 | `maxToolOutputBytes` | Byte ceiling for a tool response before paging. |
 | `maxSteps` | Generation attempts including drafts, corrections and transport retries. |
 | `maxOutputTokens` | Per-generation provider cap, including summary generation. Custom direct transports must declare and implement support. |

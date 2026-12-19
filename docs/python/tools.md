@@ -42,7 +42,8 @@ after midnight. For a change, show the concrete date in the preview.
 
 Share one preview function across a quote and an approval. The action
 declares the inputs. A keyword-only `context` receives private services
-from the host. Reserve this name for trusted data.
+from the host. Reserve this name for trusted data. Rename an existing
+keyword-only business parameter named `context` before upgrading.
 
 ```python
 from agent_inside import Agent, ToolKind, tool
@@ -50,16 +51,13 @@ from agent_inside import Agent, ToolKind, tool
 def quote(guests, *, context):
     return context.booking.preview(guests)
 
-def approve(record, *, context):
-    return context.booking.approval_for(record)
-
-@tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx.can_edit,
-      preview=quote, contract_version="1", approve=approve)
+@tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx.can_edit, preview=quote)
 def update(guests: int, *, context, expected_version):
     """Change the number of guests."""
     return context.booking.commit(guests, expected_version, context.operation_id)
 
-agent = Agent(model, tools=[update])
+tools = [update]
+agent = Agent(model, tools=tools)
 ```
 
 For “What would four cost?”, call `await agent.run(question, context=ctx)`.
@@ -80,8 +78,8 @@ Pass a boolean or a synchronous or asynchronous predicate receiving the private 
 Plain functions remain available. A change to the available tools requires a new
 thread. Change the thread scope when the same tools expose different records.
 
-For “Change it to three”, supply `operation=ctx.operation_id` and
-`journal=ctx.journal` as well. Only then can the versioned action be offered.
+To offer “Change my booking to three”, attach a versioned store with
+`agent.threads(store, version="booking-v1")` and run the request on a thread.
 The host rechecks ownership, version and idempotency in the same transaction.
 See [approval and recovery](confirmation.md) and [MCP actions](mcp.md#offer-a-change).
 
@@ -151,7 +149,7 @@ async def ask_stock(db, model, question):
         ).fetchone()
         return row[0]
 
-    result = await Agent(model=model, tools=[stock]).run(question)
+    result = await Agent(model, tools=[stock]).run(question)
     if result.finish_reason != "completed":
         raise RuntimeError(result.finish_reason)
     return result.text

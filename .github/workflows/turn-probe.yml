@@ -64,5 +64,8 @@ jobs:
       - run: sh runtime/python-web.sh --check
       - run: python3 -m pip install maturin==1.16.0
       - run: sh eval/turn/build.sh
-      - run: sh test/native/check.sh
+      - name: Verify Rust, Swift and Kotlin runtime probes
+        run: |
+          for tool in swiftc kotlinc java javac; do command -v "$tool" || exit 1; done
+          sh test/native/check.sh
       - run: python3 eval/turn/bundle.py
