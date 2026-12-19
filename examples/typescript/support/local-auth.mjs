@@ -5,7 +5,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 export const principal = { userId: 'alice', tenantId: 'shop', scopeId: null };
 const resource = 'https://example.com/mcp';
 
-export function localAuth(authorize, project) {
+export function localAuth(authorize) {
   const records = new Map();
   const storage = {
     async get(id) {
@@ -23,16 +23,7 @@ export function localAuth(authorize, project) {
       );
     },
   };
-  const auth = createAuth({ resource, storage, authorize });
-  return {
-    tokens: auth.tokens,
-    async authenticate(request) {
-      const grant = await auth.authenticate(request);
-      if (grant instanceof Response) return grant;
-      const { context, scopes, accessVersion } = grant;
-      return { context: project(context, scopes), accessVersion };
-    },
-  };
+  return createAuth({ resource, storage, authorize });
 }
 
 // Issue a scoped token and send requests directly to the handler. No network listener.

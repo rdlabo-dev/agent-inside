@@ -1,16 +1,12 @@
-import { workspacePolicy } from './workspace-policy.js';
+import type { WorkspaceApproval } from './types/workspace-client.js';
+import type { ToolPreview } from '@agent-inside/core/portable';
+import { approvalMinutes } from './workspace-policy.js';
 import type { PersonalToken } from './tokens.js';
 
 /** Stores a proposed tool call and its approval state until consumption or expiry. */
-export interface PendingAction {
-  id: string;
+export interface PendingAction extends WorkspaceApproval {
   owner: string;
   audience: string;
-  client: string;
-  description: string;
-  name: string;
-  input: unknown;
-  expiresAt: number;
   approved: boolean;
 }
 
@@ -55,7 +51,7 @@ export function tokenStore(store: WorkspaceStore) {
   };
 }
 
-// Auth can be used without Core. Reject values whose JSON representation loses
+// Reject values whose JSON representation loses
 // identity, including transformed inputs such as Set, Date and sparse arrays.
 function approvalInput(value: unknown, ancestors = new Set<object>()): unknown {
   if (value === null || typeof value === 'boolean' || typeof value === 'string') return value;
@@ -84,14 +80,11 @@ function approvalInput(value: unknown, ancestors = new Set<object>()): unknown {
 }
 
 export function actionInbox(store: WorkspaceStore, owner: string, audience: string, client: string, binding: string) {
-  return async (name: string, input: unknown, description = name, preview?: unknown) => {
+  return async (name: string, input: unknown, preview: ToolPreview) => {
     // Hash and persist the same immutable snapshot, before yielding to the store.
     const snapshot = approvalInput(input);
-    const bytes = new TextEncoder().encode(
-      JSON.stringify(
-        preview === undefined ? [owner, binding, name, snapshot] : [owner, binding, name, snapshot, preview],
-      ),
-    );
+    const { summary, changes, warnings } = structuredClone(preview);
+    const bytes = new TextEncoder().encode(JSON.stringify([owner, binding, name, snapshot, preview]));
     const digest = await crypto.subtle.digest('SHA-256', bytes);
     const key = 'action:' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
     const current = await store.get(key);
@@ -102,10 +95,9 @@ export function actionInbox(store: WorkspaceStore, owner: string, audience: stri
         owner,
         audience,
         client,
-        description,
+        preview: { summary, changes, warnings },
         name,
-        input: snapshot,
-        expiresAt: Date.now() + workspacePolicy.approvalMinutes * 60000,
+        expiresAt: Date.now() + approvalMinutes * 60000,
         approved: false,
       });
       if (!created) {

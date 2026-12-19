@@ -1,5 +1,5 @@
-import { WorkspaceScope } from '@agent-inside/auth/client';
-import { createWorkspaceHandler } from '@agent-inside/auth/workspace';
+const scopesSupported = ['workspace.read', 'workspace.write', 'tokens.issue'];
+import { createWorkspaceHandler } from '@agent-inside/auth/cloudflare';
 
 import { createMcpServer } from '@agent-inside/mcp';
 import { tool } from '@agent-inside/core';
@@ -7,12 +7,16 @@ import { z } from 'zod';
 
 const writes = [];
 const reserve = tool({
-  enabled: ctx => ctx.restriction === 'inventory' && ctx.canReserve,
+  enabled: ctx => ctx.store === 'inventory' && ctx.canReserve,
   kind: 'action',
   approval: 'required',
   description: 'Reserve stock',
   inputSchema: z.strictObject({ sku: z.string(), qty: z.int().positive() }),
-  preview: ({ qty }) => ({ revision: '1', summary: 'Reserve stock', changes: { qty: { after: qty } } }),
+  preview: ({ qty, sku }) => ({
+    revision: '1',
+    summary: 'Reserve stock',
+    changes: { qty: { after: qty }, sku: { after: sku } },
+  }),
   execute(input) {
     writes.push(input);
   },
@@ -25,7 +29,9 @@ let membership = '1';
 const principal = { userId: 'alice', tenantId: 'shop', scopeId: null };
 const options = {
   resource: 'https://shop.example:443/mcp/workspace/',
-  allowNonExpiringTokens: true,
+  tokenLifetimes: [90, 30, 7, 'never'],
+  scopesSupported,
+  requiredScopes: ['workspace.read'],
   managementPath: '/user/mcp',
   consentPage: 'https://app.example/connect',
   mcp: {
@@ -46,8 +52,13 @@ const options = {
         return Response.json({ started }, { status: 201 });
       }
       if (request.method === 'GET') return Response.json(context);
+      const input = await request.json();
       return Response.json({
-        approved: !!(await approve?.('reserve', await request.json(), { summary: 'Reserve stock' })),
+        approved: !!(await approve?.('reserve', input, {
+          revision: '1',
+          summary: 'Reserve stock',
+          changes: { qty: { after: input.qty } },
+        })),
       });
     },
   },
@@ -55,33 +66,16 @@ const options = {
 const workspace = createWorkspaceHandler(options);
 const restricted = createWorkspaceHandler({
   ...options,
-  stepUp(context, operation) {
-    if (operation === details) return ['catalog.detail'];
-    if (operation === list) return ['catalog.read'];
-    if (operation === reserve && context.restriction === 'inventory' && !context.canReserve)
-      return [WorkspaceScope.Write, 'catalog.detail'];
-  },
-  restrictions: {
-    scopes: ['catalog.read', 'catalog.detail'],
-    choices: () => ['inventory'],
-    apply: (context, restriction, grants) =>
-      restriction === 'inventory'
-        ? {
-            ...context,
-            restriction,
-            grants,
-            canReserve: grants.includes('catalog.detail') && grants.includes(WorkspaceScope.Write),
-          }
-        : null,
-  },
+  scopesSupported: [...scopesSupported, 'catalog.read', 'catalog.detail'],
 });
+const readOnly = createWorkspaceHandler({ ...options, scopesSupported: ['workspace.read', 'catalog.read'] });
 const shortLived = createWorkspaceHandler({
   ...options,
-  tokenDurations: { days: [0.25, 2, 14], defaultDays: 2 },
+  tokenLifetimes: [2, 0.25, 14],
 });
 const invalidDurations = createWorkspaceHandler({
   ...options,
-  tokenDurations: { days: [0], defaultDays: 0 },
+  tokenLifetimes: [0],
 });
 const runtime = {
   store: {
@@ -94,8 +88,6 @@ const runtime = {
       );
     },
     async insert(key, owner, data) {
-      if (data.restriction && data.credentialVersion === membership)
-        throw new Error('An old server would accept this limited token without restrictions');
       if (records.has(key)) return false;
       records.set(key, data);
       return true;
@@ -119,14 +111,32 @@ const runtime = {
       return false;
     },
   },
-  async authorize({ userId, scopeId }) {
+  async authorize({ userId, scopeId }, limited) {
     const scopes =
       scopeId === 'viewer'
-        ? [WorkspaceScope.Read]
+        ? ['workspace.read']
         : scopeId === 'reader'
-          ? [WorkspaceScope.Read, WorkspaceScope.Issue]
-          : [...Object.values(WorkspaceScope), 'catalog.read', 'catalog.detail'];
-    return userId === 'alice' ? { context: { userId }, credentialVersion: membership, scopes } : null;
+          ? ['workspace.read', 'tokens.issue']
+          : [...scopesSupported, 'catalog.read', 'catalog.detail'];
+    return userId === 'alice'
+      ? {
+          resourceIds: limited ? ['inventory'] : undefined,
+          context: ({ resourceIds, scopes: grants }) => ({
+            userId,
+            store: resourceIds?.[0],
+            grants,
+            canReserve: grants.includes('catalog.detail') && grants.includes('workspace.write'),
+          }),
+          stepUp(context, operation) {
+            if (operation === details) return ['catalog.detail'];
+            if (operation === list) return ['catalog.read'];
+            if (operation === reserve && context.store === 'inventory' && !context.canReserve)
+              return ['workspace.write', 'catalog.detail'];
+          },
+          accessVersion: membership,
+          scopes,
+        }
+      : null;
   },
 };
 export default {
@@ -135,37 +145,42 @@ export default {
     if (path !== workspace.managementPath && !workspace.paths.includes(path))
       return new Response(null, { status: 404 });
     membership = request.headers.get('test-membership') ?? '1';
-    const handler = request.headers.has('test-restricted')
-      ? restricted
-      : request.headers.has('test-invalid')
-        ? invalidDurations
-        : request.headers.has('test-short')
-          ? shortLived
-          : workspace;
+    const handler = request.headers.has('test-no-store')
+      ? readOnly
+      : request.headers.has('test-restricted')
+        ? restricted
+        : request.headers.has('test-invalid')
+          ? invalidDurations
+          : request.headers.has('test-short')
+            ? shortLived
+            : workspace;
     let finish;
     const response = await handler.handle(request, {
-      ...runtime,
-      store: {
-        ...runtime.store,
-        recordTokenUse(id, at) {
-          const mode = request.headers.get('test-operation');
-          if (mode === 'throw') throw new Error('unavailable');
-          if (mode === 'reject') return Promise.reject(new Error('unavailable'));
-          const record = records.get('token:' + id);
-          // This write can only settle after the handler returns its response.
-          if (mode === 'slow') {
-            return new Promise(resolve => {
-              finish = () => {
+      authorize: principal => runtime.authorize(principal, handler === restricted),
+      store:
+        handler === readOnly
+          ? undefined
+          : {
+              ...runtime.store,
+              recordTokenUse(id, at) {
+                const mode = request.headers.get('test-operation');
+                if (mode === 'throw') throw new Error('unavailable');
+                if (mode === 'reject') return Promise.reject(new Error('unavailable'));
+                const record = records.get('token:' + id);
+                // This write can only settle after the handler returns its response.
+                if (mode === 'slow') {
+                  return new Promise(resolve => {
+                    finish = () => {
+                      record.lastUsedAt = at;
+                      resolve();
+                    };
+                  });
+                }
                 record.lastUsedAt = at;
-                resolve();
-              };
-            });
-          }
-          record.lastUsedAt = at;
-          if (mode === 'expire') record.expiresAt = at;
-          return Promise.resolve();
-        },
-      },
+                if (mode === 'expire') record.expiresAt = at;
+                return Promise.resolve();
+              },
+            },
       kv: env.OAUTH_KV,
       executionCtx: ctx,
       principal:

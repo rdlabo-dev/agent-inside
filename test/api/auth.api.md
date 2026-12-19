@@ -8,12 +8,12 @@ Public
 
 - Access
 - AuthOptions
+- Grant
 - Identity
 - OAuthVerifier
 - PersonalToken
 - Principal
 - ResourceAuth
-- Restrictions
 - TokenInput
 - TokenStore
 - createAuth
@@ -23,7 +23,11 @@ Public
 Public
 
 - WorkersAuthOptions
+- WorkspaceOptions
+- WorkspaceRecord
+- WorkspaceStore
 - createWorkersOAuthProvider
+- createWorkspaceHandler
 - workersGrant
 
 ## @agent-inside/auth/client
@@ -39,19 +43,8 @@ Public
 - WorkspaceConnection
 - WorkspaceConnections
 - WorkspaceConsent
-- WorkspaceScope
 - WorkspaceState
 - createWorkspaceClient
-- defineRestrictions
-
-## @agent-inside/auth/workspace
-
-Public
-
-- WorkspaceOptions
-- WorkspaceRecord
-- WorkspaceStore
-- createWorkspaceHandler
 
 ## @agent-inside/auth/mysql
 
@@ -65,16 +58,11 @@ Public
 ```ts
 
 // approvals.d.ts
+import type { WorkspaceApproval } from './types/workspace-client.js';
 import type { PersonalToken } from './tokens.js';
-export interface PendingAction {
-    id: string;
+export interface PendingAction extends WorkspaceApproval {
     owner: string;
     audience: string;
-    client: string;
-    description: string;
-    name: string;
-    input: unknown;
-    expiresAt: number;
     approved: boolean;
 }
 export type WorkspaceRecord = PersonalToken | PendingAction | {
@@ -93,25 +81,25 @@ export interface WorkspaceStore {
 }
 
 // client.d.ts
-export { defineRestrictions } from './restrictions.js';
 import type { WorkspaceClient, WorkspaceClientOptions } from './types/workspace-client.js';
-export { WorkspaceScope, type TokenForm } from './workspace-policy.js';
+export { type TokenForm } from './workspace-policy.js';
 export type { WorkspaceConnection, WorkspaceApproval, WorkspaceConnections, WorkspaceConsent, WorkspaceState, WorkspaceClientOptions, TokenIssueState, TokenIssuer, WorkspaceClient, } from './types/workspace-client.js';
 export declare function createWorkspaceClient<User extends object>(options: WorkspaceClientOptions<User>): WorkspaceClient;
 
 // cloudflare.d.ts
 export { createWorkersOAuthProvider, workersGrant, type WorkersAuthOptions } from './workers-oauth.js';
+export { createWorkspaceHandler, type WorkspaceOptions, type WorkspaceRecord, type WorkspaceStore, } from './workspace-handler.js';
 
 // index.d.ts
 import { personalTokens, type TokenOptions } from './tokens.js';
-import { type Identity, type Policy } from './policy.js';
+import { type Identity, type Policy, type Dispatch } from './policy.js';
 export type { PersonalToken, TokenStore, TokenInput } from './tokens.js';
-export type { Identity, Access, Principal, Restrictions } from './policy.js';
+export type { Identity, Access, Principal, Grant } from './policy.js';
 export interface OAuthVerifier {
     issuer: string;
     verify(token: string, resource: string): Promise<Identity | null>;
 }
-export type AuthOptions<C extends object, P extends string = string> = Policy<C, P> & ({
+export type AuthOptions<C extends object> = Policy<C> & ({
     resource: string;
     storage: TokenOptions['storage'];
     oauth?: never;
@@ -127,22 +115,21 @@ export type AuthOptions<C extends object, P extends string = string> = Policy<C,
 } & TokenOptions));
 type PersonalTokens = Pick<ReturnType<typeof personalTokens>, 'issue' | 'list' | 'revoke'>;
 export interface ResourceAuth<C extends object> {
-    tokens: PersonalTokens | undefined;
-    metadataUrl: string | undefined;
+    authenticate(request: Request): Promise<Dispatch<C> | Response>;
+}
+interface Metadata {
+    metadataUrl: string;
     metadata(): Response;
-    authenticate(request: Request): Promise<{
-        context: C;
-        scopes: readonly string[];
-        accessVersion: string;
-    } | Response>;
+}
+interface Issuer {
     issueToken(request: Request): Promise<Response>;
 }
-export declare function createAuth<C extends object, P extends string = string>(options: AuthOptions<C, P> & TokenOptions): ResourceAuth<C> & {
+type Capabilities<O> = (O extends {
+    oauth: OAuthVerifier;
+} ? Metadata : unknown) & (O extends TokenOptions ? {
     tokens: PersonalTokens;
-};
-export declare function createAuth<C extends object, P extends string = string>(options: AuthOptions<C, P> & {
-    resource: string;
-}): ResourceAuth<C>;
+} : unknown) & (O extends Required<TokenOptions> ? Issuer : unknown);
+export declare function createAuth<C extends object, O extends AuthOptions<C>>(options: O & Policy<C>): ResourceAuth<C> & Capabilities<O>;
 
 // mysql.d.ts
 import type { WorkspaceStore } from './approvals.js';
@@ -163,55 +150,43 @@ export interface MysqlWorkspaceOptions<Q, Table> {
 export declare function createMysqlWorkspaceStore<Q, Table>({ sql, table, tokenHistoryMs, execute, transaction, }: MysqlWorkspaceOptions<Q, Table>): WorkspaceStore;
 
 // policy.d.ts
+import type { PortableTools, ToolPreview } from '@agent-inside/core/portable';
 export interface Principal {
     readonly userId: string;
-    readonly tenantId: string;
-    readonly scopeId: string | null;
+    readonly tenantId?: string;
+    readonly scopeId?: string | null;
 }
-export interface Identity {
-    restriction?: string;
+export interface Grant {
+    readonly scopes: readonly string[];
+    readonly resourceIds?: readonly string[];
+}
+export interface Identity extends Grant {
     credentialVersion: string;
     principal: Principal;
-    scopes: readonly string[];
     clientId?: string;
     grantId?: string;
     expiresAt?: number;
 }
-export interface Access<C extends object, P extends string = string> {
-    context: C;
-    scopes?: readonly P[];
+type Tool = PortableTools[string];
+export interface Access<C extends object> extends Grant {
+    context(grant: Grant): C | null | Promise<C | null>;
     accessVersion: string;
     credentialVersion?: string;
+    stepUp?(context: C, tool: Tool): readonly string[] | undefined;
+    consumeApproval?(name: string, input: unknown, preview: ToolPreview): Promise<string | undefined>;
 }
-export interface Restrictions<C extends object> {
-    apply(context: C, value: string, effective: readonly string[]): C | null;
-    contains?(parent: string, child: string): boolean;
+export interface Policy<C extends object> {
+    authorize(principal: Principal): Promise<Access<C> | null>;
 }
-export interface Policy<C extends object, P extends string = string> {
-    restrictions?: Restrictions<C>;
-    authorize(principal: Principal): Promise<Access<C, NoInfer<P>> | null>;
+export interface Dispatch<C extends object> {
+    context: C;
+    accessVersion: string;
+    challenge?(tool: Tool): Promise<Response | undefined>;
+    consumeApproval?: Access<C>['consumeApproval'];
 }
-
-// restrictions.d.ts
-export declare function defineRestrictions<Selection extends object, Choices>(parse: (input: unknown) => Selection | null, parseChoices: (input: unknown) => Choices | null): {
-    decode: (value: string) => Selection | null;
-    encode(value: Selection): string;
-    choices(input: unknown): Choices | null;
-    policy<C extends object>(rules: {
-        scopes?: readonly string[];
-        choices(context: C, requested: readonly string[]): Choices;
-        apply(context: C, selection: Selection, scopes: readonly string[]): C | null;
-        contains?(parent: Selection, child: Selection): boolean;
-    }): {
-        choices: (context: C, requested: readonly string[]) => Choices;
-        scopes: readonly string[] | undefined;
-        apply(context: C, value: string, scopes: readonly string[]): C | null;
-        contains(parent: string, child: string): boolean;
-    };
-};
 
 // tokens.d.ts
-import { type Policy, type Principal, type Identity } from './policy.js';
+import { type Policy, type Grant, type Principal, type Identity } from './policy.js';
 interface Delegation {
     readonly grantId: string;
     readonly clientId: string;
@@ -221,10 +196,8 @@ export interface TokenOptions {
     storage: TokenStore;
     activeScopes?(parent: Delegation): Promise<readonly string[] | null>;
 }
-export interface TokenInput {
-    restriction?: string;
+export interface TokenInput extends Grant {
     principal: Principal;
-    scopes: readonly string[];
     label: string;
     expiresAt: number | null;
 }
@@ -242,38 +215,34 @@ export interface TokenStore {
     list(principal: Principal): Promise<readonly PersonalToken[]>;
 }
 export declare function personalTokens<C extends object>(options: TokenOptions, resource: string, policy: Policy<C>): {
-    issue({ principal, scopes, label, expiresAt, restriction }: TokenInput): Promise<{
+    issue({ principal, scopes, label, expiresAt, resourceIds }: TokenInput): Promise<{
         id: string;
         secret: string;
     }>;
     list(principal: Principal): Promise<PersonalToken[]>;
     revoke(principal: Principal, id: string): Promise<void>;
     verify(secret: string): Promise<{
-        restriction?: string;
-        principal: Principal;
         scopes: readonly string[];
+        resourceIds?: readonly string[];
+        principal: Principal;
         label: string;
         lastUsedAt?: number;
+        credentialVersion: string;
         id: string;
         resource: string;
         parent?: Delegation;
-        credentialVersion: string;
         expiresAt: number | undefined;
     } | undefined>;
     delegate(request: Request, identity: Identity, required?: readonly string[]): Promise<Response>;
 };
 
 // types/workspace-client.d.ts
+import type { Grant } from '../policy.js';
+import type { ToolPreview } from '@agent-inside/core/portable';
 import type { TokenForm, TokenOptions } from '../workspace-policy.js';
-interface Capabilities {
-    restriction?: string;
-    canWrite: boolean;
-    canIssue: boolean;
-}
-export type WorkspaceConnection = Capabilities & {
+export type WorkspaceConnection = Grant & {
     id: string;
     label: string;
-    scopes: readonly string[];
 } & ({
     kind: 'grant';
 } | {
@@ -285,33 +254,28 @@ export interface WorkspaceApproval {
     id: string;
     client: string;
     name: string;
-    description: string;
-    input: unknown;
+    preview: Omit<ToolPreview, 'revision'>;
     expiresAt: number;
 }
 export interface WorkspaceConnections {
-    choices?: unknown;
     endpoint: string;
     approvalMinutes: number;
     tokenOptions: TokenOptions | null;
     items: readonly WorkspaceConnection[];
     pending: readonly WorkspaceApproval[];
 }
-export interface WorkspaceConsent extends Capabilities {
+export interface WorkspaceConsent {
     requestedScopes: readonly string[];
-    choices?: unknown;
     clientId: string;
     clientName: string;
     redirectUri: string;
 }
 export interface WorkspaceState {
-    account: string;
     signedOut: boolean;
     connections: WorkspaceConnections | null;
     consent: WorkspaceConsent | null;
     busy: boolean;
     failed: boolean;
-    copied: 'url' | 'token' | null;
 }
 export interface WorkspaceClientOptions<User extends object> {
     url: string;
@@ -319,13 +283,10 @@ export interface WorkspaceClientOptions<User extends object> {
     headers(user: User): Promise<HeadersInit>;
     isCurrent(user: User): boolean;
     watch(user: User, invalidate: () => void): () => void;
-    account?(user: User): string;
     onChange(state: Readonly<WorkspaceState>): void;
-    onClose?(): void;
-    writeClipboard?(value: string): Promise<void>;
     fetch?: typeof fetch;
 }
-export type TokenIssueState = Readonly<Pick<WorkspaceState, 'account' | 'busy' | 'failed' | 'copied'> & {
+export type TokenIssueState = Readonly<Pick<WorkspaceState, 'busy' | 'failed'> & {
     secret: string;
     uncertain: boolean;
 }>;
@@ -333,15 +294,12 @@ export interface TokenIssuer {
     subscribe(listener: (state: TokenIssueState | null) => void): () => void;
     readonly options: TokenOptions;
     issue(form: TokenForm): Promise<void>;
-    copy(): Promise<void>;
-    canDismiss(done: boolean): boolean;
 }
 export interface WorkspaceClient {
     open(fragment?: string): Promise<void>;
     close(): void;
     refresh(): Promise<void>;
-    decide(allow: boolean, restriction?: string): Promise<string | undefined>;
-    copyUrl(): Promise<void>;
+    decide(allow: boolean, resourceIds?: readonly string[]): Promise<string | undefined>;
     withIssuer(show: (issuer: TokenIssuer) => Promise<unknown>): Promise<void>;
     revoke(connection: WorkspaceConnection): Promise<void>;
     approve(item: WorkspaceApproval): Promise<void>;
@@ -350,53 +308,49 @@ export interface WorkspaceClient {
 
 // workers-oauth.d.ts
 import OAuthProvider, { type OAuthProviderOptions } from '@cloudflare/workers-oauth-provider';
-import { type Access, type Policy, type Principal, type Identity } from './policy.js';
+import { type Dispatch, type Access, type Principal, type Identity } from './policy.js';
 import { type TokenStore } from './tokens.js';
-export type WorkersAuthOptions<Env, C extends object, P extends string = string> = Omit<OAuthProviderOptions<Env>, 'resourceMetadata' | 'apiRoute' | 'apiHandler' | 'apiHandlers' | 'resolveExternalToken'> & {
+export type WorkersAuthOptions<Env, C extends object> = Omit<OAuthProviderOptions<Env>, 'resourceMetadata' | 'apiRoute' | 'apiHandler' | 'apiHandlers' | 'resolveExternalToken'> & {
     resourceMetadata: OAuthProviderOptions<Env>['resourceMetadata'] & {
         scopes_supported?: never;
     };
     mcp: {
         readonly authorization: 'manual';
-        handle: (request: Request, access: {
-            context: C;
-            scopes: readonly string[];
-            identity: Identity;
-        }) => Promise<Response>;
+        handle: (request: Request, access: Pick<Dispatch<C>, 'context'> & {
+            consumeApproval?: Dispatch<C>['consumeApproval'] | null;
+        }, challenge?: Dispatch<C>['challenge']) => Promise<Response>;
     };
-    restrictions?: Policy<C, P>['restrictions'];
-    authorize(principal: Principal, env: Env): Promise<Access<NoInfer<C>, NoInfer<P>> | null>;
+    authorize(principal: Principal, env: Env): Promise<Access<NoInfer<C>> | null>;
     storage?(env: Env): TokenStore;
 };
-export declare function workersGrant(principal: Principal, credentialVersion: string, restriction?: string): {
+export declare function workersGrant(principal: Principal, credentialVersion: string, resourceIds?: readonly string[]): {
     userId: string;
     metadata: {
-        restriction?: undefined;
+        resourceIds?: undefined;
         grantId: string;
     } | {
-        restriction: string;
+        resourceIds: string[];
         grantId: string;
     };
     props: {
-        restriction?: undefined;
+        resourceIds?: undefined;
         credentialVersion: string;
         grantId: string;
-        tenantId: string;
-        scopeId: string | null;
+        tenantId: string | undefined;
+        scopeId: string | null | undefined;
     } | {
-        restriction: string;
+        resourceIds: string[];
         credentialVersion: string;
         grantId: string;
-        tenantId: string;
-        scopeId: string | null;
+        tenantId: string | undefined;
+        scopeId: string | null | undefined;
     };
 };
-export declare function createWorkersOAuthProvider<Env, C extends object, P extends string = string>(options: WorkersAuthOptions<Env, C, P>): OAuthProvider<Env>;
+export declare function createWorkersOAuthProvider<Env, C extends object>(options: WorkersAuthOptions<Env, C>): OAuthProvider<Env>;
 
 // workspace-handler.d.ts
 import type { Principal } from './policy.js';
 import type { WorkspaceOptions as WorkerOptions } from './workspace.js';
-export type { WorkspaceRecord, WorkspaceStore } from './approvals.js';
 export type WorkspaceOptions<C extends object> = Omit<WorkerOptions<C>, 'store' | 'authorize'>;
 export declare function createWorkspaceHandler<C extends object>(options: WorkspaceOptions<C>): {
     paths: string[];
@@ -409,58 +363,37 @@ export declare function createWorkspaceHandler<C extends object>(options: Worksp
 };
 
 // workspace-policy.d.ts
-export declare const WorkspaceScope: {
-    readonly Read: 'workspace.read';
-    readonly Write: 'workspace.write';
-    readonly Issue: "tokens.issue";
-};
-type TokenLifetime = number | 'never';
-export interface TokenDurations {
-    readonly days: readonly number[];
-    readonly defaultDays: number;
-}
-export interface TokenForm {
-    scopes?: readonly string[];
-    restriction?: string;
+import type { Grant } from './policy.js';
+type Lifetime = number | 'never';
+export interface TokenForm extends Grant {
     label: string;
-    write: boolean;
-    lifetime: TokenLifetime;
+    lifetime?: Lifetime;
 }
 export interface TokenOptions {
-    readonly lifetimes: readonly TokenLifetime[];
-    readonly defaults: Readonly<TokenForm>;
-    readonly labelLength: number;
-    readonly canWrite: boolean;
+    readonly lifetimes: readonly Lifetime[];
+    readonly scopes: readonly string[];
 }
 
 // workspace.d.ts
-import type { PortableTools, ToolPreview } from '@agent-inside/core/portable';
+import { type OAuthHelpers } from '@cloudflare/workers-oauth-provider';
+import { type WorkersAuthOptions } from './workers-oauth.js';
 import { type WorkspaceStore } from './approvals.js';
-import { type Restrictions, type Principal } from './policy.js';
-import { type TokenDurations } from './workspace-policy.js';
+import { type Access, type Principal } from './policy.js';
+import { type TokenOptions } from './workspace-policy.js';
+type Environment = {
+    OAUTH_KV: KVNamespace;
+    OAUTH_PROVIDER?: OAuthHelpers;
+    principal?: Principal;
+};
 export interface WorkspaceOptions<C extends object> {
     resource: string;
     consentPage: string;
     managementPath: string;
-    allowNonExpiringTokens?: boolean;
-    tokenDurations?: TokenDurations;
-    restrictions?: Restrictions<C> & {
-        choices(context: C, requested: readonly string[]): unknown;
-        scopes?: readonly string[];
-    };
-    stepUp?(context: C, tool: PortableTools[string], granted: readonly string[]): readonly string[] | undefined;
-    store: WorkspaceStore;
-    authorize(principal: Principal): Promise<{
-        context: C;
-        scopes: readonly string[];
-        credentialVersion: string;
-    } | null>;
-    mcp: {
-        readonly authorization: 'manual';
-        handle: (request: Request, access: {
-            context: C;
-            consumeApproval: null | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
-        }, challenge?: (tool: PortableTools[string]) => Promise<Response | undefined>) => Promise<Response>;
-    };
+    scopesSupported: string[];
+    requiredScopes?: string[];
+    tokenLifetimes?: TokenOptions['lifetimes'];
+    store?: WorkspaceStore;
+    authorize(principal: Principal): Promise<Access<C> | null>;
+    mcp: WorkersAuthOptions<Environment, C>['mcp'];
 }
 ```

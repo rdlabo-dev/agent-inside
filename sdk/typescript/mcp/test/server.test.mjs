@@ -756,6 +756,70 @@ test('list describes input before defaults and transforms, call parses it once',
   assert.equal(parses, 1);
 });
 
+test('a read grant tracks membership on every list and call, with step-up only for missing consent', async t => {
+  const { createAuth } = await import('@agent-inside/auth');
+  const cases = JSON.parse(readFileSync(new URL('../../../../test/fixtures/mcp-access.json', import.meta.url), 'utf8'));
+  let current = [],
+    calls = 0,
+    challenge;
+  const tools = {
+    tables: read(
+      () => {
+        calls++;
+        return 'ok';
+      },
+      ctx => ctx.includes('read'),
+    ),
+    notes: read(assert.fail, ctx => ctx.includes('staff')),
+  };
+  const auth = createAuth({
+    resource: url.href,
+    oauth: {
+      issuer: 'https://issuer.example',
+      // An issuer's own id does not make this a personal token.
+      verify: async () => ({
+        id: 'issuer-record',
+        principal: { userId: 'alice' },
+        credentialVersion: 'v1',
+        scopes: ['read'],
+      }),
+    },
+    authorize: async () => ({
+      accessVersion: 'v1',
+      scopes: current,
+      context: ({ scopes }) => scopes,
+      stepUp: (_, operation) => (operation === tools.notes ? ['staff'] : undefined),
+    }),
+  });
+  const server = createMcpServer({ name: 'shop', version: '1', tools, auth });
+  const client = await connect(t, {
+    async handle(request) {
+      request.headers.set('authorization', 'Bearer fixture');
+      const response = await server.handle(request);
+      challenge = response.headers.get('www-authenticate');
+      return response;
+    },
+  });
+  for (const scenario of cases) {
+    current = scenario.current;
+    assert.deepEqual(
+      (await client.listTools()).tools.map(t => t.name),
+      scenario.visible,
+    );
+    const before = calls;
+    for (const name of Object.keys(tools)) {
+      if (scenario.visible.includes(name)) await call(client, name);
+      else {
+        await assert.rejects(call(client, name));
+        if (name === 'notes' && current.includes('staff'))
+          assert.match(challenge, /error="insufficient_scope", scope="staff"/);
+        else assert.equal(challenge, null);
+      }
+    }
+    assert.equal(calls, before + scenario.visible.length);
+  }
+});
+
 test('authenticated MCP rechecks grants and revocation on every list and call', async t => {
   const { createAuth } = await import('@agent-inside/auth');
   let record;
@@ -779,7 +843,12 @@ test('authenticated MCP rechecks grants and revocation on every list and call', 
       },
     },
     authorize: async ({ tenantId, userId, scopeId }) => ({
-      context: { subject: tenantId + '/' + userId, scopeId },
+      context: ({ scopes }) => ({
+        subject: tenantId + '/' + userId,
+        scopeId,
+        canRead: scopes.includes('inventory.read'),
+        canWrite: scopes.includes('inventory.write'),
+      }),
       scopes,
       accessVersion: '1',
     }),
@@ -793,20 +862,7 @@ test('authenticated MCP rechecks grants and revocation on every list and call', 
   const server = createMcpServer({
     name: 'shop',
     version: '1',
-    auth: {
-      async authenticate(request) {
-        const grant = await auth.authenticate(request);
-        if (grant instanceof Response) return grant;
-        return {
-          accessVersion: grant.accessVersion,
-          context: {
-            ...grant.context,
-            canRead: grant.scopes.includes('inventory.read'),
-            canWrite: grant.scopes.includes('inventory.write'),
-          },
-        };
-      },
-    },
+    auth,
     tools: {
       stock: tool({
         enabled: ctx => ctx.canRead,
