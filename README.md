@@ -4,9 +4,10 @@
 
 Agent Inside adds AI chat to existing apps with SDKs for TypeScript and Python.
 Define a tool once. The harness reviews proposed calls, runs the tool loop
-and pauses for approval when required. For example, a guest can see the
-new total before confirming a change to their reservation.
-You can share the same lookups with external assistants over MCP.
+and pauses for approval when required. For example, your app can reuse
+its pricing logic to show a guest the new total before they confirm a
+booking change. You can share the same lookups with external assistants
+over MCP.
 
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) without installing anything or using an API key.
 
@@ -112,15 +113,17 @@ flowchart TD
 
 ## Why Agent Inside?
 
-| What you need | What the harness handles | What your app provides |
-| --- | --- | --- |
-| Answer from live data | Tool selection, call review and retries | Authorized lookups and their results |
-| Let users explore a change | A chat preview derived from the action | A side-effect-free quote |
-| Confirm the exact change | Pause, recheck and ask again if terms change | Confirmation UI and a versioned write |
-| Serve chat and MCP | Reuse the lookup definition across both | Caller identity and access rules |
+| Task | [Vercel AI SDK](https://ai-sdk.dev/docs/reference/ai-sdk-core/tool-loop-agent) | [Official MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) | Agent Inside |
+| --- | --- | --- | --- |
+| Main use | Build a model-driven tool loop | Build MCP clients and servers | Run chat and serve MCP from the same app tools |
+| Chat | Stream text as the model generates it | The host runs the conversation | Stream progress, then return the final reply |
+| Before a tool runs | Configure [tool approval](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling) | The host and server enforce their policies | Review the proposed call against the request and pause for approval when required |
+| If a quote changes during approval | Your app compares the terms | Your service checks the terms | The chat harness rechecks the preview and asks for fresh approval |
+| MCP | [Connect to servers](https://ai-sdk.dev/docs/ai-sdk-core/mcp-tools) | Expose or consume tools, resources and prompts | Serve the same lookups and access rules you use in chat |
 
-Chat streams progress and returns the final reply. If you only
-need an MCP server, you can use the tools directly without a model.
+Already using AI SDK? You can [keep your model connection](docs/typescript/providers/README.md#ai-sdk)
+and use Agent Inside for the tool loop. Your app still checks access and
+saves the approved change against the current version.
 
 The external assistant runs its own model loop. MCP exposes the tools you
 register. To offer a quote over MCP, register a read that reuses the pricing
