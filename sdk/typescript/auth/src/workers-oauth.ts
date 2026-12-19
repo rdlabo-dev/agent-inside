@@ -163,7 +163,14 @@ export function workersProvider<Env, C extends object>(
             if (!auth.userId || !issuer) return new Response('Forbidden', { status: 403 });
             return await issuer.delegate(request, identity, required);
           }
-          const access = await grant(policy(env), identity, metadataUrl, required, provider.scopesSupported);
+          const access = await grant(
+            policy(env),
+            identity,
+            auth.userId ? 'oauth' : 'personal',
+            metadataUrl,
+            required,
+            provider.scopesSupported,
+          );
           if (access instanceof Response) return access;
           if (dispatch) return dispatch(request, access, identity);
           const { context, consumeApproval, challenge: stepUp } = access;

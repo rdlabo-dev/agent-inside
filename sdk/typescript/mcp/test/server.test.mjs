@@ -776,7 +776,13 @@ test('a read grant tracks membership on every list and call, with step-up only f
     resource: url.href,
     oauth: {
       issuer: 'https://issuer.example',
-      verify: async () => ({ principal: { userId: 'alice' }, credentialVersion: 'v1', scopes: ['read'] }),
+      // An issuer's own id does not make this a personal token.
+      verify: async () => ({
+        id: 'issuer-record',
+        principal: { userId: 'alice' },
+        credentialVersion: 'v1',
+        scopes: ['read'],
+      }),
     },
     authorize: async () => ({
       accessVersion: 'v1',

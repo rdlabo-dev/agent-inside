@@ -124,6 +124,7 @@ export function bearerChallenge(metadataUrl?: string) {
 export async function grant<C extends object>(
   policy: Policy<C>,
   identity: Identity,
+  source: 'oauth' | 'personal',
   metadataUrl: string | undefined,
   required: readonly string[] = [],
   supported?: readonly string[],
@@ -153,8 +154,7 @@ export async function grant<C extends object>(
       resourceIds: resourceIds && Object.freeze([...resourceIds]),
     });
     if (!context || typeof context !== 'object') return forbidden();
-    const stepUp = access.stepUp;
-    const oauth = metadataUrl && !('id' in identity) && stepUp;
+    const stepUp = source === 'oauth' && metadataUrl ? access.stepUp : undefined;
     return {
       context,
       ...(access.consumeApproval && { consumeApproval: access.consumeApproval.bind(access) }),
@@ -165,7 +165,7 @@ export async function grant<C extends object>(
         resourceIds && [...resourceIds].sort(),
         [...scopes].sort(),
       ]),
-      ...(oauth && {
+      ...(stepUp && {
         async challenge(tool: Tool) {
           const needed = stepUp.call(access, context, tool);
           if (
