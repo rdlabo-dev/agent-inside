@@ -246,8 +246,6 @@ try {
     }
     if (name === 'mcp') {
       const readme = readFileSync('README.md', 'utf8');
-      const booking = readme.match(/^```ts\r?\n([\s\S]*?)^```/m)?.[1];
-      assert.ok(booking, 'Document the booking action and approval setup');
       const snippets = readme.matchAll(/^```js\r?\n([\s\S]*?)^```/gm);
       const [intro, mcp] = Array.from(snippets, match => match[1]);
       assert.ok(mcp, 'Document how to serve the chat tools over MCP');
@@ -260,14 +258,9 @@ try {
         join(cwd, 'intro.mts'),
         `
         declare const model: import('@agent-inside/core').Provider;
-        import type { ActionContext, ThreadStore, ToolPreview } from '@agent-inside/core';
-        declare const conversations: Required<ThreadStore>;
-        declare function quoteBooking(input: { guests: number }): Promise<ToolPreview>;
-        declare function changeBooking(input: { guests: number }, context: ActionContext<object>): Promise<{ guests: number }>;
         declare const venue: { findTables(guests: number): string[] };
         ${intro}
         ${mcp}
-        { ${booking} }
       `,
       );
       compile(cwd, '--noEmit', 'intro.mts');
@@ -328,6 +321,13 @@ try {
           }>;
           change(guests: number, options: { expectedVersion: string; idempotencyKey: string }): Promise<{ guests: number; totalJPY: number }>;
         }
+        import type { Provider, ThreadStore, Interrupt } from '@agent-inside/core';
+        declare const model: Provider;
+        declare const conversations: Required<ThreadStore>;
+        declare const scope: [string, string];
+        declare const context: BookingContext['context'];
+        declare function showConfirmation(preview: Omit<Interrupt, 'interruptId'>): Promise<boolean>;
+        ${toolExample('Register once, decide per request', readFileSync('docs/typescript/confirmation.md', 'utf8'))}
         export { bookingTools };
       `,
       );
