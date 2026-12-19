@@ -201,7 +201,7 @@ for (const direct of [true, false])
         description: 'Product ID',
         inputSchema: z.strictObject({}),
         outputSchema: z.strictObject({ id: z.number() }),
-        execute: () => {
+        execute() {
           calls.push('product');
           return { id: 12 };
         },
@@ -210,7 +210,7 @@ for (const direct of [true, false])
         kind: 'read',
         description: 'Sales by product ID',
         inputSchema: z.strictObject({ id: z.number() }),
-        execute: ({ id }) => {
+        execute({ id }) {
           calls.push('sales');
           assert.equal(id, 12);
           return 7;
