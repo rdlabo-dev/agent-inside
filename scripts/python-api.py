@@ -94,7 +94,13 @@ fields("Allowance", dict(allowance, account_id="?"))
 fields("Limits", dict.fromkeys(literal_eval(str(package["_LIMITS"].value)), "?"))
 
 for group, name in (("Result", "Result"), ("Accounting", "Usage")):
-    attributes = {k: "" for k, v in package[name].members.items() if v.is_attribute and not k.startswith("_")}
+    # Nullable counts and text are always reported. A field defaulting to None
+    # represents a payload present only on particular outcomes.
+    attributes = {
+        k: "?" if v.value is not None and str(v.value) == "None" else "!"
+        for k, v in package[name].members.items()
+        if v.is_attribute and not k.startswith("_")
+    }
     if name == "Result":
         # Python exposes raw runtime diagnostics alongside the portable status.
         del attributes["proposal"], attributes["retry_after_ms"], attributes["finish_reason"]

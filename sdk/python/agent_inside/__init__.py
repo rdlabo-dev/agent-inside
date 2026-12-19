@@ -483,7 +483,9 @@ class Agent:
                     await reads.record(request["execute"], response)
             elif any(key in request for key in ("preview", "approve", "claim", "reconcile", "execute")):
                 try:
-                    response = await self._operations.action_step(request, journal, context, journal.check_deadline)
+                    response = await self._operations.action_step(
+                        request, journal, context, journal.check_deadline, restored_preview=journal.restored_preview
+                    )
                 except _AccessRevoked:
                     if saved is not None or not ("preview" in request or "approve" in request):
                         raise

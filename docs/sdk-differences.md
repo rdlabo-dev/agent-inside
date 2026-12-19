@@ -94,11 +94,22 @@ again and reuse an identical saved read. A correction invalidates those reads.
 Treat the store as private application data. Change the version for incompatible
 tools and rotate the owner scope when access changes.
 
-Recovery can return a pending preview. It never approves the action.
+Recovery returns the saved pending preview without running the preview function
+again. Approval checks the current preview before a write. Repeating a completed
+decision acknowledges it without another write.
 Always display the returned preview and submit its current ID. Decline a
 specific preview with `approved=false`. Use `discard` with the run ID to
 abandon the entire unfinished request, including a pending approval.
 Once a write is claimed, reconcile its outcome with the business service.
+
+Both SDKs return an error result for these conversation outcomes. Check
+`errorCode` in TypeScript or `error_code` in Python.
+
+| Outcome | Code |
+| --- | --- |
+| Missing conversation or different owner | `thread_not_found` |
+| Expired approval or conflicting checkpoint | `thread_conflict` |
+| Decision for a discarded or different preview | `invalid_request` |
 
 TypeScript also supports approvals without saving intermediate reads. Python
 binds checkpoints and action journaling together when given a version.

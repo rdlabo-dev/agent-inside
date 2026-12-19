@@ -3,8 +3,6 @@
 import json
 from contextlib import aclosing
 
-from ._thread import _ThreadConflict, _ThreadUnavailable
-
 _ERRORS = {
     "invalid_request": (400, "Invalid request."),
     "method_not_allowed": (405, "Use POST for assistant requests."),
@@ -113,10 +111,6 @@ async def handle(
             initial.append(event["type"])
             if event["type"] != "run.started":
                 break
-    except _ThreadUnavailable:
-        return error("thread_not_found")
-    except _ThreadConflict:
-        return error("thread_conflict")
     except Exception:
         return error("internal_error")
 

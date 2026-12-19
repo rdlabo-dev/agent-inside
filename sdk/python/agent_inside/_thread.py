@@ -14,12 +14,12 @@ from ._turn import Turn, approval_ttl_ms, resume_decision
 from ._utils import _deadline, _invoke, _wire
 
 
-class _ThreadUnavailable(PermissionError):
-    """The SDK could not reopen a conversation for this owner."""
+class _ThreadError(Exception):
+    """An expected conversation outcome, distinct from errors raised by host callbacks."""
 
-
-class _ThreadConflict(ValueError):
-    """A checkpoint is blocking a new turn."""
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
 
 
 async def _cancel_record(journal, record):
@@ -57,6 +57,7 @@ class _RecoveryJournal:
     """Check the record actually consumed by the turn. Keep host writes atomic."""
 
     def __init__(self, journal, checkpoint, save, decision):
+        self.restored_preview = None
         self._decision = decision
         self._journal = journal
         self._checkpoint = checkpoint
@@ -78,7 +79,7 @@ class _RecoveryJournal:
 
     def check_deadline(self):
         if self._expired():
-            raise _ThreadConflict("Approval expired")
+            raise _ThreadError("thread_conflict")
 
     def public_interrupt(self, record):
         self.check_deadline()
@@ -104,9 +105,11 @@ class _RecoveryJournal:
             return saved
         key = _matching_key(self._checkpoint, saved)
         if key is None:
-            raise ValueError("Pending operation changed")
+            raise _ThreadError("thread_conflict")
         if saved["state"] == "pending" and not self._decision:
             self.check_deadline()
+            # Recover the displayed quote. Only an explicit decision requests a fresh quote.
+            self.restored_preview = deepcopy(saved["previewResult"])
         if self._decision:
             state = saved["state"]
             if state == "cancelled":
@@ -115,9 +118,9 @@ class _RecoveryJournal:
                 state, self._decision[1], key == self._checkpoint["pending"], self._expired(), False
             )
             if action == "expired":
-                raise _ThreadConflict("Approval expired")
+                raise _ThreadError("thread_conflict")
             if action not in ("approve", "decline", "acknowledge"):
-                raise ValueError("Pending operation changed")
+                raise _ThreadError("thread_conflict")
         self._select(key)
         return saved
 
@@ -125,6 +128,9 @@ class _RecoveryJournal:
         # Pin the candidate before the first write or a replacement.
         # Until the journal commits, its previous state may also be absent.
         key = _fingerprint(record)
+        if self.restored_preview is not None:
+            self.check_deadline()
+            return key == self._checkpoint["pending"]
         if key != self._checkpoint.get("pending"):
             self._checkpoint.setdefault("expires_at", _now_ms() + approval_ttl_ms())
             self._checkpoint["next_pending"] = key
@@ -235,7 +241,7 @@ class Thread:
 
     def _restore(self, snapshot):
         if not snapshot or snapshot["scope"] != self._stored_scope() or snapshot["id"] != self.id:
-            raise _ThreadUnavailable("Thread unavailable")
+            raise _ThreadError("thread_not_found")
         self._tools = snapshot.get("tools")
         self._prior = _dialogue(snapshot["prior"])
         self._checkpoint = snapshot.get("checkpoint")
@@ -278,22 +284,22 @@ class Thread:
     def _prepare(self, row, question, options, recover=None, decision=None):
         if decision:
             if not self._checkpoint or self._checkpoint.get("interrupt_id") != decision[0]:
-                raise ValueError("No matching interrupt")
+                raise _ThreadError("invalid_request")
             recover = self._checkpoint["run_id"]
         if recover is not None:
             checkpoint = self._checkpoint
             if not checkpoint or checkpoint["run_id"] != recover:
-                raise ValueError("No matching checkpoint")
+                raise _ThreadError("thread_conflict")
             if checkpoint.get("budget_scope") != budget_scope(options.get("budget")):
-                raise ValueError("Budget scope mismatch")
+                raise _ThreadError("thread_conflict")
             options["run_id"] = recover
             question = checkpoint["question"]
         elif self._checkpoint:
-            raise _ThreadConflict("Recover or discard the pending turn")
+            raise _ThreadError("thread_conflict")
         journal = None
         operations = self._agent._operations
         if recover is not None and operations.version is None:
-            raise _ThreadUnavailable("Recovery requires the versioned agent")
+            raise _ThreadError("thread_conflict")
         if row is not None and operations.version is not None:
             if not isinstance(question, str) or not question.strip():
                 raise ValueError("Expected a question")
@@ -308,9 +314,9 @@ class Thread:
                 and not checkpoint.get("pending")
                 and checkpoint.get("version") != operations.version
             ):
-                raise _ThreadUnavailable("Checkpoint version changed")
+                raise _ThreadError("thread_conflict")
             if recover is not None and actions != ("pending" in self._checkpoint):
-                raise _ThreadUnavailable("Thread unavailable")
+                raise _ThreadError("thread_not_found")
             if actions:
                 factory = getattr(row, "journal", None)
                 if not callable(factory) or (journal := factory(run_id)) is None:
@@ -361,10 +367,24 @@ class Thread:
             if len(threads) > 100:
                 threads.popitem(last=False)
             self._new = False
-        else:
+        elif result.finish_reason == "completed" or self._agent._operations.version is not None:
+            # A versioned run must also persist checkpoint cleanup after a failed turn.
             await self._save(row)
 
     async def _run(self, question, options, recover=None, decision=None):
+        try:
+            return await self._submit(question, options, recover, decision)
+        except _ThreadError as error:
+            return Result(
+                None,
+                error.code,
+                Usage(0, 0, 0, 0),
+                thread_id=self.id,
+                error_code=error.code,
+                run_id=options.get("run_id") or recover or str(uuid.uuid4()),
+            )
+
+    async def _submit(self, question, options, recover, decision):
         thread = self
         key = self._scope, self.id
         agent = self._agent
@@ -376,7 +396,7 @@ class Thread:
                 # Wait on the first turn's lock, then check that it committed.
                 # Only the original handle can retry a failed first exchange.
                 if not self._new and agent._threads.get(key) is not thread:
-                    return Result(None, "error", Usage(0, 0, 0, 0), thread_id=self.id, error_code="thread_not_found")
+                    raise _ThreadError("thread_not_found")
                 agent._running[key] = thread
             try:
                 return await thread._run_locked(row, question, options, recover, decision)
@@ -389,14 +409,14 @@ class Thread:
             receipt = self._receipt
             key, approved = decision
             if resume_decision(receipt["state"], approved, key == receipt["id"], False, True) != "acknowledge":
-                raise ValueError("No matching interrupt")
+                raise _ThreadError("invalid_request")
             text = "Action completed." if approved else "Action declined. No action taken."
             return Result(text, "completed", Usage(0, 0, 0, 0), run_id=receipt["run_id"], thread_id=self.id)
         messages, journal = self._prepare(row, question, options, recover, decision)
         if decision and not decision[1]:
             record = await journal.load()
             if record["state"] == "pending" and not await _cancel_record(journal, record):
-                raise ValueError("Pending operation changed")
+                raise _ThreadError("thread_conflict")
             result = Result(
                 "Action declined. No action taken.", "completed", Usage(0, 0, 0, 0), run_id=options["run_id"]
             )
@@ -406,7 +426,7 @@ class Thread:
                 # Bind the exact tools offered before any prior answer can be consumed.
                 names = sorted(entry["name"] for entry in catalog)
                 if self._tools != names and (self._prior or question is None):
-                    raise _ThreadUnavailable("Thread unavailable")
+                    raise _ThreadError("thread_not_found")
                 self._tools = names
                 if self._checkpoint is not None:
                     if question is not None:
@@ -441,7 +461,12 @@ class Thread:
 
     async def discard(self, run_id, *, budget=None):
         """Return True when the matching checkpoint is cleared. A claimed write requires reconciliation."""
-        budget = self._agent._account(budget)
+        try:
+            return await self._discard(run_id, self._agent._account(budget))
+        except _ThreadError:
+            return False
+
+    async def _discard(self, run_id, budget):
         async with self._session() as row:
             checkpoint = self._checkpoint
             if not checkpoint or checkpoint["run_id"] != run_id:

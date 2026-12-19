@@ -19,8 +19,10 @@ if first.finish_reason == "completed":
 
 Expect 7 or 8 pm for four and only 8 pm for six. The agent keeps the 100
 most recently saved conversations in memory. A restart or eviction clears
-them. An unknown local ID or a different local owner returns `thread_not_found`
-before inference. A missing or mismatched stored snapshot raises `PermissionError`.
+them. With either storage option, an unknown ID or a different owner returns
+`status="error"` and `error_code="thread_not_found"` before inference.
+If the first turn fails without a checkpoint, retry on the original thread.
+Its ID becomes available to other requests after the first completed turn.
 
 Each thread serializes turns and appends only completed question and answer
 pairs. Use `thread.run_streamed` to follow progress. The saved question

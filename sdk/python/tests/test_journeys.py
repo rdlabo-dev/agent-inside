@@ -116,8 +116,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             if committed:
                 with patch.dict(journal.saved, question="different"):
                     self.assertFalse(await resumed.discard("first"))
-                with self.assertRaises(PermissionError):
-                    await resumed.recover("first", context=ctx)
+                denied = await resumed.recover("first", context=ctx)
+                self.assertEqual(denied.error_code, "thread_conflict")
             self.assertTrue(await resumed.discard("first"))
             self.assertEqual(journal.saved["state"], "cancelled")
             self.assertFalse(ctx["writes"])
@@ -133,10 +133,11 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         ctx = dict(revision="v1", view=False, writes=[])
         first = await thread.run("change", context=ctx)
         journal = store.journals["owner", thread.id, first.run_id]
-        recovered = await thread.recover(first.run_id, context=ctx)
-        self.assertEqual(recovered.finish_reason, "confirmation_required")
-        self.assertEqual(first.interrupt.id, recovered.interrupt.id)
         ctx["revision"] = "v2"
+        with patch.object(journal, "pending", side_effect=AssertionError("recovery rewrote the pending quote")):
+            recovered = await thread.recover(first.run_id, context=ctx)
+        self.assertEqual(recovered.finish_reason, "confirmation_required")
+        self.assertEqual(first.interrupt, recovered.interrupt)
         changed = await thread.resume(interrupt_id=first.interrupt.id, approved=True, context=ctx)
         self.assertEqual(changed.finish_reason, "confirmation_required")
         self.assertNotEqual(first.interrupt.id, changed.interrupt.id)
@@ -145,8 +146,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         with patch.object(thread, "_save", side_effect=ConnectionError), self.assertRaises(ConnectionError):
             await thread.resume(interrupt_id=changed.interrupt.id, approved=False, context=ctx)
         self.assertEqual(journal.saved["state"], "cancelled")
-        with self.assertRaises(ValueError):
-            await thread.resume(interrupt_id=changed.interrupt.id, approved=True, context=ctx)
+        denied = await thread.resume(interrupt_id=changed.interrupt.id, approved=True, context=ctx)
+        self.assertEqual(denied.error_code, "thread_conflict")
         result = await thread.resume(interrupt_id=changed.interrupt.id, approved=False, context=ctx)
         self.assertEqual(result.finish_reason, "completed")
         self.assertFalse(ctx["writes"])
@@ -196,12 +197,12 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(turns[0].interrupt.preview, turns[1].interrupt.preview)
         self.assertNotEqual(turns[0].interrupt.id, turns[1].interrupt.id)
         for approved in (True, False):
-            with self.assertRaises(ValueError):
-                await second.resume(interrupt_id=turns[0].interrupt.id, approved=approved, context=ctx)
+            denied = await second.resume(interrupt_id=turns[0].interrupt.id, approved=approved, context=ctx)
+            self.assertEqual(denied.error_code, "invalid_request")
         self.assertEqual(ctx["writes"], [])
         ctx["edit"] = False
-        with self.assertRaises(PermissionError):
-            await second.resume(interrupt_id=turns[1].interrupt.id, approved=True, context=ctx)
+        denied = await second.resume(interrupt_id=turns[1].interrupt.id, approved=True, context=ctx)
+        self.assertEqual(denied.error_code, "thread_not_found")
         self.assertEqual(ctx["writes"], [])
         ctx["edit"] = True
         await second.resume(interrupt_id=turns[1].interrupt.id, approved=True, context=ctx)
@@ -243,8 +244,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(first.interrupt.id, third.interrupt.id)
         for old in (first, second):
             for decision in (False, True):
-                with self.assertRaises(ValueError):
-                    await thread.resume(interrupt_id=old.interrupt.id, approved=decision)
+                denied = await thread.resume(interrupt_id=old.interrupt.id, approved=decision)
+                self.assertEqual(denied.error_code, "invalid_request")
         self.assertEqual(charges, [])
         current = await thread.recover(third.run_id)
         self.assertEqual(current.interrupt, third.interrupt)
@@ -263,7 +264,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         journal = store.journals["owner", thread.id, first.run_id]
         ctx["revision"] = "v2"
         with patch.object(journal, "pending", side_effect=ConnectionError), self.assertRaises(ConnectionError):
-            await thread.recover(first.run_id, context=ctx)
+            await thread.resume(interrupt_id=first.interrupt.id, approved=True, context=ctx)
         self.assertEqual(journal.saved["previewResult"]["revision"], "v1")
         thread = agent.thread(id=thread.id, scope="owner")
         save = thread._save
@@ -274,18 +275,18 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             await save(row)
 
         with patch.object(thread, "_save", fail_after_replacement), self.assertRaises(ConnectionError):
-            await thread.recover(first.run_id, context=ctx)
+            await thread.resume(interrupt_id=first.interrupt.id, approved=True, context=ctx)
         resumed = agent.thread(id=thread.id, scope="owner")
         with patch.dict(journal.saved["previewResult"], revision="other"):
             self.assertFalse(await resumed.discard(first.run_id))
-            with self.assertRaisesRegex(ValueError, "Pending operation changed"):
-                await resumed.recover(first.run_id, context=ctx)
+            denied = await resumed.recover(first.run_id, context=ctx)
+            self.assertEqual(denied.error_code, "thread_conflict")
         second = await resumed.recover(first.run_id, context=ctx)
         self.assertEqual(second.finish_reason, "confirmation_required")
         self.assertNotEqual(first.interrupt.id, second.interrupt.id)
         for approved in (True, False):
-            with self.assertRaisesRegex(ValueError, "No matching interrupt"):
-                await resumed.resume(interrupt_id=first.interrupt.id, approved=approved, context=ctx)
+            denied = await resumed.resume(interrupt_id=first.interrupt.id, approved=approved, context=ctx)
+            self.assertEqual(denied.error_code, "invalid_request")
         self.assertTrue(await resumed.discard(first.run_id))
         self.assertFalse(ctx["writes"])
 
@@ -392,8 +393,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(confirmations[0]["changes"]["totalJPY"], {"before": 11500, "after": 15500})
             approved = Agent(None, tools=[change]).threads(store, version="1").thread(id=thread.id, scope="shop")
             if case == "withdraw":
-                with self.assertRaises(ValueError):
-                    await thread.run(messages["withdraw"])
+                denied = await thread.run(messages["withdraw"])
+                self.assertEqual(denied.error_code, "thread_conflict")
             if case in ("stop-before", "stop-after", "lost"):
                 with self.assertRaises(ConnectionError if case == "lost" else asyncio.CancelledError):
                     await approved.resume(interrupt_id=pending.interrupt.id, approved=True)
@@ -416,8 +417,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             replay = await reopened.resume(interrupt_id=pending.interrupt.id, approved=accepted)
             self.assertEqual(replay.text, "Action completed." if accepted else "Action declined. No action taken.")
             self.assertEqual(replay.run_id, pending.run_id)
-            with self.assertRaises(ValueError):
-                await reopened.resume(interrupt_id=pending.interrupt.id, approved=not accepted)
+            denied = await reopened.resume(interrupt_id=pending.interrupt.id, approved=not accepted)
+            self.assertEqual(denied.error_code, "invalid_request")
             if case == "stop-after":
                 # A late withdrawal cannot undo a committed change. Echo only
                 # what the next generation actually received after recovery.
@@ -430,8 +431,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                 )
                 reply = await resumed.run(messages["withdraw"])
                 self.assertEqual(reply.text, "予約Aは3人に変更済みです。")
-            with self.assertRaises(ValueError):
-                await approved.recover(pending.run_id)
+            denied = await approved.recover(pending.run_id)
+            self.assertEqual(denied.error_code, "thread_conflict")
         self.assertEqual(len(confirmations), expected["confirmations"])
         self.assertEqual(writes, [("A", 3)] * expected["writes"])
         target = data["updated"] if expected["writes"] else data["initial"]["A"]
@@ -471,15 +472,14 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                     Model({"text": "hello"}),
                     tools=[update],
                 ).threads(store, version=version)
-                with self.assertRaises(PermissionError):
-                    await current.thread(id=thread.id, scope="other").discard(pending.run_id)
+                self.assertFalse(await current.thread(id=thread.id, scope="other").discard(pending.run_id))
                 ctx["edit"] = allowed
                 same = current.thread(id=thread.id, scope="owner")
                 if allowed:
                     self.assertEqual((await same.recover(pending.run_id, context=ctx)).finish_reason, "thread_conflict")
                 else:
-                    with self.assertRaises(PermissionError):
-                        await same.recover(pending.run_id, context=ctx)
+                    denied = await same.recover(pending.run_id, context=ctx)
+                    self.assertEqual(denied.error_code, "thread_not_found")
                 self.assertFalse(await same.discard("wrong"))
                 with patch.object(journal, "cancel", return_value=False):
                     self.assertFalse(await same.discard(pending.run_id))
@@ -491,8 +491,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                         self.assertFalse(await same.discard(pending.run_id))
                     self.assertTrue(await same.discard(pending.run_id))
                 self.assertEqual(journal.saved["state"], "cancelled")
-                with self.assertRaises(ValueError):
-                    await thread.recover(pending.run_id, context=ctx)
+                denied = await thread.recover(pending.run_id, context=ctx)
+                self.assertEqual(denied.error_code, "thread_conflict")
                 reply = await same.run("hello", context=ctx)
                 self.assertEqual(reply.text, "hello")
                 self.assertFalse(ctx["writes"])
@@ -511,8 +511,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.status, "interrupted")
         resumed = agent.thread(id=thread.id, scope="tenant")
         denied = agent.thread(id=thread.id, scope="other")
-        with self.assertRaises(PermissionError):
-            await denied.recover(result.run_id, context=ctx)
+        denied = await denied.recover(result.run_id, context=ctx)
+        self.assertEqual(denied.error_code, "thread_not_found")
         paused = await resumed.recover(result.run_id, limits={"max_tokens": 0}, context=ctx)
         self.assertEqual(paused.status, "budget_exceeded")
         self.assertFalse(await resumed.discard("stale"))
@@ -524,8 +524,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         journal.saved = original
         self.assertTrue(await resumed.discard(result.run_id))
         self.assertEqual(journal.saved["state"], "cancelled")
-        with self.assertRaises(ValueError):
-            await resumed.resume(interrupt_id=result.interrupt.id, approved=True, context=ctx)
+        denied = await resumed.resume(interrupt_id=result.interrupt.id, approved=True, context=ctx)
+        self.assertEqual(denied.error_code, "invalid_request")
         self.assertEqual(ctx["writes"], [])
 
         # Crashing before a proposal must not force the user to try again.
@@ -547,8 +547,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         with patch.dict(journal.saved, question="other"):
             self.assertFalse(await new.discard("offline"))
         self.assertTrue(await new.discard("offline"))
-        with self.assertRaises(ValueError):
-            await new.recover("offline", context=ctx)
+        denied = await new.recover("offline", context=ctx)
+        self.assertEqual(denied.error_code, "thread_conflict")
 
         # A separate operation loses its reply after the durable claim.
         @tool(kind=ToolKind.ACTION, preview=quote, to_model_output=lambda receipt: receipt.split(":")[0])
@@ -600,8 +600,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ConnectionError):
             await thread.run("stock", run_id="first", budget=account)
         resumed = Agent(Model({"text": "free"})).threads(store, version="1").thread(id=thread.id, scope="user")
-        with self.assertRaisesRegex(ValueError, "Budget"):
-            await resumed.recover("first")
+        denied = await resumed.recover("first")
+        self.assertEqual(denied.error_code, "thread_conflict")
         self.assertFalse(await resumed.discard("first"))
         self.assertTrue(await resumed.discard("first", budget=account))
 
@@ -777,14 +777,19 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         await thread.run("first", context={"member": True})
         self.assertEqual(list(model.requests[0]["tools"]), ["stock"])
         snapshot = store.records["owner", thread.id]
-        with self.assertRaises(PermissionError):
-            await thread.run("again", context={"member": False})
-        with self.assertRaises(PermissionError):
-            async for _ in agent.thread(id=thread.id, scope="owner").run_streamed("again", context={"member": False}):
-                self.fail("history disclosed")
+        denied = await thread.run("again", context={"member": False})
+        self.assertEqual(denied.error_code, "thread_not_found")
+        events = [
+            event
+            async for event in agent.thread(id=thread.id, scope="owner").run_streamed(
+                "again", context={"member": False}
+            )
+        ]
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["result"].error_code, "thread_not_found")
         del snapshot["tools"]
-        with self.assertRaises(PermissionError):
-            await agent.thread(id=thread.id, scope="owner").run("again", context={"member": True})
+        denied = await agent.thread(id=thread.id, scope="owner").run("again", context={"member": True})
+        self.assertEqual(denied.error_code, "thread_not_found")
         self.assertEqual(len(model.requests), 1)
         with self.assertRaises(TypeError):
             Agent(model, enabled=lambda *_: True)
@@ -983,8 +988,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ConnectionError):
             await thread.run("stock", run_id="lookup", context={})
         other = Agent(Model(), tools=tools).threads(store, version="2").thread(id=thread.id, scope="owner")
-        with self.assertRaisesRegex(PermissionError, "version"):
-            await other.recover("lookup", context={})
+        denied = await other.recover("lookup", context={})
+        self.assertEqual(denied.error_code, "thread_conflict")
         model = Model(read, {"text": "one"})
         agent = Agent(model, tools=tools).threads(store, version="1")
         result = await agent.thread(id=thread.id, scope="owner").recover("lookup", context={})
@@ -1001,10 +1006,10 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         turn = await thread.run("change", context=ctx)
         saved = agent.thread(id=thread.id, scope="shop")
         with patch("agent_inside._thread._now_ms", return_value=turn.interrupt.expires_at):
-            with self.assertRaisesRegex(ValueError, "expired"):
-                await saved.resume(interrupt_id=turn.interrupt.id, approved=True, context=ctx)
-            with self.assertRaisesRegex(ValueError, "expired"):
-                await saved.recover(turn.run_id, context=ctx)
+            denied = await saved.resume(interrupt_id=turn.interrupt.id, approved=True, context=ctx)
+            self.assertEqual(denied.error_code, "thread_conflict")
+            denied = await saved.recover(turn.run_id, context=ctx)
+            self.assertEqual(denied.error_code, "thread_conflict")
             self.assertTrue(await saved.discard(turn.run_id))
         self.assertEqual(ctx["writes"], [])
 
@@ -1022,8 +1027,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                 return claim(record)
 
             journal.claim = delayed
-            with self.assertRaisesRegex(ValueError, "expired"):
-                await thread.resume(interrupt_id=turn.interrupt.id, approved=True, context=ctx)
+            denied = await thread.resume(interrupt_id=turn.interrupt.id, approved=True, context=ctx)
+            self.assertEqual(denied.error_code, "thread_conflict")
             self.assertFalse(await thread.discard(turn.run_id))
         self.assertEqual(ctx["writes"], [])
 
@@ -1060,8 +1065,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         with patch("agent_inside._thread._now_ms", side_effect=lambda: clock):
             turn = await thread.run("change", run_id="one", context=journal)
             deadline = turn.interrupt.expires_at
-            with self.assertRaisesRegex(ValueError, "expired"):
-                await thread.resume(interrupt_id=turn.interrupt.id, approved=True, context=journal)
+            denied = await thread.resume(interrupt_id=turn.interrupt.id, approved=True, context=journal)
+            self.assertEqual(denied.error_code, "thread_conflict")
         self.assertFalse(writes)
         self.assertFalse(await thread.discard(turn.run_id))
 

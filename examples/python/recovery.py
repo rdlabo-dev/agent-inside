@@ -117,12 +117,8 @@ async def main(path):
     with closing(sqlite3.connect(path)) as db:
         agent = Agent(None, tools=[reserve]).threads(sqlite_store(db), version="1")
         restored = agent.thread(id=thread.id, scope=owner)
-        try:
-            await restored.run("Reserve white", run_id=turn.run_id)
-        except ValueError:
-            pass
-        else:
-            raise AssertionError("unresolved request replaced")
+        blocked = await restored.run("Reserve white", run_id=turn.run_id)
+        assert blocked.error_code == "thread_conflict"
         result = await restored.recover(turn.run_id, limits={"max_tokens": 0})
         assert result.text == "Reserved red." and result.usage.total_tokens == 0
         assert db.execute("SELECT count(*) FROM reservations").fetchone()[0] == 1

@@ -38,8 +38,8 @@ class Invocation(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(model.offered, [])
         thread = action_thread(model, [order])
         turn = await thread.run("order", context={"view": True, "edit": True})
-        with self.assertRaises(PermissionError):
-            await thread.resume(interrupt_id=turn.interrupt.id, approved=True, context=hidden)
+        denied = await thread.resume(interrupt_id=turn.interrupt.id, approved=True, context=hidden)
+        self.assertEqual(denied.error_code, "thread_not_found")
         self.assertEqual(calls, ["quote"])
 
     async def test_prior_validated_and_detached_before_classification(self):

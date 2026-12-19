@@ -37,8 +37,10 @@ checks availability before price. It records the calls, arguments, access
 checks, public event order and total tokens. `revoked` and `revoked-action`
 remove access during review, before a read or an initial preview. Both SDKs must preserve the charge and skip the handler. The
 approval cases record previews, the stop for a decision, writes and the
-revision supplied to the handler. `typed` checks the conversation presented
-on the next turn. These scripted cases measure adapter behavior, not
+revision supplied to the handler. Recovery must preserve the preview and
+replaying a decision must preserve the write count. The lifecycle and typed
+cases run with local and persistent history. `default-steps` checks the
+generation limit when the caller omits it. These scripted cases measure adapter behavior, not
 live model accuracy or latency.
 
 When adding a shared behavior, specify the forbidden effects and expected

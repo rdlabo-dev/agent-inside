@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 import sys
+import uuid
 from contextlib import nullcontext
 from unittest.mock import patch
 
@@ -25,6 +26,8 @@ async def observe(case):
 
         def generate(self, question, **request):
             trace.append("generate")
+            if len(prompts) >= len(script):
+                raise AssertionError(f"{name}: unexpected generation for {question!r}")
             step = script[len(prompts)]
             prompts.append((question, request))
             value = {"calls": [dict(name=step["name"], args=step["args"])]} if "name" in step else step
@@ -46,9 +49,26 @@ async def observe(case):
         }
         turn = await Agent(model).run("count", **options)
         return dict(status=turn.status, code=turn.error_code, trace=trace, tokens=turn.usage.total_tokens)
-    if name == "typed":
-        agent = Agent(model).threads(memory_store())
+    if "storage" in case:
+        agent = Agent(model)
+        if case.get("storage") != "local":
+            agent = agent.threads(memory_store())
         thread = agent.thread(scope="owner")
+        if name.startswith("lifecycle-"):
+            failed = await thread.run("count", limits={"max_tokens": 0})
+            reopen = await agent.thread(scope="owner", id=thread.id).run("retry")
+            missing = await agent.thread(scope="owner", id=str(uuid.uuid4())).run("retry")
+            saved = await thread.run("count")
+            foreign = await agent.thread(scope="other", id=thread.id).run("repeat")
+            return dict(
+                failed=failed.error_code,
+                reopen=reopen.error_code,
+                missing=missing.error_code,
+                saved=saved.status,
+                foreign=foreign.error_code,
+                trace=trace,
+                tokens=saved.usage.total_tokens,
+            )
         turn = await thread.run("count", output=Stock)
         follow = await agent.thread(scope="owner", id=thread.id).run("repeat")
         history = [[role, value] for row in prompts[1][1]["history"] for role, value in row.items()]
@@ -61,6 +81,13 @@ async def observe(case):
             trace=trace,
             tokens=[turn.usage.total_tokens, follow.usage.total_tokens],
         )
+    if name == "default-steps":
+
+        def tables(guests: int):
+            trace.append("executed")
+
+        turn = await Agent(model, tools=[tables]).run("find seats")
+        return dict(status=turn.status, code=turn.error_code, trace=trace, tokens=turn.usage.total_tokens)
     if name in ("repair", "revoked"):
 
         def enabled(ctx):
@@ -114,6 +141,12 @@ async def observe(case):
         raise AssertionError("Expected approval before any write")
     tokens = [pending.usage.total_tokens]
     trace.append("interrupted")
+    recovery = {}
+    if name == "approve":
+        restored = await thread.recover(pending.run_id, context=context)
+        if writes or restored.interrupt != pending.interrupt:
+            raise AssertionError("Recovery must return the same preview without executing it")
+        recovery = dict(recovered=restored.status)
     if name == "discard" and not await thread.discard(pending.run_id):
         raise AssertionError("Expected discard to clear the pending approval")
     clock = (
@@ -122,20 +155,16 @@ async def observe(case):
         else nullcontext()
     )
     with clock:
-        try:
-            turn = await thread.resume(interrupt_id=pending.interrupt.id, approved=name != "decline", context=context)
-        except ValueError as error:
-            return dict(
-                rejected=(name == "expiry" and "expired" in str(error))
-                or (name == "discard" and "matching" in str(error)),
-                writes=writes,
-                trace=trace,
-                tokens=tokens,
-            )
+        decision = dict(interrupt_id=pending.interrupt.id, approved=name != "decline", context=context)
+        turn = await thread.resume(**decision)
+    tokens.append(turn.usage.total_tokens)
+    if name in ("expiry", "discard"):
+        return dict(status=turn.status, code=turn.error_code, writes=writes, trace=trace, tokens=tokens)
     if name not in ("approve", "decline"):
         raise AssertionError(name)
-    tokens.append(turn.usage.total_tokens)
-    return dict(status=turn.status, writes=writes, trace=trace, tokens=tokens)
+    replayed = await thread.resume(**decision)
+    tokens.append(replayed.usage.total_tokens)
+    return dict(status=turn.status, replay=replayed.status, writes=writes, trace=trace, tokens=tokens, **recovery)
 
 
 async def main():

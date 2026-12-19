@@ -28,7 +28,10 @@ export function script(task, calls, maxParallelReads = 1) {
   };
 }
 
-export function replay({ next, difficulty = 'routine', read = 'other', review = () => 'accept' }, workers = false) {
+export function replay(
+  { next, difficulty = 'routine', read = 'other', review = () => 'accept', fixedUsage = false },
+  workers = false,
+) {
   function answers(input) {
     const { questions, state } = input;
     return questions.difficulty
@@ -89,7 +92,10 @@ export function replay({ next, difficulty = 'routine', read = 'other', review = 
                   }))
                 : [{ type: 'text', text }]),
             finishReason: { unified: calls.length ? 'tool-calls' : 'stop', raw: undefined },
-            usage: { inputTokens: { total: modelId === ids.routine ? 64 : 4 }, outputTokens: { total: 3 } },
+            usage: {
+              inputTokens: { total: fixedUsage || modelId === ids.routine ? 64 : 4 },
+              outputTokens: { total: 3 },
+            },
             warnings: [],
           };
         },

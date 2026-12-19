@@ -493,10 +493,10 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             other.scope = "another-shop"
             saved = json.dumps(journal.saved)
             for account in (None, other):
-                with self.assertRaisesRegex(ValueError, "Budget"):
-                    await agent.recover(operation, budget=account)
-                with self.assertRaisesRegex(ValueError, "Budget"):
-                    await agent.resume(interrupt_id=pending.interrupt.id, approved=True, budget=account)
+                denied = await agent.recover(operation, budget=account)
+                self.assertEqual(denied.error_code, "thread_conflict")
+                denied = await agent.resume(interrupt_id=pending.interrupt.id, approved=True, budget=account)
+                self.assertEqual(denied.error_code, "thread_conflict")
                 self.assertEqual(json.dumps(journal.saved), saved)
             self.assertIsNone(other.snapshot)
 
@@ -558,8 +558,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual((await resumed.recover(operation, **options)).text, "4")
                 elif mode == "tamper":
                     journal.saved["call"]["args"]["guests"] += 1
-                    with self.assertRaisesRegex(ValueError, "Pending operation changed"):
-                        await confirm()
+                    denied = await confirm()
+                    self.assertEqual(denied.error_code, "thread_conflict")
                 else:
                     result = await confirm()
                     if mode == "revoked":
@@ -605,8 +605,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         exhausted = await thread.recover(pending.run_id, limits={"max_tokens": 0})
         self.assertEqual(exhausted.finish_reason, "budget_exceeded")
         self.assertEqual((journal.claims, writes), (0, []))
-        with self.assertRaises(ValueError):
-            await thread.resume(interrupt_id="other", approved=True)
+        denied = await thread.resume(interrupt_id="other", approved=True)
+        self.assertEqual(denied.error_code, "invalid_request")
         decision = dict(interrupt_id=pending.interrupt.id, approved=True)
         self.assertEqual((await thread.resume(**decision)).finish_reason, "thread_conflict")
         self.assertEqual(writes, [])
@@ -1342,12 +1342,12 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         pending = await thread.run("red")
         result = await thread.resume(interrupt_id=pending.interrupt.id, approved=True)
         self.assertEqual(result.finish_reason, "thread_conflict")
-        with self.assertRaises(PermissionError):
-            await Agent(None).threads(store).thread(id=thread.id, scope="owner").recover(pending.run_id)
+        denied = await Agent(None).threads(store).thread(id=thread.id, scope="owner").recover(pending.run_id)
+        self.assertEqual(denied.error_code, "thread_conflict")
         from unittest.mock import patch
 
-        with patch.dict(journal.saved["call"], args={"sku": 42}), self.assertRaises(ValueError):
-            await thread.recover(pending.run_id)
+        with patch.dict(journal.saved["call"], args={"sku": 42}):
+            self.assertEqual((await thread.recover(pending.run_id)).error_code, "thread_conflict")
         for outcome, expected in [
             ("unknown", "thread_conflict"),
             ("completed", "thread_conflict"),

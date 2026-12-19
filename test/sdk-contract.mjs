@@ -32,7 +32,7 @@ for (const [i, input] of inputs.entries()) {
   for (const result of [ts, py, direct]) {
     if (result.events) result.events = result.events.map(eventName).filter(Boolean);
   }
-  assert.deepEqual(py, ts, input.id + ': SDK execution diverged');
+  assert.deepEqual(py, expected, input.id + ': Python execution diverged');
   assert.deepEqual(ts, expected, input.id + ': shared contract changed');
   // Workers emits the final reply as a built-in tool. Keep its exact event pair
   // under test without equating it with an application dispatch.
@@ -49,13 +49,15 @@ function eventName({ type, stage, name }) {
   if (type === 'run.started' || type === 'run.completed') return type;
 }
 
-async function observe({ id, limits, budget, script, revokeOnReview }, workers = false) {
+async function observe({ id, limits, budget, script, revokeOnReview, storage }, workers = false) {
   const trace = [],
     prompts = [],
     events = [];
   let allowed = true;
   const provider = replay(
     {
+      // Charge 67 tokens per generation on every tier, as in the other runners.
+      fixedUsage: true,
       read() {
         trace.push('classify');
         return 'other';
@@ -82,9 +84,26 @@ async function observe({ id, limits, budget, script, revokeOnReview }, workers =
     const turn = await createAgent({ model }).run('count', { limits, budget });
     return { status: turn.finishReason, code: turn.errorCode, trace, tokens: turn.usage.totalTokens };
   }
-  if (id === 'typed') {
-    const agent = createAgent({ model }).threads({ conversations: lockedStore() });
+  if (storage) {
+    const base = createAgent({ model });
+    const agent = storage === 'local' ? base : base.threads({ conversations: lockedStore() });
     const thread = agent.thread({ scope });
+    if (id.startsWith('lifecycle-')) {
+      const failed = await thread.run('count', { limits: { maxTokens: 0 } });
+      const reopen = await agent.thread({ scope, id: thread.id }).run('retry');
+      const missing = await agent.thread({ scope, id: crypto.randomUUID() }).run('retry');
+      const saved = await thread.run('count');
+      const foreign = await agent.thread({ scope: ['other'], id: thread.id }).run('repeat');
+      return {
+        failed: failed.errorCode,
+        reopen: reopen.errorCode,
+        missing: missing.errorCode,
+        saved: saved.finishReason,
+        foreign: foreign.errorCode,
+        trace,
+        tokens: saved.usage.totalTokens,
+      };
+    }
     const turn = await thread.run('count', { output: z.object({ count: z.number() }) });
     const next = await agent.thread({ scope, id: thread.id }).run('repeat');
     const history = prompts[1]
@@ -100,6 +119,18 @@ async function observe({ id, limits, budget, script, revokeOnReview }, workers =
     };
   }
   const inputSchema = z.strictObject({ guests: z.int() });
+  if (id === 'default-steps') {
+    const tables = tool({
+      kind: 'read',
+      inputSchema,
+      description: 'Find tables',
+      execute() {
+        trace.push('executed');
+      },
+    });
+    const turn = await createAgent({ model, tools: { tables } }).run('find seats');
+    return { status: turn.finishReason, code: turn.errorCode, trace, tokens: turn.usage.totalTokens };
+  }
   if (id === 'repair' || id === 'revoked') {
     const tables = tool({
       kind: 'read',
@@ -165,21 +196,31 @@ async function observe({ id, limits, budget, script, revokeOnReview }, workers =
   trace.push('interrupted');
   const tokens = [pending.usage.totalTokens];
   const { interruptId, expiresAt } = pending.interrupt;
+  const recovery = {};
+  if (id === 'approve') {
+    const restored = await thread.recover(pending.runId);
+    recovery.recovered = restored.finishReason;
+    assert.deepEqual(restored.interrupt, pending.interrupt);
+    assert.deepEqual(writes, []);
+  }
   if (id === 'discard') assert.equal(await thread.discard(pending.runId), true);
   const now = Date.now;
   try {
     if (id === 'expiry') Date.now = () => expiresAt;
     const turn = await thread.resume({ interruptId, approved: id !== 'decline' });
+    tokens.push(turn.usage.totalTokens);
     if (id === 'discard' || id === 'expiry')
       return {
-        rejected: turn.errorCode === (id === 'discard' ? 'invalid_request' : 'thread_conflict'),
+        status: turn.finishReason,
+        code: turn.errorCode,
         writes,
         trace,
         tokens,
       };
     assert.ok(id === 'approve' || id === 'decline', id);
-    tokens.push(turn.usage.totalTokens);
-    return { status: turn.finishReason, writes, trace, tokens };
+    const replayed = await thread.resume({ interruptId, approved: id !== 'decline' });
+    tokens.push(replayed.usage.totalTokens);
+    return { status: turn.finishReason, replay: replayed.finishReason, ...recovery, writes, trace, tokens };
   } finally {
     Date.now = now;
   }
