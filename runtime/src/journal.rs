@@ -40,9 +40,8 @@ impl Turn {
 
     pub(super) fn approval_request(&mut self, call: Call) -> Value {
         let mut request = json!({"approve":call});
-        if let Some(diff) = &self.preview {
+        if self.operation.is_some() {
             request["pending"] = self.record(&call, "pending");
-            request["previewResult"] = diff.clone();
         }
         self.phase = Phase::Approve(call);
         request

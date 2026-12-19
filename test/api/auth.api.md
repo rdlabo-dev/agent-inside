@@ -310,15 +310,16 @@ export interface WorkspaceClient {
 import OAuthProvider, { type OAuthProviderOptions } from '@cloudflare/workers-oauth-provider';
 import { type Dispatch, type Access, type Principal, type Identity } from './policy.js';
 import { type TokenStore } from './tokens.js';
+type ManualAccess<C extends object> = Omit<Dispatch<C>, 'accessVersion'> & {
+    readOnly?: boolean;
+};
 export type WorkersAuthOptions<Env, C extends object> = Omit<OAuthProviderOptions<Env>, 'resourceMetadata' | 'apiRoute' | 'apiHandler' | 'apiHandlers' | 'resolveExternalToken'> & {
     resourceMetadata: OAuthProviderOptions<Env>['resourceMetadata'] & {
         scopes_supported?: never;
     };
     mcp: {
         register: (...args: never[]) => unknown;
-        handle: (request: Request, access: Omit<Dispatch<C>, 'accessVersion'> & {
-            readOnly?: boolean;
-        }) => Promise<Response>;
+        handle: (request: Request, access: ManualAccess<C>) => Promise<Response>;
     };
     authorize(principal: Principal, env: Env): Promise<Access<NoInfer<C>> | null>;
     storage?(env: Env): TokenStore;

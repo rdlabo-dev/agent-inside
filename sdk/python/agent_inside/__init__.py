@@ -201,12 +201,7 @@ class Agent:
             if not temporary:
                 raise ValueError("Ephemeral data exceeds 16 KiB")
         schema = _schema(output, result="answer") if output is not None else None
-        catalog = [
-            entry
-            for entry in self._operations.catalog.values()
-            if (entry["kind"] != "action" or journal is not None)
-            and await self._operations.allowed(entry["name"], context)
-        ]
+        catalog = [entry async for entry in self._operations.available(context, writes=journal is not None)]
         turn = Turn.configured(_wire({v: limits[k] for k, v in _LIMITS.items() if v and k in limits}), _wire(catalog))
         reads = await bind_catalog(catalog) if bind_catalog is not None else None
         trace = []

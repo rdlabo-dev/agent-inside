@@ -13,6 +13,8 @@
   tool object in a `Map` and Python `tool_metadata` by function.
   In Python, pass the same tool list to chat and MCP instead of passing
   an Agent to MCP. Use `version`, `operation` and `journal.approve` for writes.
+  Set Python tool titles on `@tool`. Drafts return `proposed` over MCP.
+  An action with `to_model_output` also shares its projected receipt over MCP.
   Move TypeScript `annotations` hints into those entries and set titles on tools.
   For manual HTTP access, replace `consumeApproval: null` with `readOnly: true`
   and move the third `handle` argument into `access.challenge`. Forward

@@ -46,13 +46,7 @@ class Session:
 
     async def definitions(self):
         operations = self.thread._agent._operations
-        return json.dumps(
-            [
-                dict(**tool_fields(operations, name), annotations={"readOnlyHint": True})
-                for name, spec in operations.mcp_specs()
-                if spec["kind"] == "read" and await operations.allowed(name, None)
-            ]
-        )
+        return json.dumps([tool_fields(operations, name) async for name, _ in operations.mcp_specs(None)])
 
     async def request(self, **data):
         reply = json.loads(await self.infer(json.dumps(data)))

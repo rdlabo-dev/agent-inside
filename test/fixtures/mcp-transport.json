@@ -4,6 +4,11 @@
   "pages": [["stock"], ["report"]],
   "invalidCursor": "01",
   "invalidParams": -32602,
+  "proposal": { "status": "proposed" },
+  "pending": { "status": "confirmation_required" },
+  "completed": { "status": "completed" },
+  "projected": { "status": "completed", "text": "Saved" },
+  "oversized": { "status": "completed", "outputOmitted": true },
   "calls": [
     { "name": "stock", "isError": false },
     { "name": "report", "isError": true }

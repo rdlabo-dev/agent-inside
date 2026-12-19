@@ -1,6 +1,13 @@
 import type { ToolDefinition, ReadTool, ActionProjection, ToolContext, ActionContext } from '../types/tool.js';
 import { record, encode } from '../utils/json.js';
-import { actionInput, inspectAction, reviewDisplay, type ActionPolicy, type ToolPreview } from './preview.js';
+import {
+  actionInput,
+  inspectAction,
+  reviewDisplay,
+  type ActionPolicy,
+  type HostApproval,
+  type ToolPreview,
+} from './preview.js';
 import policy from './write-policy.js';
 import { wireValue } from '../context/outputs.js';
 import { fieldNames, parseArguments, type ToolInput, type ArgumentsOf } from './input.js';
@@ -146,7 +153,6 @@ export async function modelOutput(tool: object, outcome: unknown): Promise<unkno
 
 // Protocol adapters can distinguish preflight errors from uncertain writes.
 export const consumeApproval = Symbol('host approval');
-type HostApproval = (name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>;
 export const actionStart = Symbol('action start');
 type DispatchObserver = { [actionStart]?: (key?: string) => void };
 // The model may propose arguments. Only the host can approve a mutation.

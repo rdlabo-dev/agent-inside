@@ -22,6 +22,8 @@ _ACTION_OUTPUT = {
     "required": ["status"],
     "additionalProperties": False,
     "properties": {
+        "text": {"type": "string"},
+        "outputOmitted": {"const": True},
         "status": {
             "type": "string",
             "enum": [
@@ -33,7 +35,7 @@ _ACTION_OUTPUT = {
                 "thread_conflict",
                 "cancelled",
             ],
-        }
+        },
     },
 }
 
@@ -89,13 +91,16 @@ async def _direct(operations, name, args, context, operation, journal):
     dispatched = False
     while True:
         if "complete" in request:
-            return "completed"
+            result = {"status": "completed"}
+            if operations.handler(name).project is not None:
+                result["text"] = request["complete"]
+            return result
         if "stop" in request:
             if "pending" in request and await _invoke(journal.pending, request["pending"]) is not True:
-                return "thread_conflict"
+                return {"status": "thread_conflict"}
             if dispatched and request["stop"] == "thread_conflict":
-                return "outcome_unknown"
-            return request["stop"]
+                return {"status": "outcome_unknown"}
+            return {"status": request["stop"]}
         reconciling = "reconcile" in request
         dispatched = dispatched or "execute" in request or reconciling
         try:
@@ -105,15 +110,24 @@ async def _direct(operations, name, args, context, operation, journal):
             if not dispatched:
                 raise
             if reconciling:
-                return "outcome_unknown"
+                return {"status": "outcome_unknown"}
             # Only a durable matching claim may enter reconciliation.
             # Never replay approval or execution after a lost response.
             try:
                 turn, request = await begin()
             except Exception:
-                return "outcome_unknown"
+                return {"status": "outcome_unknown"}
             if "reconcile" not in request:
-                return "outcome_unknown"
+                return {"status": "outcome_unknown"}
+
+
+def _result(data, failed=False):
+    text = _wire(data)
+    return types.CallToolResult(
+        is_error=failed,
+        content=[types.TextContent(type="text", text=text)],
+        structured_content=json.loads(text),
+    )
 
 
 def create_mcp_server(
@@ -142,12 +156,6 @@ def create_mcp_server(
     on_completion=None,
 ):
     """Serve a tool sequence or request-scoped catalog at /mcp as a Streamable HTTP ASGI app."""
-
-    def bind(source):
-        operations = Operations(source)
-        return operations.with_version(version) if operation is not None else operations
-
-    fixed = None if callable(tools) else bind(tools)
     security = TransportSecuritySettings(allowed_hosts=allowed_hosts, allowed_origins=allowed_origins)
     if type(max_calls_per_second) is not int or max_calls_per_second < 1:
         raise ValueError("Expected a positive call limit")
@@ -159,14 +167,19 @@ def create_mcp_server(
     metadata = {}
     hints = {"destructiveHint", "idempotentHint", "openWorldHint"}
     for fn, item in (tool_metadata or {}).items():
-        if not callable(fn) or set(item) - hints - {"title", "icons", "_meta"}:
+        if not callable(fn) or set(item) - hints - {"icons", "_meta"}:
             raise ValueError("Expected MCP metadata keyed by a tool function")
         metadata[fn] = (
             {k: v for k, v in item.items() if k not in hints},
             {k: v for k, v in item.items() if k in hints},
         )
 
-    if metadata and fixed is not None and metadata.keys() - {fixed.handler(name) for name, _ in fixed.mcp_specs()}:
+    def bind(source):
+        operations = Operations(source)
+        return operations.with_version(version) if operation is not None else operations
+
+    fixed = None if callable(tools) else bind(tools)
+    if fixed and metadata and metadata.keys() - {fixed.handler(name).fn for name in fixed.specs}:
         raise ValueError("Expected metadata for a registered tool")
 
     def pages(handler, field):
@@ -199,13 +212,7 @@ def create_mcp_server(
         try:
             private = await _invoke(context, ctx.request) if context else None
             operations = fixed or bind(await _invoke(tools, ctx.request))
-            for key, spec in operations.mcp_specs():
-                if selected is not None and key != selected:
-                    continue
-                if spec["kind"] == "action" and operations.version is None:
-                    continue
-                if not await operations.allowed(key, private):
-                    continue
+            async for key, spec in operations.mcp_specs(private, selected=selected):
                 if not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key):
                     raise ValueError("Invalid MCP tool name")
                 entries[key] = (operations, private, spec)
@@ -216,18 +223,18 @@ def create_mcp_server(
     async def list_tools(ctx, params):
         offered = []
         for key, (operations, _, spec) in (await catalog(ctx)).items():
-            read = spec["kind"] != "action"
             fields = tool_fields(operations, key)
-            output = fields["outputSchema"] if read else _ACTION_OUTPUT
-            public, annotations = metadata.get(operations.handler(key), ({}, {}))
+            output = fields["outputSchema"] if spec["kind"] != "action" else _ACTION_OUTPUT
+            public, annotations = metadata.get(operations.handler(key).fn, ({}, {}))
             offered.append(
                 types.Tool(
                     name=fields["name"],
+                    title=fields.get("title"),
                     description=fields["description"],
                     input_schema=fields["inputSchema"],
                     output_schema=_output_schema(ctx, output),
                     **public,
-                    annotations=types.ToolAnnotations(read_only_hint=read, **annotations),
+                    annotations=types.ToolAnnotations(**fields["annotations"], **annotations),
                 )
             )
         return types.ListToolsResult(tools=offered)
@@ -260,7 +267,8 @@ def create_mcp_server(
                     ):
                         return _error("Approval check cancelled")
                 op, journal = await _invoke(operation, ctx.request, params.name, json.loads(_wire(args)))
-                status = await _direct(operations, params.name, args, private, op, journal)
+                data = await _direct(operations, params.name, args, private, op, journal)
+                status = data["status"]
                 caps = ctx.session.client_capabilities
                 if (
                     status == "confirmation_required"
@@ -271,25 +279,21 @@ def create_mcp_server(
                     and caps.elicitation.form is not None
                 ):
                     return _approval_check()
-                data = {"status": status}
                 failed = status not in ("completed", "confirmation_required")
             elif spec["kind"] == "proposal":
                 await operations.require(params.name, private)
-                data = {"proposal": {"name": params.name, "args": args}}
+                data = {"status": "proposed"}
             else:
                 data = await operations.read(params.name, args, private)
             if ctx.protocol_version not in MODERN_PROTOCOL_VERSIONS and not isinstance(data, dict):
                 data = {"result": data}
-            text = _wire(data)
-            result = types.CallToolResult(
-                is_error=failed,
-                content=[types.TextContent(type="text", text=text)],
-                structured_content=json.loads(text),
-            )
+            result = _result(data, failed)
             if (
                 len(result.model_dump_json(by_alias=True, exclude_none=True, exclude_unset=True).encode())
                 > max_result_bytes
             ):
+                if spec["kind"] == "action" and data["status"] == "completed":
+                    return _result({"status": "completed", "outputOmitted": True})
                 return _error("Result too large")
             return result
         except Exception:

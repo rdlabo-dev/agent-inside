@@ -72,9 +72,9 @@ quote fields. Check that a caller with quote access alone can list and
 call the read and cannot invoke the action.
 
 - `tools(request)` may be synchronous or async. Return only authorized,
-  side-effect-free functions. An empty list hides every read. Listing
+  functions. An empty list hides all tools. Listing
   and calling both resolve the catalog again, including calls by name.
-- Check the target venue in the service. Keep write handlers out of the read list.
+- Check the target venue in the service. Mark writes explicitly with `ToolKind.ACTION`.
 - The client sees docstrings, parameter schemas, declared output schemas and the
   [public result](tools.md#select-public-fields). Select public fields in the lookup. The adapter rejects invalid
   inputs before dispatch and keeps handler exception details private.
@@ -128,7 +128,10 @@ On `confirmation_required`, review the private pending record in the app.
 Clients supporting form elicitation can request a recheck. Their response
 cannot grant approval. Other clients can call again with the same arguments.
 The app must verify and atomically claim the [exact approval](confirmation.md#resume-the-operation).
-Only status crosses MCP. On a lost response, the server attempts receipt
+By default, only the status crosses MCP. An action with `to_model_output`
+shares the explicitly projected receipt as `text`. Keep private data out of
+that projection. A large receipt returns `completed` with `outputOmitted: true`.
+A draft returns `proposed` without executing a write. On a lost response, the server attempts receipt
 reconciliation and a later call can resume it. For `outcome_unknown`, keep
 the original ID and check the business record. Never start a second write.
 For `thread_conflict`, stop and check the operation binding. A confirmed
@@ -137,10 +140,11 @@ For `thread_conflict`, stop and check the operation binding. A confirmed
 ## Resources and prompts
 
 Pass `title`, `description`, `website_url`, `icons` and `instructions` to
-`create_mcp_server` for server information. For the [stock lookup](#share-a-lookup),
-pass `tool_metadata={stock: {"title": "Available stock", "openWorldHint": False}}`.
-Metadata follows the function object. A request resolver must return that
-same function to reuse its metadata. The adapter derives `readOnlyHint`
+`create_mcp_server` for server information. Set a display name with
+`@tool(kind=ToolKind.READ, title="Available stock")`. For the [stock lookup](#share-a-lookup),
+pass `tool_metadata={stock: {"openWorldHint": False}}`. Metadata follows the
+function object. A request resolver must return that same function to reuse
+its metadata. The adapter derives `readOnlyHint`
 from the tool kind. Supply `destructiveHint`, `idempotentHint` and
 `openWorldHint` only when known. The client can also display `icons`
 and read public `_meta` values.

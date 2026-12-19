@@ -649,7 +649,8 @@ fn reservation_contract() {
     let diff = json!({"revision":"r1","summary":"Change guests","changes":{"guests":{"before":2,"after":3}}});
     let approval = step(&mut t, json!({"value":diff}));
     assert_eq!(approval["approve"], call);
-    assert_eq!(approval["previewResult"], diff);
+    assert_eq!(approval["pending"]["previewResult"], diff);
+    assert!(approval.get("previewResult").is_none());
     let pending = step(&mut t, json!({"value":false}))["pending"].clone();
     assert_eq!(pending["call"], call);
     assert_eq!(pending["contractVersion"], "v1");
@@ -698,7 +699,7 @@ fn reservation_contract() {
     let resume = || {
         let mut t = start(4, &catalog("v1")).unwrap();
         assert_eq!(step(&mut t, begin(pending.clone()))["preview"], call);
-        assert_eq!(step(&mut t, json!({"value":diff}))["previewResult"], diff);
+        assert_eq!(step(&mut t, json!({"value":diff}))["pending"]["previewResult"], diff);
         t
     };
     let consent = json!({"approved":pending,"authorized":true,"valid":true,"revision":"r1"});
