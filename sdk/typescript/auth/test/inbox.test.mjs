@@ -25,7 +25,7 @@ test('expired receipts are replaced and a failed insert cannot masquerade as pen
     'client',
     'binding',
   );
-  const call = () => inbox('change', { qty: 2 });
+  const call = () => inbox('change', { qty: 2 }, { revision: '1', summary: 'Change', changes: { qty: { after: 2 } } });
   assert.equal(await call(), undefined);
   assert.notEqual(row.id, 'old');
   assert.equal(row.approved, false);

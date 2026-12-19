@@ -1,8 +1,8 @@
 import { resourceRoutes } from './resource-routes.js';
 import { personalTokens, type TokenOptions } from './tokens.js';
-import { knownKeys, grant, type Identity, type Policy } from './policy.js';
+import { bearerChallenge, knownKeys, grant, type Identity, type Policy, type Dispatch } from './policy.js';
 export type { PersonalToken, TokenStore, TokenInput } from './tokens.js';
-export type { Identity, Access, Principal, Restrictions } from './policy.js';
+export type { Identity, Access, Principal, Grant } from './policy.js';
 
 /** Verifies OAuth bearer tokens for the requested resource and returns the identity recorded at consent. */
 export interface OAuthVerifier {
@@ -11,7 +11,7 @@ export interface OAuthVerifier {
   verify(token: string, resource: string): Promise<Identity | null>;
 }
 /** Configures an HTTPS resource with a personal token store, an OAuth verifier, or both. */
-export type AuthOptions<C extends object, P extends string = string> = Policy<C, P> &
+export type AuthOptions<C extends object> = Policy<C> &
   (
     | { resource: string; storage: TokenOptions['storage']; oauth?: never; activeScopes?: never }
     | { resource: string; oauth: OAuthVerifier; storage?: never; activeScopes?: never }
@@ -26,31 +26,35 @@ function endpoint(value: string) {
 }
 
 type PersonalTokens = Pick<ReturnType<typeof personalTokens>, 'issue' | 'list' | 'revoke'>;
-/** Authenticates resource requests and exposes handlers for OAuth metadata and delegated token issuance. */
+/** Pass this verifier directly to createMcpServer. */
 export interface ResourceAuth<C extends object> {
-  tokens: PersonalTokens | undefined;
-  metadataUrl: string | undefined;
+  /** Verify credentials and resolve a fresh tool context or return an HTTP denial. */
+  authenticate(request: Request): Promise<Dispatch<C> | Response>;
+}
+
+interface Metadata {
+  metadataUrl: string;
   /** Return the protected resource metadata response. */
   metadata(): Response;
-  /** Resolve request credentials into access or an authentication challenge. */
-  authenticate(request: Request): Promise<{ context: C; scopes: readonly string[]; accessVersion: string } | Response>;
-  /** Handle a token issuance request. */
+}
+interface Issuer {
+  /** Handle a delegated personal token request. */
   issueToken(request: Request): Promise<Response>;
 }
 
-/**
- * Authenticate OAuth or personal tokens. With storage, also manage personal tokens.
- * Apply the returned scopes to the tool context before MCP dispatch.
- */
-export function createAuth<C extends object, P extends string = string>(
-  options: AuthOptions<C, P> & TokenOptions,
-): ResourceAuth<C> & { tokens: PersonalTokens };
-export function createAuth<C extends object, P extends string = string>(
-  options: AuthOptions<C, P> & { resource: string },
-): ResourceAuth<C>;
-export function createAuth<C extends object>(options: AuthOptions<C>): ResourceAuth<C> {
+type Capabilities<O> = (O extends { oauth: OAuthVerifier } ? Metadata : unknown) &
+  (O extends TokenOptions ? { tokens: PersonalTokens } : unknown) &
+  (O extends Required<TokenOptions> ? Issuer : unknown);
+
+/** OAuth discovery, personal tokens and delegation are exposed only when configured. */
+export function createAuth<C extends object, O extends AuthOptions<C>>(
+  options: O & Policy<C>,
+): ResourceAuth<C> & Capabilities<O>;
+export function createAuth<C extends object>(
+  options: AuthOptions<C>,
+): ResourceAuth<C> & Partial<Metadata & Issuer & { tokens: PersonalTokens }> {
   const { storage, oauth, resource, authorize, activeScopes } = options;
-  if (!knownKeys(options, ['storage', 'oauth', 'resource', 'authorize', 'activeScopes', 'restrictions']))
+  if (!knownKeys(options, ['storage', 'oauth', 'resource', 'authorize', 'activeScopes']))
     throw new TypeError('Unsupported auth option');
   if (typeof authorize !== 'function') throw new TypeError('Expected an authorize function');
 
@@ -63,7 +67,6 @@ export function createAuth<C extends object>(options: AuthOptions<C>): ResourceA
   if (oauth !== undefined && typeof oauth?.verify !== 'function') throw new TypeError('Expected oauth.verify');
 
   const policy: Policy<C> = {
-    restrictions: options.restrictions,
     authorize: authorize.bind(options),
   };
   if (activeScopes !== undefined && (!storage || !oauth)) throw new TypeError('Delegation requires storage and OAuth');
@@ -76,7 +79,7 @@ export function createAuth<C extends object>(options: AuthOptions<C>): ResourceA
   const tokens = storage
     ? personalTokens({ storage, activeScopes: activeScopes?.bind(options) }, resource, policy)
     : undefined;
-  const challenge = metadata ? 'Bearer resource_metadata="' + metadata.href + '"' : 'Bearer';
+  const challenge = bearerChallenge(metadata?.href);
   const unauthorized = () => new Response('Unauthorized', { status: 401, headers: { 'WWW-Authenticate': challenge } });
   async function handle(request: Request, issue: true): Promise<Response>;
   async function handle(request: Request, issue: false): ReturnType<ResourceAuth<C>['authenticate']>;
@@ -98,23 +101,20 @@ export function createAuth<C extends object>(options: AuthOptions<C>): ResourceA
       const identity = pat ? await tokens?.verify(secret) : await oauth?.verify(secret, resource);
       if (!identity) return unauthorized();
       if (issue) return tokens ? await tokens.delegate(request, identity) : new Response(null, { status: 403 });
-      return await grant(policy, identity, challenge);
+      return await grant(policy, identity, pat ? 'personal' : 'oauth', metadata?.href);
     } catch {
       return new Response('Authorization unavailable', { status: 503 });
     }
   }
   return {
-    tokens: tokens && { issue: tokens.issue, list: tokens.list, revoke: tokens.revoke },
-    metadataUrl: metadata?.href,
-    metadata() {
-      if (!oauth) return new Response(null, { status: 404 });
-      return Response.json({
-        resource,
-        authorization_servers: [oauth.issuer],
-        bearer_methods_supported: ['header'],
-      });
-    },
     authenticate: request => handle(request, false),
-    issueToken: request => handle(request, true),
+    ...(tokens && { tokens: { issue: tokens.issue, list: tokens.list, revoke: tokens.revoke } }),
+    ...(activeScopes && { issueToken: (request: Request) => handle(request, true) }),
+    ...(oauth &&
+      metadata && {
+        metadataUrl: metadata.href,
+        metadata: () =>
+          Response.json({ resource, authorization_servers: [oauth.issuer], bearer_methods_supported: ['header'] }),
+      }),
   };
 }

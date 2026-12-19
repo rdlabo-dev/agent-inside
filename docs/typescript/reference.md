@@ -8,42 +8,43 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `createAuth` Authenticate OAuth or personal tokens. With storage, also manage personal tokens. Apply the returned scopes to the tool context before MCP dispatch.
-  - `tokens.issue` Issue a personal token within the current grant and selected restrictions.
+- `createAuth` OAuth discovery, personal tokens and delegation are exposed only when configured.
+  - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
+  - `authenticate().challenge` Return a challenge only for a disclosable scope denial.
+  - `authenticate().consumeApproval` Consume the current caller's exact approval once.
+  - `metadata` Return the protected resource metadata response.
+  - `tokens.issue` Issue a personal token within the current grant and selected resources.
   - `tokens.list` List personal tokens for this principal and resource.
   - `tokens.revoke` Remove a token only when it belongs to this principal and resource.
-  - `metadata` Return the protected resource metadata response.
-  - `authenticate` Resolve request credentials into access or an authentication challenge.
-  - `issueToken` Handle a token issuance request.
+  - `issueToken` Handle a delegated personal token request.
 
 ### Types
 
-- `Access` Describes current access for a principal. Only scopes shared with the presented credential remain effective.
+- `Access` Resolve current access once per request. Supplying resourceIds requires an explicit selection.
+  - `context` Bind application services only after narrowing the grant. Return null to deny.
+  - `stepUp` Only identify operations this member may discover and obtain through additional OAuth consent.
+  - `consumeApproval` Use an existing approval journal. Core still requires confirmation when no approval is available.
 - `AuthOptions` Configures an HTTPS resource with a personal token store, an OAuth verifier, or both.
-  - `restrictions.apply` Narrow the context to the requested restriction or return null to deny it.
-  - `restrictions.contains` Required only to delegate a different restriction. Unknown subsets are refused.
-  - `authorize` Resolve current access for the principal or return null to deny it.
+  - `authorize` Return null when the membership is revoked.
+  - `authorize().context` Bind application services only after narrowing the grant. Return null to deny.
+  - `authorize().stepUp` Only identify operations this member may discover and obtain through additional OAuth consent.
+  - `authorize().consumeApproval` Use an existing approval journal. Core still requires confirmation when no approval is available.
   - `storage.get` Look up a personal token by ID.
   - `storage.put` Persist the personal token record.
   - `storage.delete` Revoke a personal token by ID.
   - `storage.list` List the personal tokens belonging to this principal.
   - `oauth.verify` Use the issuer SDK to validate signature, issuer, expiration and resource.
   - `activeScopes` Return null on revocation. Resolve against the issuer's current grant for this exact principal and client.
-- `Identity` Captures the principal, scopes and credential version granted at consent or token issuance.
+- `Grant` Access shared by the current membership and this credential.
+- `Identity` Snapshot taken by the issuer at consent.
 - `OAuthVerifier` Verifies OAuth bearer tokens for the requested resource and returns the identity recorded at consent.
   - `verify` Use the issuer SDK to validate signature, issuer, expiration and resource.
 - `PersonalToken` Stored credential metadata, including the owning resource and any parent OAuth grant.
-- `Principal` Server-verified identity. Use null only for explicitly tenant-wide access.
-- `ResourceAuth` Authenticates resource requests and exposes handlers for OAuth metadata and delegated token issuance.
-  - `tokens.issue` Issue a personal token within the current grant and selected restrictions.
-  - `tokens.list` List personal tokens for this principal and resource.
-  - `tokens.revoke` Remove a token only when it belongs to this principal and resource.
-  - `metadata` Return the protected resource metadata response.
-  - `authenticate` Resolve request credentials into access or an authentication challenge.
-  - `issueToken` Handle a token issuance request.
-- `Restrictions` Narrows the tool context to a selected restriction. Return null from `apply` to deny access.
-  - `apply` Narrow the context to the requested restriction or return null to deny it.
-  - `contains` Required only to delegate a different restriction. Unknown subsets are refused.
+- `Principal` The verified user. Supply tenant and scope only when they are part of the app's identity.
+- `ResourceAuth` Pass this verifier directly to createMcpServer.
+  - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
+  - `authenticate().challenge` Return a challenge only for a disclosable scope denial.
+  - `authenticate().consumeApproval` Consume the current caller's exact approval once.
 - `TokenInput` Requests a personal token for one principal with a nonempty scope set that excludes token issuance.
 - `TokenStore` Persists personal tokens by digest and lists credentials for the specified principal.
   - `get` Look up a personal token by ID.
@@ -56,82 +57,24 @@ Generated from source comments by `npm run api:update`.
 ### Values
 
 - `createWorkersOAuthProvider` Creates a Workers OAuth provider that checks current access before forwarding requests to the host MCP handler.
+- `createWorkspaceHandler` Bind static routes once. The Cloudflare provider and authorized services are request-local.
+  - `handle` Serve a workspace request with request-local services. Management requests require a principal.
 - `workersGrant` Builds matching grant metadata and protected properties for a single Workers OAuth consent.
 
 ### Types
 
-- `WorkersAuthOptions` Configures Workers OAuth with a host handler that maps effective scopes and identity into MCP tool context.
+- `WorkersAuthOptions` Use a manual MCP server with Cloudflare's OAuth provider.
   - `mcp.handle` Dispatch the authenticated MCP request with the resolved access.
-  - `restrictions.apply` Narrow the context to the requested restriction or return null to deny it.
-  - `restrictions.contains` Required only to delegate a different restriction. Unknown subsets are refused.
   - `authorize` Resolve the principal's access using the current Workers environment.
+  - `authorize().context` Bind application services only after narrowing the grant. Return null to deny.
+  - `authorize().stepUp` Only identify operations this member may discover and obtain through additional OAuth consent.
+  - `authorize().consumeApproval` Use an existing approval journal. Core still requires confirmation when no approval is available.
   - `storage` Select the token store for this environment.
   - `storage().get` Look up a personal token by ID.
   - `storage().put` Persist the personal token record.
   - `storage().delete` Revoke a personal token by ID.
   - `storage().list` List the personal tokens belonging to this principal.
-
-## @agent-inside/auth/client
-
-### Values
-
-- `WorkspaceScope` Names the standard workspace scopes for reading, writing and issuing tokens.
-- `createWorkspaceClient` One active login per client. Reopening invalidates all pending work and previous UI handles.
-- `defineRestrictions` A single contract for untrusted wire data, the consent UI and the resource server. Parsers must reject unknown fields and return null or throw for invalid inputs.
-  - `decode` Parse a serialized selection and return null if it is invalid.
-  - `encode` Serialize a selection and throw if the parser rejects the result.
-  - `choices` Validate the choices offered for consent and return null on failure.
-  - `policy` Adapt selection rules to a policy that accepts serialized restrictions.
-  - `policy().choices` List the choices this caller may grant.
-  - `policy().apply` Decode the selected restriction before narrowing access.
-  - `policy().contains` Check whether a delegated restriction stays within its parent.
-
-### Types
-
-- `TokenForm` Describes the label, lifetime and access requested for a new workspace token.
-- `TokenIssueState` Tracks a single issuance dialog. An uncertain result means the request may have succeeded without returning a secret.
-- `TokenIssuer` Issues and copies a personal token within the current dialog. Keep the dialog open until the user has saved the secret.
-  - `subscribe` Scoped to this dialog. Receives null when the session or dialog closes.
-  - `issue` Create a personal token from the submitted form.
-  - `copy` Copy the newly issued token to the clipboard.
-  - `canDismiss` Check whether the token dialog can be dismissed.
-- `WorkspaceApproval` Shows the requesting client, tool input and expiry for an action awaiting the user’s decision.
-- `WorkspaceClient` Manages consent, connections and pending actions for one active workspace session.
-  - `open` Open the workspace with an optional authorization fragment.
-  - `close` Close the workspace and stop watching the session.
-  - `refresh` Reload the current workspace.
-  - `decide` Accept or reject the authorization request and return the redirect when available.
-  - `copyUrl` Copy the connection URL.
-  - `withIssuer` Present the token issuer for the lifetime of the callback.
-  - `revoke` Revoke the selected connection.
-  - `approve` Approve the pending request.
-  - `decline` Decline the pending request.
-- `WorkspaceClientOptions` Connects the workspace UI to the host’s login session, authenticated requests and state updates.
-  - `authenticate` Return the signed-in user or null when signed out.
-  - `headers` Build request headers for this user.
-  - `isCurrent` Check that the user still owns the active session.
-  - `watch` Invalidate immediately on logout or account replacement.
-  - `account` Provide a display label for the signed-in account.
-  - `onChange` Render the latest workspace state.
-  - `onClose` Notify the host when the workspace closes.
-  - `writeClipboard` Copy a value using the host's clipboard.
-  - `fetch` Supply a custom fetch implementation for workspace requests.
-- `WorkspaceConnection` Describes an OAuth grant or personal token that the user can inspect or revoke.
-- `WorkspaceConnections` Combines the MCP endpoint, linked clients, pending approvals and token settings for the current account.
-- `WorkspaceConsent` Identifies the OAuth client, redirect destination and requested access to display before consent.
-- `WorkspaceState` Provides the current workspace view for rendering. Token secrets are confined to the issuance dialog.
-
-## @agent-inside/auth/workspace
-
-### Values
-
-- `createWorkspaceHandler` Bind static routes once. The Cloudflare provider and authorized services are request-local.
-  - `handle` Serve a workspace request with request-local services. Management requests require a principal.
-
-### Types
-
 - `WorkspaceOptions` Set the workspace URLs, MCP server and access rules shared across requests.
-  - `stepUp` Return the complete required scopes only for operations safe to disclose to this OAuth client.
   - `mcp.handle` Dispatch the authenticated MCP request with the resolved access.
 - `WorkspaceRecord` Represents a personal token, an action awaiting consumption or a temporary token issuance record.
 - `WorkspaceStore` Live records only. Conditional writes and deletes must be atomic on the primary.
@@ -142,6 +85,41 @@ Generated from source comments by `npm run api:update`.
   - `approve` Compare the current record id and state. A stale approval cannot consume a replacement.
   - `decline` Atomically delete only an unapproved action.
   - `remove` Remove a connection belonging to the specified owner.
+
+## @agent-inside/auth/client
+
+### Values
+
+- `createWorkspaceClient` One active login per client. Reopening invalidates all pending work and previous UI handles.
+
+### Types
+
+- `TokenForm` Request a personal token for exactly these scopes and resources.
+- `TokenIssueState` Tracks a single issuance dialog. An uncertain result means the request may have succeeded without returning a secret.
+- `TokenIssuer` Issues a personal token within the current dialog. Keep the dialog open until the user has saved the secret.
+  - `subscribe` Scoped to this dialog. Receives null when the session or dialog closes.
+  - `issue` Create a personal token from the submitted form.
+- `WorkspaceApproval` Shows the requesting client, preview and expiry for an action awaiting the user’s decision.
+- `WorkspaceClient` Manages consent, connections and pending actions for one active workspace session.
+  - `open` Open the workspace with an optional authorization fragment.
+  - `close` Close the workspace and stop watching the session.
+  - `refresh` Reload the current workspace.
+  - `decide` Accept or reject the authorization request and return the redirect when available.
+  - `withIssuer` Present the token issuer for the lifetime of the callback.
+  - `revoke` Revoke the selected connection.
+  - `approve` Approve the pending request.
+  - `decline` Decline the pending request.
+- `WorkspaceClientOptions` Connects the workspace UI to the host’s login session, authenticated requests and state updates.
+  - `authenticate` Return the signed-in user or null when signed out.
+  - `headers` Build request headers for this user.
+  - `isCurrent` Check that the user still owns the active session.
+  - `watch` Invalidate immediately on logout or account replacement.
+  - `onChange` Render the latest workspace state.
+  - `fetch` Supply a custom fetch implementation for workspace requests.
+- `WorkspaceConnection` Describes an OAuth grant or personal token that the user can inspect or revoke.
+- `WorkspaceConnections` Combines the MCP endpoint, linked clients, pending approvals and token settings for the current account.
+- `WorkspaceConsent` Identifies the OAuth client, redirect destination and requested access to display before consent.
+- `WorkspaceState` Provides the current workspace view for rendering. Token secrets are confined to the issuance dialog.
 
 ## @agent-inside/auth/mysql
 
@@ -528,9 +506,11 @@ Generated from source comments by `npm run api:update`.
   - `sdk().close` Release the SDK server after the request completes.
   - `auth.authenticate` Resolve MCP request credentials or return an authentication response.
   - `auth.authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
+  - `auth.authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
 - `McpAuth` Resolves bearer credentials to a tool context or an HTTP response. Change `accessVersion` whenever effective access changes.
   - `authenticate` Resolve MCP request credentials or return an authentication response.
   - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
+  - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
 - `McpRequestOptions` Supplies trusted tool context and approval handling. Set `consumeApproval` to null to hide actions.
   - `consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
 - `McpServer` Handles requests or registers tools on a fresh SDK server using access supplied by the host.

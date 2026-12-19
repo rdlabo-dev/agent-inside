@@ -7,15 +7,12 @@ import { connect, localAuth } from '../../examples/typescript/support/local-auth
 
 test('a scoped MCP token never gains extra operations or retains revoked access', async t => {
   let current = ['read', 'detail', tokenIssueScope];
-  const auth = localAuth(
-    async () => ({
-      context: {},
-      scopes: current,
-      credentialVersion: 'login',
-      accessVersion: current.join(','),
-    }),
-    (_, scopes) => ({ read: scopes.includes('read'), details: scopes.includes('detail') }),
-  );
+  const auth = localAuth(async () => ({
+    context: ({ scopes }) => ({ read: scopes.includes('read'), details: scopes.includes('detail') }),
+    scopes: current,
+    credentialVersion: 'login',
+    accessVersion: current.join(','),
+  }));
   let dispatched = 0;
   const read = enabled =>
     tool({
@@ -97,7 +94,7 @@ test('delegation stays within the parent lifetime, token, membership and current
       },
       'local',
       {
-        authorize: async () => ({ context: {}, accessVersion: 'v', scopes: data.current }),
+        authorize: async () => ({ context: () => ({}), accessVersion: 'v', scopes: data.current }),
       },
     );
     const response = await tokens.delegate(
