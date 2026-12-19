@@ -27,7 +27,7 @@ type Format = { user: string; assistant: string; events?: readonly string[] };
 // Wire tags are configured once and shared between the UI and the endpoint.
 // Keep source indices stable even when UI-only events interrupt a turn.
 /** Interpret dialogue using application-defined message tags. */
-export function taggedDialogue(tags: Format) {
+function taggedDialogue(tags: Format) {
   const prefixes = [tags.user, tags.assistant, ...(tags.events ?? [])];
   if (prefixes.some((prefix, i) => !prefix || prefixes.some((other, j) => i !== j && prefix.startsWith(other))))
     throw new TypeError('Expected distinct non-overlapping dialogue prefixes');

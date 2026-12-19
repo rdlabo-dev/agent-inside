@@ -175,7 +175,9 @@ the model and reviewer, so return only the fields needed for the answer.
 
 ## Store a managed conversation
 
-Configure `storage.conversations` once and keep one thread ID per chat.
+Use the agent returned by `agent.threads({ conversations })`. As in
+[the session example](#share-one-agent), save the returned `threadId` for
+each chat and pass it with the trusted `scope` on the next request.
 See [thread storage](conversations.md#continue-a-thread) for concurrency and isolation.
 
 ## Browser client

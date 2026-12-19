@@ -18,7 +18,7 @@ if (metadata.match(field)?.length !== 1) throw new Error('Expected one Python di
 writeFileSync(project, metadata.replace(field, `version = "${version}"`));
 
 // The tagged guides and PyPI description must install the wheel built from this commit.
-const pythonGuides = ['README.md', 'docs/python/README.md', 'docs/python/mcp.md', 'sdk/python/README.md'];
+const pythonGuides = ['docs/python/README.md', 'docs/python/mcp.md', 'sdk/python/README.md'];
 const minimum = metadata.match(/^requires-python = ">=([0-9.]+)"$/m)[1];
 for (const file of pythonGuides) {
   const source = readFileSync(file, 'utf8')

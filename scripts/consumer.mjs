@@ -4,16 +4,10 @@ import { existsSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { checkWorker } from './worker-consumer.mjs';
-import { checkPackage } from './packages.mjs';
+import { checkPackage, packWorkspaces, pinned } from './packages.mjs';
 
 // The consumer must resolve only the installed tarballs and their declared dependencies.
 const root = mkdtempSync(join(tmpdir(), 'agent-inside-'));
-function npm(args, cwd) {
-  return execFileSync('npm', args, { cwd, encoding: 'utf8' });
-}
-function pinned(name) {
-  return name + '@' + JSON.parse(readFileSync('node_modules/' + name + '/package.json')).version;
-}
 function compile(cwd, ...flags) {
   execFileSync(
     process.execPath,
@@ -149,27 +143,22 @@ const consumers = {
     packages: ['core', 'mcp', 'auth'],
     peers: ['zod', '@types/node', 'ai', '@modelcontextprotocol/client'],
   },
-  otel: { packages: ['core', 'otel'], peers: ['@opentelemetry/api', '@types/node', 'ai', 'zod'] },
+  otel: { packages: ['core', 'otel'], peers: ['@opentelemetry/api', '@types/node'] },
 };
 
 try {
-  const packs = JSON.parse(npm(['pack', '--workspaces', '--ignore-scripts', '--json', '--pack-destination', root]));
-  const byName = new Map(packs.map(pkg => [pkg.name, pkg]));
-  const workspace = name => byName.get('@agent-inside/' + name);
-  // Check before npm can resolve an incompatible peer from the registry.
-  const version = workspace('core').version;
-  for (const name of ['auth', 'mcp', 'otel']) {
-    const manifest = JSON.parse(readFileSync('sdk/typescript/' + name + '/package.json', 'utf8'));
-    assert.equal(manifest.peerDependencies['@agent-inside/core'], version, name + ' must target the packed Core');
-  }
-  const tarball = name => join(root, workspace(name).filename);
+  const { packs, workspace, tarball } = packWorkspaces(root);
   const checked = new Set();
   for (const [name, { packages, peers, entries }] of Object.entries(consumers)) {
     const cwd = join(root, name);
     mkdirSync(cwd);
     writeFileSync(join(cwd, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
     const install = (...dependencies) =>
-      npm(['install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-offline', ...dependencies], cwd);
+      execFileSync(
+        'npm',
+        ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-offline', ...dependencies],
+        { cwd },
+      );
     install(...packages.map(tarball), ...peers.map(pinned));
     for (const pkg of packages.map(workspace)) {
       if (checked.has(pkg.name)) continue;
@@ -257,8 +246,6 @@ try {
     }
     if (name === 'mcp') {
       const readme = readFileSync('README.md', 'utf8');
-      const booking = readme.match(/^```ts\r?\n([\s\S]*?)^```/m)?.[1];
-      assert.ok(booking, 'Document the booking action and approval setup');
       const snippets = readme.matchAll(/^```js\r?\n([\s\S]*?)^```/gm);
       const [intro, mcp] = Array.from(snippets, match => match[1]);
       assert.ok(mcp, 'Document how to serve the chat tools over MCP');
@@ -271,14 +258,9 @@ try {
         join(cwd, 'intro.mts'),
         `
         declare const model: import('@agent-inside/core').Provider;
-        import type { ActionContext, ThreadStore, ToolPreview } from '@agent-inside/core';
-        declare const conversations: Required<ThreadStore>;
-        declare function quoteBooking(input: { guests: number }): Promise<ToolPreview>;
-        declare function changeBooking(input: { guests: number }, context: ActionContext<object>): Promise<{ guests: number }>;
         declare const venue: { findTables(guests: number): string[] };
         ${intro}
         ${mcp}
-        { ${booking} }
       `,
       );
       compile(cwd, '--noEmit', 'intro.mts');
@@ -339,6 +321,13 @@ try {
           }>;
           change(guests: number, options: { expectedVersion: string; idempotencyKey: string }): Promise<{ guests: number; totalJPY: number }>;
         }
+        import type { Provider, ThreadStore, Interrupt } from '@agent-inside/core';
+        declare const model: Provider;
+        declare const conversations: Required<ThreadStore>;
+        declare const scope: [string, string];
+        declare const context: BookingContext['context'];
+        declare function showConfirmation(preview: Omit<Interrupt, 'interruptId'>): Promise<boolean>;
+        ${toolExample('Register once, decide per request', readFileSync('docs/typescript/confirmation.md', 'utf8'))}
         export { bookingTools };
       `,
       );

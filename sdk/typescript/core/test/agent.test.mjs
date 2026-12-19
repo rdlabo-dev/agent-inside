@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FinishReason, ToolKind } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core';
+import { createAgent, FinishReason, tool, ToolKind } from '@agent-inside/core';
 import { aiSdk } from '@agent-inside/core/ai-sdk';
-import { tool } from '@agent-inside/core';
 import { z } from 'zod';
-import { localProvider as provider } from '../../../../examples/typescript/support/local-provider.mjs';
+import {
+  localProvider as provider,
+  skuProvider,
+  formatStock,
+} from '../../../../examples/typescript/support/local-provider.mjs';
 import { tools } from '../../../../examples/typescript/support/inventory.mjs';
 
 async function consume({ events, result }) {
@@ -41,7 +43,7 @@ test('all four execution paths serialize through the same scoped history', async
     },
   };
   const agent = createAgent({ model: aiSdk(provider), tools }).threads(storage);
-  assert.deepEqual(Object.keys(agent).sort(), ['handle', 'resumeThread', 'run', 'runStreamed', 'startThread']);
+  assert.equal(agent.threads, undefined, 'a scoped agent cannot rebind its store');
   const scope = ['tenant', 'owner'];
   const thread = agent.startThread({ scope });
   const threadId = thread.id;
@@ -68,12 +70,10 @@ test('all four execution paths serialize through the same scoped history', async
     'blue',
     last.text,
   ]);
-  for (const settings of [{ ...options, scope: ['other'] }]) {
-    const missing = await agent.run('red', settings);
-    assert.equal(missing.errorCode, 'thread_not_found');
-    assert.equal(missing.toResponse().status, 404);
-    assert.equal(missing.usage.totalTokens, 0);
-  }
+  const missing = await agent.run('red', { ...options, scope: ['other'] });
+  assert.equal(missing.errorCode, 'thread_not_found');
+  assert.equal(missing.toResponse().status, 404);
+  assert.equal(missing.usage.totalTokens, 0);
   const body = await first.toResponse().json();
   assert.deepEqual(body, {
     data: { text: first.text, finishReason: 'completed' },
@@ -315,7 +315,12 @@ test('a fixed catalog change also isolates history without any enabled predicate
     execute: () => ({ count: 17 }),
   });
   const open = tools => createAgent({ model: aiSdk(provider), tools }).threads(storage);
-  const { threadId } = await open({ stock }).run('red', { scope });
+  const first = await open({ stock }).run('red', { scope });
+  assert.equal(first.finishReason, FinishReason.Completed);
+  const { threadId } = first;
+  const resumed = await open({ stock }).run('blue', { scope, threadId });
+  assert.equal(resumed.finishReason, FinishReason.Completed);
+  assert.equal(resumed.threadId, threadId);
   const turn = await open({}).run('again', { scope, threadId });
   assert.equal(turn.errorCode, 'thread_not_found');
   assert.equal(turn.usage.totalTokens, 0);
@@ -355,9 +360,22 @@ test('a single AI SDK model skips difficulty-only inference and returns the answ
   }
 });
 
-test('a portable read can be named other', () => {
-  const other = tool({ kind: ToolKind.Read, description: 'Other items', execute: () => 1 });
-  createAgent({ model: aiSdk(provider), tools: { other } });
+test('a portable read named other runs once and supplies the answer', async () => {
+  const reads = [];
+  const other = tool({
+    kind: ToolKind.Read,
+    description: 'Other items',
+    inputSchema: z.strictObject({ sku: z.string() }),
+    execute({ sku }) {
+      reads.push(sku);
+      return { sku, count: 17 };
+    },
+  });
+  const model = aiSdk(skuProvider('other', formatStock));
+  const result = await createAgent({ model, tools: { other } }).run('red');
+  assert.deepEqual(reads, ['red']);
+  assert.equal(result.finishReason, FinishReason.Completed);
+  assert.equal(result.text, 'red: 17 bottles');
 });
 
 test('locked threads expose resume only for catalogs with actions', async () => {
