@@ -17,12 +17,12 @@ Derive access and available controls from trusted application state.
 
 ## Optional controls
 
-Install `zod@^4.5.4` to use `screenStep`. Supply visible controls to the model
+Use the [example schema](../../examples/typescript/screen-step.mjs) with `zod@^4.5.4`. Supply visible controls to the model
 and use that same list to validate its proposal.
 
 ```ts
 import { createAgent } from '@agent-inside/core';
-import { screenStep } from '@agent-inside/core/context/schema';
+import { screenStep } from './screen-step.mjs';
 
 const agent = createAgent({ model, tools });
 const controls = [{ id: 1, kind: 'open', label: 'Reservation' }] as const;

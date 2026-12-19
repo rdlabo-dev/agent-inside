@@ -17,6 +17,12 @@
       "fee": { "before": 0, "after": 0 }
     }
   },
+  "contractChange": {
+    "before": "booking-v1",
+    "after": "booking-v2",
+    "errorCode": "thread_conflict",
+    "writeCount": 0
+  },
   "cases": [
     {
       "id": "T05",

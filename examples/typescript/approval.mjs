@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
-import { ToolKind, tool, tokenIssueScope } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
+import { tokenIssueScope } from '@agent-inside/auth';
 import { createAgent } from '@agent-inside/core';
 import { aiSdk } from '@agent-inside/core/ai-sdk';
 

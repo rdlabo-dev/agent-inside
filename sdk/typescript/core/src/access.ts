@@ -1,20 +1,20 @@
-import { tokenIssueScope } from './portable.js';
 import { runtime } from './wasm.js';
 
-export { tokenIssueScope };
-
 /** Intersect current access with credential scopes and check requested grants and delegation limits. */
-export function scopeGrant(input: {
-  current: readonly string[];
-  scopes: readonly string[];
-  requested?: readonly string[];
-  delegation?: {
-    active: readonly string[];
-    required: readonly string[];
-    expiresAt: number;
-    parentExpiresAt: number;
-  };
-}) {
+export function scopeGrant(
+  tokenIssueScope: string,
+  input: {
+    current: readonly string[];
+    scopes: readonly string[];
+    requested?: readonly string[];
+    delegation?: {
+      active: readonly string[];
+      required: readonly string[];
+      expiresAt: number;
+      parentExpiresAt: number;
+    };
+  },
+) {
   const { core, id } = runtime();
   for (const name of input.current) core.current_permission(id(name));
   for (const name of input.scopes) core.granted_scope(id(name));

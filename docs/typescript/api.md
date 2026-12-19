@@ -290,23 +290,23 @@ To try the local build in a separate application, [pack the core workspace](../.
 
 ## Public API boundary
 
-Start with `@agent-inside/core` for agents, tools, permissions, HTTP request
+Start with `@agent-inside/core` for agents, tools, HTTP request
 parsing and errors. Use `/client` for browser requests, `/provider` to connect
 a model, and `/testing` to check application stores.
 
 | Task | Import from |
 | --- | --- |
 | Bind a tool map or derive a preview | `/tools` |
-| Return typed application data | [`/structured`](structured.md) |
+| Return typed application data | [`agent.run` with `output`](structured.md) |
 | Store transcripts or validate checkpoints | [`/context`, `/context/schema`](context.md) |
-| Share `AgentEvent`, `PortableTools`, `ToolServices`, `ToolPreview` and `tokenIssueScope` without loading the Agent or Wasm | `@agent-inside/core/portable` |
-| Check a verified permission snapshot with `scopeGrant` | `@agent-inside/core` or `@agent-inside/core/access` for standalone checks |
+| Share `AgentEvent`, `PortableTools`, `ToolServices` and `ToolPreview` without loading the Agent or Wasm | `@agent-inside/core/portable` |
+| Check a verified permission snapshot with `scopeGrant` | `@agent-inside/auth` |
 | Connect a specific model SDK | `/cloudflare`, `/openrouter`, `/vercel`, `/ai-sdk` |
 
 ## Compatibility before 1.0
 
 The [context guide](context.md) lists the public transcript, reply and storage
-helpers. `screenStep` and `memorySchemas` in `/context/schema` are experimental.
+helpers.
 Internal files are excluded from package exports.
 Detailed routing decisions in `turn.trace` and the monthly ledger layout
 are experimental. Use `onEvent` for lifecycle notifications. The versioned

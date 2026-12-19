@@ -102,30 +102,6 @@ type Outcomes = Record<string, ModelStats>;
 
 Model statistics keyed by difficulty and model identifier.
 
----
-
-### ReplyTool
-
-```ts
-type ReplyTool = (typeof ReplyTool)[keyof typeof ReplyTool];
-```
-
-Names of the built-in terminal replies: direct answer, question, blocker explanation.
-
-## Variables
-
-### ReplyTool
-
-```ts
-const ReplyTool: Readonly<{
-  Answer: 'answer_question';
-  Ask: 'ask_user';
-  Blocker: 'explain_blocker';
-}>;
-```
-
-Names of the built-in terminal replies: direct answer, question, blocker explanation.
-
 ## Functions
 
 ### createReservationStore()

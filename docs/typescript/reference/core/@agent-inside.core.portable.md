@@ -4,16 +4,6 @@
 
 # @agent-inside/core/portable
 
-## Variables
-
-### tokenIssueScope
-
-```ts
-const tokenIssueScope: 'tokens.issue' = 'tokens.issue';
-```
-
-Scope required to issue a personal token through delegation.
-
 ## References
 
 ### AgentEvent

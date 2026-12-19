@@ -5,7 +5,7 @@ import test from 'node:test';
 import { z } from 'zod';
 import { createAgent, memoryBudgetStore, memoryThreadStore, tool, ToolKind } from '@agent-inside/core';
 import { reservedTokens } from '@agent-inside/core';
-import { ReplyTool } from '@agent-inside/core/structured';
+import { ReplyTool } from '../dist/tools/replies.js';
 import { createAgentClient, createReplyDecoder, isEventStream, AgentClientError } from '@agent-inside/core/client';
 
 const models = { routine: 'small', reasoning: 'medium', advanced: 'large' };

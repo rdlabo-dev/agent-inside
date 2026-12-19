@@ -292,7 +292,8 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
         return fail('forbidden');
       }
       const handler = handlers.get(command.name);
-      if (!handler || command.version !== version || (allowed && !allowed.includes(command.name))) {
+      if (command.version !== version) return fail('thread_conflict');
+      if (!handler || (allowed && !allowed.includes(command.name))) {
         await save('invalidated');
         return fail('forbidden');
       }

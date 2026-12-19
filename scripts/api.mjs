@@ -115,26 +115,9 @@ for (const name of packages) {
     const source = program.getSourceFile(file);
     if (!source) throw new Error('Build before checking ' + specifier);
     const symbols = checker.getExportsOfModule(checker.getSymbolAtLocation(source));
-    const stable = specifier === '@agent-inside/core/context/schema' ? ['storedCheckpoint'] : undefined;
     const names = symbols.map(s => s.name).sort();
     lines.push('## ' + specifier, '');
-    if (stable) {
-      for (const name of stable) {
-        if (!names.includes(name)) throw new Error('Missing public export ' + specifier + ': ' + name);
-      }
-      lines.push(
-        'Public',
-        '',
-        ...names.filter(n => stable.includes(n)).map(n => '- ' + n),
-        '',
-        'Experimental',
-        '',
-        ...names.filter(n => !stable.includes(n)).map(n => '- ' + n),
-        '',
-      );
-    } else {
-      lines.push('Public', '', ...names.map(n => '- ' + n), '');
-    }
+    lines.push('Public', '', ...names.map(n => '- ' + n), '');
     index.push('## ' + specifier, '');
     const module = project.children.find(child => child.name === specifier);
     function description(comments, name) {
@@ -150,16 +133,13 @@ for (const name of packages) {
     const groups = new Map([
       ['Values', []],
       ['Types', []],
-      ['Experimental values', []],
-      ['Experimental types', []],
     ]);
     for (const name of names) {
       const entry = byName.get(name);
       if (!entry) throw new Error('Missing source export ' + specifier + ' ' + name);
       const target = entry.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(entry) : entry;
       const value = target.flags & ts.SymbolFlags.Value && !checker.getTypeOnlyAliasDeclaration(entry);
-      const experimental = stable && !stable.includes(name);
-      const group = experimental ? (value ? 'Experimental values' : 'Experimental types') : value ? 'Values' : 'Types';
+      const group = value ? 'Values' : 'Types';
       const list = groups.get(group);
       const reflection = module.children.find(child => child.name === name);
       if (!reflection) throw new Error('Missing TypeDoc export ' + specifier + ' ' + name);

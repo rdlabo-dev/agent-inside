@@ -1,5 +1,4 @@
 import { currentFacts } from '../context/page-evidence.js';
-import type { ModelHistory } from '../routing/outcomes.js';
 import type { ThreadStore } from './thread-store.js';
 import type { Fact } from '../tools/reads.js';
 import { contextBytes, prepareConversation, snapshot, pastEvidence } from '../context/conversation.js';
@@ -48,12 +47,6 @@ export interface AssistantStorage {
   /** Persists resumable threads. */
   conversations?: ThreadStore;
 }
-export function checkModelHistory(history: ModelHistory | undefined, field: string) {
-  if (history === undefined) return;
-  for (const key of ['record', 'snapshot'] as const)
-    if (typeof history?.[key] !== 'function') throw new TypeError('Expected ' + field + '.' + key);
-}
-
 // Keep the checked adapters stable even when the host exposes them through getters.
 export function resolveStorage(storage: AssistantStorage): AssistantStorage {
   if (!storage || typeof storage !== 'object' || Array.isArray(storage))
