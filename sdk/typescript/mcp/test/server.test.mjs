@@ -54,9 +54,17 @@ async function connect(t, server, scope, mode = 'legacy') {
 
 test('optional server and tool fields can be absent but cannot be null', () => {
   const base = { name: 'shop', version: '1', tools: { stock: read(() => null) } };
+  for (const entry of [
+    [base.tools.stock, { title: 'Duplicate' }],
+    [read(() => null), { openWorldHint: false }],
+  ])
+    assert.throws(() => createMcpServer({ ...base, toolMetadata: new Map([entry]) }), TypeError);
   for (const field of ['title', 'description', 'icons', 'websiteUrl'])
     assert.throws(() => createMcpServer({ ...base, [field]: null }), TypeError);
-  assert.throws(() => createMcpServer({ ...base, annotations: { stock: { icons: null } } }), TypeError);
+  assert.throws(
+    () => createMcpServer({ ...base, toolMetadata: new Map([[base.tools.stock, { icons: null }]]) }),
+    TypeError,
+  );
 });
 
 test('the current request scopes resources, prompts, completions and tools', async t => {
@@ -194,15 +202,18 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     const server = createMcpServer({
       ...serverInfo,
       tools,
-      annotations: {
-        reserve: {
-          destructiveHint: true,
-          idempotentHint: false,
-          openWorldHint: false,
-          icons: [{ src: 'https://shop.example/wine.png' }],
-          _meta: { 'shop.example/category': 'wine' },
-        },
-      },
+      toolMetadata: new Map([
+        [
+          tools.reserve,
+          {
+            destructiveHint: true,
+            idempotentHint: false,
+            openWorldHint: false,
+            icons: [{ src: 'https://shop.example/wine.png' }],
+            _meta: { 'shop.example/category': 'wine' },
+          },
+        ],
+      ]),
     });
     const scope = { context: { count: 4, requiresApproval: true } };
     const client = await connect(t, server, scope, mode);
@@ -673,6 +684,8 @@ test('rejects foreign origins and obsolete access lists before dispatch', async 
   assert.equal((await server.handle(request('https://shop.example.evil'), { context: {} })).status, 403);
   assert.equal((await server.handle(request('https://shop.example'), { context: {}, allowedTools: [] })).status, 403);
   assert.equal((await server.handle(request('https://shop.example'), { context: {}, scopes: undefined })).status, 403);
+  for (const invalid of [{ consumeApproval: null }, { readOnly: 1 }, { challenge: true }])
+    assert.equal((await server.handle(request('https://shop.example'), { context: {}, ...invalid })).status, 403);
   const inherited = Object.assign(Object.create({ unknownGrant: true }), { context: {} });
   const hidden = Object.defineProperty({ context: {} }, 'unknownGrant', { get: assert.fail });
   for (const grant of [inherited, hidden]) {
@@ -1175,7 +1188,7 @@ test('a read-only workspace never evaluates write predicates', async t => {
     execute: assert.fail,
   });
   const server = createMcpServer({ name: 'shop', version: '1', tools: { change } });
-  const client = await connect(t, server, { context: {}, consumeApproval: null });
+  const client = await connect(t, server, { context: {}, readOnly: true });
   assert.deepEqual((await client.listTools()).tools, []);
 });
 for (const mode of ['legacy', { pin: '2026-07-28' }]) {
@@ -1201,9 +1214,12 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
       t,
       {
         async handle(req) {
-          const result = await server.handle(req, ctx, async operation => {
-            requests.push(operation);
-            if (operation === tools.update) return new Response('Forbidden', { status: 403 });
+          const result = await server.handle(req, {
+            ...ctx,
+            async challenge(operation) {
+              requests.push(operation);
+              if (operation === tools.update) return new Response('Forbidden', { status: 403 });
+            },
           });
           statuses.push(result.status);
           return result;
@@ -1248,8 +1264,7 @@ test('a denied operation never replaces completed results in a legacy batch', as
         })),
       ),
     }),
-    { context: {} },
-    async () => new Response('Forbidden', { status: 403 }),
+    { context: {}, challenge: async () => new Response('Forbidden', { status: 403 }) },
   );
   assert.equal(response.status, 200);
   const output = await response.text();
@@ -1259,7 +1274,7 @@ test('a denied operation never replaces completed results in a legacy batch', as
 
 for (const [mode, revoked] of Object.entries({
   denied: new Response(null, { status: 403 }),
-  readOnly: { context: {}, accessVersion: '1', consumeApproval: null },
+  readOnly: { context: {}, accessVersion: '1', readOnly: true },
   approvalRequired: { context: {}, accessVersion: '1', consumeApproval: assert.fail },
   rawScopes: { context: {}, accessVersion: '1', scopes: ['read'] },
 })) {
@@ -1868,7 +1883,7 @@ test('a chat consultation cannot be called or challenged over MCP', async t => {
   });
   const server = createMcpServer({ name: 'shop', version: '1', tools: { reserve } });
   const client = await connect(t, {
-    handle: req => server.handle(req, { context: {}, consumeApproval: assert.fail }, assert.fail),
+    handle: req => server.handle(req, { context: {}, consumeApproval: assert.fail, challenge: assert.fail }),
   });
   assert.deepEqual(
     (await client.listTools()).tools.map(t => t.name),
@@ -1880,4 +1895,35 @@ test('a chat consultation cannot be called or challenged over MCP', async t => {
   const result = await call(viewer, 'quote');
   assert.equal(result.structuredContent.summary, 'Reserve red');
   assert.doesNotMatch(JSON.stringify(result), /private-version/);
+});
+
+test('shared MCP pagination and UTF-8 result limits', async t => {
+  const fixture = JSON.parse(
+    readFileSync(new URL('../../../../test/fixtures/mcp-transport.json', import.meta.url), 'utf8'),
+  );
+  const { pageSize, maxResultBytes } = fixture;
+  const server = createMcpServer({
+    name: 'shop',
+    version: '1',
+    pageSize,
+    maxResultBytes,
+    tools: {
+      stock: read(() => ({ count: 1 })),
+      report: read(() => ({ text: '€'.repeat(60) })),
+    },
+  });
+  const client = await connect(t, server, { context: {} });
+  let cursor;
+  for (const names of fixture.pages) {
+    // listTools aggregates all pages when the cursor is absent.
+    const page = await client.request({ method: 'tools/list', params: { cursor } });
+    assert.deepEqual(
+      page.tools.map(tool => tool.name),
+      names,
+    );
+    cursor = page.nextCursor;
+  }
+  assert.equal(cursor, undefined);
+  await assert.rejects(client.listTools({ cursor: fixture.invalidCursor }), { code: fixture.invalidParams });
+  for (const { name, isError } of fixture.calls) assert.equal(!!(await call(client, name)).isError, isError);
 });

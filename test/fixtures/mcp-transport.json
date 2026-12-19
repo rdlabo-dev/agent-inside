@@ -1,0 +1,11 @@
+{
+  "pageSize": 1,
+  "maxResultBytes": 256,
+  "pages": [["stock"], ["report"]],
+  "invalidCursor": "01",
+  "invalidParams": -32602,
+  "calls": [
+    { "name": "stock", "isError": false },
+    { "name": "report", "isError": true }
+  ]
+}

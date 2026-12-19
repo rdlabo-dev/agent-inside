@@ -25,9 +25,9 @@ const mcp = createMcpServer({
   websiteUrl: 'https://shop.example/',
   icons: [{ src: 'https://shop.example/shop.png', theme: 'light' }],
   tools: { inventory, propose },
-  annotations: {
-    inventory: { icons: [{ src: 'https://shop.example/wine.png' }], _meta: { 'shop.example/category': 'wine' } },
-  },
+  toolMetadata: new Map([
+    [inventory, { icons: [{ src: 'https://shop.example/wine.png' }], _meta: { 'shop.example/category': 'wine' } }],
+  ]),
 });
 declare const request: Request;
 declare const context: Services;
@@ -98,8 +98,7 @@ const configured = {
   auth,
 } satisfies AuthenticatedMcpServerOptions<typeof protectedTools>;
 const protectedServer = createMcpServer(configured);
-declare const mixedAccess:
-  { context: Services; scopes: readonly string[] } | { context: Services; consumeApproval: null };
+declare const mixedAccess: { context: Services; scopes: readonly string[] } | { context: Services; readOnly: true };
 // @ts-expect-error Every member of the access union must be ready for dispatch.
 mcp.handle(request, mixedAccess);
 // @ts-expect-error Authentication requires a credential verifier.
@@ -162,8 +161,8 @@ agent.run('stock', { context });
 server.handle(request, { context });
 // @ts-expect-error Chat rejects legacy grant lists too.
 agent.run('stock', { context: staff, allowedTools: ['wines'] });
-// @ts-expect-error Server annotations retain exact tool names.
-createMcpServer({ name: 'shop', version: '1', tools: shared, annotations: { wine: {} } });
+// @ts-expect-error Metadata is keyed by the registered tool, never a repeated name.
+createMcpServer({ name: 'shop', version: '1', tools: shared, toolMetadata: new Map([['wine', {}]]) });
 // @ts-expect-error A different host cannot supply this tool's required services.
 shared satisfies Tools<Services>;
 // @ts-expect-error Availability must be synchronous.

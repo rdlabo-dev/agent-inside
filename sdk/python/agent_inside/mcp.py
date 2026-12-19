@@ -124,8 +124,12 @@ def create_mcp_server(
     allowed_origins=(),
     version="",
     max_calls_per_second=100,
+    max_result_bytes=1024 * 1024,
+    page_size=None,
     context=None,
     operation=None,
+    approve=None,
+    contract_version=None,
     tool_metadata=None,
     title=None,
     description=None,
@@ -139,29 +143,71 @@ def create_mcp_server(
     on_get_prompt=None,
     on_completion=None,
 ):
-    """Serve an Agent or a request-scoped tool catalog at /mcp as a Streamable HTTP ASGI app."""
+    """Serve tools directly, from a request resolver or from an existing Agent at /mcp."""
     security = TransportSecuritySettings(allowed_hosts=allowed_hosts, allowed_origins=allowed_origins)
     if type(max_calls_per_second) is not int or max_calls_per_second < 1:
         raise ValueError("Expected a positive call limit")
+    if type(max_result_bytes) is not int or max_result_bytes < 256:
+        raise ValueError("Expected a result limit of at least 256 bytes")
+    if page_size is not None and (type(page_size) is not int or page_size < 1):
+        raise ValueError("Expected a positive page size")
+    if approve is not None and (not callable(approve) or contract_version is None or operation is None):
+        raise ValueError("Approval requires a callback, contract_version and operation")
     calls = deque()
     metadata = {}
-    for key, item in (tool_metadata or {}).items():
-        if set(item) - {"title", "icons", "_meta"}:
-            raise ValueError("Only title, icons and _meta may decorate a tool")
-        metadata[key] = dict(item)
+    hints = {"destructiveHint", "idempotentHint", "openWorldHint"}
+    for fn, item in (tool_metadata or {}).items():
+        if not callable(fn) or set(item) - hints - {"title", "icons", "_meta"}:
+            raise ValueError("Expected MCP metadata keyed by a tool function")
+        metadata[fn] = (
+            {k: v for k, v in item.items() if k not in hints},
+            {k: v for k, v in item.items() if k in hints},
+        )
+
+    def bind(source):
+        if isinstance(source, Agent):
+            if approve is not None or contract_version is not None:
+                raise ValueError("The Agent already owns approval and contract version")
+            return source._operations
+        if operation is None or contract_version is None:
+            source = (fn for fn in source if tool_kind(fn) != "action")
+        return Operations(source, approve=approve, contract_version=contract_version)
+
+    # Static definitions are bound once. Access is still resolved for each request.
+    fixed = None if callable(tools) and not isinstance(tools, Agent) else bind(tools)
+    if metadata and fixed is not None and metadata.keys() - {fixed.handler(name) for name, _ in fixed.mcp_specs()}:
+        raise ValueError("Expected metadata for a registered tool")
+
+    def pages(handler, field):
+        if handler is None or page_size is None:
+            return handler
+
+        async def page(ctx, params):
+            result = await handler(ctx, params)
+            items = getattr(result, field)
+            cursor = getattr(params, "cursor", None)
+            start = 0
+            if cursor is not None:
+                if (
+                    not re.fullmatch(r"[1-9][0-9]{0,15}", cursor)
+                    or int(cursor) >= len(items)
+                    or int(cursor) % page_size
+                ):
+                    raise MCPError(types.INVALID_PARAMS, "Invalid cursor")
+                start = int(cursor)
+            end = start + page_size
+            return result.model_copy(
+                update={field: items[start:end], "next_cursor": str(end) if end < len(items) else None}
+            )
+
+        return page
 
     async def catalog(ctx, selected=None):
         # A list response never grants access. Resolve the host context on each call.
         entries = {}
         try:
             private = await _invoke(context, ctx.request) if context else None
-            source = tools if isinstance(tools, Agent) else await _invoke(tools, ctx.request)
-            # Only a bound agent can supply the versioned approval contract.
-            operations = (
-                source._operations
-                if isinstance(source, Agent)
-                else Operations(fn for fn in source if tool_kind(fn) != "action")
-            )
+            operations = fixed if fixed is not None else bind(await _invoke(tools, ctx.request))
             for key, spec in operations.mcp_specs():
                 if selected is not None and key != selected:
                     continue
@@ -182,14 +228,15 @@ def create_mcp_server(
             read = spec["kind"] != "action"
             fields = tool_fields(operations, key)
             output = fields["outputSchema"] if read else _ACTION_OUTPUT
+            public, annotations = metadata.get(operations.handler(key), ({}, {}))
             offered.append(
                 types.Tool(
                     name=fields["name"],
                     description=fields["description"],
                     input_schema=fields["inputSchema"],
                     output_schema=_output_schema(ctx, output),
-                    **metadata.get(key, {}),
-                    annotations=types.ToolAnnotations(read_only_hint=read),
+                    **public,
+                    annotations=types.ToolAnnotations(read_only_hint=read, **annotations),
                 )
             )
         return types.ListToolsResult(tools=offered)
@@ -248,7 +295,10 @@ def create_mcp_server(
                 content=[types.TextContent(type="text", text=text)],
                 structured_content=json.loads(text),
             )
-            if len(result.model_dump_json(by_alias=True).encode()) > 1024 * 1024:
+            if (
+                len(result.model_dump_json(by_alias=True, exclude_none=True, exclude_unset=True).encode())
+                > max_result_bytes
+            ):
                 return _error("Result too large")
             return result
         except Exception:
@@ -264,12 +314,12 @@ def create_mcp_server(
         instructions=instructions,
         icons=icons,
         website_url=website_url,
-        on_list_tools=list_tools,
+        on_list_tools=pages(list_tools, "tools"),
         on_call_tool=call_tool,
-        on_list_resources=on_list_resources,
-        on_list_resource_templates=on_list_resource_templates,
+        on_list_resources=pages(on_list_resources, "resources"),
+        on_list_resource_templates=pages(on_list_resource_templates, "resource_templates"),
         on_read_resource=on_read_resource,
-        on_list_prompts=on_list_prompts,
+        on_list_prompts=pages(on_list_prompts, "prompts"),
         on_get_prompt=on_get_prompt,
         on_completion=on_completion,
         get_tool_input_schema=lambda name: {},

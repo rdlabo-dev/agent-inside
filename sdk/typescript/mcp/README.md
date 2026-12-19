@@ -93,7 +93,7 @@ app.all('/mcp', requireMcpAuth, (c) => {
   `ToolKind.Proposal` returns `proposed` without executing a write.
 - The adapter sets `readOnlyHint` for reads and proposals and clears it for actions.
   Supply other hints only when known, e.g.
-  `annotations: { inventory: { openWorldHint: false } }`.
+  `toolMetadata: new Map([[tools.inventory, { openWorldHint: false }]])`.
   Hints never grant permission.
 - Invalid input produces `isError: true` with the affected top-level field names where available.
   Execution errors stay private. Pass the tool's `abortSignal` to cancellable work.
@@ -118,8 +118,8 @@ Explicit `null` is valid only where the field type permits it, such as a
 nullable structured tool result.
 
 Set `title` once on the Core tool. Clients can display **Check stock** and
-still call `inventory`. For optional MCP-specific metadata, use the existing
-per-tool settings when creating the server.
+still call `inventory`. For optional MCP-specific metadata, key the map by the
+original tool object when creating the server.
 
 ```ts
 const mcp = createMcpServer({
@@ -129,13 +129,13 @@ const mcp = createMcpServer({
   websiteUrl: 'https://shop.example/',
   icons: [{ src: 'https://shop.example/shop.png', sizes: ['48x48'] }],
   tools,
-  annotations: {
-    inventory: {
+  toolMetadata: new Map([
+    [tools.inventory, {
       openWorldHint: false,
       icons: [{ src: 'https://shop.example/stock.png', mimeType: 'image/png', sizes: ['48x48'] }],
       _meta: { 'shop.example/category': 'inventory' },
-    },
-  },
+    }],
+  ]),
 });
 ```
 
@@ -244,8 +244,11 @@ return mcp.handle(request, {
 });
 ```
 
-Omit `consumeApproval` to follow each action's approval requirement. Pass `null`
-for read-only access. A callback requires a matching approval for every action,
+Only HTTP `handle(request, access)` uses `access.challenge` to request
+additional OAuth consent. With `register()`, your transport owns HTTP responses.
+
+Omit `consumeApproval` to follow each action's approval requirement. Set `readOnly: true`
+to hide actions for this request. A callback requires a matching approval for every action,
 even one marked `not_required`. An action without a preview cannot run in this mode.
 
 The host receives the tool name, normalized arguments and full validated preview.
