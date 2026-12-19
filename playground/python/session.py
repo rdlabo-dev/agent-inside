@@ -100,7 +100,7 @@ class Session:
         reply = await self.thread.run(
             question,
             max_steps=5,
-            max_tokens=0 if self.call.get("exhausted") else 12000,
+            limit_tokens=0 if self.call.get("exhausted") else 12000,
             on_event=observe,
             **(dict(journal=journal, operation="demo") if journal else {}),
         )

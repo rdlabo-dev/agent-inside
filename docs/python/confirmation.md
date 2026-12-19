@@ -44,9 +44,6 @@ async def change_booking(model, question, reservations, operation_id, journal, a
 
 For a stored conversation, use [thread.resume](conversations.md#resume-an-action).
 For a standalone `agent.run`, run again with the same question, ID and journal.
-If you supply a budget, give it a stable, nonempty `scope` string that
-identifies the account and billing policy. Changing, removing or adding
-a scope prevents approval and reconciliation of an existing operation.
 
 - If the action declares a [preview](tools.md#preview-a-change), both paths use that function. Otherwise `journal.preview(name, args)` reads the current revision, summary and changes.
 - `approve(pending)` checks consent for that exact record. Return `False` to
@@ -81,7 +78,6 @@ saved but its acknowledgement was lost. The thread saves a comparison
 key before the journal write. This never authorizes execution.
 
 For a standalone chat or MCP operation, the host owns cancellation.
-When using a budget, also pass the original `budget` to `discard`.
 Both `discard` and a negative `resume` require `journal.cancel(expected, replacement)` to atomically compare
 the entire pending record and persist the cancelled replacement only on a
 match. Return literal `True` on success. Recheck ownership in that transaction.

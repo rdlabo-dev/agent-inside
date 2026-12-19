@@ -50,7 +50,7 @@ async function runSdk(model, tools, prompt, abortSignal, system) {
 export async function measure(
   task,
   mode,
-  { connection, ids = replay.ids, history, chargeAttempt, suite = 'quick', trial, resume } = {},
+  { connection, ids = replay.ids, recordSamples, chargeAttempt, suite = 'quick', trial, resume } = {},
 ) {
   const comparing = suite !== 'routing';
   const compareReview = suite === 'review';
@@ -159,7 +159,8 @@ export async function measure(
             if (event.type === 'stage.started') activeStage = event.stage;
             if (event.type === 'tool.rejected') rejections.push({ generation: proposals.length, reason: event.reason });
           },
-          limits,
+          limits: { maxSteps: limits.maxSteps },
+          limitTokens: limits.maxTokens,
           instructions: task.instructions ?? instructions,
         })
       : await runSdk(
@@ -185,7 +186,7 @@ export async function measure(
   }
   if (stopped && calls.length) throw Error('Stopped probe executed a read');
   if (stopped && ['AbortError', 'unavailable', 'exhausted', 'cancelled'].includes(error)) error = undefined;
-  if (!comparing && usage && !auto) history.record(usage);
+  if (!comparing && usage && !auto) recordSamples(usage);
   const modelsUsed = usage?.calls.filter(s => s.stage === 'generate').map(s => s.model) ?? [];
   const judged = grade(task, reply, calls);
   return {

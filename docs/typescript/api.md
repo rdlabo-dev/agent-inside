@@ -89,13 +89,12 @@ receive this data. Resupply it on each invocation. It is never directly stored
 in history, summaries, checkpoints or events. A model may copy it into a
 saved answer or tool argument. Keep secrets in private `context`.
 
-When resuming an approval or recovering a checkpoint, use the same budget account.
-Read recovery meters new model calls.
+Pass the current token limit on each recovery that can run inference.
 
 Send a nonempty string or [ordered content parts](client-input.md). The runtime restores history. TypeScript infers
 the tool names and required service context from the registered tools.
 A thread handle accepts only its owner scope. Supply access facts, services and
-cancellation on every run. Passing these to the constructor or putting a budget
+cancellation on every run. Passing these to the constructor or putting a token limit
 on the thread handle throws before any model or tool is called.
 
 | Option         | Default                                    | Meaning                                                                                                          |
@@ -103,16 +102,12 @@ on the thread handle throws before any model or tool is called.
 | `threadId`     | New UUID                                   | Agent only. Save the completed turn's ID per chat.                                                               |
 | `scope`        | Optional for local, non-durable chat | Required for configured conversation stores and durable execution. Use trusted IDs such as `[tenantId, userId]`.           |
 | `context`      | No services                                | Private object or function returning the current context or null. Required for tools typed with a required context.                        |
-| `budget`       | None | Supply a token allowance per run. Use `{ limitTokens, usedTokens, accountId }` to share a balance. |
-| `limits` | Runtime defaults | [Narrow steps, tokens, retries, output or timeout](invocation.md) for this call. |
+| `limitTokens` | None | [Remaining tokens](usage.md) for one run. Zero skips inference. |
+| `limits` | Runtime defaults | [Narrow steps, retries, output or timeout](invocation.md) for this call. |
 | `output` | Text | Supply a Standard Schema with a JSON Schema input converter for a [typed result](invocation.md#get-a-typed-result). |
 | `instructions` | None | Trusted guidance for this invocation. |
 | `onEvent` | None | Observe events for this invocation. |
 | `signal`       | No cancellation                            | Pass an `AbortSignal` from the request or an abort controller.                                                   |
-
-The [budget](usage.md) can also specify `maxTurnTokens`, a transactional
-`store`, [`holdTtlMs`](usage.md#abandoned-reservations), or `monthlyTokens` instead of `limitTokens`. Without an account ID
-a per-run allowance follows the owner scope. Use the same nonempty `accountId` to share one balance. Changing a conversation ID never resets an account.
 
 Never spread user JSON into run options. Derive permissions on the server
 and enforce access inside each tool. See [permission changes](http.md#per-user-tool-permissions).
@@ -143,7 +138,6 @@ objects see [structured replies](structured.md).
 | `output`       | Validated result on a completed [typed run](invocation.md#get-a-typed-result) only |
 | `threadId`     | ID attempted by this run. A failed first turn creates no saved conversation.                            |
 | `usage`        | This run's `totalTokens` and USD `cost` (each nullable independently), plus per-inference `calls`                   |
-| `budget`       | Optional post-settlement `limitTokens`, `usedTokens` and `remainingTokens`                              |
 | `trace`        | Server-side routing decisions, calls, reviews and tool activity                                         |
 | `errorCode`    | Machine-readable code on a failed turn. [Translate it in your app](http.md#translate-assistant-errors). |
 | `toResponse()` | Fetch Response with the [client fields](http.md#share-one-agent) or an HTTP error                       |
@@ -165,11 +159,8 @@ Check each call's `usageStatus` before treating reported totals as a complete bi
 
 Completed and interrupted runs persist their state. Use idempotency keys
 for writes and [reconcile uncertain outcomes](confirmation.md#reconcile-an-uncertain-write).
-A rejected reservation may have no balance. A settlement failure retains
-observed usage but cannot confirm a balance. Reconcile it with your store.
 
-Invalid configuration, malformed IDs, unknown tool names and malformed
-reservation grants can throw. Handle these integration errors separately
+Invalid configuration, malformed IDs and unknown tool names can throw. Handle these integration errors separately
 from a failed RunResult. A well-formed ID under the wrong scope returns
 `thread_not_found`. Never retry that request under an unscoped ID.
 
@@ -241,7 +232,7 @@ correlate progress with `turn.trace`. IDs are diagnostic, never credentials.
 | `review.completed` | The review step links its verdict to a generation or summary via `targetStepId`. A rejected generation still costs tokens. |
 | `tool.started` / `tool.completed` | Local dispatch after validation and review. Includes built-in reply tools. Completion distinguishes completed, proposed, confirmation_required, rejected, failed and cancelled. |
 | `usage.recorded` | Server only. One immutable usage entry per attempted model call or tool dispatch. |
-| `run.completed` | One final status after settlement and any history write, including failures and cancellation. Includes totalTokens and a stable errorCode when available. |
+| `run.completed` | One final status after metering and any history write, including failures and cancellation. Includes totalTokens and a stable errorCode when available. |
 
 `startedAt` is Unix time in milliseconds. `durationMs` measures elapsed time.
 Nested work can reference an enclosing tool with `parentStepId`.
@@ -268,13 +259,13 @@ reported usage can have zero observed tokens.
 or null), `inputTokens` and `outputTokens`. Optional extra calls supply both
 counts. Pass null for an unknown count and undefined for a skipped call.
 An unknown count makes only that sum null. This report never modifies
-`turn.usage`, costs or budget settlement. Keep tool names server-side.
+`turn.usage`, costs or token limits. Keep tool names server-side.
 
 ## Choosing the boundary
 
 | Entry point               | Tool registration                                       | Admission                                                                         |
 | ------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `createAgent`             | Use the root `tool` builder with every model adapter. | `budget: { limitTokens }` or a [provider-specific reservation](providers/README.md) |
+| `createAgent`             | Use the root `tool` builder with every model adapter. | `limitTokens` per run |
 | [`run(request)` and `runStreamed(request)`](http.md) | Serve JSON or SSE | Authenticate and limit request size first |
 | [`run(message, { output })`](structured.md) | Use the same tools for typed responses | Validate custom requests in the application |
 

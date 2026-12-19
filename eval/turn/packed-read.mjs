@@ -48,7 +48,7 @@ export async function lookup(run) {
     'offline',
   );
   const result = await run(
-    { provider, tools: { stock }, instructions: 'Count bottles.', limits: { maxSteps: 2, maxTokens: 12000 } },
+    { provider, tools: { stock }, instructions: 'Count bottles.', limitTokens: 12000, limits: { maxSteps: 2 } },
     'How many red bottles?',
   );
   if (generations !== 2 || result.text !== '12' || reads.length !== 1 || reads[0] !== 'red')

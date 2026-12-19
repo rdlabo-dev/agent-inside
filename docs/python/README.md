@@ -65,7 +65,7 @@ and makes no claim about tomorrow. See [how review works](../architecture.md#the
 ## Use it in your app
 
 Replace the sample times with [a lookup scoped to the caller](tools.md).
-Keep [each guest’s conversation](conversations.md) private. To let an external
+Keep [each guest’s conversation](conversations.md) private and [limit token use per guest](usage.md). To let an external
 assistant check the same times, [serve the lookup over MCP](mcp.md).
 
 For a screen, [serve a typed result](api.md#agenthandle) over JSON or SSE.

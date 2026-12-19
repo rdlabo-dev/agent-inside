@@ -49,15 +49,14 @@ const call = { name: tool, args: input };
 const pending = {
   operation: 'op',
   question: 'book',
-  budgetScope: 'shop',
   state: 'pending',
   contractVersion: '1',
   call,
   previewResult: initialPreview,
 };
 const claimed = { ...pending, state: 'claimed' };
-function resume(saved, budgetScope, ...values) {
-  const start = { value: null, operation: 'op', journal: { question: 'book', saved, budgetScope } };
+function resume(saved, ...values) {
+  const start = { value: null, operation: 'op', journal: { question: 'book', saved } };
   const lines = [start, ...values.map(value => ({ value }))].map(row => JSON.stringify(row));
   const replay = new Turn(0, actions);
   try {
@@ -69,17 +68,16 @@ function resume(saved, budgetScope, ...values) {
   }
 }
 const facts = { authorized: true, valid: true, revision: initialPreview.revision };
-const [preview, approval, claim] = resume(pending, 'shop', initialPreview, { approved: pending, ...facts });
+const [preview, approval, claim] = resume(pending, initialPreview, { approved: pending, ...facts });
 assert.deepEqual(preview.preview, call);
 assert.deepEqual(approval.pending, pending);
 assert.deepEqual(claim.claim, claimed);
 for (const saved of [pending, claimed]) {
   const incomplete = { ...saved };
   delete incomplete.previewResult;
-  assert.equal(resume(incomplete, 'shop')[0].stop, 'thread_conflict');
-  for (const scope of [undefined, 'other']) assert.equal(resume(saved, scope)[0].stop, 'thread_conflict');
+  assert.equal(resume(incomplete)[0].stop, 'thread_conflict');
 }
-const recovery = resume(claimed, 'shop', { status: 'completed', text: 'Updated' });
+const recovery = resume(claimed, { status: 'completed', text: 'Updated' });
 assert.deepEqual(recovery[0].reconcile, call);
 assert.equal(recovery[1].complete, 'Updated');
 for (const request of recovery) assert.ok(!request.generate && !request.execute && !request.claim);

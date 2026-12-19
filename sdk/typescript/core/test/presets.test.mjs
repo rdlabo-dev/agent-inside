@@ -158,14 +158,13 @@ test('an HTTP run keeps server context private and bills the entire turn', async
     await assistant.run(request({ message: 'red stock?' }), {
       context,
       instructions: 'Help with inventory.',
-      budget: { limitTokens: 20000, usedTokens: 100 },
+      limitTokens: 20000 - 100,
     })
   ).toResponse();
   const body = await response.json();
   assert.equal(reads, 1);
   assert.equal(body.data.text, '12 bottles');
   assert.ok(body.meta.usage.totalTokens > 0);
-  assert.equal(body.meta.budget.usedTokens, 100 + body.meta.usage.totalTokens);
   assert.ok(JSON.stringify(calls).includes('Help with inventory.'));
   assert.doesNotMatch(JSON.stringify([calls, body]), /server-only-user|private-field/);
 });
@@ -426,7 +425,7 @@ test('only reads are eligible for direct lookup in a map with actions and propos
   const result = await createAgent({ provider, tools: { stock, reserve, draft } }).run('red?');
   assert.equal(result.text, '12 bottles');
   assert.deepEqual(Object.keys(calls[0].input.questions.read.criteria).sort(), ['other', 'stock']);
-  await assert.rejects(createAgent({ provider }).run('hi', { budget: 50000 }), /contextBytes/);
+  await assert.rejects(createAgent({ provider }).run('hi', { budget: 50000 }), /budget/);
 });
 
 test('the map cannot replace a confirmation handler or absorb another approval policy', () => {

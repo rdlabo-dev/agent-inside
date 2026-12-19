@@ -69,10 +69,7 @@ async def resume(agent, owner, thread_id, run_id, shop):
 Start with `agent.start_thread(scope=owner)`. Keep the thread ID and pass a
 unique server-generated `run_id` to `thread.run` before work begins. Recovery
 restarts a read from its saved question and completed history. Supply current
-access and the original budget again. A durable budget needs a stable
-nonempty `budget.scope`. Recovery and discard require the same account
-scope. Keep the account balance in trusted storage. A budget stop during
-approval leaves the pending decision available. The thread saves a
+access and the current `limit_tokens` on each run that can call a model. The thread saves a
 correction before acknowledging it to the queue. Repeated inference can incur charges.
 For versioned actions, pass the original `operation` and
 `journal` on both calls. A claim resumes through reconciliation. Never create

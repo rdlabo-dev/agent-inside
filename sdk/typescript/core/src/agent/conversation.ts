@@ -1,4 +1,3 @@
-import { approvalPolicy } from '../usage/policy.js';
 import type { Runtime, ThreadExecution } from '../types/runtime.js';
 import type { StreamSignal } from '../types/events.js';
 import { acceptsEvents } from '../transport/delivery.js';
@@ -29,10 +28,9 @@ import {
 
 import { Control, controlled } from '../conversation/control.js';
 import type { AssistantStorage } from '../conversation/store.js';
-import { BudgetDenied, type ConversationResult } from '../transport/http.js';
-import { responseCode } from '../transport/errors.js';
+import { type ConversationResult } from '../transport/http.js';
 import {
-  requestScope,
+  resolve,
   owner,
   type ResolvedRequest,
   type ExecutionOptions,
@@ -42,8 +40,7 @@ import {
 } from './request.js';
 import { finishTurn } from './turn.js';
 import type { RunResult } from '../types/result.js';
-import { TurnError } from '../usage/settlement.js';
-import { InvalidGrant } from '../usage/accounting.js';
+import { TurnError } from '../usage/with-usage.js';
 import { InvalidAdmission, UnsupportedMedia } from '../usage/limits.js';
 
 function isRequest(message: AgentInput | Request): message is Request {
@@ -59,15 +56,12 @@ function commandFor(message: AgentInput | Request): Submission {
 export function bindAgent(
   runtime: Runtime,
   options: {
-    modelHistory?: import('../routing/outcomes.js').ModelHistory;
-    accounts: import('../usage/budget-store.js').BudgetStore;
     execution?: ExecutionServices;
     storage?: AssistantStorage;
     availableTools: ReturnType<typeof import('../tools/access.js').toolAvailability>;
   },
 ) {
   const store = stateStore(options.storage?.conversations ?? memoryThreadStore());
-  const resolve = requestScope(options);
   const titles = new Map(runtime.catalog.flatMap(t => (t.title ? [[t.name, t.title] as const] : [])));
 
   function open(id: string | null, fresh: boolean, identity: { scope?: readonly string[] }) {
@@ -84,8 +78,8 @@ export function bindAgent(
       if (options.execution && !scope) throw new TypeError('Durable execution requires a trusted scope');
       if (options.execution?.checkpoints && settings.output !== undefined)
         throw new InvalidAdmission('Durable execution requires a text turn');
-      const request = resolve(settings, scope);
-      // Capture grants and limits before awaiting an untrusted request body.
+      const request = resolve(settings);
+      // Capture limits before awaiting an untrusted request body.
       if (input.kind === 'http') {
         const incoming = input.request.signal;
         request.signal = request.signal ? AbortSignal.any([incoming, request.signal]) : incoming;
@@ -115,10 +109,6 @@ export function bindAgent(
         input.kind !== 'resume'
       )
         throw new InvalidAdmission('This provider does not support maxOutputTokens');
-      const reservation = request.budgetScope === undefined ? request.allowance : undefined;
-      if (reservation && execution?.checkpoints)
-        throw new InvalidAdmission('Checkpoints require an identifiable token allowance');
-      const approval = execution?.interrupts ? approvalPolicy(reservation) : undefined;
       let command: RunCommand;
       if (input.kind === 'http') {
         const parsed = await readTurn(input.request, request.signal ?? input.request.signal);
@@ -148,7 +138,6 @@ export function bindAgent(
       async function execute(run: RunContext): Promise<RunResult> {
         const { observation, request } = run;
         observation.titles = titles;
-        observation.modelHistory = options.modelHistory;
         observation.interrupts = !!execution?.interrupts;
         observation.requireApproval = !!execution?.requireApproval;
         observation.reviewPreview = execution?.reviewPreview;
@@ -160,7 +149,6 @@ export function bindAgent(
           execution?.checkpoints ? 'checkpoint' : undefined,
         );
         if (!session) return finishTurn(id, undefined, { errorCode: 'forbidden' });
-        session.approval = approval;
         observation.maxParallelReads = request.limits?.maxParallelReads;
         const { signal } = run;
         const { key, context, activeNames } = session;
@@ -275,15 +263,7 @@ export function bindAgent(
             const result = await (lock ? schedule(store, lock, () => execute(run)) : execute(run));
             return run.finish(result);
           } catch (error) {
-            if (error instanceof BudgetDenied) {
-              const code = responseCode(error.response);
-              return run.finish(finishTurn(id, undefined, { errorCode: code, denial: error.response }));
-            }
-            if (
-              error instanceof InvalidAdmission ||
-              (error instanceof TurnError && error.cause instanceof InvalidGrant)
-            )
-              throw error;
+            if (error instanceof InvalidAdmission) throw error;
             return run.finish(
               finishTurn(id, result ?? settled ?? (error instanceof TurnError ? error : undefined), {
                 errorCode: run.signal.aborted ? 'cancelled' : 'internal_error',
@@ -294,12 +274,12 @@ export function bindAgent(
         emit,
       );
     }
-    async function discard(runId: string, settings: Pick<ExecutionOptions, 'context' | 'signal' | 'budget'> = {}) {
+    async function discard(runId: string, settings: Pick<ExecutionOptions, 'context' | 'signal'> = {}) {
       checkLimitPlacement(settings);
       const policy = options.execution?.checkpoints;
       if (id === null || !scope || !policy || !runId || typeof runId !== 'string') return false;
-      checkKeys(settings, ['context', 'signal', 'budget'], 'discard');
-      const request = resolve(settings, scope);
+      checkKeys(settings, ['context', 'signal'], 'discard');
+      const request = resolve(settings);
       const { signal } = request;
       const lock = threadKey(id, scope);
       return serialize(store, lock, async () => {

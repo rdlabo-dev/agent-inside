@@ -117,7 +117,7 @@ const _providers: (Provider | AiSdkConnection)[] = [
 ];
 createAgent({ model: direct, tools: { check, note, reserve: action } })
   .startThread()
-  .run('stock?', { budget: { limitTokens: 300 } });
+  .run('stock?', { limitTokens: 300 });
 // @ts-expect-error A direct provider cannot assume that an SDK handler is a read.
 createAgent({ model: direct, tools: { legacy } });
 // @ts-expect-error A direct preset already owns the decision function.
@@ -163,7 +163,7 @@ const req = 'red';
 server.run(req, {
   scope: ['a'],
   context: { inventory: { count: () => 2 } },
-  budget: { limitTokens: 10, usedTokens: 1 },
+  limitTokens: 9,
 });
 // @ts-expect-error Context-bound tools require a request.
 server.run(req);
@@ -225,7 +225,6 @@ shared.run(req, { ...scopeOptions, budget: { limitTokens: 20, scope: 'org' } });
 import { createAgentClient, createReplyDecoder, type ClientResult } from '@agent-inside/core/client';
 const browser = await createAgentClient({ endpoint: '/chat' }).send('red');
 browser.meta.usage.totalTokens satisfies number | null;
-browser.meta.budget?.remainingTokens satisfies number | undefined;
 // @ts-expect-error Old structured field names are invalid on a text turn.
 void browser.meta.usage.tokens;
 // @ts-expect-error A type argument cannot validate an unknown network payload.
@@ -263,8 +262,8 @@ const fixedGrants = { model: aiSdk(preset), allowedTools: [] };
 createAgent(fixedGrants);
 // @ts-expect-error A thread stores only identity.
 agent.startThread(grants);
-// @ts-expect-error Budgets belong on execution or registration.
-agent.resumeThread('id', { ...grants, budget: { limitTokens: 0 } });
+// @ts-expect-error Token limits belong on each run.
+agent.resumeThread('id', { ...grants, limitTokens: 0 });
 const price = operation({
   kind: ToolKind.Read,
   description: 'Price',
@@ -526,12 +525,3 @@ portable({ ...stockOutput, execute: async () => (Math.random() > 0.5 ? null : 2)
 agent.run({ content: [{ type: 'image', mediaType: 'image/png', data: new Uint8Array(10) }] });
 // @ts-expect-error Remote URLs cannot be substituted for attachment bytes.
 agent.runStreamed({ content: [{ type: 'image', mediaType: 'image/png', data: 'https://invalid.example' }] });
-
-import { createBudget } from '@agent-inside/core';
-createAgent({
-  model: aiSdk(openRouter('test')),
-}).run('hi', {
-  budget: createBudget({ limits: [{ metric: 'tokens', period: 'day', limit: 100000, reserve: 10000 }] }),
-});
-// @ts-expect-error Only dispatch limits can select a tool.
-createBudget({ limits: [{ metric: 'tokens', period: 'day', limit: 10, reserve: 5, tool: 'stock' }] });

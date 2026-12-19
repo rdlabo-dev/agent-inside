@@ -243,7 +243,6 @@ fn closed_shapes_apply_to_approval_recovery_and_reject_unsupported_catalogs() {
             json!({"question":"Reserve", "call":{"name":"reserve","args":{"lines":[item]}}});
         let request = turn.recover(Journal {
             question: "Reserve".into(),
-            budget_scope: None,
             saved,
         });
         assert_eq!(request, json!({"stop":"thread_conflict"}));
@@ -399,34 +398,6 @@ fn pending_approval_resumes_only_the_saved_call_and_rechecks_authority() {
         step(&mut winner, json!({"value":true}))["execute"],
         json!([action])
     );
-}
-
-#[test]
-fn budget_scope_binds_pending_and_claimed_operations() {
-    fn begin(saved: Value, scope: Option<&str>) -> Value {
-        let mut journal = json!({"question":"Reserve","saved":saved});
-        if let Some(scope) = scope {
-            journal["budgetScope"] = json!(scope);
-        }
-        json!({"value":null, "journal":journal, "operation":"order-1"})
-    }
-    let mut turn = inventory();
-    step(&mut turn, begin(Value::Null, Some("shop")));
-    let call = json!({"name":"reserve","args":{"sku":"red"}});
-    step(&mut turn, json!({"value":{"calls":[call]}}));
-    step(&mut turn, json!({"value":"accept"}));
-    let pending = step(&mut turn, json!({"value":false}))["pending"].clone();
-    let mut resumed = inventory();
-    let request = step(&mut resumed, begin(pending.clone(), Some("shop")));
-    assert_eq!(request["approve"], call);
-    let claim = step(&mut resumed, json!({"value":true}))["claim"].clone();
-    for saved in [pending, claim] {
-        assert_eq!(saved["budgetScope"], "shop");
-        for scope in [None, Some("other")] {
-            let result = step(&mut inventory(), begin(saved.clone(), scope));
-            assert_eq!(result["stop"], "thread_conflict");
-        }
-    }
 }
 
 #[test]
@@ -957,44 +928,6 @@ fn latest_clarification_takes_precedence_over_an_older_argument_rejection() {
             assert_eq!(reply["complete"], PROMPTS.declined_operation[verdict]);
         }
     }
-}
-
-#[test]
-fn cached_charge_and_reported_cost_fill_the_last_fraction_of_a_budget() {
-    let mut turn = start(3, "[]").unwrap();
-    let policy = json!({"tokenLimit":100,"reserveTokens":10,"costLimit":0.3,"reserveCost":0.1});
-    fn transact(turn: &Turn, request: Value) -> Value {
-        serde_json::from_str(&turn.transact(&request.to_string()).unwrap()).unwrap()
-    }
-    let held = transact(&turn, json!({"id":"first","policy":policy}));
-    // One ordinary and one cached input cost exactly 0.1 together.
-    let rate = json!({"input":75000,"cachedInput":25000,"output":1});
-    turn.usage
-        .record(
-            "generate",
-            Some(2),
-            &json!({"inputTokens":2,"cachedInputTokens":1,"outputTokens":0,"rate":rate}),
-        )
-        .unwrap();
-    turn.usage
-        .record(
-            "review",
-            Some(1),
-            &json!({"inputTokens":1,"outputTokens":0,"rate":rate,"cost":"0.1"}),
-        )
-        .unwrap();
-    let settled = transact(&turn, json!({"id":"first","account":held["account"]}));
-    assert_eq!(settled["account"]["usd"], "0.2");
-    let last = transact(
-        &turn,
-        json!({"id":"last","policy":policy,"account":settled["account"]}),
-    );
-    assert_eq!(last["granted"], true);
-    let extra = transact(
-        &turn,
-        json!({"id":"extra","policy":policy,"account":last["account"]}),
-    );
-    assert_eq!(extra["granted"], false);
 }
 
 #[test]

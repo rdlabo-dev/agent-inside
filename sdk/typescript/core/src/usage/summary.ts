@@ -3,7 +3,7 @@ import { tokenTotal } from './accounting.js';
 
 type Counts = Pick<Usage, 'inputTokens' | 'outputTokens'>;
 
-/** Server-side reporting only. External calls do not change the turn or settle a budget. */
+/** Server-side reporting only. External calls do not change the turn or consume its token limit. */
 export function summarizeRun(
   turn: Pick<RunResult, 'trace' | 'usage'>,
   ...external: readonly (Counts | undefined)[]

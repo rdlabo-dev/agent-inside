@@ -1,11 +1,9 @@
-import type { ApprovalBudget } from '../usage/policy.js';
 import { historyKey, type StateKey, type StateStore } from '../conversation/thread-store.js';
 import type { ThreadState } from '../conversation/thread-state.js';
 import type { ResolvedRequest } from './request.js';
 export class AccessRevoked extends Error {}
 
-export interface AuthorizedThread extends Pick<ResolvedRequest, 'signal' | 'budgetScope' | 'context' | 'activeNames'> {
-  approval?: ApprovalBudget;
+export interface AuthorizedThread extends Pick<ResolvedRequest, 'signal' | 'context' | 'activeNames'> {
   key: StateKey;
   history: string;
   state?: ThreadState;
@@ -19,7 +17,7 @@ export async function loadAuthorized(
   select: (context?: object) => string[],
   mode?: 'checkpoint' | 'discard',
 ): Promise<AuthorizedThread | null> {
-  const { signal, budgetScope } = request;
+  const { signal } = request;
   signal?.throwIfAborted();
   const context = request.refresh ? await request.refresh() : request.context;
   signal?.throwIfAborted();
@@ -43,7 +41,6 @@ export async function loadAuthorized(
     history,
     state,
     signal,
-    budgetScope,
     context,
     activeNames,
   };

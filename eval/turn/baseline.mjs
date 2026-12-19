@@ -124,7 +124,6 @@ async function run(scenario, workers, direct) {
     }),
   };
   const limits = { maxSteps: scenario.maxSteps, maxParallelReads: 2 };
-  if (scenario.maxTokens !== undefined) limits.maxTokens = scenario.maxTokens;
   const tiers = new Map(Object.entries(provider.models).map(([tier, model]) => [model, tier]));
   if (direct) {
     const generations = [];
@@ -166,7 +165,7 @@ async function run(scenario, workers, direct) {
       },
       provider: observed,
       tools,
-      limits,
+      limits: { ...limits, maxTokens: scenario.maxTokens },
       question: scenario.question,
       signal: new AbortController().signal,
     });
@@ -190,7 +189,7 @@ async function run(scenario, workers, direct) {
   const turn = await createAgent({
     model: Object.assign(workers ? provider : aiSdk(provider), { rates: rates }),
     tools,
-  }).run(scenario.question, { scope: ['owner'], limits });
+  }).run(scenario.question, { scope: ['owner'], limits, limitTokens: scenario.maxTokens });
   checkEvidence();
   assert.deepEqual(
     reviewed,

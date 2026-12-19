@@ -21,7 +21,7 @@ function session(user, count, usedTokens = 0) {
   return {
     scope: ['venue', user],
     context: { inventory: { count: async () => count }, secret: 'do-not-publish' },
-    budget: { limitTokens: 10000, usedTokens },
+    limitTokens: 10000 - usedTokens,
   };
 }
 function server(options = {}) {
@@ -82,8 +82,6 @@ test('parallel requests isolate tools, storage and spending even when callbacks 
   const [aBody, bBody] = await Promise.all([a.json(), second.json()]);
   assert.equal(aBody.data.text, 'red: 12 bottles');
   assert.equal(bBody.data.text, 'red: 30 bottles');
-  assert.equal(aBody.meta.budget.usedTokens, 216);
-  assert.equal(bBody.meta.budget.usedTokens, 516);
   assert.notEqual(a.headers.get('X-Thread-Id'), second.headers.get('X-Thread-Id'));
   assert.equal(rows.size, 2);
   assert.doesNotMatch(JSON.stringify([...rows.values()]), /do-not-publish|alice|bob/);
@@ -93,17 +91,6 @@ test('parallel requests isolate tools, storage and spending even when callbacks 
   });
   const next = await again.json();
   assert.equal(next.data.text, 'red: 21 bottles');
-  assert.equal(next.meta.budget.usedTokens, 232);
-});
-
-test('an explicit organization allowance is shared across users without sharing conversation access', async () => {
-  const assistant = server();
-  const budget = { limitTokens: 17, accountId: 'venue' };
-  const first = await handleAgent(assistant, post(), { ...session('a', 1), budget });
-  assert.equal(first.status, 200);
-  const denied = await handleAgent(assistant, post(), { ...session('b', 2), budget });
-  assert.equal(denied.status, 429);
-  assert.equal(denied.headers.has('X-Thread-Id'), false);
 });
 
 test('request data is host-only and cannot override fixed settings or use an unscoped fallback', async () => {
@@ -118,41 +105,10 @@ test('request data is host-only and cannot override fixed settings or use an uns
   await assert.rejects(handleAgent(assistant, post(), { scope: ['a'], context: null }), /context/);
   await assert.rejects(handleAgent(assistant, post(), { ...trusted, state: {} }), /conversation/);
   assert.throws(() => server({ context: {} }), /context/);
-  assert.throws(() => server({ budget: { limitTokens: 1 } }), /budget/);
+  assert.throws(() => server({ limitTokens: 1 }), /limitTokens/);
 });
 
-test('one shared account holds a pending turn across separate conversations', async () => {
-  const assistant = server();
-  let release;
-  const pending = new Promise(resolve => {
-    release = resolve;
-  });
-  let started;
-  const entered = new Promise(resolve => {
-    started = resolve;
-  });
-  const original = session('a', 12);
-  original.budget = { limitTokens: 100 };
-  original.context.inventory.count = async () => {
-    started();
-    await pending;
-    return 12;
-  };
-  const first = handleAgent(assistant, post(), original);
-  await entered;
-  try {
-    const other = { ...session('a', 21), budget: { limitTokens: 100 } };
-    const second = await handleAgent(assistant, post(), other);
-    assert.equal(second.status, 429);
-  } finally {
-    release();
-  }
-  assert.equal((await first).status, 200);
-  const next = await handleAgent(assistant, post(), { ...session('a', 21), budget: { limitTokens: 100 } });
-  assert.equal((await next.json()).meta.budget.usedTokens, 32);
-});
-
-test('a permission snapshot partitions history without splitting the billing account', async () => {
+test('a permission snapshot partitions history independently of the token limit', async () => {
   const assistant = server();
   const user = session('alice', 12);
   const first = handleAgent(assistant, post(), user);
@@ -173,7 +129,7 @@ test('a permission snapshot partitions history without splitting the billing acc
       await handleAgent(assistant, post(), {
         ...user,
         context: { ...user.context, canReadStock: false },
-        budget: { limitTokens: 34 },
+        limitTokens: 0,
       })
     ).status,
     429,
@@ -271,17 +227,16 @@ test('the HTTP example enforces per-request limits and clears an invalid stored 
     userId: 'alice',
     inventory: { count: () => 12 },
     canReadStock: true,
-    limits: { maxTokens: 0 },
+    limitTokens: 0,
   };
   assert.equal((await handleInventory(agent, post(), user, session)).status, 404);
   assert.equal(session.threadId, undefined);
   const denied = await handleInventory(agent, post(), user, session);
   assert.equal(denied.status, 429);
   const hidden = Object.defineProperty({}, 'maxTokens', { value: 0 });
-  const blocked = await handleInventory(agent, post(), { ...user, limits: hidden }, session);
-  assert.equal(blocked.status, 429);
+  await assert.rejects(handleInventory(agent, post(), { ...user, limits: hidden }, session), /maxTokens/);
   await assert.rejects(handleAgent(agent, post(), Object.create({ maxTokens: 0 })), /plain request options/);
-  await assert.rejects(handleAgent(agent, post(), { budget: { limitTokens: 100, maxTokens: 0 } }), /limits.maxTokens/);
+  await assert.rejects(handleAgent(agent, post(), { budget: { limitTokens: 100, maxTokens: 0 } }), /budget/);
   assert.equal(calls, 0);
   await assert.rejects(handleAgent(agent, post(), { maxTokens: 0 }), /Unsupported request option/);
   await assert.rejects(handleAgent(agent, post(), { limits: [] }), /plain limits/);
@@ -336,9 +291,9 @@ test('queued turns capture the ceiling at admission', async () => {
   const user = { tenantId: 'shop', userId: 'alice', inventory: { count: () => 12 }, canReadStock: true };
   const chat = {};
   const first = handleInventory(agent, post(), user, chat);
-  const limits = { maxTokens: 0 };
-  const second = handleInventory(agent, post(), { ...user, limits }, chat);
-  limits.maxTokens = 100;
+  const limited = { ...user, limitTokens: 0 };
+  const second = handleInventory(agent, post(), limited, chat);
+  limited.limitTokens = 100;
   assert.equal((await first).status, 200);
   assert.equal((await second).status, 429);
 });

@@ -41,7 +41,7 @@ also depends on which venue the manager can access and which records
 count as orders.
 
 1. **Authorize the request.** The restaurant app
-   connects Workers AI, checks rate limits and binds the organization budget.
+   connects Workers AI, checks rate limits and computes the remaining tokens.
    The restaurant app verifies venue membership and decides which records can be read.
 2. **Select and check a tool.** Agent Inside asks Jev about difficulty
    and candidate reads, routes the request and reviews the proposed call

@@ -36,7 +36,7 @@ accepts multipart attachments sent by `createAgentClient`. Verify file contents
 and MIME types before passing binary input to the agent. Extra body fields
 are rejected. If the app needs its own fields, use `readAgentRequest(request)`
 from `@agent-inside/core` and validate its `context` before use. Keep permissions,
-scope, budget and thread ownership under server control.
+scope, token limits and thread ownership under server control.
 
 ## Share one agent
 
@@ -82,7 +82,7 @@ export async function handle(
     scope: [tenantId, userId],
     threadId,
     context: { ...context, canReadStock },
-    budget: { limitTokens, usedTokens },
+    limitTokens: Math.max(0, limitTokens - usedTokens),
   });
   if (turn.finishReason === 'completed' || turn.finishReason === 'interrupted') session.threadId = turn.threadId;
   if (turn.errorCode === 'thread_not_found' && session.threadId === threadId) delete session.threadId;
@@ -108,7 +108,7 @@ Use the final turn to save the thread ID. The browser receives it in
 `meta.threadId` on the terminal reply.
 
 Completed text replies include `data.text`, `data.finishReason`, `meta.threadId`,
-`meta.usage.totalTokens` and an optional `meta.budget`. JSON conversation responses also
+`meta.usage.totalTokens`. JSON conversation responses also
 return `X-Thread-Id`. An approval prompt carries `data.text` and `meta.interrupt`. Keep traces and service context private.
 
 ## Per-user tool permissions
@@ -140,13 +140,13 @@ and recheck changing access in the service before committing a write.
 The agent partitions history by the effective tool names, independent of order.
 Start a fresh chat after a permission change. To invalidate history when
 the same tools expose different records, include a permission version in
-`scope` and set a stable `budget.accountId` to keep the same billing account.
+`scope`.
 Old records remain subject to your storage retention policy.
 
 When access changes, clear the chat ID and hide the previous transcript.
 If the server detects a mismatch first, return the 404, clear that session's
 stale ID and let the user start a new chat with their next message. Never
-replay a possible write automatically. Keep the same billing account.
+replay a possible write automatically. Recompute the remaining tokens before a new run.
 
 ## Pass private context to a read
 
@@ -194,7 +194,7 @@ const chat = createAgentClient({ endpoint: '/assistant' });
 const reply = await chat.send('How many bottles?');
 if (reply.finishReason === 'completed') console.log(reply.data.text);
 else console.log(reply.interrupt.summary);
-console.log(reply.meta.usage.totalTokens, reply.meta.budget?.remainingTokens);
+console.log(reply.meta.usage.totalTokens);
 ```
 
 Every successful JSON response and terminal SSE `reply` carries an
@@ -261,8 +261,7 @@ is `exhausted`.
 
 Default errors provide a stable `code` and an English `message`. Import
 `AgentErrorCode` from `@agent-inside/core` in the client to
-translate them. For example, HTTP 429 can mean `BudgetBusy` (pending
-reservations), `BudgetExceeded` (no allowance), or `RateLimited` (request
+translate them. For example, HTTP 429 can mean `BudgetExceeded` (no allowance), or `RateLimited` (request
 frequency). The application knows when its allowance resets.
 
 ```json

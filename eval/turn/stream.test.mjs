@@ -257,7 +257,7 @@ test('invalid limits prevent even a metered classifier from starting', async () 
   assert.equal(calls, 0);
 });
 
-test('zero generations skip classification, reservation and model calls', async () => {
+test('zero generations skip classification and model calls', async () => {
   const result = await direct({
     provider: workersProvider({ run: assert.fail }, 'qa'),
     tools: {},
@@ -265,7 +265,6 @@ test('zero generations skip classification, reservation and model calls', async 
     question: 'Ready?',
     signal: new AbortController().signal,
     limits: { maxSteps: 0 },
-    budget: { update: assert.fail },
     routing: assert.fail,
   });
   assert.equal(result.finishReason, 'max_steps');

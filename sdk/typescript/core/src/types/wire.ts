@@ -1,11 +1,4 @@
 // Public JSON shapes shared by the browser and server. Keep independent of runtime and schema libraries.
-/** The public balance: limit, settled spend and what remains. */
-export interface TokenBudget {
-  limitTokens: number;
-  usedTokens: number;
-  remainingTokens: number;
-}
-
 /** Display this preview to the user and return its interruptId with their decision before it expires. */
 export interface Interrupt {
   readonly title?: string;
@@ -15,11 +8,10 @@ export interface Interrupt {
   readonly summary: string;
   readonly expiresAt: number;
 }
-/** Public thread and usage information returned alongside a reply, with optional balance and checkpoint. */
+/** Public thread and usage information returned alongside a reply, with an optional checkpoint. */
 export interface ResponseMetadata {
   threadId: string | null;
   usage: { totalTokens: number | null };
-  budget?: TokenBudget;
   checkpoint?: { through: string; summary: string };
 }
 

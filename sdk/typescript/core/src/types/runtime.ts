@@ -17,8 +17,6 @@ export interface ModelFacts {
   rates?: import('./usage.js').Rates;
   /** Optional UTF-8 JSON message limits keyed by model id, excluding tool schemas. */
   modelInputBytes?: import('../context/live-history.js').ModelInputBytes;
-  /** Observed usage and reviewer decisions. */
-  modelHistory?: import('../routing/outcomes.js').ModelHistory;
 }
 
 export interface ThreadExecution extends ResolvedRequest {

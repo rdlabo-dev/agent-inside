@@ -21,7 +21,7 @@ ownership across the runtime and its hosts.
 | Tools | Portable schema constraints, eligible batches, dispatch order and disclosure rules | Native type hints, Standard Schema transforms, validated inputs, actual functions and app-specific projections |
 | Approval | What requires approval, what it must match and how a receipt affects the turn | Authenticated identity, user decision, atomic consumption, idempotent commit and reconciliation |
 | Context | Selection, compression policy, ordering and snapshot invariants | History pages, token measurements, summary calls, storage and locking |
-| Usage | Charge arithmetic, limits and settlement rules | Usage reports, rates, account identity and atomic reservations and settlement |
+| Usage | Charge arithmetic and token checks | Usage reports, rates, account identity and atomic reservations and settlement |
 | Auth | Scope intersection and delegation rules | Login, OAuth protocol, credential verification, revocation and current membership |
 | MCP | Shared tool contract, allowed operations and result mapping | Protocol SDK, session and transport. Direct calls stay usable without a model or a chat loop |
 | Events | Ordering, public failure categories and retry safety | Native exceptions, cancellation, delivery, OpenTelemetry export and framework integration |
@@ -50,9 +50,8 @@ ownership across the runtime and its hosts.
   transport retries against the same limit. [Rust](src/policy.rs) exports
   the default of five and the unsigned 32-bit maximum to TypeScript.
   Set the generation limit per invocation. Zero skips
-  model work and new reservations, while saved approvals can still resume.
-- Workers and Python construct the turn before reserving budget or
-  classifying input. Rust validates limits. Adapters reject values that
+  model work, while saved approvals can still resume.
+- Workers and Python construct the turn before classifying input. Rust validates limits. Adapters reject values that
   JSON would silently coerce. Native replay can supply limits on its
   first receipt.
 - Rust selects visible dispatch indices and replacements separately for
@@ -66,7 +65,7 @@ ownership across the runtime and its hosts.
 | Remaining code | Reason to keep it and condition for removal |
 | --- | --- |
 | Published turn bindings | The JS host still owns the provider conversation, structured reply tools, native values, asynchronous dispatch and history. Both public paths pass interned signatures to the same Rust driver after native argument validation. Keep the binding tests for transformed inputs, resumed reads, cancellation and shared buffers. |
-| Published routing, history, account storage, approval and event handling | The probes cover a subset. Require compatible provider streaming, persistent history, atomic settlement, permission rechecks, write recovery and event order on each supported target before replacing the corresponding policy. |
+| Published routing, history, approval and event handling | The probes cover a subset. Require compatible provider streaming, persistent history, usage reporting, permission rechecks, write recovery and event order on each supported target before replacing the corresponding policy. |
 | Workers call normalization and Python signature handling | Workers retains provider IDs, native validation and transformations. Python expands function defaults and checks native types. Share any further policy once equivalent typed receipts can preserve these details. Keep native adapters for types and I/O. |
 | Private host catalog and receipt handling | Workers direct execution accepts actions only with a versioned journal. Python supports both legacy and versioned journals. Native probes replay fixed proposals. Keep permission checks and atomic claims with the host. |
 | Published auth and MCP | The npm driver applies the Rust grant policy for scope intersection and delegation. The TypeScript SDK evaluates `enabled` at discovery and dispatch. The host verifies credentials, refreshes membership and parent grants, checks app-defined resource containment and handles HTTP challenges. |

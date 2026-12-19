@@ -16,14 +16,13 @@ export interface ExecutionCheckpoint {
   message: string;
   expiresAt: number;
   totalTokens: number;
-  budgetScope?: string;
   facts: Fact[];
   replayFrom?: number;
   write?: { name: string; key: string; state: 'claimed' | 'completed' };
 }
 
 export type Receipt =
-  | ({ interruptId: string; state: 'claimed' } & Pick<Pending, 'budgetScope' | 'tokenScope' | 'name' | 'version'>)
+  | ({ interruptId: string; state: 'claimed' } & Pick<Pending, 'name' | 'version'>)
   | { interruptId: string; state: 'completed' | 'declined' | 'expired' | 'invalidated' };
 export interface ThreadState extends Conversation {
   access?: string;

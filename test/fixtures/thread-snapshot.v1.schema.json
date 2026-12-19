@@ -127,13 +127,13 @@
               "minLength": 1
             },
             "constraints": {
-              "maxItems": 8,
               "type": "array",
               "items": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 1024
-              }
+              },
+              "maxItems": 8
             }
           },
           "required": [
@@ -171,14 +171,6 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
-                },
-                "budgetScope": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "tokenScope": {
-                  "type": "string",
-                  "minLength": 1
                 },
                 "previewJson": {
                   "type": "string",
@@ -224,14 +216,6 @@
                 "state": {
                   "type": "string",
                   "const": "claimed"
-                },
-                "budgetScope": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "tokenScope": {
-                  "type": "string",
-                  "minLength": 1
                 }
               },
               "required": [
@@ -317,10 +301,6 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991
-            },
-            "budgetScope": {
-              "type": "string",
-              "minLength": 1
             },
             "facts": {
               "type": "array",

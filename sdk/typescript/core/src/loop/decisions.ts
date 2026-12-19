@@ -22,13 +22,13 @@ export function decisions(
     mediaReview?: { decide: JevDecision; parts: readonly import('../types/input.js').InputPart[] };
     jev: JevDecision;
     rates?: Rates;
-    maxTurnTokens?: number;
+    limitTokens?: number;
   },
   observation: Observation,
   turnSignal?: AbortSignal,
   output?: import('./output.js').OutputContract,
 ) {
-  const ledger = usageLedger(observation, options.rates, options.maxTurnTokens);
+  const ledger = usageLedger(observation, options.rates, options.limitTokens);
   function decision(stage: 'classify' | 'review', decide = options.jev): JevDecision {
     return async input => {
       if (!ledger.canStart()) return undefined;

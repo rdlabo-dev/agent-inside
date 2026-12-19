@@ -396,47 +396,6 @@ for (const approved of [true, false])
     assert.equal(writes, approved ? 1 : 0);
   });
 
-test('a checkpoint cannot move its run budget to another worker account or drop it', async () => {
-  const store = lockedStore(),
-    log = [];
-  let writes = 0;
-  const tools = {
-    reserve: tool({
-      kind: ToolKind.Action,
-      description: 'Reserve',
-      inputSchema,
-      approval: 'required',
-      preview: () => ({ summary: 'red', revision: '1', changes: {} }),
-      execute: () => ++writes,
-    }),
-  };
-  const create = () => register(actionSdk(log), tools, store);
-  const settings = accountId => (accountId ? { budget: { accountId, limitTokens: 50000 } } : {});
-  const thread = create().startThread({ scope });
-  const first = await thread.run('reserve', settings('a'));
-  const decision = { interruptId: first.interrupt.interruptId, approved: true };
-  for (const account of ['b', undefined]) {
-    const other = create().resumeThread(thread.id, { scope });
-    assert.equal((await other.resume(decision, settings(account))).errorCode, 'thread_conflict');
-  }
-  assert.equal(writes, 0);
-  const failSave = store.save;
-  store.save = async (key, row) => {
-    if (!JSON.parse(row).state.execution) throw Error('offline');
-    await failSave(key, row);
-  };
-  assert.equal((await thread.resume(decision, settings('a'))).errorCode, 'internal_error');
-  assert.equal(writes, 1);
-  const runId = checkpoint(store).runId;
-  assert.equal(
-    (await create().resumeThread(thread.id, { scope }).recover(runId, settings('b'))).errorCode,
-    'thread_conflict',
-  );
-  store.save = failSave;
-  assert.equal((await thread.recover(runId, settings('a'))).finishReason, 'completed');
-  assert.equal(writes, 1);
-});
-
 function evidenceProvider(kind, log, reviews) {
   if (kind === 'direct') return direct(log, 'other', reviews);
   const provider = actionSdk(log);
@@ -851,12 +810,11 @@ for (const kind of ['sdk', 'direct'])
       provider: kind === 'sdk' ? localProvider : direct([]),
       tools: { stock },
     });
-    const run = agent.runStreamed('red', { budget: { limitTokens: 100000 }, onEvent: e => events.push(e) });
+    const run = agent.runStreamed('red', { limitTokens: 100000, onEvent: e => events.push(e) });
 
     const turn = await run.result;
     assert.equal(turn.finishReason, 'cancelled');
     assert.ok(turn.usage.totalTokens > 0);
-    assert.equal(turn.budget.usedTokens, turn.usage.totalTokens);
     assert.deepEqual(
       events.filter(e => e.type === 'run.completed').map(e => e.totalTokens),
       [turn.usage.totalTokens],
@@ -1017,7 +975,8 @@ for (const kind of ['sdk', 'direct'])
       });
       const stream = agent.runStreamed('red', {
         onEvent: e => events.push(e),
-        limits: { maxSteps: 1, ...(reason === 'budget_exceeded' && { maxTokens: 4 }) },
+        limits: { maxSteps: 1 },
+        ...(reason === 'budget_exceeded' && { limitTokens: 4 }),
       });
       const observed = await Array.fromAsync(stream.events);
       const turn = await stream.result;
@@ -1061,7 +1020,7 @@ test('failed usage and retry success are each counted once', async () => {
     },
     'gw',
   );
-  const result = await createAgent({ provider }).run('test', { budget: { limitTokens: 5000 } });
+  const result = await createAgent({ provider }).run('test', { limitTokens: 5000 });
   assert.equal(result.finishReason, 'completed');
   assert.deepEqual(
     result.usage.calls.filter(c => c.stage === 'generate').map(c => [c.tokens, c.cost]),
@@ -1071,7 +1030,6 @@ test('failed usage and retry success are each counted once', async () => {
     ],
   );
   assert.equal(result.usage.totalTokens, 802);
-  assert.equal(result.budget.usedTokens, 802);
 });
 
 for (const target of ['generation', 'decision', 'workers'])
@@ -1089,7 +1047,7 @@ for (const target of ['generation', 'decision', 'workers'])
       provider,
 
       tools: { stock: tool({ kind: ToolKind.Read, inputSchema, description: 'Stock', execute: () => 1 }) },
-    }).run('red', { limits: { maxTokens: 100 } });
+    }).run('red', { limitTokens: 100 });
     assert.equal(result.usage.calls.at(-1)?.tokens, target === 'generation' ? 130 : 510);
     if (target !== 'generation') assert.equal(result.usage.calls.length, 1);
   });
@@ -1159,7 +1117,7 @@ test('an explicit interrupt override cannot disable required approval', async ()
         },
       },
     }).run('reserve', { scope, budget: { maxTurnTokens: 100, async reserve() {} } }),
-    /identifiable/,
+    /budget/,
   );
   assert.equal(reads, 1);
   for (const execution of [
@@ -1200,7 +1158,7 @@ test('closed streams and rejected observers do not lose charges after final stor
     async onEvent() {
       throw Error('offline');
     },
-    budget: { limitTokens: 5000 },
+    limitTokens: 5000,
   });
   for await (const event of stream.events) {
     if (event.type === 'tool.completed') break;
@@ -1208,9 +1166,8 @@ test('closed streams and rejected observers do not lose charges after final stor
   const result = await stream.result;
   assert.equal(result.errorCode, 'internal_error');
   assert.ok(result.usage.totalTokens > 0);
-  assert.equal(result.budget.usedTokens, result.usage.totalTokens);
   assert.equal(checkpoint(store).runId, result.runId);
-  assert.equal(await thread.discard(result.runId, { budget: { limitTokens: 5000 } }), true);
+  assert.equal(await thread.discard(result.runId), true);
 });
 
 for (const [usage, expected, status] of [

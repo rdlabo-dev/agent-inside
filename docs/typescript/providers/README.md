@@ -38,7 +38,7 @@ Use `createAgent({ model, tools })` at the root for direct connections and `aiSd
 `ToolKind.Action` or `ToolKind.Proposal` on every preset. Use
 `thread.run(message)` and read `turn.text`, `turn.usage` and
 `turn.trace` across providers. Use [scoped threads](../conversations.md#continue-a-thread) for persistence.
-A simple `budget: { limitTokens, usedTokens }` works across presets.
+Pass `limitTokens` on each run with any preset.
 
 The root API returns a string in `text` for both `agent.run` and `thread.run`.
 Both transports return [Action replies](../conversations.md#actions-and-existing-tools) directly.

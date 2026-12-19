@@ -15,6 +15,14 @@ class Usage:
     calls: tuple = field(default=(), compare=False)
 
 
+def _attach_usage(error, usage):
+    # Preserve the original exception, even if it disallows custom attributes.
+    try:
+        error.usage = usage
+    except (AttributeError, TypeError):
+        pass
+
+
 @dataclass(frozen=True)
 class Result:
     """The outcome of one turn, including its finish reason, usage and any answer or proposal."""

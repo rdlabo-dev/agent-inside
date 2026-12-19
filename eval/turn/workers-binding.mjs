@@ -88,7 +88,7 @@ function reviewInput(question, messages, observations, request, tool, call) {
 
 /** @param {{ provider: Function, tools: object, instructions: string, limits?: object,
  * question: string, signal: AbortSignal, selected?: Function, onRejected?: Function,
- * steering?: object, prior?: string[][], routing?: unknown, journal?: object, budget?: object, onEvent?: Function }} options */
+ * steering?: object, prior?: string[][], routing?: unknown, journal?: object, onEvent?: Function }} options */
 export async function direct({
   provider,
   tools: definitions,
@@ -101,7 +101,6 @@ export async function direct({
   steering,
   prior = [],
   routing,
-  budget,
   journal,
   onEvent,
 }) {
@@ -118,7 +117,7 @@ export async function direct({
   const tools = bindOperations(definitions, journal);
   if (journal) {
     // Only an explicit null permits a new run. Reject lossy JSON before
-    // choosing whether to reserve funds or recover an existing operation.
+    // choosing whether to start inference or recover an existing operation.
     const { operation, version, saved } = journal;
     if (
       typeof operation !== 'string' ||
@@ -126,7 +125,6 @@ export async function direct({
       typeof version !== 'string' ||
       !version.trim() ||
       ['claim', 'approve', 'authorize'].some(key => typeof journal[key] !== 'function') ||
-      (budget && (typeof budget.scope !== 'string' || !budget.scope.trim())) ||
       (saved !== null && !record(saved)) ||
       steering
     )
@@ -143,7 +141,7 @@ export async function direct({
   const recovery = journal && journal.saved !== null;
   const initial = journal && {
     operation: journal.operation,
-    journal: { question, saved: journal.saved, budgetScope: budget?.scope },
+    journal: { question, saved: journal.saved },
   };
   const catalog = Object.values(tools).map(tool => {
     const { name, parameters } = tool;
@@ -165,13 +163,10 @@ export async function direct({
   }
   if (selected || onEvent) turn.watch();
   let request;
-  const id = budget && crypto.randomUUID();
-  let grant, pendingCharge;
-  const update = data => budget.update(account => JSON.parse(turn.budget(JSON.stringify({ account, id, ...data }))));
+  let pendingCharge;
   function step(value, metadata) {
     const steer = request?.steerable && !metadata?.failure ? steering?.peek() : undefined;
     const input = JSON.stringify({ value, ...metadata, steer });
-    pendingCharge = undefined;
     const next = JSON.parse(turn.step(input));
     for (const event of next.events ?? []) observe(onEvent, Object.freeze(event));
     return next;
@@ -188,26 +183,13 @@ export async function direct({
     pending,
     history = [];
   try {
-    if (budget && !recovery && maxSteps !== 0) {
-      const reservation = await update({ policy: budget.policy });
-      if (!reservation.granted) {
-        return {
-          errorCode: 'budget_exceeded',
-          finishReason: 'budget_exceeded',
-          usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, cost: 0 },
-        };
-      }
-      grant = { tokens: reservation.tokens, cost: reservation.cost };
-    }
     signal.throwIfAborted();
-    pendingCharge = {};
     if (recovery) routing = undefined;
     if (!turn.canClassify() && typeof routing === 'function') routing = undefined;
     const route = typeof routing === 'function' ? await routing(signal) : { value: routing ?? null };
     pendingCharge = typeof routing === 'function' ? receipt(route) : undefined;
     request = step(route.value, {
       ...initial,
-      grant,
       ...pendingCharge,
       dialogue: prior.length ? { question, prior } : undefined,
       terminalInstructions: instructions ?? '',
@@ -267,7 +249,6 @@ export async function direct({
             observe(onEvent, Object.freeze(JSON.parse(event)));
             if (!signal.aborted) await selected(name);
           });
-        pendingCharge = {};
         let result;
         try {
           result = await transport(
@@ -305,7 +286,6 @@ export async function direct({
       } else if (request.review) {
         const { tool, call } = pending.lookup(request.review);
         const input = reviewInput(question, messages, observations, request, tool, call);
-        pendingCharge = {};
         const result = await jev(input, signal);
         pendingCharge = receipt(result);
         signal.throwIfAborted();
@@ -345,10 +325,6 @@ export async function direct({
     for (const event of JSON.parse(turn.finish(signal.aborted))) observe(onEvent, Object.freeze(event));
     throw error;
   } finally {
-    try {
-      if (grant) await update({ pending: pendingCharge });
-    } finally {
-      turn.free();
-    }
+    turn.free();
   }
 }

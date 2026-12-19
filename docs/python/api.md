@@ -26,9 +26,9 @@ a journal without inference and raises `TypeError` if generation is needed.
 
 ```python
 result = await agent.run(question, context=None, instructions=None, output=None,
-                         max_steps=None, max_tokens=None,
+                         max_steps=None, limit_tokens=None,
                          journal=None, prior=(), max_parallel_reads=None,
-                         steering=None, operation=None, budget=None,
+                         steering=None, operation=None,
                          on_event=None, run_id=None)
 ```
 
@@ -40,10 +40,10 @@ Pass a question as text. All other arguments are keyword-only.
 | `instructions` | Trusted text for generation and review on this turn only. Keep private services in `context`. |
 | `output`                                        | A [public result type](tools.md#validate-a-read-result) for the final model answer.                                             |
 | `prior`                                         | Supply earlier `(question, answer)` pairs from this conversation.                                                               |
-| `max_steps`, `max_tokens`, `max_parallel_reads` | Limit steps, token use and concurrent reads. Token accounting requires metered providers.                                       |
+| `max_steps`, `max_parallel_reads` | Limit steps and concurrent reads.                                       |
 | `steering`                                      | Supply corrections during a run. See the [binding protocol](../../runtime/README.md#use-the-installed-python-wheel).            |
 | `operation`, `journal`                          | Reuse the same operation ID and journal to [recover a lost response](../../runtime/README.md#recover-a-lost-write-response).    |
-| `budget`                                        | Reserve and settle charges against an [application account](../../runtime/README.md#reserve-and-settle-a-private-test-account). |
+| `limit_tokens` | [Remaining tokens](usage.md) for this run. Zero skips inference. |
 | `on_event`, `run_id`                            | Observe progress and correlate events. A run ID identifies an invocation. Use `operation` for write recovery.                   |
 
 A turn defaults to five generation attempts, including drafts, corrections

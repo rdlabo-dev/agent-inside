@@ -22,7 +22,7 @@ if (first.finishReason === 'completed') {
 The agent returned by `agent.threads({ conversations })` requires a trusted scope.
 On a shared server pass `{ scope: [tenantId, userId] }` to both handle
 factories or directly to `agent.run`. Keep handles private. Bind the current
-`context`, `budget` and `signal` on each run. An unknown
+`context`, `limitTokens` and `signal` on each run. An unknown
 ID or mismatched scope returns `thread_not_found` before inference.
 [HTTP example](http.md#share-one-agent)
 
@@ -53,13 +53,12 @@ const saved = agent.threads({ conversations });
 const thread = saved.startThread({ scope: [tenantId, userId] });
 ```
 
-Verify a custom `ThreadStore` or `BudgetStore` with the conformance helpers from `@agent-inside/core/testing`:
+Verify a custom `ThreadStore` with the conformance helpers from `@agent-inside/core/testing`:
 
 ```ts
-import { testThreadStore, testBudgetStore } from '@agent-inside/core/testing';
+import { testThreadStore } from '@agent-inside/core/testing';
 
 await testThreadStore(() => createMyThreadStore(), { requireLock: true });
-await testBudgetStore(() => createMyBudgetStore());
 ```
 
 Use an isolated test store. These checks write synthetic records and exercise
@@ -190,7 +189,7 @@ else console.error(turn.errorCode, turn.text);
 `text` is the answer or an English error message. Only a completed turn advances history.
 Check `finishReason` before displaying the answer.
 Invalid configuration can throw. Inspect `usage.totalTokens`, `usage.cost`
-and `usage.calls` for this run, `budget` for the account balance and
+and `usage.calls` for this run and
 `trace` for model choices, reviews and tool calls. Use `toResponse()`
 for client JSON. See [structured replies](screen.md#structured-replies-in-the-restaurant-app)
 for typed terminal tools and screen streaming.

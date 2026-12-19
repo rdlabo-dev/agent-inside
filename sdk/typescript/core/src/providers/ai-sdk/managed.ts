@@ -5,15 +5,12 @@ import { checkKeys } from '../../utils/options.js';
 import { inputLimits } from '../../context/live-history.js';
 import { managedTools } from './managed-tools.js';
 import { sdkInference } from './inference.js';
-import { reserve } from '../../usage/budget.js';
-import { turnTokenLimit } from '../../usage/limits.js';
 import { stepLimit } from '../../usage/invocation.js';
 import { repairs } from '../../loop/repair.js';
 import { languageInstructions } from '../../tools/replies.js';
 import { isRead, evidenceInstructions } from '../../tools/reads.js';
 import { lookupQuestion, readOptions, turnClassifier, initialRead } from '../../routing/questions.js';
 import { registerTools, type AssistantTools } from './registry.js';
-import { BudgetDenied } from '../../transport/http.js';
 import type { ConversationResult } from '../../transport/http.js';
 import { prepareConversation, snapshot, recentWindow } from '../../context/conversation.js';
 import type { Conversation } from '../../context/conversation.js';
@@ -24,7 +21,7 @@ import { jevMessage } from '../../routing/jev.js';
 import type { JevDecision, Tier } from '../../types/provider.js';
 import { optionalPrice } from '../../usage/cost.js';
 import { decisions } from '../../loop/decisions.js';
-import { applyGrant, withSettlement } from '../../usage/settlement.js';
+import { withUsage } from '../../usage/with-usage.js';
 import type { Rates } from '../../types/usage.js';
 
 /** Options for an assistant bound to explicit models and a Jev decision function. */
@@ -96,7 +93,7 @@ function managedAssistant(
   const { catalog, hosted, names } = registerTools(options.tools);
   const limits = inputLimits(options.modelInputBytes);
   async function run(question: string, thread: ThreadExecution, state?: Conversation): Promise<ConversationResult> {
-    const { signal, observation, allowance } = thread;
+    const { signal, observation } = thread;
     signal.throwIfAborted();
     const invocation = thread.limits;
     const allowed = thread.activeNames;
@@ -111,7 +108,7 @@ function managedAssistant(
       .filter(Boolean)
       .join(' ');
     const maxSteps = stepLimit(invocation?.maxSteps);
-    const maxTurnTokens = turnTokenLimit(invocation?.maxTokens, allowance?.maxTurnTokens);
+    const limitTokens = thread.limitTokens;
     const rates = prices ? Object.assign(Object.create(null) as Rates, options.rates) : options.rates;
     const {
       ledger,
@@ -126,7 +123,7 @@ function managedAssistant(
         jev: options.jev.bind(options),
         mediaReview: decide && thread.media ? { decide, parts: thread.media.parts } : undefined,
         rates,
-        maxTurnTokens,
+        limitTokens,
       },
       observation,
       signal,
@@ -142,31 +139,11 @@ function managedAssistant(
         trace: observation.trace(),
       };
     const { restored, memory, projectHistory, live, dialogueStart } = prepareConversation(state);
-    const admission =
-      allowance && maxTurnTokens !== 0
-        ? await reserve(
-            allowance,
-            maxTurnTokens,
-            invocation,
-            () => [
-              {
-                question,
-                guidance,
-                tools: active.map(({ name, description, parameters }) => ({ name, description, parameters })),
-                hosted: Object.keys(activeHosted),
-              },
-            ],
-            memory,
-          )
-        : undefined;
-    if (admission && 'reply' in admission) throw new BudgetDenied(admission.reply);
-    const { value: result, budget: balance } = await withSettlement<ConversationResult>(
+    return withUsage<ConversationResult>(
       ledger,
-      admission ? usage => admission.settle(usage) : undefined,
       async () => {
         signal.throwIfAborted();
-        if (admission) applyGrant(ledger, admission, allowance);
-        if (prices && rates && maxTurnTokens !== 0) {
+        if (prices && rates && limitTokens !== 0) {
           // Catalog outages must not prevent a turn. Fall back to configured tiers.
           const catalog = (await optionalPrice(prices, 1000, signal)) ?? {};
           for (const [id, price] of Object.entries(catalog)) rates[id] = { ...rates[id], ...price };
@@ -277,8 +254,6 @@ function managedAssistant(
         trace: observation.trace(),
       }),
     );
-    if (balance) result.budget = balance;
-    return result;
   }
   return { catalog, names, run, mediaTiers: mediaRouter(models, media, reviewer) };
 }

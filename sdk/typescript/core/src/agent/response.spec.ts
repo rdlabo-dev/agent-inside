@@ -102,7 +102,7 @@ it('keeps the complete oversized turn until every summary fragment passes review
   expect(state.recent).toEqual(['q3', 'a3', 'next', 'ok', 'again', 'ok']);
 });
 
-it.each([-5, NaN, Infinity, 0.5])('stops on invalid classifier usage %s and blocks a new reservation', async tokens => {
+it.each([-5, NaN, Infinity, 0.5])('stops on invalid classifier usage %s before inference', async tokens => {
   const transport = vi.fn<StructuredTransport>(async () => ({
     status: 'calls',
     tokens: 1,
@@ -110,15 +110,10 @@ it.each([-5, NaN, Infinity, 0.5])('stops on invalid classifier usage %s and bloc
   }));
   const decide = vi.fn(jev).mockResolvedValueOnce({ tokens, answers: {} });
   const assistant = createAgent({ model: { models, jev: decide, transport } });
-  const budget = { limitTokens: 5 };
-  const failed = await assistant.run('invalid', { budget });
+  const failed = await assistant.run('invalid', { limitTokens: 5 });
   expect(failed.toResponse().status).toBe(503);
   expect(failed.usage.totalTokens).toBeNull();
   expect(failed.usage.calls[0]?.usageStatus).toBe('unknown');
-  expect(transport).not.toHaveBeenCalled();
-  const next = await assistant.run('retry', { budget });
-  expect(next.toResponse().status).toBe(429);
-  expect(decide).toHaveBeenCalledOnce();
   expect(transport).not.toHaveBeenCalled();
 });
 

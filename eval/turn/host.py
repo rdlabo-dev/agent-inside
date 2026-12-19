@@ -48,7 +48,7 @@ async def replay(case):
         case["question"],
         max_parallel_reads=2,
         max_steps=case.get("maxSteps"),
-        max_tokens=case.get("maxTokens"),
+        limit_tokens=case.get("maxTokens"),
     )
     if result.finish_reason == "max_steps":
         assert result.error_code == "exhausted"

@@ -22,21 +22,6 @@ Require `withLock` to be implemented (recommended for multi-worker stores).
 
 ## Type Aliases
 
-### BudgetStoreFactory
-
-```ts
-type BudgetStoreFactory = () => BudgetStore | Promise<BudgetStore>;
-```
-
-Create a budget store for contract testing.
-
-#### Returns
-
-\| [`BudgetStore`](@agent-inside.core.md#budgetstore)
-\| `Promise`\<[`BudgetStore`](@agent-inside.core.md#budgetstore)\>
-
----
-
 ### ThreadStoreFactory
 
 ```ts
@@ -51,27 +36,6 @@ Create a thread store for contract testing.
 \| `Promise`\<[`ThreadStore`](@agent-inside.core.md#threadstore)\>
 
 ## Functions
-
-### testBudgetStore()
-
-```ts
-function testBudgetStore(storeOrFactory: BudgetStore | BudgetStoreFactory): Promise<void>;
-```
-
-Verify that a custom `BudgetStore` satisfies Agent Inside's transactional
-update, key-isolation, concurrency, and monthly-budget settlement contracts.
-
-#### Parameters
-
-| Parameter        | Type                                                                                                 |
-| ---------------- | ---------------------------------------------------------------------------------------------------- |
-| `storeOrFactory` | \| [`BudgetStore`](@agent-inside.core.md#budgetstore) \| [`BudgetStoreFactory`](#budgetstorefactory) |
-
-#### Returns
-
-`Promise`\<`void`\>
-
----
 
 ### testThreadStore()
 

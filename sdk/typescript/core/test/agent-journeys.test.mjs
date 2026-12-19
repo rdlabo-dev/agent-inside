@@ -199,8 +199,8 @@ test('class-based admission keeps its receiver and stops denied requests before 
   const model = { models, jev: assert.fail, transport: assert.fail };
   assert.throws(() => createAgent({ model, tools: {}, request: new Screen() }), TypeError);
   class Invalid extends Screen {
-    get limits() {
-      return { maxTokens: 0 };
+    get limitTokens() {
+      return 0;
     }
   }
   assert.throws(() => createAgent({ model, tools: {}, request: new Invalid() }), TypeError);

@@ -3,8 +3,7 @@ import { bindTools } from '@agent-inside/core/tools';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { createAgent, memoryBudgetStore, memoryThreadStore, tool, ToolKind } from '@agent-inside/core';
-import { reservedTokens } from '@agent-inside/core';
+import { createAgent, memoryThreadStore, tool, ToolKind } from '@agent-inside/core';
 import { ReplyTool } from '../dist/tools/replies.js';
 import { createAgentClient, createReplyDecoder, isEventStream, AgentClientError } from '@agent-inside/core/client';
 
@@ -64,11 +63,9 @@ test('input refinements reject invalid reads before execution', async () => {
 
 test('shared storage restores threads and model counts separately from server-only traces', async () => {
   const storage = { conversations: memoryThreadStore() };
-  const usage = memoryBudgetStore();
-  const budget = { store: usage, limitTokens: 500 };
   const scope = ['a'];
   const model = { ...provider(), models };
-  const first = await createAgent({ model }).threads(storage).run('secret', { scope, budget });
+  const first = await createAgent({ model }).threads(storage).run('secret', { scope, limitTokens: 500 });
   assert.deepEqual(
     first.trace.map(row => row.stage),
     ['classify', 'route', 'generate', 'tool'],
@@ -85,43 +82,10 @@ test('shared storage restores threads and model counts separately from server-on
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: 'again' }),
       }),
-      { scope, budget, threadId: first.threadId },
+      { scope, limitTokens: 500, threadId: first.threadId },
     );
   const wire = await response.json();
-  assert.equal(wire.meta.budget.usedTokens, 12);
   assert.ok(!('trace' in wire));
-  const stats = await usage.update(JSON.stringify([JSON.stringify(scope)]), account => account.outcomes);
-  assert.equal(stats[JSON.stringify(['routine', 'small'])].accepted, 0);
-});
-
-test('an opted-in store receives only the new delta without returning previous outcomes', async () => {
-  const key = id => JSON.stringify(['routine', id]);
-  let saved;
-  const budget = reservedTokens({
-    scope: 'org',
-    period: () => 'month',
-    limitTokens: 500,
-    store: {
-      async reserve() {
-        return { status: 'reserved', id: '1', outcomes: true };
-      },
-      async settle(...args) {
-        saved = args;
-        return { usedTokens: 10 };
-      },
-    },
-  });
-  const turn = await createAgent({ model: { ...provider(), models } }).run('hi', { budget });
-  assert.equal(turn.trace[1].selected, 'routine');
-  assert.equal(turn.trace[2].model, 'small');
-  assert.equal(turn.budget.usedTokens, 10);
-  assert.deepEqual(saved, [
-    'org',
-    'month',
-    '1',
-    6,
-    { [key('small')]: { attempts: 0, accepted: 0, tokens: 5, cost: 0.01 } },
-  ]);
 });
 
 function envelope(data, meta = {}) {
@@ -141,7 +105,7 @@ test('a progress event requires a JSON stage and an optional string detail', () 
 test('the fetch client handles UTF-8 fragments, progress, budget and server JSON errors', async () => {
   const events = [];
   const data = new TextEncoder().encode(
-    'event: progress\ndata: {"stage":"{Searching}"}\n\nevent: reply\ndata: {"data":{"message":"Done ✓"},"meta":{"threadId":null,"usage":{"totalTokens":1},"budget":{"limitTokens":5,"usedTokens":1,"remainingTokens":4}}}\n\n',
+    'event: progress\ndata: {"stage":"{Searching}"}\n\nevent: reply\ndata: {"data":{"message":"Done ✓"},"meta":{"threadId":null,"usage":{"totalTokens":1}}}\n\n',
   );
   const client = createAgentClient({
     replySchema: z.object({ message: z.string() }),
@@ -162,7 +126,6 @@ test('the fetch client handles UTF-8 fragments, progress, budget and server JSON
   });
   const reply = await client.send('hello', { onProgress: stage => events.push(stage) });
   assert.equal(reply.data.message, 'Done ✓');
-  assert.equal(reply.meta.budget.remainingTokens, 4);
   assert.deepEqual(events, ['{Searching}']);
   const unavailable = createAgentClient({
     endpoint: '/',
@@ -258,7 +221,7 @@ test('cancelling during validation stops execution and skips validation on a ret
 test('a numeric budget, including zero, cannot silently disable structured accounting', async () => {
   const agent = createAgent({ model: { ...provider(), models } });
   for (const budget of [0, 50000]) {
-    await assert.rejects(agent.run('hello', { budget }), /limitTokens/);
+    await assert.rejects(agent.run('hello', { budget }), /budget/);
   }
 });
 
@@ -292,7 +255,6 @@ for (const mode of ['json', 'sse']) {
       envelope({ ...turn.data, text: 12 }),
       envelope(turn.data, { usage: { tokens: 3 } }),
       envelope(turn.data, { usage: { totalTokens: -1 } }),
-      envelope(turn.data, { budget: { remaining: 3 } }),
       envelope(turn.data, { checkpoint: { through: 'last' } }),
     ]) {
       payload = invalid;
@@ -334,11 +296,7 @@ test('custom transports validate JSON and SSE with the same payload and accounti
     ...reply,
     finishReason: 'completed',
   });
-  for (const invalid of [
-    envelope({ stock: '12' }),
-    envelope(reply.data, { usage: { totalTokens: -1 } }),
-    envelope(reply.data, { budget: {} }),
-  ]) {
+  for (const invalid of [envelope({ stock: '12' }), envelope(reply.data, { usage: { totalTokens: -1 } })]) {
     await assert.rejects(createReplyDecoder({ replySchema }).finish(JSON.stringify(invalid)), {
       status: 502,
       code: 'invalid_response',

@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { createAgent, tool, monthlyBudget, memoryBudgetStore } from '@agent-inside/core';
-import { modelHistory } from '@agent-inside/core/structured';
+import { createAgent, tool } from '@agent-inside/core';
 import { ReplyTool } from '../dist/tools/replies.js';
 import { bindOperation } from '../dist/tools/define.js';
 
@@ -130,104 +129,6 @@ test('a proposal cannot self-confirm and an approved change gets only validated 
   assert.equal(writes, 1);
 });
 
-test('budget holds are scoped, settled once and charged to their original UTC month', async () => {
-  const store = memoryBudgetStore();
-  let date = new Date('2026-12-31T23:59:59Z');
-  function create(scope) {
-    return monthlyBudget({
-      scope,
-      store,
-      monthlyTokens: 100,
-      maxTurnTokens: 80,
-      monthlyUSD: 1,
-      reserveUSD: 0.8,
-      now: () => date,
-    });
-  }
-  const a = create('venue1');
-  const [first, denied] = await Promise.all([a.reserve(80), create('venue1').reserve(80)]);
-  assert.equal(denied.reply.status, 429);
-  assert.equal((await create('venue2').snapshot()).tokens, 0);
-  date = new Date('2027-01-01T00:00:00Z');
-  await Promise.all([first.settle({ totalTokens: 13, cost: 0.15 }), first.settle({ totalTokens: 13, cost: 0.15 })]);
-  assert.equal((await a.snapshot()).tokens, 0);
-  date = new Date('2026-12-31T23:59:59Z');
-  assert.deepEqual(await a.snapshot(), { tokens: 13, usd: '0.15', unpriced: 0, holds: {} });
-  const second = await a.reserve(80);
-  await second.settle({ totalTokens: 1, cost: null });
-  assert.equal((await a.reserve(1)).reply.status, 429);
-});
-
-test('model history owns its samples and returns independent snapshots', () => {
-  const initial = { small: { attempts: 1, accepted: 1, tokens: 3, cost: null } };
-  const history = modelHistory(initial);
-  initial.small.tokens = 4;
-  const snapshot = history.snapshot();
-  assert.equal(snapshot.small.tokens, 3);
-  snapshot.small.tokens = 5;
-  assert.equal(history.snapshot().small.tokens, 3);
-});
-
-test('metering records rejected attempts and escalations without overriding prices', async () => {
-  const history = modelHistory();
-  const prices = {
-    small: { input: 1, output: 2 },
-    middle: { input: 2, output: 4 },
-    large: { input: 4, output: 8 },
-  };
-  const budget = monthlyBudget({ monthlyTokens: 200, maxTurnTokens: 50 });
-  for (let i = 0; i < 11; i++) {
-    const { provider, queries } = fixture(
-      [['stock', { day: 1 }], ['stock', { day: 2 }], answer('ok')],
-      ['retry', 'accept'],
-    );
-    const assistant = createAgent({
-      model: { ...provider, modelHistory: history, rates: prices },
-      tools: {
-        stock: tool({
-          kind: 'read',
-          description: 'Stock',
-          inputSchema: schema,
-          execute({ day }) {
-            assert.equal(day, 2);
-            return 8;
-          },
-        }),
-      },
-    });
-    await assistant.run('hello', { budget });
-    assert.deepEqual(
-      queries.map(q => q.model),
-      ['small', 'middle', 'middle'],
-    );
-  }
-  const row = await budget.snapshot();
-  assert.equal(row.tokens, 99);
-  assert.equal(row.usd, '0.198');
-  const restored = modelHistory(history.snapshot()).snapshot();
-  for (const [key, outcome] of Object.entries(row.outcomes)) {
-    // Turn totals and per-call costs are summed in different orders.
-    assert.ok(Math.abs(restored[key].cost - outcome.cost) < 1e-12);
-    assert.deepEqual({ ...restored[key], cost: outcome.cost }, outcome);
-  }
-  assert.equal(row.outcomes['["routine","small"]'].attempts, 11);
-  assert.equal(row.outcomes['["routine","small"]'].accepted, 0);
-  assert.equal(row.outcomes['["routine","middle"]'].accepted, 11);
-  assert.equal(prices.small.successRate, undefined);
-});
-test('an exception releases a reservation after charging completed steps', async () => {
-  const { provider } = fixture([]);
-  const budget = monthlyBudget({ monthlyTokens: 100, maxTurnTokens: 60 });
-  const events = [];
-  const result = await createAgent({ model: provider }).run('fail', { budget, onEvent: e => events.push(e) });
-  assert.equal(result.errorCode, 'internal_error');
-  assert.equal(events.at(-1).type, 'run.completed');
-  assert.equal(events.at(-1).totalTokens, null);
-  const { outcomes, ...balance } = await budget.snapshot();
-  assert.deepEqual(balance, { tokens: 1, usd: '0.001', unpriced: 1, incompleteTokens: true, holds: {} });
-  assert.equal((await budget.reserve(1)).reply.status, 429);
-  assert.equal(outcomes['["routine","small"]'].attempts, 0);
-});
 test('a missing fact can trigger a second read without offering actions or repeating the first', async () => {
   const { queries, provider } = fixture(
     [['stock', { day: 0 }], ['stock', { day: 1 }], ['sales', { day: 0 }], answer('verified')],
@@ -333,49 +234,6 @@ test('a custom transcript separates UI events, projected evidence and private di
   assert.deepEqual(chat.parse('A verified'), { role: 'assistant', content: 'verified' });
 });
 
-test('external token holds settle only once under the original scope and billing period', async () => {
-  const { reservedTokens } = await import('@agent-inside/core');
-  const calls = [];
-  let period = 'last',
-    status = 'reserved';
-  assert.throws(() => reservedTokens({ limit: 200 }), /Invalid token allowance/);
-  const budget = reservedTokens({
-    scope: 'team',
-    period: () => period,
-    limitTokens: 200,
-    maxOutputTokens: 50,
-    store: {
-      async reserve(...args) {
-        calls.push(args);
-        return { status, id: 'a' };
-      },
-      async settle(...args) {
-        calls.push(args);
-      },
-    },
-  });
-  const hold = await budget.reserve(20);
-  period = 'next';
-  await Promise.all([
-    hold.settle({
-      totalTokens: 18,
-      calls: [{ stage: 'generate', difficulty: 'routine', model: 'small', tokens: 18, cost: 1 }],
-    }),
-    hold.settle({ totalTokens: 99 }),
-  ]);
-  assert.deepEqual(calls, [
-    ['team', 'last', 20, 200],
-    ['team', 'last', 'a', 18],
-  ]);
-  for (status of ['limit', 'busy']) {
-    const { reply } = await budget.reserve(12);
-    assert.equal(reply.status, 429);
-    const error = await reply.json();
-    assert.equal(error.code, status === 'busy' ? 'budget_busy' : 'budget_exceeded');
-    assert.ok(error.message);
-  }
-});
-
 test('identity fact projection cannot expose transcript internals and mixed tags keep the latest user message', async () => {
   const { transcriptFormat } = await import('@agent-inside/core/context');
   const chat = transcriptFormat({
@@ -453,109 +311,6 @@ test('projected evidence keeps original dialogue indices and excludes events and
   assert.equal(messages.length, 3);
   assert.deepEqual(JSON.parse(messages[1].content), { origin, reply: 'seven', readTurn: 2, count: 7 });
   assert.throws(() => format.dialogue(input, () => ({ readTurn: 0 })), TypeError);
-});
-
-test('expired reservations release tokens and USD, late usage settles once in the original month', async () => {
-  const store = memoryBudgetStore();
-  let time = Date.UTC(2026, 11, 31, 23, 59, 30);
-  const config = {
-    store,
-    maxTurnTokens: 100,
-    monthlyTokens: 100,
-    monthlyUSD: 1,
-    reserveUSD: 1,
-    holdTtlMs: 1000,
-    now: () => new Date(time),
-  };
-  const a = monthlyBudget(config),
-    b = monthlyBudget(config);
-  assert.throws(() => monthlyBudget({ ...config, holdTtlMs: 0 }), RangeError);
-  const old = await a.reserve(100);
-  assert.deepEqual(Object.values((await b.snapshot()).holds), [
-    { tokens: 100, usd: 1, createdAt: time, expiresAt: time + 1000 },
-  ]);
-  time += 999;
-  assert.equal((await b.reserve(1)).reply.status, 429);
-  time++;
-  const replacement = await b.reserve(100);
-  assert.equal(replacement.grantedTokens, 100);
-  assert.equal(Object.keys((await a.snapshot()).holds).length, 1);
-  time += 60000;
-  await Promise.all([old.settle({ totalTokens: 19, cost: 0.2 }), old.settle({ totalTokens: 90, cost: 1 })]);
-  assert.equal((await a.snapshot()).tokens, 0);
-  time -= 60000;
-  assert.equal((await a.snapshot()).tokens, 19);
-  assert.equal((await a.snapshot()).usd, '0.2');
-  assert.equal(Object.keys((await a.snapshot()).holds).length, 1);
-  await replacement.settle({ totalTokens: 90, cost: 0.4 });
-  assert.equal((await a.snapshot()).tokens, 109);
-  assert.equal((await a.reserve(1)).reply.status, 429);
-});
-
-test('dollar reservations admit exact decimal boundaries across pending and settled work', async () => {
-  const store = memoryBudgetStore();
-  const account = reserveUSD => monthlyBudget({ monthlyUSD: 0.3, maxTurnTokens: 10, reserveUSD, store });
-  const a = await account(0.1).reserve(1);
-  const b = await account(0.2).reserve(1);
-  assert.equal((await account(1e-18).reserve(1)).reply.status, 429);
-  await a.settle({ totalTokens: 1, cost: 0.1 });
-  await b.settle({ totalTokens: 1, cost: 0.2 });
-  assert.equal((await account(0.1).snapshot()).usd, '0.3');
-  assert.equal((await account(1e-18).reserve(1)).reply.status, 429);
-});
-
-test('a small settled charge is retained alongside a much larger charge', async () => {
-  const budget = monthlyBudget({ maxTurnTokens: 10, monthlyUSD: 2, reserveUSD: 1 });
-  for (const cost of [1e-18, 1]) {
-    const grant = await budget.reserve(1);
-    await grant.settle({ totalTokens: 1, cost });
-  }
-  assert.equal((await budget.snapshot()).usd, '1.000000000000000001');
-  assert.equal((await budget.reserve(1)).reply.status, 429);
-});
-
-test('unpriced records cannot erase reported charges or override the settlement total', async () => {
-  for (const cost of [undefined, { amount: '0', currency: 'USD' }]) {
-    const budget = monthlyBudget({ maxTurnTokens: 1, monthlyUSD: 1, reserveUSD: 1 });
-    const grant = await budget.reserve(1);
-    const result = grant.settle({
-      totalTokens: 1,
-      cost: 1,
-      calls: [{ tokens: 1, cost: 1 }],
-      entries: [{ unit: 'token', cost }],
-    });
-    if (cost) await assert.rejects(result, /Inconsistent/);
-    else {
-      await result;
-      assert.equal((await budget.snapshot()).usd, '1');
-    }
-    assert.equal((await budget.reserve(1)).reply.status, 429);
-  }
-});
-
-test('a malformed persisted dollar balance cannot escape as a typed snapshot', async () => {
-  const store = {
-    async update(_, work) {
-      return work({ tokens: 0, usd: 0.2, unpriced: 0, holds: {} });
-    },
-  };
-  const budget = monthlyBudget({ store, maxTurnTokens: 1, monthlyUSD: 1, reserveUSD: 1 });
-  await assert.rejects(budget.snapshot(), /decimal USD/);
-});
-
-test('an empty call list cannot suppress a billed token record', async () => {
-  const budget = monthlyBudget({ maxTurnTokens: 1, monthlyUSD: 1, reserveUSD: 1 });
-  const grant = await budget.reserve(1);
-  await assert.rejects(
-    grant.settle({
-      totalTokens: 0,
-      cost: 0,
-      calls: [],
-      entries: [{ unit: 'token', cost: { currency: 'USD', amount: '1' } }],
-    }),
-    /Inconsistent/,
-  );
-  assert.equal((await budget.reserve(1)).reply.status, 429);
 });
 
 test('a successful replacement read ends the read-only repair', async () => {

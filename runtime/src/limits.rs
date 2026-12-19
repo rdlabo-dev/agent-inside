@@ -16,18 +16,9 @@ pub fn complete(known: u64, missing: bool) -> Option<u64> {
     (!missing).then_some(known)
 }
 
-pub fn grant(limit: u64, used: u64, requested: u64, partial: bool, unknown: bool) -> u64 {
-    let remaining = limit.saturating_sub(used);
-    if unknown || (!partial && requested > remaining) {
-        0
-    } else {
-        requested.min(remaining)
-    }
-}
-
-pub fn exhausted(known: Option<u64>, limit: Option<u64>, reserved: bool) -> bool {
+pub fn exhausted(known: Option<u64>, limit: Option<u64>) -> bool {
     match known {
-        None => reserved || limit.is_some(),
+        None => limit.is_some(),
         Some(n) => limit.is_some_and(|cap| n >= cap),
     }
 }

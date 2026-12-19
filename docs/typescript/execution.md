@@ -42,16 +42,12 @@ The public HTTP response excludes the execution ID.
 
 Cancellation stops work but preserves saved evidence. After cancellation or
 disconnect, pass the same trusted context to `await thread.discard(turn.runId, { context })` to abandon a read-only
-checkpoint. Supply the original budget account and fresh context. Discard returns
+checkpoint. Discard returns
 true only when the matching checkpoint was removed.
-It preserves conversation history and settled charges. A stale ID, different
+It preserves conversation history and recorded usage. A stale ID, different
 owner, approval or write receipt prevents removal. Store failures reject.
 
-Recovery from a read starts a new, separately metered inference segment. Pass the same
-budget account, fresh balances and appropriate limits on each segment.
-The stored token count covers usage through the last saved tool boundary.
-Use shared budget storage for settlement. A worker crash can leave a hold
-until its TTL expires.
+Recovery from a read starts a new, separately metered inference segment. Pass the current `limitTokens` on each segment.
 
 - Only portable reads and actions support checkpoints. Use text turns.
 - Each successful read records JSON arguments and results. Keep these
@@ -79,7 +75,7 @@ Versioned threads with portable actions support `resume` automatically.
 Opt into saving intermediate results with `checkpoints: true` for `recover`
 and `discard`. Read-only threads need this flag for durable execution.
 To use both, pass `{ version: "inventory-v1", checkpoints: true }` as the second argument to `threads`.
-Pass the original budget account on resume. Approval rechecks the command,
+Approval rechecks the command,
 executes it once and returns the [Action reply](confirmation.md). Approval,
 decline and receipt replay use no model calls.
 
@@ -165,14 +161,6 @@ exactly. An absent optional field means no record of that kind. Do not
 substitute null. Treat the complete snapshot as private, including any
 verbatim user statements in the checkpoint. On deletion, remove derived
 memory as well as source rows.
-
-When using interrupts without checkpoints, keep the dispatch budget scope
-or token account on the approval and its claim until reconciliation.
-Older readers reject records with the new token field or a scoped claim.
-Upgrade readers before writing these claims. Earlier writers omitted token accounts and
-claim scopes, so drain outstanding writes under their original configuration
-before upgrading. If the original scope is uncertain, check the business
-receipt directly. Never retry the write to reconstruct a receipt.
 
 ## Rolling upgrades
 

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TypedDict
 from unittest.mock import patch
 
-from agent_inside import Agent, ToolKind, tool
+from agent_inside import Agent, Metered, ToolKind, tool
 
 
 class Stock(TypedDict):
@@ -524,7 +524,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         denied = agent.resume_thread(thread.id, scope="other")
         with self.assertRaises(PermissionError):
             await denied.recover(result.run_id, **options)
-        paused = await resumed.recover(result.run_id, max_tokens=0, **options)
+        paused = await resumed.recover(result.run_id, limit_tokens=0, **options)
         self.assertEqual(paused.status, "budget_exceeded")
         self.assertFalse(await resumed.discard("stale", **options))
         original = deepcopy(journal.saved)
@@ -601,31 +601,32 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await restarted.recover(run_id, **options)).text, "saved")
         self.assertEqual(ctx["writes"], [3])
 
-    async def test_read_checkpoint_keeps_its_budget_scope(self):
-        class Account:
-            scope = "shop"
-            policy = {"tokenLimit": 100, "costLimit": 1, "reserveTokens": 10, "reserveCost": 0.1}
-            snapshot = None
+    async def test_failed_history_save_keeps_model_usage(self):
+        model = Model(Metered({"text": "done"}, 5))
+        thread = Agent(model).threads(memory_store()).start_thread(scope="user")
+        save = thread._save
 
-            def update(self, change):
-                result = change(self.snapshot)
-                self.snapshot = result["account"]
-                return result
+        async def fail_after_generation(row):
+            if model.requests:
+                raise ConnectionError("save failed")
+            await save(row)
 
+        thread._save = fail_after_generation
+        with self.assertRaisesRegex(ConnectionError, "save failed") as failed:
+            await thread.run("stock", run_id="first", limit_tokens=20)
+        self.assertEqual(failed.exception.usage.total_tokens, 5)
+
+    async def test_read_checkpoint_can_be_discarded_after_a_limited_run(self):
         class Offline(Model):
             def generate(self, *args, **kwargs):
                 raise ConnectionError()
 
         store = memory_store()
-        account = Account()
         thread = Agent(Offline()).threads(store).start_thread(scope="user")
         with self.assertRaises(ConnectionError):
-            await thread.run("stock", run_id="first", budget=account)
+            await thread.run("stock", run_id="first", limit_tokens=10)
         resumed = Agent(Model({"text": "free"})).threads(store).resume_thread(thread.id, scope="user")
-        with self.assertRaisesRegex(ValueError, "Budget"):
-            await resumed.recover("first")
-        self.assertFalse(await resumed.discard("first"))
-        self.assertTrue(await resumed.discard("first", budget=account))
+        self.assertTrue(await resumed.discard("first"))
 
     async def test_public_receipt(self):
         @tool(kind=ToolKind.ACTION, approve=lambda _: True, to_model_output=lambda receipt: receipt["public"])

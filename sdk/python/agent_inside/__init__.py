@@ -5,10 +5,9 @@ import json
 import uuid
 from copy import copy, deepcopy
 
-from ._contracts import Metered, ProviderFailure, Result, Usage
+from ._contracts import Metered, ProviderFailure, Result, Usage, _attach_usage
 from ._schema import _matches, _portable, _schema
 from ._thread import Thread, _History, _RecoveryJournal
-from ._thread import budget_scope as _budget_scope
 from ._thread import interrupt_id as _interrupt_id
 from ._tools import Operations as _Operations
 from ._tools import ToolKind, tool
@@ -34,6 +33,16 @@ def _unpack(result):
         }
         return None, metadata
     return result, metadata
+
+
+def _usage(turn, summary):
+    return Usage(
+        summary["inputTokens"],
+        summary["outputTokens"],
+        summary["totalTokens"],
+        summary["cost"],
+        tuple(json.loads(turn.attempts())),
+    )
 
 
 def _answer(schema, text):
@@ -121,7 +130,7 @@ class Agent:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
             if not task.cancelled():
-                task.result()  # Surface settlement failures on early close.
+                task.result()  # Surface failures on early close.
 
     async def run(
         self,
@@ -131,13 +140,12 @@ class Agent:
         instructions: str | None = None,
         output=None,
         max_steps=None,
-        max_tokens=None,
+        limit_tokens=None,
         journal=None,
         prior=(),
         max_parallel_reads=None,
         steering=None,
         operation=None,
-        budget=None,
         on_event=None,
         run_id=None,
     ) -> Result:
@@ -147,7 +155,7 @@ class Agent:
         run_id = str(uuid.uuid4()) if run_id is None else run_id
         if not isinstance(run_id, str) or not run_id.strip():
             raise ValueError("Expected a run ID")
-        limits = {"maxSteps": max_steps, "maxTokens": max_tokens, "maxParallelReads": max_parallel_reads}
+        limits = {"maxSteps": max_steps, "maxTokens": limit_tokens, "maxParallelReads": max_parallel_reads}
         if any(value is not None and type(value) is not int for value in limits.values()):
             raise ValueError("invalid_limit")
         schema = _schema(output, result="answer") if output is not None else None
@@ -185,23 +193,7 @@ class Agent:
                 # A synchronous observer can also cancel the current task.
                 await asyncio.sleep(0)
 
-        budget_scope = _budget_scope(budget) if any("contractVersion" in entry for entry in catalog) else None
         saved = await _invoke(journal.load) if journal is not None else None
-        grant = None
-        active = {}
-
-        async def update(**data):
-            def change(account):
-                return json.loads(turn.budget(json.dumps(dict(account=account, id=key, **data), allow_nan=False)))
-
-            return await _invoke(budget.update, change)
-
-        if budget is not None and saved is None and max_steps != 0:
-            key = str(uuid.uuid4())
-            reservation = await update(policy=budget.policy)
-            if not reservation["granted"]:
-                return Result(None, "budget_exceeded", Usage(0, 0, 0, 0), run_id=run_id, error_code="budget_exceeded")
-            grant = {"tokens": reservation["tokens"], "cost": reservation["cost"]}
         try:
             return await self._drive(
                 turn,
@@ -211,32 +203,17 @@ class Agent:
                 journal,
                 saved,
                 prior,
-                grant,
-                active,
                 operation,
                 steering,
                 run_id,
-                budget_scope,
                 context,
                 instructions,
                 schema,
             )
         except BaseException as error:
+            _attach_usage(error, _usage(turn, json.loads(turn.usage_json())))
             await publish(json.loads(turn.finish(isinstance(error, asyncio.CancelledError))))
             raise
-        finally:
-            if grant:
-                settlement = asyncio.create_task(update(pending=active.get("pending")))
-                # Closing the stream and cancelling close itself must both wait for the hold.
-                cancelled = None
-                while not settlement.done():
-                    try:
-                        await asyncio.shield(settlement)
-                    except asyncio.CancelledError as error:
-                        cancelled = cancelled or error
-                settlement.result()
-                if cancelled is not None:
-                    raise cancelled
 
     async def _drive(
         self,
@@ -247,12 +224,9 @@ class Agent:
         journal,
         saved,
         prior,
-        grant,
-        active,
         operation,
         steering,
         run_id,
-        budget_scope,
         context,
         instructions,
         schema,
@@ -263,10 +237,7 @@ class Agent:
         request = {}
 
         async def infer(fn, *args, **kwargs):
-            active["pending"] = {}
-            value, metadata = _unpack(await _invoke(fn, question, *args, **kwargs))
-            active["pending"] = metadata
-            return value, metadata
+            return _unpack(await _invoke(fn, question, *args, **kwargs))
 
         def finish(reason):
             failure = receipt.get("failure") if reason == "unavailable" else None
@@ -277,14 +248,7 @@ class Agent:
             )
             if failure:
                 code = Turn.failure_reason(_wire(failure)) or reason
-            summary = request["usage"]
-            usage = Usage(
-                summary["inputTokens"],
-                summary["outputTokens"],
-                summary["totalTokens"],
-                summary["cost"],
-                tuple(json.loads(turn.attempts())),
-            )
+            usage = _usage(turn, request["usage"])
             return Result(
                 request.get("complete"),
                 reason,
@@ -308,34 +272,25 @@ class Agent:
         if saved is None and turn.can_classify():
             classify = getattr(self._model, "classify", None)
             if classify is not None:
-                active["pending"] = {}
                 response, usage = _unpack(await _invoke(classify, question))
-                if grant and not usage:
-                    raise ValueError("A budgeted classifier must report usage")
             rates = getattr(self._model, "rates", None)
             if rates is not None:
                 response = {**(response or {}), "rates": rates}
-        if grant:
-            active["pending"] = usage.copy() if usage else None
-            usage["grant"] = grant
         if prior:
             usage["dialogue"] = {"question": question, "prior": prior}
         if operation is not None:
             usage["operation"] = operation
         if journal is not None:
             usage["journal"] = {"question": question, "saved": saved}
-            if budget_scope is not None:
-                usage["journal"]["budgetScope"] = budget_scope
         while True:
-            # Deliver pending cancellation before claiming or dispatching work,
-            # even when the preceding callback was synchronous.
-            await asyncio.sleep(0)
             receipt = {"value": response, **usage}
             if request.get("steerable") and steering is not None and "failure" not in usage:
                 receipt["steer"] = steering.peek()
             encoded = _wire(receipt)
-            active.clear()
             request = json.loads(turn.step(encoded))
+            # Record a returned provider receipt before delivering cancellation.
+            # No requested operation has been dispatched yet.
+            await asyncio.sleep(0)
             await publish(request.get("events", ()))
             usage = {}
             if "generate" in request:

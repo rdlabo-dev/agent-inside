@@ -3,7 +3,7 @@
 use crate::engine::{self, *};
 use crate::limits::{self, count};
 use crate::signals::SIGNALS;
-use crate::{Command, Outcome, Reason, Reservation, Restriction, Verdict};
+use crate::{Command, Outcome, Reason, Restriction, Verdict};
 
 pub struct State {
     replaced: Vec<u32>,
@@ -36,43 +36,8 @@ impl State {
     pub fn token_sum(&self, total: f64, next: f64) -> f64 {
         limits::sum(count(total), count(next)).map_or(f64::NAN, |n| n as f64)
     }
-    pub fn token_grant(
-        &self,
-        limit: f64,
-        used: f64,
-        requested: f64,
-        partial: bool,
-        unknown: bool,
-    ) -> f64 {
-        let (Some(limit), Some(used), Some(requested)) =
-            (count(limit), count(used), count(requested))
-        else {
-            return 0.0;
-        };
-        limits::grant(limit, used, requested, partial, unknown) as f64
-    }
-    pub fn token_stop(&self, known: f64, limit: f64, reserved: bool) -> bool {
-        limits::exhausted(count(known), count(limit), reserved)
-    }
-    // Numeric-only quota stores cannot persist incomplete usage.
-    pub fn settle_tokens(&self, known: f64, reserved: f64, unknown: bool) -> f64 {
-        if unknown { known.max(reserved) } else { known }
-    }
-    pub fn reservation_status(
-        &self,
-        used: f64,
-        held: f64,
-        requested: f64,
-        limit: f64,
-        background: bool,
-    ) -> Reservation {
-        if used >= limit {
-            Reservation::Limit
-        } else if used + held + (if background { requested } else { 0.0 }) >= limit {
-            Reservation::Busy
-        } else {
-            Reservation::Granted
-        }
+    pub fn token_stop(&self, known: f64, limit: f64) -> bool {
+        limits::exhausted(count(known), count(limit))
     }
     pub fn current_permission(&mut self, id: u32) {
         self.grant.current.push(id);

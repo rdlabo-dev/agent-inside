@@ -4,8 +4,6 @@ import { createAgent } from './agent/create.js';
 import type { ThreadStore } from './conversation/thread-store.js';
 import { defineProvider } from './provider.js';
 import { tool } from './tools/registry.js';
-import { monthlyBudget } from './usage/budget.js';
-import type { BudgetStore } from './usage/budget-store.js';
 
 /** Configure the thread store contract tests. */
 export interface StoreTestOptions {
@@ -15,8 +13,6 @@ export interface StoreTestOptions {
 
 /** Create a thread store for contract testing. */
 export type ThreadStoreFactory = () => ThreadStore | Promise<ThreadStore>;
-/** Create a budget store for contract testing. */
-export type BudgetStoreFactory = () => BudgetStore | Promise<BudgetStore>;
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error('Store conformance failed: ' + message);
@@ -217,71 +213,4 @@ export async function testThreadStore(
     check(duplicate.finishReason === 'completed', 'duplicate approval must resolve cleanly');
     check(getExecutions() === 1, 'duplicate approval must never execute the action a second time');
   }
-}
-
-/**
- * Verify that a custom `BudgetStore` satisfies Agent Inside's transactional
- * update, key-isolation, concurrency, and monthly-budget settlement contracts.
- */
-export async function testBudgetStore(storeOrFactory: BudgetStore | BudgetStoreFactory): Promise<void> {
-  const store = typeof storeOrFactory === 'function' ? await storeOrFactory() : storeOrFactory;
-  check(store && typeof store.update === 'function', 'BudgetStore must implement update()');
-
-  const suffix = Math.random().toString(36).slice(2, 10);
-  const keyA = `conformance-budget-a-${suffix}`;
-  const keyB = `conformance-budget-b-${suffix}`;
-
-  const returned = await store.update(keyA, account => {
-    check(account.tokens === 0 && account.unpriced === 0, 'new budget account must start at zero');
-    account.tokens = 42;
-    account.usd = '0.125';
-    account.unpriced = 1;
-    account.holds['hold-1'] = { tokens: 10, usd: 0.01, createdAt: 1000, expiresAt: 2000 };
-    return 'saved';
-  });
-  check(returned === 'saved', 'update() must resolve to the callback return value');
-
-  await store.update(keyA, account => {
-    check(account.tokens === 42, 'update() must persist tokens');
-    check(account.usd === '0.125', 'update() must persist decimal usd strings');
-    check(account.unpriced === 1, 'update() must persist unpriced count');
-    check(account.holds['hold-1']?.tokens === 10, 'update() must persist active holds');
-  });
-
-  await store.update(keyB, account => {
-    check(account.tokens === 0, 'separate budget keys must remain isolated');
-  });
-
-  // Concurrent increments must not lose updates.
-  const concurrentKey = `conformance-budget-concurrent-${suffix}`;
-  await Promise.all(
-    Array.from({ length: 10 }, () =>
-      store.update(concurrentKey, account => {
-        account.tokens += 1;
-        return account.tokens;
-      }),
-    ),
-  );
-  await store.update(concurrentKey, account => {
-    check(account.tokens === 10, `concurrent updates lost increments: expected 10, got ${account.tokens}`);
-  });
-
-  // End-to-end monthlyBudget reservation and settlement.
-  const budget = monthlyBudget({
-    monthlyTokens: 100,
-    maxTurnTokens: 50,
-    scope: `conformance-monthly-${suffix}`,
-    store,
-  });
-  const grant = await budget.reserve(30);
-  check('settle' in grant, 'monthlyBudget reserve() must grant capacity within limit');
-  const balance = await grant.settle({
-    totalTokens: 25,
-    cost: 0,
-    calls: [{ stage: 'generate', model: 'conformance-model', tokens: 25, inputTokens: 15, outputTokens: 10 }],
-  });
-  check(
-    balance !== undefined && balance.usedTokens === 25 && balance.remainingTokens === 75,
-    'monthlyBudget settle() must persist exact token usage',
-  );
 }

@@ -374,7 +374,10 @@ for (const channel of ['sdk', 'workers']) {
       const calls = [];
       const provider = replay({ ...script(task, calls), difficulty: 'routine' }, workers);
       const agent = createAgent({ model: workers ? provider : aiSdk(provider), tools: fixture(task, calls) });
-      const turn = await agent.run(task.question, { limits });
+      const turn = await agent.run(task.question, {
+        limits: { maxSteps: limits.maxSteps },
+        limitTokens: limits.maxTokens,
+      });
       assert.equal(turn.finishReason, reason);
       assert.deepEqual(calls, [
         { name: 'active', day: 0, value: 3 },

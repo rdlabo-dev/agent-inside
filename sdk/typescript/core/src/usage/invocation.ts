@@ -13,7 +13,6 @@ export interface InvocationLimits {
   readonly maxSteps?: number;
   readonly maxToolOutputBytes?: number;
   readonly maxRetries?: number;
-  readonly maxTokens?: number;
   readonly maxOutputTokens?: number;
   readonly timeoutMs?: number;
 }
@@ -23,27 +22,15 @@ const minima = {
   maxSteps: 0,
   maxToolOutputBytes: 128,
   maxRetries: 0,
-  maxTokens: 0,
   maxOutputTokens: 1,
   timeoutMs: 1,
 } as const;
 const keys = Object.keys(minima) as (keyof InvocationLimits)[];
 
 // A misplaced ceiling must never silently allow a billable call.
-type NoInvocationLimits = { [K in keyof InvocationLimits]?: never };
-export type NoTopLevelLimits = NoInvocationLimits & { maxTurnTokens?: never };
-export type NoBudgetLimits = NoInvocationLimits & { limits?: never };
-// Reservation adapters also use maxOutputTokens to size their grants.
-export type ReservationLimits = Omit<NoBudgetLimits, 'maxOutputTokens'>;
-export function checkLimitPlacement(options: object, location: 'budget' | 'reservation' | 'options' = 'options') {
-  for (const key of keys) {
-    if (key === 'maxOutputTokens' && (location === 'reservation' || (location === 'budget' && 'reserve' in options)))
-      continue;
-    if (key in options) throw new TypeError('Use limits.' + key);
-  }
-  if (location !== 'options') {
-    if ('limits' in options) throw new TypeError('Supply limits alongside budget');
-  } else if ('maxTurnTokens' in options) throw new TypeError('Use limits.maxTokens');
+export type NoTopLevelLimits = { [K in keyof InvocationLimits]?: never };
+export function checkLimitPlacement(options: object) {
+  for (const key of keys) if (key in options) throw new TypeError('Use limits.' + key);
 }
 
 export function validateLimits(limits?: InvocationLimits): InvocationLimits | undefined {

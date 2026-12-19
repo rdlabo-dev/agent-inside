@@ -2,7 +2,6 @@
 // The host must authorize a write after review and before calling its handler.
 mod billing;
 mod bindings;
-mod budget;
 #[cfg(any(test, target_arch = "wasm32", feature = "python"))]
 mod chat_previews;
 mod dialogue;
@@ -575,15 +574,10 @@ impl Turn {
                     receipt.value = Value::Null;
                 }
             }
-            if let Some(grant) = receipt.grant.as_ref() {
-                self.usage.grant(grant)?;
-            }
             if classified {
                 self.usage
                     .add("classify", receipt.tokens, &receipt.charge)?;
             }
-        } else if receipt.grant.is_some() {
-            return Err("unexpected grant");
         }
         if receipt.dialogue.is_some() && !matches!(self.phase, Phase::Start) {
             return Err("unexpected dialogue");
@@ -634,9 +628,6 @@ impl Turn {
         if let Some(journal) = receipt.journal {
             if !matches!(self.phase, Phase::Start) {
                 return Err("unexpected journal");
-            }
-            if journal.budget_scope.is_some() && self.operation.is_none() {
-                return Err("missing operation");
             }
             self.journaled = true;
             if !journal.saved.is_null() {

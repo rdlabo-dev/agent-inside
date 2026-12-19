@@ -24,7 +24,7 @@ signature IDs. The browser history entry stays independent of Wasm.
 Synchronous calculations share a separate instance. The binding passes
 counts, decimal prices, balances and machine-readable provider signals.
 Rust applies the same cache pricing, budget and retry rules as the native
-binding. Keep monetary values as decimal strings through settlement.
+binding. Keep monetary values as decimal strings through cost calculation.
 Never pass credentials, provider messages or account identifiers to the
 calculation buffer.
 
@@ -233,7 +233,7 @@ values. Use async functions for nontrivial I/O as sync functions run inline.
   and review see the pairs as `{"user": ..., "assistant": ...}` at the start
   of history. They confer no approval and do not count as current tool results.
 - By default no classifier is called. A Python provider may implement
-  `classify(question)` to select a tier after budget admission. Omit
+  `classify(question)` to select a tier when tokens remain. Omit
   `classification` when no classifier ran and pass `None` for an inconclusive
   result. A classification can supply `choice` and `confidence`. Rust applies
   `minConfidence`, `needsReasoning`, the `eligible` list and `rates` keyed by
@@ -251,7 +251,7 @@ values. Use async functions for nontrivial I/O as sync functions run inline.
   or a prior routing result. Counts come from the host, outside the proposal.
   Rust reports input, output, total and cost separately under `usage`.
   Missing input counts leave `result.usage.input_tokens` unknown even when
-  the provider reports a total. A reservation denied before inference has
+  the provider reports a total. A run stopped before inference has
   zero usage. Without complete totals, `result.usage.total_tokens` is unknown. An optional
   `max_tokens` requires counts on all model calls. Rust charges the full
   response before admitting more work, including approval. Accepted final
@@ -261,7 +261,7 @@ values. Use async functions for nontrivial I/O as sync functions run inline.
   `cachedInputTokens`, `outputTokens` and the actual model's `rate` per
   million tokens. Selection success rates never change the bill. One
   unpriced model call makes `result.usage.cost` unknown. Decimal arithmetic
-  precedes conversion to a numeric total. An optional private account can settle these charges.
+  precedes conversion to a numeric total.
 - A transport adapter can return `ProviderFailure(reason, retry_after_ms,
   replay_safe=True)` on a failed generation or review, optionally inside `Metered`.
   Rust allows one retry per turn for a replay-safe generation. A transient
@@ -277,24 +277,12 @@ values. Use async functions for nontrivial I/O as sync functions run inline.
   enforces permissions and idempotency. A write returns its display string
   directly. Exceptions propagate without an automatic retry.
 
-## Reserve and settle a private test account
+## Limit model work per run
 
-The Workers adapter and Python run accept an optional `budget`. Its
-`policy` has `tokenLimit`, `costLimit` (USD), `reserveTokens` and
-`reserveCost` (USD). All are numbers. Both reserves must be positive.
-Bind the budget to a single authenticated account and accounting period
-for the entire invocation. Implement `update(change)` as a transaction
-that passes the stored JSON object (or null for a new account) to
-`change`, commits the returned `account` atomically and returns the whole
-result. The callback performs no I/O. The settlement result includes
-per-attempt tokens and exact USD strings. See [budget.test.mjs](../eval/turn/budget.test.mjs).
-
-Rust subtracts active holds and actual usage before granting a reservation.
-It charges the full response, including failed and cancelled attempts.
-Reaching either reserve stops new work. A provider can exceed a reserve
-in one response. Missing charges block later reservations until the host
-reconciles them. An interrupted process can leave an open hold. Reconcile
-it before releasing capacity. A saved write receipt requires no new inference.
+Pass the remaining token count as `limit_tokens` in Python. The private Workers
+probe uses the native `maxTokens` field. Zero skips inference. A response can
+exceed the limit. Count its full usage before computing the next allowance.
+See [token limit tests](../eval/turn/budget.test.mjs).
 
 Use `provider.classify(question)` in Python or a `routing` callback in Workers for paid classification. Return a Python `Metered` or Workers `{ value, tokens, cost }`
 where value is the routing policy including the classification. In Python, set static prices on `provider.rates` without a classifier. If no cost is reported, pass input,
@@ -306,7 +294,7 @@ generation tier, `classify` or `review`. Use the actual billed model's rates.
 [recovery.py](../examples/python/recovery.py) closes SQLite after committing a reservation,
 then reopens it and retrieves the receipt without a model. The optional
 `run(question, journal=...)` accepts a host journal bound to one operation ID.
-The host must bind the ID to the authenticated caller, budget, application
+The host must bind the ID to the authenticated caller, application
 version and original request including its dialogue snapshot. A new follow-up
 needs a new ID even when the question is identical. Recheck current permissions
 before disclosing or writing data.
@@ -549,8 +537,7 @@ Load `saved` under the application lock. Supply explicit `null` only for a
 new operation. Store a returned `pending` record before exposing consent.
 The host supplies `authorize(name)`, `approve(pending)` and `claim(record)`.
 The last call must compare and set atomically, even on concurrent retries.
-Use the same nonempty `budget.scope` on every invocation with a budget.
-Recovery bypasses inference and reservation. A claim stays claimed until
+Recovery bypasses inference. A claim stays claimed until
 the application reconciles the business key through the action’s
 `reconcile` callback. Keep journal records and approval callbacks private.
 Use the public Workers provider for transformed

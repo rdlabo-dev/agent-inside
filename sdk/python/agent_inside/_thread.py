@@ -7,7 +7,7 @@ import uuid
 from contextlib import aclosing, asynccontextmanager
 from copy import deepcopy
 
-from ._contracts import Result, Usage
+from ._contracts import Result, Usage, _attach_usage
 from ._turn import resume_decision
 from ._utils import _invoke
 
@@ -20,15 +20,6 @@ def interrupt_id(record):
     # Persist a comparison key, never approval evidence, in conversation storage.
     data = json.dumps(record, sort_keys=True, allow_nan=False, separators=(",", ":"))
     return hashlib.sha256(data.encode()).hexdigest()
-
-
-def budget_scope(budget):
-    if budget is None:
-        return None
-    scope = getattr(budget, "scope", None)
-    if not isinstance(scope, str) or not scope.strip():
-        raise ValueError("A durable budget requires a nonempty budget.scope")
-    return scope
 
 
 def _matches_pending(checkpoint, record):
@@ -186,8 +177,6 @@ class Thread:
                 raise ValueError("No matching checkpoint")
             if checkpoint["operation"] != options.setdefault("operation", checkpoint["operation"]):
                 raise ValueError("Operation mismatch")
-            if checkpoint.get("budget_scope") != budget_scope(options.get("budget")):
-                raise ValueError("Budget scope mismatch")
             options["run_id"] = recover
             question = checkpoint["question"]
         elif self._checkpoint:
@@ -211,7 +200,6 @@ class Thread:
                     run_id=run_id,
                     question=question,
                     operation=operation,
-                    budget_scope=budget_scope(options.get("budget")),
                 )
             if options.get("journal") is not None:
                 options["journal"] = _RecoveryJournal(
@@ -270,7 +258,11 @@ class Thread:
                     run_id=result.run_id,
                     state="declined" if decision and not decision[1] else "completed",
                 )
-            await self._finish(row, messages, result)
+            try:
+                await self._finish(row, messages, result)
+            except BaseException as error:
+                _attach_usage(error, result.usage)
+                raise
             return result
 
     async def run(self, question, **options):
@@ -294,13 +286,11 @@ class Thread:
             raise ValueError("Recovery requires storage and a run ID")
         return await self._run(None, options, run_id)
 
-    async def discard(self, run_id, *, context=None, journal=None, operation=None, budget=None):
+    async def discard(self, run_id, *, context=None, journal=None, operation=None):
         """Return True when the matching checkpoint is cleared. A claimed write requires reconciliation."""
         async with self._session() as row:
             checkpoint = self._checkpoint
             if not checkpoint or checkpoint["run_id"] != run_id or checkpoint["operation"] != operation:
-                return False
-            if checkpoint.get("budget_scope") != budget_scope(budget):
                 return False
             if operation is not None:
                 if journal is None:
@@ -312,8 +302,6 @@ class Thread:
                 if not checkpoint.get("pending") and not matches:
                     # Only the host can prove absence and reserve the ID in one transaction.
                     cancelled = dict(operation=operation, question=checkpoint["question"], state="cancelled")
-                    if checkpoint.get("budget_scope"):
-                        cancelled["budgetScope"] = checkpoint["budget_scope"]
                     if record is None:
                         if await _invoke(journal.cancel, None, cancelled) is not True:
                             return False

@@ -111,9 +111,6 @@ impl Turn {
     pub fn new(steps: u32, definitions: &str) -> Result<Self, String> {
         super::start(steps, definitions).map_err(String::from)
     }
-    pub fn budget(&self, data: &str) -> Result<String, String> {
-        self.transact(data).map_err(String::from)
-    }
     pub fn step(&mut self, response: &str) -> Result<String, String> {
         self.step_json(response).map_err(String::from)
     }
@@ -122,6 +119,9 @@ impl Turn {
 #[cfg(all(not(target_arch = "wasm32"), feature = "python"))]
 #[pymethods]
 impl Turn {
+    fn usage_json(&self) -> String {
+        self.usage.summary().to_string()
+    }
     fn attempts(&self) -> String {
         serde_json::to_string(&self.usage.attempts).unwrap()
     }
@@ -144,7 +144,6 @@ impl Turn {
         let journal = super::Journal {
             question: format!("tools/call {}", call.name),
             saved: serde_json::from_str(saved).map_err(|_| invalid())?,
-            budget_scope: None,
         };
         self.bind(operation, &journal)
             .map_err(PyValueError::new_err)?;
@@ -200,10 +199,6 @@ impl Turn {
     #[new]
     fn new(steps: u32, definitions: &str) -> PyResult<Self> {
         super::start(steps, definitions).map_err(pyo3::exceptions::PyValueError::new_err)
-    }
-    fn budget(&self, data: &str) -> PyResult<String> {
-        self.transact(data)
-            .map_err(pyo3::exceptions::PyValueError::new_err)
     }
     fn step(&mut self, response: &str) -> PyResult<String> {
         self.step_json(response)

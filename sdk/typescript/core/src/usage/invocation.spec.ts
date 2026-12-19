@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { stepLimit, validateLimits, type InvocationLimits } from './invocation.js';
 
 it('snapshots only validated limits including zero', () => {
-  const request = { maxRetries: 0, maxSteps: 6, maxTokens: 0, maxOutputTokens: 100, timeoutMs: 300 };
+  const request = { maxRetries: 0, maxSteps: 6, maxOutputTokens: 100, timeoutMs: 300 };
   const effective = validateLimits(request);
   expect(effective).toEqual(request);
   request.timeoutMs = 3000;
@@ -13,11 +13,11 @@ it('snapshots only validated limits including zero', () => {
 
 it('reads prototype settings without exposing the host object', () => {
   class Limits {
-    get maxTokens() {
+    get maxRetries() {
       return 0;
     }
   }
-  expect(validateLimits(new Limits())).toEqual({ maxTokens: 0 });
+  expect(validateLimits(new Limits())).toEqual({ maxRetries: 0 });
 });
 
 it.each([
@@ -26,8 +26,8 @@ it.each([
   '10',
   { maxSteps: -1 },
   { maxSteps: 2 ** 32 },
-  { maxTokens: -1 },
-  { maxTokens: NaN },
+  { maxRetries: -1 },
+  { maxRetries: NaN },
   { maxRetries: 0.5 },
   { maxOutputTokens: '1' },
   { maxOutputTokens: 0 },

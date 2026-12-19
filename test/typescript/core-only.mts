@@ -1,4 +1,3 @@
-import { modelHistory } from '@agent-inside/core/structured';
 import { createTranscriptArchive } from '@agent-inside/core/context';
 import {
   createAgent,
@@ -21,9 +20,6 @@ const groups = tool({
     return ['east'];
   },
 });
-
-const history = modelHistory();
-if (Object.keys(history.snapshot()).length) throw Error('Expected empty model history');
 
 const archive = createTranscriptArchive('older');
 if (archive.status() !== 'pending') throw Error('Expected a pending transcript');

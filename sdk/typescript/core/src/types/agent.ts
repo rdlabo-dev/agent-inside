@@ -37,14 +37,6 @@ type RunSettings<T, O> = T &
     : unknown);
 type Args<C, O> = object extends C ? [options?: O] : [options: O];
 type Mode = ExecutionConfig | undefined;
-type Ledger<E> = E extends { checkpoints: true }
-  ? { budget?: import('../agent/request.js').BudgetOptions }
-  : E extends { interrupts: true }
-    ? {
-        budget?:
-          import('../agent/request.js').BudgetOptions | { approval: import('../usage/policy.js').ApprovalBudget };
-      }
-    : unknown;
 type Id = string | null;
 type Runner<C, O, E extends Mode = undefined> = RunMethods<C, O & { threadId?: string | undefined }, E, string> &
   (null extends O[keyof O & 'threadId']
@@ -131,7 +123,7 @@ type ThreadMethods<C, O, E extends Mode> = { readonly id: string } & (E extends 
         /**
          * With checkpoints enabled, discard a read checkpoint. Returns false if removal is unsafe.
          * @param runId - The run ID saved with the checkpoint.
-         * @param args - Owner context and budget for the stored run.
+         * @param args - Owner context for the stored run.
          * @since 0.1.0
          */
         discard(
@@ -161,12 +153,8 @@ type ThreadMethods<C, O, E extends Mode> = { readonly id: string } & (E extends 
  * await thread.discard(runId, options);
  * ```
  */
-export type Thread<C extends object = object, E extends Mode = undefined> = Runner<
-  C,
-  ThreadRunOptions<C> & Ledger<E>,
-  E
-> &
-  ThreadMethods<C, ThreadRunOptions<C> & Ledger<E>, E>;
+export type Thread<C extends object = object, E extends Mode = undefined> = Runner<C, ThreadRunOptions<C>, E> &
+  ThreadMethods<C, ThreadRunOptions<C>, E>;
 type Http<C, O> = {
   /**
    * Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
@@ -206,10 +194,10 @@ type Scoped = { scope: readonly [string, ...string[]] };
  */
 export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = Runner<
   C & Scoped,
-  RunOptions<C> & Scoped & Ledger<E> & (E extends undefined ? unknown : { threadId?: string | undefined }),
+  RunOptions<C> & Scoped & (E extends undefined ? unknown : { threadId?: string | undefined }),
   E
 > &
-  Http<C & Scoped, RunOptions<C> & Scoped & Ledger<E> & (E extends undefined ? unknown : { threadId?: string })> & {
+  Http<C & Scoped, RunOptions<C> & Scoped & (E extends undefined ? unknown : { threadId?: string })> & {
     /**
      * Create a handle for a new conversation and reuse it for subsequent turns.
      * @param options - Conversation settings, including the trusted owner scope for stored threads.

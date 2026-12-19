@@ -1,4 +1,2 @@
-// Structured replies and terminal operations without the AI SDK.
+// Provider-neutral tool calls.
 export type { ToolCall } from './types/tool.js';
-export { modelHistory, mergeOutcomes, type Outcomes } from './routing/outcomes.js';
-export { createReservationStore, type TokenHold } from './usage/reservations.js';

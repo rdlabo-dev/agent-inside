@@ -4,7 +4,6 @@ import type { bindOperation } from '../tools/define.js';
 import type { Conversation } from '../context/conversation.js';
 import type { ModelFacts, ThreadExecution } from '../types/runtime.js';
 import { agentError } from '../transport/errors.js';
-import { budgetExceeded } from '../usage/budget.js';
 import { observations } from '../tools/reads.js';
 import type { Fact, Observer } from '../tools/reads.js';
 import { prepareDialogue } from '../conversation/store.js';
@@ -21,7 +20,6 @@ import type { ConnectedPlan, Provider } from './structured.js';
 type Context = Observer & { context?: object };
 
 interface Outcome extends TurnAccounting {
-  denied?: boolean;
   maxStepsReached?: boolean;
   reply: TextReply | Response;
 }
@@ -83,12 +81,12 @@ export function responseRunner(plan: BoundPlan) {
     request: ThreadExecution,
     tools = plan.tools,
   ): Promise<{ result: Outcome; next?: Conversation }> {
-    const { signal, observation, context, allowance } = request;
-    const base = allowance ? { ...plan, budget: allowance } : plan;
+    const { signal, observation, context } = request;
     const allowed = request.activeNames;
     const activeTools = allowed ? tools.filter(t => isBuiltinReply(t) || allowed.includes(t.name)) : tools;
     const active = {
-      ...base,
+      ...plan,
+      limitTokens: request.limitTokens,
       tools: activeTools,
       invocationLimits: request.limits,
       outputContract: request.output,
@@ -113,7 +111,7 @@ export function responseRunner(plan: BoundPlan) {
         return { message };
       },
       aborted: () => agentError('cancelled'),
-      exhausted: reason => (reason === 'budget' ? budgetExceeded() : agentError('exhausted')),
+      exhausted: reason => (reason === 'budget' ? agentError('budget_exceeded') : agentError('exhausted')),
       unavailable: () => agentError('unavailable'),
     }).ask(question, observation, signal);
     const { reply, usage, checkpoint } = result;

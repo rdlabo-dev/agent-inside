@@ -4,16 +4,11 @@ use serde_json::{Value, json};
 pub(super) struct Operation {
     pub id: String,
     pub question: String,
-    budget_scope: Option<String>,
 }
 
 impl Operation {
     fn record(&self, state: &str) -> Value {
-        let mut record = json!({"operation":self.id,"question":self.question,"state":state});
-        if let Some(scope) = &self.budget_scope {
-            record["budgetScope"] = json!(scope);
-        }
-        record
+        json!({"operation":self.id,"question":self.question,"state":state})
     }
 }
 
@@ -134,7 +129,6 @@ impl Turn {
             }
         } else if saved.get("state").is_some()
             || saved.get("operation").is_some()
-            || saved.get("budgetScope").is_some()
             || saved.get("contractVersion").is_some()
             || saved.get("previewResult").is_some()
         {
@@ -145,19 +139,12 @@ impl Turn {
     }
 
     pub(super) fn bind(&mut self, id: String, journal: &Journal) -> Result<(), &'static str> {
-        if !has_text(&id)
-            || !has_text(&journal.question)
-            || journal
-                .budget_scope
-                .as_deref()
-                .is_some_and(|s| !has_text(s))
-        {
+        if !has_text(&id) || !has_text(&journal.question) {
             return Err("invalid operation");
         }
         self.operation = Some(Operation {
             id,
             question: journal.question.clone(),
-            budget_scope: journal.budget_scope.clone(),
         });
         Ok(())
     }

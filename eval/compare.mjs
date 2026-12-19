@@ -1,4 +1,3 @@
-import { modelHistory } from '@agent-inside/core/structured';
 import { openRouter } from '@agent-inside/core/openrouter';
 import { experiments, scenarios, seed } from './experiments.mjs';
 import { measure, quickModes, limits } from './measure.mjs';
@@ -68,12 +67,29 @@ const modes = suite
       : compareReview
         ? ['fixed', 'fixed-reviewed', 'auto', 'auto-reviewed']
         : ['routine', 'advanced', 'auto'];
-const history = modelHistory();
+// Count reviewed generations separately by task difficulty. Include failed
+// attempts in spend and exclude missing verdicts from review counts.
+const stats = new Map();
+function recordSamples(usage) {
+  for (const sample of usage.calls) {
+    if (sample.stage !== 'generate' || !sample.model || !sample.difficulty) continue;
+    const id = JSON.stringify([sample.difficulty, sample.model]);
+    const row = stats.get(id) ?? { accepted: 0, attempts: 0, tokens: 0, cost: 0 };
+    row.tokens += sample.tokens;
+    row.cost = row.cost === null || sample.cost === undefined ? null : row.cost + sample.cost;
+    if (sample.verdict) {
+      row.attempts++;
+      if (sample.verdict === 'accept') row.accepted++;
+    }
+    stats.set(id, row);
+  }
+}
+
 const rows = [];
 const run = {
   connection,
   ids,
-  history,
+  recordSamples,
   chargeAttempt: charge,
   suite: suite ?? (quick ? 'quick' : sdkOnly ? 'sdk' : compareReview ? 'review' : 'routing'),
 };
@@ -117,7 +133,7 @@ console.log(
           ? 'USD (reported or estimated)'
           : 'synthetic',
       ids,
-      ...(!comparing && { calibration: history.snapshot() }),
+      ...(!comparing && { calibration: Object.fromEntries(stats) }),
       summary,
       ...(harness && {
         suite: suite ?? 'quick',

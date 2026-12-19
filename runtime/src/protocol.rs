@@ -42,7 +42,6 @@ pub(super) struct Receipt {
     pub(super) value: Value,
     pub(super) tokens: Option<u64>,
     pub(super) max_tokens: Option<u64>,
-    pub(super) grant: Option<Value>,
     pub(super) max_parallel_reads: Option<u64>,
     pub(super) terminal_instructions: Option<String>,
     #[serde(default)]
@@ -63,7 +62,5 @@ pub(super) struct Receipt {
 #[serde(deny_unknown_fields)]
 pub(super) struct Journal {
     pub(super) question: String,
-    #[serde(rename = "budgetScope")]
-    pub(super) budget_scope: Option<String>,
     pub(super) saved: Value,
 }

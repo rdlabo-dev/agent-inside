@@ -3,9 +3,8 @@ import { stepLimit } from '../usage/invocation.js';
 import type { InvocationLimits } from '../usage/invocation.js';
 import type { OutputContract } from '../loop/output.js';
 import type { Observation } from '../conversation/observation.js';
-import { applyGrant, withSettlement } from '../usage/settlement.js';
+import { withUsage } from '../usage/with-usage.js';
 import { liveHistory, inputLimits, type ModelInputBytes } from '../context/live-history.js';
-import { checkBudget, turnTokenLimit } from '../usage/limits.js';
 import { outputLimit } from '../context/page-evidence.js';
 import { structuredTools } from './structured-tools.js';
 import { preparePlan } from './structured-plan.js';
@@ -17,7 +16,6 @@ import { decisions } from '../loop/decisions.js';
 import type { JevDecision, Tier, StructuredTransport } from '../types/provider.js';
 import { routeForTurn } from '../routing/route-model.js';
 import { runTurn } from '../loop/turn.js';
-import { reserve, type ReservedBudget, type TokenGrant } from '../usage/budget.js';
 import type { Rates } from '../types/usage.js';
 
 import { structuredInference } from '../loop/structured-inference.js';
@@ -32,7 +30,7 @@ export type ConnectedPlan<Reply, Context extends object> = StructuredPlan<Contex
     rates?: Rates;
     /** Packed conversation memory carried into each prompt. */
     memory?: Memory;
-    budget?: ReservedBudget<Reply>;
+    limitTokens?: number;
     declined?(message: string): Reply;
     unavailable(): Reply;
     exhausted(reason?: 'budget'): Reply;
@@ -84,13 +82,11 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
   const { invocationLimits: invocation, outputContract: output } = config;
   const { automatic, limitedModels, limits, jev, transport } = config.connection;
   const models = invocation?.maxOutputTokens && limitedModels ? limitedModels : config.connection.models;
-  checkBudget(config.budget);
-  if (config.budget && !('reserve' in config.budget)) throw new TypeError('Structured budgets require reserve');
   const maxSteps = stepLimit(invocation?.maxSteps);
   const outputBytes = outputLimit(invocation?.maxToolOutputBytes);
   return {
     async ask(question: string, observation: Observation, signal?: AbortSignal) {
-      const maxTurnTokens = turnTokenLimit(invocation?.maxTokens, config.budget?.maxTurnTokens);
+      const limitTokens = config.limitTokens;
       const {
         ledger,
         classify,
@@ -98,22 +94,9 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
         review,
         generation: createGeneration,
         checkpoint: advance,
-      } = decisions(question, { jev, rates: config.rates, maxTurnTokens }, observation, signal, output);
+      } = decisions(question, { jev, rates: config.rates, limitTokens }, observation, signal, output);
       const plan = preparePlan(config, question);
       const classification = turnQuestions(plan.readQuestion, config.dialogue);
-      let grant: TokenGrant | undefined;
-      if (maxSteps && config.budget && !signal?.aborted && ledger.canStart()) {
-        const admission = await reserve(config.budget, maxTurnTokens, invocation, plan.estimates, config.memory);
-        if ('reply' in admission)
-          return {
-            denied: true,
-            reply: admission.reply,
-            checkpoint: config.memory?.checkpoint,
-            usage: ledger.total(),
-            trace: observation.trace(),
-          };
-        grant = admission;
-      }
       let checkpoint = config.memory?.checkpoint;
       const inference = structuredInference(
         transport,
@@ -223,22 +206,13 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
           answer: exhausted,
         });
       }
-      const { value: reply, budget } = await withSettlement(
-        ledger,
-        grant?.settle.bind(grant),
-        async () => {
-          if (grant) applyGrant(ledger, grant, config.budget);
-          return run();
-        },
-        () => config.unavailable(),
-      );
+      const reply = await withUsage(ledger, run, () => config.unavailable());
       return {
         reply,
         checkpoint,
         usage: ledger.total(),
         trace: observation.trace(),
         ...(maxStepsReached ? { maxStepsReached: true } : {}),
-        ...(budget && { budget }),
       };
     },
   };

@@ -152,7 +152,8 @@ export async function run(id, channel, live) {
       context,
       ephemeral: data,
       instructions: 'ワイン詳細',
-      limits: { maxSteps: 4, maxTokens: 12000 },
+      limitTokens: 12000,
+      limits: { maxSteps: 4 },
     });
     check('reply', [first.text, first.interrupt]);
     row.reply = first.text;

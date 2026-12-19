@@ -24,7 +24,6 @@ function clock() {
 }
 
 export class Observation {
-  modelHistory?: import('../routing/outcomes.js').ModelHistory;
   titles?: ReadonlyMap<string, string>;
   readonly runId = crypto.randomUUID();
   readonly meter = new Meter(this.runId, entry => {
@@ -60,7 +59,6 @@ export class Observation {
   tokens = 0;
   budgetStopped = false;
   reauthorize?: () => Promise<void>;
-  admitTool?: (name: string) => boolean | Promise<boolean>;
   rejected = (reason: import('../types/events.js').Rejection) =>
     this.notify({
       type: 'tool.rejected',
@@ -245,11 +243,6 @@ export class Observation {
             complete: () => journal.complete(this.tokens),
           });
         }
-      }
-      if (this.admitTool && !(await this.admitTool(name))) {
-        this.budgetStopped = true;
-        end('rejected');
-        return undefined;
       }
       if (this.reauthorize) await this.reauthorize();
       this.meter.tool(name);

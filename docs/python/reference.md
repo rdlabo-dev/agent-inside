@@ -55,7 +55,7 @@ Yield progress events and a final run.completed event with the Result. Closing c
 #### `run`
 
 ```python
-run(question: str, *, context=None, instructions: str | None = None, output=None, max_steps=None, max_tokens=None, journal=None, prior=(), max_parallel_reads=None, steering=None, operation=None, budget=None, on_event=None, run_id=None) -> Result
+run(question: str, *, context=None, instructions: str | None = None, output=None, max_steps=None, limit_tokens=None, journal=None, prior=(), max_parallel_reads=None, steering=None, operation=None, on_event=None, run_id=None) -> Result
 ```
 
 Run one turn and return its Result. Reuse the operation ID and journal to recover a write.
@@ -123,7 +123,7 @@ Recover a checkpoint by run ID with its original journal. Recovery never grants 
 #### `discard`
 
 ```python
-discard(run_id, *, context=None, journal=None, operation=None, budget=None)
+discard(run_id, *, context=None, journal=None, operation=None)
 ```
 
 Return True when the matching checkpoint is cleared. A claimed write requires reconciliation.

@@ -52,7 +52,7 @@ saving chat history. Each run returns a `RunResult`.
 | Chat and MCP → tools | Share validation, permissions, approval and public result projection. MCP clients own their loop. |
 | Thread → run | Lock by owner before resolving current access. Persist evidence and receipts without service objects or grants. |
 | Run → provider | Check model capabilities before routing. Keep transport and provider details out of execution policy. |
-| Run → usage | Settle once even after cancellation, a failed save or a closed stream. Observers never authorize work or settle charges. |
+| Run → usage | Report observed usage even after cancellation, a failed save or a closed stream. Observers never authorize work or settle charges. |
 | Run → transport | Project public responses explicitly. Keep prompts, arguments and execution IDs server-side. |
 
 A checkpoint identifies the original operation. Each new attempt has its own

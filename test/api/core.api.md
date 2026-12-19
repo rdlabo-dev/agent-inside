@@ -15,8 +15,6 @@ Public
 - AgentOptions
 - AgentResponse
 - AgentStorage
-- BudgetPolicyStore
-- BudgetStore
 - ExecutionConfig
 - FinishReason
 - Interrupt
@@ -41,14 +39,10 @@ Public
 - Usage
 - agentError
 - createAgent
-- createBudget
 - errorMessage
-- memoryBudgetStore
 - memoryThreadStore
 - messageHistory
-- monthlyBudget
 - readAgentRequest
-- reservedTokens
 - summarizeRun
 - tool
 
@@ -126,12 +120,7 @@ Public
 
 Public
 
-- Outcomes
-- TokenHold
 - ToolCall
-- createReservationStore
-- mergeOutcomes
-- modelHistory
 
 ## @agent-inside/core/tools
 
@@ -175,10 +164,8 @@ Public
 
 Public
 
-- BudgetStoreFactory
 - StoreTestOptions
 - ThreadStoreFactory
-- testBudgetStore
 - testThreadStore
 
 ## Reachable declarations
@@ -280,16 +267,10 @@ export declare function createAgent<const O extends {
 
 // agent/request.d.ts
 import type { ModelSchema } from '../schema.js';
-import { type NoTopLevelLimits, type NoBudgetLimits, type InvocationLimits } from '../usage/invocation.js';
-import { type TokenAllowance, type ReservedBudget } from '../usage/budget.js';
+import { type NoTopLevelLimits, type InvocationLimits } from '../usage/invocation.js';
 type JsonValue = string | number | boolean | null | JsonValue[] | {
     [key: string]: JsonValue;
 };
-type AccountOptions<T> = T extends TokenAllowance ? Omit<T, 'scope'> & {
-    accountId?: string;
-    scope?: never;
-} : never;
-export type BudgetOptions = AccountOptions<TokenAllowance> & NoBudgetLimits;
 interface OwnerOptions {
     scope?: readonly string[];
 }
@@ -302,15 +283,14 @@ declare const runKeys: readonly [
     'onEvent',
     'limits',
     'output',
-    'budget'
+    'limitTokens'
 ];
 export type ThreadOptions = OwnerOptions & NoTopLevelLimits & {
     [K in (typeof runKeys)[number]]?: never;
 };
-type RunBudget = BudgetOptions | ReservedBudget;
 type Context<C> = C | (() => C | null | Promise<C | null>);
 export type ExecutionOptions<C extends object = object> = NoTopLevelLimits & {
-    budget?: RunBudget | undefined;
+    limitTokens?: number;
     instructions?: string;
     onEvent?: import('../types/events.js').Observer;
     limits?: InvocationLimits;
@@ -765,16 +745,12 @@ export type { ActionContext, ToolContext } from './types/tool.js';
 export { tool } from './tools/registry.js';
 export type { PortableRead, PortableAction, ToolOperation, PortableTools, Tools, ToolServices, } from './tools/registry.js';
 export { ToolKind } from './tools/define.js';
-export { monthlyBudget, reservedTokens } from './usage/budget.js';
-export { memoryBudgetStore } from './usage/budget-store.js';
-export type { BudgetStore } from './usage/budget-store.js';
 export { memoryThreadStore } from './conversation/thread-store.js';
 export type { ThreadStore } from './conversation/thread-store.js';
 export { AgentErrorCode, agentError, errorMessage } from './transport/errors.js';
 export { readAgentRequest } from './transport/input.js';
 export type { ThreadStorage as AgentStorage } from './agent/create.js';
 export { messageHistory } from './context/messages.js';
-export { createBudget, type BudgetPolicyStore } from './usage/policy.js';
 
 // loop/repair.d.ts
 export type Repair = 'retry' | 'arguments' | 'lookup' | 'clarify' | 'blocked';
@@ -991,41 +967,20 @@ export { openRouterProvider, openRouterJev } from './decisions.js';
 import type { PresetProvider } from '../ai-sdk/managed.js';
 export declare function vercelGateway(apiKey: string): PresetProvider;
 
-// routing/outcomes.d.ts
-import type { TurnUsage } from '../types/usage.js';
-interface ModelStats {
-    accepted: number;
-    attempts: number;
-    tokens: number;
-    cost: number | null;
-}
-export type Outcomes = Record<string, ModelStats>;
-export declare function modelHistory(initial?: Outcomes): {
-    record(usage: TurnUsage): void;
-    snapshot(): Outcomes;
-};
-export type ModelHistory = ReturnType<typeof modelHistory>;
-export declare function mergeOutcomes(current: Outcomes, delta: Outcomes): Outcomes;
-
 // schema.d.ts
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
 export type ModelSchema = StandardSchemaV1 & StandardJSONSchemaV1;
 
 // structured.d.ts
 export type { ToolCall } from './types/tool.js';
-export { modelHistory, mergeOutcomes, type Outcomes } from './routing/outcomes.js';
-export { createReservationStore, type TokenHold } from './usage/reservations.js';
 
 // testing.d.ts
 import type { ThreadStore } from './conversation/thread-store.js';
-import type { BudgetStore } from './usage/budget-store.js';
 export interface StoreTestOptions {
     readonly requireLock?: boolean;
 }
 export type ThreadStoreFactory = () => ThreadStore | Promise<ThreadStore>;
-export type BudgetStoreFactory = () => BudgetStore | Promise<BudgetStore>;
 export declare function testThreadStore(storeOrFactory: ThreadStore | ThreadStoreFactory, options?: StoreTestOptions): Promise<void>;
-export declare function testBudgetStore(storeOrFactory: BudgetStore | BudgetStoreFactory): Promise<void>;
 
 // tools.d.ts
 import { z } from 'zod';
@@ -1377,7 +1332,6 @@ export declare const AgentErrorCode: Readonly<{
     readonly ThreadConflict: 'thread_conflict';
     readonly Exhausted: 'exhausted';
     readonly BudgetExceeded: 'budget_exceeded';
-    readonly BudgetBusy: 'budget_busy';
     readonly RateLimited: 'rate_limited';
     readonly Unavailable: 'unavailable';
     readonly Cancelled: 'cancelled';
@@ -1443,17 +1397,6 @@ type Args<C, O> = object extends C ? [
     options: O
 ];
 type Mode = ExecutionConfig | undefined;
-type Ledger<E> = E extends {
-    checkpoints: true;
-} ? {
-    budget?: import('../agent/request.js').BudgetOptions;
-} : E extends {
-    interrupts: true;
-} ? {
-    budget?: import('../agent/request.js').BudgetOptions | {
-        approval: import('../usage/policy.js').ApprovalBudget;
-    };
-} : unknown;
 type Id = string | null;
 type Runner<C, O, E extends Mode = undefined> = RunMethods<C, O & {
     threadId?: string | undefined;
@@ -1507,7 +1450,7 @@ type ThreadMethods<C, O, E extends Mode> = {
         ephemeral?: never;
     }>): Promise<boolean>;
 } : unknown);
-export type Thread<C extends object = object, E extends Mode = undefined> = Runner<C, ThreadRunOptions<C> & Ledger<E>, E> & ThreadMethods<C, ThreadRunOptions<C> & Ledger<E>, E>;
+export type Thread<C extends object = object, E extends Mode = undefined> = Runner<C, ThreadRunOptions<C>, E> & ThreadMethods<C, ThreadRunOptions<C>, E>;
 type Http<C, O> = {
     handle<T extends O = O>(request: Request, ...args: Args<C, RunSettings<T, O>>): Promise<Response>;
 };
@@ -1521,9 +1464,9 @@ type Scoped = {
         ...string[]
     ];
 };
-export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = Runner<C & Scoped, RunOptions<C> & Scoped & Ledger<E> & (E extends undefined ? unknown : {
+export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = Runner<C & Scoped, RunOptions<C> & Scoped & (E extends undefined ? unknown : {
     threadId?: string | undefined;
-}), E> & Http<C & Scoped, RunOptions<C> & Scoped & Ledger<E> & (E extends undefined ? unknown : {
+}), E> & Http<C & Scoped, RunOptions<C> & Scoped & (E extends undefined ? unknown : {
     threadId?: string;
 })> & {
     startThread: <T extends ThreadOptions = ThreadOptions>(options: T & Scoped & ExactKeys<T, ThreadOptions>) => Thread<C, E>;
@@ -1760,7 +1703,7 @@ export type StructuredTransport = (query: StructuredQuery & {
 
 // types/result.d.ts
 import type { TurnUsage, UsageRecord } from './usage.js';
-import type { TokenBudget, Interrupt } from './wire.js';
+import type { Interrupt } from './wire.js';
 import type { FinishReason, TraceEntry } from './events.js';
 import type { JsonBody } from '../transport/projection.js';
 import type { AgentErrorCode } from '../transport/errors.js';
@@ -1773,7 +1716,6 @@ export type Usage = Pick<TurnUsage, 'cost' | 'calls' | 'budgetStopped'> & {
 export interface TurnAccounting<U = TurnUsage> {
     trace: readonly TraceEntry[];
     usage: U;
-    budget?: TokenBudget;
 }
 interface TurnDetails extends TurnAccounting<Usage> {
     runId: string;
@@ -1820,7 +1762,6 @@ export interface AdapterModel<R = unknown> {
 export interface ModelFacts {
     rates?: import('./usage.js').Rates;
     modelInputBytes?: import('../context/live-history.js').ModelInputBytes;
-    modelHistory?: import('../routing/outcomes.js').ModelHistory;
 }
 
 // types/tool.d.ts
@@ -1912,11 +1853,6 @@ export type Rates = Record<string, {
 }>;
 
 // types/wire.d.ts
-export interface TokenBudget {
-    limitTokens: number;
-    usedTokens: number;
-    remainingTokens: number;
-}
 export interface Interrupt {
     readonly title?: string;
     readonly interruptId: string;
@@ -1930,7 +1866,6 @@ export interface ResponseMetadata {
     usage: {
         totalTokens: number | null;
     };
-    budget?: TokenBudget;
     checkpoint?: {
         through: string;
         summary: string;
@@ -1968,232 +1903,17 @@ export type ClientResult<T = {
     };
 };
 
-// usage/budget-store.d.ts
-import type { Outcomes } from '../routing/outcomes.js';
-export interface MonthlyAccount {
-    outcomes?: Outcomes;
-    tokens: number;
-    usd: string;
-    unpriced: number;
-    incompleteTokens?: boolean;
-    holds: Record<string, {
-        tokens: number;
-        usd: number;
-        createdAt: number;
-        expiresAt: number;
-    }>;
-}
-export interface BudgetStore {
-    update<T>(key: string, change: (account: MonthlyAccount) => T): Promise<T>;
-}
-export declare function memoryBudgetStore(): BudgetStore;
-
-// usage/budget.d.ts
-import type { TokenBudget } from '../types/wire.js';
-import type { NoBudgetLimits, ReservationLimits } from './invocation.js';
-import { type Outcomes } from '../routing/outcomes.js';
-import type { TurnUsage } from '../types/usage.js';
-import { type MonthlyAccount, type BudgetStore } from './budget-store.js';
-export type ReservedBudget<Reply = Response> = ReservationLimits & ({
-    maxTurnTokens: number;
-    maxOutputTokens?: never;
-} | {
-    maxOutputTokens: number;
-    maxTurnTokens?: never;
-}) & {
-    reserve(tokens: number): Promise<{
-        reply: Reply;
-    } | TokenGrant>;
-};
-export interface TokenGrant {
-    grantedTokens?: number;
-    settle(usage: TurnUsage): Promise<void | TokenBudget>;
-}
-interface HoldOptions {
-    holdTtlMs?: number;
-    now?: () => Date;
-}
-interface AllowanceOptions extends HoldOptions, NoBudgetLimits {
-    usedTokens?: number;
-    maxTurnTokens?: number;
-    scope?: string;
-    store?: BudgetStore;
-}
-interface MonthlyTokens extends AllowanceOptions {
-    monthlyTokens: number;
-    limitTokens?: never;
-}
-export type TokenAllowance = (AllowanceOptions & {
-    limitTokens: number;
-    monthlyTokens?: never;
-}) | MonthlyTokens;
-interface MonthlyOptions extends HoldOptions, NoBudgetLimits {
-    usedTokens?: number;
-    monthlyTokens?: number;
-    monthlyUSD?: number;
-    maxTurnTokens: number;
-    reserveUSD?: number;
-    scope?: string;
-    store?: BudgetStore;
-}
-export declare function monthlyBudget(options: MonthlyOptions): {
-    maxTurnTokens: number;
-    snapshot: () => Promise<MonthlyAccount>;
-    reserve(requested: number): Promise<{
-        reply: Response;
-    } | {
-        grantedTokens: number;
-        reply?: undefined;
-        settle: (usage: TurnUsage) => Promise<TokenBudget | undefined>;
-    }>;
-};
-export type ReservationOptions<Scope> = ReservationLimits & {
-    limitTokens: number;
-    scope: Scope;
-    period: (now: Date) => string;
-    store: {
-        reserve(scope: Scope, period: string, tokens: number, limitTokens: number): Promise<{
-            status: 'reserved';
-            id: string;
-            outcomes?: true;
-        } | {
-            status: 'busy' | 'limit';
-        }>;
-        settle(scope: Scope, period: string, id: string, tokens: number, delta?: Outcomes): Promise<void | {
-            usedTokens: number;
-        }>;
-    };
-    denied?: Record<'busy' | 'limit', object>;
-};
-export declare function reservedTokens<Scope>(options: ReservationOptions<Scope> & ({
-    maxTurnTokens: number;
-    maxOutputTokens?: never;
-} | {
-    maxOutputTokens?: number;
-    maxTurnTokens?: never;
-})): {
-    maxTurnTokens: number;
-    reserve(tokens: number): Promise<{
-        reply: Response;
-        settle?: undefined;
-    } | {
-        reply?: undefined;
-        settle: (usage: TurnUsage) => Promise<TokenBudget | undefined>;
-    }>;
-} | {
-    maxOutputTokens: number;
-    reserve(tokens: number): Promise<{
-        reply: Response;
-        settle?: undefined;
-    } | {
-        reply?: undefined;
-        settle: (usage: TurnUsage) => Promise<TokenBudget | undefined>;
-    }>;
-};
-
 // usage/invocation.d.ts
 export interface InvocationLimits {
     readonly maxParallelReads?: number;
     readonly maxSteps?: number;
     readonly maxToolOutputBytes?: number;
     readonly maxRetries?: number;
-    readonly maxTokens?: number;
     readonly maxOutputTokens?: number;
     readonly timeoutMs?: number;
 }
-type NoInvocationLimits = {
+export type NoTopLevelLimits = {
     [K in keyof InvocationLimits]?: never;
-};
-export type NoTopLevelLimits = NoInvocationLimits & {
-    maxTurnTokens?: never;
-};
-export type NoBudgetLimits = NoInvocationLimits & {
-    limits?: never;
-};
-export type ReservationLimits = Omit<NoBudgetLimits, 'maxOutputTokens'>;
-
-// usage/policy.d.ts
-import type { TurnUsage } from '../types/usage.js';
-export interface ApprovalBudget {
-    readonly scope: string;
-    admit(name: string): Promise<boolean>;
-}
-type BudgetLimit = {
-    readonly period: 'day' | 'month' | 'lifetime';
-    readonly limit: number;
-    readonly reserve: number;
-} & ({
-    readonly metric: 'tokens' | 'cost';
-    readonly tool?: never;
-} | {
-    readonly metric: 'tool.dispatch';
-    readonly tool?: string;
-});
-export interface BudgetPolicyStore {
-    update<T>(scope: string, change: (snapshot?: string) => {
-        snapshot: string;
-        result: T;
-    }): Promise<T>;
-}
-export declare function createBudget(options: {
-    limits: readonly BudgetLimit[];
-    scope?: string;
-    store?: BudgetPolicyStore;
-    holdTtlMs?: number;
-    now?: () => Date;
-}): {
-    maxTurnTokens: number;
-    reserve(requested: number): Promise<{
-        reply: Response;
-    } | {
-        reply?: undefined;
-        grantedTokens: number;
-        settle: (usage: TurnUsage) => Promise<void>;
-        release: () => Promise<void>;
-        admitTool: (name: string) => boolean;
-    }>;
-    approval: ApprovalBudget;
-};
-
-// usage/reservations.d.ts
-import { type Outcomes } from '../routing/outcomes.js';
-export interface TokenHold {
-    id: string;
-    tokens: number;
-    createdAt?: number;
-    expiresAt: number;
-}
-type Unreserved<S extends 'limit' | 'busy'> = {
-    readonly status: S;
-    id?: undefined;
-    readonly outcomes?: undefined;
-};
-interface Account {
-    tokens: number;
-    reservations: TokenHold[];
-    outcomes?: Outcomes | null;
-}
-interface LateSettlements {
-    save(expired: TokenHold[]): Promise<void>;
-    take(id: string): Promise<boolean>;
-}
-interface Storage<Scope> {
-    holdTtlMs?: number;
-    update<T>(scope: Scope, period: string, change: (account: Account, late?: LateSettlements) => Promise<T>): Promise<T>;
-}
-export declare function createReservationStore<Scope>({ update, holdTtlMs }: Storage<Scope>): {
-    reserve(scope: Scope, period: string, tokens: number, limit: number, priority?: 'foreground' | 'background'): Promise<Unreserved<"busy"> | Unreserved<"limit"> | {
-        readonly status: 'reserved';
-        readonly id: string;
-        readonly outcomes?: undefined;
-    } | {
-        readonly status: 'reserved';
-        readonly id: string;
-        readonly outcomes: true;
-    }>;
-    settle(scope: Scope, period: string, id: string, actual: number, delta?: Outcomes): Promise<{
-        usedTokens: number;
-    } | undefined>;
 };
 
 // usage/summary.d.ts
