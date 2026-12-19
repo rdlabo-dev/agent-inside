@@ -464,11 +464,16 @@ impl State {
     pub fn offers_replies(&mut self) -> bool {
         self.flow.scope.selection().replies
     }
-    pub fn select(&mut self) -> bool {
+    pub fn select(&mut self, multiple_reads_only: bool) -> bool {
         if self.flow.scope != Access::All {
             return false;
         }
-        self.flow.scope = Access::Required;
+        // A classified lookup may need a different read to supply an argument.
+        self.flow.scope = if multiple_reads_only {
+            Access::Lookup
+        } else {
+            Access::Required
+        };
         true
     }
     pub fn redirect(&mut self) {

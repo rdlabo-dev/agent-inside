@@ -18,10 +18,6 @@ def tables(guests: int) -> list[str]:
     return ["7 pm", "8 pm"] if guests <= 4 else ["8 pm"]
 
 
-def tools_for(scopes):
-    return [tables] if "tables.read" in scopes else []
-
-
 class OfflineModel:
     def generate(self, question, *, history, **kwargs):
         if not history:
@@ -56,7 +52,8 @@ async def availability(ctx, params):
 
 
 async def main():
-    agent = Agent(OfflineModel(), tools=tools_for(["tables.read"]))
+    tools = [tables]
+    agent = Agent(OfflineModel(), tools=tools)
     result = await agent.run("A table for four tonight?")
     assert result.finish_reason == "completed"
     print("Chat:", result.text)
@@ -64,7 +61,7 @@ async def main():
     # A single public venue. Private services must use verified request identity.
     app = create_mcp_server(
         "restaurant",
-        tools=lambda request: tools_for(["tables.read"]),
+        tools=tools,
         allowed_hosts=["demo.test"],
         title="Restaurant",
         on_list_resources=resources,

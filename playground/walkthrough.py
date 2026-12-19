@@ -25,7 +25,7 @@ def quote(sku: str):
     }
 
 
-@tool(kind=ToolKind.ACTION, preview=quote)
+@tool(kind=ToolKind.ACTION, preview=quote, contract_version="1")
 def reserve(sku: str, *, expected_version):
     """Reserve a bottle"""
     raise RuntimeError("This walkthrough never writes")

@@ -224,6 +224,12 @@ Call `next` once and preserve errors, input requests, structured output and
 completed receipts. The host must validate and bound additions after the
 adapter's projection. Never copy private handler output into response metadata.
 
+## Explore a change
+
+Share a separate estimate as a read with its own access check. A viewer can
+then ask what would change without gaining access to the action. Only
+include public fields in the quote. Approval remains a separate decision.
+
 ## Host approval
 
 If your host already collects human decisions, attach `consumeApproval` to the
@@ -369,19 +375,3 @@ The Workspace OAuth handler can challenge a denied tool call when the host
 opts into step-up. Mixed tool batches retain their individual results. Hidden operations otherwise return the same unknown-tool
 error as an unregistered name. A failure after dispatch remains an unknown
 outcome. Check the operation status before retrying.
-
-## Upgrading tools
-
-Use the same portable tool definitions as chat. A host can consume an exact approval on the authenticated request.
-See the [breaking changes and migration guide](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/tool-migration.md).
-
-### Explore a change
-
-Register a separate estimate with `ToolKind.Read` and its own access check.
-Give a viewer access only to the read.
-It is a normal read with input and output schemas and a text fallback.
-A client needs no custom mode or extension. The app must authorize access
-to all displayed fields. Never put private identifiers in the summary.
-Grant update separately after establishing intent. InputRequiredResult
-on update asks the client to check an approval already made in the app.
-A quote does not authorize anything.

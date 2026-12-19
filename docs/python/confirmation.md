@@ -13,10 +13,11 @@ Use the booking service’s receipt to show a confirmed change.
 
 Mark writes with `@tool(kind=ToolKind.ACTION)` and register them in `tools`. Your app owns persistence and idempotency.
 For [unversioned actions](api.md#agent), only a literal `True` from
-`approve(name, args)` permits execution.
+`approve(record)` permits execution.
 
-Set `contract_version` to bind every action on this agent to the preview
-the user approved. In this mode, `approve(pending)` receives the full preview.
+Set `contract_version` on the action to bind consent to its preview. Change the
+version when the meaning of that operation changes. The record now includes
+the operation ID, contract version and full preview.
 The journal must preserve the preview and its revision. Resuming a pending
 or claimed record without them returns `thread_conflict`.
 Each action accepts a keyword-only `expected_version`
@@ -29,13 +30,13 @@ use the same `operation_id` for the write and the journal.
 from agent_inside import Agent, ToolKind, tool
 
 async def change_booking(model, question, reservations, operation_id, journal, approve):
-    @tool(kind=ToolKind.ACTION)
+    @tool(kind=ToolKind.ACTION, contract_version="1", approve=approve)
     async def update_reservation(reservation_id: str, guests: int, *, expected_version: str):
         return await reservations.update_if_current(
             reservation_id, guests, expected_version, operation_id
         )
 
-    agent = Agent(model, tools=[update_reservation], contract_version="1", approve=approve)
+    agent = Agent(model, tools=[update_reservation])
     return await agent.run(question, operation=operation_id, journal=journal)
 ```
 
@@ -67,7 +68,7 @@ a scope prevents approval and reconciliation of an existing operation.
 
 The [recovery example](examples.md#inspect-a-recovery) shows how a lost response is reconciled.
 See the [SQLite reservation tests](../../sdk/python/tests/test_agent.py) for versioned writes.
-The [unversioned journal](../../runtime/README.md#resume-a-pending-approval) uses a different `claim` callback that returns `True` on success.
+For unversioned actions, `journal.claim(record)` returns literal `True` on success.
 
 ## Cancel before dispatch
 
