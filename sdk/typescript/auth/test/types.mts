@@ -12,14 +12,8 @@ const stock = tool({
 const tools = { stock };
 const mcp = createMcpServer({ name: 'demo', version: '1', tools });
 const config = {
-  mcp: {
-    authorization: 'manual' as const,
-    handle(request: Request, { context, scopes }: { context: { tenant: string }; scopes: readonly string[] }) {
-      return scopes.includes('inventory.read')
-        ? mcp.handle(request, { context })
-        : Promise.resolve(new Response(null, { status: 403 }));
-    },
-  },
+  mcp,
+  requiredScopes: ['inventory.read'],
   resourceMetadata: { resource: 'https://shop.example/mcp' },
   authorizeEndpoint: '/authorize',
   tokenEndpoint: '/token',
@@ -31,7 +25,7 @@ const config = {
 };
 async function authorize({ tenantId }: import('@agent-inside/auth').Principal) {
   return {
-    context: { tenant: tenantId },
+    context: () => (tenantId ? { tenant: tenantId } : null),
     scopes: ['inventory.read'],
     accessVersion: '1',
   };
@@ -40,7 +34,7 @@ createWorkersOAuthProvider({ ...config, authorize });
 createWorkersOAuthProvider({
   ...config,
   // @ts-expect-error The service context must satisfy every registered tool.
-  authorize: async () => ({ context: {}, scopes: ['inventory.read'], accessVersion: '1' }),
+  authorize: async () => ({ context: () => ({}), scopes: ['inventory.read'], accessVersion: '1' }),
 });
 
 import { createAuth, type TokenStore, type OAuthVerifier } from '@agent-inside/auth';
@@ -63,7 +57,7 @@ const bearer = createMcpServer({
 // @ts-expect-error Only the Worker can authorize the request.
 createWorkersOAuthProvider({ ...config, mcp: bearer, authorize });
 
-import { createWorkspaceHandler, type WorkspaceOptions, type WorkspaceStore } from '@agent-inside/auth/workspace';
+import { createWorkspaceHandler, type WorkspaceOptions, type WorkspaceStore } from '@agent-inside/auth/cloudflare';
 type Member = { userId: string; roles: string[] };
 const memberServer = createMcpServer({
   name: 'team',
@@ -83,14 +77,15 @@ const workspaceConfig = {
   managementPath: '/me',
   consentPage: 'https://app.example/consent',
   mcp: memberServer,
+  scopesSupported: ['workspace.read'],
 } satisfies WorkspaceOptions<Member>;
-const memberAccess = { scopes: ['workspace.read'], credentialVersion: 'v1', context: { userId: '1' } };
+const memberAccess = { scopes: ['workspace.read'], accessVersion: 'v1', context: () => ({ userId: '1' }) };
 const workspace = createWorkspaceHandler(workspaceConfig);
 declare const kv: KVNamespace, executionCtx: ExecutionContext;
 const runtime = { kv, executionCtx, store: workspaceStore };
 workspace.handle(new Request(workspaceConfig.resource), {
   ...runtime,
-  authorize: async () => ({ ...memberAccess, context: { ...memberAccess.context, roles: [] } }),
+  authorize: async () => ({ ...memberAccess, context: () => ({ ...memberAccess.context(), roles: [] }) }),
 });
 // @ts-expect-error Missing roles required by the catalog.
 workspace.handle(new Request(workspaceConfig.resource), { ...runtime, authorize: async () => memberAccess });
@@ -111,18 +106,5 @@ void accepted;
 const missing: WorkspaceContext = { props: {} };
 void missing;
 
-import { defineRestrictions } from '@agent-inside/auth/client';
-const projects = defineRestrictions(
-  (value): { project: string } | null =>
-    typeof value === 'object' && value && 'project' in value && typeof value.project === 'string'
-      ? { project: value.project }
-      : null,
-  (value): string[] | null => (Array.isArray(value) && value.every(x => typeof x === 'string') ? value : null),
-);
-projects.encode({ project: 'demo' });
-// @ts-expect-error project identifiers are strings
-projects.encode({ project: 1 });
-projects.policy<{ projects: string[] }>({
-  choices: ctx => ctx.projects,
-  apply: (ctx, selection) => (ctx.projects.includes(selection.project) ? { projects: [selection.project] } : null),
-});
+// A read-only worker needs no token or approval store.
+workspace.handle(new Request(workspaceConfig.resource), { kv, executionCtx, authorize: async () => null });

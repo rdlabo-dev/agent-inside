@@ -8,66 +8,13 @@ import type {
   TokenIssuer,
   TokenIssueState,
 } from './types/workspace-client.js';
-import { validToken, WorkspaceScope } from './workspace-policy.js';
-interface ListResponse extends Omit<WorkspaceConnections, 'items'> {
-  grants: { id: string; clientId: string; scope: string[]; restriction?: string }[];
-  tokens: {
-    id: string;
-    label: string;
-    expiresAt: number | null;
-    lastUsedAt?: number;
-    scopes: string[];
-    restriction?: string;
-  }[];
-}
-function capabilities(scopes: string[]) {
-  return { canWrite: scopes.includes(WorkspaceScope.Write), canIssue: scopes.includes(WorkspaceScope.Issue) };
-}
-function connections({
-  choices,
-  endpoint,
-  approvalMinutes,
-  tokenOptions,
-  grants,
-  tokens,
-  pending,
-}: ListResponse): WorkspaceConnections {
-  return {
-    ...(choices !== undefined && { choices }),
-    endpoint,
-    approvalMinutes,
-    tokenOptions,
-    pending,
-    items: [
-      ...grants.map(({ id, clientId, scope, restriction }) => ({
-        ...(restriction !== undefined && { restriction }),
-        kind: 'grant' as const,
-        id,
-        label: clientId,
-        scopes: scope,
-        ...capabilities(scope),
-      })),
-      ...tokens.map(({ id, label, expiresAt, lastUsedAt, scopes, restriction }) => ({
-        ...(restriction !== undefined && { restriction }),
-        kind: 'token' as const,
-        id,
-        label,
-        expiresAt,
-        ...(lastUsedAt !== undefined && { lastUsedAt }),
-        scopes,
-        ...capabilities(scopes),
-      })),
-    ],
-  };
-}
+import { validToken } from './workspace-policy.js';
 const empty: WorkspaceState = {
-  account: '',
   signedOut: false,
   connections: null,
   consent: null,
   busy: false,
   failed: false,
-  copied: null,
 };
 
 export function createSession<User extends object>(options: WorkspaceClientOptions<User>) {
@@ -77,9 +24,7 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
   let user: User | null = null;
   let unsubscribe: (() => void) | undefined;
   let query = '';
-  let attempt = 0;
   let listMode = false;
-  let copyFailed = false;
   let issuing: ReturnType<typeof tokenView> | undefined;
   function publish(change: Partial<WorkspaceState>) {
     if (signal.aborted) return;
@@ -97,7 +42,6 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
     query = '';
     state = { ...empty, signedOut };
     options.onChange(state);
-    options.onClose?.();
   }
   function current() {
     if (signal.aborted) return false;
@@ -141,9 +85,7 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
   }
   async function perform<T>(work: () => Promise<T>): Promise<T | undefined> {
     if (state.busy || !current()) return;
-    attempt++;
-    copyFailed = false;
-    publish({ busy: true, failed: false, copied: null });
+    publish({ busy: true, failed: false });
     try {
       const result = await work();
       if (current()) return result;
@@ -154,8 +96,8 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
     }
   }
   async function refresh() {
-    const result = await request<ListResponse>();
-    if (current()) publish({ connections: connections(result) });
+    const result = await request<WorkspaceConnections>();
+    if (current()) publish({ connections: result });
   }
   async function mutate(action: 'approve' | 'decline' | 'revokeToken' | 'revokeGrant', id: string) {
     if (issuing) return;
@@ -163,23 +105,6 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
       await request({ action, id });
       await refresh();
     });
-  }
-  async function copy(kind: 'url' | 'token') {
-    const value = kind === 'url' ? state.connections?.endpoint : issuing?.secret;
-    if (!value || !current()) return;
-    const id = ++attempt;
-    publish({ copied: null, failed: state.failed && !copyFailed });
-    copyFailed = false;
-    try {
-      if (!options.writeClipboard) throw new Error('Clipboard unavailable');
-      await options.writeClipboard(value);
-      if (id === attempt && current()) publish({ copied: kind });
-    } catch {
-      if (id === attempt && current()) {
-        copyFailed = !state.failed;
-        publish({ failed: true });
-      }
-    }
   }
   return {
     close,
@@ -201,12 +126,11 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
           unsubscribe?.();
           return;
         }
-        publish({ account: options.account?.(account) ?? '' });
         listMode = !fragment;
         if (listMode) return await refresh();
         query = decodeURIComponent(fragment.slice(1));
-        const { clientName, clientId, redirectUri, scope, choices } = await request<
-          Omit<WorkspaceConsent, 'canIssue' | 'canWrite' | 'requestedScopes'> & { scope: string[] }
+        const { clientName, clientId, redirectUri, scope } = await request<
+          Omit<WorkspaceConsent, 'requestedScopes'> & { scope: string[] }
         >({ action: 'describe', query });
         if (current())
           publish({
@@ -214,9 +138,7 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
               clientName,
               clientId,
               redirectUri,
-              ...(choices !== undefined && { choices }),
               requestedScopes: scope,
-              ...capabilities(scope),
             },
           });
       } catch {
@@ -228,19 +150,18 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
     async refresh() {
       if (!issuing && listMode) await perform(refresh);
     },
-    async decide(allow: boolean, restriction?: string) {
+    async decide(allow: boolean, resourceIds?: readonly string[]) {
       if (!query || !state.consent) return;
       return perform(async () => {
         const { redirectTo } = await request<{ redirectTo: string }>({
           action: allow ? 'allow' : 'deny',
-          ...(allow && { restriction }),
+          ...(allow && { resourceIds }),
           query,
         });
         query = '';
         return redirectTo;
       });
     },
-    copyUrl: () => copy('url'),
     async withIssuer(show: (issuer: TokenIssuer) => Promise<unknown>) {
       const policy = state.connections?.tokenOptions;
       if (!policy || issuing || state.busy || !current()) return;
@@ -256,26 +177,20 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
             }
             return view.subscribe(listener, state);
           },
-          canDismiss: done => issuing !== view || (!state.busy && (!view.secret || done)),
-          async copy() {
-            if (issuing === view) await copy('token');
-          },
-          async issue(form) {
+          async issue(input) {
             if (issuing !== view || view.submitted || !current()) return;
-            const input = { ...policy.defaults, ...form };
+
             await perform(async () => {
-              if (!validToken(input, policy) || (input.write && !policy.canWrite))
-                throw new Error('Invalid token request');
+              if (!validToken(input, policy)) throw new Error('Invalid token request');
               const requestId = crypto.randomUUID();
               const { secret } = await request<{ secret: string }>(
                 {
                   action: 'issue',
                   requestId,
                   label: input.label.trim(),
-                  write: input.write,
                   scopes: input.scopes,
                   lifetime: input.lifetime,
-                  restriction: input.restriction,
+                  resourceIds: input.resourceIds,
                 },
                 view,
               );
@@ -288,8 +203,6 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
       } finally {
         view.close();
         issuing = undefined;
-        attempt++;
-        publish({ copied: null });
         if (view.submitted && current()) await perform(refresh);
       }
     },
@@ -320,12 +233,10 @@ function tokenView() {
         listeners.delete(listener);
       };
     },
-    snapshot({ account, busy, failed, copied }: WorkspaceState): TokenIssueState {
+    snapshot({ busy, failed }: WorkspaceState): TokenIssueState {
       return Object.freeze({
-        account,
         busy,
         failed,
-        copied,
         uncertain: this.submitted && !busy && !this.secret,
         secret: this.secret,
       });

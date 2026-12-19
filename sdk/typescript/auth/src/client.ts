@@ -1,7 +1,6 @@
-export { defineRestrictions } from './restrictions.js';
 import { createSession } from './workspace-session.js';
 import type { WorkspaceClient, WorkspaceClientOptions } from './types/workspace-client.js';
-export { WorkspaceScope, type TokenForm } from './workspace-policy.js';
+export { type TokenForm } from './workspace-policy.js';
 
 export type {
   WorkspaceConnection,
@@ -33,13 +32,10 @@ export function createWorkspaceClient<User extends object>(options: WorkspaceCli
     async refresh() {
       await active?.refresh();
     },
-    async decide(allow, restriction) {
+    async decide(allow, resourceIds) {
       const session = active;
-      const url = await session?.decide(allow, restriction);
+      const url = await session?.decide(allow, resourceIds);
       return active === session ? url : undefined;
-    },
-    async copyUrl() {
-      await active?.copyUrl();
     },
     async withIssuer(show) {
       await active?.withIssuer(show);
