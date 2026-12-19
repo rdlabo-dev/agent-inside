@@ -494,10 +494,11 @@ listTags() -> string[]
 
 Direct and AI SDK agents derive this context when multiple reads are
 available and at least one declares a public output schema. The summary
-shows field names, primitive types and arrays. It omits record values. A read-only catalog
-meeting these conditions leaves the first choice to generation, so the
-model can start with a prerequisite. Mixed catalogs keep their usual
-classification.
+shows field names, primitive types and arrays. It omits record values.
+
+Declaring an output schema does not change routing. A single direct read
+can be selected when it resolves the request on its own. When an input
+requires another lookup, the model should choose the prerequisite first.
 
 The reviewer receives the summary only when it fits within 4,096 UTF-16
 code units, counting each JSON-encoded signature plus one separator.

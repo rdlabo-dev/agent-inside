@@ -47,10 +47,7 @@ it('only projects role and text and never splits an emoji at the boundary', () =
 });
 
 it('keeps the fallback local even when other is a selectable read', async () => {
-  const question = lookupQuestion(
-    ['other', 'other_'].map(name => ({ name, description: name, parameters: {} })),
-    true,
-  );
+  const question = lookupQuestion(['other', 'other_'].map(name => ({ name, description: name, parameters: {} })));
   const models = { routine: 'one', reasoning: 'one', advanced: 'one' };
   for (const label of ['other', 'other_', 'other__']) {
     const classify = turnClassifier(

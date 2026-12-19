@@ -106,7 +106,7 @@ function managedAssistant(
       : hosted;
     const hasHosted = Object.keys(activeHosted).length > 0;
     const reads = active.filter(isRead);
-    const readQuestion = lookupQuestion(reads, !hasHosted && reads.length === active.length);
+    const readQuestion = lookupQuestion(reads);
     const guidance = [languageInstructions, (active.length || hasHosted) && evidenceInstructions, thread.instructions]
       .filter(Boolean)
       .join(' ');

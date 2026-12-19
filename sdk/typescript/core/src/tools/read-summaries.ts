@@ -4,11 +4,6 @@ import { publicOutput } from './registry.js';
 
 export type Read = { name: string; parameters: object };
 
-// Catalog shape only. The reviewer budget applies later to the current offer.
-export function hasMultipleReadsWithPublicOutput(reads: readonly Read[]) {
-  return reads.length > 1 && reads.some(read => publicOutput in read);
-}
-
 function fields(schema: unknown) {
   if (record(schema) && record(schema.properties)) return Object.keys(schema.properties);
 }
@@ -22,7 +17,7 @@ function outputShape(schema: unknown) {
 
 // Only the current offer is eligible. Never include examples, defaults or records.
 export function readSummaries(reads: readonly Read[]): string[] | undefined {
-  if (!hasMultipleReadsWithPublicOutput(reads)) return;
+  if (reads.length < 2 || !reads.some(read => publicOutput in read)) return;
   const facts = reads.map(read => [
     read.name,
     fields(read.parameters),

@@ -17,8 +17,7 @@ export function preparePlan<C>(plan: StructuredPlan<C>, question: string) {
   const current = dialogue.at(-1);
   const candidates = plan.tools.filter(tool => lookup in tool);
   const byName = new Map(candidates.map(tool => [tool.name, tool]));
-  const readOnly = plan.tools.every(t => lookup in t || replyKind(t));
-  const readQuestion = lookupQuestion(candidates, readOnly);
+  const readQuestion = lookupQuestion(candidates);
   for (const tool of plan.tools) checkBoundTool(tool);
   const alternative = candidates.length
     ? {
