@@ -44,7 +44,7 @@ const trials = Number(repeat);
 if (!Number.isSafeInteger(trials) || trials < 1 || trials > 100 || (!harness && trials !== 1))
   throw Error('Expected 1–100 harness trials');
 if (quick && suite !== undefined) throw Error('Choose quick comparison or one suite');
-const samples = suite === undefined ? tasks : scenarios(suite);
+const allSamples = suite === undefined ? tasks : scenarios(suite);
 if ((diff || changed || record || baseline) && (quick || sdkOnly || compareReview))
   throw Error('Select a suite for recordings');
 if (diff && (live || record || changed || trials !== 1)) throw Error('--diff is offline only');
@@ -63,11 +63,11 @@ if (diff || changed) {
     if (failed) process.exitCode = 1;
   } else {
     await compare(
-      samples.filter(task => report.candidates.some(c => c.caseId === task.id)),
+      allSamples.filter(task => report.candidates.some(c => c.caseId === task.id)),
       report.recordedModel,
     );
   }
-} else await compare(samples);
+} else await compare(allSamples);
 
 async function compare(samples, recordedModel) {
   let attempts = 0,
@@ -161,6 +161,7 @@ async function compare(samples, recordedModel) {
         summary,
         ...(harness && {
           suite: suite ?? 'quick',
+          ...(changed && { selection: { selected: samples.length, total: allSamples.length } }),
           trials,
           attempts,
           limits,

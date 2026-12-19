@@ -86,8 +86,8 @@ Without `--baseline`, selection uses the committed synthetic calls. For a
 live baseline, `MODEL_REASONING` overrides its recorded model. A different
 model can invalidate every turn. Each selected scenario starts from scratch
 in **all** suite modes, including native and the default agent. A call limit
-is not a dollar limit. Keep a provider spending limit. Report these selected
-runs separately from full benchmarks. A recording of a subset leaves all
+is not a dollar limit. Keep a provider spending limit. The report labels selected
+runs with the number of scenarios out of the full suite. A recording of a subset leaves all
 other cases missing.
 
 ## Offline coverage

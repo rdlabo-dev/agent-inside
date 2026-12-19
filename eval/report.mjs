@@ -34,6 +34,8 @@ for (const path of process.argv.slice(2)) {
   }
   const { suite, source, trials, attempts, summary, impact } = report;
   console.log(`### ${suite} · ${source} · ${trials} trial(s) · ${attempts} model calls\n`);
+  if (report.selection)
+    console.log(`Selected scenarios only · ${report.selection.selected}/${report.selection.total} in this suite.\n`);
   if (source === 'scripted-replay') console.log('Synthetic outcomes and tokens. Use only to verify the evaluation.\n');
   table(
     [
