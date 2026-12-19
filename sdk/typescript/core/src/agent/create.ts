@@ -3,7 +3,7 @@ import { actionDefinition, chatTools, type ToolServices, type ToolOperation, typ
 import { stateStore } from '../conversation/thread-store.js';
 import type { ExecutionConfig } from '../types/approval.js';
 import { executionFor } from './interrupt.js';
-import { checkModelHistory, resolveStorage, type AssistantStorage } from '../conversation/store.js';
+import { resolveStorage, type AssistantStorage } from '../conversation/store.js';
 import { checkKeys, type ExactKeys } from '../utils/options.js';
 import { toolAvailability } from '../tools/access.js';
 import { directAssistant, isDirect } from './direct.js';
@@ -121,8 +121,11 @@ export function createAgent<const O extends { model: AgentOptions['model']; tool
 
   const entries = tools === undefined ? undefined : chatTools(tools as Record<string, ToolOperation<object>>);
   const { rates, modelInputBytes, modelHistory } = model as ModelFacts;
-  checkModelHistory(modelHistory, 'model.modelHistory');
-  const settings = { tools: entries, rates, modelInputBytes, modelHistory } as AdapterSettings;
+  if (modelHistory !== undefined) {
+    for (const key of ['record', 'snapshot'] as const)
+      if (typeof modelHistory?.[key] !== 'function') throw new TypeError('Expected model.modelHistory.' + key);
+  }
+  const settings = { tools: entries, rates, modelInputBytes } as AdapterSettings;
   const availableTools = toolAvailability(entries ?? {});
   const runtime = connect(model, settings);
   const accounts = memoryBudgetStore();
@@ -137,6 +140,7 @@ export function createAgent<const O extends { model: AgentOptions['model']; tool
     const services = executionFor(execution, runtime, store);
     return bindAgent(runtime, {
       accounts,
+      modelHistory,
       storage,
       execution: services,
       availableTools,

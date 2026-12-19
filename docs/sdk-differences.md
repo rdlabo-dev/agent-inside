@@ -37,5 +37,15 @@ an external service.
 
 Both SDKs exercise the [shared tool contract](tool-contract.md) with the same
 [approval fixtures](../test/fixtures/tool-contract/approval.v1.json).
+
+A contract version identifies the handler and schema, while the preview revision
+identifies the business data. Change the contract version for an incompatible
+deployment. Both SDKs reject prior approval with `thread_conflict` and perform
+zero writes even if the preview still looks identical. Clear that pending
+request before starting another turn. In TypeScript decline the original
+interrupt with `resume({ interruptId, approved: false })`. In Python call
+`resume(interrupt_id, approved=False, journal=journal, context=context)`
+before issuing a fresh operation ID. A changed business
+revision under the same contract requires a new preview and decision.
 See the [TypeScript](typescript/confirmation.md) and [Python](python/confirmation.md)
 guides for the storage each SDK expects.

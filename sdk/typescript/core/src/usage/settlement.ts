@@ -1,4 +1,4 @@
-import { recordModelUsage, type ModelHistory } from '../routing/outcomes.js';
+import { recordModelUsage } from '../routing/outcomes.js';
 import { toolAdmission } from './policy.js';
 import { InvalidUsage, type usageLedger } from './accounting.js';
 import type { TokenBudget } from '../types/wire.js';
@@ -32,7 +32,6 @@ export async function withSettlement<T>(
   settle: TokenGrant['settle'] | undefined,
   work: () => Promise<T>,
   unavailable: () => T,
-  history?: ModelHistory,
 ) {
   let outcome: { value: T } | { cause: unknown };
   try {
@@ -48,6 +47,7 @@ export async function withSettlement<T>(
     throw new TurnError(cause, usage, ledger.observation.trace());
   }
   // An approval pause also settles the work completed before it.
+  const history = ledger.observation.modelHistory;
   if (history) await recordModelUsage(history, ledger.total());
   if ('cause' in outcome) {
     if (!(outcome.cause instanceof InvalidUsage))

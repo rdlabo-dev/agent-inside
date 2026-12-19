@@ -79,6 +79,11 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 create_mcp_server("shop", tools=[stock], allowed_hosts=["test"], **options)
 
+    def test_sdk_options_cannot_replace_tool_dispatch_or_schema_checks(self):
+        for key in ("on_list_tools", "on_call_tool", "get_tool_input_schema", "unknown_callback"):
+            with self.subTest(key=key), self.assertRaises(TypeError):
+                create_mcp_server("shop", tools=[], allowed_hosts=["test"], **{key: lambda *_: None})
+
     async def test_shared_mcp_transport(self):
         fixture = TRANSPORT
 

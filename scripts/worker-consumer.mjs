@@ -4,12 +4,10 @@ import { join } from 'node:path';
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 
-// Bundle the installed package with the Workers condition. workerd requires
-// compiled Wasm modules and rejects dynamic compilation from embedded bytes.
-export async function checkWorker(cwd) {
-  // Auth only needs the shared permission runtime, even through the root entry point.
+export async function checkAuthBundle(cwd) {
+  // Auth only needs the shared permission runtime, without loading a chat agent.
   const { metafile } = await build({
-    stdin: { resolveDir: cwd, contents: "export { scopeGrant } from '@agent-inside/core';" },
+    stdin: { resolveDir: cwd, contents: "export { scopeGrant } from '@agent-inside/auth';" },
     bundle: true,
     conditions: ['workerd'],
     external: ['*.wasm'],
@@ -22,7 +20,11 @@ export async function checkWorker(cwd) {
     inputs.every(path => !path.includes('/dist/agent/')),
     'scopeGrant bundled the agent runtime',
   );
+}
 
+// Bundle the installed package with the Workers condition. workerd requires
+// compiled Wasm modules and rejects dynamic compilation from embedded bytes.
+export async function checkWorker(cwd) {
   const { outputFiles } = await build({
     stdin: {
       resolveDir: cwd,

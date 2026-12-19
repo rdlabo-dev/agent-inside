@@ -3126,15 +3126,3 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 ##### Since
 
 0.1.0
-
-## References
-
-### scopeGrant
-
-Re-exports [scopeGrant](@agent-inside.core.access.md#scopegrant)
-
----
-
-### tokenIssueScope
-
-Re-exports [tokenIssueScope](@agent-inside.core.portable.md#tokenissuescope)

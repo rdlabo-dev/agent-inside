@@ -17,6 +17,8 @@ Generated from source comments by `npm run api:update`.
   - `tokens.list` List personal tokens for this principal and resource.
   - `tokens.revoke` Remove a token only when it belongs to this principal and resource.
   - `issueToken` Handle a delegated personal token request.
+- `scopeGrant` Check current membership, requested scopes and delegation against the verified credential.
+- `tokenIssueScope` Scope required to issue a personal token through delegation.
 
 ### Types
 
@@ -176,9 +178,7 @@ Generated from source comments by `npm run api:update`.
 - `reservedTokens` Reserve a fixed turn ceiling or estimate a hold from the output allowance.
   - `reserve` Hold capacity before generation or return a refusal.
   - `reserve().settle` Apply actual usage to the hold once, sharing the result across retries.
-- `scopeGrant` Intersect current access with credential scopes and check requested grants and delegation limits.
 - `summarizeRun` Server-side reporting only. External calls do not change the turn or settle a budget.
-- `tokenIssueScope` Scope required to issue a personal token through delegation.
 - `tool` Declare a portable read, proposal or confirmed action. The map key supplies its name.
 
 ### Types
@@ -265,13 +265,8 @@ Generated from source comments by `npm run api:update`.
 ### Values
 
 - `scopeGrant` Intersect current access with credential scopes and check requested grants and delegation limits.
-- `tokenIssueScope` Scope required to issue a personal token through delegation.
 
 ## @agent-inside/core/portable
-
-### Values
-
-- `tokenIssueScope` Scope required to issue a personal token through delegation.
 
 ### Types
 
@@ -322,11 +317,6 @@ Generated from source comments by `npm run api:update`.
 ### Values
 
 - `storedCheckpoint` Trusted storage only. The host must match through to an authorized reply.
-
-### Experimental values
-
-- `memorySchemas` Build validators for conversation memory with application-defined ID and text limits.
-- `screenStep` Validate a proposed screen operation against the visible controls.
 
 ## @agent-inside/core/context
 
@@ -400,7 +390,6 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `ReplyTool` Names of the built-in terminal replies: direct answer, question, blocker explanation.
 - `createReservationStore` Expiry releases capacity. A receipt remains chargeable once until reconciled by the host.
   - `reserve` Hold tokens within this scope and period or report why the hold failed.
   - `settle` Reconcile the hold with actual usage and any new model statistics.
@@ -424,10 +413,8 @@ Generated from source comments by `npm run api:update`.
   - `consume` Claim approval for this input and invocation exactly once.
   - `execute` Run only with the unchanged input and matching approval receipt.
 - `bindTools` Bind named tools for direct invocation with argument validation, access checks and approval handling.
-- `currentSelection` Expose just the display name selected by the host for this request.
 - `pageCursor` Optional Zod input for the opaque cursor returned by pageToolResult.
 - `pageToolResult` Call with a freshly authorized JSON result. A cursor identifies content, never access.
-- `previousRead` Address one authorized observation. Never infer a substitute turn or publish the record by default.
 
 ### Types
 

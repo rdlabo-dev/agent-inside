@@ -1,4 +1,5 @@
-import { scopeGrant, tokenIssueScope } from '@agent-inside/core/access';
+import { scopeGrant } from './scope.js';
+import { tokenIssueScope } from './token-scope.js';
 import {
   resolveAccess,
   validSelection,

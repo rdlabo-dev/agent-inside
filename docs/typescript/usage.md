@@ -78,11 +78,9 @@ set `limits.maxOutputTokens` on the run.
 
 ```js
 import { monthlyBudget } from '@agent-inside/core';
-import { modelHistory } from '@agent-inside/core/structured';
 
 const budget = monthlyBudget({ scope: tenantId, monthlyTokens: 500_000, maxTurnTokens: 12_000 });
-const history = modelHistory();
-const agent = createAgent({ model: Object.assign(model, { modelHistory: history }), tools });
+const agent = createAgent({ model, tools });
 const turn = await agent.run(message, { budget });
 ```
 
