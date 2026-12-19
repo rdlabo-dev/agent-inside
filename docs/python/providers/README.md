@@ -77,8 +77,10 @@ Keep them separate from user messages.
   `{"text": "12 red bottles"}`. The runtime executes accepted calls and
   supplies their results in `history` on the next generation.
 - `review(question, proposal, *, tools, history, rubric)` receives **one**
-  call (`{"name": "stock", "args": {"sku": "red"}}`) or an answer
-  (`{"text": "..."}`). Check it against the question, rubric and evidence.
+  proposed call at a time, such as `{"name": "stock", "args": {"sku": "red"}}`.
+  Check it against the question, rubric and evidence. Ordinary replies skip
+  this callback. Use [structured answers](../api.md#structured-answers)
+  when the application needs to validate the shape of a reply.
   The `tools` mapping contains only the current offer. Annotated reads include
   `outputSchema`. Return `"accept"` or a correction verdict such as `"retry"`. Reserve
   `"arguments"` for calls. A live adapter needs an independent review.

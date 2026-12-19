@@ -4,6 +4,11 @@ A guest wants to change a reservation from two to three. Show the change
 from ¥11,500 to ¥15,500 before saving. If the price changes during approval, ask again. The booking
 service must check the caller’s permissions and the version in the same transaction.
 
+If the model proposes a change but only a lookup runs, the agent reports
+that no action was taken and asks for clarification. This also applies
+when the model misread a question as a request to change the booking.
+Use the booking service’s receipt to show a confirmed change.
+
 ## Define the action
 
 Mark writes with `@tool(kind=ToolKind.ACTION)` and register them in `tools`. Your app owns persistence and idempotency.

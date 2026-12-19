@@ -3,8 +3,7 @@
 ## SQLite in one Node.js isolate
 
 Copy [sqlite-threads.mjs](../../examples/typescript/sqlite-threads.mjs).
-Create the store once and reuse it as `storage.conversations` across your
-agents. Its queue lives in one instance. A second instance, worker thread
+Create one store and pass it to each agent with `agent.threads({ conversations })`. Its queue lives in one instance. A second instance, worker thread
 or process opening the same database bypasses that queue.
 
 ```js

@@ -1,4 +1,3 @@
-import { readSummaries } from '../../tools/read-summaries.js';
 import { descriptionOf } from '../../tools/contract.js';
 import type { ToolSet } from 'ai';
 import type { ModelTurn } from './model-session.js';
@@ -22,15 +21,11 @@ export function managedTools(
   const check: ModelTurn['review'] = async (proposal, history) => {
     const call = 'calls' in proposal && proposal.calls.length === 1 ? proposal.calls[0] : undefined;
     const read = call && reads.find(t => t.name === call.name);
-    return review(
-      proposal,
-      history,
-      undefined,
-      call && advertised[call.name]?.description,
-      read?.parameters,
-      undefined,
-      !call || read ? readSummaries(reads.filter(t => Object.hasOwn(advertised, t.name))) : undefined,
-    );
+    return review(proposal, history, {
+      description: call && advertised[call.name]?.description,
+      read: read?.parameters,
+      offeredReads: !call || read ? () => reads.filter(t => Object.hasOwn(advertised, t.name)) : undefined,
+    });
   };
   return {
     review: check,

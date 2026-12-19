@@ -133,11 +133,17 @@ test('a classifier callback runs only after admission and is priced even on fail
     calls++;
     return { value: { classification: null }, tokens: 1, cost: 0.5 };
   }
-  assert.equal((await run(budget, { routing })).errorCode, 'budget_exceeded');
-  assert.equal(budget.snapshot.usd, '0.5');
-  assert.equal((await run(budget, { routing })).errorCode, 'budget_exceeded');
-  assert.equal((await run(budget, { routing })).errorCode, 'budget_exceeded');
+  for (const usd of ['0.5', '1']) {
+    assert.equal((await run(budget, { routing })).errorCode, 'budget_exceeded');
+    assert.equal(budget.snapshot.usd, usd);
+  }
   assert.equal(calls, 2);
+
+  const denied = await run(budget, { routing });
+  assert.equal(denied.errorCode, 'budget_exceeded');
+  assert.deepEqual(denied.usage, { inputTokens: 0, outputTokens: 0, totalTokens: 0, cost: 0 });
+  assert.equal(calls, 2);
+  assert.equal(budget.snapshot.usd, '1');
 });
 
 test('abort after generation retains the tier for pending charges', async () => {

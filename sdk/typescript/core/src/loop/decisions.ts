@@ -1,3 +1,4 @@
+import { readSummaries, type Read } from '../tools/read-summaries.js';
 import { modelUsage } from '../providers/inference.js';
 import { reviewParameters } from '../tools/arguments.js';
 import { FailedDecision, failureUsage } from '../providers/failure.js';
@@ -142,12 +143,17 @@ export function decisions(
     async review(
       proposal: { calls: ToolCall[] } | { answer: unknown },
       { messages, observations }: ReturnType<typeof import('../conversation/control.js').reviewHistory>,
-      kind: ReviewKind = 'calls' in proposal ? 'operation' : progress.core.retry_question() ? 'question' : 'answer',
-      description?: string,
-      read?: object,
-      clarifyRead?: (name: string) => boolean,
-      tools?: string[],
+      context: {
+        kind?: ReviewKind;
+        description?: string;
+        read?: object;
+        clarifyRead?: (name: string) => boolean;
+        offeredReads?: () => readonly Read[];
+      },
     ) {
+      const { description, read, clarifyRead, offeredReads } = context;
+      const kind =
+        context.kind ?? ('calls' in proposal ? 'operation' : progress.core.retry_question() ? 'question' : 'answer');
       const call = 'calls' in proposal && proposal.calls.length === 1 ? proposal.calls[0] : undefined;
       if (progress.stopped) return false;
       if (call && progress.repeated(call))
@@ -167,6 +173,7 @@ export function decisions(
         if (!ledger.canStart() || turnSignal?.aborted || observation.control?.stale) return false;
         return progress.record('accept', call);
       }
+      const tools = offeredReads && readSummaries(offeredReads());
       const review = reviewQuestion(kind, !!read);
       if (options.mediaReview) {
         review.instructions +=

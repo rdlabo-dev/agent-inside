@@ -48,6 +48,7 @@ npm ci
 npm run verify
 node --test eval/journeys/*.test.mjs
 sh runtime/npm.sh --check
+sh runtime/python-web.sh --check
 sh eval/turn/build.sh
 sh test/native/check.sh
 python3 eval/turn/bundle.py

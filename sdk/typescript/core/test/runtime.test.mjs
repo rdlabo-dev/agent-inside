@@ -3,7 +3,7 @@ import test from 'node:test';
 import { z } from 'zod';
 import { createAgent, tool, monthlyBudget, memoryBudgetStore } from '@agent-inside/core';
 import { modelHistory, ReplyTool } from '@agent-inside/core/structured';
-import { defineAction, defineProposal } from '../dist/tools/terminal.js';
+import { bindOperation } from '../dist/tools/define.js';
 
 function choice(choice) {
   return { choice, type: 'choice', confidence: 1 };
@@ -91,11 +91,14 @@ test('a bad argument stays on the same read, a missing detail asks without execu
 
 test('a proposal cannot self-confirm and an approved change gets only validated values', async () => {
   const call = { name: 'change', args: { day: 2 } };
-  const proposal = defineProposal('change', 'Change', schema);
+  const base = { name: 'change', description: 'Change', inputSchema: schema };
+  const proposal = bindOperation({ ...base, kind: 'proposal' });
   assert.equal((await proposal.execute(call)).status, 'proposed');
   let writes = 0;
   function change(approval) {
-    return defineAction('change', 'Change', schema, {
+    return bindOperation({
+      ...base,
+      kind: 'action',
       approval: approval ? 'not_required' : 'required',
       async preview(args) {
         args.day = 99;
