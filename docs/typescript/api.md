@@ -62,13 +62,15 @@ current caller on each run.
 | `thread.resume(decision, options?)` | `Promise<RunResult>` | With a versioned portable action. [Approve or decline a stored action](confirmation.md) |
 | `thread.recover(runId, options?)` | `Promise<RunResult>` | With checkpoints enabled. [Recover a saved execution](execution.md) |
 | `thread.discard(runId, options?)` | `Promise<boolean>` | With checkpoints enabled. Discard an eligible read checkpoint. |
+| `agent.handle(request, options?)` | `Promise<Response>` | Serve [JSON or SSE](http.md) from a POST route |
+| `agent.threads({ conversations })` | `ScopedAgent` | Attach a [conversation store](conversations.md#persist-a-conversation) |
 
-When you configure `storage.conversations`, supply a server-derived
+On the returned agent, supply a server-derived
 `scope` when you start or resume a thread, or on each direct agent run.
 A thread ID selects a conversation. A scope identifies who may use it.
 
-Use `satisfies AgentOptions` to retain the tool names. Attach persistent history with
-`agent.threads({ conversations })`. Use the returned handle for every request that needs that store.
+Keep using the returned agent for requests that need the store. The original
+agent retains its own history.
 
 ## Authenticated agents
 
@@ -90,7 +92,7 @@ saved answer or tool argument. Keep secrets in private `context`.
 When resuming an approval or recovering a checkpoint, use the same budget account.
 Read recovery meters new model calls.
 
-Send one nonempty string. The runtime restores history. TypeScript infers
+Send a nonempty string or [ordered content parts](client-input.md). The runtime restores history. TypeScript infers
 the tool names and required service context from the registered tools.
 A thread handle accepts only its owner scope. Supply access facts, services and
 cancellation on every run. Passing these to the constructor or putting a budget

@@ -2,7 +2,7 @@ import { expect, expectTypeOf, it, vi } from 'vitest';
 import { restore } from './conversation.js';
 import { renderDialogue } from './dialogue.js';
 import { transcriptFormat } from './format.js';
-import { DuplicateObservationError, unpackTurns } from './history.js';
+import { unpackTurns } from './history.js';
 
 const format = transcriptFormat<{ role?: string }>({
   tags: { user: 'Q ', assistant: 'A ', events: ['UI '] },
@@ -40,7 +40,22 @@ it.each([0, 1, 2, 3])('rejects duplicate observations at index %i before filteri
     () => renderDialogue(history, project),
     () => restore({ history, recent: [] }),
   ]) {
-    expect(run).toThrow(DuplicateObservationError);
+    expect(run).toThrow('Duplicate observation turn: ' + turn);
   }
   expect(project).not.toHaveBeenCalled();
+});
+
+it('never substitutes the latest reply for a missing explicit turn', () => {
+  const history = format.inspect({
+    messages: ['Q first', 'A list', 'Q next', 'A answer', 'UI click', 'Q again'],
+    observations: [
+      { turn: 1, id: 'list' },
+      { turn: 3, id: 'answer' },
+      { turn: 4, id: 'ignored' },
+    ],
+  });
+  expect(history.replyAt(null)).toEqual({ id: 'answer' });
+  expect(history.replyAt(1)).toEqual({ id: 'list' });
+  expect(history.replyAt(4)).toBeUndefined();
+  expect(history.replyAt(99)).toBeUndefined();
 });

@@ -44,7 +44,7 @@ it('shares one retry when concurrent host requests wake from the same delay', as
 });
 
 it('restricts candidates through selection, correction and a reply-only repair', () => {
-  const progress = turnProgress();
+  const progress = turnProgress(false);
   expect(progress.selection).toEqual({ all: true, reads: true, replies: true, required: undefined });
   progress.selectRead('stock');
   expect(progress.selection).toEqual({ all: false, reads: false, replies: false, required: 'stock' });
