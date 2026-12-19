@@ -30,11 +30,11 @@ page may only mention delivery.
 Start a new
 thread when you need a conversation without prior context.
 
-[Compaction](../../sdk/typescript/core/src/context/compaction.ts) keeps the newest three turns outside the
-summary by default. Compaction starts at six older turns or 4 KiB of
-serialized older text, whichever comes first. Corrections count with their original
-question. The byte count includes UTF-8 JSON string encoding and one
-delimiter per entry.
+Each completed user–assistant pair counts as one turn.
+[Compaction](../../sdk/typescript/core/src/context/compaction.ts) keeps the
+newest three turns outside the summary. It starts at six older turns or
+4 KiB of serialized older text, whichever comes first. The byte count
+includes UTF-8 JSON string encoding and one delimiter per entry.
 
 The routine model merges a batch of up to eight entries into the last
 checkpoint. If a single turn exceeds the batch size, the runtime splits
