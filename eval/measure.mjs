@@ -50,7 +50,16 @@ async function runSdk(model, tools, prompt, abortSignal, system) {
 export async function measure(
   task,
   mode,
-  { connection, ids = replay.ids, history, chargeAttempt, suite = 'quick', trial, resume } = {},
+  {
+    connection,
+    ids = replay.ids,
+    history,
+    chargeAttempt,
+    suite = 'quick',
+    trial,
+    resume,
+    exchange = (_stage, _model, _input, invoke) => invoke(),
+  } = {},
 ) {
   const comparing = suite !== 'routing';
   const compareReview = suite === 'review';
@@ -82,17 +91,18 @@ export async function measure(
         model: base.model(id),
         middleware: {
           specificationVersion: 'v3',
-          async wrapGenerate({ doGenerate }) {
+          async wrapGenerate({ doGenerate, params }) {
+            const { abortSignal, headers, ...input } = params;
             if (activeStage === 'compact') {
               if (mode === 'verbatim') return handoff('');
               charge();
               seen.compact++;
-              return offline ? handoff(task.history[0][0]) : doGenerate();
+              return exchange('compact', id, input, () => (offline ? handoff(task.history[0][0]) : doGenerate()));
             }
             charge();
             // Keep a slot for failed attempts so later events retain their generation number.
             const index = proposals.push(null) - 1;
-            const result = await doGenerate();
+            const result = await exchange('generate', id, input, doGenerate);
             proposals[index] = result.content
               .filter(c => c.type === 'tool-call')
               .map(c => ({ name: c.toolName, input: c.input }));
@@ -132,7 +142,7 @@ export async function measure(
       charge();
       seen[stage]++;
 
-      const result = await base.jev(input, signal);
+      const result = await exchange(stage, 'jev', input, () => base.jev(input, signal));
       if (input.questions.review)
         reviews.push({
           generation: proposals.length,
