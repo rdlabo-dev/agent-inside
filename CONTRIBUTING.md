@@ -42,8 +42,10 @@ compile, place `@ts-expect-error` immediately above the invalid expression
 and explain the contract. SDK implementation files cannot suppress type
 errors. ESLint inline overrides are disabled.
 
-Rust owns the generated TypeScript ABI, prompts and policies. Check them with
-`sh runtime/npm.sh --check` and `cargo test --manifest-path runtime/Cargo.toml typescript_policy`.
+Check the [TypeScript and Python browser artifacts](runtime/README.md) with
+`sh runtime/npm.sh --check` and `sh runtime/python-web.sh --check`.
+Check the generated TypeScript prompts and policies with
+`cargo test --manifest-path runtime/Cargo.toml typescript_policy`.
 For the shared runtime job, install `python3 -m pip install ruff==0.17.8 grimp==3.21` in a virtual
 environment and use `rustup component add rustfmt clippy` with Rust 1.100.1.
 Clippy blocks correctness, suspicious code, performance and redundant closure
@@ -158,7 +160,7 @@ After `npm run build` in `playground/`, run `node --test views.test.js` with Chr
 On first use, Python loads Pyodide and the shared Rust WebAssembly runtime
 (about 14 MB before compression). A worker runs the SDK from this checkout. To regenerate
 the Python bridge after a Rust change, install wasm-bindgen-cli 0.2.105 and
-the wasm32-unknown-unknown Rust target, then run `sh python/build.sh`.
+the wasm32-unknown-unknown Rust target, then run `sh ../runtime/python-web.sh` from `playground/`.
 The checked-in WASM bridge covers the four demos, not the full native API.
 
 The app consumes the built SDK packages from this checkout. Rebuild them and

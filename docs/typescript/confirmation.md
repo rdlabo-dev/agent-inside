@@ -8,6 +8,11 @@ Use a [form proposal](screen.md) if the guest only wants to edit the form.
 For a framework-neutral browser state controller built on `@agent-inside/core/client`,
 see [Headless approval UI recipe](headless-ui.md).
 
+If the model proposes a change but only a lookup runs, the agent reports
+that no action was taken and asks for clarification. This also applies
+when the model misread a question as a request to change the booking.
+Use the booking service’s receipt to show a confirmed change.
+
 ## Define the action
 
 Reuse [`bookingTools`](tools.md#ask-what-would-change) with the guest’s

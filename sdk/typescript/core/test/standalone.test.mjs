@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { runOfflineExample } from '../../../../test/offline-example.mjs';
 import { MockLanguageModelV3 } from 'ai/test';
 import { z } from 'zod';
 import { createAgent, tool } from '@agent-inside/core';
@@ -88,20 +89,8 @@ test('Node: the public AI SDK agent reviews reads and restores only retained evi
   assert.deepEqual(checks, ['difficulty', 'action', 'difficulty']);
 });
 
-test('the documented offline demo exercises the real loop without network access', async () => {
-  const { execFileSync } = await import('node:child_process');
-  const output = execFileSync(
-    process.execPath,
-    [
-      '--input-type=module',
-      '-e',
-      `
-    globalThis.fetch=async()=>{process.exitCode=1;throw Error('Network call in demo')};
-    await import('./examples/typescript/offline.mjs');
-  `,
-    ],
-    { cwd: new URL('../../../../', import.meta.url), encoding: 'utf8' },
-  );
+test('the documented offline demo shows the read, confirmation and budget outcomes without network access', () => {
+  const output = runOfflineExample('offline.mjs');
   assert.match(output, /Inventory reads: red/);
   assert.match(output, /Writes before confirmation: 0/);
   assert.match(output, /429 before classification/);
