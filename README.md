@@ -4,8 +4,9 @@
 
 Agent Inside adds AI chat to existing apps with SDKs for TypeScript and Python.
 Define a tool once. The harness reviews proposed calls, runs the tool loop
-and pauses for approval when required. You can share the same lookups
-with external assistants over MCP.
+and pauses for approval when required. For example, a guest can see the
+new total before confirming a change to their reservation.
+You can share the same lookups with external assistants over MCP.
 
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) without installing anything or using an API key.
 
