@@ -123,6 +123,27 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(ctx["writes"])
             self.assertEqual((await resumed.run("hello", context=ctx)).text, "hi")
 
+    async def test_contract_change_rejects_consent_even_with_the_same_preview(self):
+        fixture = Path(__file__).resolve().parents[3] / "test/fixtures/tool-contract/approval.v1.json"
+        data = json.loads(fixture.read_text(encoding="utf-8"))
+        change = data["contractChange"]
+        model = Model({"calls": [{"name": "update", "args": {"guests": data["input"]["guests"]}}]})
+        store = memory_store()
+        thread = Agent(model, tools=[update]).threads(store, version=change["before"]).thread(scope="owner")
+        ctx = dict(revision=data["initialPreview"]["revision"], writes=[])
+        first = await thread.run("change", context=ctx)
+        current = Agent(Model({"text": "ok"}), tools=[update]).threads(store, version=change["after"])
+        resumed = current.thread(id=thread.id, scope="owner")
+        result = await resumed.resume(interrupt_id=first.interrupt.id, approved=True, context=ctx)
+        self.assertEqual(len(ctx["writes"]), change["writeCount"])
+        self.assertEqual(result.error_code, change["errorCode"])
+        declined = await resumed.resume(interrupt_id=first.interrupt.id, approved=False, context=ctx)
+        self.assertEqual(declined.finish_reason, "completed")
+        self.assertEqual(store.journals["owner", thread.id, first.run_id].saved["state"], "cancelled")
+        next_turn = await resumed.run("hello", context=ctx)
+        self.assertEqual(next_turn.text, "ok")
+        self.assertEqual(len(ctx["writes"]), change["writeCount"])
+
     async def test_only_an_explicit_decision_can_approve_the_current_preview(self):
         store = memory_store()
         agent = Agent(

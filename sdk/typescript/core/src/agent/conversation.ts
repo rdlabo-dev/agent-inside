@@ -62,6 +62,7 @@ function commandFor(message: AgentInput | Request): Submission {
 export function bindAgent(
   runtime: Runtime,
   options: {
+    modelHistory?: import('../routing/outcomes.js').ModelHistory;
     accounts: import('../usage/budget-store.js').BudgetStore;
     execution?: ExecutionServices;
     storage?: AssistantStorage;
@@ -152,6 +153,7 @@ export function bindAgent(
       async function execute(run: RunContext): Promise<RunResult> {
         const { observation, request } = run;
         observation.titles = titles;
+        observation.modelHistory = options.modelHistory;
         observation.interrupts = !!execution?.interrupts;
         observation.reviewPreview = execution?.reviewPreview;
         const session = await loadAuthorized(

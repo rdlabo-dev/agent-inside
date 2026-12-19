@@ -1,9 +1,20 @@
 import { expect, expectTypeOf, it } from 'vitest';
-import { currentSelection, previousRead } from './builtins.js';
+import { tool } from './registry.js';
+import { ToolKind } from './define.js';
+import type { ToolContext } from '../types/tool.js';
+import { z } from 'zod';
 import { bindTools } from './binding.js';
 
 it('only exposes the current display name from the calling request', async () => {
-  const [read] = bindTools({ selected: currentSelection((ctx: { name: string | null }) => ctx.name) });
+  const [read] = bindTools({
+    selected: tool({
+      kind: ToolKind.Read,
+      description: 'Read the selected name',
+      execute(_, { context }: ToolContext<{ name: string | null }>) {
+        return { name: context.name };
+      },
+    }),
+  });
   const context = { name: 'East', secret: 'private' };
   expect(await read!.execute({}, { context })).toEqual({ name: 'East' });
   expect(await read!.execute({}, { context: { name: null } })).toEqual({ name: null });
@@ -17,10 +28,13 @@ it('projects only the exact turn from the current history', async () => {
     ]),
   };
   const [read] = bindTools({
-    recall: previousRead({
+    recall: tool({
+      kind: ToolKind.Read,
       description: 'Explain a past count',
-      history: (ctx: typeof context) => ctx.rows,
-      project: row => row?.count ?? 'Unavailable',
+      inputSchema: z.strictObject({ readTurn: z.int().nonnegative().nullable() }),
+      execute({ readTurn }, { context: ctx }: ToolContext<typeof context>) {
+        return readTurn === null ? 'Unavailable' : (ctx.rows.get(readTurn)?.count ?? 'Unavailable');
+      },
     }),
   });
   const run = (readTurn: number | null) => read!.execute({ readTurn }, { context });
@@ -34,10 +48,13 @@ it('projects only the exact turn from the current history', async () => {
 
 it('formats the resolved value of an asynchronous projection', async () => {
   const context = { rows: new Map([[0, 12]]) };
-  const recall = previousRead({
+  const recall = tool({
+    kind: ToolKind.Read,
     description: 'Recall count',
-    history: (ctx: typeof context) => ctx.rows,
-    project: async row => ({ count: row ?? 0 }),
+    inputSchema: z.strictObject({ readTurn: z.int() }),
+    async execute({ readTurn }, { context: ctx }: ToolContext<typeof context>) {
+      return { count: ctx.rows.get(readTurn) ?? 0 };
+    },
   });
   const [read] = bindTools({ recall });
   const result = await read!.execute({ readTurn: 0 }, { context });

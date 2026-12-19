@@ -175,27 +175,36 @@ const additionalChanges = {
 Compare spending limits with the quoted total of ¥19,500 in the host,
 even if the model reports a different number.
 
-## Built-in reads
+## Read the current selection or an earlier count
 
-For data that depends on the current request, opt in explicitly.
+Use the same read tools for request-specific data. Supply only observations
+authorized for the caller. Keep the history map in the application.
 
 ```ts
-import { currentSelection, previousRead } from '@agent-inside/core/tools';
+import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
+import { z } from 'zod';
 
 type Context = { shop: string | null; counts: ReadonlyMap<number, { total: number }> };
 const tools = {
-  selectedShop: currentSelection((ctx: Context) => ctx.shop),
-  explainCount: previousRead({
-    description: 'Explain a count from a past reply.',
-    history: (ctx: Context) => ctx.counts,
-    project: row => row ? String(row.total) : 'Count unavailable.',
+  selectedShop: tool({
+    kind: ToolKind.Read,
+    description: 'Read the selected shop.',
+    execute: (_, { context }: ToolContext<Context>) => ({ name: context.shop }),
+  }),
+  explainCount: tool({
+    kind: ToolKind.Read,
+    description: 'Explain a count from a past reply. Use null if the turn is unknown.',
+    inputSchema: z.strictObject({ readTurn: z.int().nonnegative().nullable() }),
+    execute({ readTurn }, { context }: ToolContext<Context>) {
+      const row = readTurn === null ? undefined : context.counts.get(readTurn);
+      return row ? String(row.total) : 'Count unavailable.';
+    },
   }),
 };
 ```
 
-Supply only observations authorized for this request. An unknown `readTurn` index or explicit null passes `undefined` to
-`project`. Omitting the field fails validation. No other turn is substituted.
-Keep private history in chat. Use `enabled` to limit a lookup to the current user.
+An unknown turn or explicit null never substitutes a different observation.
+Use `enabled` to restrict availability.
 
 ## Portable tools
 

@@ -1,5 +1,6 @@
 import type { WorkspaceConnections } from './types/workspace-client.js';
-import { scopeGrant, tokenIssueScope } from '@agent-inside/core/access';
+import { scopeGrant } from './scope.js';
+import { tokenIssueScope } from './token-scope.js';
 import { authorizationErrorRedirect, type OAuthHelpers } from '@cloudflare/workers-oauth-provider';
 import { dispatchAccess, workersProvider, workersGrant, type WorkersAuthOptions } from './workers-oauth.js';
 import { actionInbox, tokenStore, type PendingAction, type WorkspaceStore } from './approvals.js';

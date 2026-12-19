@@ -124,7 +124,7 @@ it.each([-5, NaN, Infinity, 0.5])('stops on invalid classifier usage %s and bloc
 
 it.each(['stock', 'other'])('drafts after a repeated completed lookup with route %s', async route => {
   const routed = route === 'stock';
-  const { ReplyTool } = await import('../structured.js');
+  const { ReplyTool } = await import('../tools/replies.js');
   const lookup = vi.fn(() => ({ count: 17 }));
   const stock = tool({ kind: ToolKind.Read, description: 'Stock', inputSchema: z.strictObject({}), execute: lookup });
   const choice = (choice: string) => ({ type: 'choice', choice, confidence: 1 });

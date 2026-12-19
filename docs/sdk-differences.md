@@ -115,6 +115,14 @@ TypeScript also supports approvals without saving intermediate reads. Python
 binds checkpoints and action journaling together when given a version.
 Storage implementations and serialized snapshots are specific to each SDK.
 
+A contract version identifies the handler and schema. A preview revision
+identifies the business data. Both SDKs [reject prior consent](../test/fixtures/tool-contract/approval.v1.json)
+with `thread_conflict` and perform no writes when the contract changes,
+even if the preview looks identical. Decline the old interrupt with
+`thread.resume({ interruptId, approved: false })` or
+`thread.resume(interrupt_id=key, approved=False)` before starting a new turn.
+A changed business revision requires a new preview and decision.
+
 ## Shared HTTP contract
 
 Send `{"message":"A table for four?"}` to the authenticated route.

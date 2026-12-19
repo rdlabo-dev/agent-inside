@@ -24,6 +24,7 @@ function clock() {
 }
 
 export class Observation {
+  modelHistory?: import('../routing/outcomes.js').ModelHistory;
   titles?: ReadonlyMap<string, string>;
   readonly runId = crypto.randomUUID();
   readonly meter = new Meter(this.runId, entry => {

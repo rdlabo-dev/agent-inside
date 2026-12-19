@@ -3,7 +3,7 @@ import test from 'node:test';
 import { z } from 'zod';
 import { createAgent, tool } from '@agent-inside/core';
 import { aiSdk } from '@agent-inside/core/ai-sdk';
-import { ReplyTool } from '@agent-inside/core/structured';
+import { ReplyTool } from '../dist/tools/replies.js';
 import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
 
 function post(input, accept = 'application/json') {
@@ -44,7 +44,7 @@ test('one authorized stock read per turn, including streamed and resumed turns',
 });
 
 test('one agent alternates between chat and a validated screen proposal', async () => {
-  const { screenStep } = await import('@agent-inside/core/context/schema');
+  const { screenStep } = await import('../../../../examples/typescript/screen-step.mjs');
   const controls = [
     { id: 1, kind: 'open' },
     { id: 2, kind: 'input' },
@@ -229,7 +229,7 @@ test('no alternate agent registrations or hidden tuning options', () => {
 });
 
 test('typed clarification and blocker replies retry invalid JSON and preserve long fields', async () => {
-  const { screenStep } = await import('@agent-inside/core/context/schema');
+  const { screenStep } = await import('../../../../examples/typescript/screen-step.mjs');
   const controls = [{ id: 1, kind: 'input' }];
   for (const name of [ReplyTool.Ask, ReplyTool.Blocker]) {
     const proposal = {

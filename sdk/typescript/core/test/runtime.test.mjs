@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
 import { createAgent, tool, monthlyBudget, memoryBudgetStore } from '@agent-inside/core';
-import { modelHistory, ReplyTool } from '@agent-inside/core/structured';
+import { modelHistory } from '@agent-inside/core/structured';
+import { ReplyTool } from '../dist/tools/replies.js';
 import { bindOperation } from '../dist/tools/define.js';
 
 function choice(choice) {
