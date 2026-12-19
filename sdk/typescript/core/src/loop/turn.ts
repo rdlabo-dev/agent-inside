@@ -204,6 +204,17 @@ export async function runTurn<Context, Reply, Query extends { tools: readonly Tu
         const replyTool = proposed.some(tool => tool?.terminal && !isOperation(tool));
         command = host.validated(canceled(), stale(), undeclaredOperation, operation, replyTool);
         if (!canceled() && !stale()) {
+          // A classifier may select a read whose input depends on another lookup.
+          // Keep explicit reviewer corrections pinned to the reviewed tool.
+          if (
+            host.reason() === Reason.Invalid &&
+            host.offers_named() &&
+            host.outcome() === Outcome.Accept &&
+            !operation &&
+            !replyTool
+          ) {
+            host.record(Outcome.Lookup, 0, true, true, false);
+          }
           const reasons = {
             [Reason.None]: undefined,
             [Reason.Multiple]: 'multiple_calls',
