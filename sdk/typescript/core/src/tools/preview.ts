@@ -16,6 +16,8 @@ export interface ToolPreview {
   readonly warnings?: readonly string[];
 }
 
+export type HostApproval = (name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>;
+
 /** Whether the host must obtain confirmation before executing this action. */
 type ApprovalRequirement = 'required' | 'not_required';
 type Requirement<I, C> = (input: I, context: ToolContext<C>) => ApprovalRequirement | Promise<ApprovalRequirement>;

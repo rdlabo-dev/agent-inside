@@ -344,11 +344,10 @@ fn pending_approval_resumes_only_the_saved_call_and_rechecks_authority() {
     let mut turn = inventory();
     step(&mut turn, start_request(Value::Null));
     step(&mut turn, json!({"value":{"calls":[action]}}));
-    assert_eq!(
-        step(&mut turn, json!({"value":"accept"}))["approve"],
-        action
-    );
+    let approval = step(&mut turn, json!({"value":"accept"}));
+    assert_eq!(approval["approve"], action);
     let pending = step(&mut turn, json!({"value":false}))["pending"].clone();
+    assert_eq!(approval["pending"], pending);
     assert_eq!(pending["call"], action);
     assert_eq!(pending["operation"], "order-1");
     let mut unverified = pending.clone();
@@ -650,7 +649,8 @@ fn reservation_contract() {
     let diff = json!({"revision":"r1","summary":"Change guests","changes":{"guests":{"before":2,"after":3}}});
     let approval = step(&mut t, json!({"value":diff}));
     assert_eq!(approval["approve"], call);
-    assert_eq!(approval["previewResult"], diff);
+    assert_eq!(approval["pending"]["previewResult"], diff);
+    assert!(approval.get("previewResult").is_none());
     let pending = step(&mut t, json!({"value":false}))["pending"].clone();
     assert_eq!(pending["call"], call);
     assert_eq!(pending["contractVersion"], "v1");
@@ -699,7 +699,10 @@ fn reservation_contract() {
     let resume = || {
         let mut t = start(4, &catalog("v1")).unwrap();
         assert_eq!(step(&mut t, begin(pending.clone()))["preview"], call);
-        assert_eq!(step(&mut t, json!({"value":diff}))["previewResult"], diff);
+        assert_eq!(
+            step(&mut t, json!({"value":diff}))["pending"]["previewResult"],
+            diff
+        );
         t
     };
     let consent = json!({"approved":pending,"authorized":true,"valid":true,"revision":"r1"});

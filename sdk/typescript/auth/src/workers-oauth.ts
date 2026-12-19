@@ -1,4 +1,4 @@
-import { tokenIssueScope } from '@agent-inside/core/access';
+import { tokenIssueScope } from '@agent-inside/core/portable';
 import { resourceRoutes } from './resource-routes.js';
 import OAuthProvider, {
   ExternalTokenError,
@@ -18,6 +18,8 @@ import {
 } from './policy.js';
 import { personalTokens, type TokenStore } from './tokens.js';
 
+type ManualAccess<C extends object> = Omit<Dispatch<C>, 'accessVersion'> & { readOnly?: boolean };
+
 /** Use a manual MCP server with Cloudflare's OAuth provider. */
 export type WorkersAuthOptions<Env, C extends object> = Omit<
   OAuthProviderOptions<Env>,
@@ -28,10 +30,7 @@ export type WorkersAuthOptions<Env, C extends object> = Omit<
     /** Only a server with host-supplied access supports SDK registration. */
     register: (...args: never[]) => unknown;
     /** Dispatch the authenticated MCP request with the resolved access. */
-    handle: (
-      request: Request,
-      access: Omit<Dispatch<C>, 'accessVersion'> & { readOnly?: boolean },
-    ) => Promise<Response>;
+    handle: (request: Request, access: ManualAccess<C>) => Promise<Response>;
   };
   /** Resolve the principal's access using the current Workers environment. */
   authorize(principal: Principal, env: Env): Promise<Access<NoInfer<C>> | null>;
@@ -62,6 +61,15 @@ export function workersGrant(principal: Principal, credentialVersion: string, re
 /** Creates a Workers OAuth provider that checks current access before forwarding requests to the host MCP handler. */
 export function createWorkersOAuthProvider<Env, C extends object>(options: WorkersAuthOptions<Env, C>) {
   return workersProvider(options);
+}
+
+// Workers only offer writes when the host can consume an approval.
+export function dispatchAccess<C extends object>({
+  context,
+  consumeApproval,
+  challenge,
+}: Dispatch<C>): ManualAccess<C> {
+  return { context, consumeApproval, challenge, readOnly: !consumeApproval };
 }
 
 export function workersProvider<Env, C extends object>(
@@ -172,8 +180,7 @@ export function workersProvider<Env, C extends object>(
           );
           if (access instanceof Response) return access;
           if (dispatch) return dispatch(request, access, identity);
-          const { context, consumeApproval, challenge: stepUp } = access;
-          return mcp.handle(request, { context, consumeApproval, readOnly: !consumeApproval, challenge: stepUp });
+          return mcp.handle(request, dispatchAccess(access));
         } catch {
           return new Response('Authorization unavailable', { status: 503 });
         }

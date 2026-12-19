@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Breaking Python change.** Define `contract_version` and `approve` once
+  on each action. Both `approve(record)` and `journal.claim(record)` receive
+  a record containing `call`. Reuse the same functions with
+  `Agent(model, tools=tools)` and `create_mcp_server(..., tools=tools)`.
+  Update the browser Wasm and Python wheel together. The Rust approval
+  command carries the preview inside `pending.previewResult`.
+
 - **Breaking changes for MCP adapters.** Key TypeScript `toolMetadata` by
   tool object in a `Map` and Python `tool_metadata` by function. Move
   TypeScript `annotations` hints into those entries and set titles on tools.
@@ -10,6 +17,11 @@
   `register` when wrapping a manual server for Workers. The `authorization`
   tag is gone. See the [TypeScript](sdk/typescript/mcp/README.md) and
   [Python](docs/python/mcp.md) examples.
+  Move Python `tool_metadata` titles to `@tool(title=..., kind=...)`.
+  Python drafts now return `{"status":"proposed"}`. Check every
+  action's `to_model_output` before sharing it over MCP. The projected
+  public receipt is now included as `text`. Without a projection the
+  client receives only the status.
 
 - **Breaking change for TypeScript Auth.** Pass `createAuth()` directly to
   `createMcpServer({ auth, ... })`. Replace `forCredential` with a membership

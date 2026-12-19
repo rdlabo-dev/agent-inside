@@ -42,7 +42,13 @@ test('composes multiple read results, keeps evidence private and recalls it on t
   const thread = createAgent({
     model: provider,
     tools: {
-      stock: tool({ kind: 'read', description: 'Inventory', inputSchema: schema, execute: () => ({ bottles: 3 }) }),
+      stock: tool({
+        kind: 'read',
+        description: 'Inventory',
+        inputSchema: schema,
+        outputSchema: z.object({ bottles: z.number() }),
+        execute: () => ({ bottles: 3 }),
+      }),
       sales: tool({ kind: 'read', description: 'Sales', inputSchema: schema, execute: () => ({ sold: 4 }) }),
     },
   }).startThread();
@@ -74,7 +80,13 @@ test('a bad argument stays on the same read, a missing detail asks without execu
   const assistant = createAgent({
     model: provider,
     tools: {
-      stock: tool({ kind: 'read', description: 'Stock', inputSchema: schema, execute: unexpected }),
+      stock: tool({
+        kind: 'read',
+        description: 'Stock',
+        inputSchema: schema,
+        outputSchema: z.object({ bottles: z.number() }),
+        execute: unexpected,
+      }),
       sales: tool({ kind: 'read', description: 'Sales', inputSchema: schema, execute: unexpected }),
     },
   });
@@ -85,7 +97,7 @@ test('a bad argument stays on the same read, a missing detail asks without execu
   );
   assert.deepEqual(
     queries.map(q => q.tools.map(t => t.name)),
-    [['stock'], ['stock'], [ReplyTool.Ask]],
+    [['stock', 'sales'], ['stock'], [ReplyTool.Ask]],
   );
 });
 

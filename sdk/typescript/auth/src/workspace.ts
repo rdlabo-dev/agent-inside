@@ -1,7 +1,7 @@
 import type { WorkspaceConnections } from './types/workspace-client.js';
 import { scopeGrant, tokenIssueScope } from '@agent-inside/core/access';
 import { authorizationErrorRedirect, type OAuthHelpers } from '@cloudflare/workers-oauth-provider';
-import { workersProvider, workersGrant, type WorkersAuthOptions } from './workers-oauth.js';
+import { dispatchAccess, workersProvider, workersGrant, type WorkersAuthOptions } from './workers-oauth.js';
 import { actionInbox, tokenStore, type PendingAction, type WorkspaceStore } from './approvals.js';
 import { ownsToken, personalTokens } from './tokens.js';
 import { validSelection, resolveAccess, snapshot, validScopes, type Access, type Principal } from './policy.js';
@@ -222,13 +222,13 @@ export function createWorkersWorkspace<C extends object>(options: WorkspaceOptio
           },
         },
       },
-      async (request, { context, consumeApproval, challenge }, identity) => {
+      async (request, access, identity) => {
         // A refresh rotates the bearer, not the grant. PAT ids are digests, never raw bearer values.
         const credential = 'id' in identity ? identity.id : identity.grantId;
         const client = 'label' in identity && typeof identity.label === 'string' ? identity.label : identity.clientId;
         const audience = actionAudience(identity.principal, identity.credentialVersion);
         const receipt =
-          consumeApproval ??
+          access.consumeApproval ??
           (store && typeof credential === 'string' && credential
             ? actionInbox(
                 store,
@@ -240,12 +240,7 @@ export function createWorkersWorkspace<C extends object>(options: WorkspaceOptio
             : undefined);
         // Use dispatch time even if the token expires while the operation runs.
         const started = Date.now();
-        const response = await options.mcp.handle(request, {
-          context,
-          consumeApproval: receipt,
-          readOnly: !receipt,
-          challenge,
-        });
+        const response = await options.mcp.handle(request, dispatchAccess({ ...access, consumeApproval: receipt }));
         const personal = 'id' in identity && !('parent' in identity && identity.parent);
         if (response.ok && personal && typeof identity.id === 'string' && store?.recordTokenUse) {
           // A bookkeeping failure must never turn a completed mutation into a retry.
