@@ -36,19 +36,16 @@ export interface ServerOptions<T extends PortableTools> extends ServerInfo {
   /** Rolling one-second limit across tools on this server instance. Default 100. */
   maxCallsPerSecond?: number;
   tools: T;
-  /** Public tools/list metadata by tool name. Only hints go inside MCP annotations. */
-  annotations?: Partial<
-    Record<
-      keyof NoInfer<T> & string,
-      {
-        title?: string;
-        destructiveHint?: boolean;
-        idempotentHint?: boolean;
-        openWorldHint?: boolean;
-        icons?: Icon[];
-        _meta?: Record<string, unknown>;
-      }
-    >
+  /** MCP-only metadata keyed by the original tool. Core owns its title and read-only hint. */
+  toolMetadata?: ReadonlyMap<
+    NoInfer<T>[keyof T],
+    {
+      destructiveHint?: boolean;
+      idempotentHint?: boolean;
+      openWorldHint?: boolean;
+      icons?: Icon[];
+      _meta?: Record<string, unknown>;
+    }
   >;
   /** Exact browser origins. Requests without an Origin header are also accepted. */
   allowedOrigins?: readonly string[];
@@ -56,11 +53,14 @@ export interface ServerOptions<T extends PortableTools> extends ServerInfo {
 
 /** Configures portable tools for a host that supplies trusted access on each request or SDK registration. */
 export type McpServerOptions<T extends PortableTools> = ServerOptions<T> & { auth?: never };
-interface RequestAccess<C> {
+export interface RequestAccess<C> {
+  /** Limit this request to reads and proposals, even when a tool can write without confirmation. */
+  readOnly?: boolean;
+  /** Challenge a disclosable operation that needs additional OAuth consent. */
+  challenge?: ((tool: PortableTools[string]) => Promise<Response | undefined>) | undefined;
   context: C;
   /** Match this principal's exact, unexpired approval once and return its business idempotency key. */
-  consumeApproval?:
-    undefined | null | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
+  consumeApproval?: undefined | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
 }
 /**
  * Resolves bearer credentials to a tool context or an HTTP response.
@@ -72,8 +72,6 @@ export interface McpAuth<C extends object> {
     | (RequestAccess<C> & {
         scopes?: never;
         accessVersion: string;
-        /** Challenge a disclosable operation that needs additional OAuth consent. */
-        challenge?: ((tool: PortableTools[string]) => Promise<Response | undefined>) | undefined;
       })
     | Response
   >;
@@ -83,7 +81,7 @@ export type AuthenticatedMcpServerOptions<T extends PortableTools> = ServerOptio
   auth: McpAuth<ToolServices<NoInfer<T>>>;
 };
 
-/** Supplies trusted tool context and approval handling. Set `consumeApproval` to null to hide actions. */
+/** Supplies trusted tool context and approval handling. Use readOnly to hide actions. */
 export type McpRequestOptions<T extends PortableTools> = RequestAccess<ToolServices<T>>;
 
 type AccessOptions<T extends PortableTools, A> = A &
@@ -91,22 +89,16 @@ type AccessOptions<T extends PortableTools, A> = A &
 
 /** Handles requests or registers tools on a fresh SDK server using access supplied by the host. */
 export interface McpServer<T extends PortableTools> {
-  readonly authorization: 'manual';
   /** Attach to a fresh official McpServer before connecting an SDK transport. */
   register<S extends SdkServer, A extends McpRequestOptions<T> = McpRequestOptions<T>>(
     sdk: S,
     access: AccessOptions<T, A>,
   ): S;
   /** Handle an MCP request with caller-provided access. */
-  handle<A extends McpRequestOptions<T>>(
-    request: Request,
-    options: AccessOptions<T, A>,
-    challenge?: (tool: PortableTools[string]) => Promise<Response | undefined>,
-  ): Promise<Response>;
+  handle<A extends McpRequestOptions<T>>(request: Request, options: AccessOptions<T, A>): Promise<Response>;
 }
 /** Handles HTTP requests using the configured bearer authenticator to determine tool access. */
 export interface AuthenticatedMcpServer {
-  readonly authorization: 'bearer';
   /** Authenticate and handle an MCP request. */
   handle(request: Request): Promise<Response>;
 }

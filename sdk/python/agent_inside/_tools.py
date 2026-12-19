@@ -206,6 +206,9 @@ class Operations:
                 offered[action]["description"] = pair["pairedAction"]
         return offered
 
+    def handler(self, name):
+        return self._handlers[name].fn
+
     def paginated(self, name):
         return self._handlers[name].paginate
 

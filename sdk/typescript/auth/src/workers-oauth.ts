@@ -25,13 +25,12 @@ export type WorkersAuthOptions<Env, C extends object> = Omit<
 > & {
   resourceMetadata: OAuthProviderOptions<Env>['resourceMetadata'] & { scopes_supported?: never };
   mcp: {
-    readonly authorization: 'manual';
+    /** Only a server with host-supplied access supports SDK registration. */
+    register: (...args: never[]) => unknown;
     /** Dispatch the authenticated MCP request with the resolved access. */
     handle: (
       request: Request,
-      access: Pick<Dispatch<C>, 'context'> & { consumeApproval?: Dispatch<C>['consumeApproval'] | null },
-      /** Return an OAuth challenge for a disclosable denied operation. */
-      challenge?: Dispatch<C>['challenge'],
+      access: Omit<Dispatch<C>, 'accessVersion'> & { readOnly?: boolean },
     ) => Promise<Response>;
   };
   /** Resolve the principal's access using the current Workers environment. */
@@ -70,7 +69,7 @@ export function workersProvider<Env, C extends object>(
   dispatch?: (request: Request, access: Dispatch<C>, identity: Identity) => Promise<Response>,
 ) {
   const { mcp, authorize, storage: configure, ...provider } = options;
-  if (mcp.authorization !== 'manual') throw new TypeError('Workers OAuth requires an MCP server without auth');
+  if (typeof mcp.register !== 'function') throw new TypeError('Workers OAuth requires an MCP server without auth');
   const resource = new URL(provider.resourceMetadata.resource);
   const routes = resourceRoutes(resource);
   if (provider.resourceMetadata.scopes_supported !== undefined)
@@ -174,7 +173,7 @@ export function workersProvider<Env, C extends object>(
           if (access instanceof Response) return access;
           if (dispatch) return dispatch(request, access, identity);
           const { context, consumeApproval, challenge: stepUp } = access;
-          return mcp.handle(request, { context, consumeApproval: consumeApproval ?? null }, stepUp);
+          return mcp.handle(request, { context, consumeApproval, readOnly: !consumeApproval, challenge: stepUp });
         } catch {
           return new Response('Authorization unavailable', { status: 503 });
         }
