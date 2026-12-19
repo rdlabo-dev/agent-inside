@@ -66,45 +66,6 @@ test('composes multiple read results, keeps evidence private and recalls it on t
   assert.ok(history.includes('pastObservations') && history.includes('sold') && history.includes('bottles'));
 });
 
-test('a selected read with invalid input can obtain its prerequisite from another authorized read', async () => {
-  const { provider, queries } = fixture(
-    [['sales', {}], ['product', {}], ['sales', { id: 12 }], answer('seven')],
-    [],
-    'sales',
-  );
-  const calls = [];
-  const agent = createAgent({
-    model: provider,
-    tools: {
-      product: tool({
-        kind: 'read',
-        description: 'Look up the product ID',
-        inputSchema: z.strictObject({}),
-        outputSchema: z.strictObject({ id: z.number() }),
-        execute() {
-          calls.push('product');
-          return { id: 12 };
-        },
-      }),
-      sales: tool({
-        kind: 'read',
-        description: 'Sales by product ID',
-        inputSchema: z.strictObject({ id: z.number() }),
-        execute({ id }) {
-          calls.push(id);
-          return 7;
-        },
-      }),
-    },
-  });
-  assert.equal((await agent.run('Look up the product ID and report sales')).text, 'seven');
-  assert.deepEqual(
-    queries.slice(0, 2).map(q => q.tools.map(t => t.name)),
-    [['sales'], ['product', 'sales']],
-  );
-  assert.deepEqual(calls, ['product', 12]);
-});
-
 test('a bad argument stays on the same read, a missing detail asks without executing', async () => {
   const { provider, queries } = fixture(
     [
@@ -136,7 +97,7 @@ test('a bad argument stays on the same read, a missing detail asks without execu
   );
   assert.deepEqual(
     queries.map(q => q.tools.map(t => t.name)),
-    [['stock'], ['stock'], [ReplyTool.Ask]],
+    [['stock', 'sales'], ['stock'], [ReplyTool.Ask]],
   );
 });
 

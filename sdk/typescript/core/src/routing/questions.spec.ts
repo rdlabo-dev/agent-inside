@@ -47,7 +47,10 @@ it('only projects role and text and never splits an emoji at the boundary', () =
 });
 
 it('keeps the fallback local even when other is a selectable read', async () => {
-  const question = lookupQuestion(['other', 'other_'].map(name => ({ name, description: name, parameters: {} })));
+  const question = lookupQuestion(
+    ['other', 'other_'].map(name => ({ name, description: name, parameters: {} })),
+    false,
+  );
   const models = { routine: 'one', reasoning: 'one', advanced: 'one' };
   for (const label of ['other', 'other_', 'other__']) {
     const classify = turnClassifier(
@@ -64,6 +67,12 @@ it('keeps the fallback local even when other is a selectable read', async () => 
 it('preserves explicit decisions and automatic multi-model routing', () => {
   const single = { routine: 'one', reasoning: 'one', advanced: 'one' };
   const decide = async () => undefined;
+  const reads = ['stock', 'sales'].map(name => ({ name, description: name, parameters: {} }));
+  const multiple = readOptions(lookupQuestion(reads, true));
+  expect(turnClassifier(decide, single, true, multiple)).toBeUndefined();
+  expect(turnClassifier(decide, single, false, multiple)).toBeTypeOf('function');
+  expect(turnClassifier(decide, { ...single, advanced: 'two' }, true, multiple)).toBeTypeOf('function');
+  expect(turnClassifier(decide, single, true, readOptions(lookupQuestion(reads, false)))).toBeTypeOf('function');
   const options = readOptions(undefined);
   expect(turnClassifier(decide, single, true, options)).toBeUndefined();
   expect(turnClassifier(decide, single, false, options)).toBeTypeOf('function');
