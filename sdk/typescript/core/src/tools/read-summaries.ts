@@ -2,7 +2,7 @@ import { record } from '../utils/json.js';
 import { policy, policyText } from '../wasm.js';
 import { publicOutput } from './registry.js';
 
-type Read = { name: string; parameters: object };
+export type Read = { name: string; parameters: object };
 
 // Catalog shape only. The reviewer budget applies later to the current offer.
 export function hasMultipleReadsWithPublicOutput(reads: readonly Read[]) {

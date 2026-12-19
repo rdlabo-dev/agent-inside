@@ -13,7 +13,7 @@ paid requests. Log `turn.usage` inside the loop to inspect each turn.
 
 For the AI SDK preset, the default tiers are `openai/gpt-6-luna`, `openai/gpt-6.1-terra` and
 `openai/gpt-6.3-astra`. Jev considers the question and recent turns. Each call
-returns its own usage, including checks before execution and delivery.
+returns its own usage, including checks before tool dispatch.
 
 For custom credentials, deadlines or a different endpoint, build the
 connection with your own clients.
@@ -33,7 +33,8 @@ const provider = openRouterProvider(chat, client.alpha.decisions);
 `openRouterJev` defaults to `typesafe/jev-1.14`. It accepts the official
 client's `alpha.decisions` resource, so the app controls authentication,
 timeouts and SDK updates. The alpha endpoint can change independently of chat.
-Jev receives model-visible context and proposed actions or replies for review.
+Jev receives model-visible context and proposed operations for review.
+Ordinary text replies skip model review.
 Only expose data authorized for both services.
 
 When OpenRouter reports costs for all samples, `usage.cost` sums them.

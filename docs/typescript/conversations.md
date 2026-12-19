@@ -50,11 +50,15 @@ instance sharing the same backing store. For example, a store backed by
 a service with a keyed exclusive lock can delegate to it.
 
 ```ts
+import type { ThreadStore } from '@agent-inside/core';
+
 const conversations: ThreadStore = {
   load: (key) => db.load(key),
   save: (key, snapshot) => db.save(key, snapshot),
   withLock: (key, work) => locks.exclusive(key, work),
 };
+const saved = agent.threads({ conversations });
+const thread = saved.thread({ scope: [tenantId, userId] });
 ```
 
 Verify a custom `ThreadStore` or `BudgetStore` with the conformance helpers from `@agent-inside/core/testing`:

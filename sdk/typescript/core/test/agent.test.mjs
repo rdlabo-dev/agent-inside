@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FinishReason, ToolKind } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core';
+import { createAgent, FinishReason, tool, ToolKind } from '@agent-inside/core';
 import { aiSdk } from '@agent-inside/core/ai-sdk';
-import { tool } from '@agent-inside/core';
 import { z } from 'zod';
-import { localProvider as provider } from '../../../../examples/typescript/support/local-provider.mjs';
+import {
+  localProvider as provider,
+  skuProvider,
+  formatStock,
+} from '../../../../examples/typescript/support/local-provider.mjs';
 import { tools } from '../../../../examples/typescript/support/inventory.mjs';
 
 async function consume({ events, result }) {
@@ -41,7 +43,7 @@ test('new and reopened handles serialize through the same scoped history', async
     },
   };
   const agent = createAgent({ model: aiSdk(provider), tools }).threads(storage);
-  assert.deepEqual(Object.keys(agent).sort(), ['handle', 'run', 'runStreamed', 'thread']);
+  assert.equal(agent.threads, undefined, 'a scoped agent cannot rebind its store');
   const scope = ['tenant', 'owner'];
   const thread = agent.thread({ scope });
   const threadId = thread.id;
@@ -313,7 +315,12 @@ test('a fixed catalog change also isolates history without any enabled predicate
     execute: () => ({ count: 17 }),
   });
   const open = tools => createAgent({ model: aiSdk(provider), tools }).threads(storage);
-  const { threadId } = await open({ stock }).thread({ scope }).run('red');
+  const first = await open({ stock }).thread({ scope }).run('red');
+  assert.equal(first.finishReason, FinishReason.Completed);
+  const { threadId } = first;
+  const resumed = await open({ stock }).thread({ scope, id: threadId }).run('blue');
+  assert.equal(resumed.finishReason, FinishReason.Completed);
+  assert.equal(resumed.threadId, threadId);
   const turn = await open({}).thread({ scope, id: threadId }).run('again');
   assert.equal(turn.errorCode, 'thread_not_found');
   assert.equal(turn.usage.totalTokens, 0);
@@ -353,9 +360,22 @@ test('a single AI SDK model skips difficulty-only inference and returns the answ
   }
 });
 
-test('a portable read can be named other', () => {
-  const other = tool({ kind: ToolKind.Read, description: 'Other items', execute: () => 1 });
-  createAgent({ model: aiSdk(provider), tools: { other } });
+test('a portable read named other runs once and supplies the answer', async () => {
+  const reads = [];
+  const other = tool({
+    kind: ToolKind.Read,
+    description: 'Other items',
+    inputSchema: z.strictObject({ sku: z.string() }),
+    execute({ sku }) {
+      reads.push(sku);
+      return { sku, count: 17 };
+    },
+  });
+  const model = aiSdk(skuProvider('other', formatStock));
+  const result = await createAgent({ model, tools: { other } }).run('red');
+  assert.deepEqual(reads, ['red']);
+  assert.equal(result.finishReason, FinishReason.Completed);
+  assert.equal(result.text, 'red: 17 bottles');
 });
 
 test('locked threads expose resume only for catalogs with actions', async () => {

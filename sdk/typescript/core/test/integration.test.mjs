@@ -237,7 +237,7 @@ test('cached input affects the estimate while reported charges take precedence',
   }
 });
 
-test('cancellation during schema validation stops execution', async () => {
+test('cancelling during validation stops execution and skips validation on a retry with the same signal', async () => {
   const controller = new AbortController();
   const calls = [];
   const [read] = bindTools({
@@ -255,6 +255,7 @@ test('cancellation during schema validation stops execution', async () => {
   });
   const call = () => read.execute({}, { abortSignal: controller.signal });
   await assert.rejects(call, { name: 'AbortError' });
+  assert.deepEqual(calls, ['check']);
   await assert.rejects(call, { name: 'AbortError' });
   assert.deepEqual(calls, ['check']);
 });

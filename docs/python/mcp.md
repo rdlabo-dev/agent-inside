@@ -50,6 +50,12 @@ Reject unauthenticated requests before dispatch. For a mounted app, run
 
 ## Check what the caller can see
 
+Chat can derive a [preview](tools.md#preview-a-change) from an action.
+To offer quotes over MCP, include a separate read in `tools_for` for
+authorized callers. Reuse the pricing function and return only the public
+quote fields. Check that a caller with quote access alone can list and
+call the read and cannot invoke the action.
+
 - `tools(request)` may be synchronous or async. Return only authorized,
   side-effect-free functions. An empty list hides every read. Listing
   and calling both resolve the catalog again, including calls by name.
@@ -89,8 +95,8 @@ def booking_server(tools):
 app = booking_server([update])
 ```
 
-Register an estimate as a separate read. Automatic chat previews stay out
-of MCP. To expose writes, supply both `version` and `operation`. Bump the
+A request resolver returning a list exposes reads and drafts.
+To expose writes, supply both `version` and `operation`. Bump the
 version when the action contract changes. A direct call bypasses model inference. The resolver
 must bind a stable business ID and durable journal to the authenticated
 tenant, user and intended operation. Reuse them across retries, but never

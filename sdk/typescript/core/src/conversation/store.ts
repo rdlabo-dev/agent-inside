@@ -27,7 +27,7 @@ export function prepareDialogue(state: Conversation | undefined, question: strin
   return {
     dialogue,
     memory: batch ? { ...pending, batch } : pending,
-    next(message: string, checkpoint?: Checkpoint, tools: Fact[] = []) {
+    next(message: string, checkpoint: Checkpoint | undefined, tools: Fact[]) {
       const observations = [...(restored?.observations ?? [])];
       if (tools.length) observations.push({ role: 'assistant', turn: messages.length + 1, tools: currentFacts(tools) });
       return snapshot({ observations, messages: [...messages, question, message] }, checkpoint);

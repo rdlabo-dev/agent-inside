@@ -230,7 +230,10 @@ for (const path of ['direct', 'sdk'])
         if (repair === 'arguments') expected.push(['sales', 'red']);
         assert.deepEqual(executed, expected, JSON.stringify(offers));
         assert.equal(result.finishReason, 'completed');
-        assert.equal(result.text, '12 available, 7 sold');
+        assert.equal(
+          result.text,
+          rejectedTool === 'update' ? 'No action taken. Could you clarify your request?' : '12 available, 7 sold',
+        );
       },
     );
   }

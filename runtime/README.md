@@ -31,12 +31,18 @@ calculation buffer.
 Run `sh runtime/npm.sh` from the repository root with Rust 1.100.1,
 rustfmt and the wasm32-unknown-unknown target. Commit the generated ABI
 and Wasm together. The producer build uses the locked Cargo dependencies
-for exact decimal arithmetic. The npm compiler wrapper normalizes crate
+for exact decimal arithmetic. The shared Wasm compiler wrapper normalizes crate
 metadata and registry paths so macOS and Linux produce identical bytes.
 The same command with `--check` runs the Rust driver tests and checks both
 files. The ordinary npm build embeds the module for
 Node and browsers. Workers use the workerd export condition and a Wasm
 module loader. Consumers need no Rust installation or runtime downloads.
+
+For the Python Playground, install wasm-bindgen-cli 0.2.105 and run
+`sh runtime/python-web.sh` from the repository root. Commit the JS bridge
+and Wasm together. Both scripts accept `--check` to compare generated files
+without changing the checkout. The browser build uses its own Cargo target
+directory, separate from Python wheels and evaluation builds.
 
 The [Rust export test](src/policy.rs) checks the TypeScript prompt catalog,
 provider error vocabulary and standalone write rules. Regenerate them here with
@@ -344,29 +350,24 @@ for the checks and return values.
 
 ## Evidence
 
-[Fourteen synthetic cases](../eval/turn/cases.json) run through both [existing replay
+[Synthetic cases](../eval/turn/cases.json) run through both [existing replay
 adapters](../eval/replay.mjs), a TypeScript host on Node and workerd,
 and Python async functions. The Rust implementation decides when to request
 a generation, review one candidate, dispatch an accepted group or stop.
 The hosts supply scripted proposals and verdicts. Only host tools touch
 the synthetic inventory.
 
-| Case | Required observation |
-| --- | --- |
-| Correct the SKU | Only the corrected read runs |
-| Reject the second read, then correct the pair | No partial dispatch, then two results in proposal order |
-| Reserve | Review, host approval of the exact call, one write, receipt, no more generation |
-| Reach the spending limit in review | Charge all 71 tokens against a cap of 70 and skip approval and execution |
-| Withhold approval | No write after review, even if the model proposed a valid reservation |
-| Retry | The same read can be reconsidered |
-| Repeat a rejected argument at the step limit | No execution, no second review, exhausted budget |
-| Repeat a completed read | One lookup and one read review, then use the existing result |
-| Correct a Japanese answer | Reject 4, reuse the count of 12 and answer without a second read |
-| Reject the last answer | Stop at the step limit without showing the rejected count |
-| Recover an incomplete comparison | Require a new read after a rejected lookup, then use both results |
-| Missing reservation details | Ask which wine without reserving anything |
-| Unsupported deletion | Explain the blocker without a side effect |
-| Redirect a lookup | Only read the requested red wine |
+A read result cannot establish that a proposed change was made. If the
+agent proposes a reservation and only checks stock, the host reports that
+no action was taken and asks for clarification. This also applies when
+the user only asked for stock and the model proposed a reservation by
+mistake. A new user request clears the restriction. Ordinary lookups
+without an attempted change still return their answers.
+
+Check `claimCheck` in `eval/turn/dist/parity.json` separately from agreement
+between hosts. One scripted answer deliberately reports 8 after reading
+12. The grader must detect the unsupported value even if every host
+replays the same answer.
 
 [baseline.mjs](../eval/turn/baseline.mjs) checks the SDK and Workers against explicit
 expectations, including token totals. [compare.mjs](../eval/turn/compare.mjs) compares

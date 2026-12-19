@@ -6,7 +6,6 @@ import { scopeGrant, ToolKind } from '@agent-inside/core';
 import { fixtureAgent as createAgent } from './runtime-fixture.mjs';
 import { createAgent as createPublicAgent, tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
-import { defineAction } from '../dist/tools/terminal.js';
 import { localProvider as provider, skuProvider } from '../../../../examples/typescript/support/local-provider.mjs';
 import { z } from 'zod';
 
@@ -153,7 +152,7 @@ test('low-level builders never discard permission declarations', () => {
   const { name, ...definition } = restricted;
   assert.throws(() => tool({ ...definition, kind: ToolKind.Read }), /permissions/);
   const action = { ...restricted, approval: 'not_required' };
-  assert.throws(() => defineAction('stock', 'Stock', restricted.inputSchema, action), /permissions/);
+  assert.throws(() => bindOperation({ ...action, kind: ToolKind.Action }), /permissions/);
 });
 
 test('reject misplaced auth, including inherited configuration', async () => {

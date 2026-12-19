@@ -71,8 +71,8 @@ When you attach a conversation store, supply a server-derived
 programmatic runs. Use `thread.run` or `thread.runStreamed`.
 A thread ID selects a conversation. A scope identifies who may use it.
 
-Use `satisfies AgentOptions` to retain the tool names. Attach persistent history with
-`agent.threads({ conversations })`. Use the returned handle for every request that needs that store.
+Keep using the returned agent for requests that need the store. The original
+agent retains its own history.
 
 ## Authenticated agents
 
@@ -94,7 +94,7 @@ saved answer or tool argument. Keep secrets in private `context`.
 When resuming an approval or recovering a checkpoint, use the same budget account.
 Read recovery meters new model calls.
 
-Send one nonempty string. A thread restores history. TypeScript infers
+Send a nonempty string or [ordered content parts](client-input.md). A thread restores history. TypeScript infers
 the tool names and required service context from the registered tools.
 Bind the ID and owner scope when opening the thread. Supply access facts, services and
 cancellation on every run. Passing these to the constructor or putting a budget
