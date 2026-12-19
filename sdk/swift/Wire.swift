@@ -35,9 +35,11 @@ struct Projection: Decodable {
     fields = try [String: Replacement?](from: decoder)
   }
 
-  func includesOriginal(at index: Int) -> Bool {
-    if case .some(nil) = fields[String(index)] { return true }
-    return false
+  func visible(_ results: [Evidence]) -> [Evidence] {
+    results.enumerated().compactMap { index, row in
+      guard case .some(nil) = fields[String(index)] else { return nil }
+      return row
+    }
   }
 }
 

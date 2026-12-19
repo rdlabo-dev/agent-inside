@@ -33,11 +33,8 @@ public struct Agent {
       throws -> Prompt
     {
       for name in offeredTools { _ = try authorized(name) }
-      let evidence = try readResults.enumerated().compactMap { index, row -> Evidence? in
-        guard plan.includesOriginal(at: index) else { return nil }
-        _ = try authorized(row.name)
-        return row
-      }
+      let evidence = plan.visible(readResults)
+      for row in evidence { _ = try authorized(row.name) }
       return Prompt(
         question: question, instructions: instructions, tools: offeredTools, evidence: evidence,
         required: generation?.required, rejectedSku: generation?.rejectedArguments?.sku)

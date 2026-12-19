@@ -68,8 +68,8 @@ For lower-level integrations, call `Turn.open(steps:catalogJSON:)`, use
 The wrapper copies the reply before releasing the lock. Close is idempotent.
 Use one owner to keep receipts in order.
 
-After the shared [runtime checks](../../test/README.md) have built the
-TypeScript and Wasm reference, run `sh sdk/swift/check.sh --replay`.
+To replay the same receipts as CI, run `npm ci`,
+`sh eval/turn/build-host.sh` and then `sh sdk/swift/check.sh --replay`.
 An optional second argument selects a prepared checkout's absolute
 `runtime/` directory at the same revision. The [native suite](../../test/native/check.mjs)
 compares every request, including approval and recovery in separate processes.

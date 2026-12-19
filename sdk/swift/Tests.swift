@@ -18,9 +18,8 @@ import Foundation
     }
 
     let view = try JSONDecoder().decode(Projection.self, from: Data(#"{"0":null,"1":{}}"#.utf8))
-    precondition(view.includesOriginal(at: 0))
-    precondition(!view.includesOriginal(at: 1))
-    precondition(!view.includesOriginal(at: 2))
+    let rows = ["red", "white", "rose"].map { Evidence(name: "stock", sku: $0, count: 12) }
+    precondition(view.visible(rows) == [rows[0]])
 
     let path = URL(fileURLWithPath: "test/fixtures/tool-contract/agent-reads.v1.json")
     let cases = try JSONDecoder().decode([Scenario].self, from: Data(contentsOf: path))
@@ -45,6 +44,20 @@ import Foundation
       preconditionFailure()
     } catch TurnError.forbidden {}
 
+    var allowed = true
+    let stock = Lookup("stock", enabled: { allowed }, read: { _ in 12 })
+    let revoked = Agent(
+      tools: [stock],
+      generate: { prompt in
+        guard let row = prompt.evidence.first else { return .lookup("stock", sku: "red") }
+        allowed = false
+        return .answer(String(row.count))
+      }, review: { _, _ in .accept })
+    do {
+      _ = try revoked.run("Stock?")
+      preconditionFailure("Disclosed count after revocation")
+    } catch TurnError.forbidden { precondition(!allowed) }
+
     let malformed = try Turn.open(steps: 1, catalogJSON: "[]")
     defer { malformed.close() }
     do {
@@ -56,9 +69,9 @@ import Foundation
     let first = try turn.step(#"{"value":null}"#)
     turn.close()
     turn.close()
-    precondition(first.contains("generate"))
+    guard case .generate = try Request.decode(first) else { preconditionFailure() }
     do {
-      _ = try turn.step("{}")
+      _ = try turn.step(#"{"value":null}"#)
       preconditionFailure()
     } catch TurnError.closed {}
     print("Swift verified reviewed proposals, revoked access and handle lifetime")
