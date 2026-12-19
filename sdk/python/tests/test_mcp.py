@@ -3,6 +3,7 @@
 import asyncio
 import json
 import unittest
+from pathlib import Path
 from typing import TypedDict
 from unittest.mock import patch
 
@@ -346,6 +347,23 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(reply["structuredContent"], {"status": "completed"})
                 self.assertNotIn("private", str(reply))
             self.assertEqual(writes, [4])
+
+    async def test_read_grant_tracks_membership_on_every_list_and_call(self):
+        fixture = Path(__file__).resolve().parents[3] / "test/fixtures/mcp-access.json"
+        async with self.app.router.lifespan_context(self.app):
+            for case in json.loads(fixture.read_text()):
+                self.grants = case["current"]
+                offered = (await self.send("tools/list", {})).json()["result"]["tools"]
+                self.assertEqual([tool["name"] for tool in offered], case["visible"])
+                for name in ("tables", "notes"):
+                    before = len(self.calls)
+                    reply = await self.send("tools/call", {"name": name, "arguments": {"guests": 2}})
+                    if name in case["visible"]:
+                        self.assertIn("result", reply.json())
+                        self.assertEqual(len(self.calls), before + 1)
+                    else:
+                        self.assertEqual(reply.json()["error"]["code"], -32602)
+                        self.assertEqual(len(self.calls), before)
 
     @patch.object(Agent, "__init__", side_effect=AssertionError("Direct reads need no chat agent"))
     async def test_isolation_and_direct_calls(self, _agent_init):

@@ -8,7 +8,11 @@
 
 ### TokenForm
 
-Describes the label, lifetime and access requested for a new workspace token.
+Request a personal token for exactly these scopes and resources.
+
+#### Extends
+
+- [`Grant`](@agent-inside.auth.md#grant)
 
 #### Properties
 
@@ -18,37 +22,37 @@ Describes the label, lifetime and access requested for a new workspace token.
 label: string;
 ```
 
-##### lifetime
+##### lifetime?
 
 ```ts
-lifetime: TokenLifetime;
+lifetime?: Lifetime;
 ```
 
-##### restriction?
+##### resourceIds?
 
 ```ts
-restriction?: string;
+readonly resourceIds?: readonly string[];
 ```
 
-##### scopes?
+###### Inherited from
+
+[`Grant`](@agent-inside.auth.md#grant).[`resourceIds`](@agent-inside.auth.md#resourceids-1)
+
+##### scopes
 
 ```ts
-scopes?: readonly string[];
+readonly scopes: readonly string[];
 ```
 
-Complete requested scope set. When omitted, write selects the standard preset.
+###### Inherited from
 
-##### write
-
-```ts
-write: boolean;
-```
+[`Grant`](@agent-inside.auth.md#grant).[`scopes`](@agent-inside.auth.md#scopes-1)
 
 ---
 
 ### TokenIssuer
 
-Issues and copies a personal token within the current dialog.
+Issues a personal token within the current dialog.
 Keep the dialog open until the user has saved the secret.
 
 #### Properties
@@ -60,36 +64,6 @@ readonly options: TokenOptions;
 ```
 
 #### Methods
-
-##### canDismiss()
-
-```ts
-canDismiss(done: boolean): boolean;
-```
-
-Check whether the token dialog can be dismissed.
-
-###### Parameters
-
-| Parameter | Type      |
-| --------- | --------- |
-| `done`    | `boolean` |
-
-###### Returns
-
-`boolean`
-
-##### copy()
-
-```ts
-copy(): Promise<void>;
-```
-
-Copy the newly issued token to the clipboard.
-
-###### Returns
-
-`Promise`\<`void`\>
 
 ##### issue()
 
@@ -113,7 +87,7 @@ Create a personal token from the submitted form.
 
 ```ts
 subscribe(listener: (state:
-  | Readonly<Pick<WorkspaceState, "account" | "busy" | "failed" | "copied"> & object>
+  | Readonly<Pick<WorkspaceState, "busy" | "failed"> & object>
   | null) => void): () => void;
 ```
 
@@ -121,9 +95,9 @@ Scoped to this dialog. Receives null when the session or dialog closes.
 
 ###### Parameters
 
-| Parameter  | Type                                                                                                                                                          |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `listener` | (`state`: \| `Readonly`\<`Pick`\<[`WorkspaceState`](#workspacestate), `"account"` \| `"busy"` \| `"failed"` \| `"copied"`\> & `object`\> \| `null`) => `void` |
+| Parameter  | Type                                                                                                                             |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `listener` | (`state`: \| `Readonly`\<`Pick`\<[`WorkspaceState`](#workspacestate), `"busy"` \| `"failed"`\> & `object`\> \| `null`) => `void` |
 
 ###### Returns
 
@@ -133,7 +107,7 @@ Scoped to this dialog. Receives null when the session or dialog closes.
 
 ### WorkspaceApproval
 
-Shows the requesting client, tool input and expiry for an action awaiting the user’s decision.
+Shows the requesting client, preview and expiry for an action awaiting the user’s decision.
 
 #### Properties
 
@@ -141,12 +115,6 @@ Shows the requesting client, tool input and expiry for an action awaiting the us
 
 ```ts
 client: string;
-```
-
-##### description
-
-```ts
-description: string;
 ```
 
 ##### expiresAt
@@ -161,16 +129,16 @@ expiresAt: number;
 id: string;
 ```
 
-##### input
-
-```ts
-input: unknown;
-```
-
 ##### name
 
 ```ts
 name: string;
+```
+
+##### preview
+
+```ts
+preview: Omit<ToolPreview, 'revision'>;
 ```
 
 ---
@@ -211,32 +179,20 @@ Close the workspace and stop watching the session.
 
 `void`
 
-##### copyUrl()
-
-```ts
-copyUrl(): Promise<void>;
-```
-
-Copy the connection URL.
-
-###### Returns
-
-`Promise`\<`void`\>
-
 ##### decide()
 
 ```ts
-decide(allow: boolean, restriction?: string): Promise<string | undefined>;
+decide(allow: boolean, resourceIds?: readonly string[]): Promise<string | undefined>;
 ```
 
 Accept or reject the authorization request and return the redirect when available.
 
 ###### Parameters
 
-| Parameter      | Type      |
-| -------------- | --------- |
-| `allow`        | `boolean` |
-| `restriction?` | `string`  |
+| Parameter      | Type                |
+| -------------- | ------------------- |
+| `allow`        | `boolean`           |
+| `resourceIds?` | readonly `string`[] |
 
 ###### Returns
 
@@ -369,24 +325,6 @@ url: string;
 
 #### Methods
 
-##### account()?
-
-```ts
-account?(user: User): string;
-```
-
-Provide a display label for the signed-in account.
-
-###### Parameters
-
-| Parameter | Type   |
-| --------- | ------ |
-| `user`    | `User` |
-
-###### Returns
-
-`string`
-
 ##### authenticate()
 
 ```ts
@@ -453,18 +391,6 @@ Render the latest workspace state.
 
 `void`
 
-##### onClose()?
-
-```ts
-onClose?(): void;
-```
-
-Notify the host when the workspace closes.
-
-###### Returns
-
-`void`
-
 ##### watch()
 
 ```ts
@@ -484,24 +410,6 @@ Invalidate immediately on logout or account replacement.
 
 () => `void`
 
-##### writeClipboard()?
-
-```ts
-writeClipboard?(value: string): Promise<void>;
-```
-
-Copy a value using the host's clipboard.
-
-###### Parameters
-
-| Parameter | Type     |
-| --------- | -------- |
-| `value`   | `string` |
-
-###### Returns
-
-`Promise`\<`void`\>
-
 ---
 
 ### WorkspaceConnections
@@ -514,12 +422,6 @@ Combines the MCP endpoint, linked clients, pending approvals and token settings 
 
 ```ts
 approvalMinutes: number;
-```
-
-##### choices?
-
-```ts
-choices?: unknown;
 ```
 
 ##### endpoint
@@ -552,37 +454,7 @@ tokenOptions: TokenOptions | null;
 
 Identifies the OAuth client, redirect destination and requested access to display before consent.
 
-#### Extends
-
-- `Capabilities`
-
 #### Properties
-
-##### canIssue
-
-```ts
-canIssue: boolean;
-```
-
-###### Inherited from
-
-`Capabilities.canIssue`
-
-##### canWrite
-
-```ts
-canWrite: boolean;
-```
-
-###### Inherited from
-
-`Capabilities.canWrite`
-
-##### choices?
-
-```ts
-choices?: unknown;
-```
 
 ##### clientId
 
@@ -608,16 +480,6 @@ redirectUri: string;
 requestedScopes: readonly string[];
 ```
 
-##### restriction?
-
-```ts
-restriction?: string;
-```
-
-###### Inherited from
-
-`Capabilities.restriction`
-
 ---
 
 ### WorkspaceState
@@ -625,12 +487,6 @@ restriction?: string;
 Provides the current workspace view for rendering. Token secrets are confined to the issuance dialog.
 
 #### Properties
-
-##### account
-
-```ts
-account: string;
-```
 
 ##### busy
 
@@ -650,12 +506,6 @@ connections: WorkspaceConnections | null;
 consent: WorkspaceConsent | null;
 ```
 
-##### copied
-
-```ts
-copied: 'token' | 'url' | null;
-```
-
 ##### failed
 
 ```ts
@@ -673,7 +523,7 @@ signedOut: boolean;
 ### TokenIssueState
 
 ```ts
-type TokenIssueState = Readonly<Pick<WorkspaceState, 'account' | 'busy' | 'failed' | 'copied'> & object>;
+type TokenIssueState = Readonly<Pick<WorkspaceState, 'busy' | 'failed'> & object>;
 ```
 
 Tracks a single issuance dialog.
@@ -684,7 +534,7 @@ An uncertain result means the request may have succeeded without returning a sec
 ### WorkspaceConnection
 
 ```ts
-type WorkspaceConnection = Capabilities &
+type WorkspaceConnection = Grant &
   object &
   (
     | {
@@ -714,42 +564,6 @@ id: string;
 label: string;
 ```
 
-##### scopes
-
-```ts
-scopes: readonly string[];
-```
-
-## Variables
-
-### WorkspaceScope
-
-```ts
-const WorkspaceScope: object;
-```
-
-Names the standard workspace scopes for reading, writing and issuing tokens.
-
-#### Type Declaration
-
-##### Issue
-
-```ts
-readonly Issue: "tokens.issue" = tokenIssueScope;
-```
-
-##### Read
-
-```ts
-readonly Read: "workspace.read" = 'workspace.read';
-```
-
-##### Write
-
-```ts
-readonly Write: "workspace.write" = 'workspace.write';
-```
-
 ## Functions
 
 ### createWorkspaceClient()
@@ -775,181 +589,3 @@ One active login per client. Reopening invalidates all pending work and previous
 #### Returns
 
 [`WorkspaceClient`](#workspaceclient)
-
----
-
-### defineRestrictions()
-
-```ts
-function defineRestrictions<Selection extends object, Choices>(
-  parse: (input: unknown) => Selection | null,
-  parseChoices: (input: unknown) => Choices | null,
-): object;
-```
-
-A single contract for untrusted wire data, the consent UI and the resource server.
-Parsers must reject unknown fields and return null or throw for invalid inputs.
-
-#### Type Parameters
-
-| Type Parameter                                                       |
-| -------------------------------------------------------------------- |
-| <a id="type-parameter-selection"></a> `Selection` _extends_ `object` |
-| <a id="type-parameter-choices"></a> `Choices`                        |
-
-#### Parameters
-
-| Parameter      | Type                                          |
-| -------------- | --------------------------------------------- |
-| `parse`        | (`input`: `unknown`) => `Selection` \| `null` |
-| `parseChoices` | (`input`: `unknown`) => `Choices` \| `null`   |
-
-#### Returns
-
-##### decode
-
-```ts
-decode: (value: string) => Selection | null;
-```
-
-Parse a serialized selection and return null if it is invalid.
-
-###### Parameters
-
-| Parameter | Type     |
-| --------- | -------- |
-| `value`   | `string` |
-
-###### Returns
-
-`Selection` \| `null`
-
-##### choices()
-
-```ts
-choices(input: unknown): Choices | null;
-```
-
-Validate the choices offered for consent and return null on failure.
-
-###### Parameters
-
-| Parameter | Type      |
-| --------- | --------- |
-| `input`   | `unknown` |
-
-###### Returns
-
-`Choices` \| `null`
-
-##### encode()
-
-```ts
-encode(value: Selection): string;
-```
-
-Serialize a selection and throw if the parser rejects the result.
-
-###### Parameters
-
-| Parameter | Type        |
-| --------- | ----------- |
-| `value`   | `Selection` |
-
-###### Returns
-
-`string`
-
-##### policy()
-
-```ts
-policy<C extends object>(rules: object): object;
-```
-
-Adapt selection rules to a policy that accepts serialized restrictions.
-
-###### Type Parameters
-
-| Type Parameter         |
-| ---------------------- |
-| `C` _extends_ `object` |
-
-###### Parameters
-
-| Parameter         | Type                                                                                                                                                                                                                                                                                |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rules`           | \{ `scopes?`: readonly `string`[]; `apply`(`context`: `C`, `selection`: `Selection`, `scopes`: readonly `string`[]): `C` \| `null`; `choices`(`context`: `C`, `requested`: readonly `string`[]): `Choices`; `contains?`(`parent`: `Selection`, `child`: `Selection`): `boolean`; \} |
-| `rules.scopes?`   | readonly `string`[]                                                                                                                                                                                                                                                                 |
-| `rules.apply`     | (`context`: `C`, `selection`: `Selection`, `scopes`: readonly `string`[]) => `C` \| `null`                                                                                                                                                                                          |
-| `rules.choices`   | (`context`: `C`, `requested`: readonly `string`[]) => `Choices`                                                                                                                                                                                                                     |
-| `rules.contains?` | (`parent`: `Selection`, `child`: `Selection`) => `boolean`                                                                                                                                                                                                                          |
-
-###### Returns
-
-###### choices
-
-```ts
-choices: (context: C, requested: readonly string[]) => (Choices = rules.choices);
-```
-
-List the choices this caller may grant.
-
-###### Parameters
-
-| Parameter   | Type                |
-| ----------- | ------------------- |
-| `context`   | `C`                 |
-| `requested` | readonly `string`[] |
-
-###### Returns
-
-`Choices`
-
-###### scopes
-
-```ts
-scopes: readonly string[] | undefined = rules.scopes;
-```
-
-###### apply()
-
-```ts
-apply(
-   context: C,
-   value: string,
-   scopes: readonly string[]
-): C | null;
-```
-
-Decode the selected restriction before narrowing access.
-
-###### Parameters
-
-| Parameter | Type                |
-| --------- | ------------------- |
-| `context` | `C`                 |
-| `value`   | `string`            |
-| `scopes`  | readonly `string`[] |
-
-###### Returns
-
-`C` \| `null`
-
-###### contains()
-
-```ts
-contains(parent: string, child: string): boolean;
-```
-
-Check whether a delegated restriction stays within its parent.
-
-###### Parameters
-
-| Parameter | Type     |
-| --------- | -------- |
-| `parent`  | `string` |
-| `child`   | `string` |
-
-###### Returns
-
-`boolean`

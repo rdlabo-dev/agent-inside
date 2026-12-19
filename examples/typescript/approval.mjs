@@ -79,21 +79,18 @@ function change(guests, expectedVersion, key) {
 const owner = { scope: [principal.tenantId, principal.userId] };
 const context = { current, change, canChange: true, canView: true };
 const Scope = { View: 'booking.view', Change: 'booking.change' };
-const auth = localAuth(
-  async ({ tenantId, userId, scopeId }) => {
-    if (tenantId !== principal.tenantId || userId !== principal.userId || scopeId !== null) return null;
-    return {
-      context,
-      scopes: [Scope.View, Scope.Change, tokenIssueScope],
-      accessVersion: '1',
-    };
-  },
-  (context, scopes) => ({
-    ...context,
-    canChange: context.canChange && scopes.includes(Scope.Change),
-    canView: context.canView && scopes.includes(Scope.View),
-  }),
-);
+const auth = localAuth(async ({ tenantId, userId, scopeId }) => {
+  if (tenantId !== principal.tenantId || userId !== principal.userId || scopeId !== null) return null;
+  return {
+    context: ({ scopes }) => ({
+      ...context,
+      canChange: context.canChange && scopes.includes(Scope.Change),
+      canView: context.canView && scopes.includes(Scope.View),
+    }),
+    scopes: [Scope.View, Scope.Change, tokenIssueScope],
+    accessVersion: '1',
+  };
+});
 
 // The external assistant only gets a quote, even though the guest can edit in the app.
 async function quote() {

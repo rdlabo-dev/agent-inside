@@ -1,22 +1,8 @@
+import type { Grant } from './policy.js';
 import { tokenIssueScope } from '@agent-inside/core/portable';
 import { resourceRoutes } from './resource-routes.js';
 
-/** Names the standard workspace scopes for reading, writing and issuing tokens. */
-export const WorkspaceScope = {
-  Read: 'workspace.read',
-  Write: 'workspace.write',
-  Issue: tokenIssueScope,
-} as const;
-/**
- * Provides workspace defaults.
- * Use the current connection settings to determine which token lifetimes are available.
- */
-export const workspacePolicy = Object.freeze({
-  tokenDays: 90 as const,
-  tokenLifetimes: Object.freeze([7, 30, 90, 'never'] as const),
-  approvalMinutes: 5,
-  labelLength: 80,
-});
+export const approvalMinutes = 5;
 /** Returns the OAuth, discovery and token issuance paths for a workspace resource URL. */
 export function workspaceRoutes(resource: string) {
   const routes = resourceRoutes(new URL(resource));
@@ -31,51 +17,39 @@ export function workspaceRoutes(resource: string) {
   };
 }
 
-/** Durations in days. Half a day represents twelve hours. */
-type TokenLifetime = number | 'never';
-export interface TokenDurations {
-  readonly days: readonly number[];
-  readonly defaultDays: number;
-}
-/** Describes the label, lifetime and access requested for a new workspace token. */
-export interface TokenForm {
-  /** Complete requested scope set. When omitted, write selects the standard preset. */
-  scopes?: readonly string[];
-  restriction?: string;
+type Lifetime = number | 'never';
+/** Request a personal token for exactly these scopes and resources. */
+export interface TokenForm extends Grant {
   label: string;
-  write: boolean;
-  lifetime: TokenLifetime;
+  lifetime?: Lifetime;
 }
-/** Lists the defaults, lifetime choices and limits for the current user’s token form. */
+
 export interface TokenOptions {
-  readonly lifetimes: readonly TokenLifetime[];
-  readonly defaults: Readonly<TokenForm>;
-  readonly labelLength: number;
-  readonly canWrite: boolean;
+  readonly lifetimes: readonly Lifetime[];
+  readonly scopes: readonly string[];
 }
 
 export function tokenOptions(
   scopes: readonly string[],
-  allowNonExpiringTokens = false,
-  durations?: TokenDurations,
+  lifetimes: readonly Lifetime[] = [90, 30, 7],
 ): TokenOptions | null {
-  if (!scopes.includes(WorkspaceScope.Read) || !scopes.includes(WorkspaceScope.Issue)) return null;
-  const days = durations?.days ?? workspacePolicy.tokenLifetimes.filter(value => value !== 'never');
-  const lifetime = durations?.defaultDays ?? workspacePolicy.tokenDays;
-  const now = Date.now();
-  function validDays(value: number) {
-    if (typeof value !== 'number' || value <= 0) return false;
-    const ms = value * 86400000;
-    return Number.isSafeInteger(ms) && Number.isFinite(new Date(now + ms).getTime());
-  }
-  if (!days.includes(lifetime) || !days.every(validDays)) throw new TypeError('Invalid workspace token durations');
-  return {
-    lifetimes: allowNonExpiringTokens === true ? [...days, 'never'] : days,
-    defaults: { label: '', write: false, lifetime },
-    labelLength: workspacePolicy.labelLength,
-    canWrite: scopes.includes(WorkspaceScope.Write),
-  };
+  if (!scopes.includes(tokenIssueScope)) return null;
+  if (
+    !lifetimes.length ||
+    !lifetimes.every(
+      value =>
+        value === 'never' ||
+        (typeof value === 'number' &&
+          value > 0 &&
+          Number.isSafeInteger(value * 86400000) &&
+          Number.isFinite(new Date(Date.now() + value * 86400000).getTime())),
+    )
+  )
+    throw new TypeError('Invalid token lifetimes');
+  const available = scopes.filter(scope => scope !== tokenIssueScope);
+  return available.length ? { lifetimes, scopes: available } : null;
 }
+
 export function validToken(
   input: Partial<Record<keyof TokenForm, unknown>>,
   options: TokenOptions,
@@ -83,8 +57,10 @@ export function validToken(
   return (
     typeof input.label === 'string' &&
     !!input.label.trim() &&
-    input.label.length <= options.labelLength &&
-    typeof input.write === 'boolean' &&
-    options.lifetimes.some(days => days === input.lifetime)
+    input.label.length <= 80 &&
+    Array.isArray(input.scopes) &&
+    input.scopes.length > 0 &&
+    input.scopes.every(scope => options.scopes.includes(scope)) &&
+    (input.lifetime === undefined || options.lifetimes.some(days => days === input.lifetime))
   );
 }

@@ -1,338 +1,158 @@
 # @agent-inside/auth
 
-A staff member who can check stock in your app should see the same count
-in an authorized MCP client. Granting that lookup needn’t grant a write.
+Share an app's tools with an MCP client using an existing OAuth issuer or
+personal access tokens. If middleware already verifies each request and
+builds the caller's authorized services, use [MCP alone](https://github.com/rdlabo-dev/agent-inside/blob/main/sdk/typescript/mcp/README.md).
 
-Use the same business permissions for an in-app agent, a personal token and an
-external OAuth client. The host authenticates the user, verifies the selected
-tenant and scope, and supplies a fresh set of services and permissions.
-
-Authentication uses the matching version of Core for shared Rust access
-decisions. Install `@agent-inside/auth` with `@agent-inside/core`. For the
-shared chat and MCP example, include the MCP adapter too.
+## Connect an existing issuer
 
 ```sh
-npm install @agent-inside/auth @agent-inside/core @agent-inside/mcp 'zod@^4.5.4'
+npm install @agent-inside/core @agent-inside/mcp @agent-inside/auth
 ```
 
-## Choose an authentication boundary
-
-| Use case | Required options in addition to `authorize` | Result |
-| --- | --- | --- |
-| Personal tokens | `resource`, `storage` | `ResourceAuth` with `tokens` |
-| OAuth | `resource`, `oauth` | `ResourceAuth` |
-| Both | `resource`, `storage`, `oauth` | `ResourceAuth` with `tokens` |
-
-Use the exact HTTPS MCP endpoint for `resource`. Only the last configuration
-accepts `activeScopes` for delegation. TypeScript checks the combinations,
-and the same constraints apply to JavaScript callers at setup.
-
-## Define your policy
-
-The TypeScript example uses your application's `./app` module for membership,
-inventory, model access and storage. See the [offline example](https://github.com/rdlabo-dev/agent-inside/blob/main/examples/typescript/shared.mjs) for a working local setup.
+Use your issuer's verifier and the same membership lookup and services as
+the rest of your app. In this example the stock tool uses
+`enabled: context => context.canReadStock`.
 
 ```ts
-import { tool, ToolKind, tokenIssueScope, type ToolContext } from '@agent-inside/core';
-import { createAuth, type Principal } from '@agent-inside/auth';
-import { z } from 'zod';
-import { membership, inventoryFor, model, storage, oauth, activeScopes } from './app';
+import { createAuth } from '@agent-inside/auth';
+import { createMcpServer } from '@agent-inside/mcp';
+import { membership, oauth, tools } from './app';
 
-const Scope = { InventoryRead: 'inventory.read', IssueTokens: tokenIssueScope } as const;
-
-type Services = { inventory: ReturnType<typeof inventoryFor>; canRead: boolean };
-const stock = tool({
-  kind: ToolKind.Read,
-  enabled: (context: Services) => context.canRead,
-  description: 'Get the current stock for a SKU',
-  inputSchema: z.object({ sku: z.string() }),
-  async execute({ sku }, { context }: ToolContext<Services>) {
-    return { sku, count: await context.inventory.count(sku) };
+const auth = createAuth({
+  resource: 'https://shop.example/mcp',
+  oauth,
+  async authorize({ userId }) {
+    const member = await membership(userId);
+    if (!member) return null;
+    return {
+      accessVersion: member.version,
+      scopes: member.scopes,
+      context: ({ scopes }) => member.servicesFor(scopes),
+    };
   },
 });
-const tools = { stock };
 
-function forCredential(context: Services, scopes: readonly string[]) {
-  return { ...context, canRead: context.canRead && scopes.includes(Scope.InventoryRead) };
-}
-
-async function authorize(principal: Principal) {
-  const member = await membership(principal);
-  if (!member) return null;
-  return {
-    context: { inventory: inventoryFor(member), canRead: member.canReadInventory },
-    scopes: member.scopes,
-    accessVersion: member.accessVersion,
-    credentialVersion: member.membershipId,
-  };
-}
+const mcp = createMcpServer({ name: 'shop', version: '1', tools, auth });
 ```
 
-For in-app chat, return the user’s services and access flags in `context`.
-Use `enabled: true` only when every authenticated member may use the tool.
-Use the effective grants returned by the verifier to narrow the context.
-Never pass the original member context for a restricted credential.
-Keep ownership checks and write approval in your service.
+Serve `mcp.handle(request)` at the exact HTTPS resource URL and
+`auth.metadata()` at `auth.metadataUrl`. An unauthenticated MCP request returns
+401 with a Bearer challenge pointing to that metadata. A client with a stock
+read grant should see the lookup in `tools/list`. Removing the permission
+must hide it and block direct calls.
 
-### Share tools across chat and MCP
+- Implement `oauth.verify(token, resource)` with your issuer SDK. Verify
+  signature, issuer, audience and expiry. Set `oauth.issuer` to the issuer
+  URL. Return null on invalid credentials or return the verified
+  `{ principal, credentialVersion, scopes }` captured at consent.
+- A principal needs only `userId`. Include `tenantId` and `scopeId` when they
+  identify a membership. Change `accessVersion` whenever visibility changes.
+  It also invalidates old credentials unless you supply a separate stable
+  `credentialVersion` for that membership. Never reuse it after a user leaves
+  and rejoins. Preserve the original value on refresh.
+- Auth intersects current and granted scopes before calling `context`.
+  Bind services to that result. Keep ownership checks in the service and
+  reuse the tool's `enabled` predicate. Return null to deny access.
+  The bearer server checks access again before execution.
 
-Use your app session for chat and a credential verifier for MCP. Both entry
-points can call the same membership lookup and evaluate the same tool predicates.
+## Select stores at consent
 
-```ts
-import { createAgent } from '@agent-inside/core';
-import { createMcpServer } from '@agent-inside/mcp';
+Use the app's own store picker. Return the current store IDs as
+`resourceIds` alongside `scopes` in `authorize`. Save the selected IDs on
+the grant and return them from the verifier. Bind queries to the selected
+stores in `context({ scopes, resourceIds })`. Auth requires a nonempty
+selection within current membership and rejects stale selections.
+Omit IDs on both sides for apps without a picker. Store IDs are distinct
+from the OAuth resource URL.
 
-const agent = createAgent({ model, tools });
-const auth = createAuth({ authorize, resource: 'https://shop.example/mcp', storage });
-function forMcp(verifier: Pick<typeof auth, 'authenticate'>) {
-  return {
-    async authenticate(request: Request) {
-      const access = await verifier.authenticate(request);
-      if (access instanceof Response) return access;
-      return { context: forCredential(access.context, access.scopes), accessVersion: access.accessVersion };
-    },
-  };
-}
-const mcp = createMcpServer({ name: 'inventory', version: '1.0.0', tools, auth: forMcp(auth) });
-```
+For additional OAuth consent, membership may supply `stepUp(context, tool)`.
+Return the full set of scopes needed for an operation only when the user
+can obtain it and the client may discover it. Return undefined for private
+tools, role denials and excluded stores. A single denied call can then
+receive a 403 `insufficient_scope` challenge. Personal tokens never step up.
 
-### In-app conversations
+## Personal tokens
 
-Chat needs only Core. Pass the [current context and owner scope](../../../docs/typescript/http.md#per-user-tool-permissions)
-from the authenticated route. Set [allowances](../../../docs/typescript/usage.md#per-user-allowances) independently.
-
-## Personal tokens and existing OAuth servers
-
-```ts
-import { createMcpServer } from '@agent-inside/mcp';
-const auth = createAuth({ resource: 'https://shop.example/mcp', storage, oauth, activeScopes, authorize });
-const mcp = createMcpServer({ name: 'inventory', version: '1', tools, auth: forMcp(auth) });
-app.all('/mcp', c => mcp.handle(c.req.raw));
-app.get('/.well-known/oauth-protected-resource/mcp', () => auth.metadata());
-app.post('/mcp/tokens', c => auth.issueToken(c.req.raw));
-```
-
-Use a durable, unique `credentialVersion` per membership. Rotate it on removal
-and re-enrollment. A separate version lets routine role changes preserve credentials.
-If omitted, it defaults to `accessVersion`. Never reuse an old version.
-Bind it at OAuth consent and preserve it through refresh. Never reconstruct it
-from current membership when verifying a bearer. Unversioned tokens are rejected.
-
-Each request intersects the credential scopes with current permissions.
-Use a durable `TokenStore` with get, put, delete and list for PATs. Ensure
-read-after-delete consistency when immediate revocation is required. Store the
-whole record, including its parent grant. Only the secret digest is persisted.
-
-- For personal tokens alone, omit OAuth, discovery and the issuance route.
-  Protect the following management methods with login and CSRF protection.
-  Derive the principal from the authenticated session. Issuance requires
-  `tokens.issue` and every requested permission.
-- For an existing OAuth issuer, supply `oauth: { issuer, verify }`. Use its SDK
-  in `verify(token, resource)` to verify issuer, signature, audience and lifetime.
-  Return `{ principal, credentialVersion, scopes, clientId, grantId, expiresAt }` from verified
-  claims or null. Use canonical IDs across login methods. Mount the public
-  metadata route at `auth.metadataUrl`. The issuer manages consent and refresh.
+Supply a durable `storage` to enable `auth.tokens`. You can omit `oauth` for a
+PAT-only endpoint. Protect management requests with application login and
+CSRF controls. Derive the principal from the session.
 
 ```ts
 const { id, secret } = await auth.tokens.issue({
-  principal, scopes: [Scope.InventoryRead], label: 'Warehouse', expiresAt: Date.now() + 3600000,
+  principal, label: 'Warehouse', scopes: ['inventory.read'],
+  expiresAt: Date.now() + 3600000,
 });
-const connected = await auth.tokens.list(principal);
-await auth.tokens.revoke(principal, id);
 ```
 
-Show the secret once and send it as a Bearer credential. The prefix `ai_pat_`
-is reserved when PAT storage is enabled.
+Show the secret once. Persist the complete token record by digest with
+`get`, `put`, `delete` and `list`. Use consistent reads after revocation.
+Use `auth.tokens.list(principal)` and `auth.tokens.revoke(principal, id)`.
+Issuance requires `tokens.issue` plus every requested scope. Personal
+tokens cannot receive `tokens.issue`.
 
-### Issue a PAT from an OAuth access token
-
-Enable this optional application endpoint only for clients that need it.
-Send a Bearer access token to `POST /mcp/tokens` with this JSON shape.
-Use Unix milliseconds for expiry timestamps. A directly issued personal token may explicitly set `expiresAt: null` to remain valid until revoked or access is lost. OAuth delegation always requires a finite expiry within the parent grant.
-
-Use the lifetimes returned by the management endpoint. The standard choices are 7, 30 or 90 days (default 90). The additional `'never'` option requires `allowNonExpiringTokens: true` on the workspace server. Stores must keep null expiry records until removed.
-
-```ts
-const body = { label: 'Stock reader', scopes: [Scope.InventoryRead], expiresAt: Date.now() + 60000 };
-```
-
-The server derives the principal and parent from the verified OAuth grant.
-It requires explicit `tokens.issue` consent, current application permission
-and a live grant. The child cannot include `tokens.issue`, gain additional
-permissions or outlive the issuing access token. Success returns HTTP 201
-with `{ id, secret }` and `Cache-Control: no-store`. Keep credentials out of
-prompts, tool calls and logs. PATs cannot issue other PATs.
-
-For an external issuer, implement `activeScopes({ principal, clientId, grantId })`
-against the issuer's live grant record. Verify all three identifiers and
-return current scopes or null after disconnection. This runs at issuance and
-on every use. Revoking a parent grant invalidates its children. Revoking a
-single access token may leave the underlying grant active. If the issuer cannot
-verify live grants, leave delegation disabled.
+To delegate from OAuth, also provide `activeScopes(parent)` to check the
+live parent grant by principal, client and grant ID. Return null on
+revocation. The verifier must supply `clientId`, `grantId` and `expiresAt`
+in Unix milliseconds. Serve `auth.issueToken(request)` at POST
+`/mcp/tokens` for a resource at `/mcp`. Send a JSON label, scopes and
+expiry. Child credentials inherit selected IDs unless narrowed and cannot
+outlive the parent. Keep this endpoint out of the tool catalog.
 
 ## Cloudflare Workers
 
-Install `@cloudflare/workers-oauth-provider@^1.4.2`, bind `OAUTH_KV` and use
-Workers types. The `/cloudflare` entry point imports the
-[official provider](https://github.com/cloudflare/workers-oauth-provider)
-directly. The `/workspace` handler loads it on demand.
+Install `@cloudflare/workers-oauth-provider`. Import
+`createWorkersOAuthProvider` from `@agent-inside/auth/cloudflare` to
+connect your own consent handler. Pass a manual MCP server, the provider's
+OAuth configuration and `authorize(principal, env)`. At consent validate
+the selection against current membership and spread
+`workersGrant(principal, credentialVersion, resourceIds)` into
+`completeAuthorization`. Cloudflare owns discovery, registration and refresh.
+
+For a hosted management endpoint, the same entry point provides
+`createWorkspaceHandler`.
 
 ```ts
-import { createWorkersOAuthProvider, workersGrant } from '@agent-inside/auth/cloudflare';
-
-const server = createMcpServer({ name: 'inventory', version: '1', tools });
-export default createWorkersOAuthProvider({
-  mcp: {
-    authorization: 'manual',
-    handle(request, { context, scopes }) {
-      return server.handle(request, { context: forCredential(context, scopes) });
-    },
-  },
-  resourceMetadata: { resource: 'https://shop.example/mcp' },
-  authorizeEndpoint: '/authorize',
-  tokenEndpoint: '/token',
-  clientRegistrationEndpoint: '/register',
-  scopesSupported: [Scope.InventoryRead, Scope.IssueTokens],
-  defaultHandler: loginAndConsent,
-  storage: env => tokenStore(env),
-  authorize,
-});
-```
-
-Workers OAuth owns authentication on this path. Pass a server created without
-`auth` so the Worker can supply the verified scopes. The adapter rejects
-a server with its own bearer verifier at setup.
-
-List available scopes in `scopesSupported`. Only `requiredScopes` applies to
-every request. Leave `tokens.issue` optional when accepting PATs.
-The deprecated `resourceMetadata.scopes_supported` is rejected.
-
-In the host's authorization handler, use the provider's consent helpers, verify
-the session and selected membership, protect the form against CSRF and display
-the requested scopes. After explicit consent, complete the authorized request
-with a fresh grant link. Only grant scopes requested by the client and approved
-by the user and application.
-
-```ts
-const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
-  request: approvedRequest,
-  ...workersGrant(principal, member.membershipId),
-  scope: approvedScopes,
-});
-```
-
-For a restricted grant, pass the validated selection as the third argument to
-`workersGrant(principal, member.membershipId, restriction)`. The host must check
-the selection against the current membership and approved scopes before issuance.
-Omitting it creates a grant without a selection. Use only non-sensitive identifiers
-because the selection also appears in grant metadata.
-
-The provider owns discovery, code exchange, refresh and revocation. The adapter
-uses its verified identity and protected grant properties. With `storage` it
-also serves `POST /mcp/tokens` and checks the linked grant through the provider
-on each PAT use. Include every configured `requiredScopes` entry in the requested
-PAT scopes. The adapter rejects an incomplete grant before storing a token. Omit `storage` for OAuth alone. Account for the consistency of
-the backing stores and recheck sensitive writes at the business API.
-
-The [workerd integration test](https://github.com/rdlabo-dev/agent-inside/blob/main/sdk/typescript/auth/test/cloudflare.test.mjs) uses a local client,
-PKCE, refresh and revocation. Its fixture simulates consent and must never be deployed.
-
-## A workspace on Cloudflare Workers
-
-Use `@agent-inside/auth/workspace` in a Cloudflare Worker with a KV binding,
-a workspace store and `@cloudflare/workers-oauth-provider@^1.4.2` installed.
-The handler's public types reference the Workers globals `KVNamespace` and
-`ExecutionContext`. Include your generated Workers declarations or install
-`@cloudflare/workers-types` as a dev dependency and include it in
-`compilerOptions.types` in the Worker project. Browser code can import
-`@agent-inside/auth/client` without either dependency.
-
-Use HTTPS for the resource and consent page. Keep the authenticated management
-path separate from the public routes. For example, in Hono:
-
-```ts
-import { createWorkspaceHandler } from '@agent-inside/auth/workspace';
-
 const workspace = createWorkspaceHandler({
-  resource: 'https://api.example.org/mcp/workspace',
-  managementPath: '/user/mcp',
-  consentPage: 'https://app.example.org/connect',
-  mcp: createMcpServer({name: 'shop', version: '1', tools}),
+  resource: 'https://shop.example/mcp',
+  managementPath: '/account/connections',
+  consentPage: 'https://shop.example/connect',
+  scopesSupported: ['inventory.read'],
+  mcp: createMcpServer({ name: 'shop', version: '1', tools }),
 });
-
-app.on('ALL', workspace.paths, c => workspace.handle(c.req.raw, runtime(c)));
-app.on(['GET', 'POST'], workspace.managementPath, requireLogin, c =>
-  workspace.handle(c.req.raw, {...runtime(c), principal: c.get('principal')}),
-);
 ```
 
-Use `WorkspaceOptions` from `@agent-inside/auth/workspace` to type shared settings.
-The same entry point exports `WorkspaceStore` and `WorkspaceRecord` for custom stores.
-Import `WorkspaceScope` from `@agent-inside/auth/client` to share scope names with the UI.
+Route `workspace.paths` and `workspace.managementPath` to
+`workspace.handle(request, { kv, executionCtx, authorize, principal })`.
+Use the original Workers context. Require a signed-in principal and CSRF
+protection on the management route. Use `requiredScopes` for any minimum
+access shared by all calls. Reads need no additional store.
 
-Return `{ kv, executionCtx, store, authorize }` from your request-local `runtime(c)`.
-Pass the original Workers context through unchanged, for example `executionCtx: c.executionCtx`
-in Hono. The router may expose a narrower type. Copying the object can lose native method bindings.
-Use the server-authenticated principal only on the management route. The handler
-ignores it on public routes, where OAuth and personal tokens identify the caller.
-Return `{ context, scopes, credentialVersion }` from `authorize`.
-Change the credential version when a membership ends. Current roles belong
-in the request context. The server hides actions on read-only connections.
+For the consent page, `createWorkspaceClient` from
+`@agent-inside/auth/client` accepts your management URL, session functions
+(`authenticate`, `headers`, `isCurrent`, `watch`) and `onChange`. Invalidate
+on logout or account replacement. Open with `client.open(location.hash)`
+and remove the fragment from browser history. Show the verified client,
+redirect URI and requested scopes. Navigate to the URL returned by
+`client.decide(allow, resourceIds)` only after the user's decision.
 
-### Manage connections in a browser
+Open without a fragment to manage connections. Use `client.revoke(item)`.
+For token issuance, supply a store and include `tokens.issue` in supported
+and permitted scopes. `tokenLifetimes` lists days in preferred order
+(default `[90, 30, 7]`). Non-expiring tokens require explicit `'never'`.
+Inside `client.withIssuer`, subscribe to the issuer and call
+`issuer.issue({ label, scopes, resourceIds })`. Keep the callback active
+until the user saves the secret. On an uncertain outcome check connections
+before retrying. Close the client on teardown.
 
-Create one client per management view. The host supplies login, display, and clipboard access.
+## Approvals
 
-```ts
-import { createWorkspaceClient } from '@agent-inside/auth/client';
-
-const workspace = createWorkspaceClient({
-  url: '/user/mcp',
-  authenticate: () => auth.currentSession(),
-  isCurrent: user => auth.currentUser === user,
-  watch: (user, close) => auth.subscribe(current => {
-    if (current !== user) close();
-  }),
-  headers: user => user.headers(),
-  writeClipboard: value => navigator.clipboard.writeText(value),
-  onChange: render,
-});
-
-await workspace.open(location.hash);
-```
-
-Use `state.connections.endpoint` for setup and `workspace.copyUrl()` for the copy button.
-Render `connections.items` by kind, then pass the selected object to `workspace.revoke(item)`.
-Use `workspace.approve(item)` and `workspace.decline(item)` for pending requests.
-Objects from a previous login or refresh are ignored. For consent, navigate to the URL
-returned by `workspace.decide(allow)`. Call `workspace.close()` when leaving the view.
-
-Offer issuance only when `connections.tokenOptions` is present. Use
-`await workspace.withIssuer(issuer => showDialog(issuer))`, where the dialog promise
-settles **on dismissal**. Start with `issuer.options.defaults`, show only the provided
-lifetimes, and offer writes only when `canWrite` is true. Submit with `issuer.issue(form)`.
-Use `issuer.subscribe(renderDialog)` to observe the one-time secret only inside this dialog. A null value means the dialog must close. Use `issuer.copy()` to copy the secret and `issuer.canDismiss(done)` to guard dismissal.
-Wire `watch` to invalidate the login immediately on sign-out or account change. Keep state in memory.
-Closing the dialog clears the secret before refreshing the list. If `uncertain` is true,
-show a notice to check the list and revoke any inaccessible token. Never retry issuance automatically.
-The client submits once per dialog. The management endpoint requires a fresh UUID
-`requestId` per issue operation and reserves it for 24 hours before minting. Replaying it
-returns HTTP 409 even after revocation. The reservation contains no secret.
-Use `refresh()` to retry a failed connection list and `open(fragment)` to restart authentication.
- The server checks current permissions again.
-
-The first request for a change creates a pending
-item. After approval, repeat the operation on the same connection within the
-original window. Use plain JSON values after validation. Nonfinite numbers,
-negative zero, sparse arrays, class instances and hidden fields are rejected
-before storing or consuming approval. JSON object key order can change. The values and array order
-must match. Refreshing an OAuth token keeps its grant. A different grant or
-personal token cannot consume the receipt.
-
-Store live records on the primary database. Enforce unique keys and atomic
-conditional approval and deletion. `decline` must atomically delete only a pending, unapproved action. Use the returned receipt ID as an idempotency
-key in the business transaction. Approval alone never performs the write.
+Reuse your [approval journal](https://github.com/rdlabo-dev/agent-inside/blob/main/sdk/typescript/mcp/README.md#host-approval) via
+`consumeApproval` on current access, or supply a workspace store for the
+built-in inbox. Show the requesting client and the preview's summary,
+changes and warnings. Use `client.approve(item)` or `client.decline(item)`.
+Approval never performs the write. A matching call consumes it once.
+Persist the returned idempotency key with the business operation.
 
 ### MySQL 8 storage
 
@@ -356,79 +176,3 @@ Use an InnoDB table with unique `record_key` (80 characters) and `id` (64 charac
 `user_id` matching your principal IDs, `expires_at BIGINT UNSIGNED`, `approved BOOLEAN DEFAULT FALSE`
 and `data JSON`. All columns are required. Index `(user_id, expires_at)` and `expires_at`.
 Use case-sensitive identifiers and strict SQL mode. Non-expiring tokens retain a null expiry in JSON.
-
-### Personal token lifetimes and recent activity
-
-For workspace management, pass `tokenDurations: { days: [0.5, 1, 7], defaultDays: 7 }`
-to offer twelve hours, one day and one week. Non-expiring credentials still
-require `allowNonExpiringTokens: true`. OAuth token lifetimes are independent.
-Durations must be positive, resolve to whole milliseconds and produce a valid expiry date.
-The default policy offers seven, thirty and ninety days and selects ninety.
-
-With the MySQL adapter, set `tokenHistoryMs` to a positive duration to record
-the start time of the latest personal token request that returned HTTP 2xx.
-Recording runs in the background with Workers `waitUntil` and is best effort. The same option lets the owner see
-recently expired personal tokens in the management view. Authentication
-and normal storage reads always exclude expired records. The history window
-does not extend access. Revoking a live token removes its record immediately. Reissue
-by creating a new token with a new secret, without copying write access.
-
-For custom stores, keep `get` and `list(owner)` limited to live records.
-Only `list(owner, true)` may include recently expired personal tokens.
-An optional `recordTokenUse(id, at)` receives the token ID and a Unix timestamp
-in milliseconds. Preserve the latest timestamp if requests finish out of order.
-
-### Narrow a workspace connection
-
-Set `restrictions.choices(context)` to return the signed-in user's choices and
-`restrictions.apply(context, restriction, scopes)` to validate the selected
-string and return a **new, narrower** context or null. This makes the selection
-mandatory for new grants and personal tokens. Validate against current access
-both at consent and on each call. Never use a restriction to widen scopes.
-Existing credentials without a selection keep their original access.
-The client exposes `consent.requestedScopes` even without resource choices.
-Show the granted `connection.scopes` and the selection on the account page.
-These describe the original grant. Current membership can narrow access further.
-The client exposes choices on connections and consent. Pass the selection to
-`issuer.issue({ ...form, restriction })` or `client.decide(true, restriction)`.
-Refreshes and delegated tokens preserve the selection. Use identifiers only,
-as the selection also appears in the authenticated connection listing.
-
-The same policy is enforced by `createAuth`, the Workers OAuth provider and the
-workspace handler. Use `defineRestrictions(parseSelection, parseChoices)` from
-`@agent-inside/auth/client` to share validation between UI and server. The
-contract encodes a validated selection as JSON, decodes stored values, and
-adapts typed rules via `contract.policy({ choices, apply, contains, scopes })`.
-Treat the selection as untrusted input. Keep parsers synchronous and reject
-unknown fields. Return null to deny access. An unconfigured resource rejects
-credentials carrying restrictions.
-
-Additional workspace OAuth and personal token scopes must appear both in the policy's `scopes`
-and the current principal's permissions. The base `workspace.read` is still
-required. The application enforces the intersection of the selection and
-current scopes in `apply`. For a legacy grant without a selection, explicitly select resources when issuing a child token under a restriction policy. Otherwise omit `restriction` to inherit
-the original selection. A different selection must pass validation and
-`contains(parent, child)` must prove it is a subset. Child scopes and lifetime
-remain bounded by the grant. Keep the credential version namespace separate
-from the reserved `restricted-v1:` prefix.
-
-For personal tokens, pass the full set, for example
-`issuer.issue({ label: 'Report', lifetime: 7, write: false, scopes: ['workspace.read', 'reports.read'], restriction })`.
-Omit `scopes` for the existing read or read/write preset. The set must agree
-with `write`. Personal tokens cannot request `tokens.issue`.
-
-To offer OAuth step-up, supply `stepUp(context, tool, granted)` on the workspace.
-The callback receives the registered tool object. Compare it by reference
-(e.g. `tool === tools.reserve`). The MCP adapter resolves the wire name once.
-Return the required scopes only for operations the caller may discover and
-obtain with renewed consent. Return undefined for private tools, role denials
-and resource restrictions. Keep the scope mapping in the OAuth integration.
-The handler adds `workspace.read` and checks current membership. Send every
-scope required by the operation in one challenge. A missing scope produces HTTP 403 with a Bearer
-challenge after checking current permissions. Personal tokens never trigger
-an OAuth challenge. Existing credentials retain their original selection.
-
-## Upgrading tools
-
-Keep identity and tenant scope stable on resume. Refresh all grants before dispatch.
-See the [breaking changes and migration guide](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/tool-migration.md).

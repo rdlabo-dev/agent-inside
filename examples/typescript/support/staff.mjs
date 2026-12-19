@@ -7,17 +7,17 @@ import { skuProvider, formatStock } from './local-provider.mjs';
 export const Scope = { Read: 'inventory.read', Issue: tokenIssueScope };
 export const context = { inventory, canReadInventory: true };
 export const scope = [principal.tenantId, principal.userId];
-export const auth = localAuth(
-  async ({ tenantId, userId, scopeId }) => {
-    if (tenantId !== 'shop' || userId !== 'alice' || scopeId !== null) return null;
-    return {
-      context,
-      scopes: [Scope.Read, Scope.Issue],
-      accessVersion: '1',
-    };
-  },
-  (context, scopes) => ({ ...context, canReadInventory: context.canReadInventory && scopes.includes(Scope.Read) }),
-);
+export const auth = localAuth(async ({ tenantId, userId, scopeId }) => {
+  if (tenantId !== 'shop' || userId !== 'alice' || scopeId !== null) return null;
+  return {
+    context: ({ scopes }) => ({
+      ...context,
+      canReadInventory: context.canReadInventory && scopes.includes(Scope.Read),
+    }),
+    scopes: [Scope.Read, Scope.Issue],
+    accessVersion: '1',
+  };
+});
 
 export { tools };
 

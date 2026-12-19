@@ -73,12 +73,13 @@ export type McpServerOptions<T extends PortableTools> = ServerOptions<T> & {
 };
 interface RequestAccess<C> {
     context: C;
-    consumeApproval?: null | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
+    consumeApproval?: undefined | null | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
 }
 export interface McpAuth<C extends object> {
     authenticate(request: Request): Promise<(RequestAccess<C> & {
         scopes?: never;
         accessVersion: string;
+        challenge?: ((tool: PortableTools[string]) => Promise<Response | undefined>) | undefined;
     }) | Response>;
 }
 export type AuthenticatedMcpServerOptions<T extends PortableTools> = ServerOptions<T> & {

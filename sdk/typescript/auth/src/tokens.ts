@@ -1,14 +1,12 @@
 import { scopeGrant, tokenIssueScope } from '@agent-inside/core/access';
 import {
   resolveAccess,
-  restrict,
   validSelection,
-  storedVersion,
-  readVersion,
   snapshot,
   validId,
   validScopes,
   type Policy,
+  type Grant,
   type Principal,
   type Identity,
 } from './policy.js';
@@ -27,10 +25,8 @@ export interface TokenOptions {
 }
 
 /** Requests a personal token for one principal with a nonempty scope set that excludes token issuance. */
-export interface TokenInput {
-  restriction?: string;
+export interface TokenInput extends Grant {
   principal: Principal;
-  scopes: readonly string[];
   label: string;
   /** Unix milliseconds, or explicit null for a personal token without time-based expiry. */
   expiresAt: number | null;
@@ -89,7 +85,7 @@ export function personalTokens<C extends object>(options: TokenOptions, resource
     const id = await digest(secret);
     await storage.put({
       ...input,
-      credentialVersion: storedVersion(credentialVersion, input.restriction),
+      credentialVersion,
       id,
       resource,
       parent,
@@ -103,11 +99,12 @@ export function personalTokens<C extends object>(options: TokenOptions, resource
   }
 
   return {
-    /** Issue a personal token within the current grant and selected restrictions. */
-    async issue({ principal, scopes, label, expiresAt, restriction }: TokenInput) {
-      if (!validScopes(scopes)) throw new TypeError('Invalid personal token');
+    /** Issue a personal token within the current grant and selected resources. */
+    async issue({ principal, scopes, label, expiresAt, resourceIds }: TokenInput) {
+      if (!validScopes(scopes) || (resourceIds !== undefined && !Array.isArray(resourceIds)))
+        throw new TypeError('Invalid personal token');
       const input = {
-        ...(restriction !== undefined && { restriction }),
+        ...(resourceIds && { resourceIds: [...resourceIds] }),
         principal: snapshot(principal),
         scopes: [...scopes],
         label,
@@ -117,8 +114,7 @@ export function personalTokens<C extends object>(options: TokenOptions, resource
       const access = await resolveAccess(policy, input.principal);
       if (!access || !scopeGrant({ current: access.scopes, scopes: access.scopes, requested: input.scopes }).canIssue)
         throw new TypeError('Invalid token scopes');
-      if (!validSelection(policy.restrictions, access.context, restriction, input.scopes))
-        throw new TypeError('Invalid token restriction');
+      if (!validSelection(access.resourceIds, input.resourceIds)) throw new TypeError('Invalid token selection');
       return mint(input, access.credentialVersion);
     },
     /** List personal tokens for this principal and resource. */
@@ -137,6 +133,7 @@ export function personalTokens<C extends object>(options: TokenOptions, resource
       const token = await storage.get(id);
       if (
         !token ||
+        'restriction' in token ||
         !validId(token.credentialVersion) ||
         token.id !== id ||
         token.resource !== resource ||
@@ -152,7 +149,6 @@ export function personalTokens<C extends object>(options: TokenOptions, resource
         return;
       return {
         ...token,
-        credentialVersion: readVersion(token.credentialVersion, token.restriction),
         expiresAt: token.expiresAt ?? undefined,
       };
     },
@@ -176,16 +172,16 @@ export function personalTokens<C extends object>(options: TokenOptions, resource
       const body = (await request.json().catch(() => null)) as Partial<TokenInput> | null;
       if (
         !body ||
-        Object.keys(body).some(k => !['label', 'scopes', 'expiresAt', 'restriction'].includes(k)) ||
-        (body.restriction !== undefined && !validId(body.restriction)) ||
+        Object.keys(body).some(k => !['label', 'scopes', 'expiresAt', 'resourceIds'].includes(k)) ||
         !validScopes(body.scopes) ||
         !validId(body.label) ||
         typeof body.expiresAt !== 'number'
       )
         return new Response('Invalid token request', { status: 400 });
-      const restriction = body.restriction ?? identity.restriction;
+      const resourceIds = body.resourceIds === undefined ? identity.resourceIds : body.resourceIds;
+      if (!validSelection(identity.resourceIds, resourceIds)) return denied();
       const input = {
-        ...(restriction !== undefined && { restriction }),
+        ...(resourceIds && { resourceIds: [...resourceIds] }),
         principal,
         label: body.label,
         scopes: body.scopes,
@@ -208,19 +204,7 @@ export function personalTokens<C extends object>(options: TokenOptions, resource
         },
       });
       if (!grant.canDelegate) return denied();
-      const parentScopes = grant.scopes;
-      if (
-        !restrict(policy.restrictions, access.context, identity.restriction, parentScopes) ||
-        !validSelection(policy.restrictions, access.context, restriction, input.scopes)
-      )
-        return denied();
-      if (
-        identity.restriction !== undefined &&
-        restriction !== undefined &&
-        restriction !== identity.restriction &&
-        policy.restrictions?.contains?.(identity.restriction, restriction) !== true
-      )
-        return denied();
+      if (!validSelection(access.resourceIds, identity.resourceIds)) return denied();
       return Response.json(await mint(input, access.credentialVersion, parent), {
         status: 201,
         headers: { 'Cache-Control': 'no-store' },
