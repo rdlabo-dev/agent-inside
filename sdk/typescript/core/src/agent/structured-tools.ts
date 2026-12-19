@@ -1,7 +1,6 @@
 import prompts from '../loop/prompts.js';
 import { initialRead } from '../routing/questions.js';
 import { reviewHistory } from '../conversation/control.js';
-import { readSummaries } from '../tools/read-summaries.js';
 import { descriptionOf } from '../tools/contract.js';
 import { currentFacts, omittedOutputs, isPage } from '../context/page-evidence.js';
 import { precedingReads } from '../loop/parallel.js';
@@ -158,15 +157,17 @@ export function structuredTools<Context extends object>(options: {
     const accepted = await review(
       checked,
       reviewHistory(queryInput.input, plan.currentQuestion, options.observation.control),
-      tool?.reviewKind,
-      tool?.description,
-      tool && lookup in tool ? tool.parameters : undefined,
-      name => {
-        if (!plan.replyForRead(ReplyTool.Ask, name)) return false;
-        plan.reconsiderRead(name);
-        return true;
+      {
+        kind: tool?.reviewKind,
+        description: tool?.description,
+        read: tool && lookup in tool ? tool.parameters : undefined,
+        offeredReads: () => queryInput.tools.filter(t => lookup in t),
+        clarifyRead(name) {
+          if (!plan.replyForRead(ReplyTool.Ask, name)) return false;
+          plan.reconsiderRead(name);
+          return true;
+        },
       },
-      readSummaries(queryInput.tools.filter(t => lookup in t)),
     );
     const reason = progress.repair?.reason;
     if ((reason === 'retry' || reason === 'lookup') && queryInput.required === routing().read)
