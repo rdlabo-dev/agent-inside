@@ -203,7 +203,7 @@ final readonly class Agent
             } elseif (isset($request->approve)) {
                 $this->tool($request->approve->name);
                 $value = $approved === null ? false : ['approved' => $approved,
-                    'authorized' => true, 'valid' => true, 'revision' => $request->previewResult->revision];
+                    'authorized' => true, 'valid' => true, 'revision' => $request->pending->previewResult->revision];
             } elseif (isset($request->claim)) {
                 $claim = $request->claim;
                 $this->tool($claim->call->name);
