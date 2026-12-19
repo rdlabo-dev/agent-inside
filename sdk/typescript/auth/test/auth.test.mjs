@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createAuth } from '@agent-inside/auth';
+import { createAuth, scopeGrant } from '@agent-inside/auth';
 import { createWorkspaceHandler } from '../dist/workspace-handler.js';
 
 const principal = { userId: 'alice', tenantId: 'shop', scopeId: 'paris' };
@@ -115,7 +115,7 @@ test('OAuth discovery and verifier delegation fail closed on unknown or revoked 
   assert.equal(response.status, 401);
   assert.equal(
     response.headers.get('www-authenticate'),
-    'Bearer resource_metadata="https://example.com/.well-known/oauth-protected-resource/mcp"',
+    'Bearer resource_metadata="https://example.com/.well-known/oauth-protected-resource/mcp", error="invalid_token"',
   );
   const expired = await auth.authenticate(request('expired'));
   assert.equal(expired.status, 401);
@@ -317,4 +317,45 @@ test('OAuth without tenants, storage or selection returns a dispatch-ready grant
   assert.equal('consumeApproval' in result, false);
   assert.equal('scopes' in result, false);
   assert.equal('metadata' in fixture().auth, false);
+});
+
+test('only challenge for missing OAuth scopes the current member may obtain', async () => {
+  const { grant } = await import('../dist/policy.js');
+  const metadata = 'https://example.com/.well-known/oauth-protected-resource/mcp';
+  const identity = { principal, credentialVersion: '1', scopes: [] };
+  const policy = { authorize: fixture().authorize };
+  const check = (source, required) => grant(policy, identity, source, metadata, required);
+  const missing = await check('oauth', ['inventory.read']);
+  assert.equal(missing.status, 403);
+  assert.equal(
+    missing.headers.get('www-authenticate'),
+    'Bearer resource_metadata="' + metadata + '", error="insufficient_scope", scope="inventory.read"',
+  );
+  for (const denied of [await check('personal', ['inventory.read']), await check('oauth', ['other'])]) {
+    assert.equal(denied.status, 403);
+    assert.equal(denied.headers.has('www-authenticate'), false);
+  }
+});
+
+test('nested grant checks cannot change the outer permission snapshot', () => {
+  const grant = scopeGrant({
+    current: ['inventory.read'],
+    scopes: ['inventory.read'],
+    get requested() {
+      scopeGrant({ current: [], scopes: [] });
+      return ['inventory.read'];
+    },
+  });
+  assert.deepEqual(grant.scopes, ['inventory.read']);
+  assert.equal(grant.allowsRequested, true);
+});
+
+test('grants intersect the credential and current membership', () => {
+  const grant = scopeGrant({
+    current: ['stock.read', 'stock.write'],
+    scopes: ['stock.read', 'tokens.issue'],
+    requested: ['stock.write'],
+  });
+  if (grant.scopes.join() !== 'stock.read' || grant.allowsRequested || grant.canIssue)
+    throw Error('Scope grant exceeded the intersection of current permissions and token scopes');
 });

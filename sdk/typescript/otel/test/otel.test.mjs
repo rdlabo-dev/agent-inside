@@ -29,7 +29,7 @@ test('overlapping runs isolate parents and close every span despite telemetry fa
     },
   };
   const meter = {
-    createHistogram: () => ({ record: ms => times.push(ms) }),
+    createHistogram: (name, { unit }) => ({ record: (value, attrs) => times.push([name, unit, value, attrs]) }),
     createCounter: () => ({ add: n => counts.push(n) }),
   };
   const emit = openTelemetry({ tracer, meter });
@@ -49,10 +49,18 @@ test('overlapping runs isolate parents and close every span despite telemetry fa
     prompt: 'secret',
   });
   emit({ type: 'tool.started', runId: 'b', stepId: 2, name: 'stock', args: 'secret' });
-  emit({ type: 'tool.completed', runId: 'b', stepId: 2, status: 'completed', durationMs: 7 });
-  emit({ type: 'run.completed', runId: 'b', status: 'error', totalTokens: 10, durationMs: 40 });
+  emit({ type: 'tool.completed', name: 'stock', runId: 'b', stepId: 2, status: 'completed', durationMs: 7 });
+  emit({
+    type: 'run.completed',
+    runId: 'b',
+    status: 'error',
+    errorCode: 'thread_conflict',
+    totalTokens: 10,
+    durationMs: 40,
+  });
   emit({ type: 'run.completed', runId: 'a', status: 'cancelled', totalTokens: 0, durationMs: 50 });
   assert.equal(spans.length, 5);
+  assert.equal(spans[2].attributes['error.type'], 'thread_conflict');
   assert.equal(spans[1].parent, spans[0]);
   assert.equal(spans[3].parent, spans[2]);
   assert.equal(spans[4].parent, spans[2]);
@@ -60,7 +68,23 @@ test('overlapping runs isolate parents and close every span despite telemetry fa
   assert.ok(spans.every(span => span.ended === 1));
   assert.doesNotMatch(JSON.stringify(spans), /secret/);
   assert.deepEqual(counts, [10]);
-  assert.deepEqual(times, [12, 7, 40, 50]);
+  assert.equal(spans[4].attributes['gen_ai.tool.name'], 'stock');
+  assert.deepEqual(times, [
+    ['agent.duration', 'ms', 12, { operation: 'generate', status: 'failed' }],
+    [
+      'gen_ai.execute_tool.duration',
+      's',
+      0.007,
+      { 'gen_ai.operation.name': 'execute_tool', 'gen_ai.tool.name': 'stock' },
+    ],
+    [
+      'gen_ai.invoke_agent.duration',
+      's',
+      0.04,
+      { 'gen_ai.operation.name': 'invoke_agent', 'error.type': 'thread_conflict' },
+    ],
+    ['gen_ai.invoke_agent.duration', 's', 0.05, { 'gen_ai.operation.name': 'invoke_agent' }],
+  ]);
 });
 
 import { createAgent } from '@agent-inside/core';

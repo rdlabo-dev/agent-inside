@@ -17,6 +17,8 @@ Public
 - TokenInput
 - TokenStore
 - createAuth
+- scopeGrant
+- tokenIssueScope
 
 ## @agent-inside/auth/cloudflare
 
@@ -92,6 +94,8 @@ export { createWorkspaceHandler, type WorkspaceOptions, type WorkspaceRecord, ty
 
 // index.d.ts
 import { personalTokens, type TokenOptions } from './tokens.js';
+export { scopeGrant } from './scope.js';
+export { tokenIssueScope } from './token-scope.js';
 import { type Identity, type Policy, type Dispatch } from './policy.js';
 export type { PersonalToken, TokenStore, TokenInput } from './tokens.js';
 export type { Identity, Access, Principal, Grant } from './policy.js';
@@ -184,6 +188,18 @@ export interface Dispatch<C extends object> {
     challenge?(tool: Tool): Promise<Response | undefined>;
     consumeApproval?: Access<C>['consumeApproval'];
 }
+
+// scope.d.ts
+import { scopeGrant as evaluate } from '@agent-inside/core/access';
+export declare function scopeGrant(input: Parameters<typeof evaluate>[1]): {
+    scopes: string[];
+    allowsRequested: boolean;
+    canIssue: boolean;
+    canDelegate: boolean;
+};
+
+// token-scope.d.ts
+export declare const tokenIssueScope = "tokens.issue";
 
 // tokens.d.ts
 import { type Policy, type Grant, type Principal, type Identity } from './policy.js';

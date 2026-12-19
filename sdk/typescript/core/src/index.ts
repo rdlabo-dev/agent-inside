@@ -23,7 +23,6 @@ export type {
   Tools,
   ToolServices,
 } from './tools/registry.js';
-export { scopeGrant, tokenIssueScope } from './access.js';
 export { ToolKind } from './tools/define.js';
 
 export { monthlyBudget, reservedTokens } from './usage/budget.js';

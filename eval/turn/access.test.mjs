@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { tool, ToolKind, tokenIssueScope } from '@agent-inside/core';
+import { tool, ToolKind } from '@agent-inside/core';
+import { tokenIssueScope } from '@agent-inside/auth';
 import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
 import { connect, localAuth } from '../../examples/typescript/support/local-auth.mjs';

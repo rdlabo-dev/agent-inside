@@ -1,4 +1,4 @@
-import { tokenIssueScope } from '@agent-inside/core/portable';
+import { tokenIssueScope } from './token-scope.js';
 import { resourceRoutes } from './resource-routes.js';
 import OAuthProvider, {
   ExternalTokenError,

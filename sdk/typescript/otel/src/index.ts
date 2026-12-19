@@ -30,9 +30,12 @@ function optional<T>(work: () => T): T | undefined {
   }
 }
 
-function finish(span: Span, status: string, timestamp: number) {
+function finish(span: Span, status: string, timestamp: number, errorType = status) {
   optional(() => span.setAttribute('agent.status', status));
-  if (status === 'failed' || status === 'error') optional(() => span.setStatus({ code: SpanStatusCode.ERROR }));
+  if (status === 'failed' || status === 'error') {
+    optional(() => span.setAttribute('error.type', errorType));
+    optional(() => span.setStatus({ code: SpanStatusCode.ERROR }));
+  }
   optional(() => span.end(timestamp));
 }
 
@@ -43,6 +46,8 @@ export function openTelemetry(options: { tracer?: Tracer; meter?: Meter } = {}):
   const name = '@agent-inside/otel';
   const tracer = options.tracer ?? optional(() => trace.getTracer(name));
   const meter = options.meter ?? optional(() => metrics.getMeter(name));
+  const runsDuration = optional(() => meter?.createHistogram('gen_ai.invoke_agent.duration', { unit: 's' }));
+  const toolsDuration = optional(() => meter?.createHistogram('gen_ai.execute_tool.duration', { unit: 's' }));
   const duration = optional(() => meter?.createHistogram('agent.duration', { unit: 'ms' }));
   const tokens = optional(() => meter?.createCounter('agent.tokens', { unit: 'token' }));
   const runs = new Map<string, ActiveRun>();
@@ -52,7 +57,13 @@ export function openTelemetry(options: { tracer?: Tracer; meter?: Meter } = {}):
     if (event.type === 'run.started') {
       if (!tracer || runs.has(runId)) return;
       const base = context.active();
-      const span = optional(() => tracer.startSpan('agent.run', { startTime: timestamp }, base));
+      const span = optional(() =>
+        tracer.startSpan(
+          'invoke_agent',
+          { startTime: timestamp, attributes: { 'gen_ai.operation.name': 'invoke_agent' } },
+          base,
+        ),
+      );
       if (!span) return;
       runs.set(runId, { span, context: optional(() => trace.setSpan(base, span)) ?? base, steps: new Map() });
       return;
@@ -63,9 +74,18 @@ export function openTelemetry(options: { tracer?: Tracer; meter?: Meter } = {}):
       if (run) {
         for (const span of run.steps.values()) finish(span, 'cancelled', timestamp);
         optional(() => run.span.setAttribute('agent.tokens', event.totalTokens));
-        finish(run.span, event.status, timestamp);
+        finish(run.span, event.status, timestamp, event.errorCode);
       }
-      optional(() => duration?.record(event.durationMs, { operation: 'run', status: event.status }, run?.context));
+      optional(() =>
+        runsDuration?.record(
+          event.durationMs / 1000,
+          {
+            'gen_ai.operation.name': 'invoke_agent',
+            ...(event.status === 'error' && { 'error.type': event.errorCode ?? 'error' }),
+          },
+          run?.context,
+        ),
+      );
       return;
     }
     if (event.type === 'stage.completed' || event.type === 'tool.completed') {
@@ -80,17 +100,32 @@ export function openTelemetry(options: { tracer?: Tracer; meter?: Meter } = {}):
         }
       }
       if (span) finish(span, event.status, timestamp);
-      optional(() => duration?.record(event.durationMs, { operation, status: event.status }, run?.context));
+      if (event.type === 'tool.completed') {
+        optional(() =>
+          toolsDuration?.record(
+            event.durationMs / 1000,
+            {
+              'gen_ai.operation.name': 'execute_tool',
+              'gen_ai.tool.name': event.name,
+              ...(event.status === 'failed' && { 'error.type': 'failed' }),
+            },
+            run?.context,
+          ),
+        );
+      } else optional(() => duration?.record(event.durationMs, { operation, status: event.status }, run?.context));
       return;
     }
     if (run && tracer && (event.type === 'stage.started' || event.type === 'tool.started')) {
       const parent = event.parentStepId && run.steps.get(event.parentStepId);
       const base = parent ? trace.setSpan(run.context, parent) : run.context;
-      const operation = event.type === 'stage.started' ? event.stage : 'tool';
-      const span = optional(() => tracer.startSpan('agent.' + operation, { startTime: timestamp }, base));
+      const operation = event.type === 'stage.started' ? 'agent.' + event.stage : 'execute_tool ' + event.name;
+      const span = optional(() => tracer.startSpan(operation, { startTime: timestamp }, base));
       if (!span) return;
       run.steps.set(event.stepId, span);
-      if (event.type === 'tool.started') optional(() => span.setAttribute('agent.tool.name', event.name));
+      if (event.type === 'tool.started') {
+        optional(() => span.setAttribute('gen_ai.operation.name', 'execute_tool'));
+        optional(() => span.setAttribute('gen_ai.tool.name', event.name));
+      }
     }
   }
   return event => {
