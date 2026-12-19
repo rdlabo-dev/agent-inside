@@ -9,7 +9,7 @@ from tools import tools
 
 
 def start(model):
-    agent = Agent(model, tools=tools${demo === 'walkthrough' ? ', contract_version="1"' : ''})
+    agent = Agent(model, tools=tools)
     return agent.start_thread()
 `;
 
@@ -18,7 +18,7 @@ from tools import tools
 
 app = create_mcp_server(
     "${demo}",
-    tools=lambda request: tools,
+    tools=tools,
     allowed_hosts=["127.0.0.1:*"],
 )
 `;

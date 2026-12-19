@@ -17,7 +17,11 @@ async def replay(case):
         calls.append("stock:" + sku)
         return 12 if sku == "red" else 4
 
-    @tool(kind=ToolKind.ACTION)
+    def approve(record):
+        approvals.append(record["call"])
+        return case.get("approved")
+
+    @tool(kind=ToolKind.ACTION, approve=approve)
     async def reserve(sku: str) -> str:
         calls.append("reserve:" + sku)
         return f"Reserved {sku}."
@@ -39,11 +43,7 @@ async def replay(case):
             reviewed.append(proposal["name"] + ":" + proposal["args"]["sku"])
             return Metered(case["reviews"][len(reviewed) - 1][1], **next(charges))
 
-    def approve(name, args):
-        approvals.append({"name": name, "args": args})
-        return case.get("approved")
-
-    agent = Agent(Provider(), tools=[stock, reserve], approve=approve)
+    agent = Agent(Provider(), tools=[stock, reserve])
     result = await agent.run(
         case["question"],
         max_parallel_reads=2,

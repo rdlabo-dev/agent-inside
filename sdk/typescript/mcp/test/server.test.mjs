@@ -12,6 +12,9 @@ import { bindTools } from '@agent-inside/core/tools';
 import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
 
+const transport = JSON.parse(
+  readFileSync(new URL('../../../../test/fixtures/mcp-transport.json', import.meta.url), 'utf8'),
+);
 const url = new URL('https://shop.example/mcp');
 const inputSchema = z.strictObject({ wine: z.string().min(1, 'private validation message') });
 function preview({ wine }) {
@@ -167,7 +170,7 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     assert.equal(r.isError, true);
     assert.match(r.content[0].text, /smaller page/);
     const a = await call(client, 'reserve');
-    assert.deepEqual(a.structuredContent, { status: 'completed', outputOmitted: true });
+    assert.deepEqual(a.structuredContent, transport.oversized);
     for (const response of [a, r]) assert.ok(Buffer.byteLength(JSON.stringify(response)) <= 256);
     assert.equal(writes, 1);
   });
@@ -238,7 +241,7 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     });
     assert.deepEqual(list[0].inputSchema.required, ['wine']);
     assert.deepEqual((await call(client, 'stock')).structuredContent, { wine: 'red', count: 4 });
-    assert.deepEqual((await call(client, 'propose')).structuredContent, { status: 'proposed' });
+    assert.deepEqual((await call(client, 'propose')).structuredContent, transport.proposal);
     assert.deepEqual(list[1].inputSchema, list[0].inputSchema);
     const pending = await call(client, 'reserve');
     assert.deepEqual(pending.structuredContent, { status: 'confirmation_required' });
@@ -1898,10 +1901,7 @@ test('a chat consultation cannot be called or challenged over MCP', async t => {
 });
 
 test('shared MCP pagination and UTF-8 result limits', async t => {
-  const fixture = JSON.parse(
-    readFileSync(new URL('../../../../test/fixtures/mcp-transport.json', import.meta.url), 'utf8'),
-  );
-  const { pageSize, maxResultBytes } = fixture;
+  const { pageSize, maxResultBytes } = transport;
   const server = createMcpServer({
     name: 'shop',
     version: '1',
@@ -1914,7 +1914,7 @@ test('shared MCP pagination and UTF-8 result limits', async t => {
   });
   const client = await connect(t, server, { context: {} });
   let cursor;
-  for (const names of fixture.pages) {
+  for (const names of transport.pages) {
     // listTools aggregates all pages when the cursor is absent.
     const page = await client.request({ method: 'tools/list', params: { cursor } });
     assert.deepEqual(
@@ -1924,6 +1924,41 @@ test('shared MCP pagination and UTF-8 result limits', async t => {
     cursor = page.nextCursor;
   }
   assert.equal(cursor, undefined);
-  await assert.rejects(client.listTools({ cursor: fixture.invalidCursor }), { code: fixture.invalidParams });
-  for (const { name, isError } of fixture.calls) assert.equal(!!(await call(client, name)).isError, isError);
+  await assert.rejects(client.listTools({ cursor: transport.invalidCursor }), { code: transport.invalidParams });
+  for (const { name, isError } of transport.calls) assert.equal(!!(await call(client, name)).isError, isError);
+});
+
+test('only explicitly projected receipt fields cross MCP', async t => {
+  const action = toModelOutput =>
+    tool({
+      kind: ToolKind.Action,
+      enabled: true,
+      description: 'Save',
+      approval: 'not_required',
+      inputSchema,
+      execute: () => ({ internal: true }),
+      ...(toModelOutput && { toModelOutput }),
+    });
+  const client = await connect(
+    t,
+    createMcpServer({
+      name: 'shop',
+      version: '1',
+      tools: {
+        completed: action(),
+        projected: action(() => ({ text: 'Saved' })),
+        pending: tool({
+          kind: ToolKind.Action,
+          enabled: true,
+          description: 'Save',
+          preview,
+          inputSchema,
+          execute: assert.fail,
+        }),
+      },
+    }),
+    { context: {} },
+  );
+  for (const name of ['completed', 'projected', 'pending'])
+    assert.deepEqual((await call(client, name)).structuredContent, transport[name]);
 });

@@ -125,7 +125,7 @@ binding! {
     fn offers_reads() -> bool;
     fn offers_named() -> bool;
     fn offers_replies() -> bool;
-    fn select() -> bool;
+    fn select(multiple_reads_only: bool) -> bool;
     fn redirect() -> ();
     fn generation() -> u32;
     fn outcome() -> Outcome;

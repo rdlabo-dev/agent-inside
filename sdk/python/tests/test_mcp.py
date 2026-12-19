@@ -13,6 +13,8 @@ from agent_inside.mcp import create_mcp_server
 from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
 
+TRANSPORT = json.loads((Path(__file__).resolve().parents[3] / "test/fixtures/mcp-transport.json").read_text())
+
 
 class SharedTools(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -72,13 +74,13 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             {"tool_metadata": {lambda: 0: {}}},
             {"page_size": 0},
             {"max_result_bytes": 255},
-            {"approve": lambda _: True},
+            {"tool_metadata": {stock: {"title": "duplicate"}}},
         ):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 create_mcp_server("shop", tools=[stock], allowed_hosts=["test"], **options)
 
     async def test_shared_mcp_transport(self):
-        fixture = json.loads((Path(__file__).resolve().parents[3] / "test/fixtures/mcp-transport.json").read_text())
+        fixture = TRANSPORT
 
         def stock():
             return {"count": 1}
@@ -114,7 +116,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         from agent_inside import ToolKind, tool
         from mcp import types
 
-        @tool(kind=ToolKind.READ, to_model_output=lambda row: row["public"])
+        @tool(kind=ToolKind.READ, title="Inventory", to_model_output=lambda row: row["public"])
         def stock():
             return {"public": 12, "cost": "private"}
 
@@ -140,7 +142,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             page_size=1,
             tools=[stock],
             allowed_hosts=["test"],
-            tool_metadata={stock: {"title": "Inventory", "openWorldHint": False, "_meta": {"app/view": "card"}}},
+            tool_metadata={stock: {"openWorldHint": False, "_meta": {"app/view": "card"}}},
             on_list_resources=resources,
             on_read_resource=resource,
             on_list_prompts=prompts,
@@ -192,7 +194,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         ):
             self.assertEqual([t.name for t in (await mcp.list_tools()).tools], ["tables", "edit"])
             result = await mcp.call_tool("edit", {"guests": 4})
-            self.assertEqual(result.structured_content, {"proposal": {"name": "edit", "args": {"guests": 4}}})
+            self.assertEqual(result.structured_content, TRANSPORT["proposal"])
             with self.assertRaises(MCPError):
                 await mcp.call_tool("reserve", {})
 
@@ -202,12 +204,12 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         def tables():
             return "available"
 
-        @tool(kind=ToolKind.ACTION, preview=tables)
+        @tool(kind=ToolKind.ACTION, contract_version="v1", preview=tables)
         def reserve(*, expected_version):
             self.fail("writes require the host journal")
 
         tools = [tables, reserve]
-        Agent(None, tools=tools, contract_version="v1")
+        Agent(None, tools=tools)
         app = create_mcp_server("restaurant", tools=lambda request: tools, allowed_hosts=["test"])
         async with (
             app.router.lifespan_context(app),
@@ -221,21 +223,29 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
     async def test_chat_preview_is_not_an_mcp_read(self):
         from agent_inside import ToolKind, tool
 
+        def stock():
+            return 1
+
+        def hidden(context):
+            self.fail("A chat-only predicate must not run through MCP")
+
+        @tool(kind=ToolKind.READ, enabled=hidden)
         def quote():
             self.fail("A chat-only preview must not run through MCP")
 
-        @tool(kind=ToolKind.ACTION, preview=quote)
+        @tool(kind=ToolKind.ACTION, contract_version="v1", preview=quote)
         def reserve(*, expected_version):
             self.fail("No write")
 
-        agent = Agent(None, tools=[reserve], contract_version="v1")
+        agent = Agent(None, tools=[reserve, stock])
         app = create_mcp_server("restaurant", tools=agent, allowed_hosts=["test"])
         async with (
             app.router.lifespan_context(app),
             httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as client,
             Client(streamable_http_client("https://test/mcp", http_client=client)) as mcp,
         ):
-            self.assertFalse((await mcp.list_tools()).tools)
+            self.assertEqual([entry.name for entry in (await mcp.list_tools()).tools], ["stock"])
+            self.assertFalse((await mcp.call_tool("stock", {})).is_error)
             with self.assertRaises(MCPError):
                 await mcp.call_tool("preview_reserve", {})
 
@@ -277,10 +287,11 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
 
     async def test_versioned_action_requires_host_approval_and_recovers_after_disconnect(self):
         for reuse in (False, True):
-            with self.subTest(reuse_agent=reuse):
-                await self._versioned_action(reuse)
+            for case in ("completed", "projected", "oversized"):
+                with self.subTest(reuse_agent=reuse, receipt=case):
+                    await self._versioned_action(reuse, case)
 
-    async def _versioned_action(self, reuse):
+    async def _versioned_action(self, reuse, case):
         from agent_inside import ToolKind, tool
 
         state = {"revision": "internal", "allowed": True, "approved": False}
@@ -325,7 +336,19 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         def estimate(guests: int, note: str | None = None, *, context):
             return {"summary": preview(guests, note, context=context)["summary"]}
 
-        @tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx["allowed"], preview=preview)
+        def approve(record, *, context):
+            if not context["approved"] or record != journal.saved:
+                return False
+            return {"approved": record, "authorized": True, "valid": True, "revision": context["revision"]}
+
+        @tool(
+            kind=ToolKind.ACTION,
+            enabled=lambda ctx: ctx["allowed"],
+            preview=preview,
+            approve=approve,
+            to_model_output=None if case == "completed" else lambda _: "Saved" if case == "projected" else "€" * 500,
+            contract_version="1",
+        )
         def update(guests: int, note: str | None = None, *, context, expected_version):
             """Update seats."""
             self.assertIs(context, state)
@@ -333,17 +356,13 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             writes.append(guests)
             raise OSError("connection lost")
 
-        def approve(record, *, context):
-            if not context["approved"] or record != journal.saved:
-                return False
-            return {"approved": record, "authorized": True, "valid": True, "revision": context["revision"]}
-
-        options = dict(tools=[estimate, update], approve=approve, contract_version="1")
+        tools = [estimate, update]
         app = create_mcp_server(
             "test",
-            **({"tools": Agent(None, **options)} if reuse else options),
+            tools=Agent(None, tools=tools) if reuse else tools,
             context=lambda req: state,
             allowed_hosts=["test"],
+            max_result_bytes=512,
             operation=lambda req, name, args: ("booking-1", journal),
         )
         transport = httpx.ASGITransport(app=app)
@@ -380,7 +399,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             async with Client(transport, elicitation_callback=recheck) as peer:
                 await peer.list_tools()
                 result = await peer.call_tool("update", args)
-                self.assertEqual(result.structured_content, {"status": "confirmation_required"})
+                self.assertEqual(result.structured_content, TRANSPORT["pending"])
                 self.assertEqual(len(checks), 1)
                 self.assertEqual(writes, [])
             state["approved"] = True
@@ -400,7 +419,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             state["online"] = True
             for _ in range(2):
                 reply = await self.call("update", args)
-                self.assertEqual(reply["structuredContent"], {"status": "completed"})
+                self.assertEqual(reply["structuredContent"], TRANSPORT[case])
                 self.assertNotIn("private", str(reply))
             self.assertEqual(writes, [4])
 

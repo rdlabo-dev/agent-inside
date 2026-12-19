@@ -74,26 +74,15 @@ def _visible(history, plan):
 
 
 class Agent:
-    """Bind a model to application tools and an optional approval callback. Plain functions are reads."""
+    """Bind a model to application tools. Plain functions are reads."""
 
     from ._http import handle
 
-    def __init__(
-        self,
-        model,
-        *,
-        tools=(),
-        approve=None,
-        contract_version=None,
-    ):
+    def __init__(self, model, *, tools=()):
         """Use a model that generates and reviews proposals, or pass None for journal recovery alone."""
         self._storage = None
         self._model = model
-        self._operations = _Operations(
-            tools,
-            approve=approve,
-            contract_version=contract_version,
-        )
+        self._operations = _Operations(tools)
 
     def threads(self, storage):
         """Attach an exclusive conversation store to a new agent sharing this model and its tools."""
@@ -164,9 +153,11 @@ class Agent:
         schema = _schema(output, result="answer") if output is not None else None
         catalog = [
             entry
-            for entry in self._operations.catalog.values()
-            if ("contractVersion" not in entry or (journal is not None and operation is not None))
-            and await self._operations.allowed(entry["name"], context)
+            async for entry in self._operations.available(
+                context,
+                durable=isinstance(prior, _History) and prior.row is not None,
+                journaled=journal is not None and operation is not None,
+            )
         ]
         if isinstance(prior, _History):
             prior = await prior.open(catalog)
@@ -194,7 +185,7 @@ class Agent:
                 # A synchronous observer can also cancel the current task.
                 await asyncio.sleep(0)
 
-        budget_scope = _budget_scope(budget) if self._operations.versioned else None
+        budget_scope = _budget_scope(budget) if any("contractVersion" in entry for entry in catalog) else None
         saved = await _invoke(journal.load) if journal is not None else None
         grant = None
         active = {}

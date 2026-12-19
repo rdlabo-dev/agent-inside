@@ -23,18 +23,12 @@ class Session:
         self.source = source
         self.infer = infer
         module = importlib.import_module(source)
-        agent = Agent(self, tools=module.tools, contract_version="1" if source == "walkthrough" else None)
+        agent = Agent(self, tools=module.tools)
         self.thread = agent.start_thread()
 
     async def definitions(self):
         operations = self.thread._agent._operations
-        return json.dumps(
-            [
-                dict(**tool_fields(operations, name), annotations={"readOnlyHint": True})
-                for name, spec in operations.mcp_specs()
-                if spec["kind"] == "read" and await operations.allowed(name, None)
-            ]
-        )
+        return json.dumps([tool_fields(operations, name) async for name, _ in operations.mcp_specs(None)])
 
     async def request(self, **data):
         reply = json.loads(await self.infer(json.dumps(data)))

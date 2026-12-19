@@ -13,22 +13,30 @@ from ._utils import _invoke, _optional_keyword, _wire
 
 class _Handler(NamedTuple):
     fn: Callable
+    kind: str = "read"
+    enabled: bool | Callable = True
+    title: str | None = None
     project: Callable | None = None
     paginate: bool = False
+    preview: Callable | None = None
+    approve: Callable | None = None
+    version: str | None = None
 
 
-def _bind_read(fn):
-    return _Handler(fn, *getattr(fn, "__agent_read__", ()))
+def _bind(fn):
+    definition = getattr(fn, "__agent_tool__", None)
+    # Preserve the instance on bound methods.
+    return definition._replace(fn=fn) if definition else _Handler(fn)
 
 
-def _describe(handler, kind, versioned, description):
-    fn, project, paginate = handler
+def _describe(handler, description):
+    fn, kind, project, paginate = handler.fn, handler.kind, handler.project, handler.paginate
     hints = get_type_hints(fn)
     fields, required = {}, []
     parameters = dict(inspect.signature(fn).parameters)
     if "context" in parameters and parameters["context"].kind == inspect.Parameter.KEYWORD_ONLY:
         parameters.pop("context")
-    if versioned:
+    if handler.version is not None:
         version = parameters.pop("expected_version", None)
         if version is None or version.kind != version.KEYWORD_ONLY:
             raise TypeError(f"{fn.__name__} must accept keyword-only expected_version")
@@ -61,24 +69,6 @@ def _context_args(fn, context):
     return _optional_keyword(fn, "context", context)
 
 
-def tool_kind(fn):
-    return getattr(fn, "__agent_kind__", "read")
-
-
-def _availability(fn):
-    enabled = getattr(fn, "__agent_enabled__", True)
-    if type(enabled) is not bool and not callable(enabled):
-        raise TypeError("Expected enabled to be a boolean or predicate")
-    return enabled
-
-
-def _mark(fn, kind, enabled):
-    if getattr(fn, "__agent_kind__", kind) != kind:
-        raise TypeError("Choose one tool role per function")
-    fn.__agent_kind__ = kind
-    fn.__agent_enabled__ = enabled
-
-
 def _page(value, cursor):
     from ._turn import page_result
 
@@ -98,11 +88,27 @@ class ToolKind(StrEnum):
     PROPOSAL = "proposal"
 
 
-def tool(*, kind: ToolKind, enabled=True, preview=None, to_model_output=None, paginate=False):
+def tool(
+    *,
+    kind: ToolKind,
+    enabled=True,
+    title=None,
+    preview=None,
+    approve=None,
+    contract_version=None,
+    to_model_output=None,
+    paginate=False,
+):
     """Declare a tool role and access policy. Chat can quote an action's preview under the same access check."""
     kind = ToolKind(kind)
-    if kind != ToolKind.ACTION and preview is not None:
-        raise TypeError("Only actions support preview")
+    if title is not None and (not isinstance(title, str) or not title.strip()):
+        raise ValueError("Expected a nonempty title")
+    if kind != ToolKind.ACTION and any(value is not None for value in (preview, approve, contract_version)):
+        raise TypeError("Only actions support preview, approval and contract version")
+    if approve is not None and not callable(approve):
+        raise TypeError("Expected an approval callback")
+    if contract_version is not None and (not isinstance(contract_version, str) or not contract_version.strip()):
+        raise ValueError("Expected a nonempty contract version")
     if type(paginate) is not bool or (paginate and kind != ToolKind.READ):
         raise TypeError("Only reads support pagination")
     if to_model_output is not None and (not callable(to_model_output) or kind == ToolKind.PROPOSAL):
@@ -110,62 +116,56 @@ def tool(*, kind: ToolKind, enabled=True, preview=None, to_model_output=None, pa
     if preview is not None and not callable(preview):
         raise TypeError("Invalid preview")
 
+    if type(enabled) is not bool and not callable(enabled):
+        raise TypeError("Expected enabled to be a boolean or predicate")
+
     def decorate(fn):
-        _mark(fn, kind.value, enabled)
-        if kind == ToolKind.READ:
-            fn.__agent_read__ = (to_model_output, paginate)
-        elif kind == ToolKind.ACTION:
-            fn.__agent_projection__ = to_model_output
-            fn.__agent_preview__ = preview
+        previous = getattr(fn, "__agent_tool__", None)
+        if previous and previous.kind != kind.value:
+            raise TypeError("Choose one tool role per function")
+        fn.__agent_tool__ = _Handler(
+            fn, kind.value, enabled, title, to_model_output, paginate, preview, approve, contract_version
+        )
         return fn
 
     return decorate
 
 
 class Operations:
-    def __init__(self, tools, *, approve=None, contract_version=None):
-        if contract_version is not None and (not isinstance(contract_version, str) or not contract_version.strip()):
-            raise ValueError("Expected a nonempty contract version")
-        self.versioned = contract_version is not None
-        self._approve = approve
+    def __init__(self, tools):
         self._enabled = {}
-        self._previews = {}
         self._chat_previews = {}
         self._handlers = {}
         self.specs = {}
         catalog = []
-        entries = [(fn, getattr(fn, "__agent_preview__", None), inspect.getdoc(fn) or "") for fn in tools]
+        entries = [(_bind(fn), inspect.getdoc(fn) or "") for fn in tools]
         pairs = {}
-        if any(preview is not None for _, preview, _ in entries):
-            facts = [[fn.__name__, text if preview is not None else None] for fn, preview, text in entries]
+        if any(item.preview is not None for item, _ in entries):
+            facts = [[item.fn.__name__, text if item.preview is not None else None] for item, text in entries]
             generated = json.loads(chat_previews(_wire(facts)))
             if isinstance(generated, str):
                 raise ValueError(f"Duplicate tool: {generated}")
             pairs = {pair["action"]: pair for pair in generated}
-        for fn, preview, description in entries:
-            kind = tool_kind(fn)
-            name = fn.__name__
+        for bound, description in entries:
+            name = bound.fn.__name__
             if name in self._handlers:
                 raise ValueError(f"Duplicate tool: {name}")
-            enabled = _availability(fn)
-            self._enabled[name] = (enabled,)
-            versioned = kind == "action" and self.versioned
-            bound = _bind_read(fn) if kind == "read" else _Handler(fn, getattr(fn, "__agent_projection__", None))
-            tool = _describe(bound, kind, versioned, description)
+            self._enabled[name] = (bound.enabled,)
+            tool = _describe(bound, description)
+            preview = bound.preview
             if preview is not None:
-                if tool_kind(preview) != "read":
+                bound_preview = _bind(preview)
+                if bound_preview.kind != "read":
                     raise TypeError("A preview must be a read")
-                if not versioned:
+                if bound.version is None:
                     raise TypeError("A previewed action requires contract_version")
                 # The action owns the input schema. The preview only needs
                 # to accept those same arguments, including explicit defaults.
                 inspect.signature(preview).bind(**tool["parameters"]["properties"], **_context_args(preview, None))
-                self._previews[name] = preview
                 pair = pairs[name]
                 key = pair["read"]
                 self._chat_previews[key] = pair
-                self._enabled[key] = (enabled, _availability(preview))
-                bound_preview = _bind_read(preview)
+                self._enabled[key] = (bound.enabled, bound_preview.enabled)
                 if bound_preview.paginate:
                     raise TypeError("A public preview cannot use paginate")
                 if bound_preview.project is not None:
@@ -179,15 +179,29 @@ class Operations:
                 catalog.append({"name": key, "kind": "read", "parameters": tool["parameters"]})
             self.specs[name] = tool
             self._handlers[name] = bound
-            entry = {"name": name, "kind": kind, "parameters": tool["parameters"]}
-            if versioned:
-                entry["contractVersion"] = contract_version
+            entry = {"name": name, "kind": bound.kind, "parameters": tool["parameters"]}
+            if bound.version is not None:
+                entry["contractVersion"] = bound.version
             catalog.append(entry)
-        self.has_actions = any(item["kind"] == "action" for item in catalog)
         self.catalog = {item["name"]: item for item in catalog}
 
-    def mcp_specs(self):
-        return ((key, spec) for key, spec in self.specs.items() if key not in self._chat_previews)
+    async def available(self, context, *, durable, journaled, selected=None, mcp=False):
+        for name, entry in self.catalog.items():
+            if (mcp and name in self._chat_previews) or (selected is not None and name != selected):
+                continue
+            if entry["kind"] == "action":
+                if "contractVersion" in entry:
+                    if not journaled:
+                        continue
+                elif durable:
+                    continue
+            if await self.allowed(name, context):
+                yield entry
+
+    async def mcp_specs(self, context, *, writes=False, selected=None):
+        async for entry in self.available(context, durable=True, journaled=writes, selected=selected, mcp=True):
+            name = entry["name"]
+            yield name, self.specs[name]
 
     def chat_specs(self, names):
         offered = {name: self.specs[name].copy() for name in names}
@@ -199,10 +213,7 @@ class Operations:
         return offered
 
     def handler(self, name):
-        return self._handlers[name].fn
-
-    def paginated(self, name):
-        return self._handlers[name].paginate
+        return self._handlers[name]
 
     def arguments(self, name, args):
         # Only function parameters have defaults. Omitted TypedDict keys stay absent.
@@ -225,7 +236,8 @@ class Operations:
 
     async def read(self, name, args, context):
         await self.require(name, context)
-        fn, project, paginate = self._handlers[name]
+        handler = self._handlers[name]
+        fn, project, paginate = handler.fn, handler.project, handler.paginate
         if paginate:
             args = args.copy()
             cursor = args.pop("cursor", None)
@@ -246,25 +258,24 @@ class Operations:
             call = request["preview"]
             name = call["name"]
             await self.require(name, context)
-            fn = self._previews.get(name)
+            fn = self._handlers[name].preview
             if fn:
                 return await _invoke(fn, **call["args"], **_context_args(fn, context))
             return await _invoke(journal.preview, name, call["args"])
         if "approve" in request:
             call = request["approve"]
             await self.require(call["name"], context)
-            if self._approve is None:
+            approve = self._handlers[call["name"]].approve
+            if approve is None:
                 return False
-            private = _context_args(self._approve, context)
-            if "pending" in request:
-                return await _invoke(self._approve, request["pending"], **private)
-            return await _invoke(self._approve, call["name"], call["args"], **private) is True
+            record = request.get("pending") or {"question": question, "call": call}
+            decision = await _invoke(approve, record, **_context_args(approve, context))
+            return decision if "contractVersion" in record else decision is True
         if "claim" in request:
             claim = request["claim"]
-            await self.require((claim if operation is None else claim["call"])["name"], context)
-            if operation is None:
-                return await _invoke(journal.claim, question, claim) is True
-            claimed = await _invoke(journal.claim, claim)
+            record = claim if operation is not None else {"question": question, "call": claim}
+            await self.require(record["call"]["name"], context)
+            claimed = await _invoke(journal.claim, record)
             return claimed if "contractVersion" in claim else claimed is True
         if "reconcile" in request:
             name = request["reconcile"]["name"]
