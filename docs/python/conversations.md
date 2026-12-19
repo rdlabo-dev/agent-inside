@@ -68,7 +68,7 @@ nonempty `budget.scope`. Recovery and discard require the same account
 scope. Keep the account balance in trusted storage. A budget stop during
 approval leaves the pending decision available. The thread saves a
 correction before acknowledging it to the queue. Repeated inference can incur charges.
-For actions, use a versioned agent and pass the original `operation` and
+For versioned actions, pass the original `operation` and
 `journal` on both calls. A claim resumes through reconciliation. Never create
 a new operation to bypass an uncertain outcome. Use [discard](confirmation.md#cancel-before-dispatch)
 to stop a pending request. Checkpointed turns reject `output`. Use a

@@ -1,4 +1,4 @@
-import { tokenIssueScope } from '@agent-inside/core/access';
+import { tokenIssueScope, type ToolAccess } from '@agent-inside/core/portable';
 import { resourceRoutes } from './resource-routes.js';
 import OAuthProvider, {
   ExternalTokenError,
@@ -28,10 +28,7 @@ export type WorkersAuthOptions<Env, C extends object> = Omit<
     /** Only a server with host-supplied access supports SDK registration. */
     register: (...args: never[]) => unknown;
     /** Dispatch the authenticated MCP request with the resolved access. */
-    handle: (
-      request: Request,
-      access: Omit<Dispatch<C>, 'accessVersion'> & { readOnly?: boolean },
-    ) => Promise<Response>;
+    handle: (request: Request, access: ToolAccess<C>) => Promise<Response>;
   };
   /** Resolve the principal's access using the current Workers environment. */
   authorize(principal: Principal, env: Env): Promise<Access<NoInfer<C>> | null>;
@@ -62,6 +59,11 @@ export function workersGrant(principal: Principal, credentialVersion: string, re
 /** Creates a Workers OAuth provider that checks current access before forwarding requests to the host MCP handler. */
 export function createWorkersOAuthProvider<Env, C extends object>(options: WorkersAuthOptions<Env, C>) {
   return workersProvider(options);
+}
+
+// Workers may dispatch writes only with a host approval consumer.
+export function dispatchAccess<C>({ context, consumeApproval, challenge, readOnly }: ToolAccess<C>): ToolAccess<C> {
+  return { context, consumeApproval, challenge, readOnly: readOnly || !consumeApproval };
 }
 
 export function workersProvider<Env, C extends object>(
@@ -162,11 +164,17 @@ export function workersProvider<Env, C extends object>(
             if (!auth.userId || !issuer) return new Response('Forbidden', { status: 403 });
             return await issuer.delegate(request, identity, required);
           }
-          const access = await grant(policy(env), identity, metadataUrl, required, provider.scopesSupported);
+          const access = await grant(
+            policy(env),
+            identity,
+            auth.userId ? 'oauth' : 'personal',
+            metadataUrl,
+            required,
+            provider.scopesSupported,
+          );
           if (access instanceof Response) return access;
           if (dispatch) return dispatch(request, access, identity);
-          const { context, consumeApproval, challenge: stepUp } = access;
-          return mcp.handle(request, { context, consumeApproval, readOnly: !consumeApproval, challenge: stepUp });
+          return mcp.handle(request, dispatchAccess(access));
         } catch {
           return new Response('Authorization unavailable', { status: 503 });
         }

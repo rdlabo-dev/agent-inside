@@ -58,7 +58,6 @@ Public
 
 Public
 
-- knownKeys
 - scopeGrant
 - tokenIssueScope
 
@@ -68,8 +67,10 @@ Public
 
 - AgentEvent
 - PortableTools
+- ToolAccess
 - ToolPreview
 - ToolServices
+- knownKeys
 - tokenIssueScope
 
 ## @agent-inside/core/provider
@@ -199,7 +200,6 @@ Public
 ```ts
 
 // access.d.ts
-export { knownKeys } from './utils/options.js';
 export { tokenIssueScope };
 export declare function scopeGrant(input: {
     current: readonly string[];
@@ -837,10 +837,19 @@ export { createBudget, type BudgetPolicyStore } from './usage/policy.js';
 export type Repair = 'retry' | 'arguments' | 'lookup' | 'clarify' | 'blocked';
 
 // portable.d.ts
+import type { PortableTools, ToolServices } from './tools/registry.js';
+import type { HostApproval, ToolPreview } from './tools/preview.js';
+export { knownKeys } from './utils/options.js';
 export type { AgentEvent } from './types/events.js';
-export type { PortableTools, ToolServices } from './tools/registry.js';
-export type { ToolPreview } from './tools/preview.js';
+export type { PortableTools, ToolServices };
+export type { ToolPreview };
 export declare const tokenIssueScope = "tokens.issue";
+export interface ToolAccess<C> {
+    readOnly?: boolean;
+    challenge?: ((tool: PortableTools[string]) => Promise<Response | undefined>) | undefined;
+    context: C;
+    consumeApproval?: HostApproval | undefined;
+}
 
 // provider.d.ts
 import type { DecisionProvider, StructuredTransport, Tier } from './types/provider.js';
@@ -1103,7 +1112,7 @@ import { ToolKind } from './define.js';
 import { type PortableTools, type ToolOperation, type ToolServices } from './registry.js';
 type CallOptions<C> = Omit<ToolContext<C>, 'toolCallId'> & {
     reauthorize?: () => Promise<void>;
-    consumeApproval?: (name: string, input: unknown, preview: import('./preview.js').ToolPreview) => Promise<string | undefined>;
+    consumeApproval?: import('./preview.js').HostApproval;
     onInvalidArguments?: (fields: string[]) => void;
     onActionStart?: () => void;
 };
@@ -1288,6 +1297,7 @@ export interface ToolPreview {
     readonly changes: Readonly<Record<string, Change>>;
     readonly warnings?: readonly string[];
 }
+export type HostApproval = (name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>;
 type ApprovalRequirement = 'required' | 'not_required';
 type Requirement<I, C> = (input: I, context: ToolContext<C>) => ApprovalRequirement | Promise<ApprovalRequirement>;
 type Preview<I, C> = (input: I, context: ToolContext<C>) => ToolPreview | Promise<ToolPreview>;

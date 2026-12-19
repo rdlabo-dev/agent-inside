@@ -1,5 +1,5 @@
 import { scopeGrant, tokenIssueScope } from '@agent-inside/core/access';
-import type { PortableTools, ToolPreview } from '@agent-inside/core/portable';
+import type { PortableTools, ToolAccess } from '@agent-inside/core/portable';
 
 /** The verified user. Supply tenant and scope only when they are part of the app's identity. */
 export interface Principal {
@@ -36,7 +36,7 @@ export interface Access<C extends object> extends Grant {
   /** Only identify operations this member may discover and obtain through additional OAuth consent. */
   stepUp?(context: C, tool: Tool): readonly string[] | undefined;
   /** Use an existing approval journal. Core still requires confirmation when no approval is available. */
-  consumeApproval?(name: string, input: unknown, preview: ToolPreview): Promise<string | undefined>;
+  consumeApproval?: ToolAccess<C>['consumeApproval'];
 }
 
 export interface Policy<C extends object> {
@@ -95,14 +95,7 @@ export async function resolveAccess<C extends object>(policy: Policy<C>, input: 
   return { access, scopes: [...new Set(scopes)], resourceIds, accessVersion, credentialVersion };
 }
 
-export interface Dispatch<C extends object> {
-  context: C;
-  accessVersion: string;
-  /** Return a challenge only for a disclosable scope denial. */
-  challenge?(tool: Tool): Promise<Response | undefined>;
-  /** Consume the current caller's exact approval once. */
-  consumeApproval?: Access<C>['consumeApproval'];
-}
+export type Dispatch<C extends object> = ToolAccess<C> & { accessVersion: string };
 
 export function bearerChallenge(metadataUrl?: string) {
   return metadataUrl ? 'Bearer resource_metadata="' + metadataUrl + '"' : 'Bearer';
@@ -111,6 +104,7 @@ export function bearerChallenge(metadataUrl?: string) {
 export async function grant<C extends object>(
   policy: Policy<C>,
   identity: Identity,
+  source: 'oauth' | 'personal',
   metadataUrl: string | undefined,
   required: readonly string[] = [],
   supported?: readonly string[],
@@ -140,8 +134,7 @@ export async function grant<C extends object>(
       resourceIds: resourceIds && Object.freeze([...resourceIds]),
     });
     if (!context || typeof context !== 'object') return forbidden();
-    const stepUp = access.stepUp;
-    const oauth = metadataUrl && !('id' in identity) && stepUp;
+    const stepUp = source === 'oauth' && metadataUrl ? access.stepUp : undefined;
     return {
       context,
       ...(access.consumeApproval && { consumeApproval: access.consumeApproval.bind(access) }),
@@ -152,7 +145,7 @@ export async function grant<C extends object>(
         resourceIds && [...resourceIds].sort(),
         [...scopes].sort(),
       ]),
-      ...(oauth && {
+      ...(stepUp && {
         async challenge(tool: Tool) {
           const needed = stepUp.call(access, context, tool);
           if (

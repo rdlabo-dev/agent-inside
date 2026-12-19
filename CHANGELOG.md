@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Breaking Python change.** Define `contract_version` and `approve` once
+  on each action. Both `approve(record)` and `journal.claim(record)` receive
+  a record containing `call`. Reuse the same functions with
+  `Agent(model, tools=tools)` and `create_mcp_server(..., tools=tools)`.
+  Update the browser Wasm and Python wheel together. The Rust approval
+  command carries the preview inside `pending.previewResult`.
+- **Breaking MCP change.** Key tool metadata by the tool object or
+  function. Set the title on the tool. On TypeScript manual servers pass
+  `challenge` in the request options and use `readOnly: true` for read-only
+  access. Python drafts now return `{"status":"proposed"}`. Check every
+  action's `to_model_output` before sharing it over MCP. The projected
+  public receipt is now included as `text`. Without a projection the
+  client receives only the status.
+
+- **Breaking change for TypeScript Auth.** Pass `createAuth()` directly to
+  `createMcpServer({ auth, ... })`. Replace `forCredential` with a membership
+  `context(grant)` factory and replace restrictions with selected `resourceIds`.
+  Import `createWorkspaceHandler` from `@agent-inside/auth/cloudflare`.
+  Before switching traffic, revoke old grants and personal tokens, expire
+  pending approvals, rotate the membership credential version and require
+  fresh consent. See the [Auth guide](sdk/typescript/auth/README.md).
+
 - TypeScript and Python chat can quote a change and request approval from
   a single action with `preview`. MCP registration stays explicit.
 - **Breaking change.** Chat previews inherit the action's access check.

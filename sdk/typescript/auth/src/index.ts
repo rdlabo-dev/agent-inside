@@ -1,4 +1,4 @@
-import { knownKeys } from '@agent-inside/core/access';
+import { knownKeys } from '@agent-inside/core/portable';
 import { resourceRoutes } from './resource-routes.js';
 import { personalTokens, type TokenOptions } from './tokens.js';
 import { bearerChallenge, grant, type Identity, type Policy, type Dispatch } from './policy.js';
@@ -102,7 +102,7 @@ export function createAuth<C extends object>(
       const identity = pat ? await tokens?.verify(secret) : await oauth?.verify(secret, resource);
       if (!identity) return unauthorized();
       if (issue) return tokens ? await tokens.delegate(request, identity) : new Response(null, { status: 403 });
-      return await grant(policy, identity, metadata?.href);
+      return await grant(policy, identity, pat ? 'personal' : 'oauth', metadata?.href);
     } catch {
       return new Response('Authorization unavailable', { status: 503 });
     }

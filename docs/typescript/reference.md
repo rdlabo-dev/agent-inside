@@ -10,8 +10,6 @@ Generated from source comments by `npm run api:update`.
 
 - `createAuth` OAuth discovery, personal tokens and delegation are exposed only when configured.
   - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
-  - `authenticate().challenge` Return a challenge only for a disclosable scope denial.
-  - `authenticate().consumeApproval` Consume the current caller's exact approval once.
   - `metadata` Return the protected resource metadata response.
   - `tokens.issue` Issue a personal token within the current grant and selected resources.
   - `tokens.list` List personal tokens for this principal and resource.
@@ -43,8 +41,6 @@ Generated from source comments by `npm run api:update`.
 - `Principal` The verified user. Supply tenant and scope only when they are part of the app's identity.
 - `ResourceAuth` Pass this verifier directly to createMcpServer.
   - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
-  - `authenticate().challenge` Return a challenge only for a disclosable scope denial.
-  - `authenticate().consumeApproval` Consume the current caller's exact approval once.
 - `TokenInput` Requests a personal token for one principal with a nonempty scope set that excludes token issuance.
 - `TokenStore` Persists personal tokens by digest and lists credentials for the specified principal.
   - `get` Look up a personal token by ID.
@@ -264,7 +260,6 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `knownKeys` Check adapter settings without evaluating inherited or non-enumerable accessors.
 - `scopeGrant` Intersect current access with credential scopes and check requested grants and delegation limits.
 - `tokenIssueScope` Scope required to issue a personal token through delegation.
 
@@ -272,12 +267,16 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
+- `knownKeys` Check adapter settings without evaluating inherited or non-enumerable accessors.
 - `tokenIssueScope` Scope required to issue a personal token through delegation.
 
 ### Types
 
 - `AgentEvent` A sequenced observation delivered to the host's onEvent callback during a run.
 - `PortableTools` A map of reusable tool definitions whose handlers may require different application services.
+- `ToolAccess` The trusted context and optional host checks for one tool request.
+  - `challenge` Challenge a disclosable operation that needs additional OAuth consent.
+  - `consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
 - `ToolPreview` A read-only account of the effects the host can commit at this revision.
 - `ToolServices` The combined application context required by every tool in a map.
 
@@ -508,15 +507,9 @@ Generated from source comments by `npm run api:update`.
   - `sdk().server.getCapabilities` Read the capabilities advertised by the connected server.
   - `sdk().close` Release the SDK server after the request completes.
   - `auth.authenticate` Resolve MCP request credentials or return an authentication response.
-  - `auth.authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
-  - `auth.authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
 - `McpAuth` Resolves bearer credentials to a tool context or an HTTP response. Change `accessVersion` whenever effective access changes.
   - `authenticate` Resolve MCP request credentials or return an authentication response.
-  - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
-  - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
 - `McpRequestOptions` Supplies trusted tool context and approval handling. Use readOnly to hide actions.
-  - `challenge` Challenge a disclosable operation that needs additional OAuth consent.
-  - `consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
 - `McpServer` Handles requests or registers tools on a fresh SDK server using access supplied by the host.
   - `register` Attach to a fresh official McpServer before connecting an SDK transport.
   - `register().server.getCapabilities` Read the capabilities advertised by the connected server.

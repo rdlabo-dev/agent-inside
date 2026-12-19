@@ -30,6 +30,14 @@ accessVersion: string;
 
 Change on visibility changes. Never reuse within a credential lifetime.
 
+##### consumeApproval?
+
+```ts
+consumeApproval?: HostApproval;
+```
+
+Use an existing approval journal. Core still requires confirmation when no approval is available.
+
 ##### credentialVersion?
 
 ```ts
@@ -59,30 +67,6 @@ readonly scopes: readonly string[];
 [`Grant`](#grant).[`scopes`](#scopes-1)
 
 #### Methods
-
-##### consumeApproval()?
-
-```ts
-consumeApproval?(
-   name: string,
-   input: unknown,
-   preview: ToolPreview
-): Promise<string | undefined>;
-```
-
-Use an existing approval journal. Core still requires confirmation when no approval is available.
-
-###### Parameters
-
-| Parameter | Type          |
-| --------- | ------------- |
-| `name`    | `string`      |
-| `input`   | `unknown`     |
-| `preview` | `ToolPreview` |
-
-###### Returns
-
-`Promise`\<`string` \| `undefined`\>
 
 ##### context()
 

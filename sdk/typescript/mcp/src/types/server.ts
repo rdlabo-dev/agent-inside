@@ -1,4 +1,4 @@
-import type { PortableTools, ToolPreview, ToolServices } from '@agent-inside/core/portable';
+import type { PortableTools, ToolAccess, ToolServices } from '@agent-inside/core/portable';
 
 type Icon = { src: string; mimeType?: string; sizes?: string[]; theme?: 'light' | 'dark' };
 
@@ -53,15 +53,6 @@ export interface ServerOptions<T extends PortableTools> extends ServerInfo {
 
 /** Configures portable tools for a host that supplies trusted access on each request or SDK registration. */
 export type McpServerOptions<T extends PortableTools> = ServerOptions<T> & { auth?: never };
-export interface RequestAccess<C> {
-  /** Limit this request to reads and proposals, even when a tool can write without confirmation. */
-  readOnly?: boolean;
-  /** Challenge a disclosable operation that needs additional OAuth consent. */
-  challenge?: ((tool: PortableTools[string]) => Promise<Response | undefined>) | undefined;
-  context: C;
-  /** Match this principal's exact, unexpired approval once and return its business idempotency key. */
-  consumeApproval?: undefined | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
-}
 /**
  * Resolves bearer credentials to a tool context or an HTTP response.
  * Change `accessVersion` whenever effective access changes.
@@ -69,7 +60,7 @@ export interface RequestAccess<C> {
 export interface McpAuth<C extends object> {
   /** Resolve MCP request credentials or return an authentication response. */
   authenticate(request: Request): Promise<
-    | (RequestAccess<C> & {
+    | (ToolAccess<C> & {
         scopes?: never;
         accessVersion: string;
       })
@@ -82,7 +73,7 @@ export type AuthenticatedMcpServerOptions<T extends PortableTools> = ServerOptio
 };
 
 /** Supplies trusted tool context and approval handling. Use readOnly to hide actions. */
-export type McpRequestOptions<T extends PortableTools> = RequestAccess<ToolServices<T>>;
+export type McpRequestOptions<T extends PortableTools> = ToolAccess<ToolServices<T>>;
 
 type AccessOptions<T extends PortableTools, A> = A &
   Record<Exclude<A extends unknown ? keyof A : never, keyof McpRequestOptions<T>>, never>;

@@ -150,7 +150,7 @@ export interface MysqlWorkspaceOptions<Q, Table> {
 export declare function createMysqlWorkspaceStore<Q, Table>({ sql, table, tokenHistoryMs, execute, transaction, }: MysqlWorkspaceOptions<Q, Table>): WorkspaceStore;
 
 // policy.d.ts
-import type { PortableTools, ToolPreview } from '@agent-inside/core/portable';
+import type { PortableTools, ToolAccess } from '@agent-inside/core/portable';
 export interface Principal {
     readonly userId: string;
     readonly tenantId?: string;
@@ -173,17 +173,14 @@ export interface Access<C extends object> extends Grant {
     accessVersion: string;
     credentialVersion?: string;
     stepUp?(context: C, tool: Tool): readonly string[] | undefined;
-    consumeApproval?(name: string, input: unknown, preview: ToolPreview): Promise<string | undefined>;
+    consumeApproval?: ToolAccess<C>['consumeApproval'];
 }
 export interface Policy<C extends object> {
     authorize(principal: Principal): Promise<Access<C> | null>;
 }
-export interface Dispatch<C extends object> {
-    context: C;
+export type Dispatch<C extends object> = ToolAccess<C> & {
     accessVersion: string;
-    challenge?(tool: Tool): Promise<Response | undefined>;
-    consumeApproval?: Access<C>['consumeApproval'];
-}
+};
 
 // tokens.d.ts
 import { type Policy, type Grant, type Principal, type Identity } from './policy.js';
@@ -307,6 +304,7 @@ export interface WorkspaceClient {
 }
 
 // workers-oauth.d.ts
+import { type ToolAccess } from '@agent-inside/core/portable';
 import OAuthProvider, { type OAuthProviderOptions } from '@cloudflare/workers-oauth-provider';
 import { type Dispatch, type Access, type Principal, type Identity } from './policy.js';
 import { type TokenStore } from './tokens.js';
@@ -316,9 +314,7 @@ export type WorkersAuthOptions<Env, C extends object> = Omit<OAuthProviderOption
     };
     mcp: {
         register: (...args: never[]) => unknown;
-        handle: (request: Request, access: Omit<Dispatch<C>, 'accessVersion'> & {
-            readOnly?: boolean;
-        }) => Promise<Response>;
+        handle: (request: Request, access: ToolAccess<C>) => Promise<Response>;
     };
     authorize(principal: Principal, env: Env): Promise<Access<NoInfer<C>> | null>;
     storage?(env: Env): TokenStore;

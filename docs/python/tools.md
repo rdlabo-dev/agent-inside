@@ -42,8 +42,7 @@ after midnight. For a change, show the concrete date in the preview.
 
 Share one preview function across a quote and an approval. The action
 declares the inputs. A keyword-only `context` receives private services
-from the host. Reserve this name for trusted data. Rename an existing
-keyword-only business parameter named `context` before upgrading.
+from the host. Reserve this name for trusted data.
 
 ```python
 from agent_inside import Agent, ToolKind, tool
@@ -51,13 +50,16 @@ from agent_inside import Agent, ToolKind, tool
 def quote(guests, *, context):
     return context.booking.preview(guests)
 
-@tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx.can_edit, preview=quote)
+def approve(record, *, context):
+    return context.booking.approval_for(record)
+
+@tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx.can_edit,
+      preview=quote, contract_version="1", approve=approve)
 def update(guests: int, *, context, expected_version):
     """Change the number of guests."""
     return context.booking.commit(guests, expected_version, context.operation_id)
 
-def build_agent(model, approve):
-    return Agent(model, tools=[update], contract_version="1", approve=approve)
+agent = Agent(model, tools=[update])
 ```
 
 For “What would four cost?”, call `await agent.run(question, context=ctx)`.

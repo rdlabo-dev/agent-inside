@@ -271,8 +271,8 @@ values. Use async functions for nontrivial I/O as sync functions run inline.
   explicitly marks omissions and preserves small scalar facts when possible.
   The reviewer retains the original results. Other failures stop with
   `unavailable`. Review and tool execution never receive a transport retry.
-- Register reads in `tools`. Register writes in `actions` and supply
-  `approve(name, args)`. Only literal True permits dispatch. Otherwise the
+- Register reads and writes in `tools`. An unversioned action declares
+  `approve(record)`. Only literal True permits dispatch. Otherwise the
   result is `confirmation_required` with no saved approval. The application
   enforces permissions and idempotency. A write returns its display string
   directly. Exceptions propagate without an automatic retry.
@@ -313,8 +313,8 @@ before disclosing or writing data.
 
 - `load()` returns the saved question and call, or `None` only for a new ID.
   Storage errors must propagate.
-- After approval, `claim(question, call)` must atomically record the exact
-  request before execution. Only the winner returns `True`. Use the same
+- After approval, `claim(record)` must atomically save the exact
+  question and call before execution. Only the winner returns `True`. Use the same
   idempotency key in the business service.
 - On restart Rust checks the request, action and argument schema. It only
   asks `reconcile(call)` for the business outcome. A completed action needs
