@@ -81,6 +81,7 @@ export function snapshot({ userId, tenantId, scopeId }: Principal): Principal {
   });
 }
 export function knownKeys(value: object, keys: readonly string[]) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   for (
     let current: object | null = value;
     current && current !== Object.prototype;

@@ -62,6 +62,54 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()["result"]
 
+    def test_invalid_transport_settings_fail_at_registration(self):
+        def stock():
+            return 12
+
+        for options in (
+            {"tool_metadata": {"stock": {}}},
+            {"tool_metadata": {stock: {"readOnlyHint": False}}},
+            {"tool_metadata": {lambda: 0: {}}},
+            {"page_size": 0},
+            {"max_result_bytes": 255},
+            {"approve": lambda _: True},
+        ):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                create_mcp_server("shop", tools=[stock], allowed_hosts=["test"], **options)
+
+    async def test_shared_mcp_transport(self):
+        fixture = json.loads((Path(__file__).resolve().parents[3] / "test/fixtures/mcp-transport.json").read_text())
+
+        def stock():
+            return {"count": 1}
+
+        def report():
+            return {"text": "€" * 60}
+
+        app = create_mcp_server(
+            "shop",
+            tools=[stock, report],
+            allowed_hosts=["test"],
+            page_size=fixture["pageSize"],
+            max_result_bytes=fixture["maxResultBytes"],
+        )
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as client,
+        ):
+            self.client = client
+            params = {}
+            for names in fixture["pages"]:
+                page = (await self.send("tools/list", params)).json()["result"]
+                self.assertEqual([tool["name"] for tool in page["tools"]], names)
+                params = {"cursor": page["nextCursor"]} if "nextCursor" in page else {}
+            self.assertFalse(params)
+            error = (await self.send("tools/list", {"cursor": fixture["invalidCursor"]})).json()["error"]
+            self.assertEqual(error["code"], fixture["invalidParams"])
+            for case in fixture["calls"]:
+                result = await self.call(case["name"], {})
+                self.assertEqual(result.get("isError", False), case["isError"])
+
     async def test_sdk_resources_prompts_and_tool_metadata(self):
         from agent_inside import ToolKind, tool
         from mcp import types
@@ -71,7 +119,9 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             return {"public": 12, "cost": "private"}
 
         async def resources(ctx, params):
-            return types.ListResourcesResult(resources=[types.Resource(uri="shop://stock", name="stock")])
+            return types.ListResourcesResult(
+                resources=[types.Resource(uri="shop://" + name, name=name) for name in ("stock", "help")]
+            )
 
         async def resource(ctx, params):
             return types.ReadResourceResult(contents=[types.TextResourceContents(uri=params.uri, text="12")])
@@ -87,9 +137,10 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         app = create_mcp_server(
             "shop",
             title="Shop",
-            tools=Agent(None, tools=[stock]),
+            page_size=1,
+            tools=[stock],
             allowed_hosts=["test"],
-            tool_metadata={"stock": {"title": "Inventory", "_meta": {"app/view": "card"}}},
+            tool_metadata={stock: {"title": "Inventory", "openWorldHint": False, "_meta": {"app/view": "card"}}},
             on_list_resources=resources,
             on_read_resource=resource,
             on_list_prompts=prompts,
@@ -106,9 +157,14 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
 
             tool = (await fetch("tools/list"))["tools"][0]
             self.assertEqual(tool["title"], "Inventory")
+            self.assertFalse(tool["annotations"]["openWorldHint"])
             self.assertEqual(tool["_meta"]["app/view"], "card")
             self.assertNotIn("private", str(await self.call("stock", {})))
-            self.assertEqual((await fetch("resources/list"))["resources"][0]["name"], "stock")
+            first = await fetch("resources/list")
+            self.assertEqual([r["name"] for r in first["resources"]], ["stock"])
+            last = await fetch("resources/list", cursor=first["nextCursor"])
+            self.assertEqual([r["name"] for r in last["resources"]], ["help"])
+            self.assertNotIn("nextCursor", last)
             self.assertEqual((await fetch("resources/read", uri="shop://stock"))["contents"][0]["text"], "12")
             self.assertEqual((await fetch("prompts/list"))["prompts"][0]["name"], "count")
             self.assertEqual((await fetch("prompts/get", name="count"))["messages"][0]["content"]["text"], "count")
@@ -220,6 +276,11 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.calls, [("North", 4, None)] * 2)
 
     async def test_versioned_action_requires_host_approval_and_recovers_after_disconnect(self):
+        for reuse in (False, True):
+            with self.subTest(reuse_agent=reuse):
+                await self._versioned_action(reuse)
+
+    async def _versioned_action(self, reuse):
         from agent_inside import ToolKind, tool
 
         state = {"revision": "internal", "allowed": True, "approved": False}
@@ -277,15 +338,10 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
                 return False
             return {"approved": record, "authorized": True, "valid": True, "revision": context["revision"]}
 
-        agent = Agent(
-            None,
-            tools=[estimate, update],
-            approve=approve,
-            contract_version="1",
-        )
+        options = dict(tools=[estimate, update], approve=approve, contract_version="1")
         app = create_mcp_server(
             "test",
-            tools=agent,
+            **({"tools": Agent(None, **options)} if reuse else options),
             context=lambda req: state,
             allowed_hosts=["test"],
             operation=lambda req, name, args: ("booking-1", journal),

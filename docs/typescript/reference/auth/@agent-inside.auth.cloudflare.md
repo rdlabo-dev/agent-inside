@@ -178,32 +178,42 @@ Use a manual MCP server with Cloudflare's OAuth provider.
 mcp: object;
 ```
 
-###### mcp.authorization
-
-```ts
-readonly authorization: "manual";
-```
-
 ###### mcp.handle
 
 ```ts
-handle: (request: Request, access: Pick<Dispatch<C>, 'context'> & object, challenge?: Dispatch<C>['challenge']) =>
-  Promise<Response>;
+handle: (request: Request, access: Omit<Dispatch<C>, 'accessVersion'> & object) => Promise<Response>;
 ```
 
 Dispatch the authenticated MCP request with the resolved access.
 
 ###### Parameters
 
-| Parameter    | Type                                                |
-| ------------ | --------------------------------------------------- |
-| `request`    | `Request`                                           |
-| `access`     | `Pick`\<`Dispatch`\<`C`\>, `"context"`\> & `object` |
-| `challenge?` | `Dispatch`\<`C`\>\[`"challenge"`\]                  |
+| Parameter | Type                                                      |
+| --------- | --------------------------------------------------------- |
+| `request` | `Request`                                                 |
+| `access`  | `Omit`\<`Dispatch`\<`C`\>, `"accessVersion"`\> & `object` |
 
 ###### Returns
 
 `Promise`\<`Response`\>
+
+###### mcp.register
+
+```ts
+register: (...args: never[]) => unknown;
+```
+
+Only a server with host-supplied access supports SDK registration.
+
+###### Parameters
+
+| Parameter | Type      |
+| --------- | --------- |
+| ...`args` | `never`[] |
+
+###### Returns
+
+`unknown`
 
 ##### resourceMetadata
 

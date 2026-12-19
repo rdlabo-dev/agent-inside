@@ -64,6 +64,7 @@ Generated from source comments by `npm run api:update`.
 ### Types
 
 - `WorkersAuthOptions` Use a manual MCP server with Cloudflare's OAuth provider.
+  - `mcp.register` Only a server with host-supplied access supports SDK registration.
   - `mcp.handle` Dispatch the authenticated MCP request with the resolved access.
   - `authorize` Resolve the principal's access using the current Workers environment.
   - `authorize().context` Bind application services only after narrowing the grant. Return null to deny.
@@ -75,6 +76,7 @@ Generated from source comments by `npm run api:update`.
   - `storage().delete` Revoke a personal token by ID.
   - `storage().list` List the personal tokens belonging to this principal.
 - `WorkspaceOptions` Set the workspace URLs, MCP server and access rules shared across requests.
+  - `mcp.register` Only a server with host-supplied access supports SDK registration.
   - `mcp.handle` Dispatch the authenticated MCP request with the resolved access.
 - `WorkspaceRecord` Represents a personal token, an action awaiting consumption or a temporary token issuance record.
 - `WorkspaceStore` Live records only. Conditional writes and deletes must be atomic on the primary.
@@ -505,13 +507,14 @@ Generated from source comments by `npm run api:update`.
   - `sdk().server.getCapabilities` Read the capabilities advertised by the connected server.
   - `sdk().close` Release the SDK server after the request completes.
   - `auth.authenticate` Resolve MCP request credentials or return an authentication response.
-  - `auth.authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
   - `auth.authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
+  - `auth.authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
 - `McpAuth` Resolves bearer credentials to a tool context or an HTTP response. Change `accessVersion` whenever effective access changes.
   - `authenticate` Resolve MCP request credentials or return an authentication response.
-  - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
   - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
-- `McpRequestOptions` Supplies trusted tool context and approval handling. Set `consumeApproval` to null to hide actions.
+  - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
+- `McpRequestOptions` Supplies trusted tool context and approval handling. Use readOnly to hide actions.
+  - `challenge` Challenge a disclosable operation that needs additional OAuth consent.
   - `consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
 - `McpServer` Handles requests or registers tools on a fresh SDK server using access supplied by the host.
   - `register` Attach to a fresh official McpServer before connecting an SDK transport.

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Breaking changes for MCP adapters.** Key TypeScript `toolMetadata` by
+  tool object in a `Map` and Python `tool_metadata` by function. Move
+  TypeScript `annotations` hints into those entries and set titles on tools.
+  For manual HTTP access, replace `consumeApproval: null` with `readOnly: true`
+  and move the third `handle` argument into `access.challenge`. Forward
+  `register` when wrapping a manual server for Workers. The `authorization`
+  tag is gone. See the [TypeScript](sdk/typescript/mcp/README.md) and
+  [Python](docs/python/mcp.md) examples.
+
 - **Breaking change for TypeScript Auth.** Pass `createAuth()` directly to
   `createMcpServer({ auth, ... })`. Replace `forCredential` with a membership
   `context(grant)` factory and replace restrictions with selected `resourceIds`.

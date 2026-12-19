@@ -58,28 +58,28 @@ export interface ServerOptions<T extends PortableTools> extends ServerInfo {
     maxResultBytes?: number;
     maxCallsPerSecond?: number;
     tools: T;
-    annotations?: Partial<Record<keyof NoInfer<T> & string, {
-        title?: string;
+    toolMetadata?: ReadonlyMap<NoInfer<T>[keyof T], {
         destructiveHint?: boolean;
         idempotentHint?: boolean;
         openWorldHint?: boolean;
         icons?: Icon[];
         _meta?: Record<string, unknown>;
-    }>>;
+    }>;
     allowedOrigins?: readonly string[];
 }
 export type McpServerOptions<T extends PortableTools> = ServerOptions<T> & {
     auth?: never;
 };
-interface RequestAccess<C> {
+export interface RequestAccess<C> {
+    readOnly?: boolean;
+    challenge?: ((tool: PortableTools[string]) => Promise<Response | undefined>) | undefined;
     context: C;
-    consumeApproval?: undefined | null | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
+    consumeApproval?: undefined | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
 }
 export interface McpAuth<C extends object> {
     authenticate(request: Request): Promise<(RequestAccess<C> & {
         scopes?: never;
         accessVersion: string;
-        challenge?: ((tool: PortableTools[string]) => Promise<Response | undefined>) | undefined;
     }) | Response>;
 }
 export type AuthenticatedMcpServerOptions<T extends PortableTools> = ServerOptions<T> & {
@@ -88,12 +88,10 @@ export type AuthenticatedMcpServerOptions<T extends PortableTools> = ServerOptio
 export type McpRequestOptions<T extends PortableTools> = RequestAccess<ToolServices<T>>;
 type AccessOptions<T extends PortableTools, A> = A & Record<Exclude<A extends unknown ? keyof A : never, keyof McpRequestOptions<T>>, never>;
 export interface McpServer<T extends PortableTools> {
-    readonly authorization: 'manual';
     register<S extends SdkServer, A extends McpRequestOptions<T> = McpRequestOptions<T>>(sdk: S, access: AccessOptions<T, A>): S;
-    handle<A extends McpRequestOptions<T>>(request: Request, options: AccessOptions<T, A>, challenge?: (tool: PortableTools[string]) => Promise<Response | undefined>): Promise<Response>;
+    handle<A extends McpRequestOptions<T>>(request: Request, options: AccessOptions<T, A>): Promise<Response>;
 }
 export interface AuthenticatedMcpServer {
-    readonly authorization: 'bearer';
     handle(request: Request): Promise<Response>;
 }
 ```
