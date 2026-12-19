@@ -115,10 +115,10 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             resumed = current.thread(id=thread.id, scope="owner")
             if committed:
                 with patch.dict(journal.saved, question="different"):
-                    self.assertFalse(await resumed.discard("first", context=ctx))
+                    self.assertFalse(await resumed.discard("first"))
                 with self.assertRaises(PermissionError):
                     await resumed.recover("first", context=ctx)
-            self.assertTrue(await resumed.discard("first", context=ctx))
+            self.assertTrue(await resumed.discard("first"))
             self.assertEqual(journal.saved["state"], "cancelled")
             self.assertFalse(ctx["writes"])
             self.assertEqual((await resumed.run("hello", context=ctx)).text, "hi")
@@ -277,7 +277,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             await thread.recover(first.run_id, context=ctx)
         resumed = agent.thread(id=thread.id, scope="owner")
         with patch.dict(journal.saved["previewResult"], revision="other"):
-            self.assertFalse(await resumed.discard(first.run_id, context=ctx))
+            self.assertFalse(await resumed.discard(first.run_id))
             with self.assertRaisesRegex(ValueError, "Pending operation changed"):
                 await resumed.recover(first.run_id, context=ctx)
         second = await resumed.recover(first.run_id, context=ctx)
@@ -286,7 +286,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         for approved in (True, False):
             with self.assertRaisesRegex(ValueError, "No matching interrupt"):
                 await resumed.resume(interrupt_id=first.interrupt.id, approved=approved, context=ctx)
-        self.assertTrue(await resumed.discard(first.run_id, context=ctx))
+        self.assertTrue(await resumed.discard(first.run_id))
         self.assertFalse(ctx["writes"])
 
     async def test_shared_reservations(self):
@@ -439,7 +439,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
 
     async def test_checkpoint_is_corrected_before_consuming_steering(self):
         store = memory_store()
-        thread = Agent(Model({"text": "four"}, {"text": "three"})).threads(store).thread(scope="shop")
+        thread = Agent(Model({"text": "four"}, {"text": "three"})).threads(store, version="1").thread(scope="shop")
         seen = []
 
         class Queue(list):
@@ -472,7 +472,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                     tools=[update],
                 ).threads(store, version=version)
                 with self.assertRaises(PermissionError):
-                    await current.thread(id=thread.id, scope="other").discard(pending.run_id, context=ctx)
+                    await current.thread(id=thread.id, scope="other").discard(pending.run_id)
                 ctx["edit"] = allowed
                 same = current.thread(id=thread.id, scope="owner")
                 if allowed:
@@ -480,16 +480,16 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                 else:
                     with self.assertRaises(PermissionError):
                         await same.recover(pending.run_id, context=ctx)
-                self.assertFalse(await same.discard("wrong", context=ctx))
+                self.assertFalse(await same.discard("wrong"))
                 with patch.object(journal, "cancel", return_value=False):
-                    self.assertFalse(await same.discard(pending.run_id, context=ctx))
+                    self.assertFalse(await same.discard(pending.run_id))
                 with patch.object(same, "_save", side_effect=ConnectionError), self.assertRaises(ConnectionError):
-                    await same.discard(pending.run_id, context=ctx)
+                    await same.discard(pending.run_id)
                 same = current.thread(id=thread.id, scope="owner")
                 with patch.object(journal, "cancel", side_effect=AssertionError("already cancelled")):
                     with patch.dict(journal.saved, question="other"):
-                        self.assertFalse(await same.discard(pending.run_id, context=ctx))
-                    self.assertTrue(await same.discard(pending.run_id, context=ctx))
+                        self.assertFalse(await same.discard(pending.run_id))
+                    self.assertTrue(await same.discard(pending.run_id))
                 self.assertEqual(journal.saved["state"], "cancelled")
                 with self.assertRaises(ValueError):
                     await thread.recover(pending.run_id, context=ctx)
@@ -515,14 +515,14 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             await denied.recover(result.run_id, context=ctx)
         paused = await resumed.recover(result.run_id, limits={"max_tokens": 0}, context=ctx)
         self.assertEqual(paused.status, "budget_exceeded")
-        self.assertFalse(await resumed.discard("stale", context=ctx))
+        self.assertFalse(await resumed.discard("stale"))
         original = deepcopy(journal.saved)
         journal.saved["previewResult"]["revision"] = "other"
-        self.assertFalse(await resumed.discard(result.run_id, context=ctx))
+        self.assertFalse(await resumed.discard(result.run_id))
         journal.saved = {**original, "state": "claimed"}
-        self.assertFalse(await resumed.discard(result.run_id, context=ctx))
+        self.assertFalse(await resumed.discard(result.run_id))
         journal.saved = original
-        self.assertTrue(await resumed.discard(result.run_id, context=ctx))
+        self.assertTrue(await resumed.discard(result.run_id))
         self.assertEqual(journal.saved["state"], "cancelled")
         with self.assertRaises(ValueError):
             await resumed.resume(interrupt_id=result.interrupt.id, approved=True, context=ctx)
@@ -542,11 +542,11 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             await new.run("four", run_id="offline", context=ctx)
         journal = store.journals["tenant", new.id, "offline"]
         with patch.object(new, "_save", side_effect=ConnectionError), self.assertRaises(ConnectionError):
-            await new.discard("offline", context=ctx)
+            await new.discard("offline")
         new = unused.thread(id=new.id, scope="tenant")
         with patch.dict(journal.saved, question="other"):
-            self.assertFalse(await new.discard("offline", context=ctx))
-        self.assertTrue(await new.discard("offline", context=ctx))
+            self.assertFalse(await new.discard("offline"))
+        self.assertTrue(await new.discard("offline"))
         with self.assertRaises(ValueError):
             await new.recover("offline", context=ctx)
 
@@ -575,7 +575,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(journal.loads, 1)
         restarted = fresh.thread(id=current.id, scope="tenant")
-        self.assertFalse(await restarted.discard(run_id, context=ctx))
+        self.assertFalse(await restarted.discard(run_id))
         self.assertEqual((await restarted.recover(run_id, context=ctx)).text, "saved")
         self.assertEqual(ctx["writes"], [3])
 
@@ -596,10 +596,10 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
 
         store = memory_store()
         account = Account()
-        thread = Agent(Offline()).threads(store).thread(scope="user")
+        thread = Agent(Offline()).threads(store, version="1").thread(scope="user")
         with self.assertRaises(ConnectionError):
             await thread.run("stock", run_id="first", budget=account)
-        resumed = Agent(Model({"text": "free"})).threads(store).thread(id=thread.id, scope="user")
+        resumed = Agent(Model({"text": "free"})).threads(store, version="1").thread(id=thread.id, scope="user")
         with self.assertRaisesRegex(ValueError, "Budget"):
             await resumed.recover("first")
         self.assertFalse(await resumed.discard("first"))
@@ -624,11 +624,11 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             def generate(self, *args, **kwargs):
                 raise ConnectionError()
 
-        thread = Agent(Offline()).threads(store).thread(scope="staff")
+        thread = Agent(Offline()).threads(store, version="1").thread(scope="staff")
         with self.assertRaises(ConnectionError):
             await thread.run("count", run_id="one")
         model = Model({"text": "12"}, {"text": "again 12"})
-        agent = Agent(model).threads(store)
+        agent = Agent(model).threads(store, version="1")
         fresh = agent.thread(id=thread.id, scope="staff")
         result = await fresh.recover("one")
         self.assertEqual(result.text, "12")
@@ -972,6 +972,173 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         for scope in (None, [], ["acct", ""], [None], 42):
             with self.assertRaises(ValueError):
                 agent.thread(scope=scope)
+
+    async def test_checkpoint_reuses_a_matching_read_after_restart(self):
+        calls = []
+
+        def stock(sku: str):
+            calls.append(sku)
+            return {"count": len(calls)}
+
+        read = {"calls": [{"name": "stock", "args": {"sku": "red"}}]}
+
+        class Offline(Model):
+            def generate(self, *args, **kwargs):
+                if self.requests:
+                    raise ConnectionError
+                return super().generate(*args, **kwargs)
+
+        store = memory_store()
+        tools = [stock, update]
+        thread = Agent(Offline(read), tools=tools).threads(store, version="1").thread(scope="owner")
+        with self.assertRaises(ConnectionError):
+            await thread.run("stock", run_id="lookup", context={})
+        other = Agent(Model(), tools=tools).threads(store, version="2").thread(id=thread.id, scope="owner")
+        with self.assertRaisesRegex(PermissionError, "version"):
+            await other.recover("lookup", context={})
+        model = Model(read, {"text": "one"})
+        agent = Agent(model, tools=tools).threads(store, version="1")
+        result = await agent.thread(id=thread.id, scope="owner").recover("lookup", context={})
+        self.assertEqual(result.text, "one")
+        self.assertEqual(calls, ["red"])
+        self.assertNotIn("checkpoint", store.records["owner", thread.id])
+
+    async def test_approval_deadline_survives_reopen(self):
+        ctx = dict(revision="v1", writes=[])
+        agent = Agent(Model({"calls": [{"name": "update", "args": {"guests": 4}}]}), tools=[update]).threads(
+            memory_store(), version="1"
+        )
+        thread = agent.thread(scope="shop")
+        turn = await thread.run("change", context=ctx)
+        saved = agent.thread(id=thread.id, scope="shop")
+        with patch("agent_inside._thread._now_ms", return_value=turn.interrupt.expires_at):
+            with self.assertRaisesRegex(ValueError, "expired"):
+                await saved.resume(interrupt_id=turn.interrupt.id, approved=True, context=ctx)
+            with self.assertRaisesRegex(ValueError, "expired"):
+                await saved.recover(turn.run_id, context=ctx)
+            self.assertTrue(await saved.discard(turn.run_id))
+        self.assertEqual(ctx["writes"], [])
+
+    async def test_expiry_during_claim_requires_reconciliation(self):
+        store = memory_store()
+        thread = action_thread(Model({"calls": [{"name": "update", "args": {"guests": 4}}]}), [update], store=store)
+        ctx = dict(revision="v1", writes=[])
+        turn = await thread.run("change", context=ctx)
+        journal = store.journals["owner", thread.id, turn.run_id]
+        claim = journal.claim
+        with patch("agent_inside._thread._now_ms", return_value=turn.interrupt.expires_at - 1) as clock:
+
+            def delayed(record):
+                clock.return_value += 1
+                return claim(record)
+
+            journal.claim = delayed
+            with self.assertRaisesRegex(ValueError, "expired"):
+                await thread.resume(interrupt_id=turn.interrupt.id, approved=True, context=ctx)
+            self.assertFalse(await thread.discard(turn.run_id))
+        self.assertEqual(ctx["writes"], [])
+
+    async def test_durable_history_supports_typed_answers_without_a_checkpoint(self):
+        store = memory_store()
+        model = Model({"text": '{"count":4}'}, {"text": "four"})
+        agent = Agent(model).threads(store)
+        thread = agent.thread(scope="owner")
+        result = await thread.run("count", output=Stock)
+        self.assertEqual(result.output, {"count": 4})
+        self.assertNotIn("checkpoint", store.records["owner", thread.id])
+        await agent.thread(id=thread.id, scope="owner").run("repeat")
+        self.assertEqual(model.requests[-1]["history"], [{"user": "count", "assistant": '{"count":4}'}])
+
+    async def test_deadline_checked_after_final_authorization(self):
+        store = memory_store()
+        clock = 100
+        writes = []
+
+        async def enabled(context):
+            nonlocal clock
+            if context.saved and context.saved["state"] == "claimed":
+                clock = deadline
+            return True
+
+        @tool(kind=ToolKind.ACTION, enabled=enabled)
+        def change(*, expected_version):
+            writes.append(True)
+            return "changed"
+
+        thread = action_thread(Model({"calls": [{"name": "change", "args": {}}]}), [change], store=store)
+        journal = PendingJournal()
+        store.journals["owner", thread.id, "one"] = journal
+        with patch("agent_inside._thread._now_ms", side_effect=lambda: clock):
+            turn = await thread.run("change", run_id="one", context=journal)
+            deadline = turn.interrupt.expires_at
+            with self.assertRaisesRegex(ValueError, "expired"):
+                await thread.resume(interrupt_id=turn.interrupt.id, approved=True, context=journal)
+        self.assertFalse(writes)
+        self.assertFalse(await thread.discard(turn.run_id))
+
+    async def test_per_account_token_limit_is_shared_across_threads(self):
+        from agent_inside import Metered
+
+        model = Model(Metered({"text": "yes"}, 3), Metered({"text": "too much"}, 2), Metered({"text": "ok"}, 3))
+        agent = Agent(model)
+        budget = {"account_id": "alice", "limit_tokens": 4}
+        self.assertEqual((await agent.run("stock", budget=budget)).text, "yes")
+        stopped = await agent.thread().run("again", budget=budget)
+        self.assertEqual(stopped.error_code, "budget_exceeded")
+        self.assertEqual(stopped.usage.total_tokens, 2)
+        denied = await agent.run("blocked", budget=budget)
+        self.assertEqual(denied.error_code, "budget_exceeded")
+        self.assertEqual(denied.usage.total_tokens, 0)
+        self.assertEqual((await agent.run("stock", budget={**budget, "account_id": "bob"})).text, "ok")
+        self.assertEqual(len(model.requests), 3)
+
+    async def test_token_hold_blocks_concurrent_inference(self):
+        from agent_inside import Metered
+
+        started, release = asyncio.Event(), asyncio.Event()
+
+        class Slow:
+            async def generate(self, *args, **kwargs):
+                started.set()
+                await release.wait()
+                return Metered({"text": "ok"}, 2)
+
+        agent = Agent(Slow())
+        budget = {"account_id": "shop", "monthly_tokens": 100, "used_tokens": 50}
+        task = asyncio.create_task(agent.run("first", budget=budget))
+        await asyncio.wait_for(started.wait(), 1)
+        try:
+            self.assertEqual(
+                (await asyncio.wait_for(agent.run("second", budget=budget), 1)).error_code, "budget_exceeded"
+            )
+        finally:
+            release.set()
+            await task
+        self.assertEqual((await agent.run("third", budget=budget)).text, "ok")
+
+    async def test_monthly_balance_rolls_over_without_changing_checkpoint_owner(self):
+        from agent_inside import Metered
+
+        budget = {"account_id": "shop", "monthly_tokens": 10}
+
+        class Offline(Model):
+            def generate(self, *args, **kwargs):
+                raise ConnectionError
+
+        store = memory_store()
+        agent = Agent(Offline()).threads(store, version="v1")
+        thread = agent.thread(scope="owner")
+        with patch("agent_inside.datetime") as clock:
+            clock.now.return_value.strftime.return_value = "2026-12"
+            with self.assertRaises(ConnectionError):
+                await thread.run("count", run_id="lookup", budget=budget)
+            clock.now.return_value.strftime.return_value = "2027-01"
+            self.assertFalse(await thread.discard("lookup", budget={**budget, "account_id": "other"}))
+            self.assertTrue(await thread.discard("lookup", budget=budget))
+            online = Agent(Model(Metered({"text": "four"}, 7), Metered({"text": "six"}, 7)))
+            self.assertEqual((await online.run("count", budget=budget)).text, "four")
+            clock.now.return_value.strftime.return_value = "2027-02"
+            self.assertEqual((await online.run("again", budget=budget)).text, "six")
 
     async def test_structured_thread(self):
         model = Model({"text": '{"count":3}'}, {"text": '{"count":"wrong"}'}, {"text": "3"}, {"text": "still 3"})

@@ -262,7 +262,7 @@ Keep `paginate` on reads. For streamed results the final yield becomes the resul
 ## Review every old approval callback
 
 - Review what `approve: () => true` actually meant. Choose `'not_required'` only when immediate execution is safe or a trusted layer enforces the decision. Preserve denial rules in authorization. Returning `'required'` requests confirmation and does not deny access.
-- Both `'required'` and a function such as `approval: ({ quantity }) => quantity > 100 ? 'required' : 'not_required'` require a preview. A host can tighten policy with `execution.requireApproval`. Supply a preview for every action subject to that policy.
+- Both `'required'` and a function such as `approval: ({ quantity }) => quantity > 100 ? 'required' : 'not_required'` require a preview.
 - If the model needs to review the proposed changes, set `execution.reviewPreview` to an async callback returning `'continue'` or `'stop'`. It receives display fields without the revision. Continuing still requires any human approval specified by policy.
 - Keep previews side-effect free. Return at most 16 KiB of plain JSON with nonblank `revision` and `summary`, a `changes` object and optional string `warnings`. Each change contains `before`, `after` or both. Include fees, targets and other material facts. Never put secrets in display fields.
 - Use the normalized arguments in `execute`. Enforce authorization and `expectedVersion` in the write transaction. Return `{ status: 'version_conflict' }` only when the operation had **no effect**. Persist the idempotency key and result in the business service. The runtime alone cannot guarantee exactly-once delivery to another system.

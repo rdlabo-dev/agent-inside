@@ -399,7 +399,7 @@ test('AI SDK offers each automatic forecast with its action', async () => {
     provider,
     tools,
     storage: { conversations: lockedStore() },
-    execution: { requireApproval: true, version: '1' },
+    execution: { version: '1' },
   });
   const result = await agent.thread({ scope: ['alice'] }).run('red', { context });
   assert.deepEqual(seen, ['Release']);

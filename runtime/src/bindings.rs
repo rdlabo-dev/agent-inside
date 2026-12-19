@@ -266,14 +266,21 @@ pub fn page_result(source: &str, version: &str, cursor: Option<String>) -> Strin
 #[cfg(any(target_arch = "wasm32", feature = "python"))]
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 #[cfg_attr(all(not(target_arch = "wasm32"), feature = "python"), pyfunction)]
+pub fn approval_ttl_ms() -> u32 {
+    crate::policy::APPROVAL_TTL_MS
+}
+
+#[cfg(any(target_arch = "wasm32", feature = "python"))]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+#[cfg_attr(all(not(target_arch = "wasm32"), feature = "python"), pyfunction)]
 pub fn resume_decision(
     state: &str,
     approved: bool,
     same_target: bool,
+    expired: bool,
     has_receipt: bool,
 ) -> String {
-    // Journal expiry is checked by the host at approval and atomic claim.
-    crate::interrupt::resume(state, approved, same_target, false, has_receipt).to_owned()
+    crate::interrupt::resume(state, approved, same_target, expired, has_receipt).to_owned()
 }
 
 #[cfg(all(not(target_arch = "wasm32"), feature = "python"))]
@@ -283,6 +290,7 @@ fn _turn(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(read_summaries, module)?)?;
     module.add_function(wrap_pyfunction!(accepts_arguments, module)?)?;
     module.add_function(wrap_pyfunction!(page_result, module)?)?;
+    module.add_function(wrap_pyfunction!(approval_ttl_ms, module)?)?;
     module.add_function(wrap_pyfunction!(resume_decision, module)?)?;
     module.add_class::<Turn>()
 }

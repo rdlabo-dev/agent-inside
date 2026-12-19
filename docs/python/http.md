@@ -1,5 +1,7 @@
 # Serve chat over HTTP
 
+See the [shared JSON and SSE contract](../sdk-differences.md#shared-http-contract) for both SDKs.
+
 With Starlette installed, call `agent.handle` in an authenticated POST route. Send a JSON object with just a `message`
 string. The adapter rejects bodies over 1 MiB and extra fields. Choose SSE
 with `Accept: text/event-stream`. Only the final event contains the answer.
@@ -22,9 +24,9 @@ with a configured store. Keep one ID per chat and serialize session updates.
 For one question without saving history, pass `thread_id=None` on an
 unversioned agent.
 
-On `confirmation_required`, show `interrupt.preview`. Send the guest’s
+When `meta.interrupt` is present, display its summary, changes and warnings. Send the guest’s
 explicit decision to a separate authenticated route that [reopens the
-thread](conversations.md#resume-an-action) and resumes with `interrupt.id`.
+thread](conversations.md#resume-an-action) and resumes with `meta.interrupt.interruptId`.
 
 ## Handle errors
 
@@ -51,7 +53,7 @@ on these failures so the host can recover the turn.
 ## Choose public fields
 
 For a typed result, supply `output` and a synchronous `serialize` function
-that selects a public dictionary. The [inventory example](../../examples/python/screen.py)
+that selects a public JSON value in `data`. The [inventory example](../../examples/python/screen.py)
 demonstrates the same stock card in both formats. To render a draft, pass
 `serialize_proposal=lambda draft: draft["args"]` only when every argument is
 public. Otherwise select individual fields. By default no draft values

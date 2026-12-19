@@ -1,3 +1,4 @@
+import writePolicy from '../tools/write-policy.js';
 import { settledUSD, usageSummary } from './cost.js';
 import { policy } from '../wasm.js';
 import { amount, within } from './decimal.js';
@@ -86,7 +87,7 @@ interface MonthlyTokens extends AllowanceOptions {
 export type TokenAllowance = (AllowanceOptions & { limitTokens: number; monthlyTokens?: never }) | MonthlyTokens;
 
 export function tokenAllowance(options: TokenAllowance) {
-  const { usedTokens, scope, store, maxTurnTokens = 12000 } = options;
+  const { usedTokens, scope, store, maxTurnTokens = writePolicy.turnTokens } = options;
   if (options.limitTokens !== undefined && options.monthlyTokens !== undefined)
     throw new TypeError('Choose either limitTokens or monthlyTokens');
   const monthly = options.limitTokens === undefined;

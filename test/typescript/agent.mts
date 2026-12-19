@@ -177,7 +177,7 @@ const owner = { scope: ['shop'] as const };
 createAgent(plain).thread().resume(decision);
 // @ts-expect-error Checkpoints require a tool catalog.
 createAgent({ model: provider }).threads(storage, checkpoints);
-// @ts-expect-error Read-only catalogs cannot require approval.
+// @ts-expect-error Approval belongs to the tool, even for a catalog with actions.
 createAgent(plain).threads(storage, { ...checkpoints, requireApproval: true });
 const manual = createAgent(plain).threads(storage, checkpoints).thread(owner);
 manual.recover('r');
@@ -492,8 +492,8 @@ createAgent({ model: provider, tools: { selected, reserve: tool(action) } })
 
 const scopedTools: import('@agent-inside/core').Tools<typeof context> = protectedOptions.tools;
 const scopedThread = createAgent({ model: provider, tools: scopedTools })
-  .threads(storage, { ...checkpoints, requireApproval: true })
+  .threads(storage, checkpoints)
   .thread(identity);
-scopedThread.resume(decision, { context });
+scopedThread.resume?.(decision, { context });
 // @ts-expect-error A dynamic catalog must retain the required application context.
-scopedThread.resume(decision);
+scopedThread.resume?.(decision);

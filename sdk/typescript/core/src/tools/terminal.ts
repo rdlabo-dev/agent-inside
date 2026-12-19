@@ -189,7 +189,6 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
   }
   const boundary = Symbol();
   const review = Symbol();
-  const forceApproval = Symbol();
   const waiting = new WeakMap<object, ToolPreview>();
   function conflict(result: unknown) {
     return record(result) && Object.keys(result).length === 1 && result.status === 'version_conflict';
@@ -219,10 +218,9 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
         if (!proceed) return { status: 'confirmation_required' as const, proposal: { name, args } };
       }
       const consume = (ctx as { [consumeApproval]?: HostApproval })?.[consumeApproval];
-      const required =
-        !!consume || (ctx as { [forceApproval]?: boolean })?.[forceApproval] || requirement === 'required';
+      const required = !!consume || requirement === 'required';
       let hostKey: string | undefined;
-      if (required && consume && preview && !receipt) {
+      if (consume && preview && !receipt) {
         if (!available(options.enabled, request.context)) throw new Error('Tool disabled');
         if (reauthorize) await reauthorize();
         request.abortSignal?.throwIfAborted();
@@ -308,7 +306,6 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
               started = true;
               (ctx as DispatchObserver | undefined)?.[actionStart]?.(key);
             },
-            [forceApproval]: observer.requireApproval,
             [review]: observer.reviewPreview,
             [boundary]: journal,
           }

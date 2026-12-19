@@ -373,7 +373,7 @@ for (const channel of ['sdk', 'workers'])
     }
   });
 
-for (const mode of ['stop', 'continue', 'stricter', 'cancel']) {
+for (const mode of ['stop', 'continue', 'implicit', 'cancel']) {
   test('preview review ' + mode + ' cannot grant human approval', async () => {
     const seen = [];
     const controller = new AbortController();
@@ -386,7 +386,7 @@ for (const mode of ['stop', 'continue', 'stricter', 'cancel']) {
           kind: 'action',
           description: 'Update reservation',
           inputSchema: z.object({ reservationId: z.string(), guests: z.number() }),
-          approval: mode === 'stricter' ? 'not_required' : 'required',
+          ...(mode !== 'implicit' && { approval: 'required' }),
           preview() {
             if (mode === 'cancel') controller.abort();
             return approval.initialPreview;
@@ -401,7 +401,6 @@ for (const mode of ['stop', 'continue', 'stricter', 'cancel']) {
       { conversations: lockedStore() },
       {
         version: '1',
-        requireApproval: mode === 'stricter',
         async reviewPreview(display) {
           seen.push(structuredClone(display));
           return mode === 'stop' ? 'stop' : 'continue';
@@ -413,7 +412,7 @@ for (const mode of ['stop', 'continue', 'stricter', 'cancel']) {
     const { revision, ...display } = approval.initialPreview;
     assert.deepEqual(seen, mode === 'cancel' ? [] : [display]);
     assert.equal(writes, 0);
-    if (mode === 'continue' || mode === 'stricter') {
+    if (mode === 'continue' || mode === 'implicit') {
       assert.equal(first.finishReason, 'interrupted');
       const result = await thread.resume({ interruptId: first.interrupt.interruptId, approved: true });
       assert.equal(result.finishReason, 'completed');

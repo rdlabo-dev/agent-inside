@@ -26,7 +26,7 @@ Handle a Starlette POST containing a message and return JSON or a server-sent ev
 threads(storage, *, version=None)
 ```
 
-Attach a locking conversation store and optionally bind the version of its actions.
+Store completed turns. Supply a version to checkpoint reads and journal actions.
 
 #### `thread`
 
@@ -55,7 +55,7 @@ Run one turn without retaining history. Supply completed pairs as prior.
 ### `Interrupt`
 
 ```python
-Interrupt(id: str, preview: dict)
+Interrupt(id: str, preview: dict, expires_at: int)
 ```
 
 A decision identifier and the public change shown to the person approving it.
@@ -123,7 +123,7 @@ Recover a checkpoint by run ID with its original journal. Recovery never grants 
 #### `discard`
 
 ```python
-discard(run_id, *, context=None, budget=None)
+discard(run_id, *, budget=None)
 ```
 
 Return True when the matching checkpoint is cleared. A claimed write requires reconciliation.

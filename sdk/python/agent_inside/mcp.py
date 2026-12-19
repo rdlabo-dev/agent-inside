@@ -165,7 +165,7 @@ def create_mcp_server(
             for key, spec in operations.mcp_specs():
                 if selected is not None and key != selected:
                     continue
-                if spec["kind"] == "action" and not operations.versioned:
+                if spec["kind"] == "action" and operations.version is None:
                     continue
                 if not await operations.allowed(key, private):
                     continue

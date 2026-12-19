@@ -268,9 +268,7 @@ type HasAction<T> = T extends Catalog ? Tools<Services<T>> extends T ? boolean :
     never
 ] ? false : boolean : true : false;
 type Capabilities<O, E extends ExecutionConfig> = HasAction<Entries<O>> extends false ? E : E & {
-    interrupts: E extends {
-        requireApproval: true;
-    } ? true : 'checkpoints' extends keyof E ? HasAction<Entries<O>> : true;
+    interrupts: 'checkpoints' extends keyof E ? HasAction<Entries<O>> : true;
 };
 type Threads<O> = {
     threads(storage: ThreadStorage): ScopedAgent<ThreadContext<O>, undefined>;
@@ -278,7 +276,6 @@ type Threads<O> = {
         checkpoints: true;
     } ? Entries<O> extends Record<string, ToolOperation<never>> ? unknown : never : unknown) & (HasAction<Entries<O>> extends false ? {
         checkpoints: true;
-        requireApproval?: false;
     } : unknown)): ScopedAgent<ThreadContext<O>, Capabilities<O, E>>;
 };
 export type AgentOf<O> = Agent<ThreadContext<O>> & Threads<O>;
@@ -1424,6 +1421,7 @@ declare const _default: {
             readonly journaled: "confirm";
         };
     };
+    readonly approvalTtlMs: 300000;
     readonly reconcile: {
         readonly completed: "completed";
         readonly not_executed: "invalidated";
@@ -1437,6 +1435,7 @@ declare const _default: {
         readonly invalidated: "conflict";
         readonly pending: "approve";
     };
+    readonly turnTokens: 12000;
 };
 
 // transport/errors.d.ts
@@ -1621,7 +1620,6 @@ export type ExecutionConfig = {
     readonly checkpoints?: true;
     readonly version: string;
     readonly ttlMs?: number;
-    readonly requireApproval?: boolean;
     readonly reviewPreview?: PreviewReview;
 };
 

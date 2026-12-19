@@ -10,6 +10,7 @@ export default {
       "journaled": "confirm"
     }
   },
+  "approvalTtlMs": 300000,
   "reconcile": {
     "completed": "completed",
     "not_executed": "invalidated",
@@ -22,5 +23,6 @@ export default {
     "expired": "conflict",
     "invalidated": "conflict",
     "pending": "approve"
-  }
+  },
+  "turnTokens": 12000
 } as const;

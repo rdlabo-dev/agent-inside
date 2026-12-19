@@ -41,11 +41,11 @@ turn. Events and trace entries identify each new inference segment separately.
 The public HTTP response excludes the execution ID.
 
 Cancellation stops work but preserves saved evidence. After cancellation or
-disconnect, pass the same trusted context to `await thread.discard(turn.runId, { context })` to abandon a read-only
-checkpoint. Supply the original budget account and fresh context. Discard returns
+disconnect, pass the same trusted context to `await thread.discard(turn.runId, { context })` to abandon a read checkpoint or a pending approval.
+Recovering a pending approval returns the saved preview without executing the action. Supply the original budget account and fresh context. Discard returns
 true only when the matching checkpoint was removed.
 It preserves conversation history and settled charges. A stale ID, different
-owner, approval or write receipt prevents removal. Store failures reject.
+owner, claim or write receipt prevents removal. Store failures reject.
 
 Recovery from a read starts a new, separately metered inference segment. Pass the same
 budget account, fresh balances and appropriate limits on each segment.
@@ -150,7 +150,7 @@ Reject unknown versions. Migrate a copy under lock using an explicit reader
 for its original version before replacing the record. Never reset a claim.
 
 Checkpoints bind the available tool names and access version to the stored
-snapshot. Only the original owner can discard a matching unfinished read after
+snapshot. Only the original owner can discard a matching unfinished request after
 access changes. Discard never restores prior messages or retries an operation.
 Older readers reject the optional `access` field. Upgrade readers together and
 start fresh conversations when moving to the new storage keys.

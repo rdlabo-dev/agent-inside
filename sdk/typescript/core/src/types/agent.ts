@@ -125,7 +125,7 @@ type ThreadMethods<C, O, E extends Mode> = { readonly id: string } & (E extends 
           ...args: Args<C, RunSettings<T, O>>
         ) => Promise<RunResult<never, string>>;
         /**
-         * With checkpoints enabled, discard a read checkpoint. Returns false if removal is unsafe.
+         * With checkpoints enabled, discard a read or pending approval checkpoint. Returns false if removal is unsafe.
          * @param runId - The run ID saved with the checkpoint.
          * @param args - Owner context and budget for the stored run.
          * @since 0.1.0

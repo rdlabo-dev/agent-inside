@@ -5,6 +5,7 @@ import json
 import uuid
 from collections import OrderedDict
 from copy import copy, deepcopy
+from datetime import UTC, datetime
 
 from ._contracts import Interrupt, Metered, ProviderFailure, Result, Usage
 from ._schema import _matches, _portable, _schema
@@ -73,6 +74,32 @@ def _visible(history, plan):
     return deepcopy(rows)
 
 
+class _TokenAccount:
+    """Process-local token holds. Rust owns admission and settlement."""
+
+    def __init__(
+        self, accounts, *, account_id, limit_tokens=None, monthly_tokens=None, used_tokens=0, max_turn_tokens=None
+    ):
+        if (
+            not isinstance(account_id, str)
+            or not account_id.strip()
+            or (limit_tokens is None) == (monthly_tokens is None)
+        ):
+            raise ValueError("Expected an account ID and exactly one token limit")
+        month = datetime.now(UTC).strftime("%Y-%m") if monthly_tokens is not None else None
+        self.scope = _wire(["tokens", account_id, monthly_tokens is not None])
+        self.balance = (self.scope, month)
+        self.accounts = accounts
+        self.allowance = dict(
+            limitTokens=monthly_tokens if month else limit_tokens, usedTokens=used_tokens, maxTurnTokens=max_turn_tokens
+        )
+
+    def update(self, change):
+        result = change(self.accounts.get(self.balance))
+        self.accounts[self.balance] = result["account"]
+        return result
+
+
 class Agent:
     """Bind a model to application tools. Plain functions are reads."""
 
@@ -80,13 +107,19 @@ class Agent:
 
     def __init__(self, model, *, tools=()):
         self._storage = None
+        self._accounts = {}
         self._threads = OrderedDict()
         self._running = {}
         self._model = model
         self._operations = _Operations(tools)
 
+    def _account(self, budget):
+        return _TokenAccount(self._accounts, **budget) if type(budget) is dict else budget
+
     def threads(self, storage, *, version=None):
-        """Attach a locking conversation store and optionally bind the version of its actions."""
+        """Store completed turns. Supply a version to checkpoint reads and journal actions."""
+        if self._storage is not None:
+            raise ValueError("Bind storage on the original agent")
         if not callable(storage):
             raise TypeError("Expected a thread store")
         agent = copy(self)
@@ -109,8 +142,9 @@ class Agent:
 
     async def run(self, question: str, *, prior=(), **options) -> Result:
         """Run one turn without retaining history. Supply completed pairs as prior."""
-        if self._operations.versioned:
+        if self._operations.version is not None:
             raise ValueError("Versioned actions require a stored thread")
+        options["budget"] = self._account(options.get("budget"))
         async with _deadline(options):
             return await self._run(question, _dialogue(prior), None, None, **options)
 
@@ -169,8 +203,7 @@ class Agent:
             and await self._operations.allowed(entry["name"], context)
         ]
         turn = Turn.configured(_wire({v: limits[k] for k, v in runtime_limits.items() if k in limits}), _wire(catalog))
-        if bind_catalog is not None:
-            await bind_catalog(catalog)
+        reads = await bind_catalog(catalog) if bind_catalog is not None else None
         trace = []
         turn.watch()
 
@@ -194,7 +227,7 @@ class Agent:
                 # A synchronous observer can also cancel the current task.
                 await asyncio.sleep(0)
 
-        budget_scope = _budget_scope(budget) if self._operations.versioned else None
+        budget_scope = _budget_scope(budget) if self._operations.version is not None else None
         saved = await _invoke(journal.load) if journal is not None else None
         grant = None
         active = {}
@@ -207,10 +240,16 @@ class Agent:
 
         if budget is not None and saved is None and limits.get("max_steps") != 0:
             key = str(uuid.uuid4())
-            reservation = await update(policy=budget.policy)
+            tokens_only = isinstance(budget, _TokenAccount)
+            reservation = (
+                await update(allowance=budget.allowance) if tokens_only else await update(policy=budget.policy)
+            )
             if not reservation["granted"]:
                 return Result(None, "budget_exceeded", Usage(0, 0, 0, 0), run_id=run_id, error_code="budget_exceeded")
-            grant = {"tokens": reservation["tokens"], "cost": reservation["cost"]}
+            grant = {
+                "tokens": reservation["tokens"],
+                **({"tokenOnly": True} if tokens_only else {"cost": reservation["cost"]}),
+            }
         try:
             return await self._drive(
                 turn,
@@ -230,6 +269,7 @@ class Agent:
                 schema,
                 temporary,
                 provider_options,
+                reads,
             )
         except BaseException as error:
             await publish(json.loads(turn.finish(isinstance(error, asyncio.CancelledError))))
@@ -267,6 +307,7 @@ class Agent:
         schema,
         temporary,
         provider_options,
+        reads,
     ):
         # Keep host guidance out of the user question and saved dialogue.
         guidance = "\n" + instructions if instructions else ""
@@ -421,6 +462,8 @@ class Agent:
             elif "execute" in request and self._operations.specs[request["execute"][0]["name"]]["kind"] == "read":
 
                 async def execute(call):
+                    if reads is not None:
+                        return await reads.read(self._operations, call, context)
                     return deepcopy(await self._operations.read(call["name"], call["args"], context))
 
                 response = await asyncio.gather(*(execute(call) for call in request["execute"]), return_exceptions=True)
@@ -428,8 +471,10 @@ class Agent:
                     if isinstance(result, BaseException):
                         raise result
                 usage["resultBytes"] = [len(_wire(value).encode()) for value in response]
+                if reads is not None:
+                    await reads.record(request["execute"], response)
             elif any(key in request for key in ("preview", "approve", "claim", "reconcile", "execute")):
-                response = await self._operations.action_step(request, journal, context)
+                response = await self._operations.action_step(request, journal, context, journal.check_deadline)
             elif "proposal" in request:
                 await self._operations.require(request["proposal"]["name"], context)
                 return finish("proposal")

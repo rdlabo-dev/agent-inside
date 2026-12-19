@@ -30,9 +30,13 @@ def _failure(result):
     return None
 
 
+def _event(name, payload):
+    return f"event: {name}\ndata: {json.dumps(payload, allow_nan=False)}\n\n"
+
+
 def _stream_error(code):
     status, message = _ERRORS[code]
-    return "event: error\ndata: " + json.dumps(dict(status=status, code=code, message=message)) + "\n\n"
+    return _event("error", dict(status=status, code=code, message=message))
 
 
 async def handle(
@@ -73,21 +77,18 @@ async def handle(
         return error("invalid_request")
 
     def public(result):
-        data = {"status": result.status}
-        if result.status == "completed":
-            if output is None:
-                data["text"] = result.text
-            elif result.output is not None:
-                data.update(serialize(result.output))
-        else:
-            data["finishReason"] = result.finish_reason
-            if result.proposal is not None and serialize_proposal is not None:
-                data["proposal"] = serialize_proposal(result.proposal)
-        if result.thread_id is not None:
-            data["meta"] = {"threadId": result.thread_id}
+        meta = {"threadId": result.thread_id, "usage": {"totalTokens": result.usage.total_tokens}}
         if result.interrupt is not None:
-            data["interrupt"] = {"id": result.interrupt.id, "preview": result.interrupt.preview}
-        return data
+            interrupt = result.interrupt
+            meta["interrupt"] = {**interrupt.preview, "interruptId": interrupt.id, "expiresAt": interrupt.expires_at}
+            data = {"text": interrupt.preview["summary"]}
+        elif result.proposal is not None:
+            data = {"proposal": serialize_proposal(result.proposal) if serialize_proposal else None}
+        elif output is not None:
+            data = serialize(result.output)
+        else:
+            data = {"text": result.text, "finishReason": result.finish_reason}
+        return {"data": data, "meta": meta}
 
     target = self if thread_id is None else self.thread(id=None if thread_id is ... else thread_id, scope=scope)
     question = body["message"]
@@ -122,16 +123,17 @@ async def handle(
         try:
             async with aclosing(stream):
                 for kind in initial:
-                    yield f"data: {json.dumps({'type': kind})}\n\n"
+                    yield _event("progress", {"stage": kind})
                 async for event in stream:
-                    payload = {"type": event["type"]}
-                    if "result" in event:
-                        result = event["result"]
-                        if code := _failure(result):
-                            yield _stream_error(code)
-                            return
-                        payload.update(public(result))
-                    yield f"data: {json.dumps(payload, allow_nan=False)}\n\n"
+                    if "result" not in event:
+                        yield _event("progress", {"stage": event["type"]})
+                        continue
+                    result = event["result"]
+                    if code := _failure(result):
+                        yield _stream_error(code)
+                    else:
+                        yield _event("reply", public(result))
+                    return
         except Exception:
             yield _stream_error("internal_error")
 

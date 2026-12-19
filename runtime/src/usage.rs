@@ -40,7 +40,9 @@ impl Usage {
 
     pub fn grant(&mut self, grant: &Value) -> Result<(), &'static str> {
         self.limit(grant["tokens"].as_u64().ok_or("invalid grant")?)?;
-        self.usd_limit = Some(decimal(&grant["cost"]).ok_or("invalid grant")?);
+        if grant.get("cost").is_some() || grant["tokenOnly"] != true {
+            self.usd_limit = Some(decimal(&grant["cost"]).ok_or("invalid grant")?);
+        }
         Ok(())
     }
 

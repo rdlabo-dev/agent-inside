@@ -19,6 +19,21 @@ async def chat(request):
     )
 ```
 
+Read `data.card` or `data.proposal` from the JSON body or terminal SSE reply.
+Use a schema client for this route. The default text client expects a text reply.
+For the [inventory example](../../examples/python/screen.py), the client can accept either shape.
+
+```ts
+import { createAgentClient } from '@agent-inside/core/client';
+import { z } from 'zod';
+
+const replySchema = z.union([
+  z.object({ card: z.object({ sku: z.string(), available: z.number() }) }),
+  z.object({ proposal: z.object({ count: z.number() }) }),
+]);
+const client = createAgentClient({ endpoint: '/chat', replySchema });
+```
+
 This example assumes a single count proposal. A [proposal](tools.md#draft-a-change)
 prefills the form. Saving it still requires the application's normal checks.
 For a custom request, parse the body in your framework and call `agent.run`

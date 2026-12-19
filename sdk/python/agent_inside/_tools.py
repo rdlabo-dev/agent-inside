@@ -125,7 +125,7 @@ def tool(*, kind: ToolKind, enabled=True, preview=None, to_model_output=None, pa
 
 class Operations:
     def __init__(self, tools):
-        self.versioned = False
+        self.version = None
         self._enabled = {}
         self._previews = {}
         self._chat_previews = {}
@@ -183,7 +183,7 @@ class Operations:
         if not isinstance(version, str) or not version.strip():
             raise ValueError("Expected a nonempty contract version")
         bound = copy(self)
-        bound.versioned = True
+        bound.version = version
         bound.catalog = {
             name: {**entry, "contractVersion": version} if entry["kind"] == "action" else entry
             for name, entry in self.catalog.items()
@@ -242,7 +242,7 @@ class Operations:
             return json.loads(Turn.public_preview(_wire(value)))
         return _page(value, cursor) if paginate else value
 
-    async def action_step(self, request, journal, context):
+    async def action_step(self, request, journal, context, before_execute=None):
         if "preview" in request:
             call = request["preview"]
             name = call["name"]
@@ -272,6 +272,8 @@ class Operations:
         fn = self._handlers[name].fn
         private = _context_args(fn, context)
         private["expected_version"] = request["expectedVersion"]
+        if before_execute is not None:
+            before_execute()
         result = await _invoke(fn, **call["args"], **private)
         if result == {"status": "version_conflict"}:
             return result

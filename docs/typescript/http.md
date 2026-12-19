@@ -1,5 +1,7 @@
 # HTTP
 
+See the [shared JSON and SSE contract](../sdk-differences.md#shared-http-contract) for both SDKs.
+
 Let staff check stock from your app. Bind every request to the restaurant
 the caller can access.
 

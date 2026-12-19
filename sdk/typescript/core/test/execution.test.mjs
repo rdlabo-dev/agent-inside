@@ -356,7 +356,7 @@ test('direct recovery retains the aggregate output cap and clears stale approval
   assert.doesNotMatch(JSON.stringify(log), /ZZZZ/);
 });
 
-for (const approved of [true, false])
+for (const approved of [true, false, 'discard'])
   test('checkpointed approval ends without inference: ' + approved, async () => {
     const store = lockedStore(),
       log = [];
@@ -379,10 +379,22 @@ for (const approved of [true, false])
     const thread = agent.thread({ scope });
     const first = await thread.run('reserve');
     assert.equal(first.finishReason, 'interrupted');
-    const decision = { interruptId: first.interrupt.interruptId, approved };
     const runId = checkpoint(store).runId;
-    assert.equal((await thread.recover(runId)).errorCode, 'thread_conflict');
+    if (approved === 'discard') {
+      assert.equal(await thread.discard('wrong'), false);
+      assert.equal(await thread.discard(runId), true);
+      assert.equal(await thread.discard(runId), false);
+      const late = await thread.resume({ interruptId: first.interrupt.interruptId, approved: true });
+      assert.notEqual(late.finishReason, 'completed');
+      assert.equal(writes, 0);
+      return;
+    }
+    const decision = { interruptId: first.interrupt.interruptId, approved };
     const before = log.length;
+    const restored = await thread.recover(runId);
+    assert.deepEqual(restored.interrupt, first.interrupt);
+    assert.equal(restored.runId, runId);
+    assert.equal(writes, 0);
     const second = await agent.thread({ id: thread.id, scope }).resume(decision);
     assert.equal(second.finishReason, 'completed');
     assert.equal(writes, approved ? 1 : 0);

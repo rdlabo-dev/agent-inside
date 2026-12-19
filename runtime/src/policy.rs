@@ -2,6 +2,9 @@ use serde::Serialize;
 
 #[cfg(any(test, target_arch = "wasm32", feature = "python"))]
 pub const DEFAULT_STEPS: u32 = 5;
+#[cfg(any(test, target_arch = "wasm32", feature = "python"))]
+pub const APPROVAL_TTL_MS: u32 = 300_000;
+pub const TURN_TOKENS: u64 = 12_000;
 pub const DEFAULT_RETRIES: u64 = 1;
 #[cfg(any(test, target_arch = "wasm32", feature = "python"))]
 pub const MIN_TOOL_OUTPUT_BYTES: u64 = 128;
@@ -99,6 +102,8 @@ mod export {
         check(
             "../sdk/typescript/core/src/tools/write-policy.ts",
             json!({
+                "turnTokens": TURN_TOKENS,
+                "approvalTtlMs": APPROVAL_TTL_MS,
                 "approval": table(&["approved","pending"], |state| table(&["journaled","direct"], |mode|
                     json!(approval(state=="approved", mode=="journaled")))),
                 "reconcile": table(&["completed","not_executed","unknown"], |status| json!(reconcile(Some(status)))),

@@ -4,7 +4,7 @@
 `python -I examples/python/thread.py`. It reopens the database after a lost
 connection and answers a follow-up using the completed turn.
 
-For durable conversations, use `agent.threads(store)`. The host supplies
+For completed turns, including typed answers, use `agent.threads(store)`. For [recovery](execution.md), bind a version before the first turn. The host supplies
 an async context manager `store(scope, thread_id)` holding an exclusive lock
 across the turn. It yields an object with async `load()` and `save(snapshot)`.
 Load returns the saved dictionary or `None` for a new conversation. Each save

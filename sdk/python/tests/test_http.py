@@ -27,8 +27,8 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
             return response.json()
         events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
         for event in events[:-1]:
-            self.assertEqual(set(event), {"type"})
-        self.assertEqual(events[-1].pop("type"), "run.completed")
+            self.assertEqual(set(event), {"stage"})
+        self.assertEqual(response.text.count("event: reply"), 1)
         return events[-1]
 
     async def test_create_continue_and_opt_out(self):
@@ -40,11 +40,19 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
                 options["thread_id"] = opened["meta"]["threadId"]
                 self.assertTrue(options["thread_id"])
                 resumed = await self.send(client, second, "again")
-                self.assertEqual(resumed, {"status": "completed", "text": "six", "meta": opened["meta"]})
+                self.assertEqual(
+                    resumed, {"data": {"text": "six", "finishReason": "completed"}, "meta": opened["meta"]}
+                )
                 self.assertEqual(model.requests[1]["history"], [{"user": "table", "assistant": "four"}])
                 options["thread_id"] = None
                 one = await self.send(client, first, "single")
-                self.assertEqual(one, {"status": "completed", "text": "alone"})
+                self.assertEqual(
+                    one,
+                    {
+                        "data": {"text": "alone", "finishReason": "completed"},
+                        "meta": {"threadId": None, "usage": {"totalTokens": None}},
+                    },
+                )
                 self.assertFalse(model.requests[2]["history"])
 
     async def test_public_interrupt_and_host_only_decision(self):
@@ -55,17 +63,23 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
             async with self.client(agent, {"context": ctx}) as client:
                 data = await self.send(client, accept, "change")
                 thread_id = data["meta"]["threadId"]
-                key = data["interrupt"]["id"]
+                key = data["meta"]["interrupt"]["interruptId"]
+                expires = data["meta"]["interrupt"]["expiresAt"]
+                self.assertGreater(expires, 0)
                 self.assertTrue(key)
                 self.assertEqual(
                     data,
                     {
-                        "status": "interrupted",
-                        "finishReason": "confirmation_required",
-                        "meta": {"threadId": thread_id},
-                        "interrupt": {
-                            "id": key,
-                            "preview": {"summary": "Change seats", "changes": {"guests": {"after": 4}}},
+                        "data": {"text": "Change seats"},
+                        "meta": {
+                            "threadId": thread_id,
+                            "usage": {"totalTokens": None},
+                            "interrupt": {
+                                "interruptId": key,
+                                "expiresAt": expires,
+                                "summary": "Change seats",
+                                "changes": {"guests": {"after": 4}},
+                            },
                         },
                     },
                 )
@@ -169,7 +183,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
         seen = []
         async with self.client(Agent(Model({"text": "ok"})), {"on_event": seen.append}) as client:
             result = await self.send(client, "text/event-stream", "hello")
-        self.assertEqual(result["text"], "ok")
+        self.assertEqual(result["data"]["text"], "ok")
         self.assertEqual(seen[0]["type"], "run.started")
         self.assertEqual(seen[-1]["type"], "run.completed")
         self.assertNotIn("result", seen[-1])

@@ -28,6 +28,8 @@ while turn.interrupt is not None:
 print(turn.finish_reason, turn.text)
 ```
 
+The preview expires after five minutes. Check `turn.interrupt.expires_at` in Unix milliseconds. Discard an expired pending run and request a fresh quote.
+
 Show the full summary, changes and any warnings. Collect an explicit decision
 in your app. Never interpret a message from the model as the guest’s approval.
 On a separate request, [reopen the thread](conversations.md#resume-an-action)
@@ -41,7 +43,7 @@ The locked row supplies `journal(run_id)`. Chat uses the explicit decision
 passed to `thread.resume`. [MCP](mcp.md#offer-a-change) checks approval
 through the journal because the external client cannot authorize a write.
 
-If you supply a budget, give it a stable, nonempty `scope` string that
+For an [application budget](usage.md#use-an-application-account), supply a stable, nonempty `scope` string that
 identifies the account and billing policy. Changing, removing or adding
 a scope prevents approval and reconciliation of an existing operation.
 
@@ -66,7 +68,7 @@ See the [SQLite reservation tests](../../sdk/python/tests/test_agent.py) for ver
 ## Cancel before dispatch
 
 From an authenticated application route, use
-`await thread.discard(run_id, context=shop)`
+`await thread.discard(run_id)`
 for a checkpointed request. The conversation owner can withdraw that exact
 pending request even after losing permission to execute it or after the
 action contract changes. This also works if the first pending record was

@@ -45,7 +45,6 @@ export class Observation {
   maxParallelReads?: number;
   journal?: Journal;
   interrupts = false;
-  requireApproval = false;
   reviewPreview?: import('../types/approval.js').ExecutionConfig['reviewPreview'];
   // The previous turn's durable resolution is evidence, never a receipt
   // for the current run. Do not copy the interrupt ID, arguments or results.
@@ -218,7 +217,6 @@ export class Observation {
     toolOutcomes.set(call, {
       end,
       interrupts: this.interrupts,
-      requireApproval: this.requireApproval,
       reviewPreview: this.reviewPreview,
       reauthorize: this.reauthorize,
     });

@@ -1,5 +1,7 @@
 # Agent API
 
+Compare [conversation and recovery calls](../sdk-differences.md#shared-conversation-contract) across SDKs.
+
 Use the [first conversation](README.md#ask-about-a-table) for a runnable example.
 Browse the [Core reference](reference/core/@agent-inside.core.md) for signatures and parameters, or the [API index](reference.md) for all public imports.
 Here you can look up how to register tools, run a turn and read its result.
@@ -62,7 +64,7 @@ current caller on each run.
 | `thread.runStreamed(message, options?)` | `StreamedRun`  | Continue with progress events                       |
 | `thread.resume(decision, options?)` | `Promise<RunResult>` | With a versioned portable action. [Approve or decline a stored action](confirmation.md) |
 | `thread.recover(runId, options?)` | `Promise<RunResult>` | With checkpoints enabled. [Recover a saved execution](execution.md) |
-| `thread.discard(runId, options?)` | `Promise<boolean>` | With checkpoints enabled. Discard an eligible read checkpoint. |
+| `thread.discard(runId, options?)` | `Promise<boolean>` | With checkpoints enabled. Abandon an unfinished read or pending approval. |
 
 When you attach a conversation store, supply a server-derived
 `scope` on `thread`, `handle` and any direct run. A versioned agent requires a thread for

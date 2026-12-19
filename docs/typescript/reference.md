@@ -258,7 +258,7 @@ Generated from source comments by `npm run api:update`.
   - `runStreamed` Start a turn immediately and return controls for progress, corrections and cancellation. Start a turn and follow progress while waiting for the validated output or a stop reason.
   - `resume` With interrupts enabled, submit the user's decision for a pending action.
   - `recover` With checkpoints enabled, continue a run by ID or check the outcome of a claimed write.
-  - `discard` With checkpoints enabled, discard a read checkpoint. Returns false if removal is unsafe.
+  - `discard` With checkpoints enabled, discard a read or pending approval checkpoint. Returns false if removal is unsafe.
 - `ThreadRunOptions` Settings for one turn on a thread that already holds its ID and owner scope.
   - `onEvent` Observe events from this turn as they occur.
 - `ThreadStore` Persist serialized conversations under the full opaque key. Durable execution also requires an exclusive lock.

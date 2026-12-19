@@ -30,6 +30,7 @@ a table lookup to a confirmed booking change. Use the
 | Start a conversation | `agent.thread()` | `agent.thread()` |
 | Reopen a conversation | `agent.thread({ id, scope })` | `agent.thread(id=key, scope=scope)` |
 | Ask a follow-up | `thread.run(message)` | `thread.run(message)` |
+| Set a per-user token allowance | `budget: { accountId, limitTokens }` | `budget={"account_id": key, "limit_tokens": limit}` |
 | Limit attempts | `{ limits: { maxSteps: 3 } }` | `limits={"max_steps": 3}` |
 | Start a chat over HTTP | `agent.handle(request)` | `agent.handle(request)` |
 | Continue over HTTP | `agent.handle(request, { threadId: id })` | `agent.handle(request, thread_id=key)` |
@@ -49,9 +50,49 @@ TypeScript returns a stream with events and a result promise. Python yields
 the final result in the last event of an async iterator. TypeScript attaches
 a store with `load`, `save` and optional locking. Python opens a locked row
 with an async context manager. For actions, the Python host provides a journal
-and checks authorization at claim time. Checkpointed Python reads can repeat
-inference and reads after a restart. Both services must verify a write
+and checks authorization at claim time. Both services must verify a write
 against the approved revision and handle duplicate delivery.
+
+## Shared conversation contract
+
+| Goal | TypeScript | Python |
+| --- | --- | --- |
+| Store completed text or typed answers | `agent.threads({ conversations })` | `agent.threads(store)` |
+| Save intermediate reads for recovery | `agent.threads({ conversations }, { version, checkpoints: true })` | `agent.threads(store, version=version)` |
+| Restore a saved turn | `thread.recover(runId, { context })` | `thread.recover(run_id, context=shop)` |
+| Answer a preview | `thread.resume({ interruptId, approved }, { context })` | `thread.resume(interrupt_id=key, approved=approved, context=shop)` |
+| Abandon an unfinished checkpoint | `thread.discard(runId, { context })` | `thread.discard(run_id)` |
+
+Pass the original budget account when one was used. Use ordinary history
+for typed output. Checkpointed turns accept text. Recovery can call the model
+again and reuse an identical saved read. A correction invalidates those reads.
+Treat the store as private application data. Change the version for incompatible
+tools and rotate the owner scope when access changes.
+
+Recovery can return a pending preview. It never approves the action.
+Always display the returned preview and submit its current ID. Decline a
+specific preview with `approved=false`. Use `discard` with the run ID to
+abandon the entire unfinished request, including a pending approval.
+Once a write is claimed, reconcile its outcome with the business service.
+
+TypeScript also supports approvals without saving intermediate reads. Python
+binds checkpoints and action journaling together when given a version.
+Storage implementations and serialized snapshots are specific to each SDK.
+
+## Shared HTTP contract
+
+Send `{"message":"A table for four?"}` to the authenticated route.
+The host chooses the owner and conversation. The
+[TypeScript client](typescript/http.md) accepts both Fetch and Starlette responses.
+
+```json
+{"data":{"text":"7 pm or 8 pm","finishReason":"completed"},"meta":{"threadId":"chat-1","usage":{"totalTokens":42}}}
+```
+
+- A standalone turn has `meta.threadId` set to `null`. Unknown token usage is `null`.
+- Structured data goes in `data`. Use the public schema of the serialized value on the client.
+- For approval, display `meta.interrupt.summary`, changes and warnings. Send the decision and `meta.interrupt.interruptId` to the host before `expiresAt` (Unix milliseconds). Never submit approvals as model input.
+- With SSE, consume `progress` events with a string `stage`, then one `reply` carrying the same envelope or an `error` with `status`, `code` and `message`. Check for a JSON response before decoding a stream.
 
 ## Platform-specific guides
 

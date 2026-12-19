@@ -21,6 +21,7 @@ class Interrupt:
 
     id: str
     preview: dict
+    expires_at: int
 
 
 @dataclass(frozen=True)

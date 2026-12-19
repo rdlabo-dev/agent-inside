@@ -1874,14 +1874,6 @@ readonly checkpoints?: true;
 
 Persist intermediate results for recovery.
 
-##### requireApproval?
-
-```ts
-readonly requireApproval?: boolean;
-```
-
-Require a valid preview and human confirmation for every action.
-
 ##### reviewPreview?
 
 ```ts

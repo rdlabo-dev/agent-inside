@@ -1,3 +1,4 @@
+import writePolicy from '../tools/write-policy.js';
 import { amount, within } from './decimal.js';
 import { budgetExceeded } from './budget.js';
 import { settledUSD, usageSummary } from './cost.js';
@@ -120,7 +121,7 @@ export function createBudget(options: {
   const keys = rules.map(r => JSON.stringify([r.metric, r.period, r.tool]));
   if (new Set(keys).size !== keys.length) throw new TypeError('Duplicate budget limit');
   const tokenCaps = rules.filter(r => r.metric === 'tokens').map(r => r.reserve);
-  const maxTurnTokens = tokenCaps.length ? Math.min(...tokenCaps) : 12000;
+  const maxTurnTokens = tokenCaps.length ? Math.min(...tokenCaps) : writePolicy.turnTokens;
   function transact<T>(work: (accounts: Accounts) => T) {
     return store.update(scope, snapshot => {
       const data = snapshot === undefined ? { version: 1, accounts: {} } : JSON.parse(snapshot);
