@@ -17,6 +17,7 @@ const used = turn.usage.totalTokens;
 ```
 
 Omit `limitTokens` for no per-run token limit. Zero skips inference.
+A zero limit still allows an explicitly approved action to finish without inference.
 The count includes classification, generation, review and compaction.
 A response can cross the threshold. Record its full usage, even on a
 `budget_exceeded` stop. A `null` total means the count is unknown.

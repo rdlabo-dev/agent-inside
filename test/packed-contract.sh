@@ -11,9 +11,10 @@ for name in core mcp auth; do
   file=$(npm pack --silent --ignore-scripts --pack-destination "$stage" "./sdk/typescript/$name")
   tar -xzf "$stage/$file" --strip-components=1 -C "$dir"
 done
-cp -R --parents test/sdk-contract.mjs test/python-client.mjs test/conformance.test.mjs test/fixtures \
+tar -cf "$stage/tests.tar" test/sdk-contract.mjs test/python-client.mjs test/conformance.test.mjs test/fixtures \
   examples/typescript/support/local-auth.mjs examples/typescript/support/local-provider.mjs \
-  eval/replay.mjs sdk/typescript/core/test/action-fixture.mjs "$stage"
+  eval/replay.mjs sdk/typescript/core/test/action-fixture.mjs
+tar -xf "$stage/tests.tar" -C "$stage"
 node "$stage/test/python-client.mjs"
 node "$stage/test/sdk-contract.mjs"
 node --test "$stage/test/conformance.test.mjs"

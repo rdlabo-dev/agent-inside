@@ -16,6 +16,7 @@ used = result.usage.total_tokens
 ```
 
 Omit `limit_tokens` for no per-run token limit. Zero skips inference.
+A zero limit still allows an explicitly approved action to finish without inference.
 The limit includes classification, generation and review. A response can
 cross the threshold. Record its full usage, even on a `budget_exceeded` stop.
 An unknown total is `None`. Reconcile it with the provider before reusing

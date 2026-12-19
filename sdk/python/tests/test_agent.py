@@ -702,12 +702,16 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events[-1]["status"], "cancelled")
         self.assertIsNone(events[-1]["total_tokens"])
 
-    async def test_bad_proposal_keeps_its_receipt(self):
-        events = []
-        with self.assertRaisesRegex(ValueError, "Expected a proposal") as error:
-            await Agent(Script(Metered("invalid", 5))).run("ready", on_event=events.append)
-        self.assertEqual(error.exception.usage.total_tokens, 5)
-        self.assertEqual(events[-1]["total_tokens"], 5)
+    async def test_invalid_proposal_keeps_the_provider_receipt_once(self):
+        # Python rejects invalid arguments. Rust rejects a non-text answer.
+        for proposal in ({"calls": [{"name": "x", "args": None}]}, {"calls": [], "text": 123}):
+            for reply, expected in ((Metered(proposal, 7, {"cost": 0.2}), (7, 0.2)), (proposal, (None, None))):
+                events = []
+                with self.assertRaises(ValueError) as failed:
+                    await Agent(Script(reply)).run("red", on_event=events.append)
+                usage = failed.exception.usage
+                self.assertEqual((usage.total_tokens, usage.cost, len(usage.calls)), (*expected, 1))
+                self.assertEqual(events[-1]["total_tokens"], usage.total_tokens)
 
     async def test_timed_out_review_keeps_generation_and_marks_total_unknown(self):
         def stock():

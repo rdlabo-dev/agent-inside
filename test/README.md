@@ -18,7 +18,7 @@ active environment. Use `python` and `python3` from that environment.
 | Check | What a failure means |
 | --- | --- |
 | `node scripts/api.mjs` | Public methods, portable option and result fields, tool kinds, statuses, HTTP codes or option guides disagree. This checks names and required fields, not full type equivalence. |
-| `sh test/packed-contract.sh` (Linux, after build and wheel install) | The packed npm artifacts and installed wheel failed a shared turn, HTTP or MCP contract. |
+| `sh test/packed-contract.sh` (after build and wheel install) | The packed npm artifacts and installed wheel failed a shared turn, HTTP or MCP contract. |
 | `node test/sdk-contract.mjs` | The TypeScript AI SDK adapter, Workers adapter or installed Python SDK deviated from a shared journey. |
 | `node test/python-client.mjs` | The TypeScript client could not consume a Starlette JSON or SSE response as expected. |
 

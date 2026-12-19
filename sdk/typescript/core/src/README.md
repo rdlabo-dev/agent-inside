@@ -12,7 +12,7 @@ Start at [createAgent](agent/create.ts). The [conversation interface](agent/conv
 1. [Routing](routing/questions.ts) skips automatic classification when there is only one model and no lookup choice. Otherwise [Jev](routing/jev.ts) informs [model selection](routing/route-model.ts).
 2. [Context](context/) restores [older summaries](context/compaction.ts) separately from [recent turns](context/history.ts) and [fits each request](context/live-history.ts).
 3. [The host](loop/turn.ts) executes commands from the Rust turn driver. [Generation](loop/generation.ts) and [review](loop/decisions.ts) share one [Wasm instance](wasm.ts) per turn. Each adapter selects the reads visible at this step. The review loop [summarizes their schemas](tools/read-summaries.ts) only for proposals that need model review. The [output contract](loop/output.ts) validates structured replies.
-4. [Usage](usage/) records [observed work](usage/accounting.ts). [Conversation storage](conversation/) keeps state across turns. [Transport](transport/) handles HTTP and public errors.
+4. [Usage](usage/) records [observed work](usage/accounting.ts). The [display example](../../../../examples/typescript/usage.mjs) summarizes those records for a user interface. [Conversation storage](conversation/) keeps state across turns. [Transport](transport/) handles HTTP and public errors.
 
 ## Shared contracts and helpers
 
