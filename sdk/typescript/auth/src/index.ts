@@ -1,6 +1,9 @@
 import { resourceRoutes } from './resource-routes.js';
 import { personalTokens, type TokenOptions } from './tokens.js';
-import { bearerChallenge, knownKeys, grant, type Identity, type Policy, type Dispatch } from './policy.js';
+export { scopeGrant } from './scope.js';
+export { tokenIssueScope } from './token-scope.js';
+import { knownKeys } from './options.generated.js';
+import { bearerChallenge, grant, type Identity, type Policy, type Dispatch } from './policy.js';
 export type { PersonalToken, TokenStore, TokenInput } from './tokens.js';
 export type { Identity, Access, Principal, Grant } from './policy.js';
 
@@ -79,8 +82,11 @@ export function createAuth<C extends object>(
   const tokens = storage
     ? personalTokens({ storage, activeScopes: activeScopes?.bind(options) }, resource, policy)
     : undefined;
-  const challenge = bearerChallenge(metadata?.href);
-  const unauthorized = () => new Response('Unauthorized', { status: 401, headers: { 'WWW-Authenticate': challenge } });
+  const unauthorized = (error?: 'invalid_token') =>
+    new Response('Unauthorized', {
+      status: 401,
+      headers: { 'WWW-Authenticate': bearerChallenge(metadata?.href, error) },
+    });
   async function handle(request: Request, issue: true): Promise<Response>;
   async function handle(request: Request, issue: false): ReturnType<ResourceAuth<C>['authenticate']>;
   async function handle(request: Request, issue: boolean) {
@@ -93,13 +99,13 @@ export function createAuth<C extends object>(
     if (!secret)
       return new Response('Bad Request', {
         status: 400,
-        headers: { 'WWW-Authenticate': challenge + (metadata ? ', ' : ' ') + 'error="invalid_request"' },
+        headers: { 'WWW-Authenticate': bearerChallenge(metadata?.href, 'invalid_request') },
       });
     try {
       const pat = tokens && secret.startsWith('ai_pat_');
       if (issue && pat) return new Response('Forbidden', { status: 403 });
       const identity = pat ? await tokens?.verify(secret) : await oauth?.verify(secret, resource);
-      if (!identity) return unauthorized();
+      if (!identity) return unauthorized('invalid_token');
       if (issue) return tokens ? await tokens.delegate(request, identity) : new Response(null, { status: 403 });
       return await grant(policy, identity, pat ? 'personal' : 'oauth', metadata?.href);
     } catch {

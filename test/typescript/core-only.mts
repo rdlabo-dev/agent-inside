@@ -4,7 +4,6 @@ import {
   createAgent,
   tool,
   ToolKind,
-  scopeGrant,
   readAgentRequest,
   agentError,
   errorMessage,
@@ -22,14 +21,6 @@ const groups = tool({
     return ['east'];
   },
 });
-
-const grant = scopeGrant({
-  current: ['stock.read', 'stock.write'],
-  scopes: ['stock.read', 'tokens.issue'],
-  requested: ['stock.write'],
-});
-if (grant.scopes.join() !== 'stock.read' || grant.allowsRequested || grant.canIssue)
-  throw Error('Scope grant exceeded the intersection of current permissions and token scopes');
 
 const history = modelHistory();
 if (Object.keys(history.snapshot()).length) throw Error('Expected empty model history');

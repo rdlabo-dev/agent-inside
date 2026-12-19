@@ -9,7 +9,7 @@
 ### scopeGrant()
 
 ```ts
-function scopeGrant(input: object): object;
+function scopeGrant(tokenIssueScope: string, input: object): object;
 ```
 
 Intersect current access with credential scopes and check requested grants and delegation limits.
@@ -18,6 +18,7 @@ Intersect current access with credential scopes and check requested grants and d
 
 | Parameter                          | Type                                                                                                                                                                                                                                              |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tokenIssueScope`                  | `string`                                                                                                                                                                                                                                          |
 | `input`                            | \{ `current`: readonly `string`[]; `delegation?`: \{ `active`: readonly `string`[]; `expiresAt`: `number`; `parentExpiresAt`: `number`; `required`: readonly `string`[]; \}; `requested?`: readonly `string`[]; `scopes`: readonly `string`[]; \} |
 | `input.current`                    | readonly `string`[]                                                                                                                                                                                                                               |
 | `input.delegation?`                | \{ `active`: readonly `string`[]; `expiresAt`: `number`; `parentExpiresAt`: `number`; `required`: readonly `string`[]; \}                                                                                                                         |
@@ -55,9 +56,3 @@ canIssue: boolean;
 ```ts
 scopes: string[];
 ```
-
-## References
-
-### tokenIssueScope
-
-Re-exports [tokenIssueScope](@agent-inside.core.portable.md#tokenissuescope)

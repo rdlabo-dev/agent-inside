@@ -143,7 +143,9 @@ from the tool kind. Supply `destructiveHint`, `idempotentHint` and
 `openWorldHint` only when known. The client can also display `icons`
 and read public `_meta` values.
 
-Reuse the installed MCP SDK's async callbacks for `on_list_resources`,
+Other server options pass directly to the installed MCP SDK's `Server`.
+Agent Inside owns `on_list_tools`, `on_call_tool` and `get_tool_input_schema`.
+Reuse the SDK's async callbacks for `on_list_resources`,
 `on_list_resource_templates`, `on_read_resource`, `on_list_prompts`,
 `on_get_prompt` and `on_completion`. Each receives the SDK request context
 and parameters. Check the authenticated principal in each callback,

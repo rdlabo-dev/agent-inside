@@ -1,5 +1,5 @@
 import type { Grant } from './policy.js';
-import { tokenIssueScope } from '@agent-inside/core/portable';
+import { tokenIssueScope } from './token-scope.js';
 import { resourceRoutes } from './resource-routes.js';
 
 export const approvalMinutes = 5;

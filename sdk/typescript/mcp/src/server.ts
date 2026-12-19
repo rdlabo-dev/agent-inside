@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { knownKeys } from './options.generated.js';
 import type { PortableTools, ToolServices } from '@agent-inside/core/portable';
 import { bindTools, ToolKind } from '@agent-inside/core/tools';
 import type {
@@ -56,21 +57,6 @@ export function createMcpServer<T extends PortableTools>(
   )
     throw new TypeError('Expected MCP server options with tools');
   return buildServer(options);
-}
-
-function knownKeys(value: object, keys: readonly string[]) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  for (
-    let current: object | null = value;
-    current && current !== Object.prototype;
-    current = Object.getPrototypeOf(current)
-  ) {
-    for (const key of Object.getOwnPropertyNames(current)) {
-      if (current !== value && key === 'constructor') continue;
-      if (!keys.includes(key)) return false;
-    }
-  }
-  return true;
 }
 
 const requestKeys = ['context', 'consumeApproval', 'challenge', 'readOnly'];

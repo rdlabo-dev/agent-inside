@@ -293,14 +293,14 @@ True only when the last page request failed and its cursor is still available.
 ##### status()
 
 ```ts
-status(): "pending" | "incomplete" | "complete";
+status(): "complete" | "pending" | "incomplete";
 ```
 
 Coverage of the authorized window. A failed page is retryable on the next extend.
 
 ###### Returns
 
-`"pending"` \| `"incomplete"` \| `"complete"`
+`"complete"` \| `"pending"` \| `"incomplete"`
 
 ---
 

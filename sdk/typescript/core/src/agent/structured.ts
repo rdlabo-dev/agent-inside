@@ -8,7 +8,6 @@ import { liveHistory, inputLimits, type ModelInputBytes } from '../context/live-
 import { checkBudget, turnTokenLimit } from '../usage/limits.js';
 import { outputLimit } from '../context/page-evidence.js';
 import { structuredTools } from './structured-tools.js';
-import type { ModelHistory } from '../routing/outcomes.js';
 import { preparePlan } from './structured-plan.js';
 import type { StructuredPlan, StructuredStep } from '../types/structured-plan.js';
 import { contextBytes } from '../context/conversation.js';
@@ -31,8 +30,6 @@ export type ConnectedPlan<Reply, Context extends object> = StructuredPlan<Contex
     outputContract?: OutputContract;
     /** Per-model prices for cost-aware routing. */
     rates?: Rates;
-    /** Optional record of model usage and reviewer decisions. */
-    modelHistory?: ModelHistory;
     /** Packed conversation memory carried into each prompt. */
     memory?: Memory;
     budget?: ReservedBudget<Reply>;
@@ -234,7 +231,6 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
           return run();
         },
         () => config.unavailable(),
-        config.modelHistory,
       );
       return {
         reply,
