@@ -256,7 +256,7 @@ export type ReservationOptions<Scope> = ReservationLimits & {
       period: string,
       tokens: number,
       limitTokens: number,
-    ): Promise<{ status: 'reserved'; id: string; outcomes?: Outcomes } | { status: 'busy' | 'limit' }>;
+    ): Promise<{ status: 'reserved'; id: string; outcomes?: true } | { status: 'busy' | 'limit' }>;
     /** Commit actual usage under the hold, merging review outcomes. */
     settle(
       scope: Scope,
@@ -311,9 +311,10 @@ function reservation<Scope>(options: ReservationOptions<Scope>) {
         // Numeric-only stores cannot record an unknown total. Preserve the reservation.
         const { knownTokens, totalTokens } = usageSummary(usage);
         const billed = policy().settle_tokens(knownTokens, tokens, totalTokens === null);
-        const result = hold.outcomes
-          ? await store.settle(scope, period, hold.id, billed, turnOutcomes(usage))
-          : await store.settle(scope, period, hold.id, billed);
+        const result =
+          hold.outcomes === true
+            ? await store.settle(scope, period, hold.id, billed, turnOutcomes(usage))
+            : await store.settle(scope, period, hold.id, billed);
         if (result) return balance(limitTokens, result.usedTokens);
       };
       let pending: ReturnType<typeof commit> | undefined;

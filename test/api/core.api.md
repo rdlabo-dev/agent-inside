@@ -2055,7 +2055,7 @@ export type ReservationOptions<Scope> = ReservationLimits & {
         reserve(scope: Scope, period: string, tokens: number, limitTokens: number): Promise<{
             status: 'reserved';
             id: string;
-            outcomes?: Outcomes;
+            outcomes?: true;
         } | {
             status: 'busy' | 'limit';
         }>;
@@ -2189,7 +2189,7 @@ export declare function createReservationStore<Scope>({ update, holdTtlMs }: Sto
     } | {
         readonly status: 'reserved';
         readonly id: string;
-        readonly outcomes: Outcomes;
+        readonly outcomes: true;
     }>;
     settle(scope: Scope, period: string, id: string, actual: number, delta?: Outcomes): Promise<{
         usedTokens: number;

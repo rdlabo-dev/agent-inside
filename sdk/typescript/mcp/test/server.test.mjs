@@ -55,6 +55,29 @@ async function connect(t, server, scope, mode = 'legacy') {
   return client;
 }
 
+test('modern HTTP preserves explicit null in structured results', async t => {
+  const value = z.number().int().nullable();
+  const price = tool({
+    enabled: true,
+    kind: ToolKind.Read,
+    description: 'Price',
+    inputSchema: z.object({ value }),
+    outputSchema: value,
+    execute: input => input.value,
+  });
+  const server = createMcpServer({ name: 'shop', version: '1', tools: { price } });
+  const client = await connect(t, server, { context: {}, readOnly: true }, { pin: '2026-07-28' });
+  assert.ok((await client.listTools()).tools[0].outputSchema);
+  for (const value of transport.nullable) {
+    const reply = await call(client, 'price', { value });
+    assert.equal(reply.structuredContent, value);
+    assert.equal(JSON.parse(reply.content[0].text), value);
+  }
+  const error = await call(client, 'price', { value: 'bad' });
+  assert.equal(error.isError, true);
+  assert.ok(!Object.hasOwn(error, 'structuredContent'));
+});
+
 test('optional server and tool fields can be absent but cannot be null', () => {
   const base = { name: 'shop', version: '1', tools: { stock: read(() => null) } };
   for (const entry of [

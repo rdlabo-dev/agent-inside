@@ -94,13 +94,8 @@ test('shared storage restores threads and model counts separately from server-on
   assert.equal(stats[JSON.stringify(['routine', 'small'])].accepted, 0);
 });
 
-test('an atomic reservation keeps previous outcomes out of routing and receives only the new delta', async () => {
+test('an opted-in store receives only the new delta without returning previous outcomes', async () => {
   const key = id => JSON.stringify(['routine', id]);
-  const outcomes = {
-    [key('small')]: { attempts: 10, accepted: 1, tokens: 200, cost: 1 },
-    [key('medium')]: { attempts: 10, accepted: 10, tokens: 800, cost: 3 },
-    [key('large')]: { attempts: 9, accepted: 9, tokens: 50, cost: 0.1 },
-  };
   let saved;
   const budget = reservedTokens({
     scope: 'org',
@@ -108,7 +103,7 @@ test('an atomic reservation keeps previous outcomes out of routing and receives 
     limitTokens: 500,
     store: {
       async reserve() {
-        return { status: 'reserved', id: '1', outcomes };
+        return { status: 'reserved', id: '1', outcomes: true };
       },
       async settle(...args) {
         saved = args;

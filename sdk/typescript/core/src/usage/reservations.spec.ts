@@ -3,7 +3,7 @@ import { createReservationStore, type TokenHold } from './reservations.js';
 
 it('releases at expiry even on denial and only charges a late receipt once', async () => {
   const now = vi.spyOn(Date, 'now').mockReturnValue(0);
-  const row = { tokens: 9, reservations: [] as TokenHold[] };
+  const row = { tokens: 9, reservations: [] as TokenHold[], outcomes: null };
   const pending = new Set<string>();
   const store = createReservationStore<string>({
     holdTtlMs: 10,
@@ -32,8 +32,10 @@ it('releases at expiry even on denial and only charges a late receipt once', asy
     expect(row.reservations[0].id).toBe('old');
     expect(await store.settle('shop', 'jan', 'old', 0)).toEqual({ usedTokens: 9 });
     expect(() => store.settle('shop', 'jan', hold.id, NaN)).toThrow(RangeError);
-    expect(await store.settle('shop', 'jan', hold.id, 3)).toEqual({ usedTokens: 12 });
-    expect(await store.settle('shop', 'jan', hold.id, 3)).toBeUndefined();
+    const delta = { small: { attempts: 1, accepted: 1, tokens: 3, cost: null } };
+    expect(await store.settle('shop', 'jan', hold.id, 3, delta)).toEqual({ usedTokens: 12 });
+    expect(await store.settle('shop', 'jan', hold.id, 3, delta)).toBeUndefined();
+    expect(row.outcomes).toEqual(delta);
     expect(await reserve()).toEqual({ status: 'limit' });
   } finally {
     now.mockRestore();
@@ -58,17 +60,21 @@ it('needs only the account row to release capacity and settle once across restar
 });
 
 it('merges routing samples once when the account opts in', async () => {
-  const row = { tokens: 0, reservations: [] as TokenHold[], outcomes: null };
+  const row = {
+    tokens: 0,
+    reservations: [] as TokenHold[],
+    outcomes: { small: { attempts: 3, accepted: 2, tokens: 4, cost: null } },
+  };
   const store = createReservationStore<string>({ update: async (_, __, change) => change(row) });
   const reserve = () => store.reserve('shop', 'jan', 1, 100);
   const delta = { small: { attempts: 1, accepted: 1, tokens: 8, cost: null } };
-  for (const grant of [await reserve(), await reserve()]) {
+  for (const grant of await Promise.all([reserve(), reserve()])) {
     if (grant.status !== 'reserved') throw Error('Expected a grant');
-    expect(grant.outcomes).toEqual({});
+    expect(grant).toEqual({ status: 'reserved', id: grant.id, outcomes: true });
     await store.settle('shop', 'jan', grant.id, 8, delta);
     await store.settle('shop', 'jan', grant.id, 8, delta);
   }
-  expect(await reserve()).toMatchObject({
-    outcomes: { small: { attempts: 2, accepted: 2, tokens: 16, cost: null } },
+  expect(row).toMatchObject({
+    outcomes: { small: { attempts: 5, accepted: 4, tokens: 20, cost: null } },
   });
 });

@@ -15,24 +15,28 @@ export type Outcomes = Record<string, ModelStats>;
 
 // Count reviewed generations separately by task difficulty. Include failed
 // attempts in spend and exclude missing verdicts from review counts.
+function recordSamples(stats: Map<string, ModelStats>, usage: TurnUsage) {
+  for (const sample of usage.calls) {
+    if (sample.stage !== 'generate' || !sample.model || !sample.difficulty) continue;
+    const id = JSON.stringify([sample.difficulty, sample.model]);
+    const row = stats.get(id) ?? { accepted: 0, attempts: 0, tokens: 0, cost: 0 };
+    row.tokens += sample.tokens;
+    row.cost = row.cost === null || sample.cost === undefined ? null : row.cost + sample.cost;
+    if (sample.verdict) {
+      row.attempts++;
+      if (sample.verdict === 'accept') row.accepted++;
+    }
+    stats.set(id, row);
+  }
+}
+
 /** Track generation costs and review verdicts by model and difficulty. */
 export function modelHistory(initial: Outcomes = {}) {
   const stats = new Map(Object.entries(structuredClone(initial)));
   return {
     /** Add generation costs and reviewer verdicts from a turn. */
     record(usage: TurnUsage) {
-      for (const sample of usage.calls) {
-        if (sample.stage !== 'generate' || !sample.model || !sample.difficulty) continue;
-        const id = JSON.stringify([sample.difficulty, sample.model]);
-        const row = stats.get(id) ?? { accepted: 0, attempts: 0, tokens: 0, cost: 0 };
-        row.tokens += sample.tokens;
-        row.cost = row.cost === null || sample.cost === undefined ? null : row.cost + sample.cost;
-        if (sample.verdict) {
-          row.attempts++;
-          if (sample.verdict === 'accept') row.accepted++;
-        }
-        stats.set(id, row);
-      }
+      recordSamples(stats, usage);
     },
     /** Return an independent copy of the model statistics. */
     snapshot(): Outcomes {
@@ -73,7 +77,7 @@ export function mergeOutcomes(current: Outcomes, delta: Outcomes): Outcomes {
 }
 export function turnOutcomes(usage: TurnUsage) {
   if (!usage.calls?.length) return {};
-  const history = modelHistory();
-  history.record(usage);
-  return history.snapshot();
+  const stats = new Map<string, ModelStats>();
+  recordSamples(stats, usage);
+  return Object.fromEntries(stats);
 }

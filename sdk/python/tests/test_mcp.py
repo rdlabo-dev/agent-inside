@@ -466,6 +466,39 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([r["structuredContent"]["result"][0] for r in replies], ["North", "South"])
             self.assertEqual(len(self.calls), 2)
 
+    async def test_explicit_null_is_structured_content_on_modern_http(self):
+        def price(value: int | None) -> int | None:
+            return value
+
+        def label() -> str:
+            return "null"
+
+        replies = []
+
+        async def capture(response):
+            await response.aread()
+            replies.append(response.json()["result"])
+
+        app = create_mcp_server("shop", tools=[price, label], allowed_hosts=["test"])
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="https://test", event_hooks={"response": [capture]}
+            ) as http,
+            Client(streamable_http_client("https://test/mcp", http_client=http)) as client,
+        ):
+            self.assertEqual(client.protocol_version, "2026-07-28")
+            self.assertIsNotNone((await client.list_tools()).tools[0].output_schema)
+            for value in TRANSPORT["nullable"]:
+                reply = await client.call_tool("price", {"value": value})
+                self.assertEqual(replies[-1]["structuredContent"], value)
+                self.assertEqual(reply.structured_content, value)
+                self.assertEqual(json.loads(reply.content[0].text), value)
+            self.assertEqual((await client.call_tool("label", {})).structured_content, "null")
+            self.assertEqual(replies[-1]["structuredContent"], "null")
+            self.assertTrue((await client.call_tool("price", {"value": "bad"})).is_error)
+            self.assertNotIn("structuredContent", replies[-1])
+
     async def test_legacy_nullable_record_preserves_the_existing_wire_shape(self):
         class Price(TypedDict):
             value: int

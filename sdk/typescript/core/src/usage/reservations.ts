@@ -78,7 +78,7 @@ export function createReservationStore<Scope>({ update, holdTtlMs = 120_000 }: S
         row.reservations.push({ id, tokens, createdAt: now, expiresAt });
         return row.outcomes === undefined
           ? ({ status: 'reserved', id } as const)
-          : ({ status: 'reserved', id, outcomes: row.outcomes ?? {} } as const);
+          : ({ status: 'reserved', id, outcomes: true } as const);
       });
     },
     /** Reconcile the hold with actual usage and any new model statistics. */

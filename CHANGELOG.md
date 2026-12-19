@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Breaking change for custom reservation stores.** Return `outcomes: true`
+  instead of a statistics object to receive the current turn’s delta.
+  Omit the field to keep four-argument settlement. Stored account rows are unchanged.
+- Preserve explicit JSON nulls in modern Python MCP tool results.
+- Provide tool attributes when starting OpenTelemetry spans so samplers can use them.
+
 - Import `scopeGrant` and `tokenIssueScope` from `@agent-inside/auth`.
   Define selection and history reads with `tool` and screen proposals with
   your own schema. Built-in terminal names are internal. Validate client

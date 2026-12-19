@@ -119,13 +119,12 @@ export function openTelemetry(options: { tracer?: Tracer; meter?: Meter } = {}):
       const parent = event.parentStepId && run.steps.get(event.parentStepId);
       const base = parent ? trace.setSpan(run.context, parent) : run.context;
       const operation = event.type === 'stage.started' ? 'agent.' + event.stage : 'execute_tool ' + event.name;
-      const span = optional(() => tracer.startSpan(operation, { startTime: timestamp }, base));
-      if (!span) return;
-      run.steps.set(event.stepId, span);
-      if (event.type === 'tool.started') {
-        optional(() => span.setAttribute('gen_ai.operation.name', 'execute_tool'));
-        optional(() => span.setAttribute('gen_ai.tool.name', event.name));
-      }
+      const attributes =
+        event.type === 'tool.started'
+          ? { 'gen_ai.operation.name': 'execute_tool', 'gen_ai.tool.name': event.name }
+          : undefined;
+      const span = optional(() => tracer.startSpan(operation, { startTime: timestamp, attributes }, base));
+      if (span) run.steps.set(event.stepId, span);
     }
   }
   return event => {

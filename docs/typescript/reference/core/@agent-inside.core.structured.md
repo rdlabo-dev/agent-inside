@@ -145,7 +145,7 @@ reserve(
 }
   | {
   id: string;
-  outcomes: Outcomes;
+  outcomes: true;
   status: "reserved";
 }>;
 ```
@@ -174,7 +174,7 @@ Hold tokens within this scope and period or report why the hold failed.
 \}
 \| \{
 `id`: `string`;
-`outcomes`: [`Outcomes`](#outcomes);
+`outcomes`: `true`;
 `status`: `"reserved"`;
 \}\>
 
