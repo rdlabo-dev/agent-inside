@@ -5,33 +5,6 @@ import { z } from 'zod';
 import { ToolKind, tool } from '@agent-inside/core';
 import { workersProvider } from '@agent-inside/core/cloudflare';
 
-import { transcriptFormat } from '@agent-inside/core/context';
-
-test('restore only projected observations and preserve wire indices across navigation', () => {
-  const options = {
-    tags: { user: 'Q ', assistant: 'A ', events: ['UI '] },
-    maxTextLength: 300,
-    metadata: () => ({}),
-    facts: row => row,
-  };
-  const request = {
-    messages: ['Q stock', 'A answer', 'UI click', 'Q red'],
-    observations: [
-      { turn: 1, items: ['red', 'blue'], private: 'never' },
-      { turn: 2, items: ['click'] },
-    ],
-  };
-  const result = transcriptFormat({
-    ...options,
-    evidence: row => ({ data: { items: row.items }, subjects: row.items }),
-  }).read(request);
-  assert.equal(result.history.length, 3);
-  assert.deepEqual(result.mentionedSubjects, ['red']);
-  assert.equal(JSON.parse(result.history[1].content).readTurn, 1);
-  assert.ok(!JSON.stringify(result.history).includes('never'));
-  assert.equal(transcriptFormat(options).read(request).history[1].content, 'answer');
-});
-
 for (const oversized of [false, true])
   test(
     oversized
@@ -102,15 +75,3 @@ for (const oversized of [false, true])
       }
     },
   );
-
-test('transcriptFormat rejects the former automatic event projection even on a prototype', () => {
-  for (const settings of [{ shareEvents: true }, Object.create({ shareEvents: false })]) {
-    const options = Object.assign(settings, {
-      tags: { user: 'Q ', assistant: 'A ' },
-      maxTextLength: 300,
-      metadata: () => ({}),
-      facts: row => row,
-    });
-    assert.throws(() => transcriptFormat(options), /shareEvents/);
-  }
-});

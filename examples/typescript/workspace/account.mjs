@@ -1,32 +1,59 @@
-import type {
-  WorkspaceConsent,
-  WorkspaceConnections,
-  WorkspaceClientOptions,
-  WorkspaceConnection,
-  WorkspaceApproval,
-  WorkspaceState,
-  TokenIssuer,
-  TokenIssueState,
-} from './types/workspace-client.js';
-import { validToken } from './workspace-policy.js';
-const empty: WorkspaceState = {
+// One controller per signed-in account. Close it on logout before rendering a new session.
+
+export function createWorkspaceClient(options) {
+  let active;
+  function close() {
+    const previous = active;
+    active = undefined;
+    previous?.close();
+  }
+  return {
+    async open(fragment = '') {
+      close();
+      active = createSession(options);
+      await active.open(fragment);
+    },
+    close,
+    async refresh() {
+      await active?.refresh();
+    },
+    async decide(allow, resourceIds) {
+      const session = active;
+      const url = await session?.decide(allow, resourceIds);
+      return active === session ? url : undefined;
+    },
+    async withIssuer(show) {
+      await active?.withIssuer(show);
+    },
+    async revoke(item) {
+      await active?.revoke(item);
+    },
+    async approve(item) {
+      await active?.resolve(item, true);
+    },
+    async decline(item) {
+      await active?.resolve(item, false);
+    },
+  };
+}
+
+const empty = {
   signedOut: false,
   connections: null,
   consent: null,
   busy: false,
   failed: false,
 };
-
-export function createSession<User extends object>(options: WorkspaceClientOptions<User>) {
+function createSession(options) {
   const controller = new AbortController();
   const { signal } = controller;
   let state = empty;
-  let user: User | null = null;
-  let unsubscribe: (() => void) | undefined;
+  let user = null;
+  let unsubscribe;
   let query = '';
   let listMode = false;
-  let issuing: ReturnType<typeof tokenView> | undefined;
-  function publish(change: Partial<WorkspaceState>) {
+  let issuing;
+  function publish(change) {
     if (signal.aborted) return;
     state = Object.freeze({ ...state, ...change });
     issuing?.publish(state);
@@ -49,14 +76,14 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
     close(true);
     return false;
   }
-  async function request<T>(body?: object, issuance?: ReturnType<typeof tokenView>): Promise<T> {
+  async function request(body, issuance) {
     if (!user || !current()) throw new Error('Session changed');
     const headers = new Headers(await options.headers(user));
     headers.set('content-type', 'application/json');
     if (!current()) throw new Error('Session changed');
     const transport = new AbortController();
     const abort = () => transport.abort();
-    const init: RequestInit & { cache: 'no-store' } = {
+    const init = {
       method: body ? 'POST' : 'GET',
       cache: 'no-store',
       redirect: 'error',
@@ -68,7 +95,6 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
     signal.addEventListener('abort', abort, { once: true });
     const timer = setTimeout(abort, 30000);
     try {
-      // Once dispatched, only a definitive rejection makes resubmission safe.
       if (issuance) issuance.submitted = true;
       const response = await (options.fetch ?? fetch)(options.url, init);
       if (!response.ok) {
@@ -77,13 +103,13 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
       }
       const result = await response.json();
       if (!current()) throw new Error('Session changed');
-      return result as T;
+      return result;
     } finally {
       clearTimeout(timer);
       signal.removeEventListener('abort', abort);
     }
   }
-  async function perform<T>(work: () => Promise<T>): Promise<T | undefined> {
+  async function perform(work) {
     if (state.busy || !current()) return;
     publish({ busy: true, failed: false });
     try {
@@ -96,10 +122,10 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
     }
   }
   async function refresh() {
-    const result = await request<WorkspaceConnections>();
+    const result = await request();
     if (current()) publish({ connections: result });
   }
-  async function mutate(action: 'approve' | 'decline' | 'revokeToken' | 'revokeGrant', id: string) {
+  async function mutate(action, id) {
     if (issuing) return;
     await perform(async () => {
       await request({ action, id });
@@ -108,10 +134,10 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
   }
   return {
     close,
-    async open(fragment: string) {
+    async open(fragment) {
       publish({ busy: true });
       try {
-        const browser = globalThis as { window?: { self: unknown; top: unknown } };
+        const browser = globalThis;
         if (browser.window && browser.window.self !== browser.window.top)
           throw new Error('Embedded login is not allowed');
         const account = await options.authenticate();
@@ -129,9 +155,7 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
         listMode = !fragment;
         if (listMode) return await refresh();
         query = decodeURIComponent(fragment.slice(1));
-        const { clientName, clientId, redirectUri, scope } = await request<
-          Omit<WorkspaceConsent, 'requestedScopes'> & { scope: string[] }
-        >({ action: 'describe', query });
+        const { clientName, clientId, redirectUri, scope } = await request({ action: 'describe', query });
         if (current())
           publish({
             consent: {
@@ -150,10 +174,10 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
     async refresh() {
       if (!issuing && listMode) await perform(refresh);
     },
-    async decide(allow: boolean, resourceIds?: readonly string[]) {
+    async decide(allow, resourceIds) {
       if (!query || !state.consent) return;
       return perform(async () => {
-        const { redirectTo } = await request<{ redirectTo: string }>({
+        const { redirectTo } = await request({
           action: allow ? 'allow' : 'deny',
           ...(allow && { resourceIds }),
           query,
@@ -162,7 +186,7 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
         return redirectTo;
       });
     },
-    async withIssuer(show: (issuer: TokenIssuer) => Promise<unknown>) {
+    async withIssuer(show) {
       const policy = state.connections?.tokenOptions;
       if (!policy || issuing || state.busy || !current()) return;
       const view = tokenView();
@@ -179,11 +203,10 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
           },
           async issue(input) {
             if (issuing !== view || view.submitted || !current()) return;
-
             await perform(async () => {
               if (!validToken(input, policy)) throw new Error('Invalid token request');
               const requestId = crypto.randomUUID();
-              const { secret } = await request<{ secret: string }>(
+              const { secret } = await request(
                 {
                   action: 'issue',
                   requestId,
@@ -206,24 +229,22 @@ export function createSession<User extends object>(options: WorkspaceClientOptio
         if (view.submitted && current()) await perform(refresh);
       }
     },
-    async revoke(item: WorkspaceConnection) {
+    async revoke(item) {
       if (state.connections?.items.includes(item))
         await mutate(item.kind === 'token' ? 'revokeToken' : 'revokeGrant', item.id);
     },
-    async resolve(item: WorkspaceApproval, approved: boolean) {
+    async resolve(item, approved) {
       if (state.connections?.pending.includes(item)) await mutate(approved ? 'approve' : 'decline', item.id);
     },
   };
 }
-
-// A previous modal may outlive its login. Never route secrets through the page store.
 function tokenView() {
-  const listeners = new Set<(value: TokenIssueState | null) => void>();
+  const listeners = new Set();
   let closed = false;
   return {
     submitted: false,
     secret: '',
-    subscribe(listener: (value: TokenIssueState | null) => void, state: WorkspaceState) {
+    subscribe(listener, state) {
       if (closed) listener(null);
       else {
         listeners.add(listener);
@@ -233,7 +254,7 @@ function tokenView() {
         listeners.delete(listener);
       };
     },
-    snapshot({ busy, failed }: WorkspaceState): TokenIssueState {
+    snapshot({ busy, failed }) {
       return Object.freeze({
         busy,
         failed,
@@ -241,7 +262,7 @@ function tokenView() {
         secret: this.secret,
       });
     },
-    publish(state: WorkspaceState) {
+    publish(state) {
       for (const listener of listeners) listener(this.snapshot(state));
     },
     close() {
@@ -251,4 +272,17 @@ function tokenView() {
       listeners.clear();
     },
   };
+}
+
+// Check the displayed choices before submitting. The server rechecks the current grant.
+function validToken({ label, scopes, lifetime }, choices) {
+  return (
+    typeof label === 'string' &&
+    label.trim().length > 0 &&
+    label.length <= 80 &&
+    Array.isArray(scopes) &&
+    scopes.length > 0 &&
+    scopes.every(scope => choices.scopes.includes(scope)) &&
+    (lifetime === undefined || choices.lifetimes.includes(lifetime))
+  );
 }

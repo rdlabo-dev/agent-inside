@@ -29,5 +29,5 @@ Start at [createAgent](agent/create.ts). The [conversation interface](agent/conv
 - For [event and trace shapes](types/events.ts), see how [observation](conversation/observation.ts) records a [model sample](types/usage.ts). [Error handling](usage/with-usage.ts) preserves observed usage on failure.
 - For tool selection within a turn, see [managed tools](providers/ai-sdk/managed-tools.ts) and [structured tools](agent/structured-tools.ts).
 - For [model defaults](providers/models.ts) and provider formats, see [AI SDK](providers/ai-sdk/), [Cloudflare](providers/cloudflare/), [OpenRouter](providers/openrouter/), [Vercel AI Gateway](providers/vercel/) and [Responses](providers/responses.ts).
-- [Auth](../../auth/src/scope.ts) supplies the token issuance scope to the [shared evaluator](access.ts). Auth and MCP builds copy the [option checks](utils/options.ts) into their private modules.
+- [Auth](../../auth/src/scope.ts) owns credential scope and delegation checks. Auth and MCP builds copy the [option checks](utils/options.ts) into their private modules.
 - For public imports, check [package exports](../package.json) and the [entry point tests](../test/entrypoints.test.mjs). Keep behavior specs beside the implementation.

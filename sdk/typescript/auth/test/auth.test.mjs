@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createAuth, scopeGrant } from '@agent-inside/auth';
+import { createAuth, scopeGrant, tokenIssueScope } from '@agent-inside/auth';
 import { createWorkspaceHandler } from '../dist/workspace-handler.js';
 
 const principal = { userId: 'alice', tenantId: 'shop', scopeId: 'paris' };
@@ -358,4 +358,27 @@ test('grants intersect the credential and current membership', () => {
   });
   if (grant.scopes.join() !== 'stock.read' || grant.allowsRequested || grant.canIssue)
     throw Error('Scope grant exceeded the intersection of current permissions and token scopes');
+});
+
+test('issuance is never transferable and delegation ends with the parent grant', t => {
+  t.mock.method(Date, 'now', () => 10);
+  const current = [tokenIssueScope, 'read', 'write'];
+  const scopes = [tokenIssueScope, 'read', 'private'];
+  const delegation = { active: [tokenIssueScope, 'read'], required: ['read'], expiresAt: 20, parentExpiresAt: 20 };
+  const check = (requested, changes = {}) =>
+    scopeGrant({ current, scopes, requested, delegation: { ...delegation, ...changes } });
+  for (const requested of [[], [tokenIssueScope], ['write'], ['private'], ['read', tokenIssueScope]]) {
+    assert.equal(check(requested).canIssue, false);
+    assert.equal(check(requested).canDelegate, false);
+  }
+  assert.equal(check(['read']).canDelegate, true);
+  for (const change of [
+    { active: ['read'] },
+    { active: [tokenIssueScope] },
+    { required: ['write'] },
+    { expiresAt: 10 },
+    { expiresAt: 21 },
+    { parentExpiresAt: NaN },
+  ])
+    assert.equal(check(['read'], change).canDelegate, false);
 });

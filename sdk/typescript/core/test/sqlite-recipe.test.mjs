@@ -1,6 +1,6 @@
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { testThreadStore } from '@agent-inside/core/testing';
+import { testThreadStore } from '../../../../test/thread-store.ts';
 
 import { sqliteThreadStore } from '../../../../examples/typescript/sqlite-threads.mjs';
 

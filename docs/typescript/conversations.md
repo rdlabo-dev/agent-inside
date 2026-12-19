@@ -61,13 +61,9 @@ const saved = agent.threads({ conversations });
 const thread = saved.thread({ scope: [tenantId, userId] });
 ```
 
-Verify a custom `ThreadStore` with the conformance helpers from `@agent-inside/core/testing`:
-
-```ts
-import { testThreadStore } from '@agent-inside/core/testing';
-
-await testThreadStore(() => createMyThreadStore(), { requireLock: true });
-```
+For a custom `ThreadStore`, run the [store contract tests](../../test/thread-store.ts)
+against your adapter. Check owner isolation, round trips and lock release
+after failure. Require locking for writes and recovery.
 
 Use an isolated test store. These checks write synthetic records and exercise
 one store instance. Test coordination across workers separately. See

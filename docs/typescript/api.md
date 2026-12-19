@@ -279,21 +279,20 @@ To try the local build in a separate application, [pack the core workspace](../.
 
 Start with `@agent-inside/core` for agents, tools, HTTP request
 parsing and errors. Use `/client` for browser requests, `/provider` to connect
-a model, and `/testing` to check a custom conversation store.
+a model. See [conversation storage](conversations.md) to test a custom store.
 
 | Task | Import from |
 | --- | --- |
 | Bind a tool map or derive a preview | `/tools` |
 | Return typed application data | [`agent.run` with `output`](structured.md) |
-| Store transcripts or validate checkpoints | [`/context`, `/context/schema`](context.md) |
-| Share `AgentEvent`, `PortableTools`, `ToolServices` and `ToolPreview` without loading the Agent or Wasm | `@agent-inside/core/portable` |
+| Load authorized application history | [`messageHistory` from the root](context.md) |
+| Share `AgentEvent`, `PortableTools`, `ToolServices` and `ToolPreview` without loading the Agent or Wasm | `import type` from `@agent-inside/core` |
 | Check a verified permission snapshot with `scopeGrant` | `@agent-inside/auth` |
 | Connect a specific model SDK | `/cloudflare`, `/openrouter`, `/vercel`, `/ai-sdk` |
 
 ## Compatibility before 1.0
 
-The [context guide](context.md) lists the public transcript, reply and storage
-helpers.
+The [context guide](context.md) explains how to supply message pairs and store checkpoints.
 Internal files are excluded from package exports.
 Detailed routing decisions in `turn.trace` are experimental. Use `onEvent` for lifecycle notifications. The versioned
 thread format has a separate [storage contract](execution.md).
@@ -316,8 +315,8 @@ Check the imports you use for additional dependencies.
 
 | Core import | Install alongside Core |
 | --- | --- |
-| Root, `/client`, `/provider`, `/testing`, `/context`, `/tools` | Nothing |
-| `/context/schema`, `/cloudflare` | `zod@^4.5.4` |
+| Root, `/client`, `/provider`, `/tools` | Nothing |
+| `/cloudflare` | `zod@^4.5.4` |
 | `/ai-sdk`, `/vercel` | `ai@^6.0.191` and `zod@^4.5.4` |
 | `/openrouter` | AI SDK 6, Zod 4 and [OpenRouter peers](providers/openrouter.md) |
 

@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 
 export async function checkAuthBundle(cwd) {
-  // Auth only needs the shared permission runtime, without loading a chat agent.
+  // Grant checks run in Auth without loading Core or WebAssembly.
   const { metafile } = await build({
     stdin: { resolveDir: cwd, contents: "export { scopeGrant } from '@agent-inside/auth';" },
     bundle: true,
@@ -17,7 +17,7 @@ export async function checkAuthBundle(cwd) {
   });
   const inputs = Object.keys(Object.values(metafile.outputs)[0].inputs);
   assert.ok(
-    inputs.every(path => !path.includes('/dist/agent/')),
+    inputs.every(path => !path.includes('/core/dist/') && !path.endsWith('.wasm')),
     'scopeGrant bundled the agent runtime',
   );
 }

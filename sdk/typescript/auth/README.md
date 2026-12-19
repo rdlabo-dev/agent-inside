@@ -129,51 +129,15 @@ Use the original Workers context. Require a signed-in principal and CSRF
 protection on the management route. Use `requiredScopes` for any minimum
 access shared by all calls. Reads need no additional store.
 
-For the consent page, `createWorkspaceClient` from
-`@agent-inside/auth/client` accepts your management URL, session functions
-(`authenticate`, `headers`, `isCurrent`, `watch`) and `onChange`. Invalidate
-on logout or account replacement. Open with `client.open(location.hash)`
-and remove the fragment from browser history. Show the verified client,
-redirect URI and requested scopes. Navigate to the URL returned by
-`client.decide(allow, resourceIds)` only after the user's decision.
+Show the verified client, redirect URI and requested scopes before the user
+decides. Clear pending UI state on logout or account changes. Keep personal
+token secrets in the issuance dialog and reconcile uncertain requests before
+retrying. The app can also list and revoke connections.
 
-Open without a fragment to manage connections. Use `client.revoke(item)`.
-For token issuance, supply a store and include `tokens.issue` in supported
-and permitted scopes. `tokenLifetimes` lists days in preferred order
-(default `[90, 30, 7]`). Non-expiring tokens require explicit `'never'`.
-Inside `client.withIssuer`, subscribe to the issuer and call
-`issuer.issue({ label, scopes, resourceIds })`. Keep the callback active
-until the user saves the secret. On an uncertain outcome check connections
-before retrying. Close the client on teardown.
+For approvals, show the requesting client, changes and warnings. A decision
+never performs the write. Consume approval once on a matching call and
+persist its idempotency key with the business operation.
 
-## Approvals
-
-Reuse your [approval journal](https://github.com/rdlabo-dev/agent-inside/blob/main/sdk/typescript/mcp/README.md#host-approval) via
-`consumeApproval` on current access, or supply a workspace store for the
-built-in inbox. Show the requesting client and the preview's summary,
-changes and warnings. Use `client.approve(item)` or `client.decline(item)`.
-Approval never performs the write. A matching call consumes it once.
-Persist the returned idempotency key with the business operation.
-
-### MySQL 8 storage
-
-`@agent-inside/auth/mysql` exports `createMysqlWorkspaceStore`. Supply a binding SQL tag,
-a trusted table identifier, a primary executor and an atomic transaction callback.
-The executor returns the full mysql2 result tuple. For example, with Drizzle:
-
-```ts
-import { sql } from 'drizzle-orm';
-import { createMysqlWorkspaceStore } from '@agent-inside/auth/mysql';
-
-const store = createMysqlWorkspaceStore({
-  sql: sql<unknown>,
-  table: accessTable,
-  execute: statement => db.execute(statement),
-  transaction: work => db.transaction(tx => work(statement => tx.execute(statement))),
-});
-```
-
-Use an InnoDB table with unique `record_key` (80 characters) and `id` (64 characters),
-`user_id` matching your principal IDs, `expires_at BIGINT UNSIGNED`, `approved BOOLEAN DEFAULT FALSE`
-and `data JSON`. All columns are required. Index `(user_id, expires_at)` and `expires_at`.
-Use case-sensitive identifiers and strict SQL mode. Non-expiring tokens retain a null expiry in JSON.
+Use your own store implementing `WorkspaceStore`. Compare the owner, ID,
+expiry and current state atomically on writes. See the [account screen and
+MySQL examples](https://github.com/rdlabo-dev/agent-inside/tree/main/examples/typescript/workspace).

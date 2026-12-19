@@ -449,15 +449,11 @@ or [check a claimed write](#recover-a-lost-write-response) using its original ru
 
 [access.test.mjs](../eval/turn/access.test.mjs) uses the existing MCP server and an
 in-process client. It checks that listings and direct calls agree as membership changes.
-The host verifies credentials and resolves the application context. Rust
-intersects token scopes with current membership. The SDK offers only tools
-enabled for that context within the credential's scope and rechecks access
-before dispatch. A prior listing grants nothing.
-
-The npm driver passes the issuance scope to [Grant::can_delegate](src/grant.rs)
-as an interned ID. Auth verifies credentials, loads current membership and
-active parent scopes, and issues tokens. The offline test checks issuance
-and refusal against the expected HTTP status and number of stored tokens.
+The host verifies credentials and resolves the application context. [Auth](../sdk/typescript/auth/src/scope.ts)
+intersects the verified scopes with current membership. A child token
+cannot outlive its parent or inherit the power to mint tokens. The SDK
+checks tool availability at discovery and dispatch. A prior listing grants
+nothing.
 
 ## Compare isolated npm builds
 

@@ -9,7 +9,7 @@ import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
 import { connect, localAuth, principal } from '../examples/typescript/support/local-auth.mjs';
 import { Scope, tools } from '../examples/typescript/support/staff.mjs';
-import { inventoryScreen, history } from '../examples/typescript/screen.mjs';
+import { inventoryScreen, publicHistory } from '../examples/typescript/screen.mjs';
 import { workersProvider } from '@agent-inside/core/cloudflare';
 import { actionSdk, lockedStore } from '../sdk/typescript/core/test/action-fixture.mjs';
 import { runOfflineExample } from './offline-example.mjs';
@@ -250,10 +250,8 @@ test('the screen example projects only public facts', () => {
       internalId: 42,
     },
   ];
-  const packed = history.pack(history.restore(rows, 'red', () => '2026-12-01'));
-  assert.deepEqual(packed.messages, ['Q red', 'A 12 bottles']);
-  assert.equal(packed.observations.at(-1).sku, 'red');
-  assert.equal(packed.observations.at(-1).origin.businessDate, '2026-12-01');
+  const packed = publicHistory(rows);
+  assert.deepEqual(packed, [['red', '12 bottles']]);
   assert.doesNotMatch(JSON.stringify(packed), /private|internalId/);
 });
 
@@ -356,7 +354,7 @@ test('the shared playground retains scopes when starting a new thread', () => {
   assert.match(output, /"missing":8.*New conversation.*"missing":12/s);
 });
 
-for (const entry of ['auth/client', 'auth', 'mcp', 'core/ai-sdk']) {
+for (const entry of ['auth', 'mcp', 'core/ai-sdk']) {
   test(entry + ' loads independently of the Agent runtime', () => {
     execFileSync(process.execPath, [
       '--input-type=module',
@@ -367,7 +365,7 @@ for (const entry of ['auth/client', 'auth', 'mcp', 'core/ai-sdk']) {
         registerHooks({
           load(url, context, next) {
             if (url === root || url.endsWith('/agent/create.js')) throw Error(url);
-            if (process.argv[1] === 'auth/client' && url.endsWith('/embedded.js')) throw Error(url);
+            if (process.argv[1] === 'auth' && url.endsWith('/embedded.js')) throw Error(url);
             return next(url, context);
           },
         });

@@ -30,14 +30,6 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./access": {
-      "types": "./dist/access.d.ts",
-      "default": "./dist/access.js"
-    },
-    "./portable": {
-      "types": "./dist/portable.d.ts",
-      "default": "./dist/portable.js"
-    },
     "./provider": {
       "types": "./dist/provider.d.ts",
       "default": "./dist/provider.js"
@@ -45,14 +37,6 @@
     "./client": {
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
-    },
-    "./context/schema": {
-      "types": "./dist/context/schema.d.ts",
-      "default": "./dist/context/schema.js"
-    },
-    "./context": {
-      "types": "./dist/context/index.d.ts",
-      "default": "./dist/context/index.js"
     },
     "./cloudflare": {
       "types": "./dist/providers/cloudflare/binding.d.ts",
@@ -73,10 +57,6 @@
     "./vercel": {
       "types": "./dist/providers/vercel/preset.d.ts",
       "default": "./dist/providers/vercel/preset.js"
-    },
-    "./testing": {
-      "types": "./dist/testing.d.ts",
-      "default": "./dist/testing.js"
     }
   },
   "types": "./dist/index.d.ts",

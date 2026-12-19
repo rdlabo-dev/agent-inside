@@ -8,24 +8,6 @@ import { createRequire } from 'node:module';
 // Exercise the published declarations with the root consumer compiler and its classic API.
 const ts = createRequire(new URL('../../../../package.json', import.meta.url))('typescript');
 
-test('the browser history entry loads only context modules, without providers or schema dependencies', async () => {
-  const entry = import.meta.resolve('@agent-inside/core/context');
-  const root = new URL('./', entry).href;
-  const visited = new Set();
-  async function visit(url) {
-    if (visited.has(url)) return;
-    visited.add(url);
-    const source = await readFile(new URL(url), 'utf8');
-    for (const { fileName } of ts.preProcessFile(source, true, true).importedFiles) {
-      assert.ok(fileName.startsWith('./'), fileName);
-      const target = new URL(fileName, url).href;
-      assert.ok(target.startsWith(root), target);
-      await visit(target);
-    }
-  }
-  await visit(entry);
-});
-
 test('shared exports retain their identity across entry points', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   const values = new Map();

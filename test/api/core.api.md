@@ -45,21 +45,6 @@ Public
 - readAgentRequest
 - tool
 
-## @agent-inside/core/access
-
-Public
-
-- scopeGrant
-
-## @agent-inside/core/portable
-
-Public
-
-- AgentEvent
-- PortableTools
-- ToolPreview
-- ToolServices
-
 ## @agent-inside/core/provider
 
 Public
@@ -81,26 +66,6 @@ Public
 - ClientResult
 - createAgentClient
 - createReplyDecoder
-
-## @agent-inside/core/context/schema
-
-Public
-
-- storedCheckpoint
-
-## @agent-inside/core/context
-
-Public
-
-- Checkpoint
-- ReplyClaim
-- Transcript
-- TranscriptMessage
-- createReplySession
-- createTranscriptArchive
-- openTranscript
-- textPage
-- transcriptFormat
 
 ## @agent-inside/core/cloudflare
 
@@ -150,35 +115,9 @@ Public
 
 - vercelGateway
 
-## @agent-inside/core/testing
-
-Public
-
-- StoreTestOptions
-- ThreadStoreFactory
-- testThreadStore
-
 ## Reachable declarations
 
 ```ts
-
-// access.d.ts
-export declare function scopeGrant(tokenIssueScope: string, input: {
-    current: readonly string[];
-    scopes: readonly string[];
-    requested?: readonly string[];
-    delegation?: {
-        active: readonly string[];
-        required: readonly string[];
-        expiresAt: number;
-        parentExpiresAt: number;
-    };
-}): {
-    scopes: string[];
-    allowsRequested: boolean;
-    canIssue: boolean;
-    canDelegate: boolean;
-};
 
 // agent/create.d.ts
 import { actionDefinition, type ToolServices, type ToolOperation, type Tools } from '../tools/registry.js';
@@ -320,7 +259,6 @@ import type { AgentInput } from './types/input.js';
 import type { ClientResult } from './types/wire.js';
 export type { ClientResult } from './types/wire.js';
 import { type ReplySchema } from './transport/reply.js';
-import type { Transcript } from './context/transcript.js';
 type Progress = (stage: string, detail?: string) => void;
 export declare class AgentClientError extends Error {
     readonly status: number;
@@ -345,15 +283,6 @@ interface ClientOptions {
     endpoint: string | URL;
     fetch?: typeof fetch;
     headers?: HeadersInit;
-    history?: {
-        prepare(message: string, context: object): {
-            body: object;
-            transcript?: Transcript;
-        } | Promise<{
-            body: object;
-            transcript?: Transcript;
-        }>;
-    };
 }
 type SendOptions = {
     context?: object;
@@ -369,20 +298,6 @@ export declare function createAgentClient(options: ClientOptions & {
 export declare function createAgentClient<R>(options: ClientOptions & {
     replySchema: ReplySchema<R>;
 }): AgentClient<ClientResult<R>>;
-
-// context/archive.d.ts
-import { type TranscriptRow } from './transcript.js';
-interface Page<Row> {
-    items: readonly (Row | undefined)[];
-    nextCursor?: string | null;
-}
-export declare function createTranscriptArchive<Row extends TranscriptRow>(nextCursor?: string | null, incomplete?: boolean): {
-    status(): 'complete' | 'pending' | 'incomplete';
-    retryable(): boolean;
-    extend(load: (before: string) => Promise<Page<Row>>): Promise<void>;
-    history(head: readonly Row[]): Row[];
-    canCompact(rows: readonly Row[]): boolean;
-};
 
 // context/compaction.d.ts
 export interface Checkpoint {
@@ -403,221 +318,11 @@ export interface Memory {
         ids: string[];
     };
 }
-export interface TranscriptThresholds {
-    turns?: number;
-    bytes?: number;
-    countTokens?: never;
-}
 export declare function measureHandoff(memory: Memory, candidate: Checkpoint): {
     beforeBytes: number;
     afterBytes: number;
     accepted: boolean;
 };
-
-// context/format.d.ts
-import { type TrimmableKey } from './request.js';
-import { type Memory, type Checkpoint, type TranscriptThresholds } from './compaction.js';
-import type { Entry, PackedTurns } from './history.js';
-type RequestLimits<T extends object> = {
-    maxBytes: number;
-    trimTail?: TrimmableKey<T>;
-};
-type Origin = {
-    id: string;
-    time: number;
-    archived?: true;
-};
-type DateLabel = (time: number) => string;
-export type TranscriptMessage = {
-    id: string;
-    speaker: 'user' | 'assistant';
-    time: number;
-    text: string;
-    context?: string;
-    replyTo?: string;
-    checkpoint?: Checkpoint;
-};
-type Format = {
-    user: string;
-    assistant: string;
-    events?: readonly string[];
-};
-type FactFields<Facts> = Omit<Facts, keyof TranscriptMessage | 'turn' | 'origin'>;
-export declare function transcriptFormat<Facts extends object, Metadata extends object = object>(options: {
-    tags: Format;
-    maxTextLength: number;
-    historyBytes?: number;
-    compaction?: TranscriptThresholds;
-    locale?: string;
-    metadata(date: string): Metadata;
-    facts(row: FactFields<Facts>): FactFields<Facts>;
-    subjects?(row: FactFields<Facts>): readonly string[];
-    evidence?(row: Partial<FactFields<Facts>>): {
-        data: object;
-        subjects?: readonly string[];
-    } | undefined;
-    archiveLabel?(row: FactFields<Facts>): string | undefined;
-    searchable?(row: Facts & TranscriptMessage): string;
-}): {
-    isEvent: (text: string) => boolean;
-    isUser: (text: string) => boolean;
-    isReply: (text: string) => boolean;
-    previous: (messages: readonly string[]) => number;
-    inspect: <T extends {
-        turn: number;
-    }>({ messages, observations, }: {
-        messages: readonly string[];
-        observations?: readonly T[];
-    }) => {
-        turns: ({
-            turn: number;
-            role: 'assistant';
-            content: string;
-        } | {
-            turn: number;
-            role: 'user';
-            content: string;
-        })[];
-        userTexts: readonly string[];
-        latest: string;
-        previousTurn: number;
-        previousReply: Omit<T, "turn"> | undefined;
-        prior: string;
-        events: {
-            turn: number;
-            event: string;
-        }[];
-        replies: Map<number, Omit<T, "turn">>;
-        replyAt: (turn?: number | null) => Omit<T, "turn"> | undefined;
-    };
-    parse: (text: string) => {
-        role: 'assistant';
-        content: string;
-    } | {
-        role: 'user';
-        content: string;
-    } | undefined;
-    memory: (rows: readonly (Facts & TranscriptMessage)[], date: DateLabel, canCompact?: boolean) => import("./transcript.js").Transcript;
-    restore: <T extends Facts & TranscriptMessage>(rows: readonly T[], question: string, date: DateLabel, include?: (question: T) => boolean) => {
-        text: string;
-        context: Partial<FactFields<Facts>> & {
-            origin: Origin & Metadata;
-        };
-    }[];
-    pack: (history: readonly Entry<Partial<FactFields<Facts>> & {
-        origin?: Origin & Metadata;
-    }>[], bytes?: number) => PackedTurns<Partial<FactFields<Facts>> & {
-        origin?: Origin & Metadata;
-    }>;
-    openTurn: <T extends Facts & TranscriptMessage>(rows: readonly T[], question: string, config: {
-        date: DateLabel;
-        saved?: Pick<TranscriptMessage, 'id' | 'time'>;
-        scope?: string;
-        previous?: {
-            scope?: string;
-            events: readonly string[];
-        };
-        include?: (row: T) => boolean;
-        memory?: boolean;
-        canCompact?: boolean;
-    }) => {
-        scope: string | undefined;
-        readonly events: readonly string[];
-        event(tag: string, detail: string): void;
-        reply(message: string, facts?: Facts): void;
-        request<Body extends object>(body: Body & {
-            memory?: never;
-        }, limits: RequestLimits<Body & PackedTurns<Partial<FactFields<Facts>> & {
-            origin?: Origin & Metadata;
-        }>>): Body & PackedTurns<Partial<FactFields<Facts>> & {
-            origin?: Origin & Metadata;
-        }> & {
-            memory?: Memory;
-        };
-        advance: (accepted?: Checkpoint) => Checkpoint | undefined;
-    };
-    request: <T extends object>(body: T & {
-        memory?: never;
-    }, history: readonly Entry<Partial<FactFields<Facts>> & {
-        origin?: Origin & Metadata;
-    }>[], config: RequestLimits<T & PackedTurns<Partial<FactFields<Facts>> & {
-        origin?: Origin & Metadata;
-    }>> & {
-        memory?: Memory;
-    }) => T & PackedTurns<Partial<FactFields<Facts>> & {
-        origin?: Origin & Metadata;
-    }> & {
-        memory?: Memory;
-    };
-    dialogue: (input: PackedTurns<Partial<FactFields<Facts>> & {
-        origin?: Origin & Metadata;
-    }>, evidence?: (turn: number) => object | undefined) => {
-        role: 'user' | 'assistant';
-        content: string;
-    }[];
-    read: (input: PackedTurns<Partial<FactFields<Facts>> & {
-        origin?: Origin & Metadata;
-    }>) => {
-        turns: ({
-            turn: number;
-            role: 'assistant';
-            content: string;
-        } | {
-            turn: number;
-            role: 'user';
-            content: string;
-        })[];
-        userTexts: readonly string[];
-        latest: string;
-        previousTurn: number;
-        previousReply: Omit<{
-            turn: number;
-        } & Omit<Partial<FactFields<Facts>> & {
-            origin?: Origin & Metadata;
-        }, "turn">, "turn"> | undefined;
-        prior: string;
-        events: {
-            turn: number;
-            event: string;
-        }[];
-        replies: Map<number, Omit<{
-            turn: number;
-        } & Omit<Partial<FactFields<Facts>> & {
-            origin?: Origin & Metadata;
-        }, "turn">, "turn">>;
-        replyAt: (turn?: number | null) => Omit<{
-            turn: number;
-        } & Omit<Partial<FactFields<Facts>> & {
-            origin?: Origin & Metadata;
-        }, "turn">, "turn"> | undefined;
-        history: {
-            role: 'user' | 'assistant';
-            content: string;
-        }[];
-        mentionedSubjects: string[];
-    };
-};
-
-// context/history.d.ts
-export type Entry<T> = string | {
-    text: string;
-    context: Omit<T, 'turn'>;
-};
-export interface PackedTurns<T extends object> {
-    messages: string[];
-    observations?: ({
-        turn: number;
-    } & Omit<T, 'turn'>)[];
-}
-
-// context/index.d.ts
-export type { Transcript } from './transcript.js';
-export { openTranscript } from './transcript.js';
-export type { Checkpoint } from './compaction.js';
-export { transcriptFormat, type TranscriptMessage } from './format.js';
-export { createTranscriptArchive } from './archive.js';
-export { createReplySession, type ReplyClaim } from './reply-session.js';
-export { textPage } from './page.js';
 
 // context/live-history.d.ts
 export type ModelInputBytes = Readonly<Record<string, number>>;
@@ -634,58 +339,6 @@ export declare function messageHistory(rows: readonly {
     conversations: ThreadStore;
     checkpoint: () => Checkpoint | undefined;
 };
-
-// context/page.d.ts
-export declare function textPage(source: string, offset?: number, maxBytes?: number): {
-    text: string;
-    nextOffset: number | null;
-};
-
-// context/reply-session.d.ts
-export interface ReplyClaim {
-    readonly question: string;
-    readonly id: string;
-}
-export declare function createReplySession(onActive: (claim: ReplyClaim | undefined) => void): {
-    close(): void;
-    run(claim: ReplyClaim, work: {
-        acquire(): Promise<boolean>;
-        answer(): Promise<boolean>;
-        release(): Promise<void>;
-    }): Promise<boolean>;
-};
-
-// context/request.d.ts
-export type TrimmableKey<T> = {
-    [K in keyof T]-?: K extends 'messages' | 'observations' | 'memory' ? never : T[K] extends readonly (infer E)[] ? E[] extends T[K] ? K : never : never;
-}[keyof T];
-
-// context/schema.d.ts
-import { z } from 'zod';
-export declare const storedCheckpoint: z.ZodObject<{
-    through: z.ZodString;
-    summary: z.ZodString;
-    constraints: z.ZodOptional<z.ZodArray<z.ZodString>>;
-}, z.core.$strict>;
-
-// context/transcript.d.ts
-import type { Checkpoint, TranscriptThresholds, Memory } from './compaction.js';
-export interface Transcript {
-    readonly memory: Memory;
-    advance(accepted?: Checkpoint): Checkpoint | undefined;
-}
-export interface TranscriptRow {
-    id: string;
-    speaker: 'user' | 'assistant';
-    replyTo?: string;
-    checkpoint?: Checkpoint;
-}
-export declare function openTranscript<Row extends TranscriptRow>(rows: readonly Row[], options: {
-    project(question: Row, reply: Row): string;
-    recentTurns?: number;
-    canCompact?: boolean;
-    compaction?: TranscriptThresholds;
-}): Transcript;
 
 // conversation/store.d.ts
 import type { ThreadStore } from './thread-store.js';
@@ -732,11 +385,6 @@ export { messageHistory } from './context/messages.js';
 
 // loop/repair.d.ts
 export type Repair = 'retry' | 'arguments' | 'lookup' | 'clarify' | 'blocked';
-
-// portable.d.ts
-export type { AgentEvent } from './types/events.js';
-export type { PortableTools, ToolServices } from './tools/registry.js';
-export type { ToolPreview } from './tools/preview.js';
 
 // provider.d.ts
 import type { DecisionProvider, StructuredTransport, Tier } from './types/provider.js';
@@ -948,14 +596,6 @@ export declare function vercelGateway(apiKey: string): PresetProvider;
 // schema.d.ts
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
 export type ModelSchema = StandardSchemaV1 & StandardJSONSchemaV1;
-
-// testing.d.ts
-import type { ThreadStore } from './conversation/thread-store.js';
-export interface StoreTestOptions {
-    readonly requireLock?: boolean;
-}
-export type ThreadStoreFactory = () => ThreadStore | Promise<ThreadStore>;
-export declare function testThreadStore(storeOrFactory: ThreadStore | ThreadStoreFactory, options?: StoreTestOptions): Promise<void>;
 
 // tools.d.ts
 export { ToolKind } from './tools/contract.js';

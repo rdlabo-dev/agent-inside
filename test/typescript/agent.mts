@@ -104,10 +104,6 @@ const inactive: ExecutionConfig = { version: '1', checkpoints: false };
 const invalid: ExecutionConfig = { version: '1', interrupts: true };
 void [readRecovery, inactive, invalid];
 
-import { openTranscript } from '@agent-inside/core/context';
-// @ts-expect-error A projected transcript has no bound model.
-openTranscript([], { project: () => '', compaction: { countTokens: () => 1 } });
-
 declare const threadId: string | undefined;
 agent.handle(new Request('https://app.test'), { ...settings, threadId });
 // @ts-expect-error One-off runs cannot be routed to a thread.

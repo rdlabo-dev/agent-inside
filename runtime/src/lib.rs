@@ -9,8 +9,6 @@ mod engine;
 mod events;
 mod evidence;
 mod failure;
-#[cfg(test)]
-mod grant;
 mod interrupt;
 mod journal;
 mod limits;

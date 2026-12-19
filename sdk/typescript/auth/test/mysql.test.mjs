@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMysqlWorkspaceStore } from '@agent-inside/auth/mysql';
+import { createMysqlWorkspaceStore } from '../../../../examples/typescript/workspace/mysql.ts';
 
 test('only a duplicate insert represents an existing workspace record', async () => {
   const duplicate = Object.assign(new Error('duplicate key'), { code: 'ER_DUP_ENTRY' });

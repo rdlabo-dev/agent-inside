@@ -803,7 +803,6 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       endpoint: '/reserve',
       replySchema: z.object({ text: z.string() }),
       fetch: async () => result.toResponse(),
-      history: { prepare: () => ({ body: {}, transcript: { advance: assert.fail } }) },
     });
     const confirmation = await structured.send('reserve');
     assert.equal(confirmation.finishReason, 'interrupted');

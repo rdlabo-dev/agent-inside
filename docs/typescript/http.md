@@ -209,7 +209,7 @@ and thread identity. Check `finishReason` before reading business data.
   or an object with its own `budget` field.
 - `interrupted` exposes `interrupt` and a non-null `meta.threadId`. Show the
   summary and submit the decision through your authenticated resume endpoint.
-  This path skips business validation and leaves the local transcript unchanged.
+  This path skips business validation. Save a reply only after completion.
 
 Malformed replies throw `AgentClientError` with status 502.
 
@@ -240,8 +240,9 @@ on the server.
 
 The client handles JSON, streaming UTF-8 events, cancellation via `signal`
 and server error codes on `AgentClientError`. For an encrypted timeline,
-`history.prepare(message, context)` can return `{ body, transcript }`. The client
-advances the transcript only after a complete reply. For transports that
+let the app save the validated reply after `send` completes. See
+[application-owned history](context.md#application-owned-history).
+For transports that
 already provide authentication, use `createReplyDecoder` with the existing HTTP client.
 
 ## Return an HTTP response

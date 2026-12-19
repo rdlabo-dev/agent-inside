@@ -134,36 +134,19 @@ test('the fetch client handles UTF-8 fragments, progress, budget and server JSON
   await assert.rejects(unavailable.send('hi'), { code: 'budget_exceeded', status: 429 });
 });
 
-test('the client only advances history after a whole reply and rejects duplicate or incomplete events', async () => {
-  let advanced = 0;
-  const history = {
-    prepare() {
-      return {
-        body: { messages: ['hello'] },
-        transcript: {
-          advance(c) {
-            advanced++;
-            return c;
-          },
-        },
-      };
-    },
-  };
+test('the client returns checkpoints and rejects duplicate or incomplete events', async () => {
   const endpoint = '/';
   const client = createAgentClient({
     replySchema: z.object({ message: z.string() }),
     endpoint,
-    history,
     fetch: async () => Response.json(envelope({ message: 'ok' }, { checkpoint: { summary: 's', through: '1' } })),
   });
   assert.equal((await client.send('hello')).meta.checkpoint.through, '1');
   const broken = createAgentClient({
     endpoint,
-    history,
     fetch: async () => new Response('event: reply\ndata: {}', { headers: { 'content-type': 'text/event-stream' } }),
   });
   await assert.rejects(broken.send('hello'), AgentClientError);
-  assert.equal(advanced, 1);
   const decoder = createReplyDecoder();
   const frame = 'event: reply\ndata: {}\n\n';
   decoder.cumulative(frame);
@@ -226,22 +209,11 @@ test('a numeric budget, including zero, cannot silently disable structured accou
 });
 
 for (const mode of ['json', 'sse']) {
-  test(mode + ' validates the reply and metering before advancing the transcript', async () => {
-    let advanced = 0;
+  test(mode + ' validates the reply and metering before returning', async () => {
     const turn = envelope({ text: 'done', finishReason: 'completed' });
     let payload = turn;
     const options = {
       endpoint: '/',
-      history: {
-        prepare: () => ({
-          body: {},
-          transcript: {
-            advance() {
-              advanced++;
-            },
-          },
-        }),
-      },
       fetch: async () =>
         mode === 'json'
           ? Response.json(payload)
@@ -277,12 +249,10 @@ for (const mode of ['json', 'sse']) {
       }),
     });
     await assert.rejects(cancelling.send('test', { signal: controller.signal }), { name: 'AbortError' });
-    assert.equal(advanced, 0);
     payload = turn;
     assert.equal((await client.send('test')).data.text, 'done');
     payload = envelope({ message: 'ok' });
     assert.equal((await custom.send('test')).meta.usage.totalTokens, 1);
-    assert.equal(advanced, 2);
   });
 }
 
@@ -359,7 +329,6 @@ test('cancellation settles a pending reply without waiting for validation or adv
       started.resolve();
       return pending.promise;
     }),
-    history: { prepare: () => ({ body: {}, transcript: { advance: assert.fail } }) },
   });
   const result = client.send('stock', { signal: controller.signal });
   await started.promise;

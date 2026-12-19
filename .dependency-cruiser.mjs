@@ -11,7 +11,7 @@ export default {
       name: 'adapters-without-agent-root',
       severity: 'error',
       from: { path: '^sdk/typescript/(auth|mcp|otel)/src/' },
-      to: { path: '^sdk/typescript/core/src/index[.]ts$' },
+      to: { path: '^sdk/typescript/core/src/index[.]ts$', dependencyTypesNot: ['type-only'] },
     },
   ],
   options: {

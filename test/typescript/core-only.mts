@@ -1,4 +1,3 @@
-import { createTranscriptArchive } from '@agent-inside/core/context';
 import {
   createAgent,
   tool,
@@ -20,11 +19,6 @@ const groups = tool({
     return ['east'];
   },
 });
-
-const archive = createTranscriptArchive('older');
-if (archive.status() !== 'pending') throw Error('Expected a pending transcript');
-await archive.extend(async () => ({ items: [] }));
-if (archive.status() !== 'complete') throw Error('Expected complete history');
 
 function shape() {
   return { type: 'object', properties: { sku: { type: 'string' } }, required: ['sku'] };
@@ -109,7 +103,6 @@ for await (const event of streamed.events) {
     progress.result.usage satisfies Usage;
   }
 }
-if (archive.retryable()) throw Error('A complete archive cannot be retried');
 
 function report(turn: typeof result): Usage {
   return turn.usage;

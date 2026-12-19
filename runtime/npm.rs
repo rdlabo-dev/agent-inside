@@ -8,8 +8,6 @@ mod billing;
 mod chat_previews;
 #[path = "src/engine.rs"]
 mod engine;
-#[path = "src/grant.rs"]
-mod grant;
 #[cfg(target_arch = "wasm32")]
 #[path = "src/interrupt.rs"]
 mod interrupt;
@@ -86,15 +84,6 @@ binding! {
     fn complete_tokens(known: f64, missing: bool) -> f64;
     fn token_sum(total: f64, next: f64) -> f64;
     fn token_stop(known: f64, limit: f64) -> bool;
-    fn current_permission(id: u32) -> ();
-    fn granted_scope(id: u32) -> ();
-    fn active_scope(id: u32) -> ();
-    fn requested_scope(id: u32) -> ();
-    fn required_scope(id: u32) -> ();
-    fn permits(id: u32) -> bool;
-    fn allows_requested() -> bool;
-    fn can_issue(issue: u32) -> bool;
-    fn can_delegate(issue: u32, now: f64, expires: f64, parent: f64) -> bool;
     fn route_begin(classified: bool, routine: bool, advanced: bool, confidence: f64, threshold: f64, reasoning: bool) -> u32;
     fn route_offer(tier: usize, input: f64, output: f64, cached: f64, success: f64) -> ();
     fn route_next() -> u32;

@@ -1,5 +1,5 @@
-import type { WorkspaceApproval } from './types/workspace-client.js';
-import type { ToolPreview } from '@agent-inside/core/portable';
+import type { WorkspaceApproval } from './types/workspace.js';
+import type { ToolPreview } from '@agent-inside/core';
 import { approvalMinutes } from './workspace-policy.js';
 import type { PersonalToken } from './tokens.js';
 

@@ -28,7 +28,7 @@ test('text keeps the JSON body and context, including literal attachment placeho
   await client.send('[image attachment]', { context: { shop: 2, message: 'shadow' } });
 });
 
-test('multipart preserves ordered input and snapshots views before preparing text history', async () => {
+test('multipart preserves ordered input and snapshots views before dispatch', async () => {
   const content = [
     { type: 'text', text: 'Inspect\nthis' },
     { type: 'image', mediaType: 'image/png', data: new Uint8Array([0, 1, 2, 3]).subarray(1, 3) },
@@ -37,31 +37,16 @@ test('multipart preserves ordered input and snapshots views before preparing tex
     { type: 'file', mediaType: 'application/pdf', data: new Uint8Array([6, 7]) },
   ];
   const expected = structuredClone(content);
-  let advanced = 0;
   const client = createAgentClient({
     endpoint,
     headers: { 'content-type': 'application/json', authorization: 'Bearer test' },
-    history: {
-      async prepare(message, context) {
-        assert.equal(message, 'Inspect\nthis\n[image attachment]\n[audio attachment]\nand compare\n[file attachment]');
-        assert.deepEqual(context, { shop: 2 });
-        return {
-          body: { ...context, message, history: ['Earlier'] },
-          transcript: {
-            advance() {
-              advanced++;
-            },
-          },
-        };
-      },
-    },
     async fetch(url, init) {
       const request = new Request(url, init);
       assert.equal(request.headers.get('authorization'), 'Bearer test');
       assert.match(request.headers.get('content-type'), /^multipart\/form-data; boundary=/);
       assert.deepEqual(await readAgentRequest(request), {
         message: { content: expected },
-        context: { shop: 2, history: ['Earlier'] },
+        context: { shop: 2 },
       });
       return ok();
     },
@@ -70,7 +55,6 @@ test('multipart preserves ordered input and snapshots views before preparing tex
   content[1].data.fill(0);
   content.reverse();
   assert.equal((await result).data.text, 'Done');
-  assert.equal(advanced, 1);
 });
 
 test('missing, duplicated, unexpected and mismatched file fields fail before dispatch', async () => {
@@ -104,8 +88,8 @@ test('missing, duplicated, unexpected and mismatched file fields fail before dis
   );
 });
 
-test('invalid inputs never enter history or fetch', async () => {
-  const client = createAgentClient({ endpoint, history: { prepare: assert.fail }, fetch: assert.fail });
+test('invalid inputs never reach fetch', async () => {
+  const client = createAgentClient({ endpoint, fetch: assert.fail });
   const image = { type: 'image', mediaType: 'image/png', data: new Uint8Array([1]) };
   for (const content of [
     [],
@@ -115,4 +99,10 @@ test('invalid inputs never enter history or fetch', async () => {
   ]) {
     await assert.rejects(client.send({ content }), /Invalid agent input/);
   }
+});
+
+test('obsolete history configuration fails before unprojected fields can be sent', () => {
+  const options = { endpoint, fetch: assert.fail };
+  Object.defineProperty(options, 'history', { get: assert.fail });
+  assert.throws(() => createAgentClient(options), /Unsupported agent client setting: history/);
 });

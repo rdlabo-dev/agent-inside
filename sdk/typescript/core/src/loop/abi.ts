@@ -67,15 +67,6 @@ export interface Runtime {
   complete_tokens(known: number, missing: boolean): number;
   token_sum(total: number, next: number): number;
   token_stop(known: number, limit: number): 0 | 1;
-  current_permission(id: number): void;
-  granted_scope(id: number): void;
-  active_scope(id: number): void;
-  requested_scope(id: number): void;
-  required_scope(id: number): void;
-  permits(id: number): 0 | 1;
-  allows_requested(): 0 | 1;
-  can_issue(issue: number): 0 | 1;
-  can_delegate(issue: number, now: number, expires: number, parent: number): 0 | 1;
   route_begin(classified: boolean, routine: boolean, advanced: boolean, confidence: number, threshold: number, reasoning: boolean): number;
   route_offer(tier: number, input: number, output: number, cached: number, success: number): void;
   route_next(): number;

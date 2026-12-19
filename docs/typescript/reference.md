@@ -90,61 +90,6 @@ Generated from source comments by `npm run api:update`.
   - `decline` Atomically delete only an unapproved action.
   - `remove` Remove a connection belonging to the specified owner.
 
-## @agent-inside/auth/client
-
-### Values
-
-- `createWorkspaceClient` One active login per client. Reopening invalidates all pending work and previous UI handles.
-
-### Types
-
-- `TokenForm` Request a personal token for exactly these scopes and resources.
-- `TokenIssueState` Tracks a single issuance dialog. An uncertain result means the request may have succeeded without returning a secret.
-- `TokenIssuer` Issues a personal token within the current dialog. Keep the dialog open until the user has saved the secret.
-  - `subscribe` Scoped to this dialog. Receives null when the session or dialog closes.
-  - `issue` Create a personal token from the submitted form.
-- `WorkspaceApproval` Shows the requesting client, preview and expiry for an action awaiting the user’s decision.
-- `WorkspaceClient` Manages consent, connections and pending actions for one active workspace session.
-  - `open` Open the workspace with an optional authorization fragment.
-  - `close` Close the workspace and stop watching the session.
-  - `refresh` Reload the current workspace.
-  - `decide` Accept or reject the authorization request and return the redirect when available.
-  - `withIssuer` Present the token issuer for the lifetime of the callback.
-  - `revoke` Revoke the selected connection.
-  - `approve` Approve the pending request.
-  - `decline` Decline the pending request.
-- `WorkspaceClientOptions` Connects the workspace UI to the host’s login session, authenticated requests and state updates.
-  - `authenticate` Return the signed-in user or null when signed out.
-  - `headers` Build request headers for this user.
-  - `isCurrent` Check that the user still owns the active session.
-  - `watch` Invalidate immediately on logout or account replacement.
-  - `onChange` Render the latest workspace state.
-  - `fetch` Supply a custom fetch implementation for workspace requests.
-- `WorkspaceConnection` Describes an OAuth grant or personal token that the user can inspect or revoke.
-- `WorkspaceConnections` Combines the MCP endpoint, linked clients, pending approvals and token settings for the current account.
-- `WorkspaceConsent` Identifies the OAuth client, redirect destination and requested access to display before consent.
-- `WorkspaceState` Provides the current workspace view for rendering. Token secrets are confined to the issuance dialog.
-
-## @agent-inside/auth/mysql
-
-### Values
-
-- `createMysqlWorkspaceStore` MySQL 8 workspace records. Both record_key and id must be unique.
-  - `get` Load a workspace record by key.
-  - `list` Management may also display recently expired personal tokens.
-  - `recordTokenUse` Record the last use of a token at the given time.
-  - `insert` Insert if absent or expired.
-  - `approve` Compare the current record id and state. A stale approval cannot consume a replacement.
-  - `decline` Atomically delete only an unapproved action.
-  - `remove` Remove a connection belonging to the specified owner.
-
-### Types
-
-- `MysqlWorkspaceOptions` Pass a parameterizing SQL tag, a trusted table identifier and a primary connection. Execute returns the mysql2 result tuple.
-  - `sql` Build a parameterized query from a tagged template.
-  - `execute` Run a statement on the primary connection and return the mysql2 result tuple.
-  - `transaction` Execute the callback in a database transaction.
-
 [Full @agent-inside/core reference](reference/core/README.md)
 
 ## @agent-inside/core
@@ -234,21 +179,6 @@ Generated from source comments by `npm run api:update`.
 - `Tools` A shared map of chat and MCP tools consuming one application context.
 - `Usage` Calls and charges for the whole run, including review and retries. Incomplete totals are null.
 
-## @agent-inside/core/access
-
-### Values
-
-- `scopeGrant` Intersect current access with credential scopes and check requested grants and delegation limits.
-
-## @agent-inside/core/portable
-
-### Types
-
-- `AgentEvent` A sequenced observation delivered to the host's onEvent callback during a run.
-- `PortableTools` A map of reusable tool definitions whose handlers may require different application services.
-- `ToolPreview` A read-only account of the effects the host can commit at this revision.
-- `ToolServices` The combined application context required by every tool in a map.
-
 ## @agent-inside/core/provider
 
 ### Values
@@ -283,56 +213,6 @@ Generated from source comments by `npm run api:update`.
 - `AgentClient` Send requests to an agent endpoint and receive its replies.
   - `send` Send one message and resolve the decoded reply.
 - `ClientResult` Validated business data or a control message, never both.
-
-## @agent-inside/core/context/schema
-
-### Values
-
-- `storedCheckpoint` Trusted storage only. The host must match through to an authorized reply.
-
-## @agent-inside/core/context
-
-### Values
-
-- `createReplySession` One local writer per open transcript. The host's atomic claim arbitrates between devices. Discard the session when changing the authorized scope.
-  - `close` Stop accepting claims and clear the active indicator without cancelling an answer in progress.
-  - `run` Acquire the claim and answer once. Return true only if the answer completed with the session open.
-- `createTranscriptArchive` One authorized history window. Replace it when the head or scope changes.
-  - `status` Coverage of the authorized window. A failed page is retryable on the next extend.
-  - `retryable` True only when the last page request failed and its cursor is still available.
-  - `extend` Fetch at most two pages per turn. Failed loads leave the cursor retryable.
-  - `history` Prepend loaded pages to the current rows and drop leading replies without a parent reference.
-  - `canCompact` Check for uninterrupted coverage back to the checkpoint or the start of history.
-- `openTranscript` Project completed exchanges from an authorized transcript into conversation memory.
-- `textPage` Page a stable text source by UTF-16 offset. The budget includes JSON escaping and the cursor.
-- `transcriptFormat` Define how transcript messages become model-visible observations.
-  - `memory` Open conversation memory from authorized rows using dated question and reply pairs.
-  - `restore` Rebuild history from relevant archived turns and recent exchanges, projecting only selected facts.
-  - `pack` Fit history into a byte budget while keeping whole turns and their observations together.
-  - `openTurn` Start a question on an authorized timeline, carrying forward only events from the same scope.
-  - `openTurn().event` Record a configured event for the next request.
-  - `openTurn().reply` Append an assistant message with optional projected facts and clear pending events.
-  - `openTurn().request` Build a bounded request with the current history and available memory.
-  - `openTurn().advance` Update the memory queue after checkpoint review when memory is enabled.
-  - `request` Combine the request body, packed history and optional memory within the byte limit.
-  - `dialogue` Render model messages with evidence selected by the caller for each reply.
-  - `read` Inspect a packed request and return model history and subjects mentioned in the latest exchange.
-  - `read().replyAt` Look up facts for a reply by message index, defaulting to the previous dialogue message.
-  - `isEvent` Check for a configured event prefix.
-  - `isUser` Recognize user input, including untagged text.
-  - `isReply` Check for the assistant prefix.
-  - `previous` Return the index of the penultimate dialogue message, skipping events, or -1 if absent.
-  - `inspect` Separate events from dialogue and index reply observations by their original message positions.
-  - `inspect().replyAt` Look up facts for a reply by message index, defaulting to the previous dialogue message.
-  - `parse` Remove the role prefix and return the message role and content, skipping events.
-
-### Types
-
-- `Checkpoint` An accepted summary and the last turn it covers.
-- `ReplyClaim` Identify the question and the reply being produced for it.
-- `Transcript` Read conversation memory and advance its checkpoint.
-  - `advance` Commit the accepted checkpoint and return the boundary to persist.
-- `TranscriptMessage` A message in the application's transcript format.
 
 ## @agent-inside/core/cloudflare
 
@@ -416,17 +296,6 @@ Generated from source comments by `npm run api:update`.
   - `prices` Current prices per model for cost-aware routing.
   - `model` Resolve a model id to a LanguageModel.
   - `jev` The classification and review function.
-
-## @agent-inside/core/testing
-
-### Values
-
-- `testThreadStore` Verify that a custom `ThreadStore` satisfies Agent Inside's persistence, key-isolation, locking, and approval/idempotency contracts.
-
-### Types
-
-- `StoreTestOptions` Configure the thread store contract tests.
-- `ThreadStoreFactory` Create a thread store for contract testing.
 
 [Full @agent-inside/mcp reference](reference/mcp/README.md)
 

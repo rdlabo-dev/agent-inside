@@ -21,7 +21,14 @@
 - Import `scopeGrant` and `tokenIssueScope` from `@agent-inside/auth`.
   Define selection and history reads with `tool` and screen proposals with
   your own schema. Built-in terminal names are internal. Validate client
-  memory at the application boundary and use `storedCheckpoint` for trusted rows.
+  dialogue at the application boundary and keep checkpoints on the server.
+- **Breaking change.** Replace `/context`, `/context/schema` and browser
+  `history.prepare` with [threads or app-owned dialogue](docs/typescript/context.md).
+  Use the app's reader or `pageToolResult` for long documents. Import types
+  from Core instead of `/portable` and `scopeGrant` from Auth instead of
+  Core's `/access`. The [store tests](test/thread-store.ts) replace `/testing`.
+  Auth's `/client` and `/mysql` are now [application examples](examples/typescript/workspace).
+  Keep existing workspace records and pending approvals during the transition.
 - OAuth distinguishes missing and invalid credentials and challenges for
   missing scopes only when a new grant can satisfy them.
 - A changed execution contract returns `thread_conflict` on approval,

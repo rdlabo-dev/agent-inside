@@ -7,7 +7,7 @@ import { prepareStructured, structuredRuntime } from './structured.js';
 import { ReplyTool, replyTools } from '../tools/replies.js';
 import { defineTerminalTool } from '../tools/terminal.js';
 import type { JevDecision, StructuredTransport } from '../types/provider.js';
-import { renderDialogue } from '../context/dialogue.js';
+
 import { z } from 'zod';
 
 function reply(name: ReplyTool, tools = replyTools()) {
@@ -116,21 +116,6 @@ it.each(['abort', 'throw'])('preserves usage on %s', async mode => {
   const reply = assistant.ask('stock?', new Observation(), controller.signal);
   if (mode === 'throw') await expect(reply).rejects.toMatchObject({ cause: new Error('offline') });
   else expect((await reply).reply).toBe('stopped');
-});
-it('preserves observation indices across omitted events and only serializes projected facts', () => {
-  const history = renderDialogue<{ count: number; private: string }>(
-    { messages: ['stock?', 'event', 'answer'], observations: [{ turn: 2, count: 7, private: 'secret' }] },
-    (text, context, turn) =>
-      turn === 1
-        ? undefined
-        : context
-          ? { role: 'assistant', content: { count: context.count, turn } }
-          : { role: 'user', content: text },
-  );
-  expect(history).toEqual([
-    { role: 'user', content: 'stock?' },
-    { role: 'assistant', content: '{"count":7,"turn":2}' },
-  ]);
 });
 
 it('classifies with the six preceding projected messages and the current question once', async () => {

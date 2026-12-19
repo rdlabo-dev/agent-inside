@@ -1,20 +1,10 @@
 import { threadSnapshot } from '../dist/context/snapshot.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { storedCheckpoint } from '@agent-inside/core/context/schema';
 import { messageHistory } from '@agent-inside/core';
-import { textPage } from '@agent-inside/core/context';
+
 import { aiSdk, aiSdkDecisions } from '@agent-inside/core/ai-sdk';
 import { MockLanguageModelV3 } from 'ai/test';
-
-test('only server storage restores retained statements', () => {
-  const saved = { through: 'reply-key', summary: 'Stock', constraints: ['Red only'] };
-  assert.deepEqual(storedCheckpoint.parse(saved), saved);
-  const checkpoint = storedCheckpoint.omit({ constraints: true }).strip();
-  assert.deepEqual(checkpoint.parse(saved), { through: saved.through, summary: saved.summary });
-  for (const constraints of [Array(9).fill('red'), ['x'.repeat(1025)], ['']])
-    assert.equal(storedCheckpoint.safeParse({ ...saved, constraints }).success, false);
-});
 
 const rows = [
   { id: 'a', role: 'assistant', content: 'unpaired' },
@@ -159,7 +149,7 @@ test('routing honors confidence and allows a selected read to finish paging with
       async execute(input) {
         count++;
         const page = stable
-          ? textPage('a'.repeat(9500), input.cursor ?? 0)
+          ? { text: 'a'.repeat(1024), nextOffset: input.cursor == null ? 1024 : null }
           : await pageToolResult(['a'.repeat(9500)], input.cursor);
         cursor = stable ? page.nextOffset : page.nextCursor;
         return page;
@@ -288,4 +278,13 @@ test('host history preserves long pending and recent messages across the reply c
     transcript.slice(2).map(row => row.content),
   );
   assert.equal(Array.from(state.history.messages.at(-1)).length, 512);
+});
+
+test('server-owned history validates the constraints on a stored checkpoint', async () => {
+  const previous = { through: 'c', summary: 'Stock', constraints: ['Red only'] };
+  const load = checkpoint => messageHistory(rows, checkpoint).conversations.load('owner');
+  const state = threadSnapshot.decode(await load(previous));
+  assert.deepEqual(state.checkpoint.constraints, previous.constraints);
+  for (const constraints of [Array(9).fill('red'), ['x'.repeat(1025)], ['']])
+    await assert.rejects(load({ ...previous, constraints }), /Invalid thread snapshot/);
 });

@@ -191,79 +191,6 @@ test('the price catalog caches pages and excludes non-tool tariffs and unknown p
   assert.deepEqual(a, b);
 });
 
-test('a custom transcript separates UI events, projected evidence and private display text', async () => {
-  const { transcriptFormat } = await import('@agent-inside/core/context');
-  const tags = { user: 'Q ', assistant: 'A ', events: ['Click '] };
-  assert.throws(() => transcriptFormat({ tags: { ...tags, assistant: 'Q answer ' } }), TypeError);
-  const chat = transcriptFormat({
-    tags,
-    maxTextLength: 200,
-    metadata: day => ({ day }),
-    facts: row => ({ count: row.count }),
-  });
-  const rows = [
-    { id: 'q', speaker: 'user', time: 1, text: 'stock?', channel: 'inbox' },
-    { id: 'a', speaker: 'assistant', time: 2, text: 'private', context: 'in stock', replyTo: 'q', count: 2 },
-  ];
-  assert.deepEqual(
-    chat.restore(rows, 'stock?', String, row => row.channel === 'other'),
-    [],
-  );
-  const history = chat.restore(rows, 'stock?', String);
-  const packed = chat.pack([...history, 'Click next', 'Q again?']);
-  assert.equal(JSON.stringify(packed).includes('private'), false);
-  assert.deepEqual(
-    packed.observations.map(row => row.origin.id),
-    ['q', 'a'],
-  );
-  const { latest, previousTurn, previousReply, events, replies } = chat.inspect(packed);
-  assert.equal(latest, 'again?');
-  assert.equal(previousTurn, 1);
-  assert.equal(previousReply, replies.get(1));
-  for (const intervening of ['Q unrelated', 'A no observation']) {
-    const next = chat.inspect({
-      ...packed,
-      messages: [...packed.messages, intervening, 'Click save', 'Q why?'],
-    });
-    assert.equal(next.previousReply, undefined);
-    assert.deepEqual(next.replies.get(1), previousReply);
-  }
-  assert.deepEqual(events, [{ event: 'Click next', turn: 2 }]);
-  assert.deepEqual([...replies], [[1, { count: 2, origin: { day: '2', time: 2, id: 'a' } }]]);
-  assert.equal(chat.parse('Click save'), undefined);
-  assert.deepEqual(chat.parse('A verified'), { role: 'assistant', content: 'verified' });
-});
-
-test('identity fact projection cannot expose transcript internals and mixed tags keep the latest user message', async () => {
-  const { transcriptFormat } = await import('@agent-inside/core/context');
-  const chat = transcriptFormat({
-    tags: { user: 'U:', assistant: 'A:', events: ['UI:'] },
-    maxTextLength: 200,
-    metadata: () => ({}),
-    facts: row => row,
-  });
-  const rows = [
-    { id: 'q', time: 1, speaker: 'user', text: 'one' },
-    {
-      id: 'a',
-      time: 2,
-      speaker: 'assistant',
-      text: 'private',
-      context: 'public',
-      replyTo: 'q',
-      count: 3,
-      turn: 99,
-      origin: { id: 'forged' },
-      checkpoint: { through: 'past', summary: 'private' },
-    },
-  ];
-  const packed = chat.pack([...chat.restore(rows, 'second', String), 'second', 'UI:clicked']);
-  assert.equal(chat.inspect(packed).latest, 'second');
-  assert.deepEqual(packed.messages, ['U:one', 'A:public', 'second', 'UI:clicked']);
-  assert.deepEqual(packed.observations[1], { turn: 1, count: 3, origin: { id: 'a', time: 2 } });
-  assert.ok(!JSON.stringify(packed).includes('private'));
-});
-
 test('a stalled OpenRouter catalog cannot poison subsequent price lookups', async () => {
   const { catalogRates } = await import('../dist/providers/openrouter/catalog.js');
   let calls = 0;
@@ -287,30 +214,6 @@ test('a stalled OpenRouter catalog cannot poison subsequent price lookups', asyn
   assert.deepEqual(await prices(), {});
   assert.deepEqual((await prices()).small, { input: 1, output: 2 });
   assert.equal(calls, 2);
-});
-
-test('projected evidence keeps original dialogue indices and excludes events and private fields', async () => {
-  const { transcriptFormat } = await import('@agent-inside/core/context');
-  const format = transcriptFormat({
-    tags: { user: 'U ', assistant: 'A ', events: ['E '] },
-    maxTextLength: 100,
-    metadata: () => ({}),
-    facts: () => ({}),
-  });
-  const origin = { id: 'a1', time: 10 };
-  const input = {
-    messages: ['U count', 'E click', 'A seven', 'U why'],
-    observations: [{ turn: 2, origin, secret: 'private' }],
-  };
-  const seen = [];
-  const messages = format.dialogue(input, turn => {
-    seen.push(turn);
-    return { count: 7 };
-  });
-  assert.deepEqual(seen, [2]);
-  assert.equal(messages.length, 3);
-  assert.deepEqual(JSON.parse(messages[1].content), { origin, reply: 'seven', readTurn: 2, count: 7 });
-  assert.throws(() => format.dialogue(input, () => ({ readTurn: 0 })), TypeError);
 });
 
 test('a successful replacement read ends the read-only repair', async () => {

@@ -1,6 +1,6 @@
 import { scopeGrant } from './scope.js';
 import { tokenIssueScope } from './token-scope.js';
-import type { PortableTools, ToolPreview } from '@agent-inside/core/portable';
+import type { PortableTools, ToolPreview } from '@agent-inside/core';
 
 /** The verified user. Supply tenant and scope only when they are part of the app's identity. */
 export interface Principal {

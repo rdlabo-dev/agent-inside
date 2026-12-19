@@ -1,8 +1,8 @@
 # Public API review, 2026-12-20
 
 The original inventory covered 160 named exports across 23 entry points.
-Main at `b4e6b568` also exports Python’s `Interrupt`. This revision keeps 143
-across 22 entry points. Counts include types and count each import path separately.
+Main at `b4e6b568` also exports Python’s `Interrupt`. After #334 and the ownership review, 112 remain
+across 15 entry points. Counts include types and count each import path separately.
 The TypeScript API reports and Python module exports remain authoritative.
 This snapshot records why the public boundaries exist.
 
@@ -24,21 +24,14 @@ for its own users while remaining optional for a basic chat.
 | --- | --- | --- |
 | `auth` | `Access`, `AuthOptions`, `Grant`, `Identity`, `OAuthVerifier`, `PersonalToken`, `Principal`, `ResourceAuth`, `TokenInput`, `TokenStore`, `createAuth`, `scopeGrant`, `tokenIssueScope` | Validate a token for the resource and pass the verified identity and grant to the host. Personal tokens use the same revocation boundary. |
 | `auth/cloudflare` | `WorkersAuthOptions`, `WorkspaceOptions`, `WorkspaceRecord`, `WorkspaceStore`, `createWorkersOAuthProvider`, `createWorkspaceHandler`, `workersGrant` | Connect a Workers issuer to durable consent and revocation. Only Workers hosts need this adapter. |
-| `auth/client` | `TokenForm`, `TokenIssueState`, `TokenIssuer`, `WorkspaceApproval`, `WorkspaceClient`, `WorkspaceClientOptions`, `WorkspaceConnection`, `WorkspaceConnections`, `WorkspaceConsent`, `WorkspaceState`, `createWorkspaceClient` | Let a signed-in person inspect consent, issue a personal token once and revoke connections. Browser-only types stay out of the verifier. |
-| `auth/mysql` | `MysqlWorkspaceOptions`, `createMysqlWorkspaceStore` | Persist grants and revocation atomically for hosts using MySQL. Optional database driver. |
 | `core` | `ActionContext`, `Agent`, `AgentErrorCode`, `AgentEvent`, `AgentInput`, `AgentOf`, `AgentOptions`, `AgentResponse`, `AgentStorage`, `ExecutionConfig`, `FinishReason`, `Interrupt`, `PortableAction`, `PortableRead`, `PortableTools`, `Provider`, `RunEvent`, `RunOptions`, `RunResult`, `ScopedAgent`, `StreamedRun`, `Thread`, `ThreadRunOptions`, `ThreadStore`, `ToolContext`, `ToolKind`, `ToolOperation`, `ToolPreview`, `ToolServices`, `Tools`, `Usage`, `agentError`, `createAgent`, `errorMessage`, `memoryThreadStore`, `messageHistory`, `readAgentRequest`, `tool` | Define operations, run and observe a turn, carry the caller’s context, persist threads and resume a reviewed change. Storage and HTTP integration are optional. |
-| `core/access` | `scopeGrant` | Share the runtime grant decision with Auth. No second scope matcher. |
-| `core/portable` | `AgentEvent`, `PortableTools`, `ToolPreview`, `ToolServices` | Let adapters consume the tool and event contracts without pulling in a model provider. |
 | `core/provider` | `DecisionProvider`, `DirectProvider`, `ModelCapabilities`, `ProviderOptions`, `StructuredTransport`, `defineProvider`, `openAICompatible` | Connect a custom provider or compatible HTTP endpoint and report model capabilities. |
 | `core/client` | `AgentClient`, `AgentClientError`, `ClientResult`, `createAgentClient`, `createReplyDecoder` | Submit questions and approval decisions, decode streams and expose failures to the UI. |
-| `core/context/schema` | `storedCheckpoint` | Validate a persisted checkpoint at the storage boundary. |
-| `core/context` | `Checkpoint`, `ReplyClaim`, `Transcript`, `TranscriptMessage`, `createReplySession`, `createTranscriptArchive`, `openTranscript`, `textPage`, `transcriptFormat` | Recover a transcript or claim a reply when a host stores history outside the active thread. |
 | `core/cloudflare` | `JevBinding`, `ResponsesBinding`, `WorkersProviderBinding`, `WorkersProviderOptions`, `workersJev`, `workersProvider` | Use Workers bindings for inference and separate decisions without an HTTP proxy. |
 | `core/tools` | `ActionProjection`, `ToolKind`, `approvedAction`, `bindTools`, `pageToolResult` | Project approved actions and page long tool results for direct callers. This paging is separate from MCP list cursors. |
 | `core/ai-sdk` | `AgentTools`, `AiSdkConnection`, `AiSdkModel`, `GenerationUsage`, `ModelProvider`, `aiSdk`, `aiSdkDecisions`, `aiSdkUsage` | Adapt AI SDK models, decisions and provider usage to the same loop. |
 | `core/openrouter` | `openRouter`, `openRouterJev`, `openRouterProvider` | Select OpenRouter generation and review providers independently. |
 | `core/vercel` | `vercelGateway` | Connect through Vercel Gateway. |
-| `core/testing` | `StoreTestOptions`, `ThreadStoreFactory`, `testThreadStore` | Verify locking and ownership in a custom thread store before shipping it. |
 | `mcp` | `AuthenticatedMcpServer`, `AuthenticatedMcpServerOptions`, `McpAuth`, `McpRequestOptions`, `McpServer`, `McpServerOptions`, `createMcpServer` | Publish the same eligible operations through the official protocol server and check the caller again at invocation. |
 | `otel` | `openTelemetry` | Forward sampled events through an optional OpenTelemetry integration. |
 | `agent_inside` | `Agent`, `Interrupt`, `Metered`, `ProviderFailure`, `Result`, `Thread`, `Usage`, `ToolKind`, `tool` | Define the same operations, run a turn, inspect usage and interruptions, and resume on the same thread. Metered failures preserve spent tokens. |
@@ -57,6 +50,13 @@ for its own users while remaining optional for a basic chat.
 | `core/structured` | `ToolCall` | Consume the existing tool call records. |
 | `core/tools` | `pageCursor` | Use the paging contract without importing an adapter-specific schema. |
 | `core/testing` | `BudgetStoreFactory`, `testBudgetStore` | Test the ledger in the application that owns its transactions. |
+| `auth/client` | `TokenForm`, `TokenIssueState`, `TokenIssuer`, `WorkspaceApproval`, `WorkspaceClient`, `WorkspaceClientOptions`, `WorkspaceConnection`, `WorkspaceConnections`, `WorkspaceConsent`, `WorkspaceState`, `createWorkspaceClient` | The app owns its [account screen](../examples/typescript/workspace/account.mjs) and login lifetime. Server-side consent, revocation and approval checks remain in Auth. |
+| `auth/mysql` | `MysqlWorkspaceOptions`, `createMysqlWorkspaceStore` | [MySQL recipe](../examples/typescript/workspace/mysql.ts) for hosts implementing WorkspaceStore. The SDK does not own the database. |
+| `core/portable` | `AgentEvent`, `PortableTools`, `ToolPreview`, `ToolServices` | Import the same types from Core. Type-only imports have no runtime cost. |
+| `core/access` | `scopeGrant` | Auth alone evaluates the grant. No extra Wasm entry is needed. |
+| `core/context` | `Checkpoint`, `ReplyClaim`, `Transcript`, `TranscriptMessage`, `createReplySession`, `createTranscriptArchive`, `openTranscript`, `textPage`, `transcriptFormat` | The app owns presentation and pagination. Use thread storage for evidence, prior for selected dialogue and pageToolResult for large results. |
+| `core/context/schema` | `storedCheckpoint` | The runtime validates stored thread snapshots. Applications validate their own rows. |
+| `core/testing` | `StoreTestOptions`, `ThreadStoreFactory`, `testThreadStore` | Run the [store contract](thread-store.ts) in tests. Production clients do not need it. |
 
 ## How to check the decisions
 

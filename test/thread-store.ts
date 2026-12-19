@@ -1,10 +1,6 @@
-import { ToolKind } from './tools/define.js';
+import { ToolKind, createAgent, tool, type ThreadStore } from '@agent-inside/core';
+import { defineProvider } from '@agent-inside/core/provider';
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
-import { createAgent } from './agent/create.js';
-import type { ThreadStore } from './conversation/thread-store.js';
-import { defineProvider } from './provider.js';
-import { tool } from './tools/registry.js';
-
 /** Configure the thread store contract tests. */
 export interface StoreTestOptions {
   /** Require `withLock` to be implemented (recommended for multi-worker stores). */

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAgent, memoryThreadStore, tool } from '@agent-inside/core';
-import { transcriptFormat } from '@agent-inside/core/context';
 import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
 import { z } from 'zod';
 import { lockedStore } from './action-fixture.mjs';
@@ -108,72 +107,4 @@ test('large read results stay in thread storage but are bounded for generation',
   assert.match(prompts[1], /outputOmitted/);
   assert.ok(prompts[1].length < 4096);
   assert.ok(JSON.stringify(conversations.rows.values().next().value).includes(data));
-});
-
-const timeline = transcriptFormat({
-  tags: { user: 'Q ', assistant: 'A ', events: ['UI '] },
-  maxTextLength: 100,
-  metadata: date => ({ date }),
-  facts: () => ({}),
-});
-const rows = [
-  { speaker: 'user', id: 'u', time: 1, text: 'old' },
-  { speaker: 'assistant', id: 'a', time: 2, text: 'done' },
-  { speaker: 'user', id: 'q', time: 3, text: 'retry' },
-];
-test('client-owned threads retain trailing UI events and report a saved question once', () => {
-  const previous = timeline.openTurn([], 'old', { date: String });
-  previous.event('UI ', 'stale');
-  previous.reply('done');
-  previous.event('UI ', 'next');
-  assert.throws(() => previous.event('Q ', 'injected'));
-  const turn = timeline.openTurn(rows, 'retry', {
-    date: String,
-    saved: rows[2],
-    previous,
-  });
-  const packed = turn.request({}, { maxBytes: 4096 });
-  assert.deepEqual(packed.messages, ['Q old', 'A done', 'UI next', 'Q retry']);
-  assert.deepEqual(packed.observations.at(-1).origin, { id: 'q', time: 3, date: '3' });
-  assert.deepEqual(turn.request({}, { maxBytes: 4096 }), packed);
-});
-test('a filtered selection cannot inherit an unrelated summary or UI operation', () => {
-  const turn = timeline.openTurn(rows, 'new', {
-    date: String,
-    previous: { events: ['UI stale'] },
-    include: () => false,
-  });
-  const request = turn.request({}, { maxBytes: 4096 });
-  assert.deepEqual(request.messages, ['Q new']);
-  assert.equal(request.memory, undefined);
-});
-
-test('changing selection drops old screen actions even when the destination has prior turns', () => {
-  const previous = { scope: 'B', events: ['UI private B'] };
-  const open = scope => timeline.openTurn(rows, 'again', { date: String, scope, previous, include: q => q.id === 'u' });
-  assert.deepEqual(open('A').request({}, { maxBytes: 4096 }).messages, ['Q old', 'A done', 'Q again']);
-  assert.deepEqual(open('B').request({}, { maxBytes: 4096 }).messages, ['Q old', 'A done', 'UI private B', 'Q again']);
-  assert.equal(open('A').request({}, { maxBytes: 4096 }).memory, undefined);
-});
-
-test('a live reply excludes private transcript fields and always keeps the current question', () => {
-  const format = transcriptFormat({
-    tags: { user: 'Q ', assistant: 'A ' },
-    maxTextLength: 100,
-    metadata: () => ({}),
-    facts: row => row,
-  });
-  const turn = format.openTurn([], 'hello', { date: String });
-  for (const trimTail of ['messages', 'observations', 'memory'])
-    assert.throws(() => turn.request({}, { maxBytes: 20, trimTail }), /Cannot trim/);
-  turn.reply('safe', {
-    ...rows[1],
-    context: 'private',
-    checkpoint: { summary: 'secret' },
-    stock: 5,
-    turn: 3,
-  });
-  const wire = turn.request({}, { maxBytes: 4096 });
-  assert.deepEqual(wire.messages, ['Q hello', 'A safe']);
-  assert.deepEqual(JSON.parse(JSON.stringify(wire.observations)), [{ turn: 1, stock: 5 }]);
 });

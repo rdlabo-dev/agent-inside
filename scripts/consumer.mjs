@@ -116,9 +116,9 @@ const consumers = {
   client: {
     packages: ['core'],
     peers: [],
-    entries: ['', '/client', '/provider', '/testing', '/context', '/tools'],
+    entries: ['', '/client', '/provider', '/tools'],
   },
-  tools: { packages: ['core'], peers: ['zod'], entries: ['/context/schema', '/cloudflare'] },
+  tools: { packages: ['core'], peers: ['zod'], entries: ['/cloudflare'] },
   runtime: { packages: ['core'], peers: ['ai', 'zod', '@types/node'], entries: ['', '/ai-sdk', '/vercel'] },
   mcp: {
     entries: ['/tools'],
@@ -230,8 +230,7 @@ try {
         import assert from 'node:assert/strict';
         import { readFileSync } from 'node:fs';
         const core = JSON.parse(readFileSync('node_modules/@agent-inside/core/package.json', 'utf8'));
-        await import('@agent-inside/core/access');
-        for (const path of ['http', 'errors', 'presentation', 'structured', 'experimental/agent', 'experimental/structured'])
+        for (const path of ['access', 'portable', 'testing', 'context', 'context/schema', 'http', 'errors', 'presentation', 'structured', 'experimental/agent', 'experimental/structured'])
           assert.throws(() => import.meta.resolve('@agent-inside/core/' + path), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
         for (const peer of [...Object.keys(core.peerDependencies), '@nestjs/common', '@agent-inside/mcp', '@agent-inside/auth', '@agent-inside/otel'])
           assert.throws(() => import.meta.resolve(peer), {code:'ERR_MODULE_NOT_FOUND'});
@@ -363,6 +362,18 @@ try {
     }
     if (name === 'issuer') {
       await checkAuthBundle(cwd);
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
+        import assert from 'node:assert/strict';
+        for (const path of ['client','mysql']) assert.throws(() => import.meta.resolve('@agent-inside/auth/'+path),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
+      `,
+        ],
+        { cwd },
+      );
       copyFileSync('sdk/typescript/mcp/test/issuer-only.mts', join(cwd, 'issuer-only.mts'));
       compile(cwd, '--exactOptionalPropertyTypes', 'issuer-only.mts');
       execFileSync(process.execPath, ['issuer-only.mjs'], { cwd, stdio: 'inherit' });

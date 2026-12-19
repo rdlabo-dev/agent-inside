@@ -341,11 +341,6 @@ test('snapshot v1 JSON Schema changes require an explicit contract review', () =
   assert.deepEqual(codec.schema(), frozen);
 });
 
-test('transcript projections reject a tokenizer with no model binding', async () => {
-  const { openTranscript } = await import('@agent-inside/core/context');
-  assert.throws(() => openTranscript([], { project: () => '', compaction: { countTokens: () => 1 } }), /countTokens/);
-});
-
 for (const approved of [true, false]) {
   test('display window survives confirmation ' + JSON.stringify({ approved }), async () => {
     const { thread, store } = setup();

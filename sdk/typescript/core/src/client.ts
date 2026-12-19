@@ -1,3 +1,4 @@
+import { checkKeys } from './utils/options.js';
 import { withSignal } from './transport/abort.js';
 import { start } from './utils/input.js';
 import type { AgentInput } from './types/input.js';
@@ -7,7 +8,6 @@ import type { ClientResult } from './types/wire.js';
 export type { ClientResult } from './types/wire.js';
 import { createParser } from 'eventsource-parser';
 import { parseReply, type ReplySchema } from './transport/reply.js';
-import type { Transcript } from './context/transcript.js';
 
 /** Request an event stream with JSON as a fallback. */
 const agentAccept = 'text/event-stream, application/json;q=0.9';
@@ -149,14 +149,6 @@ interface ClientOptions {
   fetch?: typeof fetch;
   /** Extra headers on every request (authentication belongs here). */
   headers?: HeadersInit;
-  /** Attach local history to each send; `transcript` renders prior turns for the model. */
-  history?: {
-    /** Build the request body; `context` is the caller-supplied per-send data. */
-    prepare(
-      message: string,
-      context: object,
-    ): { body: object; transcript?: Transcript } | Promise<{ body: object; transcript?: Transcript }>;
-  };
 }
 type SendOptions = { context?: object; onProgress?: Progress; signal?: AbortSignal };
 /** Send requests to an agent endpoint and receive its replies. */
@@ -170,6 +162,7 @@ export function createAgentClient<R>(
   options: ClientOptions & { replySchema: ReplySchema<R> },
 ): AgentClient<ClientResult<R>>;
 export function createAgentClient(options: ClientOptions & { replySchema?: StandardSchemaV1<unknown, unknown> }) {
+  checkKeys(options, ['endpoint', 'headers', 'fetch', 'replySchema'], 'agent client');
   return {
     async send(
       input: AgentInput,
@@ -179,9 +172,7 @@ export function createAgentClient(options: ClientOptions & { replySchema?: Stand
       headers.set('Accept', agentAccept);
       const { input: message, media } = start(input);
       if (typeof input !== 'string' && !message) throw new TypeError('Invalid agent input');
-      const { body, transcript } = options.history
-        ? await options.history.prepare(message, context)
-        : { body: { ...context, message }, transcript: undefined };
+      const body = { ...context, message };
       const response = await (options.fetch ?? fetch)(options.endpoint, {
         method: 'POST',
         headers,
@@ -212,11 +203,6 @@ export function createAgentClient(options: ClientOptions & { replySchema?: Stand
       signal?.throwIfAborted();
       const result = await withSignal(() => decoder.finish(json), signal);
       signal?.throwIfAborted();
-      if (transcript && result.finishReason === 'completed') {
-        const checkpoint = transcript.advance(result.meta.checkpoint);
-        if (checkpoint) result.meta.checkpoint = checkpoint;
-        else delete result.meta.checkpoint;
-      }
       return result;
     },
   };

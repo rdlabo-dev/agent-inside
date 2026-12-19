@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createAgent, memoryThreadStore, ToolKind, tool } from '@agent-inside/core';
 import { createAgentClient } from '@agent-inside/core/client';
 import { defineProvider } from '@agent-inside/core/provider';
-import { testThreadStore } from '@agent-inside/core/testing';
+import { testThreadStore } from '../test/thread-store.ts';
 import { z } from 'zod';
 
 const reads = [];

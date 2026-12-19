@@ -132,7 +132,6 @@ Access shared by the current membership and this credential.
 - [`TokenInput`](#tokeninput)
 - [`Identity`](#identity)
 - [`Access`](#access)
-- [`TokenForm`](@agent-inside.auth.client.md#tokenform)
 
 #### Properties
 
@@ -615,24 +614,24 @@ OAuth discovery, personal tokens and delegation are exposed only when configured
 ### scopeGrant()
 
 ```ts
-function scopeGrant(input: object): object;
+function scopeGrant(__namedParameters: object): object;
 ```
 
 Check current membership, requested scopes and delegation against the verified credential.
 
 #### Parameters
 
-| Parameter                          | Type                                                                                                                                                                                                                                              |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `input`                            | \{ `current`: readonly `string`[]; `delegation?`: \{ `active`: readonly `string`[]; `expiresAt`: `number`; `parentExpiresAt`: `number`; `required`: readonly `string`[]; \}; `requested?`: readonly `string`[]; `scopes`: readonly `string`[]; \} |
-| `input.current`                    | readonly `string`[]                                                                                                                                                                                                                               |
-| `input.delegation?`                | \{ `active`: readonly `string`[]; `expiresAt`: `number`; `parentExpiresAt`: `number`; `required`: readonly `string`[]; \}                                                                                                                         |
-| `input.delegation.active`          | readonly `string`[]                                                                                                                                                                                                                               |
-| `input.delegation.expiresAt`       | `number`                                                                                                                                                                                                                                          |
-| `input.delegation.parentExpiresAt` | `number`                                                                                                                                                                                                                                          |
-| `input.delegation.required`        | readonly `string`[]                                                                                                                                                                                                                               |
-| `input.requested?`                 | readonly `string`[]                                                                                                                                                                                                                               |
-| `input.scopes`                     | readonly `string`[]                                                                                                                                                                                                                               |
+| Parameter                                      | Type                                                                                                                                                                                                                                              |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `__namedParameters`                            | \{ `current`: readonly `string`[]; `delegation?`: \{ `active`: readonly `string`[]; `expiresAt`: `number`; `parentExpiresAt`: `number`; `required`: readonly `string`[]; \}; `requested?`: readonly `string`[]; `scopes`: readonly `string`[]; \} |
+| `__namedParameters.current`                    | readonly `string`[]                                                                                                                                                                                                                               |
+| `__namedParameters.delegation?`                | \{ `active`: readonly `string`[]; `expiresAt`: `number`; `parentExpiresAt`: `number`; `required`: readonly `string`[]; \}                                                                                                                         |
+| `__namedParameters.delegation.active`          | readonly `string`[]                                                                                                                                                                                                                               |
+| `__namedParameters.delegation.expiresAt`       | `number`                                                                                                                                                                                                                                          |
+| `__namedParameters.delegation.parentExpiresAt` | `number`                                                                                                                                                                                                                                          |
+| `__namedParameters.delegation.required`        | readonly `string`[]                                                                                                                                                                                                                               |
+| `__namedParameters.requested?`                 | readonly `string`[]                                                                                                                                                                                                                               |
+| `__namedParameters.scopes`                     | readonly `string`[]                                                                                                                                                                                                                               |
 
 #### Returns
 

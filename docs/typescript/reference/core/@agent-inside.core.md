@@ -2231,10 +2231,10 @@ Request-local adapter for one authorized, chronological host transcript. The hos
 
 #### Parameters
 
-| Parameter   | Type                                                     |
-| ----------- | -------------------------------------------------------- |
-| `rows`      | readonly `object`[]                                      |
-| `previous?` | [`Checkpoint`](@agent-inside.core.context.md#checkpoint) |
+| Parameter   | Type                |
+| ----------- | ------------------- |
+| `rows`      | readonly `object`[] |
+| `previous?` | `Checkpoint`        |
 
 #### Returns
 
@@ -2248,7 +2248,7 @@ Return the newly accepted checkpoint with its original reply ID, if one was save
 
 ###### Returns
 
-[`Checkpoint`](@agent-inside.core.context.md#checkpoint) \| `undefined`
+`Checkpoint` \| `undefined`
 
 ##### conversations
 

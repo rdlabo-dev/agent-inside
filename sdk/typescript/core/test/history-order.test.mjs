@@ -74,29 +74,3 @@ test('a keyword hit cannot revive a superseded request across a gap', async () =
     assert.match(withCorrection, /Leeds/);
   }
 });
-
-test('a transcript restores the same authorized tail regardless of question wording', async () => {
-  const { transcriptFormat } = await import('@agent-inside/core/context');
-  const chat = transcriptFormat({
-    tags: { user: 'Q ', assistant: 'A ' },
-    historyBytes: 450,
-    maxTextLength: 200,
-    metadata: () => ({}),
-    facts: () => ({}),
-  });
-  const rows = [
-    'Ship to London',
-    'Got it',
-    'private',
-    'hidden',
-    'Correction: send it to Leeds',
-    'Got it',
-    'Continue',
-    'Yes',
-  ].map((text, i) => ({ id: String(i), text, speaker: i % 2 ? 'assistant' : 'user', time: i }));
-  const restore = question => chat.restore(rows, question, String, row => row.id !== '2');
-  const latest = restore('Where should it go?');
-  assert.deepEqual(restore('Ship to which city?'), latest);
-  assert.match(JSON.stringify(latest), /Leeds/);
-  assert.doesNotMatch(JSON.stringify(latest), /private|hidden/);
-});

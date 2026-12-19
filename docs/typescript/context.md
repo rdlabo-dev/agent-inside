@@ -32,11 +32,9 @@ thread when you need a conversation without prior context.
 
 [Compaction](../../sdk/typescript/core/src/context/compaction.ts) keeps the newest three turns outside the
 summary by default. Compaction starts at six older turns or 4 KiB of
-serialized older text, whichever comes first. For client-owned history, set thresholds on `transcriptFormat`
-or `openTranscript` where the batch is planned. Corrections count with
-their original question. The byte count includes UTF-8 JSON string encoding
-and one delimiter per entry. Changing these thresholds leaves the recent
-window and per-request batch limits intact.
+serialized older text, whichever comes first. Corrections count with their original
+question. The byte count includes UTF-8 JSON string encoding and one
+delimiter per entry.
 
 The routine model merges a batch of up to eight entries into the last
 checkpoint. If a single turn exceeds the batch size, the runtime splits
@@ -47,85 +45,19 @@ checkpoint in place. The next request resumes at the same boundary. Persist the 
 cannot reconstruct the originals. Older states without `pending` remain
 readable, but previously discarded text requires the original transcript.
 
-### Split client and server
+## Application-owned history
 
-For a server that already persists conversation state, use `agent.threads({ conversations })`.
-When the client owns the encrypted transcript, import `openTranscript` from
-`@agent-inside/core/context`. This entry loads neither the AI SDK nor Zod at runtime.
-See [required peers by entry point](api.md#compatibility-before-10).
+For a [database-backed conversation](tools.md), load complete, authorized
+message pairs in chronological order and pass them to `messageHistory`.
+Reuse only a server-validated checkpoint whose reply ID belongs to this
+conversation. Save the pair and any new checkpoint in the same transaction.
+For approval and recovery, use a durable [thread store](conversations.md).
 
-Pass authorized rows in chronological order. A row has an `id` and a `speaker`
-(`user` or `assistant`). Replies may include `replyTo` and a saved `checkpoint`.
-Project only fields that the model is allowed to see.
-
-Replies with `replyTo` match an earlier question by ID. Without it, the
-reply belongs to the latest question. Use explicit IDs for interleaved
-conversations. Multiple replies to one question count together for the
-recent window. Each keeps its own ID for deduplication and resumption.
-Use an [archive](#encrypted-history-with-cursor-pagination) to track whether older pages are still needed.
-Pass `canCompact: false` while coverage is incomplete.
-
-```ts
-import { createTranscriptArchive, openTranscript } from '@agent-inside/core/context';
-
-const archive = createTranscriptArchive(nextCursor);
-const transcript = openTranscript(rows, {
-  canCompact: archive.canCompact(rows),
-  project: (question, reply) => JSON.stringify([question.safeText, reply.safeText]),
-});
-const result = await sendQuestion({ question, memory: transcript.memory });
-const checkpoint = transcript.advance(result.checkpoint);
-```
-
-Save the returned checkpoint with the reply. For a follow-up UI step, send
-`transcript.memory` again. A rejected or missing checkpoint restores the
-uncompressed turns. Only a matching checkpoint advances the batch.
-Validate client-supplied memory with your request schema. Discard any
-client-supplied `constraints`. For checkpoints from trusted storage, use
-`storedCheckpoint.safeParse(value)` from `@agent-inside/core/context/schema` to
-preserve the original statements. Match `through` to a reply in the authorized
-transcript before using the summary. If validation fails, rebuild from the
-original messages. Full thread snapshots already perform this validation.
-Each batch requires one ID per turn. The final ID must match `through`.
-Rebuild older batches without IDs from the authorized transcript using `openTranscript()`.
-
-For a bounded request, use `transcriptFormat` and call `openTurn().request()`.
-Keep the full transcript in the application for later requests.
-
-Generation and review receive the summary and any uncompressed turns that
-fell outside the active window as untrusted background. The default managed
-assistant allows three times the dialogue byte budget for those extra turns.
-When the backlog
-exceeds that space, the runtime flags incomplete context and keeps the most
-recent complete turns. Only an accepted summary advances the boundary.
-Keep the original transcript for exact quotations. A summary cannot authorize a write or replace a fresh read.
-
-History uses the latest complete exchanges in order. By default, changing
-the wording of a question cannot pull an older instruction across a gap.
-An exact identifier such as a parcel number can fall outside that window.
-Use application search for known records. Supply authorized fields as
-`ephemeral` and avoid repeating turns already in the conversation.
-
-For an existing client transcript, `transcriptFormat` from
-`@agent-inside/core/context` binds role and event prefixes to the history
-policy. Pass authorized rows to `openTurn` once per question. For a retry
-pass the saved question as `saved`. Commit the turn in your UI only after
-saving the question. Use a model-safe reply and allowlist evidence in `facts`.
-
-```ts
-const turn = history.openTurn(rows, question, { date: businessDate, previous, scope });
-const body = turn.request({ controls }, { maxBytes: 65536, trimTail: 'controls' });
-const reply = await send(body);
-if (reply.checkpoint) turn.advance(reply.checkpoint);
-turn.reply(reply.message, { sku: reply.sku });
-```
-
-Persist the accepted checkpoint with the reply. After a UI action,
-`turn.event(tag, detail)` accepts a configured event prefix. Only trailing
-events in the same scope carry over via `previous`. Reset it on account
-changes. A filtered selection skips global memory.
-[The public transcript example](../../examples/typescript/screen.mjs) shows
-how to attach business dates and SKUs.
+When only the device can decrypt a timeline, let the app load and display
+the pages. Send only the pairs the person chooses to share. Validate them
+as untrusted dialogue before passing them to `prior`. Never treat a client
+summary as evidence or a grant. A missing page leaves a gap. Ask for
+clarification or use a fresh lookup before comparing records.
 
 ## Limits between steps
 
@@ -208,31 +140,6 @@ does not manage action claims. Never expire unresolved writes.
 Run `npm run eval:history` at the repository root. The offline fixture restarts the agent between samples and checks the oldest stock observation, message count and checkpoint. With a fixed 1,000-byte field per read, the encoded snapshot measured 46,162 bytes at 40 turns and 115,093 bytes at 100. At 100 turns, 95 bytes of serialized message content appeared again in the recent and pending arrays. This measures duplicate dialogue text only. Repeated tool results are separate observations. Decode timings depend on the machine.
 
 Compaction bounds model input. Storage still grows with retained observations. Set a retention policy on the store and preserve unresolved writes and approvals.
-
-## Encrypted history with cursor pagination
-
-Create one `createTranscriptArchive<Row>(nextCursor)` from `@agent-inside/core/context` per authorized head.
-Replace it on a scope change or a disjoint head. Pass `true` as the second argument if the head has a gap.
-Before a turn, call `await archive.extend(load)`. Return up to one page per load as
-`{ items, nextCursor }`, newest first, with `undefined` at any unreadable position.
-The archive loads up to two pages, stops at gaps or repeated cursors and retains the cursor on a failed request.
-Pass the contiguous chronological head to `archive.history(head)`, then use `archive.canCompact(rows)` on that result.
-Keep the archive separate from scroll pagination.
-
-## Application contracts
-
-For database-backed chat, use `messageHistory` from the root and validate
-trusted records with `storedCheckpoint` from `/context/schema`. Verify the
-cursor belongs to the authorized conversation before reusing a summary.
-
-`archive.retryable()` is true after a failed page load while the same cursor can be retried. A known permanent gap requires a new authorized history window.
-
-Read `archive.status()` after loading pages. A complete archive with zero
-rows represents an empty history. A pending archive still has older pages.
-An incomplete archive has an unreadable row, a cursor cycle or a failed load.
-Keep the readable suffix and tell the model when a comparison lacks evidence.
-A later `extend` retries the failed cursor. Always stop on lost authorization.
-Use `canCompact(rows)` to check for a usable checkpoint boundary separately.
 
 ### Corrections and past observations
 

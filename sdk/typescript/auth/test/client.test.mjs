@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorkspaceClient } from '@agent-inside/auth/client';
+import { createWorkspaceClient } from '../../../../examples/typescript/workspace/account.mjs';
 import { tokenOptions } from '../dist/workspace-policy.js';
 
 function deferred() {

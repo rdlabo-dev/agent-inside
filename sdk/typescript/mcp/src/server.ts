@@ -1,5 +1,5 @@
 import { knownKeys } from './options.generated.js';
-import type { PortableTools, ToolServices } from '@agent-inside/core/portable';
+import type { PortableTools, ToolServices } from '@agent-inside/core';
 import { bindTools, ToolKind } from '@agent-inside/core/tools';
 import type {
   AuthenticatedMcpServer,

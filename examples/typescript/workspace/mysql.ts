@@ -1,4 +1,4 @@
-import type { WorkspaceStore, WorkspaceRecord } from './approvals.js';
+import type { WorkspaceStore, WorkspaceRecord } from '@agent-inside/auth/cloudflare';
 
 type MysqlResult = readonly [readonly unknown[] | { affectedRows: number }, readonly unknown[] | undefined];
 type Execute<Q> = (statement: Q) => Promise<MysqlResult>;

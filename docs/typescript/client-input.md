@@ -33,8 +33,7 @@ the server. The JSON field `body` contains the ordered `message.content`
 parts with binary data omitted. Each binary part has a corresponding file
 field `part-N`, where N is its zero-based index among all parts, including text.
 
-With local history, `history.prepare` receives the text with one placeholder
-per attachment, such as `[image attachment]`. Its returned body supplies
-the other request fields. The client sends the original parts in `message`.
+The client sends the original parts in `message`. Supply additional
+application fields through the per-send `context` option.
 Keep bytes out of application context and history. A later inspection needs
 the file again. For interrupted runs see [durable attachments](execution.md#durable-attachments).

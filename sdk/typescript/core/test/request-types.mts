@@ -30,21 +30,5 @@ createAgent({ model: provider, tools: {}, request: z.object({ message: z.string(
 // @ts-expect-error The host cannot inject permissions into a turn.
 assistant.run('red', { allowedTools: [] });
 
-import { transcriptFormat } from '@agent-inside/core/context';
-// @ts-expect-error A compaction byte threshold must be numeric.
-const _invalidBytes: NonNullable<Parameters<typeof transcriptFormat>[0]['compaction']> = { bytes: '8192' };
-const dialogueTurn = transcriptFormat({
-  compaction: { turns: 12, bytes: 8192 },
-  tags: { user: 'Q ', assistant: 'A ' },
-  maxTextLength: 100,
-  metadata: () => ({}),
-  facts: () => ({}),
-}).openTurn([], 'test', { date: String });
-dialogueTurn.request({ controls: ['a'] }, { maxBytes: 1024, trimTail: 'controls' });
-// @ts-expect-error The current question cannot be removed for space.
-dialogueTurn.request({}, { maxBytes: 20, trimTail: 'messages' });
-// @ts-expect-error Evidence indices belong to the dialogue.
-dialogueTurn.request({}, { maxBytes: 20, trimTail: 'observations' });
-
 // @ts-expect-error TypeScript callers must use ToolKind.Read.
 tool({ kind: 'read', description: 'Count', inputSchema: z.object({}), execute: () => 1 });

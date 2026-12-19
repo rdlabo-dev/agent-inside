@@ -1,4 +1,4 @@
-import type { WorkspaceConnections } from './types/workspace-client.js';
+import type { WorkspaceConnections } from './types/workspace.js';
 import { scopeGrant } from './scope.js';
 import { tokenIssueScope } from './token-scope.js';
 import { authorizationErrorRedirect, type OAuthHelpers } from '@cloudflare/workers-oauth-provider';
