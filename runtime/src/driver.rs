@@ -641,11 +641,20 @@ mod tests {
     #[test]
     fn steering_clears_prior_evidence_and_pending_generation() {
         let mut turn = State::new();
+        turn.flow.unexecuted_operation = true;
         turn.observed(7);
         assert!(turn.evidence());
+        assert_eq!(
+            turn.sampled(false, true, false, false, false),
+            Command::Declined
+        );
         assert_eq!(turn.generation(), 0);
         turn.redirect();
         assert!(!turn.evidence());
+        assert_eq!(
+            turn.sampled(false, true, false, false, false),
+            Command::RecordAnswer
+        );
         assert_eq!(turn.generation(), 0);
         assert!(turn.offers_all());
     }

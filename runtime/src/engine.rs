@@ -223,9 +223,8 @@ impl<T> Flow<T> {
         self.rejected.clear();
     }
     pub fn observe(&mut self, calls: impl IntoIterator<Item = T>) {
-        // A review verdict is not evidence. Resume answering a corrected
-        // read-only request only after the host has returned a result.
-        self.unexecuted_operation = false;
+        // A read is never a receipt for an unexecuted operation. Only a
+        // new request may clear that restriction on generated replies.
         self.transition(Event::Observed);
         self.completed.extend(calls);
         self.rejected.clear();

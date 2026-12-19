@@ -153,9 +153,9 @@ flowchart TD
   runtime reports that no action was taken. It does not ask the model to
   describe the outcome. A recoverable argument error can still be retried.
   If the model answers instead of correcting the write, the host reports
-  non-execution. A new request or a fresh read result
-  lets the model answer again. A read can support an answer about availability.
-  Only an application receipt can establish that a reservation was made.
+  non-execution, even after a successful lookup. Only a new user request
+  clears this restriction on generated replies. A lookup can establish
+  availability. A confirmed reservation requires an application receipt.
 - **Fail safely.** A missing review ends the turn as unavailable. Repeating
   rejected arguments without new evidence ends the turn without dispatch.
   Throwing from a tool ends
