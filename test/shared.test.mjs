@@ -12,33 +12,24 @@ import { Scope, tools } from '../examples/typescript/support/staff.mjs';
 import { inventoryScreen, history } from '../examples/typescript/screen.mjs';
 import { workersProvider } from '@agent-inside/core/cloudflare';
 import { actionSdk, lockedStore } from '../sdk/typescript/core/test/action-fixture.mjs';
+import { runOfflineExample } from './offline-example.mjs';
 
 test('the first offline lookup gives chat and MCP the same availability', () => {
-  const output = execFileSync(process.execPath, ['examples/typescript/tables.mjs'], {
-    cwd: new URL('../', import.meta.url),
-    encoding: 'utf8',
-  });
-  assert.equal(output.trim(), 'Chat: 7 pm or 8 pm\nMCP: 7 pm or 8 pm');
+  assert.deepEqual(runOfflineExample('tables.mjs').split(/\r?\n/), ['Chat: 7 pm or 8 pm', 'MCP: 7 pm or 8 pm']);
 });
 
 test('chat and MCP use the current listener’s library on each request', () => {
-  const output = execFileSync(process.execPath, ['examples/typescript/music.mjs'], {
-    cwd: new URL('../', import.meta.url),
-    encoding: 'utf8',
-  });
-  assert.deepEqual(output.trim().split(/\r?\n/), [
+  const output = runOfflineExample('music.mjs');
+  assert.deepEqual(output.split(/\r?\n/), [
     'Mia | Chat: Midnight Train | MCP: Midnight Train',
     'Leo | Chat: Paper Planes | MCP: Paper Planes',
   ]);
 });
 
 test('a second permissioned read works offline without changing the model or MCP handler', () => {
-  const output = execFileSync(process.execPath, ['examples/typescript/shared.mjs', 'shortage'], {
-    cwd: new URL('../', import.meta.url),
-    encoding: 'utf8',
-  });
+  const output = runOfflineExample('shared.mjs', 'shortage');
   const expected = JSON.stringify({ sku: 'red', missing: 8 });
-  assert.equal(output.trim(), 'Chat: ' + expected + '\nMCP: ' + expected);
+  assert.equal(output, 'Chat: ' + expected + '\nMCP: ' + expected);
 });
 
 const ownerScope = { scope: [principal.tenantId, principal.userId] };
