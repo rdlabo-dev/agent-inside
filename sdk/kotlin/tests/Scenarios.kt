@@ -17,7 +17,16 @@ private class CheckedModel(
     ): Verdict {
         check(proposal == generated)
         generated = null
-        return delegate.review(prompt, proposal)
+        val choices =
+            JsonParser
+                .parseString(prompt.instructions)
+                .asJsonObject
+                .getAsJsonObject("criteria")
+                .keySet()
+        check(Verdict.entries.map { it.name.lowercase() }.containsAll(choices))
+        val verdict = delegate.review(prompt, proposal)
+        check(verdict.name.lowercase() in choices)
+        return verdict
     }
 }
 
@@ -57,13 +66,6 @@ internal fun scenarios() {
                     check(prompt.evidence == completed)
                     if (scenario.name == "revoked") allowed = false
                     val next = reviews.next()
-                    check(
-                        JsonParser
-                            .parseString(prompt.instructions)
-                            .asJsonObject
-                            .getAsJsonObject("criteria")
-                            .has(next),
-                    )
                     return Verdict.entries.single { it.name.lowercase() == next }
                 }
             }

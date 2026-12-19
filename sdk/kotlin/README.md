@@ -29,7 +29,7 @@ against those contracts and Gson without the native runtime. The full build
 uses the [shared JNI bridge](../../runtime/jni/Native.kt) and treats compiler
 warnings as errors.
 
-The [tests](tests/Checks.kt) also exercise approval and recovery. The script builds the Rust library, JNI bridge and Kotlin examples together, runs the checks and removes its build directory. To also compare the native receipt stream with Wasm, first build the [turn evaluation](../../eval/turn/build.sh) after `npm ci`, then run `sh sdk/kotlin/check.sh --replay`. An optional second argument points to the `runtime` directory in a prepared checkout of the same revision.
+The [tests](tests/Checks.kt) also exercise approval and changed previews. The script builds the Rust library, JNI bridge and Kotlin examples together, runs the checks and removes its build directory. To also compare the native receipt stream with Wasm, run `npm ci`, `sh eval/turn/build-host.sh` and then `sh sdk/kotlin/check.sh --replay`. An optional second argument points to the `runtime` directory in a prepared checkout of the same revision.
 
 ## Use your existing lookup
 
@@ -69,4 +69,4 @@ or MCP. The sale in this app runs directly in the host.
 
 - The Kotlin `Agent` handles synchronous reads with one string argument named `sku` and a public integer count. The Rust engine validates proposals, sequences reviews and controls dispatch.
 - `Turn.open(steps, catalogJSON).use { turn -> turn.step(receiptJSON) }` starts one native turn. Each call returns the next JSON request. Keep one owner, drive steps in order, and always close the handle. Closing twice is safe. Steps after close fail.
-- The test simulates explicit approval, a changed preview and recovery from a lost response. Real apps must bind the journal to the caller and operation, atomically claim the exact approved record after rechecking authorization and expiry, condition writes on the expected version and deduplicate by operation ID. Reconcile uncertain claims before retrying. Never hand the raw receipt channel to a model.
+- The [approval fixture](../../test/fixtures/tool-contract/approval.v1.json) covers changed previews and a single approved write. Native replay checks recovery from a lost response. Real apps must bind the journal to the caller and operation, atomically claim the exact approved record after rechecking authorization and expiry, condition writes on the expected version and deduplicate by operation ID. Reconcile uncertain claims before retrying. Never hand the raw receipt channel to a model.
