@@ -32,42 +32,18 @@ it('budgets for the checkpoint, escaped text and gap marker in a JSON request', 
   expect(memoryReserveBytes(undefined)).toBe(0);
 });
 
-it('waits for the configured backlog even when it exceeds one batch', () => {
+it('starts at six older turns and batches at most eight', () => {
   const turns = Array.from({ length: 12 }, (_, i) => ({ id: String(i), text: 'x' }));
-  const plan = (n: number, bytes: number) =>
-    planCompaction(turns.slice(0, n), undefined, { recentTurns: 0, compaction: { turns: 12, bytes } });
-  expect(plan(11, 45).batch).toBeUndefined();
-  expect(plan(12, 100).batch?.turns).toHaveLength(8);
-  expect(plan(11, 44).batch?.turns).toHaveLength(8);
-  expect(plan(11, 44).pending).toEqual(turns.slice(8, 11));
+  expect(planCompaction(turns.slice(0, 8)).batch).toBeUndefined();
+  expect(planCompaction(turns.slice(0, 9)).batch?.turns).toHaveLength(6);
+  expect(planCompaction(turns).pending).toEqual(turns.slice(8));
 });
 
-it('counts UTF-8 and JSON escaping only outside the protected tail', () => {
-  const turns = [
-    { id: '1', text: '€\n' },
-    { id: '2', text: 'z'.repeat(5000) },
-  ];
-  expect(planCompaction(turns, undefined, { recentTurns: 1, compaction: { bytes: 9 } }).batch).toBeUndefined();
-  expect(planCompaction(turns, undefined, { recentTurns: 1, compaction: { bytes: 8 } }).batch?.through).toBe('1');
-  expect(
-    planCompaction(turns, undefined, { recentTurns: 1, canCompact: false, compaction: { turns: 1 } }).batch,
-  ).toBeUndefined();
-});
-
-it.each([0, -1, 1.5, Infinity, NaN, Number.MAX_SAFE_INTEGER + 1])('rejects invalid thresholds (%s)', value => {
-  for (const key of ['turns', 'bytes'])
-    expect(() => planCompaction([], undefined, { compaction: { [key]: value } })).toThrow('compaction.' + key);
-});
-
-it('rejects an unsupported tokenizer without reading it or suggesting an agent setting', () => {
-  const compaction = Object.create({
-    get countTokens() {
-      throw new Error('unexpected getter');
-    },
-  });
-  expect(() => planCompaction([], undefined, { compaction })).toThrow(
-    'Unsupported compaction.countTokens. Use turns or bytes.',
-  );
+it('counts escaped UTF-8 bytes only outside the three recent turns', () => {
+  const recent = Array.from({ length: 3 }, (_, i) => ({ id: String(i), text: 'z'.repeat(5000) }));
+  const plan = (n: number) => planCompaction([{ id: 'old', text: '€\n' + 'x'.repeat(n) }, ...recent]);
+  expect(plan(4087).batch).toBeUndefined();
+  expect(plan(4088).batch?.through).toBe('old');
 });
 
 it('sizes a short handoff against the actual escaped history before generation', async () => {

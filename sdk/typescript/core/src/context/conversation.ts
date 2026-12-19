@@ -1,7 +1,7 @@
 import { jsonBytes } from './outputs.js';
 import { batchSources } from './retention.js';
 import { liveHistory } from './live-history.js';
-import { planCompaction, fitPending } from './compaction.js';
+import { planCompaction, fitPending, recentTurns } from './compaction.js';
 import type { Checkpoint } from './compaction.js';
 import { indexObservations, type PackedTurns } from './history.js';
 
@@ -62,7 +62,7 @@ function boundary(checkpoint: Checkpoint | undefined, length: number) {
   return Number.isSafeInteger(index) && index >= 0 && index < length && index % 2 === 1 ? index + 1 : 0;
 }
 
-export const recentWindow = 6;
+export const recentWindow = 2 * recentTurns;
 
 export function snapshot(state: PackedTurns<Observation>, checkpoint?: Checkpoint, count = recentWindow): Conversation {
   const end = Math.max(0, state.messages.length - count);
@@ -104,15 +104,14 @@ export function prepareConversation(state: Conversation | undefined) {
   const messages = restored?.messages ?? [];
   for (let i = 1; i < messages.length; i += 2)
     turns.push({ id: String(i), text: JSON.stringify({ user: messages[i - 1], assistant: messages[i] }) });
-  const recentTurns = Math.ceil(recentWindow / 2);
-  const memory = planCompaction(turns, state?.checkpoint, { recentTurns });
+  const memory = planCompaction(turns, state?.checkpoint);
   if (memory.batch)
     batchSources.set(
       memory.batch,
       memory.batch.ids.map(id => messages[Number(id) - 1]!),
     );
   const live = liveHistory();
-  const recentStart = Math.max(boundary(memory.checkpoint, messages.length), messages.length - 2 * recentTurns);
+  const recentStart = Math.max(boundary(memory.checkpoint, messages.length), messages.length - recentWindow);
   const dialogueStart = (checkpoint?: Checkpoint) => Math.max(boundary(checkpoint, messages.length), recentStart);
   function projectHistory(first: number, packedBytes: number, checkpoint?: Checkpoint) {
     const start = memory.incomplete ? recentStart : boundary(checkpoint, messages.length);

@@ -221,6 +221,7 @@ try {
     if (name === 'client') {
       writeFileSync(join(cwd, 'core-only.mts'), readFileSync('test/typescript/core-only.mts'));
       copyFileSync('test/typescript/provider.mts', join(cwd, 'provider.mts'));
+      copyFileSync('test/thread-store.ts', join(cwd, 'thread-store.ts'));
       execFileSync(
         process.execPath,
         [
@@ -248,6 +249,7 @@ try {
         '--declaration',
         'core-only.mts',
         'provider.mts',
+        'thread-store.ts',
         'client.mts',
         'imports.mts',
       );
@@ -401,6 +403,7 @@ try {
       });
       assert.match(output, /Chat: red: 12 bottles\s+MCP: red: 12 bottles/);
       copyFileSync('test/typescript/shared.mts', join(cwd, 'shared.mts'));
+      copyFileSync('examples/typescript/workspace/mysql.ts', join(cwd, 'mysql.ts'));
       compile(
         cwd,
         '--exactOptionalPropertyTypes',
@@ -408,6 +411,7 @@ try {
         '--declaration',
         '--emitDeclarationOnly',
         'shared.mts',
+        'mysql.ts',
       );
       assert.doesNotMatch(readFileSync(join(cwd, 'shared.d.mts'), 'utf8'), /node_modules|core\/dist\//);
       continue;

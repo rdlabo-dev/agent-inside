@@ -117,9 +117,6 @@ The runtime keeps the latest eight distinct selected statements of up to
 1,024 UTF-16 code units each. Longer and older statements rely on the
 reviewed summary. Selection depends on the reviewer.
 Keep mandatory rules in application policy and exact IDs in private references.
-Client-projected transcripts have no trusted speaker boundaries for this
-selection and keep their existing summary review. Transcript helpers
-accept byte and turn thresholds only.
 
 The runtime compares the UTF-8 bytes of the escaped history message before
 and after compaction. This measures the history portion only.

@@ -27,88 +27,33 @@ export interface Memory {
   batch?: { through: string; turns: string[]; ids: string[] };
 }
 
-/** Start compaction when either threshold is reached outside the recent window. */
-export interface TranscriptThresholds {
-  /** Complete older turns, counting corrections with their question. @default 6 */
-  turns?: number;
-  /** UTF-8 bytes of serialized older turns, including delimiters. @default 4096 */
-  bytes?: number;
-  countTokens?: never;
-}
-
+export const recentTurns = 3;
 export const maxSummaryLength = 1200;
 export const maxBatchTurns = 8;
 const batchBytes = 12288;
 
 const encoder = new TextEncoder();
 
-type Thresholds = Required<Pick<TranscriptThresholds, 'turns' | 'bytes'>>;
-export function transcriptThresholds(options: TranscriptThresholds = {}): Thresholds {
-  if (!options || typeof options !== 'object' || Array.isArray(options))
-    throw new TypeError('Expected compaction options');
-  if ('countTokens' in options) throw new TypeError('Unsupported compaction.countTokens. Use turns or bytes.');
-  const { turns = 6, bytes = 4096 } = options;
-  for (const [key, value] of Object.entries({ turns, bytes }))
-    if (!Number.isSafeInteger(value) || value < 1)
-      throw new RangeError('compaction.' + key + ' must be a positive integer');
-  return { turns, bytes };
-}
-
-interface PlanOptions {
-  recentTurns?: number;
-  canCompact?: boolean;
-  compaction?: TranscriptThresholds;
-}
-
-// Measure until both the trigger and the batch boundary are known. A trigger
-// may be larger than one batch. A single oversized turn is split at generation.
-function batchLength(older: readonly PendingTurn[], count: number, threshold: Thresholds) {
+// Count escaped UTF-8 bytes including each delimiter. A single oversized
+// turn is split at generation time.
+function batchLength(older: readonly PendingTurn[]) {
   let length = 0;
   let bytes = 0;
   for (const turn of older) {
     bytes += encoder.encode(JSON.stringify(turn.text)).length + 1;
-    if (!length || (bytes <= batchBytes && length < maxBatchTurns)) length++;
-    if (bytes >= batchBytes || length === maxBatchTurns) {
-      if (count >= threshold.turns || bytes >= threshold.bytes) return length;
-    }
+    if (length && bytes > batchBytes) break;
+    length++;
+    if (bytes >= batchBytes || length === maxBatchTurns) break;
   }
-  return count >= threshold.turns || bytes >= threshold.bytes ? length : 0;
+  return older.length >= 6 || bytes >= 4096 ? length : 0;
 }
 
-// Keep separate reply IDs for deduplication, but reserve the recent window
-// by question. A later correction must not displace a different question.
-export function planCompaction(
-  turns: readonly PendingTurn[],
-  checkpoint?: Checkpoint,
-  { recentTurns = 3, canCompact = true, compaction }: PlanOptions = {},
-  questions?: readonly string[],
-): Memory {
-  const threshold = transcriptThresholds(compaction);
-  if (!Number.isSafeInteger(recentTurns) || recentTurns < 0) throw new RangeError('Invalid retained turn count');
+export function planCompaction(turns: readonly PendingTurn[], checkpoint?: Checkpoint): Memory {
   const start = checkpoint ? turns.findIndex(t => t.id === checkpoint.through) + 1 : 0;
   if (checkpoint && !start) return { pending: turns.slice(Math.max(0, turns.length - recentTurns)), incomplete: true };
-  if (!canCompact) return { checkpoint, pending: turns.slice(start), incomplete: true };
-  let end = Math.max(0, turns.length - recentTurns);
-  if (questions && recentTurns) {
-    const protectedIds = new Set<string>();
-    end = turns.length;
-    for (let i = turns.length - 1; i >= start; i--) {
-      if (protectedIds.size < recentTurns) protectedIds.add(questions[i]!);
-      if (protectedIds.has(questions[i]!)) end = i;
-    }
-  }
-  const older = turns.slice(start, end);
-  const count = questions ? new Set(questions.slice(start, end)).size : older.length;
-  let length = batchLength(older, count, threshold);
+  const older = turns.slice(start, -recentTurns);
+  const length = batchLength(older);
   if (!length) return { checkpoint, pending: turns.slice(start) };
-  // Prefer ending a bounded batch between questions. A single question
-  // longer than the limit still needs to make progress one chunk at a time.
-  if (questions && length < older.length) {
-    const next = start + length;
-    let cut = next;
-    while (cut > start && questions[cut - 1] === questions[next]) cut--;
-    if (cut > start) length = cut - start;
-  }
   return {
     checkpoint,
     batch: {
