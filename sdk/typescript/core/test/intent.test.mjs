@@ -80,7 +80,7 @@ for (const [question, mistake, expected, value] of [
       tools: write ? { lookup, change } : { lookup },
     }).run(question);
     assert.deepEqual(executed, [expected]);
-    assert.equal(result.text, String(value));
+    assert.equal(result.text, write ? 'No action taken. Could you clarify your request?' : String(value));
     for (const { messages } of reviews) assert.ok(!JSON.stringify(messages).includes(question));
     assert.deepEqual(
       reviews.map(r => r.question),

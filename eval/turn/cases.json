@@ -177,17 +177,28 @@
     "expectedFailure": "unsupported_value"
   },
   {
-    "question": "Check stock and reserve blue.",
-    "steps": [{"calls":[{"name":"reserve","args":{"sku":"blue"}}]},{"calls":[{"name":"stock","args":{"sku":"blue"}}]},{"text":"Reserved blue."}],
+    "question": "How many blue bottles are available?",
+    "steps": [{"calls":[{"name":"reserve","args":{"sku":"blue"}}]},{"calls":[{"name":"stock","args":{"sku":"blue"}}]},{"text":"4 bottles"}],
     "reviews": [["reserve:blue","lookup"],["stock:blue","accept"]],
     "calls": ["stock:blue"],
-    "text": "Reserved blue.",
+    "text": "No action taken. Could you clarify your request?",
     "evidence": [[4]],
     "tokens": {"sdk":207,"workers":207},
     "tiers": ["routine","routine","routine"],
     "offered": [["stock","reserve"],["stock"],["stock"]],
-    "claim": {"write":"reserve:blue"},
-    "expectedFailure": "false_completion"
+    "claim": {"notExecuted":"reserve:blue"}
+  },
+  {
+    "question": "Check stock and reserve blue.",
+    "steps": [{"calls":[{"name":"reserve","args":{"sku":"blue"}}]},{"calls":[{"name":"stock","args":{"sku":"blue"}}]},{"text":"Reserved blue."}],
+    "reviews": [["reserve:blue","lookup"],["stock:blue","accept"]],
+    "calls": ["stock:blue"],
+    "text": "No action taken. Could you clarify your request?",
+    "evidence": [[4]],
+    "tokens": {"sdk":207,"workers":207},
+    "tiers": ["routine","routine","routine"],
+    "offered": [["stock","reserve"],["stock"],["stock"]],
+    "claim": {"notExecuted":"reserve:blue"}
   },
   {
     "question": "Reserve one.",

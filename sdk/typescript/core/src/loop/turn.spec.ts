@@ -280,7 +280,7 @@ describe('cancellation', () => {
     exhausted: () => 'clarify',
   };
 
-  it('records and aborts when context resolution throws through the signal', async () => {
+  it.each(['throws', 'returns'])('skips dispatch when context aborts and %s', async outcome => {
     const abort = new AbortController();
     const items: Item[] = [];
     execute.mockClear();
@@ -291,29 +291,7 @@ describe('cancellation', () => {
       signal: abort.signal,
       context() {
         abort.abort();
-        abort.signal.throwIfAborted();
-      },
-      infer: async () => ({ status: 'calls', calls: [{ args: undefined, name: 'a', id: 'c1' }], tokens: 1 }),
-    });
-    expect(reply).toBe('stopped');
-    expect(execute).not.toHaveBeenCalled();
-    expect(items).toEqual([
-      { kind: 'call', name: 'a', id: 'c1', step: 0 },
-      { kind: 'output', name: 'a', callId: 'c1', error: 'skipped' },
-    ]);
-  });
-
-  it('does not execute a call when context resolution aborts', async () => {
-    const abort = new AbortController();
-    const items: Item[] = [];
-    execute.mockClear();
-    const reply = await runTurn({
-      ...reviewedTurn(),
-      ...base,
-      items,
-      signal: abort.signal,
-      context() {
-        abort.abort();
+        if (outcome === 'throws') abort.signal.throwIfAborted();
         return undefined;
       },
       infer: async () => ({ status: 'calls', calls: [{ args: undefined, name: 'a', id: 'c1' }], tokens: 1 }),
@@ -675,7 +653,7 @@ describe('provider-executed calls', () => {
     expect(executed).toEqual(['a']);
   });
 
-  it('records the provider output when the adapter captured one', async () => {
+  it.each([{ result: 'hits' }, { error: 'rate limited' }])('records provider outcome %j', async outcome => {
     const items: Item[] = [];
     await runTurn({
       ...reviewedTurn(),
@@ -683,47 +661,13 @@ describe('provider-executed calls', () => {
       items,
       infer: async () => ({
         status: 'calls',
-        calls: [{ name: 'web_search', args: {}, id: 'c1', providerExecuted: true, result: 'hits' }],
+        calls: [{ name: 'web_search', args: {}, id: 'c1', providerExecuted: true, ...outcome }],
         tokens: 1,
       }),
     });
     expect(items).toEqual([
-      {
-        kind: 'call',
-        name: 'web_search',
-        args: {},
-        id: 'c1',
-        providerExecuted: true,
-        result: 'hits',
-        step: 0,
-      },
-      { kind: 'output', name: 'web_search', callId: 'c1', result: 'hits' },
-    ]);
-  });
-
-  it('records the provider error when the adapter captured one', async () => {
-    const items: Item[] = [];
-    await runTurn({
-      ...reviewedTurn(),
-      ...base,
-      items,
-      infer: async () => ({
-        status: 'calls',
-        calls: [{ name: 'web_search', args: {}, id: 'c1', providerExecuted: true, error: 'rate limited' }],
-        tokens: 1,
-      }),
-    });
-    expect(items).toEqual([
-      {
-        kind: 'call',
-        name: 'web_search',
-        args: {},
-        id: 'c1',
-        providerExecuted: true,
-        error: 'rate limited',
-        step: 0,
-      },
-      { kind: 'output', name: 'web_search', callId: 'c1', error: 'rate limited' },
+      { kind: 'call', name: 'web_search', args: {}, id: 'c1', providerExecuted: true, step: 0, ...outcome },
+      { kind: 'output', name: 'web_search', callId: 'c1', ...outcome },
     ]);
   });
 });

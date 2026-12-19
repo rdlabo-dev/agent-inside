@@ -241,14 +241,12 @@ export function packTurns<T extends object>(
   return bound({ messages, observations });
 }
 
-export class DuplicateObservationError extends RangeError {}
-
 // Check the entire envelope before role filtering or projecting any evidence.
 export function indexObservations<T extends { turn: number }>(rows: readonly T[] = []) {
   const index = new Map<number, T>();
   for (const row of rows) {
     const { turn } = row;
-    if (index.has(turn)) throw new DuplicateObservationError('Duplicate observation turn: ' + turn);
+    if (index.has(turn)) throw new RangeError('Duplicate observation turn: ' + turn);
     index.set(turn, row);
   }
   return index;

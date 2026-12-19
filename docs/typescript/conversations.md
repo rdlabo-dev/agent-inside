@@ -19,7 +19,7 @@ if (first.finishReason === 'completed') {
 }
 ```
 
-When configuring `storage.conversations`, supply a trusted scope.
+The agent returned by `agent.threads({ conversations })` requires a trusted scope.
 On a shared server pass `{ scope: [tenantId, userId] }` to both handle
 factories or directly to `agent.run`. Keep handles private. Bind the current
 `context`, `budget` and `signal` on each run. An unknown
@@ -34,8 +34,7 @@ and call `agent.threads({ conversations: memoryThreadStore(500) })`. This limits
 chat count, not bytes or billing accounts. A restart clears local history.
 An evicted ID returns `thread_not_found` before inference.
 
-For persistence set
-`storage.conversations` to a `ThreadStore` with `load(key)` and
+For persistence implement a `ThreadStore` with `load(key)` and
 `save(key, snapshot)`. Treat the key as opaque and persist the opaque string,
 including checkpoints. Runs sharing a store object and key serialize in
 one isolate. Across workers, implement `ThreadStore.withLock` on every
@@ -43,11 +42,15 @@ instance sharing the same backing store. For example, a store backed by
 a service with a keyed exclusive lock can delegate to it.
 
 ```ts
+import type { ThreadStore } from '@agent-inside/core';
+
 const conversations: ThreadStore = {
   load: (key) => db.load(key),
   save: (key, snapshot) => db.save(key, snapshot),
   withLock: (key, work) => locks.exclusive(key, work),
 };
+const saved = agent.threads({ conversations });
+const thread = saved.startThread({ scope: [tenantId, userId] });
 ```
 
 Verify a custom `ThreadStore` or `BudgetStore` with the conformance helpers from `@agent-inside/core/testing`:
