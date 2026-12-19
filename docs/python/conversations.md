@@ -26,6 +26,12 @@ thread when the tool set changes. Keep a retention policy for saved answers.
 If you already manage history, `agent.run(question, prior=pairs)` accepts
 ordered question and answer pairs.
 
+To quote a change and commit it later in the same stored thread, pass
+`operation` and its `journal` to `thread.run` from the first turn. Adding
+them later can change the available tools and prevent the thread from
+loading its history. Give each new turn a fresh operation ID. Keep the
+original ID and journal when resuming or recovering that operation.
+
 ## Resume an action
 
 For a stored thread, show the pending preview from the [journal](confirmation.md)
@@ -68,7 +74,7 @@ nonempty `budget.scope`. Recovery and discard require the same account
 scope. Keep the account balance in trusted storage. A budget stop during
 approval leaves the pending decision available. The thread saves a
 correction before acknowledging it to the queue. Repeated inference can incur charges.
-For actions, use a versioned agent and pass the original `operation` and
+For versioned actions, pass the original `operation` and
 `journal` on both calls. A claim resumes through reconciliation. Never create
 a new operation to bypass an uncertain outcome. Use [discard](confirmation.md#cancel-before-dispatch)
 to stop a pending request. Checkpointed turns reject `output`. Use a

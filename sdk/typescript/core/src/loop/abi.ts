@@ -113,7 +113,7 @@ export interface Runtime {
   offers_reads(): 0 | 1;
   offers_named(): 0 | 1;
   offers_replies(): 0 | 1;
-  select(): 0 | 1;
+  select(multiple_reads_only: boolean): 0 | 1;
   redirect(): void;
   generation(): number;
   outcome(): Outcome;

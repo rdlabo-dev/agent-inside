@@ -1101,7 +1101,7 @@ import { ToolKind } from './define.js';
 import { type PortableTools, type ToolOperation, type ToolServices } from './registry.js';
 type CallOptions<C> = Omit<ToolContext<C>, 'toolCallId'> & {
     reauthorize?: () => Promise<void>;
-    consumeApproval?: (name: string, input: unknown, preview: import('./preview.js').ToolPreview) => Promise<string | undefined>;
+    consumeApproval?: import('./preview.js').HostApproval;
     onInvalidArguments?: (fields: string[]) => void;
     onActionStart?: () => void;
 };
@@ -1286,6 +1286,7 @@ export interface ToolPreview {
     readonly changes: Readonly<Record<string, Change>>;
     readonly warnings?: readonly string[];
 }
+export type HostApproval = (name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>;
 type ApprovalRequirement = 'required' | 'not_required';
 type Requirement<I, C> = (input: I, context: ToolContext<C>) => ApprovalRequirement | Promise<ApprovalRequirement>;
 type Preview<I, C> = (input: I, context: ToolContext<C>) => ToolPreview | Promise<ToolPreview>;

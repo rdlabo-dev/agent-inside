@@ -8,8 +8,7 @@ Browse the [generated API index](reference.md) for all public imports.
 ```python
 from agent_inside import Agent
 
-agent = Agent(model, tools=(),
-              approve=None, contract_version=None)
+agent = Agent(model, tools=())
 ```
 
 Only `model` can be positional. Pass a [Chat Completions model](providers/README.md)
@@ -20,9 +19,8 @@ a journal without inference and raises `TypeError` if generation is needed.
 - Set `enabled` on `@tool`. The predicate receives the private context and can be sync or async. Return literal `True` to expose the tool and permit dispatch. Check access to the specific record in the handler.
 - Plain functions are reads. Mark writes with `@tool(kind=ToolKind.ACTION)` and [drafts](tools.md#draft-a-change) with `@tool(kind=ToolKind.PROPOSAL)`. Each name must be unique.
 - `agent.threads(store)` returns a new agent for [durable threads](conversations.md#recover-after-a-restart) with host locking.
-- `approve(name, args)` must return `True` for an unversioned write to run.
-- With `contract_version` set to a nonempty string, every action takes a keyword-only
-  `expected_version`. Use [`approve(pending)` and a journal](confirmation.md) to check the exact preview.
+- Declare `approve(record)` on the action. The record contains the question and the exact `call` with its name and arguments. An unversioned action needs literal `True` to run.
+- Set `contract_version` on actions that bind approval to a preview and accept a keyword-only `expected_version`. [Check the record and claim it once](confirmation.md). Durable threads and MCP only offer versioned writes with a journal and an operation ID.
 
 ## Agent.run
 

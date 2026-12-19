@@ -197,10 +197,11 @@ class Thread:
                 raise ValueError("Expected a question")
             if options.get("output") is not None:
                 raise ValueError("Structured output cannot be checkpointed")
-            if self._agent._operations.has_actions and (
-                not self._agent._operations.versioned or not options.get("operation") or options.get("journal") is None
+            operation = options.get("operation")
+            if operation is not None and (
+                not isinstance(operation, str) or not operation.strip() or options.get("journal") is None
             ):
-                raise ValueError("Durable actions require versioning, operation and journal")
+                raise ValueError("Expected a nonempty operation ID and a journal")
             run_id = options.setdefault("run_id", str(uuid.uuid4()))
             if not isinstance(run_id, str) or not run_id.strip():
                 raise ValueError("Invalid run ID")
@@ -209,7 +210,7 @@ class Thread:
                 self._checkpoint = dict(
                     run_id=run_id,
                     question=question,
-                    operation=options.get("operation"),
+                    operation=operation,
                     budget_scope=budget_scope(options.get("budget")),
                 )
             if options.get("journal") is not None:

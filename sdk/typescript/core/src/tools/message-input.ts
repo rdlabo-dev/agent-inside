@@ -13,10 +13,31 @@ export function messageInput(
   maxLength?: number,
 ): StandardSchemaV1<Message, Message> & StandardJSONSchemaV1 {
   const properties = {
-    message: { type: 'string', minLength: 1, ...(maxLength === undefined ? {} : { maxLength }) },
+    message: {
+      description:
+        kind === 'task'
+          ? 'Task to perform.'
+          : maxLength === undefined
+            ? 'JSON text matching the requested output schema.'
+            : kind === 'question'
+              ? 'Question including any offered options verbatim.'
+              : 'Complete response for the user.',
+      type: 'string',
+      minLength: 1,
+      ...(maxLength === undefined ? {} : { maxLength }),
+    },
     ...(kind === 'question' && {
-      clarification: { type: 'string', enum: ['yes_no', 'none'] },
-      options: { type: 'array', items: { type: 'string' }, maxItems: 4 },
+      clarification: {
+        description: 'Use yes_no only for two explicit yes/no choices.',
+        type: 'string',
+        enum: ['yes_no', 'none'],
+      },
+      options: {
+        description: 'Two to four choices copied from the question in order, or an empty array for free text.',
+        type: 'array',
+        items: { type: 'string' },
+        maxItems: 4,
+      },
     }),
   };
   function shape() {
