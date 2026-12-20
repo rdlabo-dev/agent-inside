@@ -46,6 +46,7 @@ turns on the same agent and verify the next request uses the new decision.
 | Grant read access | Change the trusted context used by `enabled`. Check [owner isolation](../sdk/typescript/core/test/permissions.test.mjs) without changing the lookup. |
 | Require confirmation | Provide a preview and durable host storage. [Old or repeated approvals](../sdk/typescript/core/test/durable.test.mjs) must have no effect. |
 | Ask about a change | Supply a preview on the action. Check the [derived read](journeys/catalog.test.mjs) without writing a second handler. |
+| Ask for red stock | A [malformed reviewer verdict](../sdk/python/tests/test_chat.py) must stop before the stock lookup. Check zero reads and usage for both model calls. |
 | Reject a wrong proposal | Check [actual dispatches](../sdk/typescript/core/test/intent.test.mjs) when review catches an error. Keep host authorization and required approval even if review accepts. |
 | Resolve a lost response | Reconcile the claimed key against a host receipt. Check [chat](journeys/outcome.test.mjs) and [MCP](../sdk/typescript/mcp/test/server.test.mjs) for a single write. |
 

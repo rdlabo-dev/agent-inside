@@ -36,6 +36,35 @@ class ChatTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 chat(self.create, **args)
 
+    async def test_async_client_object(self):
+        class Client:
+            async def __call__(self, **kwargs):
+                return reply({"content": "Hello"}, "stop")
+
+        result = await Agent(chat(Client(), model="gen")).run("Hi")
+        self.assertEqual(result.text, "Hello")
+
+    async def test_malformed_review_stops_before_lookup(self):
+        reads = []
+
+        def stock(sku: str) -> int:
+            reads.append(sku)
+            return 12
+
+        for arguments in ('{"choice":"accept","retry":true}', '{"choice":"retry","choice":"accept"}'):
+            with self.subTest(arguments=arguments):
+                reads.clear()
+                self.create.side_effect = [
+                    reply({"tool_calls": [call("stock", '{"sku":"red"}')]}),
+                    reply({"tool_calls": [call("decide", arguments)]}),
+                    reply({"content": "12 bottles"}, "stop"),
+                ]
+                result = await Agent(self.provider, tools=[stock]).run("Red stock?")
+                self.assertEqual(reads, [])
+                self.assertEqual(result.error_code, "invalid_response")
+                self.assertEqual(result.usage.total_tokens, 20)
+                self.assertEqual(result.usage.cost, 0.02)
+
     async def test_timeout(self):
         self.create.side_effect = TimeoutError()
         result = await self.provider.generate("?", tools={}, history=[], tier="routine", system="test")

@@ -32,22 +32,25 @@ client = AsyncOpenAI(
 
 ## LiteLLM
 
-If your app uses `litellm`, pass its async function directly. Configure the
-provider credentials in the app and use LiteLLM model IDs. Some LiteLLM
-errors omit the original usage or `Retry-After` header. Agent Inside can
-only report the fields the client exposes.
+Configure credentials in the app and use LiteLLM model IDs. Disable LiteLLM
+retries as well as any underlying client retries so one review issues one
+request. Some LiteLLM errors omit the original usage or `Retry-After` header.
+Agent Inside can only report the fields the client exposes.
 
 ```python
+from functools import partial
 from litellm import acompletion
 from agent_inside.providers import chat
 
-model = chat(acompletion, model="anthropic/your-model", reviewer="gemini/your-reviewer")
+create = partial(acompletion, num_retries=0)
+model = chat(create, model="anthropic/your-model", reviewer="gemini/your-reviewer")
 ```
 
 ## Model requirements
 
-Use a non-streaming Chat Completions function that accepts keyword arguments
-and returns a dictionary or an SDK object with `model_dump()`. Choose models
+Use a non-streaming async function, bound method or object with an async
+`__call__` method. It must accept keyword arguments and return a dictionary
+or an SDK object with `model_dump()`. Choose models
 that support function calls, forced function selection and
 `parallel_tool_calls=False`. Each review uses a separate request with the
 runtime rubric. Omit `reviewer` to use the generation model. For independent

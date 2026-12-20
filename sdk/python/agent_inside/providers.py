@@ -45,6 +45,13 @@ def _meter(value, usage):
     return Metered(value, total, charge)
 
 
+def _decision_args(pairs):
+    # Validate before dict conversion loses duplicate choices.
+    if len(pairs) != 1 or pairs[0][0] != "choice":
+        raise ValueError("Expected exactly one choice")
+    return dict(pairs)
+
+
 def _proposal(body, names, criteria):
     (choice,) = body["choices"]
     message = choice["message"]
@@ -68,14 +75,14 @@ def _proposal(body, names, criteria):
         ):
             raise ValueError("Unexpected function call")
         ids.add(call_id)
-        args = json.loads(fn["arguments"])
+        args = json.loads(fn["arguments"], object_pairs_hook=_decision_args if criteria is not None else None)
         if not isinstance(args, dict):
             raise ValueError("Invalid arguments")
         calls.append({"name": fn["name"], "args": args})
     if criteria is not None:
         (decision,) = calls
         verdict = decision["args"]["choice"]
-        if verdict not in criteria:
+        if not isinstance(verdict, str) or verdict not in criteria:
             raise ValueError("Invalid review")
         return verdict
     return {"calls": calls}
@@ -229,7 +236,9 @@ class _Chat:
 def chat(create, *, model: str, reviewer: str | None = None):
     """Bind an async Chat Completions function. Reviews default to the same model."""
     if not callable(create) or not (
-        inspect.iscoroutinefunction(create) or inspect.iscoroutinefunction(inspect.unwrap(create))
+        inspect.iscoroutinefunction(create)
+        or inspect.iscoroutinefunction(inspect.unwrap(create))
+        or inspect.iscoroutinefunction(getattr(create, "__call__", None))
     ):
         raise TypeError("Expected an async Chat Completions function")
     if reviewer is None:

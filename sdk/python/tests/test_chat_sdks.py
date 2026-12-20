@@ -106,15 +106,27 @@ class ChatSDKTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.usage.cost, 0.04)
         self.assertIsNone(result.text)
 
-    @unittest.skipUnless(find_spec("litellm"), "install litellm to exercise the SDK")
-    async def test_litellm(self):
+    async def litellm_run(self):
         from functools import partial
 
         with patch.dict(os.environ, LITELLM_LOCAL_MODEL_COST_MAP="True"):
             from litellm import acompletion
 
-            model = chat(partial(acompletion, client=self.client), model="openai/test")
-            result = await self.stock_run(model)
+            model = chat(partial(acompletion, client=self.client, num_retries=0), model="openai/test")
+            return await self.stock_run(model)
+
+    @unittest.skipUnless(find_spec("litellm"), "install litellm to exercise the SDK")
+    async def test_litellm_rate_limit(self):
+        self.verdict = None
+        result = await self.litellm_run()
+        self.assertEqual(self.reads, [])
+        self.assertEqual(result.error_code, "rate_limit")
+        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(len(result.usage.calls), 2)
+
+    @unittest.skipUnless(find_spec("litellm"), "install litellm to exercise the SDK")
+    async def test_litellm(self):
+        result = await self.litellm_run()
         self.assertEqual(self.reads, ["red"])
         self.assertEqual(result.text, "12 bottles")
         self.assertEqual(result.usage.total_tokens, 30)
