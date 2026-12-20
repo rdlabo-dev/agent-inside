@@ -12,9 +12,8 @@ npm install @agent-inside/core @agent-inside/mcp
 ## Connect a route
 
 Reuse your existing tool schemas. The examples below use Zod 4 (`npm install zod@4`).
-Reuse just the [table lookup](https://github.com/rdlabo-dev/agent-inside/blob/main/README.md).
-Import `tool` from `@agent-inside/core` and `z` from `zod`, then define `tools`
-with your restaurant’s `venue`. Skip the model and chat setup.
+Import `tools` from the [scoped table lookup](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/tools.md#offer-a-tool-only-when-it-is-available).
+Your middleware supplies `venue` and `canViewTables` on the authenticated principal.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp';

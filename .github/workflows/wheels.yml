@@ -6,6 +6,7 @@ on:
       - 'runtime/**'
       - 'sdk/python/**'
       - 'docs/python/**'
+      - 'README.md'
       - 'sdk/typescript/core/**'
       - 'test/python-client.mjs'
       - 'test/sdk-contract.mjs'

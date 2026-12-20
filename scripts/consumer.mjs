@@ -245,21 +245,19 @@ try {
     }
     if (name === 'shared') {
       const readme = readFileSync('README.md', 'utf8');
-      const snippets = readme.matchAll(/^```js\r?\n([\s\S]*?)^```/gm);
-      const [intro, mcp] = Array.from(snippets, match => match[1]);
-      assert.ok(mcp, 'Document how to serve the chat tools over MCP');
-      const lookup = intro?.match(/const tools = bindTools\(\{[\s\S]*?^\}\);/m)?.[0];
+      const intro = readme.match(/^```ts\r?\n([\s\S]*?)^```/m)?.[1];
+      assert.ok(intro, 'Show the same tools in chat and MCP');
+      const lookup = intro.match(/export const tools = \{[\s\S]*?^\} satisfies Tools<Context>;/m)?.[0];
       assert.ok(
-        lookup && readFileSync('docs/typescript/README.md', 'utf8').includes(lookup),
-        'Use the same lookup in the README and the runnable guide',
+        lookup && readFileSync('docs/typescript/tools.md', 'utf8').includes(lookup),
+        'Use the same scoped lookup in the README and tools guide',
       );
       writeFileSync(
         join(cwd, 'intro.mts'),
         `
         declare const model: import('ai').LanguageModel;
-        declare const venue: { findTables(guests: number): string[] };
+        type Venue = { findTables(guests: number): string[] };
         ${intro}
-        ${mcp}
       `,
       );
       compile(cwd, '--noEmit', 'intro.mts');

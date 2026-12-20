@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 import httpx2
 from agent_inside import Agent
-from mcp import Client
+from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
 from starlette.applications import Starlette
 from starlette.routing import Route
@@ -17,8 +17,8 @@ from test_journeys import Model
 from thread_store import memory_store
 
 
-def example(page, heading, **bindings):
-    path = Path(__file__).resolve().parents[3] / "docs/python" / f"{page}.md"
+def example(page, heading, *, directory="docs/python", **bindings):
+    path = Path(__file__).resolve().parents[3] / directory / f"{page}.md"
     section = path.read_text(encoding="utf-8").split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
     source = re.search(r"^```python\n(.*?)^```", section, re.M | re.S)[1]
     module = ModuleType(page)
@@ -28,6 +28,36 @@ def example(page, heading, **bindings):
 
 
 class Guides(unittest.IsolatedAsyncioTestCase):
+    async def test_readme_shares_access_between_chat_and_mcp(self):
+        model = Model({"text": "allowed"}, {"text": "denied"})
+        demo = example("README", "Python", directory=".", model=model)
+        venue = Mock()
+        venue.find_tables.return_value = ["7 pm", "8 pm"]
+        user = SimpleNamespace(venue=venue, can_view_tables=True)
+
+        async def authenticated(scope, receive, send):
+            scope.setdefault("state", {})["user"] = user
+            await demo.app(scope, receive, send)
+
+        async with (
+            demo.app.router.lifespan_context(demo.app),
+            httpx2.AsyncClient(transport=httpx2.ASGITransport(app=authenticated)) as http,
+            Client(streamable_http_client("https://booking.example.com/mcp", http_client=http)) as client,
+        ):
+            await demo.ask("A table for four?", user)
+            self.assertIn("tables", model.requests[-1]["tools"])
+            self.assertEqual([t.name for t in (await client.list_tools()).tools], ["tables"])
+            reply = await client.call_tool("tables", {"guests": 4})
+            self.assertEqual(reply.structured_content, ["7 pm", "8 pm"])
+
+            user.can_view_tables = False
+            await demo.ask("A table for four?", user)
+            self.assertNotIn("tables", model.requests[-1]["tools"])
+            self.assertFalse((await client.list_tools()).tools)
+            with self.assertRaises(MCPError):
+                await client.call_tool("tables", {"guests": 4})
+            venue.find_tables.assert_called_once_with(4)
+
     async def test_same_lookup_in_chat_and_mcp(self):
         first = example("README", "Ask about a table")
         with patch.dict(sys.modules, first=first):
