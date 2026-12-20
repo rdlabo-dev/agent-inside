@@ -49,9 +49,10 @@ renderAnswer(reply.data.text);
 ```
 
 Resolve `showConfirmation` only on an explicit approval or refusal. The
-server accepts exactly `{ interruptId, approved }` as JSON when you enable
-`allowResume` on a versioned agent with approvals and supply an existing
-thread ID. Other routes remain message-only by default.
+server accepts exactly `{ interruptId, approved }` as JSON. When the
+agent supports `thread.resume` and the server supplies an existing thread
+ID, `agent.handle` routes decisions automatically. Apply the same permission
+checks to this endpoint that you require for approvals.
 
 After authentication, derive `scope` and fresh `context` from the session.
 Under the [session lock](http.md#share-one-agent), request JSON for the
@@ -66,14 +67,16 @@ async function chat(request, session, scope, context) {
     headers.set('Accept', 'application/json');
     request = new Request(request, { headers });
   }
-  const response = await agent.handle(request, { threadId, scope, context, allowResume: true });
+  const response = await agent.handle(request, { threadId, scope, context });
   if (threadId === undefined && response.ok) session.threadId = response.headers.get('X-Thread-Id');
   return response;
 }
 ```
 
-Keep a separate route with [thread.resume](confirmation.md#register-once-decide-per-request)
-if decisions require different app permissions.
+If approvals require a separate route, use `thread.run(request, { context })`
+or `thread.runStreamed(request, { context })` for messages. Only call
+[thread.resume](confirmation.md#register-once-decide-per-request) on the approval route
+after its additional checks.
 
 ## Subscribe in your UI
 

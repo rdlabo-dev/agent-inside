@@ -48,7 +48,7 @@ export async function readAgentRequest(request: Request): Promise<{
   return parsed;
 }
 
-async function parseRequest(request: Request, allowResume: boolean) {
+async function parseRequest(request: Request, canResume: boolean) {
   const format = requestFormat(request);
   if (!format) return invalid();
   const form = format === 'multipart' ? await request.formData() : undefined;
@@ -56,7 +56,7 @@ async function parseRequest(request: Request, allowResume: boolean) {
   if (typeof json !== 'string') return invalid();
   const payload: unknown = JSON.parse(json);
   if (!record(payload)) return invalid();
-  if (!form && allowResume && !Object.hasOwn(payload, 'message'))
+  if (!form && canResume && !Object.hasOwn(payload, 'message'))
     return { kind: 'resume' as const, decision: decision(payload) };
   const { message, ...body } = payload;
   if (!form) {
@@ -93,11 +93,11 @@ async function parseRequest(request: Request, allowResume: boolean) {
 }
 
 // The standard route accepts input only. Extra fields belong to custom adapters.
-export async function readTurn(request: Request, signal: AbortSignal, allowResume: boolean) {
+export async function readTurn(request: Request, signal: AbortSignal, canResume: boolean) {
   if (request.method !== 'POST') return 'method_not_allowed';
   if (!requestFormat(request)) return 'unsupported_media_type';
   if (signal.aborted) return 'cancelled';
-  const parsed = await withSignal(() => parseRequest(request, allowResume), signal).catch(() => undefined);
+  const parsed = await withSignal(() => parseRequest(request, canResume), signal).catch(() => undefined);
   if (signal.aborted) return 'cancelled';
   if (!parsed) return 'invalid_request';
   if (parsed.kind === 'resume') return parsed;

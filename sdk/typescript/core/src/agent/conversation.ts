@@ -50,7 +50,7 @@ function isRequest(message: AgentInput | Request): message is Request {
   return typeof Request !== 'undefined' && message instanceof Request;
 }
 
-type Submission = RunCommand | { kind: 'http'; request: Request; allowResume?: boolean };
+type Submission = RunCommand | { kind: 'http'; request: Request; canResume?: boolean };
 
 function commandFor(message: AgentInput | Request): Submission {
   return isRequest(message) ? { kind: 'http', request: message } : start(message);
@@ -86,7 +86,7 @@ export function bindAgent(
     ): Promise<RunResult> {
       if (options.execution?.checkpoints && settings.output !== undefined)
         throw new InvalidAdmission('Durable execution requires a text turn');
-      const request = resolve(settings, input.kind === 'http' && 'allowResume' in input);
+      const request = resolve(settings);
       // Capture limits before awaiting an untrusted request body.
       request.signal = runSignal(
         request.limits?.timeoutMs,
@@ -113,11 +113,7 @@ export function bindAgent(
       const { execution } = options;
       let command: RunCommand;
       if (input.kind === 'http') {
-        const parsed = await readTurn(
-          input.request,
-          request.signal ?? input.request.signal,
-          input.allowResume === true,
-        );
+        const parsed = await readTurn(input.request, request.signal ?? input.request.signal, input.canResume === true);
         if (typeof parsed === 'string') return finishTurn(id, undefined, { errorCode: parsed });
         command = parsed;
       } else {
@@ -355,7 +351,7 @@ export function bindAgent(
       control,
     );
   }
-  async function handle(request: Request, settings: HttpOptions & { allowResume?: boolean } = {}) {
+  async function handle(request: Request, settings: HttpOptions = {}) {
     if ('output' in settings) throw new TypeError('Use run with an explicit output projection');
     if ('prior' in settings) throw new TypeError('Use run with external history');
     const { threadId } = settings;
@@ -363,8 +359,8 @@ export function bindAgent(
       if (threadId != null && !validThreadId(threadId))
         return finishTurn(crypto.randomUUID(), undefined, { errorCode: 'thread_not_found' });
       const { submit } = open(threadId === undefined ? crypto.randomUUID() : threadId, threadId == null, settings);
-      const allowResume = settings.allowResume === true && threadId != null && !!options.execution?.interrupts;
-      return submit({ kind: 'http', request, allowResume }, settings, emit, control);
+      const canResume = threadId != null && !!options.execution?.interrupts;
+      return submit({ kind: 'http', request, canResume }, settings, emit, control);
     }
     if (acceptsEvents(request)) return controlled(deliver).toResponse();
     return (await deliver()).toResponse();

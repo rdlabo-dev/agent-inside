@@ -1358,7 +1358,7 @@ for (const approved of [true, false])
     });
     const agent = register(actionSdk(log), { reserve }, lockedStore());
     const endpoint = 'https://example.test/chat';
-    const settings = { scope, allowResume: true, context: { user: 'first' } };
+    const settings = { scope, context: { user: 'first' } };
     const client = createAgentClient({
       endpoint,
       async fetch(url, init) {
@@ -1392,7 +1392,15 @@ for (const approved of [true, false])
       { approved: undefined },
     ])
       assert.equal((await post({ ...choice, ...extra })).code, 'invalid_request');
-    assert.equal((await post(choice, { scope, threadId: settings.threadId })).code, 'invalid_request');
+    const messageOnly = await agent.thread({ scope, id: settings.threadId }).run(
+      new Request(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(choice),
+      }),
+      { context: settings.context },
+    );
+    assert.equal(messageOnly.errorCode, 'invalid_request');
     assert.equal((await post(choice, { ...settings, threadId: undefined })).code, 'invalid_request');
     assert.equal((await post(choice, { ...settings, scope: ['other'] })).code, 'thread_not_found');
     revision = '2';
@@ -1410,3 +1418,26 @@ for (const approved of [true, false])
     assert.deepEqual(writes, approved ? ['current'] : []);
     assert.deepEqual(log, []);
   });
+
+test('HTTP decisions require a resumable action even with a thread ID', async () => {
+  const log = [];
+  for (const agent of [
+    createAgent({ provider: actionSdk(log) }),
+    register(
+      actionSdk(log),
+      { stock: tool({ kind: ToolKind.Read, description: 'Stock', inputSchema, execute: () => 1 }) },
+      lockedStore(),
+    ),
+  ]) {
+    const response = await agent.handle(
+      new Request('https://example.test/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ interruptId: 'first', approved: true }),
+      }),
+      { scope, threadId: crypto.randomUUID() },
+    );
+    assert.equal((await response.json()).code, 'invalid_request');
+  }
+  assert.deepEqual(log, []);
+});
