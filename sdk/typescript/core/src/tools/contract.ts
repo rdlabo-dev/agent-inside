@@ -21,7 +21,6 @@ export const operationKeys = [
   'execute',
   'approval',
   'preview',
-  'consume',
   'reconcile',
   'reply',
   'toModelOutput',

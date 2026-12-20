@@ -1,37 +1,10 @@
 import { threadSnapshot } from '../dist/context/snapshot.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { messageHistory } from '@agent-inside/core';
+import { snapshot } from '../dist/context/conversation.js';
 
 import { aiSdk, aiSdkDecisions } from '@agent-inside/core/ai-sdk';
 import { MockLanguageModelV3 } from 'ai/test';
-
-const rows = [
-  { id: 'a', role: 'assistant', content: 'unpaired' },
-  { id: 'b', role: 'user', content: 'first' },
-  { id: 'c', role: 'assistant', content: 'reply' },
-  { id: 'd', role: 'user', content: 'next' },
-  { id: 'e', role: 'assistant', content: 'answer' },
-];
-test('message history binds one request and translates checkpoints only at complete reply boundaries', async () => {
-  const history = messageHistory(rows, { through: 'c', summary: 'earlier' });
-  const state = threadSnapshot.decode(await history.conversations.load('one'));
-  assert.deepEqual(state.history.messages, ['first', 'reply', 'next', 'answer']);
-  assert.equal(state.checkpoint.through, '1');
-  await assert.rejects(history.conversations.load('other'));
-  await assert.rejects(history.conversations.save('other', state));
-  await history.conversations.save(
-    'one',
-    threadSnapshot.encode({
-      ...state,
-      checkpoint: { through: '3', summary: 'updated' },
-    }),
-  );
-  assert.deepEqual(history.checkpoint(), { through: 'e', summary: 'updated' });
-  const missing = messageHistory(rows, { through: 'gone', summary: 'stale' });
-  assert.equal(threadSnapshot.decode(await missing.conversations.load('one')).checkpoint, undefined);
-  assert.throws(() => messageHistory([...rows, ...rows]));
-});
 
 test('model decisions keep usage for both valid and invalid choices', async () => {
   for (const choice of ['accept', 'wrong']) {
@@ -263,28 +236,16 @@ test('a comparison uses all three current pages and no superseded records', asyn
   }
 });
 
-test('host history preserves long pending and recent messages across the reply cursor', async () => {
-  const text = '🍷'.repeat(513);
-  const transcript = Array.from({ length: 10 }, (_, i) => ({
-    role: i % 2 ? 'assistant' : 'user',
-    id: String(i),
-    content: text + i,
-  }));
-  const history = messageHistory(transcript, { through: '1', summary: 'old' });
-  const state = threadSnapshot.decode(await history.conversations.load('key'));
-  assert.equal(state.checkpoint.through, '1');
-  assert.deepEqual(
-    [...state.pending, ...state.recent],
-    transcript.slice(2).map(row => row.content),
-  );
+test('durable snapshots retain the pending and recent pairs after a checkpoint', () => {
+  const messages = Array.from({ length: 10 }, (_, i) => '🍷'.repeat(513) + i);
+  const checkpoint = { through: '1', summary: 'old', constraints: ['Red only'] };
+  const state = threadSnapshot.decode(threadSnapshot.encode(snapshot({ messages }, checkpoint)));
+  assert.deepEqual(state.checkpoint, checkpoint);
+  assert.deepEqual([...state.pending, ...state.recent], messages.slice(2));
   assert.equal(Array.from(state.history.messages.at(-1)).length, 512);
-});
-
-test('server-owned history validates the constraints on a stored checkpoint', async () => {
-  const previous = { through: 'c', summary: 'Stock', constraints: ['Red only'] };
-  const load = checkpoint => messageHistory(rows, checkpoint).conversations.load('owner');
-  const state = threadSnapshot.decode(await load(previous));
-  assert.deepEqual(state.checkpoint.constraints, previous.constraints);
   for (const constraints of [Array(9).fill('red'), ['x'.repeat(1025)], ['']])
-    await assert.rejects(load({ ...previous, constraints }), /Invalid thread snapshot/);
+    assert.throws(
+      () => threadSnapshot.encode(snapshot({ messages }, { ...checkpoint, constraints })),
+      /Invalid thread snapshot/,
+    );
 });

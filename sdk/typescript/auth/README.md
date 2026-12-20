@@ -100,44 +100,15 @@ in Unix milliseconds. Serve `auth.issueToken(request)` at POST
 expiry. Child credentials inherit selected IDs unless narrowed and cannot
 outlive the parent. Keep this endpoint out of the tool catalog.
 
-## Cloudflare Workers
+## Moving an existing deployment
 
-Install `@cloudflare/workers-oauth-provider`. Import
-`createWorkersOAuthProvider` from `@agent-inside/auth/cloudflare` to
-connect your own consent handler. Pass a manual MCP server, the provider's
-OAuth configuration and `authorize(principal, env)`. At consent validate
-the selection against current membership and spread
-`workersGrant(principal, credentialVersion, resourceIds)` into
-`completeAuthorization`. Cloudflare owns discovery, registration and refresh.
+Use the same resource server setup on Workers. Configure discovery,
+client registration, PKCE, consent, refresh and revocation at the external
+authorization server. Require fresh consent when changing issuers. Retire
+old credentials and check that the new issuer targets this resource.
 
-For a hosted management endpoint, the same entry point provides
-`createWorkspaceHandler`.
-
-```ts
-const workspace = createWorkspaceHandler({
-  resource: 'https://shop.example/mcp',
-  managementPath: '/account/connections',
-  consentPage: 'https://shop.example/connect',
-  scopesSupported: ['inventory.read'],
-  mcp: createMcpServer({ name: 'shop', version: '1', tools }),
-});
-```
-
-Route `workspace.paths` and `workspace.managementPath` to
-`workspace.handle(request, { kv, executionCtx, authorize, principal })`.
-Use the original Workers context. Require a signed-in principal and CSRF
-protection on the management route. Use `requiredScopes` for any minimum
-access shared by all calls. Reads need no additional store.
-
-Show the verified client, redirect URI and requested scopes before the user
-decides. Clear pending UI state on logout or account changes. Keep personal
-token secrets in the issuance dialog and reconcile uncertain requests before
-retrying. The app can also list and revoke connections.
-
-For approvals, show the requesting client, changes and warnings. A decision
-never performs the write. Consume approval once on a matching call and
-persist its idempotency key with the business operation.
-
-Use your own store implementing `WorkspaceStore`. Compare the owner, ID,
-expiry and current state atomically on writes. See the [account screen and
-MySQL examples](https://github.com/rdlabo-dev/agent-inside/tree/main/examples/typescript/workspace).
+OAuth consent grants access to tools. A write can still require a separate
+decision about its exact preview. Before retiring an approval inbox, stop
+new requests and finish or expire pending decisions. If nothing ran, request
+a new preview and decision in the app. Reconcile uncertain writes against
+the business ledger before retrying.

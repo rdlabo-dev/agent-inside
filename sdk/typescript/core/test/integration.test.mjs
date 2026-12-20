@@ -134,14 +134,14 @@ test('the fetch client handles UTF-8 fragments, progress, budget and server JSON
   await assert.rejects(unavailable.send('hi'), { code: 'budget_exceeded', status: 429 });
 });
 
-test('the client returns checkpoints and rejects duplicate or incomplete events', async () => {
+test('the client projects only public metadata and rejects duplicate or incomplete events', async () => {
   const endpoint = '/';
   const client = createAgentClient({
     replySchema: z.object({ message: z.string() }),
     endpoint,
     fetch: async () => Response.json(envelope({ message: 'ok' }, { checkpoint: { summary: 's', through: '1' } })),
   });
-  assert.equal((await client.send('hello')).meta.checkpoint.through, '1');
+  assert.deepEqual(Object.keys((await client.send('hello')).meta).sort(), ['threadId', 'usage']);
   const broken = createAgentClient({
     endpoint,
     fetch: async () => new Response('event: reply\ndata: {}', { headers: { 'content-type': 'text/event-stream' } }),
@@ -227,13 +227,12 @@ for (const mode of ['json', 'sse']) {
       envelope({ ...turn.data, text: 12 }),
       envelope(turn.data, { usage: { tokens: 3 } }),
       envelope(turn.data, { usage: { totalTokens: -1 } }),
-      envelope(turn.data, { checkpoint: { through: 'last' } }),
     ]) {
       payload = invalid;
       await assert.rejects(client.send('test'), { status: 502 });
     }
     const custom = createAgentClient({ ...options, replySchema: z.object({ message: z.string() }) });
-    payload = envelope({ message: false }, { checkpoint: { through: 'last', summary: 'secret' } });
+    payload = envelope({ message: false });
     await assert.rejects(custom.send('test'), { status: 502 });
     const controller = new AbortController();
     for (const parse of [() => new Date(), () => Promise.reject(new Error('private'))]) {
@@ -378,7 +377,6 @@ test('structured clients validate controls before application schemas over JSON 
     }
     for (const malformed of [
       { data, meta: { ...meta, threadId: null } },
-      { data, meta: { ...meta, checkpoint: { through: '1', summary: 'unsafe' } } },
       { data: { text: 'different' }, meta },
       { data: { ...data, finishReason: 'completed' }, meta },
     ])

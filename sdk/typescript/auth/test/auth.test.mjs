@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createAuth, scopeGrant, tokenIssueScope } from '@agent-inside/auth';
-import { createWorkspaceHandler } from '../dist/workspace-handler.js';
 
 const principal = { userId: 'alice', tenantId: 'shop', scopeId: 'paris' };
 const resource = 'https://example.com/mcp';
@@ -60,7 +59,7 @@ test('personal tokens bind the owner, resource, expiration and original grants',
   await assert.rejects(auth.tokens.issue({ ...input, expiresAt: 1 }));
 });
 
-test('workspace routes include the exact metadata path advertised in the OAuth challenge', async () => {
+test('the OAuth challenge identifies the resource metadata for the exact resource path', async () => {
   for (const [path, expected] of [
     ['/', '/.well-known/oauth-protected-resource'],
     ['/mcp', '/.well-known/oauth-protected-resource/mcp'],
@@ -77,13 +76,8 @@ test('workspace routes include the exact metadata path advertised in the OAuth c
       response.headers.get('www-authenticate'),
       'Bearer resource_metadata="https://example.com' + expected + '"',
     );
-    const handler = createWorkspaceHandler({
-      resource,
-      managementPath: '/manage',
-      consentPage: 'https://example.com/consent',
-      mcp: { authorization: 'catalog', handle: async () => new Response() },
-    });
-    assert.ok(handler.paths.includes(expected));
+    assert.equal(auth.metadataUrl, 'https://example.com' + expected);
+    assert.equal((await auth.metadata().json()).resource, resource);
   }
 });
 

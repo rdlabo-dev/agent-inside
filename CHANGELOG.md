@@ -27,8 +27,14 @@
   Use the app's reader or `pageToolResult` for long documents. Import types
   from Core instead of `/portable` and `scopeGrant` from Auth instead of
   Core's `/access`. The [store tests](test/thread-store.ts) replace `/testing`.
-  Auth's `/client` and `/mysql` are now [application examples](examples/typescript/workspace).
-  Keep existing workspace records and pending approvals during the transition.
+  Replace Auth's `/cloudflare`, `/client` and `/mysql` with an external issuer
+  and app-owned account management. [Drain pending approvals and reconcile
+  uncertain writes](sdk/typescript/auth/README.md#moving-an-existing-deployment).
+- **Breaking TypeScript changes.** Import `ToolKind` from the Core root.
+  Replace `approvedAction` with [preview and confirmation](docs/typescript/confirmation.md).
+  Direct callers consume approvals through `bindTools`. Replace `messageHistory`
+  with [prior dialogue or durable threads](docs/typescript/context.md#application-owned-history).
+  HTTP clients no longer expose `meta.checkpoint`.
 - OAuth distinguishes missing and invalid credentials and challenges for
   missing scopes only when a new grant can satisfy them.
 - A changed execution contract returns `thread_conflict` on approval,
@@ -60,7 +66,6 @@
 - **Breaking change for TypeScript Auth.** Pass `createAuth()` directly to
   `createMcpServer({ auth, ... })`. Replace `forCredential` with a membership
   `context(grant)` factory and replace restrictions with selected `resourceIds`.
-  Import `createWorkspaceHandler` from `@agent-inside/auth/cloudflare`.
   Before switching traffic, revoke old grants and personal tokens, expire
   pending approvals, rotate the membership credential version and require
   fresh consent. See the [Auth guide](sdk/typescript/auth/README.md).

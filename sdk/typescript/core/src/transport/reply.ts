@@ -19,7 +19,7 @@ export async function parseReply(
   schema?: StandardSchemaV1<unknown, unknown>,
 ): Promise<ClientResult<unknown>> {
   if (!isNonArrayObject(raw) || !Object.hasOwn(raw, 'data') || !isNonArrayObject(raw.meta)) throw new TypeError();
-  const { usage, checkpoint, threadId } = raw.meta;
+  const { usage, threadId } = raw.meta;
   if (threadId !== null && (typeof threadId !== 'string' || !threadId.trim())) throw new TypeError();
   if (!isNonArrayObject(usage)) throw new TypeError();
   const metadata: ResponseMetadata = {
@@ -28,18 +28,8 @@ export async function parseReply(
   };
   const payload = raw.data;
 
-  if (checkpoint !== undefined) {
-    if (
-      !isNonArrayObject(checkpoint) ||
-      typeof checkpoint.through !== 'string' ||
-      typeof checkpoint.summary !== 'string'
-    )
-      throw new TypeError();
-    metadata.checkpoint = { through: checkpoint.through, summary: checkpoint.summary };
-  }
   if (Object.hasOwn(raw.meta, 'interrupt')) {
-    if (!isNonArrayObject(payload) || Object.keys(payload).length !== 1 || checkpoint !== undefined)
-      throw new TypeError();
+    if (!isNonArrayObject(payload) || Object.keys(payload).length !== 1) throw new TypeError();
     const { text } = payload;
     const value = raw.meta.interrupt;
     if (threadId === null || !isNonArrayObject(value)) throw new TypeError();

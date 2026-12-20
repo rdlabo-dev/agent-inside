@@ -145,7 +145,7 @@ test('browser client receives the public turn report', async () => {
 });
 
 import { actionSdk, lockedStore } from './action-fixture.mjs';
-import { approvedAction } from '@agent-inside/core/tools';
+
 import { tool as portable } from '@agent-inside/core';
 
 function actionWorkers(log) {
@@ -226,23 +226,24 @@ function testAgentContract(name, connect) {
 
   for (const phase of ['reauthorization', 'execution']) {
     test(name + ' catalog failure during ' + phase, async () => {
-      let consumed = false,
-        writes = 0;
+      let inspected = false,
+        writes = 0,
+        dispatchedKey;
       const reserve = portable({
-        enabled: () => !consumed || phase === 'execution',
+        enabled: () => !inspected || phase === 'execution',
         kind: 'action',
         description: 'Reserve',
         inputSchema: z.strictObject({ sku: z.string() }),
-        ...approvedAction(
-          async () => {
-            consumed = true;
-            return 'key';
-          },
-          async () => {
-            writes++;
-            throw Error('response lost');
-          },
-        ),
+        approval: 'not_required',
+        preview() {
+          inspected = true;
+          return { revision: '1', summary: 'Reserve', changes: {} };
+        },
+        execute(_, { idempotencyKey }) {
+          writes++;
+          dispatchedKey = idempotencyKey;
+          throw Error('response lost');
+        },
       });
       const conversations = lockedStore();
       const agent = createAgent({
@@ -254,7 +255,7 @@ function testAgentContract(name, connect) {
       const turn = await agent.thread({ scope: ['owner'] }).run('Reserve red', {
         context: {},
       });
-      assert.equal(consumed, true);
+      assert.equal(inspected, true);
       const { execution } = conversations.rows.values().next().value;
       if (phase === 'reauthorization') {
         assert.equal(writes, 0);
@@ -263,7 +264,8 @@ function testAgentContract(name, connect) {
       } else {
         assert.equal(writes, 1);
         assert.equal(turn.text, 'Action outcome unknown. Check before retrying.');
-        assert.deepEqual(execution.write, { name: 'reserve', key: 'key', state: 'claimed' });
+        assert.ok(dispatchedKey);
+        assert.deepEqual(execution.write, { name: 'reserve', key: dispatchedKey, state: 'claimed' });
       }
     });
   }

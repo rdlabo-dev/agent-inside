@@ -1,5 +1,4 @@
 import { createMcpServer } from '@agent-inside/mcp';
-import { createWorkersOAuthProvider } from '@agent-inside/auth/cloudflare';
 import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
 import { z } from 'zod';
 
@@ -10,19 +9,6 @@ const stock = tool({
   execute: (_, { context }: ToolContext<{ tenant: string }>) => context.tenant,
 });
 const tools = { stock };
-const mcp = createMcpServer({ name: 'demo', version: '1', tools });
-const config = {
-  mcp,
-  requiredScopes: ['inventory.read'],
-  resourceMetadata: { resource: 'https://shop.example/mcp' },
-  authorizeEndpoint: '/authorize',
-  tokenEndpoint: '/token',
-  defaultHandler: {
-    async fetch() {
-      return new Response('login');
-    },
-  },
-};
 async function authorize({ tenantId }: import('@agent-inside/auth').Principal) {
   return {
     context: () => (tenantId ? { tenant: tenantId } : null),
@@ -30,13 +16,6 @@ async function authorize({ tenantId }: import('@agent-inside/auth').Principal) {
     accessVersion: '1',
   };
 }
-createWorkersOAuthProvider({ ...config, authorize });
-createWorkersOAuthProvider({
-  ...config,
-  // @ts-expect-error The service context must satisfy every registered tool.
-  authorize: async () => ({ context: () => ({}), scopes: ['inventory.read'], accessVersion: '1' }),
-});
-
 import { createAuth, type TokenStore, type OAuthVerifier } from '@agent-inside/auth';
 declare const storage: TokenStore, oauth: OAuthVerifier;
 // @ts-expect-error Personal tokens require a resource.
@@ -48,63 +27,12 @@ createAuth({ authorize, resource: 'https://example.test/mcp' });
 // @ts-expect-error Delegation requires a token store.
 createAuth({ authorize, resource: 'https://example.test/mcp', oauth, activeScopes: async () => [] });
 
-const bearer = createMcpServer({
-  name: 'shop',
-  version: '1',
-  tools,
-  auth: { authenticate: async () => new Response(null, { status: 401 }) },
+const auth = createAuth({ resource: 'https://shop.example/mcp', oauth, authorize });
+createMcpServer({ name: 'shop', version: '1', tools, auth });
+const missing = createAuth({
+  resource: 'https://shop.example/mcp',
+  oauth,
+  authorize: async () => ({ context: () => ({}), scopes: ['inventory.read'], accessVersion: '1' }),
 });
-// @ts-expect-error Only the Worker can authorize the request.
-createWorkersOAuthProvider({ ...config, mcp: bearer, authorize });
-
-import { createWorkspaceHandler, type WorkspaceOptions, type WorkspaceStore } from '@agent-inside/auth/cloudflare';
-type Member = { userId: string; roles: string[] };
-const memberServer = createMcpServer({
-  name: 'team',
-  version: '1',
-  tools: {
-    user: tool({
-      enabled: true,
-      kind: ToolKind.Read,
-      description: 'Name',
-      execute: (_, { context }: ToolContext<Member>) => context.userId,
-    }),
-  },
-});
-declare const workspaceStore: WorkspaceStore;
-const workspaceConfig = {
-  resource: 'https://app.example/mcp',
-  managementPath: '/me',
-  consentPage: 'https://app.example/consent',
-  mcp: memberServer,
-  scopesSupported: ['workspace.read'],
-} satisfies WorkspaceOptions<Member>;
-const memberAccess = { scopes: ['workspace.read'], accessVersion: 'v1', context: () => ({ userId: '1' }) };
-const workspace = createWorkspaceHandler(workspaceConfig);
-declare const kv: KVNamespace, executionCtx: ExecutionContext;
-const runtime = { kv, executionCtx, store: workspaceStore };
-workspace.handle(new Request(workspaceConfig.resource), {
-  ...runtime,
-  authorize: async () => ({ ...memberAccess, context: () => ({ ...memberAccess.context(), roles: [] }) }),
-});
-// @ts-expect-error Missing roles required by the catalog.
-workspace.handle(new Request(workspaceConfig.resource), { ...runtime, authorize: async () => memberAccess });
-// @ts-expect-error Explicit generic cannot override required services.
-createWorkspaceHandler<{ userId: string }>(workspaceConfig);
-
-// Workers routers expose the original request context under a narrower type.
-type Workspace = typeof workspace;
-type WorkspaceContext = Parameters<Workspace['handle']>[1]['executionCtx'];
-declare const routerContext: {
-  waitUntil(promise: Promise<unknown>): void;
-  passThroughOnException(): void;
-  props: unknown;
-};
-const accepted: WorkspaceContext = routerContext;
-void accepted;
-// @ts-expect-error request lifecycle methods must remain available
-const missing: WorkspaceContext = { props: {} };
-void missing;
-
-// A read-only worker needs no token or approval store.
-workspace.handle(new Request(workspaceConfig.resource), { kv, executionCtx, authorize: async () => null });
+// @ts-expect-error The verifier must supply the tenant required by the tool.
+createMcpServer({ name: 'shop', version: '1', tools, auth: missing });

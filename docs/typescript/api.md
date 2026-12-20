@@ -285,7 +285,7 @@ a model. See [conversation storage](conversations.md) to test a custom store.
 | --- | --- |
 | Bind a tool map or derive a preview | `/tools` |
 | Return typed application data | [`agent.run` with `output`](structured.md) |
-| Load authorized application history | [`messageHistory` from the root](context.md) |
+| Supply authorized dialogue | [Pass `prior` to `agent.run` or use a durable thread](context.md#application-owned-history) |
 | Share `AgentEvent`, `PortableTools`, `ToolServices` and `ToolPreview` without loading the Agent or Wasm | `import type` from `@agent-inside/core` |
 | Check a verified permission snapshot with `scopeGrant` | `@agent-inside/auth` |
 | Connect a specific model SDK | `/cloudflare`, `/openrouter`, `/vercel`, `/ai-sdk` |
@@ -307,7 +307,7 @@ version as Core.
 | Integration | Add to Core | Additional dependencies |
 | --- | --- | --- |
 | MCP over HTTP | [`@agent-inside/mcp`](mcp.md) | None. Install Zod if your tool schemas use it. |
-| Personal tokens or OAuth | [`@agent-inside/auth`](../../sdk/typescript/auth/) | `@cloudflare/workers-oauth-provider@^1.4.2` for Workers OAuth |
+| Personal tokens or OAuth | [`@agent-inside/auth`](../../sdk/typescript/auth/) | Your verifier for OAuth |
 | OpenTelemetry | [`@agent-inside/otel`](../../sdk/typescript/otel/) | `@opentelemetry/api@^1.10.0` |
 
 For a direct Chat Completions connection, Core alone is enough.

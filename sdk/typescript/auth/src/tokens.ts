@@ -70,7 +70,7 @@ function validRequest(input: TokenInput) {
   );
 }
 
-export function ownsToken(token: PersonalToken, owner: Principal, resource: string) {
+function ownsToken(token: PersonalToken, owner: Principal, resource: string) {
   return (
     token.resource === resource &&
     token.principal.userId === owner.userId &&

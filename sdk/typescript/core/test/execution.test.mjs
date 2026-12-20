@@ -1247,28 +1247,26 @@ test('threads expose only configured execution methods and reject incompatible o
   }
 });
 
-test('a checkpoint claim preserves the host receipt for the approved invocation only', async () => {
-  const { approvedAction } = await import('@agent-inside/core/tools');
+test('each journaled write has its own durable key before dispatch', async () => {
+  const store = lockedStore();
   const keys = [];
-  let approval;
   const reserve = tool({
     kind: ToolKind.Action,
     inputSchema,
     description: 'Reserve',
-    ...approvedAction(
-      async (_, request) => {
-        approval = request;
-        return 'host-receipt';
-      },
-      async (_, key) => {
-        keys.push(key);
-      },
-    ),
+    approval: 'not_required',
+    execute(_, { idempotencyKey }) {
+      const row = [...store.rows.values()].find(row => row.execution?.write?.key === idempotencyKey);
+      assert.equal(row.execution.write.state, 'claimed');
+      keys.push(idempotencyKey);
+    },
   });
-  const agent = register(actionSdk([]), { reserve }, lockedStore());
-  await agent.thread({ scope }).run('reserve');
-  assert.deepEqual(keys, ['host-receipt']);
-  assert.equal('idempotencyKey' in approval, false);
+  for (let i = 0; i < 2; i++) {
+    const agent = register(actionSdk([]), { reserve }, store);
+    await agent.thread({ scope }).run('reserve');
+  }
+  assert.equal(new Set(keys).size, 2);
+  assert.ok(keys.every(Boolean));
 });
 
 test('a mutating validator cannot alter the original command during approval', async () => {

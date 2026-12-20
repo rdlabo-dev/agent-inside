@@ -51,7 +51,7 @@ from `@agent-inside/core`. Keep `bindTools` in
 `@agent-inside/core/tools`. Import `createAgent` and the shared event, thread and usage types from the root. Handle `null` when the provider omits token counts.
 
 Import `scopeGrant` and `tokenIssueScope` from `@agent-inside/auth` for standalone authorization checks.
-Upgrade Auth and Core together. Auth uses the same Rust scope checks.
+Import `scopeGrant` from `@agent-inside/auth` for scope checks.
 
 The root also exports `readAgentRequest`,
 `AgentErrorCode`, `agentError` and `errorMessage`. Remove imports from
@@ -114,7 +114,7 @@ and [controller](../../examples/typescript/serverless-nestjs/src/assistant/inven
 | AI SDK `tool()`, `@agent-inside/core/ai-sdk`'s `tool()`, raw SDK tools and `fromAiSdkTool()` | Define the handler again with `tool` from `@agent-inside/core`. Do not spread an SDK object into the definition. |
 | Handwritten `ReadTool` objects passed to direct models | Register `tool({ kind: ToolKind.Read, description, inputSchema, execute })` from `@agent-inside/core`. Use the map key for the name. Move validation into `inputSchema`. The handler receives parsed arguments directly. |
 | `defineTool()`, `defineTerminalTool()` | Pass a named map of Core tools to `createAgent`. Move the name to the map key. Keep presentation and structured reply controls in the host. |
-| `approvedAction(...).approve` | Spread the helper into a Core action. The helper consumes a trusted, single-use host receipt. Its low-level method is now named `consume`. |
+| `approvedAction` and tool-level `consume` | Set `approval: 'required'` and define `preview`. Resume the thread after a user decision. For direct calls, supply `consumeApproval` at the host boundary and atomically consume the decision for that preview. |
 | Implicit kind or handler-free write | Use `ToolKind.Read`, `ToolKind.Action` or `ToolKind.Proposal` from `@agent-inside/core`. Proposals have no handler and never execute. |
 | `ServerTool`, SDK `ToolExecutionOptions` | Infer the registered tool type. Use `ToolContext<Services>` for reads, policy and preview, and `ActionContext<Services>` for writes. |
 | `toolContext(options)`, `experimental_context`, `toolProgress(options)` | Use `options.context`, forward `options.abortSignal` and trace `options.toolCallId`. Use `runStreamed()` for stage and tool events. Only a custom `bindTools()` caller can supply `options.progress`. |

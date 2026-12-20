@@ -58,9 +58,9 @@ Recovery from a read starts a new, separately metered inference segment. Pass th
   idempotency key in your API. Recovery of a completed write returns
   `Action completed.` without inference. An uncertain claim blocks recovery and new messages until
   the host reconciles it under the lock.
-  With `approvedAction`, return a unique, non-secret business key from the approval
-  callback. The journal stores it for reconciliation. Resolve outstanding claims
-  from older versions manually if the journal key differs from the business key.
+  For a direct call through `bindTools`, use the business key returned by
+  `consumeApproval` to reconcile the operation. Resolve outstanding claims
+  from older versions before switching runtimes.
 - The first checkpoint is written at a tool boundary. Recovery cannot restart
   arbitrary JavaScript, replay a model stream or recover before that point.
   An expired or incompatible checkpoint cannot be resumed. Change the version

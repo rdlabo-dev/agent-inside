@@ -41,7 +41,6 @@ Public
 - createAgent
 - errorMessage
 - memoryThreadStore
-- messageHistory
 - readAgentRequest
 - tool
 
@@ -83,8 +82,6 @@ Public
 Public
 
 - ActionProjection
-- ToolKind
-- approvedAction
 - bindTools
 - pageToolResult
 
@@ -327,19 +324,6 @@ export declare function measureHandoff(memory: Memory, candidate: Checkpoint): {
 // context/live-history.d.ts
 export type ModelInputBytes = Readonly<Record<string, number>>;
 
-// context/messages.d.ts
-import type { Checkpoint } from './compaction.js';
-import type { ThreadStore } from '../conversation/thread-store.js';
-export declare function messageHistory(rows: readonly {
-    id: string;
-    role: 'user' | 'assistant';
-    content: string;
-}[], previous?: Checkpoint): {
-    threadId: `${string}-${string}-${string}-${string}-${string}`;
-    conversations: ThreadStore;
-    checkpoint: () => Checkpoint | undefined;
-};
-
 // conversation/store.d.ts
 import type { ThreadStore } from './thread-store.js';
 export interface ArtifactStore {
@@ -381,7 +365,6 @@ export type { ThreadStore } from './conversation/thread-store.js';
 export { AgentErrorCode, agentError, errorMessage } from './transport/errors.js';
 export { readAgentRequest } from './transport/input.js';
 export type { ThreadStorage as AgentStorage } from './agent/create.js';
-export { messageHistory } from './context/messages.js';
 
 // loop/repair.d.ts
 export type Repair = 'retry' | 'arguments' | 'lookup' | 'clarify' | 'blocked';
@@ -598,10 +581,8 @@ import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/sp
 export type ModelSchema = StandardSchemaV1 & StandardJSONSchemaV1;
 
 // tools.d.ts
-export { ToolKind } from './tools/contract.js';
 export { bindTools } from './tools/binding.js';
 export type { ActionProjection } from './types/tool.js';
-export { approvedAction } from './tools/receipt.js';
 export { pageToolResult } from './tools/result-page.js';
 
 // tools/binding.d.ts
@@ -797,13 +778,6 @@ export type ActionPolicy<I, C> = {
 type Display = Omit<ToolPreview, 'revision'>;
 export type PreviewReview = (display: Display) => Promise<'continue' | 'stop'>;
 
-// tools/receipt.d.ts
-export declare function approvedAction<T extends object, R, I extends object = object>(consume: (input: T, invocation: I) => Promise<string | undefined>, run: (input: T, key: string, invocation: I) => Promise<R>): {
-    approval: 'not_required';
-    consume(input: T, invocation: I): Promise<boolean>;
-    execute(input: T, invocation: I): Promise<R>;
-};
-
 // tools/registry.d.ts
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { type FinalOutput, type OutputPolicy, type Projection, type Fields } from './output.js';
@@ -848,7 +822,6 @@ declare const toolKeys: readonly [
     "execute",
     "approval",
     "preview",
-    "consume",
     "reconcile",
     "reply",
     "toModelOutput",
@@ -1462,10 +1435,6 @@ export interface ResponseMetadata {
     usage: {
         totalTokens: number | null;
     };
-    checkpoint?: {
-        through: string;
-        summary: string;
-    };
 }
 export type AgentResponse<T = {
     text: string;
@@ -1482,7 +1451,6 @@ export type AgentResponse<T = {
     meta: ResponseMetadata & {
         threadId: string;
         interrupt: Interrupt;
-        checkpoint?: never;
     };
 };
 export type ClientResult<T = {

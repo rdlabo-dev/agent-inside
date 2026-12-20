@@ -36,7 +36,8 @@ function checkToolContract(cwd, sdk) {
   const checks = entries
     .map((entry, index) => {
       const path = '@agent-inside/core' + entry;
-      const names = [...removed];
+      const names = [...removed, 'messageHistory', 'approvedAction'];
+      if (entry === '/tools') names.push('ToolKind');
       if (entry === '/ai-sdk') names.push('tool', 'createAgent');
       return [
         `import * as entry${index} from '${path}';`,
@@ -371,7 +372,7 @@ try {
           '-e',
           `
         import assert from 'node:assert/strict';
-        for (const path of ['client','mysql']) assert.throws(() => import.meta.resolve('@agent-inside/auth/'+path),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
+        for (const path of ['client','mysql','cloudflare']) assert.throws(() => import.meta.resolve('@agent-inside/auth/'+path),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
       `,
         ],
         { cwd },
@@ -403,7 +404,6 @@ try {
       });
       assert.match(output, /Chat: red: 12 bottles\s+MCP: red: 12 bottles/);
       copyFileSync('test/typescript/shared.mts', join(cwd, 'shared.mts'));
-      copyFileSync('examples/typescript/workspace/mysql.ts', join(cwd, 'mysql.ts'));
       compile(
         cwd,
         '--exactOptionalPropertyTypes',
@@ -411,7 +411,6 @@ try {
         '--declaration',
         '--emitDeclarationOnly',
         'shared.mts',
-        'mysql.ts',
       );
       assert.doesNotMatch(readFileSync(join(cwd, 'shared.d.mts'), 'utf8'), /node_modules|core\/dist\//);
       continue;

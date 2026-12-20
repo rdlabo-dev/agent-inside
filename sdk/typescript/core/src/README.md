@@ -20,7 +20,7 @@ Start at [createAgent](agent/create.ts). The [conversation interface](agent/conv
 - [Approval contracts](types/approval.ts) describe configuration, pending requests and user decisions. [Confirmation](tools/confirmation.ts) tracks live handlers and pauses execution.
 - [Run results](types/result.ts) own the shared turn accounting and public results. [Conversation events](types/events.ts) define finish reasons and trace entries. [Turn completion](agent/turn.ts) constructs the result. The [run context](agent/run-context.ts) reports that same result after persistence and lock release.
 - [Tool declarations](types/tool.ts) define the handler signatures and invocation context. [Provider contracts](types/provider.ts) define model requests and responses. [Inference helpers](providers/inference.ts) extract usage and retain rejected calls.
-- [Input snapshots](utils/input.ts), [JSON helpers](utils/json.ts), [observers](utils/observe.ts) and [schema validation](utils/validate.ts) have no dependency on the agent. Keep the browser history entry self-contained, including its [byte accounting](context/outputs.ts).
+- [Input snapshots](utils/input.ts), [JSON helpers](utils/json.ts), [observers](utils/observe.ts) and [schema validation](utils/validate.ts) have no dependency on the agent. [Byte accounting](context/outputs.ts) bounds the results sent to each model call.
 
 ## Where to make a change
 

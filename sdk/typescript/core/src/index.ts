@@ -31,4 +31,3 @@ export { AgentErrorCode, agentError, errorMessage } from './transport/errors.js'
 export { readAgentRequest } from './transport/input.js';
 
 export type { ThreadStorage as AgentStorage } from './agent/create.js';
-export { messageHistory } from './context/messages.js';

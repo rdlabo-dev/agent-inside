@@ -8,11 +8,10 @@ export interface Interrupt {
   readonly summary: string;
   readonly expiresAt: number;
 }
-/** Public thread and usage information returned alongside a reply, with an optional checkpoint. */
+/** Public thread and usage information returned alongside a reply. */
 export interface ResponseMetadata {
   threadId: string | null;
   usage: { totalTokens: number | null };
-  checkpoint?: { through: string; summary: string };
 }
 
 /** Successful JSON body or terminal SSE reply, before client validation. */
@@ -20,7 +19,7 @@ export type AgentResponse<T = { text: string; finishReason: 'completed' }> =
   | { data: T; meta: ResponseMetadata & { interrupt?: never } }
   | {
       data: { text: string };
-      meta: ResponseMetadata & { threadId: string; interrupt: Interrupt; checkpoint?: never };
+      meta: ResponseMetadata & { threadId: string; interrupt: Interrupt };
     };
 
 /** Validated business data or a control message, never both. */

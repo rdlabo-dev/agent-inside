@@ -54,42 +54,6 @@ Generated from source comments by `npm run api:update`.
   - `delete` Revoke a personal token by ID.
   - `list` List the personal tokens belonging to this principal.
 
-## @agent-inside/auth/cloudflare
-
-### Values
-
-- `createWorkersOAuthProvider` Creates a Workers OAuth provider that checks current access before forwarding requests to the host MCP handler.
-- `createWorkspaceHandler` Bind static routes once. The Cloudflare provider and authorized services are request-local.
-  - `handle` Serve a workspace request with request-local services. Management requests require a principal.
-- `workersGrant` Builds matching grant metadata and protected properties for a single Workers OAuth consent.
-
-### Types
-
-- `WorkersAuthOptions` Use a manual MCP server with Cloudflare's OAuth provider.
-  - `mcp.register` Only a server with host-supplied access supports SDK registration.
-  - `mcp.handle` Dispatch the authenticated MCP request with the resolved access.
-  - `authorize` Resolve the principal's access using the current Workers environment.
-  - `authorize().context` Bind application services only after narrowing the grant. Return null to deny.
-  - `authorize().stepUp` Only identify operations this member may discover and obtain through additional OAuth consent.
-  - `authorize().consumeApproval` Use an existing approval journal. Core still requires confirmation when no approval is available.
-  - `storage` Select the token store for this environment.
-  - `storage().get` Look up a personal token by ID.
-  - `storage().put` Persist the personal token record.
-  - `storage().delete` Revoke a personal token by ID.
-  - `storage().list` List the personal tokens belonging to this principal.
-- `WorkspaceOptions` Set the workspace URLs, MCP server and access rules shared across requests.
-  - `mcp.register` Only a server with host-supplied access supports SDK registration.
-  - `mcp.handle` Dispatch the authenticated MCP request with the resolved access.
-- `WorkspaceRecord` Represents a personal token, an action awaiting consumption or a temporary token issuance record.
-- `WorkspaceStore` Live records only. Conditional writes and deletes must be atomic on the primary.
-  - `get` Load a workspace record by key.
-  - `list` Management may also display recently expired personal tokens.
-  - `recordTokenUse` Record the last use of a token at the given time.
-  - `insert` Insert if absent or expired.
-  - `approve` Compare the current record id and state. A stale approval cannot consume a replacement.
-  - `decline` Atomically delete only an unapproved action.
-  - `remove` Remove a connection belonging to the specified owner.
-
 [Full @agent-inside/core reference](reference/core/README.md)
 
 ## @agent-inside/core
@@ -103,11 +67,6 @@ Generated from source comments by `npm run api:update`.
 - `createAgent` Connect a model to optional tools once, then reuse the agent with each caller's context.
 - `errorMessage` Return the default display message for an agent error code.
 - `memoryThreadStore` Keep up to 100 conversations by default, evicting the least recently saved when full.
-- `messageHistory` Request-local adapter for one authorized, chronological host transcript. The host persists the new pair.
-  - `conversations.withLock` Hold a shared, exclusive lock for the entire read, execution and commit. Run work exactly once.
-  - `conversations.load` Read the saved conversation snapshot if present.
-  - `conversations.save` Persist the conversation snapshot under its scoped key.
-  - `checkpoint` Return the newly accepted checkpoint with its original reply ID, if one was saved.
 - `readAgentRequest` Parse a JSON or multipart message and untrusted context. Authenticate and limit body size first.
 - `tool` Declare a portable read, proposal or confirmed action. The map key supplies its name.
 
@@ -242,10 +201,6 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `ToolKind` Identifies a read, an action that can change application state, or a proposal for the host to handle.
-- `approvedAction` A host consumes an exact, single-use approval and returns its business idempotency key.
-  - `consume` Claim approval for this input and invocation exactly once.
-  - `execute` Run only with the unchanged input and matching approval receipt.
 - `bindTools` Bind named tools for direct invocation with argument validation, access checks and approval handling.
 - `pageToolResult` Call with a freshly authorized JSON result. A cursor identifies content, never access.
 

@@ -1,6 +1,6 @@
 import { knownKeys } from './options.generated.js';
 import type { PortableTools, ToolServices } from '@agent-inside/core';
-import { bindTools, ToolKind } from '@agent-inside/core/tools';
+import { bindTools } from '@agent-inside/core/tools';
 import type {
   AuthenticatedMcpServer,
   AuthenticatedMcpServerOptions,
@@ -162,7 +162,7 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
     ({ name, title, description, kind, parameters, outputSchema, execute, enabled }) => {
       if (!/^[A-Za-z0-9._-]{1,128}$/.test(name)) throw new TypeError('Invalid MCP tool name: ' + name);
       const { icons, _meta, ...hints } = metadata?.get(tools[name as keyof T]!) ?? {};
-      const action = kind === ToolKind.Action;
+      const action = kind === 'action';
       const shape = publicSchema(outputSchema, action);
       let portable = true;
       const schema =

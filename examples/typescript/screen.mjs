@@ -12,10 +12,13 @@ export function inventoryScreen(provider) {
 
 // Only pass complete pairs from the current user's authorized screen.
 export function publicHistory(rows) {
-  return rows.flatMap((row, i) => {
-    const question = rows[i - 1];
-    return row.speaker === 'assistant' && question?.speaker === 'user' && row.context
-      ? [[question.text, row.context]]
-      : [];
-  });
+  const replies = new Map();
+  for (const row of rows) {
+    if (row.speaker !== 'assistant' || !row.replyTo || !row.context) continue;
+    if (replies.has(row.replyTo)) throw new Error('Ambiguous reply');
+    replies.set(row.replyTo, row.context);
+  }
+  return rows.flatMap(row =>
+    row.speaker === 'user' && row.id && replies.has(row.id) ? [[row.text, replies.get(row.id)]] : [],
+  );
 }

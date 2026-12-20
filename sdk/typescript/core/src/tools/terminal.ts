@@ -11,15 +11,7 @@ import {
 import policy from './write-policy.js';
 import { wireValue } from '../context/outputs.js';
 import { fieldNames, parseArguments, type ToolInput, type ArgumentsOf } from './input.js';
-import {
-  completedAction,
-  operationReceipt,
-  unexecutedAction,
-  unknownAction,
-  renderReceipt,
-  receiptApprovals,
-  receiptKeys,
-} from './receipt.js';
+import { completedAction, operationReceipt, unexecutedAction, unknownAction, renderReceipt } from './receipt.js';
 import { approvalKey, reconcilers, writeBoundary, RenewApproval, Pause, resumable } from './confirmation.js';
 import { checkReadOutput, toolOutcomes } from './outcomes.js';
 import { snapshotArguments, agentInput } from './arguments.js';
@@ -176,7 +168,6 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
     reconcile?: import('./confirmation.js').Reconcile<unknown>;
     reply?: (result: Result) => string;
     toModelOutput?: ActionProjection<Result>;
-    consume?: (input: ArgumentsOf<S>, invocation: ToolContext<unknown>) => Promise<boolean>;
     execute(args: ArgumentsOf<S>, options: ActionContext<unknown>): Result | Promise<Result>;
   },
   io: SchemaView,
@@ -203,7 +194,6 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
     schema,
     async (args, { ctx, id, reauthorize }: { ctx: unknown; id?: string; reauthorize?: () => Promise<void> }) => {
       const request = executionContext(ctx, id);
-      const receipt = options.consume;
       const { requirement, preview } = await inspectAction(options, args, request);
       const reviewPreview = (ctx as { [review]?: import('../types/approval.js').ExecutionConfig['reviewPreview'] })?.[
         review
@@ -224,7 +214,7 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
       const consume = (ctx as { [consumeApproval]?: HostApproval })?.[consumeApproval];
       const required = !!consume || requirement === 'required';
       let hostKey: string | undefined;
-      if (consume && preview && !receipt) {
+      if (consume && preview) {
         if (!available(options.enabled, request.context)) throw new AccessRevoked();
         if (reauthorize) await reauthorize();
         request.abortSignal?.throwIfAborted();
@@ -239,18 +229,16 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
           if (!current.preview || approvalKey(preview) !== approvalKey(current.preview)) hostKey = undefined;
         }
       }
-      const approved = required
-        ? !!hostKey
-        : !receipt || (receiptApprovals.has(receipt) && (await receipt(args, request)));
+      const approved = !required || !!hostKey;
       request.abortSignal?.throwIfAborted();
       const journal = (ctx as { [boundary]?: ReturnType<typeof writeBoundary.get> } | undefined)?.[boundary];
       const step = policy.approval[approved === true ? 'approved' : 'pending'][journal ? 'journaled' : 'direct'];
       if (step === 'confirm') {
         const outcome = { status: 'confirmation_required' as const, proposal: { name, args } };
-        if (preview && !receipt) waiting.set(outcome, preview);
+        if (preview) waiting.set(outcome, preview);
         return outcome;
       }
-      const key = step === 'claim' ? await journal!.claim(receiptKeys.get(request)) : hostKey;
+      const key = step === 'claim' ? await journal!.claim() : hostKey;
       // Approval and a durable claim can both outlive a grant.
       if (reauthorize) await reauthorize();
       if (journal && (request.abortSignal?.aborted || Date.now() >= journal.expiresAt)) {
@@ -258,18 +246,17 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
       }
       request.abortSignal?.throwIfAborted();
       // Approval and dispatch share one private invocation, including checkpointed writes.
-      const invocation = receipt ? request : { ...request };
+      const invocation = { ...request };
       if (key) Object.assign(invocation, { idempotencyKey: key });
       if (preview) Object.assign(invocation, { expectedVersion: preview.revision });
-      const businessKey = key ?? receiptKeys.get(request);
       if (!available(options.enabled, request.context)) throw new AccessRevoked();
-      (ctx as DispatchObserver | undefined)?.[actionStart]?.(businessKey);
+      (ctx as DispatchObserver | undefined)?.[actionStart]?.(key);
       request.abortSignal?.throwIfAborted();
       const result = await options.execute(preview ? structuredClone(args) : args, invocation);
       if (preview && conflict(result)) {
         await journal?.release();
         const outcome = { status: 'confirmation_required' as const, proposal: { name, args } };
-        if (!receipt && !consume) {
+        if (!consume) {
           if (reauthorize) await reauthorize();
           request.abortSignal?.throwIfAborted();
           const updated = await inspectAction(options, args, request);
@@ -288,7 +275,7 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
     },
     io,
     // Detach a schema's reusable output before any asynchronous approval or grant check.
-    value => (options.consume || options.preview ? actionInput(value) : structuredClone(value)),
+    value => (options.preview ? actionInput(value) : structuredClone(value)),
   );
   const execute = tracked((call, ctx) =>
     tool.execute(call, { ctx, id: call.id, reauthorize: toolOutcomes.get(call)?.reauthorize }),
@@ -334,7 +321,7 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
     if (!parsed.success || approvalKey(parsed.data) !== approvalKey(JSON.parse(command.args))) return false;
     const args = structuredClone(parsed.data);
     const { preview } = await inspectAction(options, args, request);
-    if (!preview || options.consume) return false;
+    if (!preview) return false;
     const previous = command.preview;
     if (previous.summary !== command.summary) return false;
     if (approvalKey(previous) !== approvalKey(preview)) throw new RenewApproval(preview);

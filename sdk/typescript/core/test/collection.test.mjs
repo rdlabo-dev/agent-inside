@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { tool } from '@agent-inside/core';
-import { approvedAction, bindTools } from '@agent-inside/core/tools';
+import { bindTools } from '@agent-inside/core/tools';
 
 test('every matching property schema checks nested targets', () => {
   const schema = {
@@ -170,27 +170,54 @@ test('adapter fields preserve closed model inputs and the original MCP view', as
   }
 });
 
-test('receipts are single-use and cannot cross invocations or altered inputs', async () => {
-  const first = { user: 'A' };
-  const second = { user: 'B' };
-  const writes = [];
-  const action = approvedAction(
-    async (_, request) => request.user,
-    async (input, key) => writes.push([input, key]),
-  );
-  const input = { qty: 1 };
-  assert.equal(await action.consume(input, first), true);
-  await assert.rejects(action.execute(input, second));
-  await assert.rejects(action.execute({ qty: 2 }, first));
-  await assert.rejects(action.execute(input, first));
-  await Promise.all([action.consume(input, first), action.consume(input, second)]);
-  await action.execute(input, second);
-  await assert.rejects(action.execute(input, second));
-  await action.execute(input, first);
-  assert.deepEqual(writes, [
-    [input, 'B'],
-    [input, 'A'],
-  ]);
+function preview() {
+  return { revision: '1', summary: 'Order', changes: {} };
+}
+
+test('legacy receipt hooks cannot turn into unapproved writes', () => {
+  const definition = {
+    kind: 'action',
+    description: 'Order',
+    inputSchema: z.object({}),
+    approval: 'not_required',
+    execute: assert.fail,
+  };
+  Object.defineProperty(definition, 'consume', { get: assert.fail });
+  assert.throws(() => tool(definition), /consume/);
+});
+
+test('only a matching host grant can dispatch, and reconciliation uses that exact key', async () => {
+  const writes = [],
+    lookups = [];
+  const [order] = bindTools({
+    order: tool({
+      kind: 'action',
+      description: 'Order',
+      inputSchema: z.object({ qty: z.number() }),
+      approval: 'required',
+      preview,
+      execute({ qty }, { idempotencyKey }) {
+        writes.push([qty, idempotencyKey]);
+        throw Error('lost response');
+      },
+      reconcile({ idempotencyKey }) {
+        lookups.push(idempotencyKey);
+        return 'completed';
+      },
+    }),
+  });
+  let available = true;
+  const options = {
+    context: {},
+    async consumeApproval(name, args, shown) {
+      if (!available || name !== 'order' || args.qty !== 1 || shown.revision !== '1') return;
+      available = false;
+      return 'order-1';
+    },
+  };
+  for (const qty of [2, 1, 1]) await order.execute({ qty }, options);
+  assert.deepEqual(writes, [[1, 'order-1']]);
+  assert.deepEqual(lookups, ['order-1']);
 });
 
 test('paged reads authorize each request and trusted composition keeps the original value', async () => {
@@ -300,25 +327,6 @@ test('paging preserves ISO date validation', async () => {
   }
 });
 
-test('receipt inputs are plain JSON before approval and compare by value on dispatch', async () => {
-  const consumed = [];
-  const action = approvedAction(
-    async input => {
-      consumed.push(input);
-      return 'key';
-    },
-    async () => 'ok',
-  );
-  const request = {};
-  class Batch extends Array {}
-  for (const value of [new Batch('red'), new Set(['red']), new Date(), undefined, NaN, -0, Array(1).concat(2)]) {
-    await assert.rejects(action.consume({ value }, request), /JSON/);
-  }
-  assert.deepEqual(consumed, []);
-  await action.consume({ sku: 'red', qty: 2 }, request);
-  assert.equal(await action.execute({ qty: 2, sku: 'red' }, request), 'ok');
-});
-
 test('SDK-shaped definitions cannot silently lose paging', () => {
   assert.throws(() => tool({ inputSchema: z.object({}), paginate: true, execute() {} }), /kind/);
 });
@@ -332,10 +340,12 @@ test('throwing and rejecting observers cannot consume an approval without dispat
   const [operation] = bindTools({
     order: tool({
       ...action,
-      ...approvedAction(
-        async () => 'key',
-        async () => writes.push('receipt'),
-      ),
+      approval: 'required',
+      preview,
+      execute(_, { idempotencyKey }) {
+        assert.equal(idempotencyKey, 'key');
+        writes.push('receipt');
+      },
     }),
   });
   for (const fail of ['throw', 'reject', 'getter']) {
@@ -356,7 +366,9 @@ test('throwing and rejecting observers cannot consume an approval without dispat
       };
     }
     await direct.execute({}, options({}));
-    await operation.execute({}, options({}));
+    const request = options({});
+    request.consumeApproval = async () => 'key';
+    await operation.execute({}, request);
     assert.deepEqual(writes.splice(0), ['notify', 'direct', 'notify', 'receipt']);
   }
 });
@@ -372,8 +384,10 @@ test('a transformed class cannot lose its identity and spend a receipt during cl
     inputSchema: z.strictObject({ count: z.number().transform(() => new Quantity()) }),
   };
   const consume = async () => String(++consumed);
-  const [direct] = bindTools({ order: tool({ enabled: true, ...config, ...approvedAction(consume, async () => 1) }) });
-  await assert.rejects(direct.execute({ count: 1 }, { context: {} }), /JSON/);
+  const [direct] = bindTools({
+    order: tool({ enabled: true, ...config, approval: 'required', preview, execute: assert.fail }),
+  });
+  await assert.rejects(direct.execute({ count: 1 }, { context: {}, consumeApproval: consume }), /JSON/);
 
   assert.equal(consumed, 0);
 });

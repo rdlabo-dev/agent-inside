@@ -354,23 +354,20 @@ for (const approved of [true, false]) {
 }
 
 test('recover looks up the business receipt after a committed action loses its response', async () => {
-  const { approvedAction } = await import('@agent-inside/core/tools');
   const writes = [],
     lookups = [];
   const reserve = tool({
     kind: ToolKind.Action,
     description: 'Reserve',
     inputSchema: z.object({ sku: z.string() }),
-    ...approvedAction(
-      async () => 'receipt-1',
-      async (_, key, request) => {
-        writes.push([key, request.idempotencyKey]);
-        throw Error('response lost');
-      },
-    ),
+    approval: 'not_required',
+    execute(_, { idempotencyKey }) {
+      writes.push(idempotencyKey);
+      throw Error('response lost');
+    },
     async reconcile({ idempotencyKey }) {
       lookups.push(idempotencyKey);
-      return writes.some(([key]) => key === idempotencyKey) ? 'completed' : 'unknown';
+      return writes.includes(idempotencyKey) ? 'completed' : 'unknown';
     },
   });
   const store = lockedStore();
@@ -388,8 +385,9 @@ test('recover looks up the business receipt after a committed action loses its r
   assert.equal(writes.length, 1);
   const resumed = await thread.recover(first.runId, { limitTokens: 0 });
   assert.equal(resumed.finishReason, 'completed');
-  assert.deepEqual(writes, [['receipt-1', 'receipt-1']]);
-  assert.deepEqual(lookups, ['receipt-1']);
+  assert.equal(writes.length, 1);
+  assert.ok(writes[0]);
+  assert.deepEqual(lookups, writes);
 });
 
 test('a v1 pending action survives a change in schema field order', async () => {

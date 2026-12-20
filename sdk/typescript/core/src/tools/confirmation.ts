@@ -15,7 +15,7 @@ export const writeBoundary = new WeakMap<
   {
     expiresAt: number;
     release(): Promise<void>;
-    claim(key?: string): Promise<string>;
+    claim(): Promise<string>;
     complete(): Promise<void>;
   }
 >();

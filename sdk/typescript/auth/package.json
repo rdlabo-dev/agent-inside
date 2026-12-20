@@ -14,10 +14,6 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    },
-    "./cloudflare": {
-      "types": "./dist/cloudflare.d.ts",
-      "default": "./dist/cloudflare.js"
     }
   },
   "files": [
@@ -31,14 +27,9 @@
     "node": ">=22.0.0"
   },
   "peerDependencies": {
-    "@agent-inside/core": "0.2.0",
-    "@cloudflare/workers-oauth-provider": "^1.4.2"
+    "@agent-inside/core": "0.2.0"
   },
   "devDependencies": {
-    "@cloudflare/workers-oauth-provider": "1.4.2",
-    "@cloudflare/workers-types": "^4.20260501.0",
-    "esbuild": "0.28.2",
-    "miniflare": "5.20261208.1",
     "typescript": "7.1.2"
   },
   "scripts": {
@@ -49,10 +40,5 @@
     "verify": "npm test",
     "verify:built": "tsc -p test/tsconfig.json && node --test test/*.test.mjs",
     "prepack": "npm run build"
-  },
-  "peerDependenciesMeta": {
-    "@cloudflare/workers-oauth-provider": {
-      "optional": true
-    }
   }
 }

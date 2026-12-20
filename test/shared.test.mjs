@@ -243,6 +243,7 @@ test('the screen example projects only public facts', () => {
     {
       id: 'a',
       speaker: 'assistant',
+      replyTo: 'q',
       time: 2,
       text: 'private',
       context: '12 bottles',
@@ -253,6 +254,21 @@ test('the screen example projects only public facts', () => {
   const packed = publicHistory(rows);
   assert.deepEqual(packed, [['red', '12 bottles']]);
   assert.doesNotMatch(JSON.stringify(packed), /private|internalId/);
+});
+
+test('public dialogue follows question order and explicit reply IDs', () => {
+  const rows = [
+    { id: 'q1', speaker: 'user', text: 'red' },
+    { id: 'q2', speaker: 'user', text: 'white' },
+    { speaker: 'assistant', replyTo: 'other', context: 'unrelated' },
+    { speaker: 'assistant', replyTo: 'q2', context: '3' },
+    { speaker: 'assistant', replyTo: 'q1', context: '12' },
+  ];
+  assert.deepEqual(publicHistory(rows), [
+    ['red', '12'],
+    ['white', '3'],
+  ]);
+  assert.throws(() => publicHistory([...rows, rows.at(-1)]), /Ambiguous/);
 });
 
 test('screen and MCP share the same read and honor permission removal on the next request', async t => {

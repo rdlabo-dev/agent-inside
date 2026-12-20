@@ -159,7 +159,7 @@ export function tool(options: object): unknown {
       throw new TypeError('Actions require approval');
     if ((approval !== 'not_required' || 'preview' in definition) && typeof preview !== 'function')
       throw new TypeError('Actions requiring approval need a preview');
-  } else if ('approval' in options || 'preview' in options || 'consume' in options) {
+  } else if ('approval' in options || 'preview' in options) {
     throw new TypeError('Only actions accept approval and preview');
   }
   const { enabled } = definition;

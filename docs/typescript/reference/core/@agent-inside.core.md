@@ -2221,49 +2221,6 @@ Keep up to 100 conversations by default, evicting the least recently saved when 
 
 ---
 
-### messageHistory()
-
-```ts
-function messageHistory(rows: readonly object[], previous?: Checkpoint): object;
-```
-
-Request-local adapter for one authorized, chronological host transcript. The host persists the new pair.
-
-#### Parameters
-
-| Parameter   | Type                |
-| ----------- | ------------------- |
-| `rows`      | readonly `object`[] |
-| `previous?` | `Checkpoint`        |
-
-#### Returns
-
-##### checkpoint
-
-```ts
-checkpoint: () => Checkpoint | undefined;
-```
-
-Return the newly accepted checkpoint with its original reply ID, if one was saved.
-
-###### Returns
-
-`Checkpoint` \| `undefined`
-
-##### conversations
-
-```ts
-conversations: ThreadStore;
-```
-
-##### threadId
-
-```ts
-threadId: `${string}-${string}-${string}-${string}-${string}`;
-```
-
----
-
 ### readAgentRequest()
 
 ```ts

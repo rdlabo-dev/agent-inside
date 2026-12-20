@@ -9,11 +9,10 @@
     "outDir": "dist",
     "rootDir": "src",
     "noEmit": true,
-    "types": [
-      "@cloudflare/workers-types"
-    ],
+    "types": [],
     "lib": [
-      "ES2024"
+      "ES2024",
+      "DOM"
     ]
   },
   "include": [

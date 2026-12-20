@@ -33,80 +33,6 @@ Select the fields of a private action result that may be shared with the model.
 
 ## Functions
 
-### approvedAction()
-
-```ts
-function approvedAction<T extends object, R, I extends object = object>(
-  consume: (input: T, invocation: I) => Promise<string | undefined>,
-  run: (input: T, key: string, invocation: I) => Promise<R>,
-): object;
-```
-
-A host consumes an exact, single-use approval and returns its business idempotency key.
-
-#### Type Parameters
-
-| Type Parameter                                         | Default type |
-| ------------------------------------------------------ | ------------ |
-| <a id="type-parameter-t-1"></a> `T` _extends_ `object` | -            |
-| <a id="type-parameter-r"></a> `R`                      | -            |
-| <a id="type-parameter-i"></a> `I` _extends_ `object`   | `object`     |
-
-#### Parameters
-
-| Parameter | Type                                                                      |
-| --------- | ------------------------------------------------------------------------- |
-| `consume` | (`input`: `T`, `invocation`: `I`) => `Promise`\<`string` \| `undefined`\> |
-| `run`     | (`input`: `T`, `key`: `string`, `invocation`: `I`) => `Promise`\<`R`\>    |
-
-#### Returns
-
-##### approval
-
-```ts
-approval: 'not_required';
-```
-
-##### consume()
-
-```ts
-consume(input: T, invocation: I): Promise<boolean>;
-```
-
-Claim approval for this input and invocation exactly once.
-
-###### Parameters
-
-| Parameter    | Type |
-| ------------ | ---- |
-| `input`      | `T`  |
-| `invocation` | `I`  |
-
-###### Returns
-
-`Promise`\<`boolean`\>
-
-##### execute()
-
-```ts
-execute(input: T, invocation: I): Promise<R>;
-```
-
-Run only with the unchanged input and matching approval receipt.
-
-###### Parameters
-
-| Parameter    | Type |
-| ------------ | ---- |
-| `input`      | `T`  |
-| `invocation` | `I`  |
-
-###### Returns
-
-`Promise`\<`R`\>
-
----
-
 ### bindTools()
 
 #### Call Signature
@@ -121,7 +47,7 @@ Bind named tools for direct invocation with argument validation, access checks a
 
 | Type Parameter                                                                                       |
 | ---------------------------------------------------------------------------------------------------- |
-| <a id="type-parameter-t-2"></a> `T` _extends_ [`PortableTools`](@agent-inside.core.md#portabletools) |
+| <a id="type-parameter-t-1"></a> `T` _extends_ [`PortableTools`](@agent-inside.core.md#portabletools) |
 
 ##### Parameters
 
@@ -183,7 +109,7 @@ Call with a freshly authorized JSON result. A cursor identifies content, never a
 
 | Type Parameter                      |
 | ----------------------------------- |
-| <a id="type-parameter-t-3"></a> `T` |
+| <a id="type-parameter-t-2"></a> `T` |
 
 #### Parameters
 
@@ -201,9 +127,3 @@ Call with a freshly authorized JSON result. A cursor identifies content, never a
 `restarted`: `boolean`;
 `text`: `string`;
 \}\>
-
-## References
-
-### ToolKind
-
-Re-exports [ToolKind](@agent-inside.core.md#toolkind)

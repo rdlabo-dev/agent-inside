@@ -47,11 +47,14 @@ readable, but previously discarded text requires the original transcript.
 
 ## Application-owned history
 
-For a [database-backed conversation](tools.md), load complete, authorized
-message pairs in chronological order and pass them to `messageHistory`.
-Reuse only a server-validated checkpoint whose reply ID belongs to this
-conversation. Save the pair and any new checkpoint in the same transaction.
-For approval and recovery, use a durable [thread store](conversations.md).
+For short conversations, join each authorized reply to its question by ID
+and pass the completed pairs in question order as [prior dialogue](tools.md#use-an-existing-ai-sdk-model-and-message-table).
+Only include public text. `prior` carries no evidence, checkpoints or pending decisions.
+
+Use a durable [thread store](conversations.md) to retain validated evidence,
+compact a long conversation or resume an operation. When migrating a transcript,
+keep the original rows in the app and start a new thread. A standalone summary
+cannot reconstruct a thread snapshot.
 
 When only the device can decrypt a timeline, let the app load and display
 the pages. Send only the pairs the person chooses to share. Validate them

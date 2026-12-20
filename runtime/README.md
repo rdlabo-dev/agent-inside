@@ -19,7 +19,7 @@ bindings exchange typed receipts with Rust. Both npm paths use the
 [command driver](src/driver.rs) with the same [engine](src/engine.rs).
 Each turn has its own Wasm instance. JS retains callback receivers, provider
 IDs, native values and cancellation signals. Page projections use local
-signature IDs. The browser history entry stays independent of Wasm.
+signature IDs.
 
 Synchronous calculations share a separate instance. The binding passes
 counts, decimal prices, balances and machine-readable provider signals.

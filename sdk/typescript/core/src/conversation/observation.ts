@@ -237,7 +237,7 @@ export class Observation {
           writeBoundary.set(call, {
             expiresAt: journal.row.expiresAt,
             release: () => journal.release(claimed),
-            claim: async key => (claimed = await journal.claim(name, this.tokens, key)),
+            claim: async () => (claimed = await journal.claim(name, this.tokens)),
             complete: () => journal.complete(this.tokens),
           });
         }

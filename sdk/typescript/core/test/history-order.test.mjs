@@ -1,12 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAgent, messageHistory } from '@agent-inside/core';
+import { snapshot } from '../dist/context/conversation.js';
+import { threadSnapshot } from '../dist/context/snapshot.js';
+import { createAgent } from '@agent-inside/core';
 import { aiSdk } from '@agent-inside/core/ai-sdk';
 import { actionSdk } from './action-fixture.mjs';
 
 async function render(turns, question, checkpoint) {
-  const rows = turns.map((content, i) => ({ id: String(i), content, role: i % 2 ? 'assistant' : 'user' }));
-  const history = messageHistory(rows, checkpoint);
+  const conversations = {
+    async load() {
+      return threadSnapshot.encode(snapshot({ messages: turns }, checkpoint));
+    },
+    async save() {},
+  };
   const provider = actionSdk([]);
   let prompt;
   provider.models.routine.doGenerate = async input => {
@@ -18,8 +24,8 @@ async function render(turns, question, checkpoint) {
       warnings: [],
     };
   };
-  const agent = createAgent({ model: aiSdk(provider) }).threads({ conversations: history.conversations });
-  const reply = await agent.thread({ scope: ['reader'], id: history.threadId }).run(question);
+  const agent = createAgent({ model: aiSdk(provider) }).threads({ conversations });
+  const reply = await agent.thread({ scope: ['reader'], id: crypto.randomUUID() }).run(question);
   assert.equal(reply.errorCode, undefined);
   return prompt;
 }
