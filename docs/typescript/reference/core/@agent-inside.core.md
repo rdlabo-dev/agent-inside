@@ -2261,12 +2261,12 @@ Keep up to 100 conversations by default, evicting the least recently saved when 
 
 ```ts
 function readAgentRequest(request: Request): Promise<{
-  context: Record<string, unknown>;
+  body: Record<string, unknown>;
   message: AgentInput;
 }>;
 ```
 
-Parse a JSON or multipart message and untrusted context. Authenticate and limit body size first.
+Parse a JSON or multipart message and untrusted body fields. Authenticate and limit body size first.
 
 #### Parameters
 
@@ -2277,7 +2277,7 @@ Parse a JSON or multipart message and untrusted context. Authenticate and limit 
 #### Returns
 
 `Promise`\<\{
-`context`: `Record`\<`string`, `unknown`\>;
+`body`: `Record`\<`string`, `unknown`\>;
 `message`: [`AgentInput`](#agentinput);
 \}\>
 

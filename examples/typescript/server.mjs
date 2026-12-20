@@ -25,12 +25,8 @@ function snapshot(value, name) {
 // Call after authentication. The server chooses the authorized service,
 // token limit and conversation from the session, never the message body.
 export async function handleAgent(agent, request, options = {}) {
-  return dispatch(agent, request, requestOptions(options));
+  return agent.handle(request, requestOptions(options));
 }
-async function dispatch(agent, request, runOptions) {
-  return agent.handle(request, runOptions);
-}
-
 function requestOptions(options) {
   const optionsSnapshot = snapshot(options, 'request options');
   const { threadId, limits } = optionsSnapshot;
@@ -62,7 +58,7 @@ export async function handleInventory(agent, request, user, session) {
   });
   async function work() {
     const { threadId } = session;
-    const response = await dispatch(agent, request, { ...options, threadId });
+    const response = await agent.handle(request, { ...options, threadId });
     if (response.status === 404 && session.threadId === threadId) delete session.threadId;
     if (response.ok) session.threadId = response.headers.get('X-Thread-Id');
     return response;

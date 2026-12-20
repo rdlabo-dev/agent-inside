@@ -133,6 +133,8 @@ Send requests to an agent endpoint and receive its replies.
 
 ##### send()
 
+###### Call Signature
+
 ```ts
 send(message: AgentInput, options?: SendOptions): Promise<R>;
 ```
@@ -145,6 +147,25 @@ Send one message and resolve the decoded reply.
 | ---------- | ------------------------------------------------ |
 | `message`  | [`AgentInput`](@agent-inside.core.md#agentinput) |
 | `options?` | `SendOptions`                                    |
+
+###### Returns
+
+`Promise`\<`R`\>
+
+###### Call Signature
+
+```ts
+send(decision: ClientDecision, options?: Omit<SendOptions, "body">): Promise<R>;
+```
+
+Send an explicit user decision to the app's authenticated approval endpoint.
+
+###### Parameters
+
+| Parameter  | Type                              |
+| ---------- | --------------------------------- |
+| `decision` | `ClientDecision`                  |
+| `options?` | `Omit`\<`SendOptions`, `"body"`\> |
 
 ###### Returns
 

@@ -61,6 +61,10 @@ Handle `null` when the provider omits token counts.
 
 Check token issuance permission in the app and return `canIssueTokens` in `authorize`.
 
+Use `const { message, body } = await readAgentRequest(request)` in custom endpoints.
+Extra client fields moved from `context` to `body`. Validate them before use.
+Keep authenticated `context` on the server.
+
 The root also exports `readAgentRequest`,
 `AgentErrorCode`, `agentError` and `errorMessage`. Remove imports from
 `/http` and `/errors`.

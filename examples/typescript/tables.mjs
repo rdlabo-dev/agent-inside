@@ -1,4 +1,5 @@
-// One public venue. Both clients call the same read without a network listener.
+// The app, chat and MCP share one public read without a network listener.
+import { bindTools } from '@agent-inside/core/tools';
 import assert from 'node:assert/strict';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createAgent } from '@agent-inside/core';
@@ -8,7 +9,7 @@ import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
 import { offlineProvider } from './support/local-provider.mjs';
 
-const tools = {
+const tools = bindTools({
   tables: tool({
     enabled: true,
     kind: ToolKind.Read,
@@ -17,8 +18,9 @@ const tools = {
     outputSchema: z.array(z.string()),
     execute: ({ guests }) => (guests > 6 ? [] : guests <= 4 ? ['7 pm', '8 pm'] : ['8 pm']),
   }),
-};
+});
 
+const available = await tools.tables({ guests: 4 });
 const provider = offlineProvider('tables', prompt => {
   const last = prompt.at(-1);
   if (last.role === 'tool') return { type: 'text', text: last.content[0].output.value.join(' or ') };
@@ -37,7 +39,8 @@ try {
     }),
   );
   const reply = await client.callTool({ name: 'tables', arguments: { guests: 4 } });
-  assert.deepEqual(reply.structuredContent.result, ['7 pm', '8 pm']);
+  assert.deepEqual(available, ['7 pm', '8 pm']);
+  assert.deepEqual(reply.structuredContent.result, available);
   const answer = reply.structuredContent.result.join(' or ');
   assert.equal(answer, result.text);
   console.log('MCP:', answer);

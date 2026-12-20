@@ -73,7 +73,7 @@ Generated from source comments by `npm run api:update`.
 - `createAgent` Connect a model to optional tools once, then reuse the agent with each caller's context.
 - `errorMessage` Return the default display message for an agent error code.
 - `memoryThreadStore` Keep up to 100 conversations by default, evicting the least recently saved when full.
-- `readAgentRequest` Parse a JSON or multipart message and untrusted context. Authenticate and limit body size first.
+- `readAgentRequest` Parse a JSON or multipart message and untrusted body fields. Authenticate and limit body size first.
 - `tool` Declare a portable read, proposal or confirmed action. The map key supplies its name.
 
 ### Types
@@ -173,7 +173,7 @@ Generated from source comments by `npm run api:update`.
 ### Types
 
 - `AgentClient` Send requests to an agent endpoint and receive its replies.
-  - `send` Send one message and resolve the decoded reply.
+  - `send` Send one message and resolve the decoded reply. Send an explicit user decision to the app's authenticated approval endpoint.
 - `ClientResult` Validated business data or a control message, never both.
 
 ## @agent-inside/core/cloudflare

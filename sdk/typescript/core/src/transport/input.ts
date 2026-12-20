@@ -37,22 +37,22 @@ function invalid(): never {
   throw new TypeError('Invalid agent request');
 }
 
-/** Parse a JSON or multipart message and untrusted context. Authenticate and limit body size first. */
+/** Parse a JSON or multipart message and untrusted body fields. Authenticate and limit body size first. */
 export async function readAgentRequest(request: Request): Promise<{
   message: AgentInput;
-  context: Record<string, unknown>;
+  body: Record<string, unknown>;
 }> {
   const format = requestFormat(request);
   if (!format) return invalid();
   const form = format === 'multipart' ? await request.formData() : undefined;
   const json = form ? form.get('body') : await request.text();
   if (typeof json !== 'string') return invalid();
-  const body: unknown = JSON.parse(json);
-  if (!record(body)) return invalid();
-  const { message, ...context } = body;
+  const payload: unknown = JSON.parse(json);
+  if (!record(payload)) return invalid();
+  const { message, ...body } = payload;
   if (!form) {
     if (typeof message !== 'string' || !message.trim()) return invalid();
-    return { message, context };
+    return { message, body };
   }
   if (!record(message) || Object.keys(message).length !== 1) return invalid();
   const { content } = message;
@@ -80,7 +80,7 @@ export async function readAgentRequest(request: Request): Promise<{
   if (Array.from(form.keys()).length !== fields) return invalid();
   const { media } = start({ content: parts });
   if (!media) return invalid();
-  return { message: { content: media.parts }, context };
+  return { message: { content: media.parts }, body };
 }
 
 // The standard route accepts input only. Extra fields belong to custom adapters.
@@ -88,8 +88,8 @@ export async function readTurn(request: Request, signal: AbortSignal) {
   if (request.method !== 'POST') return 'method_not_allowed';
   if (!requestFormat(request)) return 'unsupported_media_type';
   if (signal.aborted) return 'cancelled';
-  const body = await withSignal(() => readAgentRequest(request), signal).catch(() => undefined);
+  const parsed = await withSignal(() => readAgentRequest(request), signal).catch(() => undefined);
   if (signal.aborted) return 'cancelled';
-  if (!body || Object.keys(body.context).length) return 'invalid_request';
-  return start(body.message);
+  if (!parsed || Object.keys(parsed.body).length) return 'invalid_request';
+  return start(parsed.message);
 }

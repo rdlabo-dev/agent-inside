@@ -63,10 +63,9 @@ before trying the operation again.
 
 With `preview` alone, an action requires approval. Set `previewInChat: true`
 to offer the [preview display](tools.md#ask-what-would-change) in chat.
-Omitting `approval` and specifying `'required'` have identical effects.
 
-For an explicit policy set `approval` to `'required'`, `'not_required'` or a function returning one
-of these values for the validated input and request context. Provide a
+For conditional approval, supply a function returning `'required'` or
+`'not_required'` for the validated input and request context. Provide a
 side-effect-free `preview` for required and dynamic policies. Only a constant
 `'not_required'` may omit it. A failed or invalid preview stops execution.
 

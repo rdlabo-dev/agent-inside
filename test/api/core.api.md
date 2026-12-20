@@ -238,6 +238,7 @@ export { aiSdk, type AiSdkConnection } from './providers/ai-sdk/agent.js';
 export type { ModelProvider } from './providers/ai-sdk/managed.js';
 
 // client.d.ts
+import type { InterruptDecision } from './types/approval.js';
 import type { AgentInput } from './types/input.js';
 import type { ClientResult } from './types/wire.js';
 export type { ClientResult } from './types/wire.js';
@@ -267,6 +268,9 @@ interface ClientOptions {
     fetch?: typeof fetch;
     headers?: HeadersInit;
 }
+type ClientDecision = InterruptDecision & {
+    readonly threadId: string;
+};
 type SendOptions = {
     body?: object;
     onProgress?: Progress;
@@ -274,6 +278,7 @@ type SendOptions = {
 };
 export interface AgentClient<R = ClientResult> {
     send(message: AgentInput, options?: SendOptions): Promise<R>;
+    send(decision: ClientDecision, options?: Omit<SendOptions, 'body'>): Promise<R>;
 }
 export declare function createAgentClient(options: ClientOptions & {
     replySchema?: never;
@@ -934,7 +939,7 @@ export declare function agentError(code: AgentErrorCode, message?: string): Resp
 import type { AgentInput, MediaInput } from '../types/input.js';
 export declare function readAgentRequest(request: Request): Promise<{
     message: AgentInput;
-    context: Record<string, unknown>;
+    body: Record<string, unknown>;
 }>;
 
 // transport/projection.d.ts

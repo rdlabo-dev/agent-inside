@@ -33,7 +33,25 @@ before continuing. Call `unsubscribe()` when the view closes.
 ## Connect your endpoints
 
 Use your existing authenticated fetch wrapper, including CSRF protection,
-for both endpoints. Pass it as `fetch` to the controller.
+for both endpoints. Pass it as `fetch` to the controller. Both requests
+use the same client and reply format. Each client sends to its configured endpoint.
+
+```js
+const chat = createAgentClient({ endpoint: '/chat', fetch });
+const approvals = createAgentClient({ endpoint: '/resume', fetch });
+const reply = await chat.send('Change my booking to three guests.');
+if (reply.finishReason === 'interrupted') {
+  const approved = await showConfirmation(reply.interrupt);
+  await approvals.send({
+    threadId: reply.meta.threadId,
+    interruptId: reply.interrupt.interruptId,
+    approved,
+  });
+}
+```
+
+Only send a decision after an explicit click. The standard `agent.handle`
+route accepts messages only. Keep the approval route under app control.
 
 - `/chat` accepts `{ message }`. Keep the thread ID in the authenticated
   [server session](http.md) and return `runStreamed(...).toResponse()`.
