@@ -17,8 +17,8 @@ For a web app, [accept messages and decisions on one route](http.md#confirm-a-ch
 The loop below shows the same decisions inside a single process.
 
 Bind a [locking conversation store](store-recipes.md#bind-the-operation-journal)
-with a journal for each run. Use a unique server-generated run ID as the
-booking service’s operation ID. Keep both the thread ID and run ID for recovery.
+with a journal for each run. The SDK generates the run ID and passes it to the action as `idempotency_key`.
+For recovery after a lost response, [save both IDs before dispatch](execution.md). Keep both the thread ID and run ID for recovery.
 Build `scope` from the signed-in guest’s session. Your `show_confirmation`
 function displays the preview and returns the guest’s explicit yes or no.
 
@@ -26,7 +26,7 @@ function displays the preview and returns the guest’s explicit yes or no.
 agent = Agent(model, tools=booking_tools).threads(conversations, version="booking-v1")
 scope = [tenant_id, user_id, ctx.venue_id, ctx.booking_id, ctx.membership_revision]
 thread = agent.thread(scope=scope)
-turn = await thread.run("Change my booking to three", context=ctx, run_id=ctx.operation_id)
+turn = await thread.run("Change my booking to three", context=ctx)
 while turn.interrupt is not None:
     approved = await show_confirmation(turn.interrupt.preview)
     turn = await thread.resume(

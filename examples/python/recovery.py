@@ -6,8 +6,13 @@ import sqlite3
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 from agent_inside import Agent, tool
+
+
+def receipt_key(owner, thread_id, run_id):
+    return json.dumps([owner, thread_id, run_id])
 
 
 class Journal:
@@ -15,7 +20,7 @@ class Journal:
 
     def __init__(self, db, owner, thread_id, run_id):
         self.db = db
-        self.key = json.dumps([owner, thread_id, run_id])
+        self.key = receipt_key(owner, thread_id, run_id)
 
     def load(self):
         row = self.db.execute("SELECT body FROM requests WHERE id=?", (self.key,)).fetchone()
@@ -99,14 +104,14 @@ def preview(guests: int, *, context):
 
 
 @tool(preview=preview, preview_in_chat=True)
-def update(guests: int, *, context, expected_version):
+def update(guests: int, *, context, expected_version, idempotency_key):
     """Change the party size of the selected booking"""
     with context.db:
         result = context.db.execute(
             """INSERT INTO booking SELECT version + 1, ?, ? FROM booking
                WHERE version=? AND version=(SELECT MAX(version) FROM booking)
                AND ? BETWEEN 1 AND 6 ON CONFLICT(receipt) DO NOTHING""",
-            (guests, context.key, expected_version, guests),
+            (guests, receipt_key(context.owner, context.thread_id, idempotency_key), expected_version, guests),
         )
         if result.rowcount != 1:
             return {"status": "version_conflict"}
@@ -138,15 +143,13 @@ async def main(path):
         db.commit()
         agent = Agent(Provider(), tools=[update]).threads(sqlite_store(db), version="booking-v1")
         thread = agent.thread(scope=owner)
-        quote = await thread.run(
-            "What would four cost?", run_id="quote", context=Journal(db, owner, thread.id, "quote")
-        )
+        request = SimpleNamespace(db=db, owner=owner, thread_id=thread.id)
+        quote = await thread.run("What would four cost?", run_id="quote", context=request)
         assert quote.text == "Quote for four: ¥19,500." and quote.interrupt is None
         assert current(db) == (1, 2)
         print(quote.text, "Booking still for two.")
 
         run_id = "change-1"
-        request = Journal(db, owner, thread.id, run_id)
         turn = await thread.run("Change my booking to three", run_id=run_id, context=request)
         assert turn.interrupt.preview["changes"] == {
             "guests": {"before": 2, "after": 3},
@@ -170,7 +173,7 @@ async def main(path):
     with closing(sqlite3.connect(path)) as db:
         agent = Agent(None, tools=[update]).threads(sqlite_store(db), version="booking-v1")
         restored = agent.thread(id=thread.id, scope=owner)
-        request = Journal(db, owner, thread.id, run_id)
+        request = SimpleNamespace(db=db, owner=owner, thread_id=thread.id)
         blocked = await restored.run("Change to five", run_id=run_id, context=request)
         assert blocked.error_code == "thread_conflict"
         result = await restored.recover(run_id, context=request, limits={"token_budget": 0})

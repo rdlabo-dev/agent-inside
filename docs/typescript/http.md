@@ -43,15 +43,14 @@ Use JSON for both requests.
 
 ```ts
 export async function chat(request: Request, session: { threadId?: string }) {
-  const response = await agent.handle(request, { threadId: session.threadId });
-  if (response.status === 404) delete session.threadId;
-  const id = response.headers.get('X-Thread-Id');
-  if (response.ok && id) session.threadId = id;
-  return response;
+  return agent.handle(request, { session });
 }
 ```
 
-Start with an empty session object. A 404 clears a stale ID.
+Pass a mutable server-side object per authenticated chat. Start with `{}`.
+The first reply uses JSON even when SSE is requested. Persist the updated
+`session.threadId` after success and its removal on 404. For manual ID
+management use `threadId` instead of `session`.
 Let the user start again. Do not replay the message. For persistence across
 restarts, [attach a store and bind the owner](conversations.md#persist-a-conversation).
 
@@ -73,19 +72,7 @@ export async function chat(
   request: Request, session: ChatSession,
   scope: readonly [string, ...string[]], context: BookingContext['context'],
 ) {
-  const { threadId } = session;
-  if (threadId === undefined) {
-    const headers = new Headers(request.headers);
-    headers.set('Accept', 'application/json');
-    request = new Request(request, { headers });
-  }
-  const response = await agent.handle(request, { threadId, scope, context });
-  if (response.status === 404) delete session.threadId;
-  if (threadId === undefined && response.ok) {
-    const id = response.headers.get('X-Thread-Id');
-    if (id) session.threadId = id;
-  }
-  return response;
+  return agent.handle(request, { session, scope, context });
 }
 ```
 

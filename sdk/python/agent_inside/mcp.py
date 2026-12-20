@@ -110,7 +110,7 @@ async def _direct(operations, name, args, context, operation, journal):
         reconciling = "reconcile" in request
         dispatched = dispatched or "execute" in request or reconciling
         try:
-            reply = await operations.action_step(request, journal, context)
+            reply = await operations.action_step(request, journal, context, operation=operation)
             request = json.loads(turn.step(_wire({"value": reply})))
         except Exception:
             if not dispatched:

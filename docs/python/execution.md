@@ -7,13 +7,14 @@ version. Plain `agent.threads(store)` saves completed turns only.
 ## Save both IDs before starting
 
 For the [booking action](tools.md#preview-a-change), generate a unique
-operation ID on the server and put it in `ctx.operation_id`. Use that ID
-for both the journal and the business write. Save it with the thread ID
+operation ID on the server. The SDK passes it to the journal and supplies
+it as `idempotency_key` to the action. Save it with the thread ID
 under the authenticated owner before dispatch.
 
 ```python
 owner = [tenant_id, user_id, ctx.venue_id, ctx.booking_id, ctx.membership_revision]
-run_id = ctx.operation_id
+from uuid import uuid4
+run_id = str(uuid4())
 saved = Agent(model, tools=booking_tools).threads(conversations, version="booking-v1")
 thread = saved.thread(scope=owner)
 await remember(owner, thread.id, run_id)

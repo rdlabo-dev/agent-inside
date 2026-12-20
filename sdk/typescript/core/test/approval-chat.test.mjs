@@ -63,3 +63,24 @@ test('an uncertain resume blocks both automatic and repeated writes', async () =
   assert.equal(chat.getSnapshot().phase, 'error');
   assert.equal(attempts, 1);
 });
+
+test('a missing or changed thread cannot offer a decision', async () => {
+  for (const threadId of [null, 'booking']) {
+    let calls = 0;
+    const chat = createApprovalChat({
+      endpoint: '/chat',
+      async fetch() {
+        if (++calls === 1)
+          return Response.json({ data: { text: 'Ready', finishReason: 'completed' }, meta: { ...meta, threadId } });
+        const next = card('new', 'Confirm?');
+        next.meta.threadId = 'other';
+        return Response.json(next);
+      },
+    });
+    await chat.send('Ready?');
+    await chat.send('Book');
+    await chat.decide('new', true);
+    assert.equal(chat.getSnapshot().phase, 'error');
+    assert.equal(calls, threadId === null ? 1 : 2);
+  }
+});
