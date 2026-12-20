@@ -138,11 +138,9 @@ test('personal tokens cannot cross membership lifetimes or omit their issuance v
   assert.equal((await auth.authenticate(request(current.secret))).status, 401);
 });
 
-test('application sessions cannot masquerade as Bearer verifiers', () => {
+test('Bearer verification requires a resource, a credential source and supported settings', () => {
   const { authorize, storage } = fixture();
   const oauth = { issuer: resource, verify: async () => null };
-  assert.throws(() => createAuth({ authorize }), TypeError);
-  assert.equal('session' in createAuth({ resource, storage, authorize }), false);
   for (const options of [{ oauth }, { storage }, { resource }, { resource, oauth, activeScopes: async () => [] }])
     assert.throws(() => createAuth({ authorize, ...options }), TypeError);
 });

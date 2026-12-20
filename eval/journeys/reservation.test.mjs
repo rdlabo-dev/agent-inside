@@ -268,8 +268,11 @@ for (const channel of ['sdk', 'workers']) {
       pair.map(t => t.name),
       ['preview_update', 'update'],
     );
-    assert.equal(/call update directly/i.test(pair[0].description), true);
-    assert.equal(/no prior preview call is needed/i.test(pair[1].description), true);
+    // eval/intent.mjs compares derived and independent descriptions on Workers.
+    if (channel === 'sdk') {
+      assert.match(pair[0].description, /call update directly/i);
+      assert.match(pair[1].description, /no prior preview call is needed/i);
+    }
   });
 
   for (const [label, proposal] of Object.entries({

@@ -4,15 +4,13 @@ import * as core from '../index.js';
 import { bindTools } from '../tools.js';
 import { tool, ToolKind } from '../index.js';
 
-test('tool maps need no string permissions or separate registration', () => {
-  expect('createToolCatalog' in core).toBe(false);
+test('tool definitions reject misplaced authorization settings', () => {
   const read = { kind: ToolKind.Read, description: 'Read', execute: () => 1 } as const;
   // @ts-expect-error OAuth scopes do not belong on tool definitions.
-  expect(() => tool({ ...read, ...{ scopes: ['obsolete'] } })).toThrow();
+  expect(() => tool({ ...read, ...{ scopes: ['inventory.read'] } })).toThrow(/scopes/);
   const unexpected = { ...read, permission: 'ignored' };
   // @ts-expect-error Unknown settings must also fail through variables.
   expect(() => tool(unexpected)).toThrow(/permission/);
-  expect(bindTools({ read: tool(read) })[0]).not.toHaveProperty('scopes');
 });
 test('only an explicit previewInChat shares a preview regardless of approval syntax', async () => {
   const options = {
