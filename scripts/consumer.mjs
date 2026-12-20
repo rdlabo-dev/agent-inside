@@ -56,8 +56,7 @@ function checkToolContract(cwd, sdk) {
     import { bindTools } from '@agent-inside/core/tools';
     import { z } from 'zod';
     const inputSchema = z.object({ sku: z.string() });
-  ` +
-    fixture,
+  ` + fixture,
   );
   compile(
     cwd,
