@@ -36,7 +36,7 @@ Use the same authenticated fetch wrapper with CSRF protection for messages
 and decisions. Pass it as `fetch` to the controller. If you build your own
 UI, keep showing each revised preview until the turn completes.
 
-```js
+```ts
 import { createAgentClient } from '@agent-inside/core/client';
 
 const client = createAgentClient({ endpoint: '/chat', fetch });

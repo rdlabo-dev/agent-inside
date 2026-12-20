@@ -120,6 +120,7 @@ const updateBooking = tool({
     return context.booking.change(guests, { expectedVersion, idempotencyKey });
   },
   toModelOutput: receipt => ({ guests: receipt.guests, totalJPY: receipt.totalJPY }),
+  reply: receipt => `Booking updated for ${receipt.guests} guests. Total ¥${receipt.totalJPY}.`,
 });
 
 const bookingTools = { update: updateBooking };

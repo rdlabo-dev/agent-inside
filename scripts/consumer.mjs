@@ -269,31 +269,6 @@ try {
       assert.ok(first, 'Document the first conversation in a JavaScript block');
       assert.doesNotMatch(first, /from ['"]\./, 'The first conversation must work outside the checkout');
       writeFileSync(join(cwd, 'first.mts'), first);
-      const action = readFileSync('docs/typescript/confirmation.md', 'utf8')
-        .split('## Action replies')[1]
-        .match(/^```js\r?\n([\s\S]*?)^```/m)[1];
-      writeFileSync(
-        join(cwd, 'actions.mts'),
-        `
-        import { createAgent } from '@agent-inside/core/ai-sdk';
-        import { tool, ToolKind } from '@agent-inside/core';
-        import { z } from 'zod';
-        declare const model: import('ai').LanguageModel;
-        const stock = tool({
-          kind: ToolKind.Read, description: 'Count bottles',
-          inputSchema: z.object({ sku: z.string() }),
-          execute: ({ sku }) => inventory.find(user, sku),
-        });
-        declare const user: string;
-        type Args = { sku: string; quantity: number };
-        declare const inventory: {
-          find(user: string, sku: string): Promise<{available: number; version: string} | undefined>;
-          reserveOnce(user: string, args: Args, options: {idempotencyKey?: string; expectedVersion?: string}): Promise<{quantity: number; privateId: string}>;
-        };
-        ${action}
-        export { stock, reserve };
-      `,
-      );
       const toolsGuide = readFileSync('docs/typescript/tools.md', 'utf8');
       function toolExample(heading, guide = toolsGuide) {
         const section = guide.split('## ' + heading + '\n')[1]?.split('\n## ')[0];
@@ -301,6 +276,15 @@ try {
         assert.ok(code, 'Missing TypeScript example in ' + heading);
         return code;
       }
+      writeFileSync(
+        join(cwd, 'approval-client.mts'),
+        `
+        import type { Interrupt } from '@agent-inside/core';
+        declare function showConfirmation(preview: Interrupt): Promise<boolean>;
+        declare function renderAnswer(text: string): void;
+        ${toolExample('Connect one endpoint', readFileSync('docs/typescript/headless-ui.md', 'utf8'))}
+      `,
+      );
       writeFileSync(
         join(cwd, 'tables.mts'),
         toolExample('Look up tables') +
@@ -457,7 +441,9 @@ try {
     const modes =
       name === 'agent' ? [[], ['--exactOptionalPropertyTypes', '--skipLibCheck']] : [['--exactOptionalPropertyTypes']];
     const guides =
-      name === 'agent' ? ['provider.mts', 'invocation.mts', 'first.mts', 'lookup.mts', 'actions.mts', 'http.mts'] : [];
+      name === 'agent'
+        ? ['provider.mts', 'invocation.mts', 'first.mts', 'lookup.mts', 'approval-client.mts', 'http.mts']
+        : [];
     for (const flags of modes)
       compile(
         cwd,

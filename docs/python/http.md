@@ -49,6 +49,11 @@ A changed preview requires a fresh click. The decision returns JSON even
 when the client requests SSE. The [TypeScript client](../typescript/headless-ui.md#connect-one-endpoint)
 handles both formats.
 
+For the [booking action](tools.md#preview-a-change), pass `context=ctx`
+and `run_id=ctx.operation_id` on the initial message. Keep that operation ID
+in fresh server context for each decision. The runtime resumes the saved run.
+If you need both IDs before dispatch, [start the thread explicitly](execution.md).
+
 Apply approval permissions to this route. If your app requires additional
 checks on a separate route, accept messages only on the chat route and
 call [thread.resume](conversations.md#resume-an-action) after those checks.

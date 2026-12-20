@@ -23,8 +23,21 @@
   `agent.run` and `agent.runStreamed`. Keep it on stored threads and HTTP
   handlers. Remove static `approval: 'required'` and keep `preview` for
   actions that require confirmation. Dynamic approval results are unchanged.
-  Rename `client.send`'s `context` option to `body`. The wire format and
-  `readAgentRequest` result are unchanged.
+  Rename `client.send`'s `context` option to `body`. The message wire format
+  is unchanged. In custom endpoints, read `{ message, body }` from
+  `readAgentRequest(request)`. Validate the extra fields in `body` and
+  derive trusted `context` on the server.
+
+- **Breaking Python history change.** In `agent.handle`, omitting `thread_id`
+  or passing `None` starts a saved conversation. To keep a request stateless,
+  change `thread_id=None` to `thread_id=False` on an unversioned agent.
+
+- **HTTP approval permissions.** On an existing thread with versioned actions,
+  `agent.handle` can now accept explicit approval and refusal. Apply approval
+  checks to the chat route before upgrading. For separate permissions, keep
+  chat message-only and call `thread.resume` on the approval route.
+  See [TypeScript](docs/typescript/http.md#share-one-agent) and
+  [Python](docs/python/http.md#confirm-a-change).
 
 - **Legacy MCP clients.** For automatically paged reads with a published
   output schema, only a root `type: "object"` keeps full values and pages
@@ -232,11 +245,11 @@
 - **Breaking TypeScript imports.** Import shared tools, HTTP helpers, errors
   and `Usage` from `@agent-inside/core`. Structured calls also report
   incomplete token totals as `null`. The experimental entry points and
-  `/presentation` are removed. See the [import guide](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/tool-migration.md#core-imports).
+  `/presentation` are removed. See the [import guide](https://github.com/rdlabo-dev/agent-inside/blob/19663cba0e6653232641a74d145c642ae698baa5/docs/typescript/tool-migration.md#core-imports).
 
 - **Breaking change for NestJS apps.** Remove `@agent-inside/nestjs` when
   upgrading Core. Register your existing agent and MCP server with NestJS
-  providers. See the [NestJS migration guide](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/tool-migration.md#nestjs).
+  providers. See the [NestJS migration guide](https://github.com/rdlabo-dev/agent-inside/blob/19663cba0e6653232641a74d145c642ae698baa5/docs/typescript/tool-migration.md#nestjs).
 
 - Python can now serve typed reads over MCP Streamable HTTP with the optional
   `mcp` extra. Select the tools for each request and share them with chat.

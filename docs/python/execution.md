@@ -6,24 +6,28 @@ version. Plain `agent.threads(store)` saves completed turns only.
 
 ## Save both IDs before starting
 
-Generate a unique `run_id` on the server. Save it with the thread ID under
-the authenticated owner. For a write, use this ID for the business operation.
+For the [booking action](tools.md#preview-a-change), generate a unique
+operation ID on the server and put it in `ctx.operation_id`. Use that ID
+for both the journal and the business write. Save it with the thread ID
+under the authenticated owner before dispatch.
 
 ```python
-saved = agent.threads(store, version="inventory-v1")
+run_id = ctx.operation_id
+saved = Agent(model, tools=[update]).threads(store, version="booking-v1")
 thread = saved.thread(scope=owner)
 await remember(owner, thread.id, run_id)
-turn = await thread.run(question, run_id=run_id, context=shop)
+turn = await thread.run(question, run_id=run_id, context=ctx)
 ```
 
 ## After a disconnect
 
-Load those IDs for the same owner. Reopen the store with the same version
-and pass fresh services and the current [allowance](usage.md).
+Load both IDs for the same owner. Reopen the store with the same version.
+Build fresh `ctx` with the saved operation ID and current permissions.
+Pass the current [allowance](usage.md).
 
 ```python
 thread = saved.thread(id=thread_id, scope=owner)
-turn = await thread.recover(run_id, context=shop, limits={"token_budget": remaining})
+turn = await thread.recover(run_id, context=ctx, limits={"token_budget": remaining})
 ```
 
 Recovery restarts inference from the saved question and completed history. Matching

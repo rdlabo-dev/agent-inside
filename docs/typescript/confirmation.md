@@ -171,33 +171,6 @@ string from `reply(result)`. Select only public fields. No model call follows
 the action. Without a versioned thread, an action requiring approval returns
 `Confirmation required. No action taken.`
 
-For example, reserve bottles using an AI SDK model, a `stock` read and
-the signed-in user’s inventory service. Import `createAgent` from
-`@agent-inside/core/ai-sdk`, `tool` and `ToolKind` from `@agent-inside/core`
-and `z` from `zod`. Enable [approval](#register-once-decide-per-request)
-before running the action.
-
-```js
-const reserve = tool({
-  kind: ToolKind.Action,
-  description: 'Reserve bottles',
-  inputSchema: z.strictObject({ sku: z.string(), quantity: z.number().int().positive() }),
-  outputSchema: z.object({ quantity: z.int().nonnegative() }),
-  async preview({ sku, quantity }) {
-    const stock = await inventory.find(user, sku);
-    if (!stock || quantity > stock.available) throw new Error('Insufficient stock');
-    return {
-      revision: stock.version,
-      summary: `Reserve ${quantity} bottles of ${sku}?`,
-      changes: { available: { before: stock.available, after: stock.available - quantity } },
-    };
-  },
-  execute(args, { idempotencyKey, expectedVersion }) {
-    if (!idempotencyKey || !expectedVersion) throw new Error('Missing approval data');
-    return inventory.reserveOnce(user, args, { idempotencyKey, expectedVersion });
-  },
-  toModelOutput: result => ({ quantity: result.quantity }),
-  reply: result => `Reserved. ${result.quantity} bottles remain.`,
-});
-const agent = createAgent({ model, tools: { stock, reserve } });
-```
+The [booking action](tools.md#ask-what-would-change) uses the guest count
+and total from the saved receipt. For three guests at ¥15,500, the first
+approval returns “Booking updated for 3 guests. Total ¥15500.”
