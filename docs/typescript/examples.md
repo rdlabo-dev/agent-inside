@@ -13,7 +13,7 @@ These examples use local data and need no API key.
 | [Share a read between chat and MCP](../../examples/typescript/shared.mjs) | `npm run example:shared` | Both report `red: 12 bottles`. |
 | [Call an MCP server without a model](../../examples/typescript/mcp.mjs) | `npm run example:mcp` | `Red bottles: 12` |
 | [Check a count from an old transcript](../../examples/typescript/history.mjs) | `node examples/typescript/history.mjs` | A fresh lookup returns 12, even though the prior answer said 11. |
-| [Restore a conversation](store-recipes.md#test-a-restart) | `node resume.mjs` after saving the example | `completed true` |
+| [Restore a conversation](../../examples/typescript/resume.mjs) | `node examples/typescript/resume.mjs` | `completed true` |
 
 ## Inspect a booking change
 

@@ -1,11 +1,8 @@
 # Use a custom request and propose screen actions
 
-## Register a catalog once
-
-Reuse the same tools for [chat and MCP](#restrict-a-screen-to-the-current-shop).
-The [inventory example](../../examples/typescript/screen.mjs) accepts a JSON POST
-with `{"message":"How many red bottles?"}`. Authenticate the caller and pass
-the authorized shop service as `context` on each call.
+Show a suggested edit before saving it. Use the current user’s visible
+controls to constrain the proposal. For a stock card, [restrict the lookup
+to the authorized shop](#restrict-a-screen-to-the-current-shop).
 
 ## Custom requests
 
@@ -46,16 +43,9 @@ displays the proposal and rechecks access and values on submission.
 Use [typed output](structured.md) for a reservation card. Keep the reservation
 write behind the application's usual approval and validation checks.
 
-## Using a custom HTTP transport
-
-Use the [HTTP guide](http.md) for JSON and streaming responses. Handle
-non-completed turns before serializing a card.
-
-## Ground an answer in the selected record
-
-Load the selected record after checking access. Pass only the fields the
-model may see in `ephemeral`. Keep private services in `context`. If a tool
-must be scoped to that record, bind the authorized service to it in the host.
+Load the selected record after checking access. Pass only public fields
+in `ephemeral`. Keep private services in `context`. Handle interruptions
+before returning a card over [HTTP](http.md).
 
 ## Restrict a screen to the current shop
 

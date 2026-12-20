@@ -166,20 +166,8 @@ keep `reply.meta.threadId` private to that conversation. If you use a custom
 screen, pass `replySchema` to validate the completed reply. Malformed replies
 raise `AgentClientError` with status 502.
 
-```ts
-import { z } from 'zod';
-
-const screen = createAgentClient({
-  endpoint: '/screen',
-  replySchema: z.object({ message: z.string() }),
-});
-const result = await screen.send('Stock?');
-if (result.finishReason === 'interrupted') {
-  console.log(result.interrupt.summary);
-} else {
-  console.log(result.data.message, result.meta.usage.totalTokens);
-}
-```
+For example, set `replySchema: z.object({ message: z.string() })` for a
+message card. Read `reply.data.message` only after completion.
 
 Pass `{ onProgress: setProgress }` to `send` to display the current stage
 from a streaming route. The full [event stream](api.md#streaming) stays

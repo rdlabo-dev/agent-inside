@@ -27,6 +27,11 @@ Pass a fresh allowance when a recovery can call the model again.
 Use `limits={"max_output_tokens": 800}` to cap the output of each generation.
 Custom providers should [report token counts with Metered](providers/README.md#implement-the-provider).
 
+## Per-attempt usage records
+
+Inspect `result.usage.calls` for each stage. A missing USD cost does not
+mean the call was free. Keep unpriced calls separate from known zeros.
+
 When streaming, the final event carries `result`. If the consumer closes
 the iterator early, check `total_tokens` on the `run.completed` event
 sent to `on_event`. Provider exceptions, failed conversation saves and

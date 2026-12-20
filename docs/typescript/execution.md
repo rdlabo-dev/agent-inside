@@ -4,7 +4,7 @@ The connection drops after the service accepts a reservation. Before trying
 again, check whether the write took effect. A checkpoint records where to
 resume. Your service must still recognize a repeated write.
 
-## Save both IDs before starting
+## Capture both IDs when the run starts
 
 For the [AI SDK model](README.md) and [booking tools](tools.md#ask-what-would-change), enable
 checkpoints on a trusted thread with a persistent, [locking conversation store](store-recipes.md).
@@ -39,58 +39,30 @@ const thread = agent.thread({ id: threadId, scope });
 const turn = await thread.recover(runId, { context, limits: { tokenBudget: remaining } });
 ```
 
-For relative dates, keep the original business date and week boundary with
-the run ID. Pass them back in `instructions` when calling `recover`. Using
-the new day's date can change what “tomorrow” means. If you cannot restore
-the original reference, discard the read-only checkpoint and ask for an
-explicit date before starting a new run.
+For relative dates restore the original business date and week boundary
+in `instructions`. If unavailable, discard the read checkpoint and ask for
+an explicit date. Keep the original server-side run ID. HTTP excludes it.
 
-Every server-side run includes `turn.threadId` and `turn.runId`, including
-failed and cancelled runs. An explicit one-off run has a null thread ID. Keep the starting event if the process may exit
-before returning a turn. A recovery keeps the original execution ID on the
-turn. Events and trace entries identify each new inference segment separately.
-The public HTTP response excludes the execution ID.
+| Saved state | What to do |
+| --- | --- |
+| No tool boundary yet | There is no checkpoint to restore. Check the business service before retrying. |
+| Completed read | Matching arguments reuse the saved result. Recheck mutable facts before writing. |
+| Pending approval | Show the saved preview. Recovery leaves the booking unchanged. |
+| Claimed write | [Reconcile the original key](confirmation.md#reconcile-an-uncertain-write) under lock. An uncertain outcome blocks new work. |
+| Completed write | Recovery returns `Action completed.` without inference. |
 
-Cancellation stops work but preserves saved evidence. After cancellation or
-disconnect, pass the same trusted context to `await thread.discard(turn.runId, { context })` to abandon a read checkpoint or a pending approval.
-Recovering a pending approval returns the saved preview without executing the action. Supply fresh context. Discard returns
-true only when the matching checkpoint was removed.
-It preserves conversation history and recorded usage. A stale ID, different
-owner, claim or write receipt prevents removal. Store failures reject.
-
-### What a checkpoint can restore
-
-- Only portable reads and actions support checkpoints. Use text turns.
-- Each successful read records JSON arguments and results. Keep these
-  records private. Recovery uses the last saved result per read and validated
-  argument set. Nested object key order is ignored. Array order matters.
-  A snapshot reflects the prior run and may be out of date. Recheck current state in the business API before writing.
-- An immediate write records a claim before dispatch. Enforce the provided
-  idempotency key in your API. Recovery of a completed write returns
-  `Action completed.` without inference. An uncertain claim blocks recovery and new messages until
-  the host reconciles it under the lock.
-  For a direct call through `bindTools`, use the business key returned by
-  `consumeApproval` to reconcile the operation. Resolve outstanding claims
-  from older versions before switching runtimes.
-- The first checkpoint is written at a tool boundary. Recovery cannot restart
-  arbitrary JavaScript, replay a model stream or recover before that point.
-  An expired or incompatible checkpoint cannot be resumed. Change the version
-  when changing tools or their visibility, and rotate access versions as usual.
-- Use the [confirmation storage contract](confirmation.md#storage-and-failure-recovery).
-  Manual scopes must include identity and current membership versions.
-  External MCP clients own their execution loop and cannot resume a chat.
+Cancellation preserves the checkpoint. Use `await thread.discard(runId, { context })`
+to abandon a read or pending approval. It returns true only after removal.
+It preserves history and usage. A different owner, stale ID, claim or receipt
+prevents removal. Storage failures reject.
 
 ## Continue after confirmation
 
-Versioned threads with portable actions support `resume` automatically.
-Opt into saving intermediate results with `checkpoints: true` for `recover`
-and `discard`. Read-only threads need this flag for durable execution.
-Approval rechecks the command and the preview. A change requires another
-decision. A successful write returns the [action reply](confirmation.md#action-replies). Approval,
-decline and receipt replay use no model calls.
-
-See [rolling upgrades](store-recipes.md#rolling-upgrades) before changing
-the runtime while operations are pending.
+Versioned portable actions support [`resume`](confirmation.md) automatically.
+Enable `checkpoints: true` for `recover` and `discard` on portable reads and
+actions with text output. External MCP clients own their execution loop.
+Expired or incompatible checkpoints cannot resume. Version tool changes
+and plan [rolling upgrades](store-recipes.md#rolling-upgrades).
 
 ## Durable attachments
 

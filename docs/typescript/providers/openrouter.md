@@ -1,21 +1,17 @@
 # OpenRouter
 
-For one model, use the [table lookup](../README.md#ask-about-a-table).
-To use Jev for routing and review, keep the same `tools` and use the setup below.
-
-The [AI SDK provider](https://github.com/OpenRouterTeam/ai-sdk-provider)
-handles answer generation. The [Decisions client](https://openrouter.ai/typesafe/jev-1.14)
-uses Jev for routing and review. Configure both on the server.
-
-Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` on the server. Running a turn makes paid requests.
-
-Choose the generation model in your application. Install `@openrouter/ai-sdk-provider` for generation and `@openrouter/sdk` for optional Jev decisions.
+Start with the [table lookup](../README.md#ask-about-a-table). To use
+[Jev](https://openrouter.ai/typesafe/jev-1.14) for routing and review,
+keep `@openrouter/ai-sdk-provider` for generation and install `@openrouter/sdk`.
+Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` on the server.
+Both services can incur charges.
 
 ```js
 import { createAgent } from '@agent-inside/core/ai-sdk';
 import { openRouterJev } from '@agent-inside/core/openrouter';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { OpenRouter } from '@openrouter/sdk';
+import { tools } from './first.mjs';
 
 const apiKey = process.env.OPENROUTER_API_KEY;
 if (!apiKey) throw new Error('Set OPENROUTER_API_KEY');

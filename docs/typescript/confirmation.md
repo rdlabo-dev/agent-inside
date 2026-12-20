@@ -4,14 +4,8 @@ A guest wants to change a reservation from two to three. Show the new total
 before saving. If the price changes during approval, ask again. The booking
 service must check the caller’s permissions and the version in the same transaction.
 
-Use a [form proposal](screen.md) if the guest only wants to edit the form.
-For a framework-neutral browser state controller built on `@agent-inside/core/client`,
-see [Headless approval UI recipe](headless-ui.md).
-
-If the model proposes a change but only a lookup runs, the agent reports
-that no action was taken and asks for clarification. This also applies
-when the model misread a question as a request to change the booking.
-Use the booking service’s receipt to show a confirmed change.
+Use a [form proposal](screen.md) to draft edits or a [browser approval UI](headless-ui.md)
+to collect a decision. Only a service receipt proves a change was saved.
 
 [Inspect the booking demo](examples.md#inspect-a-booking-change) or
 [check your integration before launch](../README.md#before-accepting-real-changes).
@@ -98,24 +92,15 @@ another trusted layer enforces confirmation.
 
 ## Check current limits before saving
 
-Use `enabled` with the caller's current context to control access. A guest may
-still need to see a quote even when a purchase exceeds their allowance.
-Keep the quote side-effect free. If the app reviews a change before showing
-it, apply that check to each new or renewed preview. When `approval` returns
-`'not_required'`, there is no confirmation step to run that check.
-
-Check the current allowance, access and expected revision in the same
-transaction as the write. A spending limit can fall while the guest is
-deciding, even when the price stays the same.
+Use `enabled` for access. Keep quotes side-effect free. Check allowance,
+access and revision in the same transaction as the write, even if the
+price is unchanged. Apply preview policy again on every renewed preview.
 
 ## Storage and failure recovery
 
-Use a persistent `ThreadStore` with `withLock`. Store the complete
-snapshot string, including the private interrupt record, under its opaque key.
-Protect this record like the original data. Hold a cross-worker exclusive
-lock through load, claim, business execution, and receipt save. Each save
-must be durable when its promise resolves. A transaction that can roll back
-the claim after a write or automatically replay its callback is unsuitable.
+Use a [persistent store with `withLock`](store-recipes.md#shared-storage)
+through load, claim, execution and receipt save. Each save must be durable
+before returning. Never roll back a claim after dispatch or retry the callback.
 
 | State | Behavior |
 | --- | --- |
@@ -124,31 +109,17 @@ the claim after a write or automatically replay its callback is unsuitable.
 | Claimed | The durable claim precedes the write. Never retry an uncertain result. |
 | Completed | Duplicate approval returns `Action completed.` while the receipt remains current. A subsequent turn replaces the receipt. |
 
-When the next question arrives on the same authorized thread, Workers and
-AI SDK pass the last completed or declined approval status to generation
-and review. This signal contains no approval ID, arguments or result.
-A request to stop cannot undo a completed operation. Show the recorded
-outcome and request fresh approval for any reversal.
-
-After worker loss or a failed receipt save, a claimed thread rejects new
-work. Reconcile the interrupt ID against the business API under the same
-store lock before marking the record completed or invalidated.
-
-The server observer receives `interrupt.created` after the pending record
-is saved and `interrupt.resolved` after its first durable decision. Approved
-marks a stored claim. Other outcomes
-are declined, expired or invalidated. Expiry is observed on access. Events
-are best-effort telemetry without approval IDs and never replace receipts.
+A follow-up can see the last approval status. A reversal requires fresh
+approval. The server emits `interrupt.created` after saving the request and
+`interrupt.resolved` after the first durable decision. These best-effort
+events omit approval IDs. Use the business ledger to verify the outcome.
 
 ### Cancel a pending operation
 
-Disconnecting, closing a stream or aborting an HTTP request does not revoke a
-saved approval request. To cancel it, submit `approved: false` for its exact
-interrupt ID. The first durable decision wins across devices. Cancellation
-cannot undo a dispatched write. Only the original principal under the same
-authorization scope can decide. Do not impersonate a requester to delegate
-approval. MCP and `bindTools()` independently enforce access checks and confirmation
-and have no access to the saved decision.
+Closing the stream leaves the request pending. Submit `approved: false`
+for the exact interrupt under the original principal and scope. The first
+durable decision wins across devices. A dispatched write cannot be cancelled.
+MCP and `bindTools()` require independent approval.
 
 ### Reconcile an uncertain write
 

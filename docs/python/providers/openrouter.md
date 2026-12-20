@@ -15,5 +15,10 @@ async with AsyncOpenAI(
     # Run the same table lookup here.
 ```
 
+With the [table lookup](../README.md#ask-about-a-table), check that four
+guests get 7 or 8 pm and six get only 8 pm. If the model rejects a tool
+request, check [model requirements](chat-completions.md#model-requirements)
+before changing the tool.
+
 To review with a second model, pass its full ID as `reviewer` to
 [`chat`](chat-completions.md#model-requirements).

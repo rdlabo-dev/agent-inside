@@ -10,28 +10,9 @@ Run `npm ci` and `npm run example:shared` in this repository.
 The [chat and MCP example](../../examples/typescript/shared.mjs) uses one [inventory tool](../../examples/typescript/support/staff-tools.mjs)
 for both entry points. Both clients return the count for the same SKU.
 
-For a custom screen, [inventoryScreen](../../examples/typescript/screen.mjs) uses the same lookup.
-The screen drafts its answer from the same validated fields that MCP returns.
-The example uses [Workers AI](providers/cloudflare.md).
-
-```js
-import { workersProvider } from '@agent-inside/core/cloudflare';
-import { inventoryScreen } from './examples/typescript/screen.mjs';
-
-// Called after authentication. Bind inventory to the authorized tenant.
-export function handleScreen(request, env, session) {
-  const provider = workersProvider(env.AI, env.GATEWAY_ID, { models: 'gpt-6-luna' });
-  const screen = inventoryScreen(provider);
-  return screen.handle(request, {
-    context: { inventory: session.inventory, canReadInventory: session.canReadStock },
-  });
-}
-```
-
-Send a JSON POST with `{"message":"How many red bottles?"}`. The optional transcript
-example keeps display text and model context separate. Run `node --test test/shared.test.mjs`
-to exercise the HTTP handler with a scripted Workers binding, check access filtering
-and verify history projection offline.
+Run `node --test test/shared.test.mjs` to check the [screen handler](../../examples/typescript/screen.mjs),
+access filtering and history projection with a scripted Workers binding.
+For a live screen, [bind the authorized shop](screen.md#restrict-a-screen-to-the-current-shop).
 
 ## A restaurant workflow
 

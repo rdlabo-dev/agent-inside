@@ -12,7 +12,6 @@ result = await agent.run(
 )
 ```
 
-Pass the [remaining tokens](usage.md) for the whole run as `limits["token_budget"]`.
 Pass a dictionary of integer limits under `limits` for the following controls.
 
 | Limit | What it controls |
@@ -29,6 +28,12 @@ For example, `limits={"timeout_ms": 5000}` gives the call five seconds,
 including time in the queue. Cancellation does not undo a dispatched write.
 [Recover the original run](execution.md) before trying again.
 
+## Parallel reads
+
+Use `limits={"max_parallel_reads": 3}` only when your services can handle
+three independent reads together. The runtime checks the [whole batch](api.md#parallel-reads)
+before dispatch. An oversized batch consumes a step and runs no tools.
+
 ## Supply temporary screen data
 
 For screen data that the model can see, pass `ephemeral={"screen": "inventory"}`.
@@ -36,5 +41,16 @@ Use a JSON object of at most 16 KiB.
 Resupply it each turn. The model may repeat these values in a saved answer
 or a tool argument. Keep private services in `context`.
 
+## Observe one lifecycle
+
 Use [streaming](api.md#agentrun_streamed) to observe progress or
 [request a typed result](structured.md). See the [option list](api.md#agentrun).
+
+## Correct a running task
+
+Pass `steering=queue` to `agent.run`. The [queue](../../runtime/README.md#context-and-corrections)
+belongs to the authenticated caller. Its synchronous `peek()` returns a
+correction or `None`. Remove the correction only on `ack(text)`.
+A correction clears the pending proposal and current read evidence. Limits
+continue to apply. Once approval or execution begins, save later input
+for a new turn.

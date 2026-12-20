@@ -65,24 +65,10 @@ const saved = agent.threads({ conversations });
 const thread = saved.thread({ scope: [tenantId, userId] });
 ```
 
-For a custom `ThreadStore`, run the [store contract tests](../../test/thread-store.ts)
-against your adapter. Check owner isolation, round trips and lock release
-after failure. Require locking for writes and recovery.
-
-Use an isolated test store. These checks write synthetic records and exercise
-one store instance. Test coordination across workers separately. See
-[Store recipes](store-recipes.md) for a runnable SQLite example and PostgreSQL,
-Cloudflare D1 and Redis persistence options.
-
-The optional lock covers loading, inference, tool calls and saving. Use the
-entire opaque key. Hold exclusivity until the callback settles, return its
-result and release even on failure. Renew leases through long turns.
-Never let a database retry the callback after a conflict. It may already
-have written to another service. Without a shared lock, distinct workers
-can overwrite each other's updates. Enforce retention in the store.
-
-[Test a restart](store-recipes.md#test-a-restart) with two agents sharing the
-same store. Verify that the thread ID survives. Persist [usage](usage.md) separately.
+Use a shared lock for writes, recovery or multiple workers.
+[Test a restart](store-recipes.md#test-a-restart) locally, then
+[verify locking across workers](store-recipes.md#shared-storage).
+Persist [usage](usage.md) separately.
 
 ## Continue after a proposed change
 
