@@ -57,7 +57,13 @@ def _approval_check():
     )
 
 
-def _output_schema(ctx, output):
+def _wrap_page(operations, key):
+    # Legacy MCP projects the entire union under result unless its root is an object.
+    output = operations.specs[key].get("outputSchema")
+    return operations.handler(key).paginate and output is not None and output.get("type") != "object"
+
+
+def _output_schema(ctx, output, wrap_page):
     if not output or ctx.protocol_version in MODERN_PROTOCOL_VERSIONS or output.get("type") == "object":
         return output
 
@@ -65,7 +71,7 @@ def _output_schema(ctx, output):
     def wrapped(item):
         return {"type": "object", "properties": {"result": item}, "required": ["result"]}
 
-    if "anyOf" in output:
+    if "anyOf" in output and not wrap_page:
         return {
             "type": "object",
             "anyOf": [item if item.get("type") == "object" else wrapped(item) for item in output["anyOf"]],
@@ -216,7 +222,7 @@ def create_mcp_server(
                     title=fields.get("title"),
                     description=fields["description"],
                     input_schema=fields["inputSchema"],
-                    output_schema=_output_schema(ctx, output),
+                    output_schema=_output_schema(ctx, output, _wrap_page(operations, key)),
                     **public,
                     annotations=types.ToolAnnotations(**fields["annotations"], **annotations),
                 )
@@ -280,7 +286,9 @@ def create_mcp_server(
                 data = {"status": "proposed"}
             else:
                 data = await operations.read(params.name, args, private)
-            if ctx.protocol_version not in MODERN_PROTOCOL_VERSIONS and not isinstance(data, dict):
+            if ctx.protocol_version not in MODERN_PROTOCOL_VERSIONS and (
+                not isinstance(data, dict) or _wrap_page(operations, params.name)
+            ):
                 data = {"result": data}
             result = _result(data, failed)
             if len(result.model_dump_json(by_alias=True, exclude_unset=True).encode()) > max_result_bytes:

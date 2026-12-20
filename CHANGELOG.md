@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Legacy MCP clients.** For automatically paged reads with array or scalar
+  output schemas, read both full results and page objects from
+  `structuredContent.result`. Object outputs stay at the top level.
+  Both SDKs advertise the full and paged shapes when representable and
+  limit input cursors to 96 Unicode code points.
+
 - **Breaking TypeScript changes.** Remove `readOnly` from MCP access and
   omit `consumeApproval` on read-only requests. Use `enabled` with the current
   context for per-tool access. Move any `execution.reviewPreview` checks to

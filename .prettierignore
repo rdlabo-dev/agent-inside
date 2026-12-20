@@ -3,4 +3,5 @@ sdk/typescript/core/src/loop/abi.ts
 sdk/typescript/core/src/loop/prompts.ts
 sdk/typescript/core/src/loop/policy.ts
 sdk/typescript/core/src/tools/write-policy.ts
+sdk/typescript/core/src/tools/page-policy.ts
 playground/python/turn.js

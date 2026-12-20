@@ -622,6 +622,30 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(result["isError"])
             self.assertNotIn("private", str(result))
 
+    async def test_paged_read_advertises_both_results_and_bounds_cursors_by_code_point(self):
+        @tool(kind=ToolKind.READ, enabled=True, paginate=True)
+        def stock() -> list[str]:
+            self.calls.append("read")
+            return ["red"]
+
+        app = create_mcp_server("test", tools=[stock], allowed_hosts=["test"])
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as client,
+        ):
+            self.client = client
+            listed = (await self.send("tools/list", {})).json()["result"]["tools"][0]
+            full, page = listed["outputSchema"]["properties"]["result"]["anyOf"]
+            self.assertEqual(full["type"], "array")
+            self.assertIn("nextCursor", page["properties"])
+            cursor = "🍷" * listed["inputSchema"]["properties"]["cursor"]["maxLength"]
+            self.assertEqual((await self.call("stock", {}))["structuredContent"], {"result": ["red"]})
+            restarted = (await self.call("stock", {"cursor": cursor}))["structuredContent"]["result"]
+            self.assertTrue(restarted["restarted"])
+            self.assertEqual(json.loads(restarted["text"]), ["red"])
+            self.assertTrue((await self.call("stock", {"cursor": cursor + "x"}))["isError"])
+            self.assertEqual(self.calls, ["read", "read"])
+
     async def test_catalog_failure_keeps_private_details_out_of_responses(self):
         def resolve(request):
             raise RuntimeError("private details")

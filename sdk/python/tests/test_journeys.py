@@ -1054,7 +1054,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         thread = agent.thread(scope="shop")
         turn = await thread.run("change", context=ctx)
         saved = agent.thread(id=thread.id, scope="shop")
-        with patch("agent_inside._thread._now_ms", return_value=turn.interrupt.expires_at):
+        with patch("agent_inside._journal._now_ms", return_value=turn.interrupt.expires_at):
             denied = await saved.resume(interrupt_id=turn.interrupt.id, approved=True, context=ctx)
             self.assertEqual(denied.error_code, "thread_conflict")
             denied = await saved.recover(turn.run_id, context=ctx)
@@ -1069,7 +1069,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         turn = await thread.run("change", context=ctx)
         journal = store.journals["owner", thread.id, turn.run_id]
         claim = journal.claim
-        with patch("agent_inside._thread._now_ms", return_value=turn.interrupt.expires_at - 1) as clock:
+        with patch("agent_inside._journal._now_ms", return_value=turn.interrupt.expires_at - 1) as clock:
 
             def delayed(record):
                 clock.return_value += 1
@@ -1111,7 +1111,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         thread = action_thread(Model({"calls": [{"name": "change", "args": {}}]}), [change], store=store)
         journal = PendingJournal()
         store.journals["owner", thread.id, "one"] = journal
-        with patch("agent_inside._thread._now_ms", side_effect=lambda: clock):
+        with patch("agent_inside._journal._now_ms", side_effect=lambda: clock):
             turn = await thread.run("change", run_id="one", context=journal)
             deadline = turn.interrupt.expires_at
             denied = await thread.resume(interrupt_id=turn.interrupt.id, approved=True, context=journal)

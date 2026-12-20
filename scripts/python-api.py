@@ -73,8 +73,8 @@ def fields(group, options):
 fields("Constructor", parameters("Agent.__init__"))
 fields("Open", parameters("Agent.thread"))
 # Follow the keyword options to the implementation behind **options.
-options = parameters("Agent._run")
-for internal in ("question", "prior", "journal", "bind_catalog"):
+options = parameters("_driver.run_turn")
+for internal in ("model", "operations", "question", "prior", "journal", "bind_catalog"):
     del options[internal]
 del options["steering"], options["run_id"]  # asyncio control and host journal identity
 for group, method in (("Run", "Agent.run"), ("Turn", "Thread.run")):
@@ -85,7 +85,7 @@ for group, method in (("Run", "Agent.run"), ("Turn", "Thread.run")):
 decision = parameters("Thread.resume")
 del decision["context"]
 fields("Decision", decision)
-fields("Limits", dict.fromkeys(literal_eval(str(package["_LIMITS"].value)), "?"))
+fields("Limits", dict.fromkeys(literal_eval(str(package["_driver._LIMITS"].value)), "?"))
 
 for group, name in (("Result", "Result"), ("Accounting", "Usage")):
     # Nullable counts and text are always reported. A field defaulting to None

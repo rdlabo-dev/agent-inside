@@ -1,9 +1,9 @@
 // Shared UTF-16 offset pagination policy. The host owns JSON serialization and
 // SHA-256 versioning; Rust owns cursor validation, budget arithmetic and page boundaries.
 
-const RESULT_BYTES: usize = 8192;
+pub const RESULT_BYTES: usize = 8192;
 const ENVELOPE_RESERVE: usize = 128;
-const CURSOR_LIMIT: usize = 96;
+pub const CURSOR_LIMIT: usize = 96;
 
 fn json_char_bytes(ch: char) -> usize {
     match ch {

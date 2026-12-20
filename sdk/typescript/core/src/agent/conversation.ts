@@ -18,7 +18,6 @@ import { AccessRevoked } from '../tools/contract.js';
 import { loadAuthorized } from './authorization.js';
 import {
   enqueue,
-  historyKey,
   memoryThreadStore,
   stateStore,
   serialize,
@@ -159,15 +158,7 @@ export function bindAgent(
         const { key, context, activeNames } = session;
         if (!fresh && !session.state) return finishTurn(id, undefined, { errorCode: 'thread_not_found' });
         if (fresh && session.state) return finishTurn(id, undefined, { errorCode: 'thread_conflict' });
-        // Do not let an in-flight model response reuse a grant after membership changes.
-        const refresh = request.refresh;
-        if (refresh)
-          observation.reauthorize = async () => {
-            const current = await refresh();
-            signal.throwIfAborted();
-            if (!current || historyKey(lock ?? run.runId, options.availableTools(current)) !== session.history)
-              throw new AccessRevoked();
-          };
+        observation.reauthorize = session.reauthorize;
         const policy = execution?.checkpoints;
         run.restoreIdentity(session.state);
         let media = attachments && tiers ? { ...attachments, tiers } : undefined;

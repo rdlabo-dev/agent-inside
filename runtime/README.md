@@ -14,7 +14,7 @@ typed tools with your own provider.
 
 ## Next release migration
 
-The [Workers](../eval/turn/direct.mjs) and [Python](../sdk/python/agent_inside/__init__.py)
+The [Workers](../eval/turn/direct.mjs) and [Python](../sdk/python/agent_inside/_driver.py)
 bindings exchange typed receipts with Rust. Both npm paths use the
 [command driver](src/driver.rs) with the same [engine](src/engine.rs).
 Each turn has its own Wasm instance. JS retains callback receivers, provider

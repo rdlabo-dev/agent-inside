@@ -1,25 +1,16 @@
 """Tool fields shared by the MCP server and the offline Playground."""
 
+from copy import deepcopy
+
+from ._tools import _PAGE
+
 
 def tool_fields(operations, key):
     spec = operations.specs[key]
     output = spec.get("outputSchema")
     if output and operations.handler(key).paginate:
-        output = {
-            "anyOf": [
-                *output.get("anyOf", [output]),
-                {
-                    "type": "object",
-                    "required": ["text", "nextCursor", "restarted"],
-                    "properties": {
-                        "text": {"type": "string"},
-                        "nextCursor": {"type": ["string", "null"]},
-                        "restarted": {"type": "boolean"},
-                    },
-                    "additionalProperties": False,
-                },
-            ]
-        }
+        branches = [output, deepcopy(_PAGE["output"])]
+        output = {"type": "object", "anyOf": branches} if output.get("type") == "object" else {"anyOf": branches}
     fields = dict(
         name=key,
         description=spec["description"],
