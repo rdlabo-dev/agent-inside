@@ -15,10 +15,10 @@ Bind a model to application tools. Plain functions are reads.
 #### `handle`
 
 ```python
-handle(self, request, *, thread_id=..., scope=None, output=None, serialize=None, serialize_proposal=None, **options)
+handle(self, request, *, thread_id: str | None | Literal[False] = None, scope=None, output=None, serialize=None, serialize_proposal=None, **options)
 ```
 
-Handle a Starlette POST containing a message and return JSON or a server-sent event stream.
+Handle a message or decision. Pass None for a new thread, its ID to continue or False to skip history.
 
 #### `threads`
 
