@@ -50,11 +50,6 @@ export function agentError(code: AgentErrorCode, message?: string) {
   return response;
 }
 
-export function responseFailure(response: Response) {
-  const errorCode = codes.get(response);
-  return errorCode && { errorCode, reply: errors[errorCode][1] };
-}
-
 export function responseCode(response: Response) {
   return codes.get(response) ?? statusCode(response.status);
 }

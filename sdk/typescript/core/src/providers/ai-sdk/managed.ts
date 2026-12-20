@@ -102,7 +102,7 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
         let errorCode: ConversationResult['errorCode'];
         function failure(fallback: 'exhausted' | 'unavailable') {
           errorCode = progress.stopped ?? fallback;
-          if (ledger.total().budgetStopped) return 'The turn reached its token budget.';
+          if (observation.budgetStopped) return 'The turn reached its token budget.';
           return errorCode === 'unavailable'
             ? 'The assistant is unavailable.'
             : 'The assistant could not complete the request.';
