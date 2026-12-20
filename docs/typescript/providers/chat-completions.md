@@ -20,4 +20,11 @@ const agent = createAgent({ model: chat(process.env.MODEL_ID!), tools });
 The provider sends structured decisions as JSON schema and uses `max_tokens`
 for generation limits. It omits `parallel_tool_calls`. Check the
 [request formats](../../../eval/README.md#compare-transports-offline) before switching endpoints.
-To use a separate reviewer, [pass a decision model](README.md#separate-generation-and-decisions).
+
+When migrating from `openAICompatible({ decide: 'judge', ... })`, use
+`createAgent({ model: chat('gen'), decide: chat('judge'), tools })` to keep
+both models on the configured endpoint. A bare model ID is resolved by the
+AI SDK and does not inherit `chat`’s base URL or credentials. Routing and
+review can include the question, conversation and tool results. Choose a
+[decision model](README.md#separate-generation-and-decisions) authorized
+to receive that data.

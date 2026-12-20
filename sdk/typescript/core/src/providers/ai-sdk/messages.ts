@@ -21,20 +21,27 @@ export function aiSdkUsage(
     .map(source => (source && typeof source === 'object' && 'cost' in source ? reportedCost(source.cost) : undefined))
     .find(value => value !== undefined);
   const raw = usage.raw;
-  const total = raw && typeof raw === 'object' && 'total_tokens' in raw ? tokenCount(raw.total_tokens) : undefined;
+  const total = tokenCount(raw?.total_tokens);
+  // Chat Completions providers can fill an omitted count with zero.
+  const chat =
+    raw &&
+    ('prompt_tokens' in raw ||
+      'completion_tokens' in raw ||
+      (usage.totalTokens === 0 && typeof model !== 'string' && model.provider.endsWith('.chat')));
   // OpenRouter's SDK synthesizes zero counts even when usage is absent.
   const missing = metadata?.openrouter && !raw && usage.totalTokens === 0;
+  const inputTokens = missing ? undefined : chat ? tokenCount(raw.prompt_tokens) : usage.inputTokens;
+  const outputTokens = missing ? undefined : chat ? tokenCount(raw.completion_tokens) : usage.outputTokens;
+  const incomplete = total === undefined && (inputTokens === undefined || outputTokens === undefined);
   return {
     model: typeof model === 'string' ? model : model.modelId,
     tokens: total ?? usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
-    ...((missing || (total === undefined && (usage.inputTokens === undefined || usage.outputTokens === undefined))) && {
-      usageStatus: 'unknown' as const,
-    }),
-    inputTokens: missing ? undefined : usage.inputTokens,
+    ...(incomplete && { usageStatus: 'unknown' as const }),
+    inputTokens,
     ...(usage.inputTokenDetails?.cacheReadTokens !== undefined && {
       cachedInputTokens: usage.inputTokenDetails.cacheReadTokens,
     }),
-    outputTokens: missing ? undefined : usage.outputTokens,
+    outputTokens,
     cost,
   };
 }
