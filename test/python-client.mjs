@@ -12,13 +12,22 @@ const remaining = new Set(
   ]),
 );
 for (const line of lines) {
-  const [name, accept, status, body] = JSON.parse(line);
+  const [name, accept, status, body, followUp] = JSON.parse(line);
   assert.ok(remaining.delete(name + ':' + accept), `Unexpected or repeated ${name} ${accept}`);
   const stages = [];
   const card = z.object({ count: z.number() });
   const client = createAgentClient({
     endpoint: 'https://test/chat',
-    fetch: async () => new Response(body, { status, headers: { 'Content-Type': accept } }),
+    async fetch(url, init) {
+      assert.equal(url, 'https://test/chat');
+      const input = JSON.parse(init.body);
+      if ('message' in input) {
+        assert.deepEqual(input, { message: 'four' });
+        return new Response(body, { status, headers: { 'Content-Type': accept } });
+      }
+      assert.deepEqual(input, followUp[0]);
+      return Response.json(followUp[1]);
+    },
     ...(name === 'structured' && { replySchema: card }),
     ...(name === 'draft' && { replySchema: z.object({ proposal: card }) }),
   });
@@ -42,6 +51,10 @@ for (const line of lines) {
     assert.equal(reply.finishReason, 'interrupted');
     assert.equal(reply.interrupt.summary, 'Change seats');
     assert.equal(reply.interrupt.changes.guests.after, 4);
+    const completed = await client.send({ interruptId: reply.interrupt.interruptId, approved: true });
+    assert.equal(completed.finishReason, 'completed');
+    assert.equal(completed.meta.threadId, reply.meta.threadId);
+    assert.equal(completed.meta.usage.totalTokens, 0);
   } else {
     assert.equal(reply.finishReason, 'completed');
     assert.deepEqual(reply.data, name === 'text' ? { text: 'four' } : { count: 4 });

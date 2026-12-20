@@ -2,6 +2,9 @@
 
 import json
 from contextlib import aclosing
+from typing import Literal
+
+from ._thread import _valid_decision
 
 _ERRORS = {
     "invalid_request": (400, "Invalid request."),
@@ -39,9 +42,17 @@ def _stream_error(code):
 
 
 async def handle(
-    self, request, *, thread_id=..., scope=None, output=None, serialize=None, serialize_proposal=None, **options
+    self,
+    request,
+    *,
+    thread_id: str | None | Literal[False] = None,
+    scope=None,
+    output=None,
+    serialize=None,
+    serialize_proposal=None,
+    **options,
 ):
-    """Handle a Starlette POST containing a message and return JSON or a server-sent event stream."""
+    """Handle a message or decision. Pass None for a new thread, its ID to continue or False to skip history."""
     from starlette.responses import JSONResponse, StreamingResponse
 
     headers = {"Cache-Control": "no-store"}
@@ -67,12 +78,20 @@ async def handle(
         body = json.loads(raw)
     except (ValueError, RecursionError):
         return error("invalid_request")
-    if (
-        not isinstance(body, dict)
-        or set(body) != {"message"}
-        or not isinstance(body["message"], str)
-        or not body["message"].strip()
-    ):
+    if not isinstance(body, dict):
+        return error("invalid_request")
+    decision = set(body) == {"interruptId", "approved"}
+    if decision:
+        if (
+            not isinstance(thread_id, str)
+            or not thread_id.strip()
+            or self._operations.version is None
+            or not self._operations.has_actions
+            or output is not None
+            or not _valid_decision(body["interruptId"], body["approved"])
+        ):
+            return error("invalid_request")
+    elif set(body) != {"message"} or not isinstance(body["message"], str) or not body["message"].strip():
         return error("invalid_request")
 
     def public(result):
@@ -89,14 +108,27 @@ async def handle(
             data = {"text": result.text, "finishReason": result.finish_reason}
         return {"data": data, "meta": meta}
 
-    target = self if thread_id is None else self.thread(id=None if thread_id is ... else thread_id, scope=scope)
-    question = body["message"]
+    target = self if thread_id is False else self.thread(id=thread_id, scope=scope)
 
     def reply(result):
         code = _failure(result)
-        return error(code) if code else JSONResponse(public(result), headers=headers)
+        if code:
+            return error(code)
+        if thread_id is None:
+            headers["X-Thread-Id"] = result.thread_id
+        return JSONResponse(public(result), headers=headers)
 
     try:
+        if decision:
+            return reply(
+                await target.resume(
+                    interrupt_id=body["interruptId"],
+                    approved=body["approved"],
+                    context=options.get("context"),
+                    limits=options.get("limits"),
+                )
+            )
+        question = body["message"]
         if "text/event-stream" not in request.headers.get("accept", "").lower():
             return reply(await target.run(question, output=output, **options))
 
@@ -132,4 +164,7 @@ async def handle(
         except Exception:
             yield _stream_error("internal_error")
 
+    if thread_id is None:
+        # The server allocated this ID. Only the final reply confirms persistence.
+        headers["X-Thread-Id"] = target.id
     return StreamingResponse(events(), media_type="text/event-stream", headers=headers)
