@@ -35,7 +35,7 @@ export function toolSchema(source: ToolInput, view: SchemaView) {
 // JSON Schema describes inputs before defaults are applied. Strict function
 // calls must supply those fields explicitly, including inside union branches.
 // Keep actual optional inputs optional and validate them on the server.
-export function modelSchema(input: object) {
+export function modelSchema(input: ReturnType<typeof objectShape>) {
   const parameters = structuredClone(input);
   let closed = true;
   function visit(schema: unknown) {

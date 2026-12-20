@@ -372,7 +372,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.calls, [("North", 4, None)] * 2)
 
     async def test_versioned_action_requires_host_approval_and_recovers_after_disconnect(self):
-        for case in ("completed", "projected", "oversized"):
+        for case in ("completed", "projected", "oversized", "not_executed"):
             with self.subTest(receipt=case):
                 await self._versioned_action(case)
 
@@ -405,6 +405,8 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
                 return {"claimed": record, "valid": True, "revision": state["revision"], "authorized": True}
 
             def reconcile(self, call):
+                if case == "not_executed" and state.get("online"):
+                    return {"status": "not_executed"}
                 return (
                     {"status": "completed", "text": "private receipt"}
                     if writes and state.get("online")
@@ -497,12 +499,13 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await self.call("update", {"guests": 5}))["isError"])
             uncertain = await self.call("update", args)
             self.assertTrue(uncertain["isError"])
-            self.assertEqual(uncertain["structuredContent"], {"status": "outcome_unknown"})
+            self.assertEqual(uncertain["structuredContent"], TRANSPORT["outcome_unknown"])
             self.assertEqual(writes, [4])
             state["online"] = True
             for _ in range(2):
                 reply = await self.call("update", args)
                 self.assertEqual(reply["structuredContent"], TRANSPORT[case])
+                self.assertEqual(reply.get("isError", False), case == "not_executed")
                 self.assertNotIn("private", str(reply))
             self.assertEqual(writes, [4])
 

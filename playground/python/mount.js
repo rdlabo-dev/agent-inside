@@ -8,6 +8,7 @@ export const modules = [
   '_utils',
   '_thread',
   '_http',
+  '_http_errors',
   '_tools',
   '_mcp_tools',
 ];

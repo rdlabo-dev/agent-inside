@@ -1,5 +1,16 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 
+export const actionErrors = {
+  not_executed: 'Action was not executed. Submit a new request to proceed.',
+  outcome_unknown: 'Action outcome unknown. Check the operation status before retrying.',
+};
+
+export function actionError(status: keyof typeof actionErrors): CallToolResult {
+  const receipt = result({ status });
+  receipt.content.unshift({ type: 'text', text: actionErrors[status] });
+  return { ...receipt, isError: true };
+}
+
 export function failure(text: string): CallToolResult {
   return { isError: true, content: [{ type: 'text', text }] };
 }

@@ -1,9 +1,14 @@
 # Where a turn decision belongs
 
-The intended owner of every portable runtime rule is Rust. A language binding
-adapts types and performs I/O. The application owns business facts and permission
-to act. If adding another language would require copying a decision, put that
-decision in Rust once.
+## Assignment rule
+
+Put portable turn decisions in Rust. The application owns business facts
+and permission to act. Prefer the platform or official protocol SDK for
+wire handling, then a maintained library. Bindings translate native values
+and perform I/O. Share a rule across bindings when the decision and the
+reason to change it are the same.
+
+## Current owners
 
 The [shared Rust engine](src/engine.rs) runs in the [native turn](src/lib.rs)
 and the [npm command driver](src/driver.rs). The native API accepts structured
@@ -20,11 +25,17 @@ ownership across the runtime and its hosts.
 | Model | Shared instructions, review criteria, tiers, fallback and retry limits | Provider capabilities, model IDs, request encoding, network calls and streaming |
 | Tools | Portable schema constraints, eligible batches, dispatch order and disclosure rules | Native type hints, Standard Schema transforms, validated inputs, actual functions and app-specific projections |
 | Approval | What requires approval, what it must match and how a receipt affects the turn | Authenticated identity, user decision, atomic consumption, idempotent commit and reconciliation |
-| Context | Selection, compression policy, ordering and snapshot invariants | History pages, token measurements, summary calls, storage and locking |
+| Context | Evidence selection and the recent-turn default | TypeScript plans compaction. Keyword recall runs only in evaluation. Python stores completed dialogue. Hosts own storage and locks. |
 | Usage | Charge arithmetic and token checks | Provider receipts and the remaining token count for this run |
-| Auth | Scope intersection and PAT issuance checks | Login, OAuth protocol, credential verification, revocation and current membership |
-| MCP | Shared tool contract, allowed operations and result mapping | Protocol SDK, session and transport. Direct calls stay usable without a model or a chat loop |
+| Auth | No credential policy | Auth narrows grants and checks PAT issuance. The issuer verifies OAuth credentials. The host supplies membership, resource access and revocation. |
+| MCP | Shared action recovery rules | The official SDK owns protocol handling. MCP adapters enforce discovery, recheck access and project receipts. The app consumes approval. |
 | Events | Ordering, public failure categories and retry safety | Native exceptions, cancellation, delivery, OpenTelemetry export and framework integration |
+
+The [HTTP adapter](../sdk/typescript/core/src/transport/errors.ts) owns
+public error defaults. `npm run api:update` derives the Python table.
+The Python journal also reports a stale revision. Do not infer the error
+from status alone. For example, both a budget limit and a provider rate
+limit return 429. HTTP negotiation and serialization stay outside Rust.
 
 ## What the bindings share
 
@@ -67,7 +78,6 @@ ownership across the runtime and its hosts.
 | Published routing, history, approval and event handling | The probes cover a subset. Require compatible provider streaming, persistent history, usage reporting, permission rechecks, write recovery and event order on each supported target before replacing the corresponding policy. |
 | Workers call normalization and Python signature handling | Workers retains provider IDs, native validation and transformations. Python expands function defaults and checks native types. Share any further policy once equivalent typed receipts can preserve these details. Keep native adapters for types and I/O. |
 | Private host catalog and receipt handling | Workers direct execution and Python writes require versioned journals. Python chat binds the journal to a [stored run](../docs/python/store-recipes.md#bind-the-operation-journal). [MCP](../docs/python/mcp.md#offer-a-change) resolves it per operation. Native probes can replay fixed proposals without a journal. Keep permission checks and atomic claims with the host. |
-| Published auth and MCP | Auth owns scope intersection and PAT issuance checks. The TypeScript SDK evaluates `enabled` at discovery and dispatch. The host verifies credentials, refreshes membership, checks app-defined resource containment and handles HTTP challenges. |
 
 Keep the TypeScript runtime available until supported package formats load the
 replacement without a new installation requirement. Run the [conformance

@@ -11,7 +11,7 @@ import {
 } from './preview.js';
 import policy from './write-policy.js';
 import { wireValue } from '../context/outputs.js';
-import { fieldNames, parseArguments, type ToolInput, type ArgumentsOf } from './input.js';
+import { parseArguments, type ToolInput, type ArgumentsOf } from './input.js';
 import { completedAction, operationReceipt, unexecutedAction, unknownAction, renderReceipt } from './receipt.js';
 import { approvalKey, reconcilers, writeBoundary, RenewApproval, Pause, resumable } from './confirmation.js';
 import { checkReadOutput, toolOutcomes } from './outcomes.js';
@@ -57,7 +57,7 @@ export function defineTerminalTool<S extends ToolInput, Context = unknown, Reply
           const key = path?.[0];
           return typeof key === 'object' ? key.key : key;
         });
-        invalid(fieldNames(schema).filter(key => fields.includes(key)));
+        invalid(Object.keys(declaration.parameters.properties ?? {}).filter(key => fields.includes(key)));
       }
       return false;
     },

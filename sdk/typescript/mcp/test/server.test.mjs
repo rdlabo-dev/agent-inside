@@ -1805,7 +1805,11 @@ test('after dispatch MCP reconciles the consumed key without resending the write
     else if (status === 'not_executed') {
       assert.equal(response.isError, true);
       assert.match(response.content[0].text, /not executed/);
-    } else assert.equal(response.structuredContent.status, 'outcome_unknown');
+      assert.deepEqual(response.structuredContent, transport.not_executed);
+    } else {
+      assert.equal(response.isError, true);
+      assert.deepEqual(response.structuredContent, transport.outcome_unknown);
+    }
     assert.equal((await call(client, 'reserve')).structuredContent.status, 'confirmation_required');
   }
   assert.deepEqual(writes, ['private-completed', 'private-unknown', 'private-offline', 'private-not_executed']);

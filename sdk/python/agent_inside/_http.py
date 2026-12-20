@@ -1,26 +1,33 @@
 """Optional Starlette response adapter. The host supplies all trusted options."""
 
 import json
+import re
 from contextlib import aclosing
 from typing import Literal
 
+from ._http_errors import HTTP_ERRORS
 from ._thread import _valid_decision
 
-_ERRORS = {
-    "invalid_request": (400, "Invalid request."),
-    "method_not_allowed": (405, "Use POST for assistant requests."),
-    "unsupported_media_type": (415, "Unsupported request or attachment media type."),
-    "forbidden": (403, "Access denied."),
-    "thread_not_found": (404, "Thread not found."),
-    "version_conflict": (409, "The record changed. Request a fresh preview."),
-    "thread_conflict": (409, "Thread already exists."),
-    "exhausted": (422, "Could not complete this request. Please clarify your question."),
-    "budget_exceeded": (429, "The token budget has been exhausted."),
-    "rate_limited": (429, "Too many requests. Please try again shortly."),
-    "unavailable": (503, "Assistant unavailable."),
-    "cancelled": (499, "Request cancelled."),
-    "internal_error": (500, "Assistant request failed."),
-}
+# The Python journal additionally distinguishes a stale record revision.
+_ERRORS = {**HTTP_ERRORS, "version_conflict": (409, "The record changed. Request a fresh preview.")}
+
+
+def _accepts_events(accept):
+    # Explicit SSE only. More specific JSON preferences override wildcards.
+    offers = {}
+    entries = re.sub(r'"(?:[^"\\]|\\.)*"', '""', accept.lower()).split(",")
+    for index, entry in enumerate(entries):
+        media, *params = (part.strip() for part in entry.split(";"))
+        weight = next((p[2:] for p in params if p.startswith("q=")), "1")
+        quality = float(weight) if re.fullmatch(r"0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?", weight) else 0
+        offers.setdefault(media, (quality, -index))
+    events = offers.get("text/event-stream")
+    if not events or not events[0]:
+        return False
+    for media in ("application/json", "application/*", "*/*"):
+        if media in offers:
+            return events > offers[media]
+    return True
 
 
 def _failure(result):
@@ -129,7 +136,7 @@ async def handle(
                 )
             )
         question = body["message"]
-        if "text/event-stream" not in request.headers.get("accept", "").lower():
+        if not _accepts_events(",".join(request.headers.getlist("accept"))):
             return reply(await target.run(question, output=output, **options))
 
         # Delay the HTTP headers until actual progress. Admission and lookup

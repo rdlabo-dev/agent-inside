@@ -1,0 +1,18 @@
+[
+  ["*/*", "application/json"],
+  ["text/*", "application/json"],
+  ["text/event-stream-extra", "application/json"],
+  ["text/event-stream;q=0", "application/json"],
+  ["application/json, text/event-stream;q=0", "application/json"],
+  ["application/json, text/event-stream;q=0.5", "application/json"],
+  ["application/json, text/event-stream", "application/json"],
+  ["text/event-stream, application/json", "text/event-stream"],
+  ["TEXT/EVENT-STREAM; Q=0.8, application/json;q=0.7", "text/event-stream"],
+  ["application/json;note=\"a,text/event-stream,b\";q=0.1", "application/json"],
+  ["text/event-stream;q=1e0", "application/json"],
+  ["text/event-stream;q=invalid", "application/json"],
+  ["application/*, text/event-stream;q=0.9", "application/json"],
+  ["*/*, application/json;q=0.1, text/event-stream;q=0.8", "text/event-stream"],
+  ["text/event-stream;profile=\"a;q=1;b\";q=0, application/json", "application/json"],
+  ["text/event-stream;profile=\"a;q=0;b\";q=1, application/json;q=0.9", "text/event-stream"]
+]

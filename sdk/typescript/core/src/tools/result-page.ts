@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import { objectShape, parseArguments, type ToolInput } from './input.js';
+import { acceptsLibraryOptions } from '../schema.js';
 import page from './page-policy.js';
 import { policy } from '../wasm.js';
 
@@ -43,14 +44,21 @@ export function pagedInput(schema: ToolInput): ToolInput {
     if (def?.type === 'object' && (def.checks?.length || (def.catchall && def.catchall._zod.def.type !== 'never')))
       throw new TypeError('Use explicit paging for object-wide checks or open schemas');
   }
+  function withCursor(libraryOptions?: Record<string, unknown>) {
+    const base = objectShape(schema, libraryOptions);
+    if (Object.hasOwn(base.properties ?? {}, 'cursor')) throw new TypeError('Use either paginate or a native cursor');
+    return { ...base, properties: { ...base.properties, cursor: structuredClone(page.cursor) } };
+  }
+  const input = withCursor();
   return {
     '~standard': {
       vendor: 'agent-inside',
       version: 1,
       jsonSchema: {
         input(options) {
-          const base = objectShape(schema, options.libraryOptions);
-          return { ...base, properties: { ...base.properties, cursor: structuredClone(page.cursor) } };
+          if (options.libraryOptions && acceptsLibraryOptions(schema['~standard'].vendor))
+            return withCursor(options.libraryOptions);
+          return structuredClone(input);
         },
         output() {
           throw new TypeError('Paging describes input only');

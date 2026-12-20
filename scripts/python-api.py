@@ -103,9 +103,8 @@ for group, name in (("Result", "Result"), ("Accounting", "Usage")):
 
 for status in literal_eval(str(package["Result.status"].annotation).removeprefix("Literal")):
     operations.add(f"Status.{status}")
-for code, (status, _) in literal_eval(str(package["_http._ERRORS"].value)).items():
-    if code != "version_conflict":  # Python journal revision conflict
-        operations.add(f"HTTP.{code}={status}")
+for code, (status, _) in literal_eval(str(package["_http_errors.HTTP_ERRORS"].value)).items():
+    operations.add(f"HTTP.{code}={status}")
 
 if sys.argv[1:]:
     expected = set(sys.argv[1:])

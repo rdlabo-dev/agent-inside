@@ -1,7 +1,8 @@
-import { expect, it } from 'vitest';
-import { recallTurns } from './recall.js';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { recallTurns } from './recall.mjs';
 
-it('filters roots and orphan replies before ranking, then expands only direct subjects', () => {
+test('filters roots and orphan replies before ranking, then expands only direct subjects', () => {
   const rows = [
     { id: 'a', text: 'wine', keys: ['red', 'white'] },
     { id: 'b', text: 'different', keys: ['white'] },
@@ -11,7 +12,7 @@ it('filters roots and orphan replies before ranking, then expands only direct su
     { id: 'child', replyTo: 'excluded', text: 'wine sale', keys: [] },
     { id: 'recent', text: 'latest', keys: [] },
   ];
-  const seen: string[] = [];
+  const seen = [];
   const result = recallTurns(rows, 'wine sale', {
     activeBudget: 1,
     startsTurn: row => !row.replyTo,
@@ -24,24 +25,25 @@ it('filters roots and orphan replies before ranking, then expands only direct su
     subjects: row => row.keys,
     project: (row, archived) => (archived ? 'past ' + row.id : row.id),
   });
-  expect(seen).toEqual(['a', 'b', 'c']);
-  expect(result).toEqual({ archived: ['past a', 'past c'], recent: ['recent'] });
+  assert.deepEqual(seen, ['a', 'b', 'c']);
+  assert.deepEqual(result, { archived: ['past a', 'past c'], recent: ['recent'] });
 });
 
-it.each([
+for (const [locale, question, expected] of [
   ['zh', 'chá', 'chá'],
   ['ko', '쌀', '쌀'],
   ['tr', 'IŞIK', 'ışık'],
   ['fr', 'CAFÉ', 'cafe\u0301'],
   ['th', 'กาแฟ', 'กาแฟ'],
   ['en', 'a', 'a'],
-])('recalls words using %s boundaries and casing', (locale, question, expected) => {
-  const result = recallTurns([expected, 'cake', 'latest'], question, {
-    locale,
-    activeBudget: 1,
-    startsTurn: () => true,
-    searchable: row => row,
-    project: row => row,
+])
+  test('recalls words using ' + locale + ' boundaries and casing', () => {
+    const result = recallTurns([expected, 'cake', 'latest'], question, {
+      locale,
+      activeBudget: 1,
+      startsTurn: () => true,
+      searchable: row => row,
+      project: row => row,
+    });
+    assert.deepEqual(result.archived, [expected]);
   });
-  expect(result.archived).toEqual([expected]);
-});

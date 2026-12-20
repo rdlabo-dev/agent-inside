@@ -25,7 +25,7 @@ import {
   type Tool,
   type ServerContext,
 } from '@modelcontextprotocol/server';
-import { bounded, failure, result } from './result.js';
+import { actionError, bounded, failure, result } from './result.js';
 import { inputFields, outputFields } from './schema.js';
 
 /** Serves portable tools over HTTP using the supplied bearer authenticator. */
@@ -241,7 +241,7 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
         });
         abortSignal.throwIfAborted();
         if (action && value && typeof value === 'object' && 'status' in value && value.status === 'not_executed')
-          return failure('Action was not executed. Submit a new request to proceed.');
+          return actionError('not_executed');
         // The client may request a recheck. Only the host can consume an approval.
         const envelope = mcpReq.envelope as Record<string, ClientCapabilities> | undefined;
         if (
@@ -277,14 +277,7 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
           : result(value, !envelope, operation.validate, action);
         return bounded(server.projectCallToolResult(output, operation.tool.outputSchema), maxResultBytes, action);
       } catch {
-        if (dispatched) {
-          const unknown = result({ status: 'outcome_unknown' });
-          unknown.content.unshift({
-            type: 'text',
-            text: 'Action outcome unknown. Check the operation status before retrying.',
-          });
-          return { ...unknown, isError: true };
-        }
+        if (dispatched) return actionError('outcome_unknown');
         return failure(abortSignal.aborted ? 'Tool call cancelled.' : 'Tool execution failed.');
       } finally {
         active = false;

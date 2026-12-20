@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from pathlib import Path
 
 import httpx2
 from agent_inside import Agent
@@ -18,6 +19,14 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
 
         app = Starlette(routes=[Route("/chat", chat, methods=["POST"])])
         return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="https://test")
+
+    async def test_negotiate_response(self):
+        cases = Path(__file__).resolve().parents[3] / "test/fixtures/http-accept.json"
+        for accept, expected in json.loads(cases.read_text()):
+            with self.subTest(accept=accept):
+                async with self.client(Agent(Model({"text": "ok"})), {}) as client:
+                    response = await client.post("/chat", json={"message": "hello"}, headers={"accept": accept})
+                    self.assertEqual(response.headers["content-type"].partition(";")[0], expected)
 
     async def send(self, client, accept, message):
         response = await client.post("/chat", json={"message": message}, headers={"accept": accept})
