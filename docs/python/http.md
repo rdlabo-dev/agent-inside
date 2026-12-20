@@ -18,7 +18,9 @@ async def chat(request):
         request, thread_id=session.thread_id,
         scope=[session.tenant_id, session.user_id], context=request.state.shop,
     )
-    if session.thread_id is None and response.status_code == 200:
+    if response.status_code == 404:
+        session.thread_id = None
+    elif session.thread_id is None and response.status_code == 200:
         session.thread_id = response.headers["X-Thread-Id"]
     return response
 ```
@@ -26,11 +28,16 @@ async def chat(request):
 The first response supplies the new ID in `X-Thread-Id`. With
 `Accept: text/event-stream`, this ID is provisional until the final
 `reply` event. Wait for that reply before sending another turn. A failed
-first turn without a saved checkpoint can leave a stale ID.
+first turn without a saved checkpoint can leave a stale ID. If the next
+request returns 404, clear that ID and return the error. Let the user
+start a new chat. Never replay the request automatically.
 
 **Migration.** If you used `thread_id=None` to avoid retaining history,
 change it to `thread_id=False` on an unversioned agent. Passing `None` now
 starts a conversation, just like `agent.thread(id=None)`.
+
+Existing chat routes with versioned actions can now accept decisions.
+Apply [approval permissions](#confirm-a-change) before deploying.
 
 Use the server's [remaining token count](usage.md) as `limits["token_budget"]`
 when limiting a run. Use `thread.run` or `thread.run_streamed` directly
