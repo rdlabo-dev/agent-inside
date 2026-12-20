@@ -25,7 +25,7 @@ ownership across the runtime and its hosts.
 | Model | Shared instructions, review criteria, tiers, fallback and retry limits | Provider capabilities, model IDs, request encoding, network calls and streaming |
 | Tools | Portable schema constraints, eligible batches, dispatch order and disclosure rules | Native type hints, Standard Schema transforms, validated inputs, actual functions and app-specific projections |
 | Approval | What requires approval, what it must match and how a receipt affects the turn | Authenticated identity, user decision, atomic consumption, idempotent commit and reconciliation |
-| Context | Evidence selection and the recent-turn default | TypeScript plans compaction and recall. Python stores completed dialogue. Hosts own storage and locks. |
+| Context | Evidence selection and the recent-turn default | TypeScript plans compaction. Keyword recall runs only in evaluation. Python stores completed dialogue. Hosts own storage and locks. |
 | Usage | Charge arithmetic and token checks | Provider receipts and the remaining token count for this run |
 | Auth | No credential policy | Auth narrows grants and checks PAT issuance. The issuer verifies OAuth credentials. The host supplies membership, resource access and revocation. |
 | MCP | Shared action recovery rules | The official SDK owns protocol handling. MCP adapters enforce discovery, recheck access and project receipts. The app consumes approval. |

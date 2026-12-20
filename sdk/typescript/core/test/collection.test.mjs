@@ -25,7 +25,9 @@ test('invalid field hints use the published schema without rerunning its convert
       validate: () => ({ issues: [{ path: ['guests'] }, { path: ['internal'] }] }),
     },
   };
-  const quote = defineTerminalTool('quote', 'Quote', schema, assert.fail, 'input');
+  const paged = pagedInput(schema);
+  const quote = defineTerminalTool('quote', 'Quote', paged, assert.fail, 'model');
+  assert.deepEqual(quote.parameters, toolSchema(paged, 'input').parameters);
   let hints;
   assert.equal(await quote.validate({ name: 'quote', args: {} }, fields => (hints = fields)), false);
   assert.deepEqual(hints, ['guests']);
