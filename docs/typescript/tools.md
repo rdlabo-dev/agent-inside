@@ -397,7 +397,12 @@ checks. For whole-object refinements, open objects or custom cursors, use
 
 Keep approved action inputs plain JSON after schema transforms. Use arrays for
 collections and ISO strings for dates. Object key order can vary between
-approval and dispatch. Array order is significant. A receipt is single-use.
+approval and dispatch. Array order is significant.
+
+For direct calls that require approval, the host's `consumeApproval` callback
+must atomically consume the approval for this caller, action, input and
+preview once and return the business idempotency key.
+
 The optional `onActionStart` on a bound operation is a best-effort notification.
 Exceptions and rejected promises from it do not stop a write. Put all admission
 decisions in the authorization and approval callbacks.
