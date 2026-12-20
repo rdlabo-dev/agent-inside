@@ -14,39 +14,30 @@ python -m pip install './sdk/python[mcp]'
 
 ## Share a lookup
 
-Set `enabled` explicitly on every tool you expose over MCP. Use `True` for
-reads available to every authenticated caller. Chat alone accepts plain functions.
+Import the same `tools` from [first.py](README.md#ask-about-a-table).
+The module guard keeps the chat client closed when you import it.
+Use the host your authenticated ASGI app serves.
 
 ```python
-from agent_inside import ToolKind, tool
+from first import tools
 from agent_inside.mcp import create_mcp_server
 
-@tool(kind=ToolKind.READ, enabled=True)
-def stock():
-    """Look up available stock."""
-    return {"available": 12}
-
-app = create_mcp_server("shop", tools=[stock], allowed_hosts=["shop.example.com"])
+app = create_mcp_server(
+    "restaurant", version="1.0.0", tools=tools, allowed_hosts=["booking.example.com"],
+)
 ```
+
+Check that `tools/list` includes `tables`. Call it with `{"guests":4}` and
+expect 7 pm and 8 pm. With six guests, expect only 8 pm. Check the output
+schema in `tools/list`. Older clients receive the array under
+`structured_content["result"]` instead of directly in `structured_content`.
 
 ## Share a permission rule
 
-Bind the venue to the authenticated caller. Use the current membership
-and the credential's scopes from your authentication layer. Neither value
-comes from model arguments or MCP request metadata.
+For a private venue, use the [scoped lookup](tools.md#offer-a-tool-only-when-it-is-available)
+in `first.py` and supply the current user on each request.
 
 ```python
-from agent_inside import ToolKind, tool
-from agent_inside.mcp import create_mcp_server
-
-@tool(kind=ToolKind.READ, enabled=lambda user: user.can_view_tables)
-def tables(guests: int, *, context) -> list[str]:
-    """Find tables tonight"""
-    if guests < 1:
-        raise ValueError("Expected at least one guest")
-    return context.venue.find_tables(guests)
-
-tools = [tables]
 app = create_mcp_server(
     "restaurant", allowed_hosts=["booking.example.com"],
     tools=tools, context=lambda request: request.state.user,
@@ -67,21 +58,19 @@ Reject unauthenticated requests before dispatch. For a mounted app, run
 ## Check what the caller can see
 
 Chat can derive a [preview](tools.md#preview-a-change) from an action.
-To offer quotes over MCP, include a separate read in `tools_for` for
+To offer quotes over MCP, register a separate read for
 authorized callers. Reuse the pricing function and return only the public
 quote fields. Check that a caller with quote access alone can list and
 call the read and cannot invoke the action.
 
-- `tools(request)` may be synchronous or async. Return only authorized,
+- `tools(request)` may be synchronous or async. Return only authorized
   functions. An empty list hides all tools. Listing
   and calling both resolve the catalog again, including calls by name.
 - Check the target venue in the service. Mark writes explicitly with `ToolKind.ACTION`.
 - The client sees docstrings, parameter schemas, declared output schemas and the
   [public result](tools.md#select-public-fields). Select public fields in the lookup. The adapter rejects invalid
   inputs before dispatch and keeps handler exception details private.
-- Responses include JSON text and structured content. Older protocol versions
-  keep records at the top level and wrap non-object values under `result`.
-  For `PublicStock | None`, a missing record becomes `{"result": null}`.
+- Responses include JSON text and structured content.
   Check [which fields are public](tools.md#validate-a-read-result) before enabling MCP. The default `max_result_bytes` is 1 MiB (minimum 256 bytes).
 - Set `allowed_hosts` to your HTTP hostnames including nonstandard ports.
   List trusted browser origins in `allowed_origins` when needed. The default
@@ -112,7 +101,7 @@ def booking_server(tools):
         context=lambda request: request.state.booking, operation=operation,
     )
 
-app = booking_server([update])
+app = booking_server(booking_tools)
 ```
 
 Without a host approval journal, only enabled reads and drafts are available.
@@ -145,8 +134,8 @@ For `thread_conflict`, stop and check the operation binding. A confirmed
 
 Pass `title`, `description`, `website_url`, `icons` and `instructions` to
 `create_mcp_server` for server information. Set a display name with
-`@tool(kind=ToolKind.READ, enabled=True, title="Available stock")`. For the [stock lookup](#share-a-lookup),
-pass `tool_metadata={stock: {"openWorldHint": False}}`. Metadata follows the
+`@tool(kind=ToolKind.READ, enabled=True, title="Available tables")`. For the [table lookup](#share-a-lookup),
+pass `tool_metadata={tables: {"openWorldHint": False}}`. Metadata follows the
 function object. A request resolver must return that same function to reuse
 its metadata. The adapter derives `readOnlyHint`
 from the tool kind. Supply `destructiveHint`, `idempotentHint` and

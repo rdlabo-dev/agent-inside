@@ -74,7 +74,8 @@ function change(guests, expectedVersion, key) {
   return { guests };
 }
 
-const owner = { scope: [principal.tenantId, principal.userId] };
+// Fixed venue, booking and membership revision for this single guest.
+const owner = { scope: [principal.tenantId, principal.userId, 'restaurant', 'A', 'member-1'] };
 const context = { current, change, canChange: true, canView: true };
 const Scope = { View: 'booking.view', Change: 'booking.change' };
 const auth = localAuth(async ({ tenantId, userId, scopeId }) => {

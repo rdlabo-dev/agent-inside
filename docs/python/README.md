@@ -5,6 +5,7 @@ Ask for a table for four, then change the party size without repeating the quest
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
 with **Python** and **Mock model**. Select **5 guests** to see the available times
 narrow to 8 pm. No installation or API key is needed.
+To try approval locally, [run the offline booking demo](../README.md#run-the-booking-demo-offline).
 
 ## Ask about a table
 
@@ -24,10 +25,9 @@ Running `python first.py` makes **paid requests** for generation and review.
 ```python
 import asyncio
 import os
-from agent_inside import Agent
-from agent_inside.providers import chat
-from openai import AsyncOpenAI
+from agent_inside import Agent, ToolKind, tool
 
+@tool(kind=ToolKind.READ, enabled=True)
 def tables(guests: int) -> list[str]:
     """Find tables tonight"""
     if guests < 1:
@@ -36,20 +36,28 @@ def tables(guests: int) -> list[str]:
         return []
     return ["7 pm", "8 pm"] if guests <= 4 else ["8 pm"]
 
+tools = [tables]
+
 async def main():
+    from agent_inside.providers import chat
+    from openai import AsyncOpenAI
+
     async with AsyncOpenAI(max_retries=0) as client:
         model = chat(client.chat.completions.create, model=os.environ["OPENAI_MODEL"])
-        thread = Agent(model, tools=[tables]).thread()
+        print(tables(4))
+        agent = Agent(model, tools=tools)
+        thread = agent.thread()
         for question in ("A table for four tonight?", "For six?"):
             result = await thread.run(question)
             if result.finish_reason != "completed":
                 raise RuntimeError(result.finish_reason)
             print(result.text)
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
 ```
 
-Expect **7 or 8 pm** for four, then **8 pm** for six. The second question
+Check the direct lookup first. Chat should offer **7 or 8 pm** for four, then **8 pm** for six. The second question
 uses the first exchange in the [thread](conversations.md). Change `guests <= 4` to `guests <= 6`
 and run again. Both parties should now have the same choice.
 
@@ -59,11 +67,9 @@ and makes no claim about tomorrow. See [how review works](../architecture.md#the
 
 ## Use it in your app
 
-Replace the sample times with [a lookup scoped to the caller](tools.md).
-Keep [each guest’s conversation](conversations.md) private.
-You can [limit token use per guest](usage.md) and
-[share the lookup with external assistants over MCP](mcp.md).
+[Share the same `tools` over MCP](mcp.md) and check that four guests get the
+same times. For private availability, [bind the caller’s venue](tools.md#offer-a-tool-only-when-it-is-available)
+on each request.
 
-For a screen, [serve a typed result](screen.md) over JSON or SSE.
-
-A lookup never holds a table. To change a booking, [ask for approval](confirmation.md).
+A lookup leaves the booking untouched. Next, [quote a change](tools.md#preview-a-change)
+or [connect your frontend](http.md). See the [task index](../README.md) for storage and usage limits.

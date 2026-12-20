@@ -39,7 +39,7 @@ Use `None` for a new conversation and supply its ID to continue.
 saved = agent.threads(store)
 
 async def reply(session, question, shop):
-    scope = [session.tenant_id, session.user_id]
+    scope = [session.tenant_id, session.user_id, shop.id, shop.membership_revision]
     thread = saved.thread(id=session.thread_id, scope=scope)
     turn = await thread.run(question, context=shop)
     if turn.finish_reason == "completed":
@@ -47,7 +47,7 @@ async def reply(session, question, shop):
     return turn
 ```
 
-Use a nonempty sequence such as `[tenant_id, user_id]` or a stable owner string. Never accept a client-supplied scope.
+Use a nonempty sequence of strings or a stable owner string. Never accept a client-supplied scope.
 Change the scope when the same tools expose different records. Start a new
 thread when the tool set changes. Keep a retention policy for saved answers.
 If you already manage history, `agent.run(question, prior=pairs)` accepts
@@ -56,13 +56,14 @@ ordered question and answer pairs.
 ## Resume an action
 
 For a [versioned action](confirmation.md), save the thread ID when the
-turn pauses too. Reopen the thread under its original scope. Pass the
+turn pauses too. Rebuild the [booking scope and context](http.md#share-one-agent)
+from current access and the saved operation ID. Pass the
 guest’s explicit decision with the ID of the preview they saw.
 
 ```python
 saved = agent.threads(store, version="booking-v1")
 thread = saved.thread(id=thread_id, scope=scope)
-turn = await thread.resume(interrupt_id=interrupt_id, approved=approved, context=shop)
+turn = await thread.resume(interrupt_id=interrupt_id, approved=approved, context=ctx)
 ```
 
 A changed preview requires a new decision. Use `recover` after a lost

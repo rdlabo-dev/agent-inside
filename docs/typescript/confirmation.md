@@ -13,6 +13,9 @@ that no action was taken and asks for clarification. This also applies
 when the model misread a question as a request to change the booking.
 Use the booking service’s receipt to show a confirmed change.
 
+[Run the offline demo](../README.md#run-the-booking-demo-offline) to see
+the preview and a retried approval with one saved change.
+
 ## Define the action
 
 Reuse [`bookingTools`](tools.md#ask-what-would-change) with the guest’s
@@ -20,18 +23,22 @@ selected booking in `context.booking`. The `updateBooking` preview shows the par
 and total changing from two at ¥11,500 to three at ¥15,500. Its `execute`
 passes the approved revision and idempotency key to `booking.change`.
 
+For a web app, [accept messages and decisions on one route](http.md#share-one-agent).
+The loop below shows the same decisions inside a single process using an AI SDK model.
+
 ## Register once, decide per request
 
 ```ts
-import { createAgent } from '@agent-inside/core';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 
 const agent = createAgent({ model, tools: bookingTools })
   .threads({ conversations }, { version: 'booking-v1', ttlMs: 300_000 });
+const scope = [tenantId, userId, venueId, bookingId, membershipRevision] as const;
 const thread = agent.thread({ scope });
 let turn = await thread.run('Change my booking to three', { context });
 while (turn.finishReason === 'interrupted') {
-  const { interruptId, summary, changes, warnings, expiresAt } = turn.interrupt;
-  const approved = await showConfirmation({ summary, changes, warnings, expiresAt });
+  const { interruptId, ...preview } = turn.interrupt;
+  const approved = await showConfirmation(preview);
   turn = await thread.resume({ interruptId, approved }, { context });
 }
 console.log(turn.finishReason, turn.text);
@@ -160,3 +167,14 @@ It never invokes the model or retries the write.
 Confirmed outcomes replace the claim with a deterministic receipt. A fresh
 request is required after non-execution. Unknown outcomes, exceptions and
 missing handlers leave the claim blocked. The lookup itself must be safe to repeat.
+
+## Action replies
+
+After `execute` succeeds, the runtime returns `Action completed.` or the
+string from `reply(result)`. Select only public fields. No model call follows
+the action. Without a versioned thread, an action requiring approval returns
+`Confirmation required. No action taken.`
+
+The [booking action](tools.md#ask-what-would-change) uses the guest count
+and total from the saved receipt. For three guests at ¥15,500, the first
+approval returns “Booking updated for 3 guests. Total ¥15500.”

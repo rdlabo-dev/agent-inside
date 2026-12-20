@@ -29,7 +29,7 @@ The annotation keeps internal transport types out of your library's `.d.ts` file
 Keep imports at module scope and run the example inside your handler.
 Replace the sample venue with an authorized
 service and [scope the store](../conversations.md#continue-a-thread)
-for follow-ups. Use `turn.text` for display. Configure an [Action reply](../conversations.md#actions-and-existing-tools)
+for follow-ups. Use `turn.text` for display. Configure an [Action reply](../confirmation.md#action-replies)
 to format a successful write.
 
 To skip the AI SDK dependency entirely, use the [direct Worker handler](../../../examples/typescript/worker.mjs)
@@ -161,3 +161,9 @@ It disables gateway logs and caching for these decisions and sets a
 An unavailable operation review blocks dispatch. The adapter uses charges
 reported in the response. It never requests a gateway log. If any charge
 is missing, `usage.cost` is `null`.
+
+## Workers request deadlines
+
+Use `agent.run(message, { limits: { timeoutMs: 100_000 } })` for a fresh
+deadline on each run. Classification, generation and retries share the
+remaining time. Workers `timeoutMs` caps each generation (minimum 1000 ms).

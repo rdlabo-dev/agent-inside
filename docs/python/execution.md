@@ -1,27 +1,47 @@
 # Recover a task at a tool boundary
 
-Before the first turn, opt into recovery with `agent = agent.threads(store, version="inventory-v1")`.
-Open the [same stored conversation](store-recipes.md) after a lost response.
-Use the same version and owner. Plain `agent.threads(store)` stores completed
-turns only and supports structured output.
+If a connection drops during a booking change, recover the original run before
+offering another attempt. Use a [locking store](store-recipes.md) with a
+version. Plain `agent.threads(store)` saves completed turns only.
+
+## Save both IDs before starting
+
+For the [booking action](tools.md#preview-a-change), generate a unique
+operation ID on the server and put it in `ctx.operation_id`. Use that ID
+for both the journal and the business write. Save it with the thread ID
+under the authenticated owner before dispatch.
 
 ```python
-async def resume(agent, owner, thread_id, run_id, shop):
-    thread = agent.thread(id=thread_id, scope=owner)
-    return await thread.recover(run_id, context=shop)
+owner = [tenant_id, user_id, ctx.venue_id, ctx.booking_id, ctx.membership_revision]
+run_id = ctx.operation_id
+saved = Agent(model, tools=booking_tools).threads(conversations, version="booking-v1")
+thread = saved.thread(scope=owner)
+await remember(owner, thread.id, run_id)
+turn = await thread.run("Change my booking to three", run_id=run_id, context=ctx)
 ```
 
-Start with `agent.thread(scope=owner)`. Keep the thread ID and pass a
-unique server-generated `run_id` to `thread.run` before work begins. Recovery
-restarts inference from the saved question and completed history. Matching
+## After a disconnect
+
+Rebuild [the owner scope](http.md#share-one-agent) from current access.
+Load both IDs only under that scope. If the venue, booking or membership
+changed, keep the old chat private. Resolve any uncertain write through the
+booking service before offering another change. Reopen the store with the same version.
+Build fresh `ctx` with the saved operation ID and current permissions.
+Pass the current [allowance](usage.md).
+
+```python
+thread = saved.thread(id=thread_id, scope=owner)
+turn = await thread.recover(run_id, context=ctx, limits={"token_budget": remaining})
+```
+
+Recovery restarts inference from the saved question and completed history. Matching
 reads reuse saved results after access checks. Store these results privately.
 A correction clears them. The thread saves a correction before acknowledging it
 to the queue.
 
-Pass fresh context and the current [token allowance](usage.md) to each
-recovery that can call the model. A pending approval returns the saved
+A pending approval returns the saved
 preview. Reconciliation checks the receipt without repeating the write.
 
-For actions, bind `journal(run_id)` on the locked row. A claim resumes through reconciliation. Never create
+For actions, [bind `journal(run_id)`](store-recipes.md#bind-the-operation-journal) on the locked row. A claim resumes through reconciliation. Never create
 a new operation to bypass an uncertain outcome. Use [discard](confirmation.md#cancel-before-dispatch)
 to stop a pending request. Checkpointed turns reject `output`. Use an unversioned thread for typed turns.

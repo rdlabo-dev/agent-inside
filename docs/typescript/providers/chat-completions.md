@@ -19,7 +19,7 @@ const agent = createAgent({ model: chat(process.env.MODEL_ID!), tools });
 
 The provider sends structured decisions as JSON schema and uses `max_tokens`
 for generation limits. It omits `parallel_tool_calls`. Check the
-[request formats](README.md#compare-transports-offline) before switching endpoints.
+[request formats](../../../eval/README.md#compare-transports-offline) before switching endpoints.
 
 When migrating from `openAICompatible({ decide: 'judge', ... })`, use
 `createAgent({ model: chat('gen'), decide: chat('judge'), tools })` to keep

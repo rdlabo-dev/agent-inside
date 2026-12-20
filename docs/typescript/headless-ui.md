@@ -36,7 +36,7 @@ Use the same authenticated fetch wrapper with CSRF protection for messages
 and decisions. Pass it as `fetch` to the controller. If you build your own
 UI, keep showing each revised preview until the turn completes.
 
-```js
+```ts
 import { createAgentClient } from '@agent-inside/core/client';
 
 const client = createAgentClient({ endpoint: '/chat', fetch });
@@ -48,35 +48,9 @@ while (reply.finishReason === 'interrupted') {
 renderAnswer(reply.data.text);
 ```
 
-Resolve `showConfirmation` only on an explicit approval or refusal. The
-server accepts exactly `{ interruptId, approved }` as JSON. When the
-agent supports `thread.resume` and the server supplies an existing thread
-ID, `agent.handle` routes decisions automatically. Apply the same permission
-checks to this endpoint that you require for approvals.
-
-After authentication, derive `scope` and fresh `context` from the session.
-Under the [session lock](http.md#share-one-agent), request JSON for the
-first turn to save the server-issued ID before releasing the lock. Later
-turns can stream.
-
-```js
-async function chat(request, session, scope, context) {
-  const { threadId } = session;
-  if (threadId === undefined) {
-    const headers = new Headers(request.headers);
-    headers.set('Accept', 'application/json');
-    request = new Request(request, { headers });
-  }
-  const response = await agent.handle(request, { threadId, scope, context });
-  if (threadId === undefined && response.ok) session.threadId = response.headers.get('X-Thread-Id');
-  return response;
-}
-```
-
-If approvals require a separate route, use `thread.run(request, { context })`
-or `thread.runStreamed(request, { context })` for messages. Only call
-[thread.resume](confirmation.md#register-once-decide-per-request) on the approval route
-after its additional checks.
+Resolve `showConfirmation` only after an explicit click. Post decisions
+to the [same authenticated handler](http.md#share-one-agent) with the same
+credentials and CSRF protection as messages.
 
 ## Subscribe in your UI
 

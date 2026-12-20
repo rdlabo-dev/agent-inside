@@ -25,11 +25,6 @@ import { createAgent } from '@agent-inside/core/ai-sdk';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { z } from 'zod';
 
-const key = process.env.OPENROUTER_API_KEY;
-const id = process.env.OPENROUTER_MODEL;
-if (!key || !id) throw new Error('Set OPENROUTER_API_KEY and OPENROUTER_MODEL');
-const model = createOpenRouter({ apiKey: key })(id);
-
 const venue = {
   findTables(guests = 2) {
     if (guests > 6) return [];
@@ -37,7 +32,7 @@ const venue = {
   },
 };
 
-const tools = bindTools({
+export const tools = bindTools({
   tables: tool({
     kind: ToolKind.Read,
     enabled: true,
@@ -48,12 +43,20 @@ const tools = bindTools({
   }),
 });
 
-console.log(await tools.tables({ guests: 4 }));
-const chat = createAgent({ model, tools }).thread();
-for (const question of ['A table for four tonight?', 'For six?']) {
-  const turn = await chat.run(question);
-  if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);
-  console.log(turn.text); // “7 or 8 pm” then “Only 8 pm”
+if (import.meta.main) {
+  const key = process.env.OPENROUTER_API_KEY;
+  const id = process.env.OPENROUTER_MODEL;
+  if (!key || !id) throw new Error('Set OPENROUTER_API_KEY and OPENROUTER_MODEL');
+  const model = createOpenRouter({ apiKey: key })(id);
+
+  console.log(await tools.tables({ guests: 4 }));
+  const agent = createAgent({ model, tools });
+  const chat = agent.thread();
+  for (const question of ['A table for four tonight?', 'For six?']) {
+    const turn = await chat.run(question);
+    if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);
+    console.log(turn.text); // “7 or 8 pm” then “Only 8 pm”
+  }
 }
 ```
 
@@ -73,4 +76,4 @@ Expect **7 or 8 pm** for four and **only 8 pm** for six. Change the times in
 ## Upgrading tools
 
 Define operations with Core and supply them to the model adapter. An action with just `preview` offers a quote in chat and requires approval to execute.
-See the [breaking changes and migration guide](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/tool-migration.md).
+See the [changelog](https://github.com/rdlabo-dev/agent-inside/blob/main/CHANGELOG.md) for release changes.

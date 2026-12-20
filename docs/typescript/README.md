@@ -5,6 +5,7 @@ Ask for a table for four, then change the party size without repeating the quest
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
 with **TypeScript** and **Mock model**. Select **5 guests** to see the available times
 narrow to 8 pm. No installation or API key is needed.
+To try approval locally, [run the offline booking demo](../README.md#run-the-booking-demo-offline).
 
 ## Ask about a table
 
@@ -18,6 +19,8 @@ To try the whole conversation in one file, use Node.js 22.19+ and save the
 following as `first.mjs`. Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`
 on the server. Choose a model that supports tool calls and structured output.
 Run `node first.mjs`. **This makes paid requests**, including review calls.
+In a TypeScript project, save it as `first.mts` and compile with NodeNext.
+Keep `./first.mjs` in imports to reference the emitted module.
 
 ```js
 import { ToolKind, tool } from '@agent-inside/core';
@@ -26,11 +29,6 @@ import { createAgent } from '@agent-inside/core/ai-sdk';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { z } from 'zod';
 
-const key = process.env.OPENROUTER_API_KEY;
-const id = process.env.OPENROUTER_MODEL;
-if (!key || !id) throw new Error('Set OPENROUTER_API_KEY and OPENROUTER_MODEL');
-const model = createOpenRouter({ apiKey: key })(id);
-
 const venue = {
   findTables(guests = 2) {
     if (guests > 6) return [];
@@ -38,7 +36,7 @@ const venue = {
   },
 };
 
-const tools = bindTools({
+export const tools = bindTools({
   tables: tool({
     kind: ToolKind.Read,
     enabled: true,
@@ -49,12 +47,20 @@ const tools = bindTools({
   }),
 });
 
-console.log(await tools.tables({ guests: 4 }));
-const chat = createAgent({ model, tools }).thread();
-for (const question of ['A table for four tonight?', 'For six?']) {
-  const turn = await chat.run(question);
-  if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);
-  console.log(turn.text); // “7 or 8 pm” then “Only 8 pm”
+if (import.meta.main) {
+  const key = process.env.OPENROUTER_API_KEY;
+  const id = process.env.OPENROUTER_MODEL;
+  if (!key || !id) throw new Error('Set OPENROUTER_API_KEY and OPENROUTER_MODEL');
+  const model = createOpenRouter({ apiKey: key })(id);
+
+  console.log(await tools.tables({ guests: 4 }));
+  const agent = createAgent({ model, tools });
+  const chat = agent.thread();
+  for (const question of ['A table for four tonight?', 'For six?']) {
+    const turn = await chat.run(question);
+    if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);
+    console.log(turn.text); // “7 or 8 pm” then “Only 8 pm”
+  }
 }
 ```
 
@@ -68,11 +74,9 @@ and makes no claim about tomorrow. See [how review works](../architecture.md#the
 
 ## Use it in your app
 
-Replace the sample venue with [a lookup scoped to the caller](http.md#pass-private-context-to-a-read).
-Keep [each guest’s conversation](conversations.md) private.
-You can [limit token use per guest](usage.md) and
-[share the lookup with external assistants over MCP](mcp.md).
+[Share the same `tools` over MCP](mcp.md) and check that four guests get the
+same times. For private availability, [bind the caller’s venue](tools.md#offer-a-tool-only-when-it-is-available)
+on each request.
 
-For a screen, [serve a typed result](screen.md) over JSON or SSE.
-
-A lookup never holds a table. To change a booking, [ask for approval](confirmation.md).
+A lookup leaves the booking untouched. Next, [quote a change](tools.md#ask-what-would-change)
+or [connect your frontend](http.md). See the [task index](../README.md) for storage and usage limits.

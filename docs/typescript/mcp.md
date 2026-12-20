@@ -4,10 +4,11 @@ Let an external assistant check availability using the same tool as in-app
 chat. The assistant supplies the model. Use the [MCP package](../../sdk/typescript/mcp/README.md)
 to serve Streamable HTTP.
 
-## Share a permission rule
+## Share a lookup
 
-Keep the [first conversation’s tools](README.md) in scope. Add the MCP
-package at the same version as Core.
+Import the tools from [first.mjs](README.md#ask-about-a-table) in your server.
+Importing the file skips the model setup and chat. Add the MCP package at
+the same version as Core.
 
 ```sh
 npm install @agent-inside/mcp
@@ -15,12 +16,21 @@ npm install @agent-inside/mcp
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp';
+import { tools } from './first.mjs';
 
 const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
+// In a Hono app with your authentication middleware
 app.all('/mcp', requireMcpAuth, (c) => {
   return mcp.handle(c.req.raw, { context: c.get('principal') });
 });
 ```
+
+Call `tables` with `{"guests":4}` and expect 7 pm and 8 pm. With six guests,
+expect only 8 pm. Check the output schema in `tools/list`. Older clients
+receive the array under `structuredContent.result` instead of directly in
+`structuredContent`.
+
+## Share a permission rule
 
 The first lookup uses `enabled: true` for a single public venue. For private tables,
 set `enabled: (user: VenueUser) => user.canViewTables` on the shared tool and
@@ -33,6 +43,11 @@ tokens, [apply effective OAuth scopes](../../sdk/typescript/auth/README.md#conne
 when building the caller’s context.
 
 ## Check what the caller can see
+
+With the [private lookup](tools.md#offer-a-tool-only-when-it-is-available),
+verify that `tools/list` includes `tables` and the call succeeds. Revoke access, then
+repeat both requests. The tool should disappear and the call should fail
+before reaching the venue.
 
 A disabled tool is hidden from discovery and cannot be called directly. Return
 only public fields. An action’s [opt-in preview](tools.md#ask-what-would-change)

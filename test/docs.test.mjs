@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
+import { createMcpServer } from '@agent-inside/mcp';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { checkDocs, headings, pinDocs, prose } from '../scripts/package-docs.mjs';
 
 test('local links in the guides resolve to files and headings in this checkout', () => {
@@ -34,7 +36,7 @@ test('local links in the guides resolve to files and headings in this checkout',
   assert.deepEqual(missing, []);
 });
 
-test('the first conversation stops before the follow-up when authentication fails', async t => {
+test('importing tools skips chat and running with failed authentication stops before the follow-up', async t => {
   const example = file => readFileSync(file, 'utf8').split('```js\n')[1].split('```')[0];
   const guide = example('docs/typescript/README.md');
   assert.equal(example('sdk/typescript/core/README.md'), guide);
@@ -43,8 +45,28 @@ test('the first conversation stops before the follow-up when authentication fail
     requests.push(body);
     return Response.json({ error: { message: 'Unauthorized' } }, { status: 401 });
   });
-  const source = guide
-    .replace(/from '([^']+)'/g, (_, name) => `from '${import.meta.resolve(name)}'`)
+  const module = guide.replace(/from '([^']+)'/g, (_, name) => `from '${import.meta.resolve(name)}'`);
+  const { tools } = await import('data:text/javascript,' + encodeURIComponent(module));
+  const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
+  const client = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+  t.after(() => client.close());
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL('https://booking.example.com/mcp'), {
+      fetch: (url, init) => mcp.handle(new Request(url, init), { context: { userId: 'guest' } }),
+    }),
+  );
+  assert.equal((await client.listTools()).tools[0].name, 'tables');
+  for (const [guests, times] of [
+    [4, ['7 pm', '8 pm']],
+    [6, ['8 pm']],
+  ]) {
+    assert.deepEqual(await tools.tables({ guests }), times);
+    const reply = await client.callTool({ name: 'tables', arguments: { guests } });
+    assert.deepEqual(reply.structuredContent, times);
+  }
+  assert.equal(requests.length, 0);
+  const source = module
+    .replace('import.meta.main', 'true')
     .replace('process.env.OPENROUTER_API_KEY', "'test-key'")
     .replace('process.env.OPENROUTER_MODEL', "'test-model'");
   await assert.rejects(import('data:text/javascript,' + encodeURIComponent(source)), /error/);
@@ -53,20 +75,20 @@ test('the first conversation stops before the follow-up when authentication fail
 });
 
 test('each shared documentation topic has its own page in both SDKs', () => {
-  const table = prose('README.md')
-    .split('## Documentation')[1]
-    .trim()
-    .split(/\r?\n\s*\r?\n/)[0];
-  const rows = table.split(/\r?\n/).slice(2);
+  const rows = prose('docs/README.md')
+    .split(/\r?\n/)
+    .filter(row => row.startsWith('|') && row.includes(']('));
   assert.ok(rows.length);
   const pages = new Set();
   for (const row of rows) {
-    const links = Array.from(row.matchAll(/\]\(([^)]+)\)/g), match => match[1]);
-    const page = links[0]?.match(/^docs\/typescript\/([^#]+\.md)$/)?.[1];
-    assert.ok(page && !pages.has(page), row);
-    assert.deepEqual(links, ['docs/typescript/' + page, 'docs/python/' + page], row);
+    const links = Array.from(row.matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g), match => match[1]);
+    const page = links[0]?.match(/^typescript\/(.+\.md)$/)?.[1];
+    assert.ok(page, row);
+    assert.deepEqual(links, ['typescript/' + page, 'python/' + page], row);
     pages.add(page);
   }
+  for (const page of ['README', 'mcp', 'tools', 'confirmation', 'http', 'execution'])
+    assert.ok(pages.has(page + '.md'), page);
 });
 
 test('published package links follow the release tag and resolve in that checkout', () => {

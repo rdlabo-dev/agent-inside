@@ -27,4 +27,4 @@ Telemetry is best effort. Use `turn.usage` for billing and reconcile missing cou
 ## Upgrading tools
 
 Treat tool events as telemetry. Use the application journal for write recovery and keep private previews out of spans.
-See the [breaking changes and migration guide](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/tool-migration.md).
+See the [changelog](https://github.com/rdlabo-dev/agent-inside/blob/main/CHANGELOG.md) for release changes.

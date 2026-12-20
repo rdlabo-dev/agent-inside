@@ -1,28 +1,9 @@
 # SDK differences
 
-Choose the language of your app. The examples follow the same guest from
-a table lookup to a confirmed booking change. Use the
-[TypeScript API](typescript/api.md) or [Python API](python/api.md) for call signatures.
+Use the [developer guide](README.md) to find a task. The examples below translate
+calls between the two SDKs. Keep each conversation in the SDK that created it.
 
-| Task | TypeScript | Python |
-| --- | --- | --- |
-| Register a tool | [Standard Schema](typescript/tools.md) | [Function annotations](python/tools.md) |
-| Choose a provider | [Connections](typescript/providers/README.md) | [Connections](python/providers/README.md) |
-| Use OpenRouter | [AI SDK](typescript/providers/openrouter.md) | [Direct](python/providers/openrouter.md) |
-| Configure a turn | [Run options](typescript/invocation.md) | [Run options](python/invocation.md) |
-| Set an allowance | [Usage and cost](typescript/usage.md) | [Usage and cost](python/usage.md) |
-| Continue by ID | [Conversations](typescript/conversations.md) | [Conversations](python/conversations.md) |
-| Supply history | [Context](typescript/context.md) | [Context](python/context.md) |
-| Persist conversations | [Store recipes](typescript/store-recipes.md) | [Store recipes](python/store-recipes.md) |
-| Review a change | [Approval](typescript/confirmation.md) | [Approval](python/confirmation.md) |
-| Recover after a disconnect | [Checkpoints](typescript/execution.md) | [Checkpoints](python/execution.md) |
-| Request a typed answer | [Output schema](typescript/structured.md) | [Return type](python/structured.md) |
-| Serve JSON or SSE | [Fetch](typescript/http.md) | [Starlette](python/http.md) |
-| Populate a form | [Screen](typescript/screen.md) | [Screen](python/screen.md) |
-| Share tools | [MCP](typescript/mcp.md) | [MCP](python/mcp.md) |
-| Connect an application | [Restaurant](typescript/restaurant.md) | [Restaurant](python/restaurant.md) |
-
-TypeScript [direct bindings](typescript/tools.md#preview-a-direct-action)
+TypeScript [direct bindings](typescript/direct-tools.md#preview-a-direct-action)
 support opt-in preview matching across app requests. Python decorators retain
 ordinary function calls. Calling the Python function directly leaves validation,
 access and preview matching to the application.
@@ -160,4 +141,4 @@ The host chooses the owner and conversation. The
 
 The TypeScript SDK also covers [browser media](typescript/client-input.md),
 [a headless UI](typescript/headless-ui.md), [Workers bindings](typescript/providers/cloudflare.md),
-[Vercel AI Gateway](typescript/providers/vercel.md) and [npm migration](typescript/tool-migration.md).
+[Vercel AI Gateway](typescript/providers/vercel.md) and [direct tool calls](typescript/direct-tools.md).

@@ -1,22 +1,69 @@
 # Serve chat over HTTP
 
-See the [shared JSON and SSE contract](../sdk-differences.md#shared-http-contract) for both SDKs.
+Use the [public table lookup](README.md) and a server-side model in an authenticated
+POST route. Reuse the agent across requests. Install Starlette for the HTTP adapter.
+It rejects extra fields and bodies over 1 MiB.
+See the [shared JSON and SSE contract](../sdk-differences.md#shared-http-contract).
 
-With Starlette installed, use one authenticated POST route for messages and
-explicit decisions. The adapter rejects extra fields and bodies over 1 MiB.
+## Ask once
 
-## Share one agent
+POST `{"message":"A table for four tonight?"}` as JSON. Expect 7 and 8 pm
+in `data.text` and `null` in `meta.threadId`. This lookup saves no history.
 
-Pass the session’s thread ID directly. Omit it or pass `None` to start a
-chat. Derive scope and permissions from the authenticated session on every
-request. Use one session entry per chat and serialize updates.
+```python
+from agent_inside import Agent
+from first import tools
+
+agent = Agent(model, tools=tools)
+
+async def chat(request):
+    return await agent.handle(request, thread_id=False)
+```
+
+## Continue a chat
+
+Replace the handler below your agent definition. Keep one server session entry
+per chat and serialize requests. Start with no ID. Send the first question
+again, then `{"message":"For six?"}`. Expect only 8 pm and the same thread ID.
+Use JSON for both requests.
 
 ```python
 async def chat(request):
     session = request.state.session
+    response = await agent.handle(request, thread_id=session.thread_id)
+    if response.status_code == 404:
+        session.thread_id = None
+    elif session.thread_id is None and response.status_code == 200:
+        session.thread_id = response.headers["X-Thread-Id"]
+    return response
+```
+
+Initialize `session.thread_id` to `None`. A 404 clears a stale ID.
+Let the user start again. Do not replay the message. For persistence across
+restarts, [attach a store and bind the owner](conversations.md#persist-a-conversation).
+
+## Share one agent
+
+For [messages and decisions](#confirm-a-change) on one route, apply approval
+permissions and CSRF protection to both. Load the current membership and
+selected venue and booking on every request. If any changes, clear the ID
+and hide the previous transcript. Use a new membership revision on reissue.
+Keep the session locked until the response completes.
+
+Use the [versioned agent](confirmation.md#register-once-decide-per-request).
+Have middleware set `request.state.booking` to a fresh context with the
+authorized booking service and permissions. Generate and persist a unique
+`operation_id` on the server for each new message. For a decision, load the
+pending operation ID for that chat, including after a revised preview.
+
+```python
+async def chat(request):
+    session = request.state.session
+    ctx = request.state.booking
     response = await agent.handle(
         request, thread_id=session.thread_id,
-        scope=[session.tenant_id, session.user_id], context=request.state.shop,
+        scope=[session.tenant_id, session.user_id, ctx.venue_id, ctx.booking_id, ctx.membership_revision],
+        context=ctx, run_id=ctx.operation_id,
     )
     if response.status_code == 404:
         session.thread_id = None
@@ -28,16 +75,8 @@ async def chat(request):
 The first response supplies the new ID in `X-Thread-Id`. With
 `Accept: text/event-stream`, this ID is provisional until the final
 `reply` event. Wait for that reply before sending another turn. A failed
-first turn without a saved checkpoint can leave a stale ID. If the next
-request returns 404, clear that ID and return the error. Let the user
-start a new chat. Never replay the request automatically.
-
-**Migration.** If you used `thread_id=None` to avoid retaining history,
-change it to `thread_id=False` on an unversioned agent. Passing `None` now
-starts a conversation, just like `agent.thread(id=None)`.
-
-Existing chat routes with versioned actions can now accept decisions.
-Apply [approval permissions](#confirm-a-change) before deploying.
+first turn without a saved checkpoint can leave a stale ID. Handle the
+next 404 as [above](#continue-a-chat).
 
 Use the server's [remaining token count](usage.md) as `limits["token_budget"]`
 when limiting a run. Use `thread.run` or `thread.run_streamed` directly
@@ -52,6 +91,11 @@ the same object with `false` to the same route. Use the displayed ID.
 A changed preview requires a fresh click. The decision returns JSON even
 when the client requests SSE. The [TypeScript client](../typescript/headless-ui.md#connect-one-endpoint)
 handles both formats.
+
+For the [booking action](tools.md#preview-a-change), `run_id` identifies
+the initial run. Decisions resume the saved run. The service uses the matching
+`ctx.operation_id` to prevent duplicate writes.
+If you need both IDs before dispatch, [start the thread explicitly](execution.md).
 
 Apply approval permissions to this route. If your app requires additional
 checks on a separate route, accept messages only on the chat route and

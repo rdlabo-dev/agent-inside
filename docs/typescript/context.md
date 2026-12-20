@@ -48,7 +48,12 @@ readable, but previously discarded text requires the original transcript.
 ## Application-owned history
 
 For short conversations, join each authorized reply to its question by ID
-and pass the completed pairs in question order as [prior dialogue](tools.md#use-an-existing-ai-sdk-model-and-message-table).
+and pass the completed pairs in question order using `prior`.
+
+```ts
+const turn = await agent.run(message, { prior: [['red', 'red: 11 bottles']] });
+```
+
 Only include public text. `prior` carries no evidence, checkpoints or pending decisions.
 
 Use a durable [thread store](conversations.md) to retain validated evidence,
@@ -152,3 +157,34 @@ Ask for clarification or check a current record before relying on a past
 value. See the [offline history example](../../examples/typescript/history.mjs).
 
 [Developer guide](../README.md)
+
+## Read the current selection or an earlier count
+
+Use the same read tools for request-specific data. Supply only observations
+authorized for the caller. Keep the history map in the application.
+
+```ts
+import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
+import { z } from 'zod';
+
+type Context = { shop: string | null; counts: ReadonlyMap<number, { total: number }> };
+const tools = {
+  selectedShop: tool({
+    kind: ToolKind.Read,
+    description: 'Read the selected shop.',
+    execute: (_, { context }: ToolContext<Context>) => ({ name: context.shop }),
+  }),
+  explainCount: tool({
+    kind: ToolKind.Read,
+    description: 'Explain a count from a past reply. Use null if the turn is unknown.',
+    inputSchema: z.strictObject({ readTurn: z.int().nonnegative().nullable() }),
+    execute({ readTurn }, { context }: ToolContext<Context>) {
+      const row = readTurn === null ? undefined : context.counts.get(readTurn);
+      return row ? String(row.total) : 'Count unavailable.';
+    },
+  }),
+};
+```
+
+An unknown turn or explicit null never substitutes a different observation.
+Use `enabled` to restrict availability.

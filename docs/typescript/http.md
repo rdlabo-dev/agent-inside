@@ -1,117 +1,105 @@
-# HTTP
+# Serve chat over HTTP
 
-See the [shared JSON and SSE contract](../sdk-differences.md#shared-http-contract) for both SDKs.
+Use the [public table lookup](README.md) and a server-side model in an authenticated
+POST route. Reuse the agent across requests. Check the request size before dispatch.
+See the [shared JSON and SSE contract](../sdk-differences.md#shared-http-contract).
 
-Let staff check stock from your app. Bind every request to the restaurant
-the caller can access.
+## Ask once
 
-## Serve an existing agent
+POST `{"message":"A table for four tonight?"}` as JSON. Expect 7 and 8 pm
+in `data.text` and `null` in `meta.threadId`. This lookup saves no history.
 
-After authentication and request size checks, pass the Fetch request to
-your existing agent. Both Core and AI SDK agents support these methods.
+```ts
+import { createAgent } from '@agent-inside/core/ai-sdk';
+import { tools } from './first.mjs';
 
-```js
-// Answer one question without saving history.
-export function POST(request) {
+const agent = createAgent({ model, tools });
+export function chat(request: Request) {
   return agent.handle(request, { threadId: null });
 }
 ```
 
-Send `Accept: text/event-stream` for progress and a final reply. Otherwise
-`handle` returns JSON. Omit `threadId` for a new chat or pass a saved ID
-to continue. A versioned agent always needs a conversation. A stream opens on
-the first public progress event. An earlier refusal keeps its HTTP status
-and JSON body. After opening, the stream ends with one `reply` or `error`
-unless the client disconnects. Cancelling the response body signals the
-active run. The handler also honors `request.signal` and any caller signal.
+## Continue a chat
+
+Replace the handler below your agent definition. Keep one server session entry
+per chat and serialize requests. Start with no ID. Send the first question
+again, then `{"message":"For six?"}`. Expect only 8 pm and the same thread ID.
+Use JSON for both requests.
+
+```ts
+export async function chat(request: Request, session: { threadId?: string }) {
+  const response = await agent.handle(request, { threadId: session.threadId });
+  if (response.status === 404) delete session.threadId;
+  const id = response.headers.get('X-Thread-Id');
+  if (response.ok && id) session.threadId = id;
+  return response;
+}
+```
+
+Start with an empty session object. A 404 clears a stale ID.
+Let the user start again. Do not replay the message. For persistence across
+restarts, [attach a store and bind the owner](conversations.md#persist-a-conversation).
+
+## Share one agent
+
+To accept messages and decisions on the same route, switch to the
+[versioned booking agent](confirmation.md#register-once-decide-per-request).
+Apply approval permissions and CSRF protection to both. Derive the
+[scope and context](#per-user-tool-permissions) on every request from the
+authenticated guest, selected venue, booking and current membership.
+
+For the booking example, run the following handler under a session lock.
+Hold the lock from reading the ID through saving it, even on the first request.
+The first response uses JSON so a failed stream cannot leave a provisional ID.
+
+```ts
+type ChatSession = { threadId?: string };
+export async function chat(
+  request: Request, session: ChatSession,
+  scope: readonly [string, ...string[]], context: BookingContext['context'],
+) {
+  const { threadId } = session;
+  if (threadId === undefined) {
+    const headers = new Headers(request.headers);
+    headers.set('Accept', 'application/json');
+    request = new Request(request, { headers });
+  }
+  const response = await agent.handle(request, { threadId, scope, context });
+  if (response.status === 404) delete session.threadId;
+  if (threadId === undefined && response.ok) {
+    const id = response.headers.get('X-Thread-Id');
+    if (id) session.threadId = id;
+  }
+  return response;
+}
+```
+
+Send `{"message":"Change my booking to three guests."}`. Show the preview
+in `meta.interrupt`. After an explicit click, POST `{"interruptId":"…","approved":true}`
+or use `false` to decline. Use the displayed ID. A changed price requires
+a fresh click. See the [browser loop](headless-ui.md#connect-one-endpoint).
+
+If approval needs a separate route, use `thread.run(request, { context })` for
+messages and call `thread.resume` after the additional checks on the other route.
+To inspect usage before returning a response, use the same lower-level methods
+and [record usage](usage.md) on every outcome. Pass `limits.tokenBudget` on each run.
+
+## Stream progress
+
+Request `text/event-stream` for later messages. The client must also accept
+JSON errors before the stream opens. Once open, expect progress followed by
+a final `reply` or `error`. Keep the session lock until the stream settles.
+Cancellation signals the run. See the [route example](../../examples/typescript/server.mjs)
+and [shared response format](../sdk-differences.md#shared-http-contract).
 
 Requests on the same thread wait in submission order, including while
 the first POST body is being read. Cancelling a queued POST returns HTTP
 499 without reading its body or advancing the queue. Set a body read
 timeout on your server to bound how long the first request can wait.
 
-Migrating from `handleAgent`? Remove its import and callback. Pass the
-request as the first argument and keep server-owned settings in the second.
-If the callback updated a session, keep that update after the turn completes.
-
-Send a JSON POST with `{ "message": "How many bottles?" }`. The handler also
-accepts multipart attachments sent by `createAgentClient`. Verify file contents
-and MIME types before passing binary input to the agent. Extra body fields
-are rejected. If the app needs its own fields, use `readAgentRequest(request)`
-from `@agent-inside/core` and validate its `body` before use. Keep permissions,
-scope, token limits and thread ownership under server control.
-
-## Share one agent
-
-Serialize requests for the same chat before reading the session’s thread ID,
-including the first request. Resolve `limits.tokenBudget` in your application and
-[record usage](usage.md) from the turn before returning the public reply.
-
-Register the model and tools once per worker and bind the conversation store. At request time, authenticate the user and
-resolve their permissions. Use a thread to inspect the result before saving the session.
-
-```ts
-import { createAgent } from '@agent-inside/core/ai-sdk';
-import { tool, ToolKind, type ToolContext, type AgentStorage } from '@agent-inside/core';
-import { createOpenRouter } from '@openrouter/ai-sdk-provider';
-import { z } from 'zod';
-
-type Services = { canReadStock: boolean; inventory: { count(sku: string): Promise<number> } };
-const stock = tool({
-  enabled: (ctx: Services) => ctx.canReadStock,
-  kind: ToolKind.Read,
-  description: 'Read the current bottle count for a SKU.',
-  inputSchema: z.strictObject({ sku: z.string() }),
-  outputSchema: z.object({ sku: z.string(), count: z.number().int() }),
-  execute: async ({ sku }, { context }: ToolContext<Services>) => ({ sku, count: await context.inventory.count(sku) }),
-});
-
-// Server startup
-declare const key: string, storage: AgentStorage;
-const agent = createAgent({ model: createOpenRouter({ apiKey: key })('openai/gpt-6-luna'), tools: { stock } }).threads(storage);
-
-// Called for each authenticated POST
-type Session = { canReadStock: boolean; tenantId: string; userId: string; threadId?: string };
-export async function handle(
-  request: Request,
-  session: Session,
-  context: Pick<Services, "inventory">,
-  limitTokens: number,
-) {
-  const { tenantId, userId, threadId, canReadStock } = session;
-  const thread = agent.thread({ id: threadId, scope: [tenantId, userId] });
-  const turn = await thread.run(request, {
-    context: { ...context, canReadStock },
-    limits: { tokenBudget: limitTokens },
-  });
-  // Record turn.usage in your application, including on failure or interruption.
-  if (turn.finishReason === 'completed' || turn.finishReason === 'interrupted') session.threadId = turn.threadId;
-  if (turn.errorCode === 'thread_not_found' && session.threadId === threadId) delete session.threadId;
-  return turn.toResponse();
-}
-```
-
-For a single question without conversation storage, use `agent.run(request, options)`
-on an unversioned agent. Keep the owner scope and skip the session update. Authorization, limits and accounting still apply.
-Approval and recovery require a conversation.
-
-Both `preview` and
-`execute` receive the current `context` and `abortSignal`. Never put secrets
-in tool results. Recheck access on every request and start a new scope when
-the user loses access to prior history. Keep one session entry per chat.
-
-Wrap the handler above in a session lock. The linked route example queues turns sharing one session object in one process. Across workers, lock the shared session from reading the chat ID through saving it, including the first request. A thread lock alone cannot protect allocation of a new ID. See the [route example](../../examples/typescript/server.mjs).
-
-For streaming, use `const run = thread.runStreamed(request, options)` and return
-`run.toResponse()` as soon as the first progress event
-is ready. Keep the session lock until `run.result` settles and session updates
-finish, including on cancellation. An HTTP 200 only means the stream opened.
-Use the final turn to save the thread ID. The browser receives it in
-`meta.threadId` on the terminal reply.
-
-Completed text replies include `data.text`, `data.finishReason`, `meta.threadId`,
-`meta.usage.totalTokens`. JSON conversation responses also
-return `X-Thread-Id`. An approval prompt carries `data.text` and `meta.interrupt`. Keep traces and service context private.
+For [attachments](client-input.md), verify the actual bytes before model use.
+The standard handler rejects extra body fields. For [custom requests](screen.md#custom-requests),
+validate application fields separately and keep permissions and limits server-side.
 
 ## Per-user tool permissions
 
@@ -126,16 +114,17 @@ would now operate on different records. The original services stay bound for
 the turn.
 
 ```ts
-const { tenantId, userId, shopId, revision } = session;
-const scope = [tenantId, userId, shopId, revision] as const;
+const { tenantId, userId, venueId, bookingId, membershipRevision } = session;
+const scope = [tenantId, userId, venueId, bookingId, membershipRevision] as const;
 const context = async () => {
-  const member = await membership(tenantId, userId, shopId);
-  return member?.revision === revision ? member.services : null;
+  const member = await membership(tenantId, userId, venueId);
+  if (!member || member.revision !== membershipRevision) return null;
+  return member.servicesForBooking(bookingId);
 };
-return agent.handle(request, { scope, context });
+return agent.handle(request, { threadId: session.threadId, scope, context });
 ```
 
-Set `enabled: (ctx: Shop) => ctx.canReadStock` on the stock tool. A disabled
+Set `enabled` on each tool according to the caller’s permissions. A disabled
 tool is excluded from discovery and direct execution. Enforce record ownership
 and recheck changing access in the service before committing a write.
 
@@ -152,71 +141,30 @@ replay a possible write automatically. Recompute the remaining tokens before a n
 
 ## Pass private context to a read
 
-```ts
-import { ToolKind, tool, type ToolContext } from '@agent-inside/core';
-import { z } from 'zod';
-
-type Services = { canReadStock: boolean; inventory: { count(sku: string): Promise<number> } };
-const stock = tool({
-  enabled: (ctx: Services) => ctx.canReadStock,
-  kind: ToolKind.Read,
-  description: 'Read the current bottle count for a SKU.',
-  inputSchema: z.strictObject({ sku: z.string() }),
-  outputSchema: z.number().int(),
-  execute: ({ sku }, { context }: ToolContext<Services>) => context.inventory.count(sku),
-});
-```
-
-Bind `context.inventory` to the store the signed-in user may access on this
-request. Only `sku` comes from the model. If the user switches stores,
-resolve access again and start a conversation scoped to the new store.
-A thread ID alone grants no access.
-
-The inventory service stays on the server. The count it returns can reach
-the model and reviewer, so return only the fields needed for the answer.
-
-## Store a managed conversation
-
-Use the agent returned by `agent.threads({ conversations })`. As in
-[the session example](#share-one-agent), save the returned `threadId` for
-each chat and pass it with the trusted `scope` on the next request.
-See [thread storage](conversations.md#continue-a-thread) for concurrency and isolation.
+Use the [scoped table lookup](tools.md#offer-a-tool-only-when-it-is-available).
+Only the guest count comes from the model. Bind `context.venue` to the venue
+the caller may access. The service stays private, but the times it returns
+can reach the model and reviewer.
 
 ## Browser client
 
-In a booking flow, a signed-in user first receives an immediate booking selection
-prompt with zero tokens. After selecting a booking, the same schema client
-receives a confirmation. Only an explicit approval on the scoped thread
-changes the party size. See the [production checks](examples.md#take-the-booking-example-to-production).
+Use `createAgentClient` with the URL of your handler. For messages that
+can interrupt, [show the preview and send a decision](headless-ui.md#connect-one-endpoint).
 
 ```ts
 import { createAgentClient } from '@agent-inside/core/client';
 
-const chat = createAgentClient({ endpoint: '/assistant' });
-const reply = await chat.send('How many bottles?');
+const chat = createAgentClient({ endpoint: '/chat' });
+const reply = await chat.send('A table for four tonight?');
 if (reply.finishReason === 'completed') console.log(reply.data.text);
 else console.log(reply.interrupt.summary);
 console.log(reply.meta.usage.totalTokens);
 ```
 
-Every successful JSON response and terminal SSE `reply` carries an
-`AgentResponse<T>` envelope. The client validates this wire format and returns
-a `ClientResult<T>`. Both text and schema clients expose `meta` for accounting
-and thread identity. Check `finishReason` before reading business data.
-
-- `completed` exposes `data`. A Standard Schema can validate an array, a scalar,
-  or an object with its own `budget` field.
-- `interrupted` exposes `interrupt` and a non-null `meta.threadId`. Show the
-  preview and [send the decision to the same endpoint](headless-ui.md#connect-one-endpoint).
-  This path skips business validation. Save a reply only after completion.
-
-Malformed replies throw `AgentClientError` with status 502.
-
-```json
-{"data":{"budget":15000},"meta":{"threadId":null,"usage":{"totalTokens":42}}}
-```
-
-See [sending attachments](client-input.md) for multipart input.
+On completion, read `reply.data`. On interruption, show `reply.interrupt` and
+keep `reply.meta.threadId` private to that conversation. If you use a custom
+screen, pass `replySchema` to validate the completed reply. Malformed replies
+raise `AgentClientError` with status 502.
 
 ```ts
 import { z } from 'zod';
@@ -244,17 +192,7 @@ let the app save the validated reply after `send` completes. See
 For transports that
 already provide authentication, use `createReplyDecoder` with the existing HTTP client.
 
-## Return an HTTP response
-
-For a standard conversation, `agent.handle(request, { context })` negotiates
-JSON or SSE. Supply the same trusted scope as for `thread`. Use
-`run` and an explicit output projection for typed data.
-
-For custom bodies, validate input in your handler and pass the message to
-`agent.run`. Use [typed output](structured.md) for custom replies or
-`agent.handle(request, { context })` for the standard JSON endpoint.
-
-### Translate assistant errors
+## Translate assistant errors
 
 For `agent.run()`, check `turn.finishReason` before displaying `turn.text`. On failure the returned conversation stays at its prior
 state and usage includes work already performed. The HTTP handler returns
@@ -272,7 +210,7 @@ frequency). The application knows when its allowance resets.
 ```
 
 After progress, the SSE `error` event carries a JSON object with an
-additional numeric `status`. This replaces the earlier status-only event.
+additional numeric `status`.
 Custom response bodies and thrown diagnostics are never copied to the
 stream. The default for exhausted attempts is 422 (`Exhausted`), model
 unavailability is 503 (`Unavailable`), and cancellation is 499 (`Cancelled`).

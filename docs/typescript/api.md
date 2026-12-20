@@ -1,56 +1,21 @@
 # Agent API
 
-Compare [conversation and recovery calls](../sdk-differences.md#shared-conversation-contract) across SDKs.
-
-Use the [first conversation](README.md#ask-about-a-table) for a runnable example.
-Browse the [Core reference](reference/core/@agent-inside.core.md) for signatures and parameters, or the [API index](reference.md) for all public imports.
-Here you can look up how to register tools, run a turn and read its result.
-
-## Register once
-
-Import `createAgent` from `@agent-inside/core` for direct connections,
-including custom transports and Workers AI. The root also exports the `AgentOptions`
-and `Provider` types. For a single [AI SDK model](providers/README.md#ai-sdk),
-import `createAgent` and `AgentOptions` from `@agent-inside/core/ai-sdk`. Pass a model directly or use `model: { routine, reasoning, advanced }`. Set `decide` to a model or a decision function when needed.
-
-Use `type InventoryAgent = AgentOf<typeof options>`
-from `@agent-inside/core` for dependency injection. Use `satisfies` to
-check configuration literals without widening tool names or execution flags.
-
-`AgentInput` accepts text or [ordered content parts](client-input.md). Each call starts a run. A thread binds runs to
-one owner and conversation. A `RunResult` reports the outcome of a run.
-
-A run is one invocation.
-A turn is the question and answer stored together in conversation history.
-`StreamedRun` exposes `RunEvent` values. Read the final `event.result` or
-await `stream.result`. Server-side `AgentEvent` observers receive status
-and accounting only. For a screen, pass private services in the second argument to `handle`.
-
-Declare services where a tool uses them. For example, annotate its handler as
-`execute: ({ sku }, { context }: ToolContext<Inventory>) => context.count(sku)`.
-The agent infers the required context and tool names from the registry. Pass
-the services at execution time. See the
-[typed approval example](invocation.mts).
-
-`run` and `runStreamed` also accept an authenticated [Fetch Request](http.md) as the first argument.
-Validate [custom request bodies](screen.md) in the application.
-Ordinary text agents can return `turn.toResponse()` directly. A completed
-[structured result](invocation.md#get-a-typed-result) requires a serializer.
-
-### Model review
-
-Core reviews proposed operations before dispatch and checks conversation summaries.
-Ordinary replies skip model review. Explicit media review also checks replies.
-A valid output shape does not guarantee factual accuracy.
-Use your application's execution record to confirm a booking. Authorization,
-required human approval, schema validation and token limits apply independently.
+For a working example, start with the [table lookup](README.md#ask-about-a-table).
+For exact types, use the [API index](reference.md).
 
 ## Create an agent
 
-Start with `createAgent({ model, tools })` for a [direct connection](providers/README.md).
-Map each operation name to a [tool](conversations.md#actions-and-existing-tools).
-Create the agent once and bind the
-current caller on each run.
+Call `createAgent({ model, tools })` once. Import `createAgent` and `AgentOptions`
+from `@agent-inside/core/ai-sdk` for AI SDK models or `@agent-inside/core` for
+[direct providers](providers/README.md). Import `tool` from the root in both cases.
+
+The tool map determines which services each run requires. Declare them on the
+handler with `ToolContext<Services>` and supply them as `context` on each run.
+Use `satisfies` to preserve tool names and `AgentOf<typeof options>` for injection.
+
+`AgentInput` accepts text or [ordered content parts](client-input.md). Both
+`run` and `runStreamed` also accept a [Fetch request](http.md). A thread
+groups turns for one owner and conversation.
 
 | Method                                  | Returns         | When to use it                                      |
 | --------------------------------------- | --------------- | --------------------------------------------------- |
@@ -74,6 +39,14 @@ A thread ID selects a conversation. A scope identifies who may use it.
 
 Keep using the returned agent for requests that need the store. The original
 agent retains its own history.
+
+### Model review
+
+Core reviews proposed operations before dispatch and checks conversation summaries.
+Ordinary replies skip model review. Explicit media review also checks replies.
+A valid output shape does not guarantee factual accuracy.
+Use your application's execution record to confirm a booking. Authorization,
+required human approval, schema validation and token limits apply independently.
 
 ## Authenticated agents
 
@@ -167,33 +140,10 @@ from a failed RunResult. A well-formed ID under the wrong scope returns
 
 ## Streaming
 
-Authenticate the caller and limit the request size. Use `agent.handle` for
-a conversation with content negotiation. For a single request without
-history, choose the response format explicitly.
-
-```ts
-// JSON
-return (await agent.run(request)).toResponse();
-```
-
-```ts
-// Server-sent events
-return agent.runStreamed(request).toResponse();
-```
-
-On the client, show progress while the agent works. The final reply arrives
-after the configured checks. The stream contains no draft text or token deltas.
-
-```ts
-import { createAgentClient } from '@agent-inside/core/client';
-
-const client = createAgentClient({ endpoint: '/api/chat' });
-const result = await client.send(message, { onProgress: setProgress });
-```
-
-See [HTTP](http.md) for authorization, session storage and migration.
-For structured output, pass the same explicit `serialize` function to
-`toResponse({ serialize })` as for a completed turn.
+Use `agent.handle` for [HTTP content negotiation](http.md#share-one-agent).
+For custom delivery, use `agent.runStreamed` or `thread.runStreamed`.
+The client receives progress and a final reply. For typed output,
+[select public fields](invocation.md#get-a-typed-result) before returning them.
 
 ### Observe events on the server
 
@@ -222,7 +172,7 @@ Never forward the full final event to the browser because it includes server dia
 ## Observing a run
 
 Pass `onEvent(event)` to `run`, `runStreamed` or `handle`. Import the readonly discriminated union `AgentEvent`
-from the same entry point. Each accepted run has a random `runId`. Concurrent
+from `@agent-inside/core`. Each accepted run has a random `runId`. Concurrent
 runs on a shared agent can interleave. Use the pair `(runId, stepId)` to
 correlate progress with `turn.trace`. IDs are diagnostic, never credentials.
 
@@ -256,14 +206,6 @@ reported usage can have zero observed tokens.
 
 See [usage and cost](usage.md) for per-attempt records and unknown counts.
 
-## Choosing the boundary
-
-| Entry point               | Tool registration                                       | Admission                                                                         |
-| ------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `createAgent`             | Use the root `tool` builder with every model adapter. | `limits.tokenBudget` per run |
-| [`run(request)` and `runStreamed(request)`](http.md) | Serve JSON or SSE | Authenticate and limit request size first |
-| [`run(message, { output })`](structured.md) | Use the same tools for typed responses | Validate custom requests in the application |
-
 ## TypeScript setup
 
 The root entry runs direct providers with Core alone. Import `createAgent` from `@agent-inside/core/ai-sdk` for an SDK model. Include the matching `@types/node` in development dependencies for Node HTTP and Buffer types. The first conversation is checked with TypeScript 5.9, `strict` and `NodeNext`.
@@ -273,20 +215,6 @@ Use AI SDK 7 providers with the AI SDK adapter. With strict peer resolution, ins
 The [source map](../../sdk/typescript/core/src/README.md) links the public APIs to routing, execution, context and provider modules.
 
 To try the local build in a separate application, [pack the core workspace](../../CONTRIBUTING.md#try-the-package-in-another-project).
-
-## Public API boundary
-
-Start with `@agent-inside/core` for agents, tools, HTTP request
-parsing and errors. Use `/client` for browser requests, `/provider` to connect
-a model. See [conversation storage](conversations.md) to test a custom store.
-
-| Task | Import from |
-| --- | --- |
-| Bind a tool map or derive a preview | `/tools` |
-| Return typed application data | [`agent.run` with `output`](structured.md) |
-| Supply authorized dialogue | [Pass `prior` to `agent.run` or use a durable thread](context.md#application-owned-history) |
-| Share `AgentEvent`, `Tools`, `ToolServices` and `ToolPreview` without loading the Agent or Wasm | `import type` from `@agent-inside/core` |
-| Connect a specific model SDK | `/cloudflare`, `/openrouter`, `/vercel`, `/ai-sdk` |
 
 ## Compatibility before 1.0
 

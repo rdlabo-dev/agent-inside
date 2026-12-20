@@ -529,3 +529,64 @@ The [journey suite](journeys/README.md) keeps the same booking through
 price changes, corrections, approval and recovery. Each JSON line is one
 attempt at a goal, including retries. Scripted choices test the host and
 the grader. They cannot measure model quality or cost.
+
+## Verify attachment support
+
+After building, run `node --test sdk/typescript/core/test/media-providers.test.mjs`.
+This checks the serialized requests from OpenAI Chat and Responses, Gemini,
+Vertex Express, Anthropic and OpenRouter with an offline transport. It covers
+JPEG, PNG, ordered pairs, action and answer review, and refusal to execute
+after an invalid review. WAV checks cover Chat, Gemini, Vertex and OpenRouter.
+An adapter accepting bytes does not establish a particular model's capabilities.
+
+For a **paid**, opt-in check, prepare two synthetic solid blue images of the
+same item. Supply a model configured for image input, tool calls and structured
+review. Run each case separately under your provider's spending limits.
+
+```js
+import { readFile } from 'node:fs/promises';
+import { checkLabels } from './eval/media.mjs';
+
+const jpg = { mediaType: 'image/jpeg', data: await readFile('blue.jpg') };
+const png = { mediaType: 'image/png', data: await readFile('blue.png') };
+for (const images of [[jpg], [png], [jpg, png]]) {
+  console.log(await checkLabels(model, images));
+}
+```
+
+The check requires exactly one lookup for blue and a final count of 17.
+For multiple images, say whether they show different products or different
+views of one product. A completed run alone cannot establish a correct lookup.
+
+## Compare transports offline
+
+[The adapter comparison](provider-parity.mjs) sends the same stock
+question through two clients with mocked responses and a separate decision
+model. Both read once and report the same fixture usage. The request
+formats differ even when the answers match.
+
+| Client | Decision request | Generation cap | Parallel calls with one allowed read |
+| --- | --- | --- | --- |
+| AI SDK with `createOpenAICompatible` | JSON schema with structured outputs enabled | `max_tokens` | Field omitted |
+| AI SDK with Cloudflare `createAI` | JSON schema | `max_completion_tokens` | Field omitted |
+
+The Cloudflare binding test verifies the
+gateway ID, cache, logging and timeout options on Chat Completions.
+It does not establish parity with Workers Responses streaming or Jev.
+These are wire-format tests. They do not measure live quality or pricing.
+
+After building the workspace, run the optional comparison from the repository root
+in an isolated directory to avoid adding vendor packages to the SDK.
+
+```sh
+work=$(mktemp -d)
+cp eval/provider-parity.mjs "$work/"
+(
+  cd "$work" || exit 1
+  npm init -y
+  npm install --ignore-scripts ai@7.1.15 zod@4.6.7 agents@0.37.1 @ai-sdk/openai-compatible@3.0.109
+)
+mkdir -p "$work/node_modules/@agent-inside/core"
+cp -R sdk/typescript/core/dist sdk/typescript/core/package.json sdk/typescript/core/turn.wasm "$work/node_modules/@agent-inside/core/"
+node --test "$work/provider-parity.mjs"
+```

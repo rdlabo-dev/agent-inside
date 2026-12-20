@@ -2,10 +2,13 @@
 
 ## Look up tables
 
-Use the guest’s authorized venue for this request. The model supplies
-the party size. Your app decides which restaurant to query.
+Start with the [public lookup](README.md#ask-about-a-table). Replace the sample
+times with a call to your public venue’s availability service.
 
 ```python
+from agent_inside import ToolKind, tool
+
+@tool(kind=ToolKind.READ, enabled=True)
 def tables(guests: int) -> list[str]:
     """Find tables tonight"""
     if guests < 1:
@@ -13,14 +16,31 @@ def tables(guests: int) -> list[str]:
     return venue.find_tables(guests)
 ```
 
-Use one list for all roles, for example `tools=[tables, edit, update]`.
-Plain functions are reads. When migrating an existing list of writes or
-drafts, mark each function with `@tool(kind=ToolKind.ACTION)` or `@tool(kind=ToolKind.PROPOSAL)` before registering it.
+Keep `tools = [tables]` for chat and [MCP](mcp.md). Chat accepts plain
+functions as reads. MCP requires explicit `enabled`. Mark writes as actions
+and [form edits as proposals](#draft-a-change).
 
-Pass `tools=[tables]` to `Agent`. To [serve the same lookup over MCP](mcp.md),
-declare `enabled` with `@tool(kind=ToolKind.READ, enabled=True)` or a permission check.
-The docstring describes the lookup and the parameter types define its input. The return type defines the public result.
-Register only functions the caller can use. Names must be unique.
+## Offer a tool only when it is available
+
+Replace the public lookup and `tools` list with this block. In `first.py`,
+remove `print(tables(4))` and pass `context=user` to `thread.run` on both turns.
+Load the user and venue from the authenticated request.
+
+```python
+@tool(kind=ToolKind.READ, enabled=lambda user: user.can_view_tables)
+def tables(guests: int, *, context) -> list[str]:
+    """Find tables tonight"""
+    if guests < 1:
+        raise ValueError("Expected at least one guest")
+    return context.venue.find_tables(guests)
+
+tools = [tables]
+```
+
+Use the same user for [MCP](mcp.md#share-a-permission-rule). With access revoked,
+the lookup must disappear from discovery and a call by name must fail.
+Keep record checks in the service. Calling a Python function directly bypasses
+the SDK’s checks. Start a new thread when access changes.
 
 ## Dates in portable tools
 
@@ -41,49 +61,49 @@ after midnight. For a change, show the concrete date in the preview.
 
 ## Preview a change
 
-Share one preview function across a quote and an approval. The action
-declares the inputs. A keyword-only `context` receives private services
-from the host. Reserve this name for trusted data. Rename an existing
-keyword-only business parameter named `context` before upgrading.
+“What would four cost?” should return ¥19,500, up ¥8,000 from ¥11,500 for
+two. Your booking service reads the selected reservation and quotes the price
+without saving. Pass that service as `ctx.booking`. The revision must cover
+the booking and the quoted terms.
 
 ```python
 from agent_inside import Agent, ToolKind, tool
 
-def quote(guests, *, context):
-    return context.booking.preview(guests)
+def quote(guests: int, *, context):
+    if guests < 1:
+        raise ValueError("Expected at least one guest")
+    price = context.booking.quote(guests)
+    return {
+        "revision": price.revision,
+        "summary": f"Change the booking for {price.date}?",
+        "changes": {
+            "guests": {"before": price.current.guests, "after": guests},
+            "totalJPY": {"before": price.current.total_jpy, "after": price.total_jpy},
+        },
+    }
 
 @tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx.can_edit, preview=quote, preview_in_chat=True)
 def update(guests: int, *, context, expected_version):
-    """Change the number of guests."""
+    """Change the party size of the selected booking"""
     return context.booking.commit(guests, expected_version, context.operation_id)
 
-tools = [update]
-agent = Agent(model, tools=tools)
+booking_tools = [update]
 ```
 
-For “What would four cost?”, call `await agent.run(question, context=ctx)`.
-Without `preview_in_chat=True`, the preview stays private to confirmation.
-With it, chat offers `preview_update` under the action’s access check. It returns
-summary, changes and optional warnings. The revision stays private. A quote
-creates no pending approval. Keep the preview side-effect free and unpaged.
-Return the display directly. A public preview cannot use `to_model_output`
-because it would change the quote without changing the approval display.
+Use `Agent(model, tools=booking_tools)` for this example. Ask
+`await agent.run("What would four cost?", context=ctx)`. Verify that the
+booking still has two guests and that no approval is pending. Use
+[confirmation](confirmation.md) for “Change my booking to three.”
 
-The chat read inherits the action's access check. Return only fields the
-caller and model may see. For an independent estimate, define a read with
-its own access check and share the pricing function with the action.
-Chat limits automatic names to 64 characters and rejects collisions.
+The generated `preview_update` read shares the action’s access check and
+exposes only the summary, changes and optional warnings. Keep the revision
+private. Use a side-effect-free preview with no pagination or `to_model_output`.
+For other audiences or MCP, register a separate read with its own access rule.
+The chat name is limited to 64 characters and collisions are rejected.
 
-Permission to apply the change is separate. Use `@tool(kind=ToolKind.READ, enabled=...)`,
-`@tool(kind=ToolKind.ACTION, enabled=...)` or `@tool(kind=ToolKind.PROPOSAL, enabled=...)` for application checks.
-Pass a boolean or a synchronous or asynchronous predicate receiving the private context.
-Plain functions remain available. A change to the available tools requires a new
-thread. Change the thread scope when the same tools expose different records.
-
-To offer “Change my booking to three”, attach a versioned store with
-`agent.threads(store, version="booking-v1")` and run the request on a thread.
-The host rechecks ownership, version and idempotency in the same transaction.
-See [approval and recovery](confirmation.md) and [MCP actions](mcp.md#offer-a-change).
+On approval, `commit` must recheck authorization, guest count and revision
+and save once per operation ID in the same transaction. Return a receipt
+string or `{"status": "version_conflict"}` if the terms changed.
 
 ## Define inputs
 
@@ -119,8 +139,7 @@ def stock(sku: str) -> PublicStock:
     return {"available": row.available, "price": row.price}
 ```
 
-For a fixed record previously annotated as `dict` or `dict[str, Any]`,
-declare the public fields as above. For a collection such as per-store
+For a fixed record, declare only the public fields. For a collection such as per-store
 counts, use `dict[str, int]` only if every key and count can be disclosed.
 An unsupported annotation can prevent the whole MCP catalog from loading.
 

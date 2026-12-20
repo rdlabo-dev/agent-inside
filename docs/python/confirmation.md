@@ -9,6 +9,9 @@ that no action was taken and asks for clarification. This also applies
 when the model misread a question as a request to change the booking.
 Use the booking service’s receipt to show a confirmed change.
 
+[Run the offline demo](../README.md#run-the-booking-demo-offline) to see
+the preview and a retried approval with one saved change.
+
 ## Define the action
 
 Reuse the [booking preview and update](tools.md#preview-a-change). The
@@ -17,13 +20,17 @@ Keep the booking, operation ID and current authority in trusted context.
 
 ## Register once, decide per request
 
+For a web app, [accept messages and decisions on one route](http.md#confirm-a-change).
+The loop below shows the same decisions inside a single process.
+
 Bind a [locking conversation store](store-recipes.md#bind-the-operation-journal)
 with a journal for each run. Use a unique server-generated run ID as the
 booking service’s operation ID. Keep both the thread ID and run ID for recovery.
 
 ```python
-agent = Agent(model, tools=[update]).threads(conversations, version="booking-v1")
-thread = agent.thread(scope=[tenant_id, user_id])
+agent = Agent(model, tools=booking_tools).threads(conversations, version="booking-v1")
+scope = [tenant_id, user_id, ctx.venue_id, ctx.booking_id, ctx.membership_revision]
+thread = agent.thread(scope=scope)
 turn = await thread.run("Change my booking to three", context=ctx, run_id=ctx.operation_id)
 while turn.interrupt is not None:
     approved = await show_confirmation(turn.interrupt.preview)

@@ -30,12 +30,13 @@ typed function can query your inventory database.
 
 ## Inspect a recovery
 
-Run `python -I examples/python/recovery.py` from the repository root after
-[installing the SDK](README.md). The [SQLite example](../../examples/python/recovery.py)
-simulates a lost response after a reservation commits.
+[Run the offline demo](../README.md#run-the-booking-demo-offline).
+The [SQLite example](../../examples/python/recovery.py) quotes four in chat
+and asks for approval for three. It simulates a lost response after saving.
 After restart, look up the original operation ID in the journal. Reject
 a different request with the same ID. For the original request, return
-the saved receipt without calling the model or reserving again.
+the saved receipt without calling the model. Replay the approval and check
+that only one change was saved.
 
 See [confirmation and recovery](confirmation.md) for the approval and journal flow.
 

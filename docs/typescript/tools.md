@@ -1,5 +1,9 @@
 # Define tools that share a scope
 
+Use a read to answer a question, a [proposal](screen.md) to draft an edit,
+or an [action](#ask-what-would-change) to save a confirmed change.
+You can also [call a tool from your own code](direct-tools.md).
+
 ## Look up tables
 
 Use the guest’s authorized venue for this request. The model supplies
@@ -52,7 +56,7 @@ import { z } from 'zod';
 
 type Context = { canViewTables: boolean; venue: Venue };
 
-const tools = {
+export const tools = {
   tables: tool({
     kind: ToolKind.Read,
     description: 'Find tables tonight',
@@ -64,7 +68,8 @@ const tools = {
 } satisfies Tools<Context>;
 ```
 
-Use your application's `Venue` type. Pass `tools` to both constructors.
+Use your application's `Venue` type. Replace the public tools in a TypeScript
+module, omit the direct demo call and pass `{ context }` to `chat.run`. Pass `tools` to both constructors.
 For manual access use `agent.run(message, { context })` and
 `mcp.handle(request, { context })`. With authentication,
 supply context through the existing access policy.
@@ -78,9 +83,7 @@ Availability can only narrow access.
 The effective tool set partitions conversation history. After an access change,
 hide the old transcript and start a new thread. If the same tools expose
 different records, also change the [scope](http.md#per-user-tool-permissions).
-
-Pass the same private `context` on each call to `run` or `handle`. Scope the history to the same
-authorized user. Availability is checked before classification and generation.
+For a complete read and write pair, see [inventory tools](../../examples/typescript/inventory-tools.ts).
 
 ## Ask what would change
 
@@ -118,6 +121,7 @@ const updateBooking = tool({
     return context.booking.change(guests, { expectedVersion, idempotencyKey });
   },
   toModelOutput: receipt => ({ guests: receipt.guests, totalJPY: receipt.totalJPY }),
+  reply: receipt => `Booking updated for ${receipt.guests} guests. Total ¥${receipt.totalJPY}.`,
 });
 
 const bookingTools = { update: updateBooking };
@@ -131,34 +135,18 @@ and apply the change once per idempotency key in the same transaction.
 The service returns the confirmed guest count and total in yen. Only those
 two fields of the receipt are projected for output validation.
 
-With `previewInChat: true`, the chat agent offers a read under the same `enabled`
-check. A quote creates no pending approval. An explicit change request gets
-a fresh quote and follows the action's approval policy.
+With `previewInChat: true`, a price question uses a read with the same input
+and `enabled` rule. It returns only `summary`, `changes` and `warnings`.
+The read never consumes approval or calls `execute`. Give the preview
+read-only services. Include only fields the caller and model may see.
 
-Opt in only if every display field is safe for the model and caller.
-Actions require approval by default. The preview stays private to
-confirmation unless you opt in. MCP requires an explicit read.
-The host can call the bound action’s `preview()` directly.
+Chat prefixes the action name with `preview_` and keeps the first 64 characters.
+Choose distinct names within this limit. For MCP or different access rules,
+register a separate read that calls the same pricing service.
 
-For a separate estimate, register a read with its own access check and
-share the pricing logic with the action. This also lets MCP clients ask for
-an estimate. See [project access](../../examples/typescript/access.mjs).
-Chat prefixes the action name with `preview_` and keeps the first 64
-characters. Choose distinct names within this limit.
-
-With both operations available, the framework explains that an explicit
-change can go straight to the action and that a prior preview is unnecessary.
-With just the read, there
-is no invitation to call a hidden action. No prompt configuration is needed.
-These descriptions guide selection. They cannot establish the user's intent.
-Withhold immediate writes until the host has established an execution request.
-Keep consequential changes behind approval.
-
-The read uses the action's input validation and preview. It returns only
-summary, changes and warnings. It never consumes an approval or calls
-`execute`. Treat those display fields as public to each recipient.
-Supply read-only services to the preview. A callback is application
-code and the library cannot prevent it from sending mail or charging a card.
+An explicit change request gets a fresh preview even after a quote.
+Keep consequential writes behind approval. The service must check the
+quoted total against the caller’s spending limit.
 
 Use `summary` for the target. Put facts that affect a decision into
 `changes`. Each entry has a `before`, an `after`, or both. A nested value
@@ -174,85 +162,14 @@ const additionalChanges = {
 }
 ```
 
-Compare spending limits with the quoted total of ¥19,500 in the host,
-even if the model reports a different number.
+## Validate inputs
 
-## Read the current selection or an earlier count
-
-Use the same read tools for request-specific data. Supply only observations
-authorized for the caller. Keep the history map in the application.
-
-```ts
-import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
-import { z } from 'zod';
-
-type Context = { shop: string | null; counts: ReadonlyMap<number, { total: number }> };
-const tools = {
-  selectedShop: tool({
-    kind: ToolKind.Read,
-    description: 'Read the selected shop.',
-    execute: (_, { context }: ToolContext<Context>) => ({ name: context.shop }),
-  }),
-  explainCount: tool({
-    kind: ToolKind.Read,
-    description: 'Explain a count from a past reply. Use null if the turn is unknown.',
-    inputSchema: z.strictObject({ readTurn: z.int().nonnegative().nullable() }),
-    execute({ readTurn }, { context }: ToolContext<Context>) {
-      const row = readTurn === null ? undefined : context.counts.get(readTurn);
-      return row ? String(row.total) : 'Count unavailable.';
-    },
-  }),
-};
-```
-
-An unknown turn or explicit null never substitutes a different observation.
-Use `enabled` to restrict availability.
-
-## Portable tools
-
-Define each operation once. Use `bindTools` for typed calls from your app.
-You can also pass the original definitions directly to chat and MCP.
-
-```ts
-import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
-import { bindTools } from '@agent-inside/core/tools';
-import { z } from 'zod';
-
-type Services = { inventory: { count(sku: string): Promise<number> } };
-const inventory = tool({
-  kind: ToolKind.Read,
-  enabled: true,
-  description: 'Look up current stock by SKU.',
-  inputSchema: z.strictObject({ sku: z.string() }),
-  outputSchema: z.number().int(),
-  execute: ({ sku }, { context }: ToolContext<Services>) => context.inventory.count(sku),
-});
-
-export const tools = bindTools({ inventory });
-
-export function count(context: Services) {
-  return tools.inventory({ sku: 'red' }, { context }); // Promise<number>
-}
-```
-
-If a tool needs no services, call it with just its input, such as
-`await tools.tables({ guests: 4 })`. The same applies to `.preview(input)`.
-Each call gets a fresh empty context when omitted. TypeScript requires
-`{ context }` for tools with required services, even in a mixed map.
-
-Set `enabled` explicitly on every MCP tool. A direct call permits execution
-when the rule is absent. The operation checks access before validation,
-approval and execution.
+The root `tool` accepts Standard Schema validators that also expose a JSON
+input schema. It works without Zod or the AI SDK.
 
 Pass `tools` directly to `createAgent({ model, tools })` or `createMcpServer({ name, version, tools })`.
 A shared map must avoid the agent's reserved names `ask_user`, `answer_question`
 and `explain_blocker`. MCP-only maps do not reserve these names.
-
-A direct call needs only its own services. Chat and MCP need the combined context
-of the tools they can dispatch. Direct calls reject invalid inputs with a
-`TypeError` and return the validated read result. Both paths describe the
-input before Zod transforms and validate it once per invocation. Strict model
-schemas can require explicit values where MCP clients may rely on defaults.
 
 For model calls, a plain `z.object()` rejects undeclared fields
 before Zod can strip them, including fields on nested objects and array
@@ -272,64 +189,35 @@ for clarification. It cannot retry the operation by dropping that field
 until the user provides new input. A lookup or an incorrect value for a
 declared field can still be corrected within the turn.
 
-Actions enforce approval and the [same output policy](conversations.md#actions-and-existing-tools).
-A direct action with preview matching requires a hash even when you supply
-`consumeApproval`. MCP requires host approval for every write.
-For Streamable HTTP, pass the same map to [createMcpServer](../../sdk/typescript/mcp/README.md).
-The MCP adapter leaves model execution and accounting to the external client.
+## Validate the public result
 
-Use `tool` from `@agent-inside/core` to define every local operation. The
-AI SDK adapter handles model calls and schema conversion. Core validates
-the proposed arguments and keeps execution in the host. Choose an
-[action](conversations.md#actions-and-existing-tools) for writes.
-
-Provider-hosted tools such as web search can
-run remotely. Only send the provider capabilities the caller may use.
-Registration rejects provider tools with an SDK approval requirement
-because the app cannot enforce that check before remote execution.
-
-The root `tool` accepts Standard Schema validators that also expose a JSON
-input schema. It works without Zod or the AI SDK.
-
-## Preview a direct action
-
-Set `preview: true` on the binding to require a matching hash on every direct
-action call. All actions in that map must define a preview. Reads are unchanged.
-Direct calls recheck `enabled` and any host `reauthorize` callback
-before returning data. Pass the bound map straight to chat or MCP, keeping the same tool names.
-Calling `bindTools(tools)` reuses existing entries and keeps their preview settings.
-To change a setting, bind the original definitions again.
+Set `outputSchema` on a portable read to validate or transform its result
+before paging, history or delivery to chat and MCP. The schema can be any
+Standard Schema validator, including asynchronous ones. A failed validation
+withholds the result.
 
 ```ts
-const tools = bindTools({ updateStock }, { preview: true });
-
-// In the review request
-const { preview, hash } = await tools.updateStock.preview(input, { context });
-
-// In the save request, after the user reviews the change
-const result = await tools.updateStock(input, { context, hash });
-if (result.status === 'preview_mismatch') {
-  // Fetch a fresh preview and let the user review it again.
-}
+const stock = tool({
+  kind: ToolKind.Read,
+  description: 'Check warehouse stock',
+  inputSchema: z.object({ sku: z.string() }),
+  execute: ({ sku }) => inventory.find(sku),
+  outputSchema: z.object({ quantity: z.number().int() }),
+});
 ```
 
-This example assumes `approval: 'not_required'`. By default an action with a
-preview still requires [host approval](confirmation.md). Pass `consumeApproval`
-alongside `hash` when the host handles that decision. A mismatch detected
-before approval leaves it untouched. A change during approval can require a new decision.
+For actions, `outputSchema` validates only the fields explicitly selected by
+`toModelOutput`. If projection or validation fails after the write,
+a direct call returns `{ status: 'completed', outputOmitted: true }`.
+MCP returns `{ status: 'completed' }` for this failure. Never repeat the
+write to obtain the missing output. For chat, use an
+[Action reply](confirmation.md#action-replies).
+Proposals cannot have an output schema.
 
-The unsigned hash compares the tool name, parsed input, approval requirement
-and complete preview across requests. The display omits the private revision.
-Keep summaries and warning order stable. Object key order does not matter.
-The hash has no expiry or caller identity and proves neither consent nor a
-previous call. Authorize each request and check `expectedVersion` in the write
-transaction. Keep idempotency in the business service.
-
-Without the flag, a direct call may omit the hash. A supplied hash is always
-checked. Chat and MCP keep their own confirmation flows. A completed direct
-action carries `output` only for a successful public projection. If projection fails or access is
-withdrawn after the write, `outputOmitted: true` still means the write completed. Check an
-`outcome_unknown` against business records before retrying.
+Use fresh JSON values for concurrent reads. Copy shared buffers before returning
+them, including nested values. Project custom objects into public fields.
+On the AI SDK path, returning `undefined` from `retain` omits a read from later
+history. The current model still sees its result.
 
 ## Dates in portable tools
 
@@ -359,51 +247,12 @@ review checks the proposed values against the conversation before execution.
 For sensitive inputs ask for the source excerpt too. Validate that it occurs
 in the request and verify the record, unit and business constraints in the tool.
 
-## Share tools across requests
-
-Reuse the same `tools` map for chat and MCP. Resolve services and access
-from the current request. Bind shared conversation history to a server-derived
-owner scope. Change the membership revision when access changes.
-
-```ts
-const agent = createAgent({ model, tools });
-const scope = [tenantId, userId, membershipId];
-const thread = agent.thread({ id: threadId, scope });
-await thread.run(message, { context: services });
-```
-
-For a direct call, import `bindTools` from `@agent-inside/core/tools`.
-
-```ts
-const app = bindTools({ stock });
-const result = await app.stock({ sku: 'red' }, { context: services });
-```
-
-Keep record checks in the service. A read with pagination rechecks access
-on each page. For changes, use [approval and recovery](confirmation.md).
-
-### Use an existing AI SDK model and message table
-
-Use `decide: model` with `createAgent` from `@agent-inside/core/ai-sdk` when the provider supports structured output. Classification and review call this model and contribute to the turn usage.
-
-Load authorized question and answer pairs in question order. Match each
-reply by ID, as in the [screen example](../../examples/typescript/screen.mjs).
-Pass a short selection as dialogue for this turn.
-
-```ts
-const agent = createAgent({ model, tools })
-const turn = await agent.run(message, { prior: [['red', 'red: 11 bottles']] })
-```
-
-Look up current facts again. For checkpoints, approvals and recovery, use a
-[durable thread](conversations.md). See [application-owned history](context.md#application-owned-history).
-
-### Reading a long document
+## Reading a long document
 
 For a stable text source, use the application's existing page reader.
 Keep the document version and filters fixed, and recheck access on every
 read. A single excerpt cannot establish totals for the entire source.
-For automatic paging, see `pageToolResult` below.
+For automatic paging, set `paginate: true` on the read.
 
 When routing selects a read on the AI SDK path, a nonempty `nextCursor` or a
 positive integer `nextOffset` keeps that read available for another call.
@@ -434,112 +283,13 @@ Automatic paging accepts closed or stripping object schemas with field-level
 checks. For whole-object refinements, open objects or custom cursors, use
 `pageToolResult` explicitly so transport fields cannot satisfy a business rule.
 
-### Action identity
+## How related reads are reviewed
 
-Keep approved action inputs plain JSON after schema transforms. Use arrays for
-collections and ISO strings for dates. Object key order can vary between
-approval and dispatch. Array order is significant.
-
-For direct calls that require approval, the host's `consumeApproval` callback
-must atomically consume the approval for this caller, action, input and
-preview once and return the business idempotency key.
-
-## Validate the public result
-
-Set `outputSchema` on a portable read to validate or transform its result
-before paging, history or delivery to chat and MCP. The schema can be any
-Standard Schema validator, including asynchronous ones. A failed validation
-withholds the result.
-
-```ts
-const stock = tool({
-  kind: ToolKind.Read,
-  description: 'Check warehouse stock',
-  inputSchema: z.object({ sku: z.string() }),
-  execute: ({ sku }) => inventory.find(sku),
-  outputSchema: z.object({ quantity: z.number().int() }),
-});
-```
-
-For actions, `outputSchema` validates only the fields explicitly selected by
-`toModelOutput`. If projection or validation fails after the write, standalone
-and MCP calls receive only `{ status: 'completed' }`. For chat, use an
-[Action reply](conversations.md#actions-and-existing-tools).
-Proposals cannot have an output schema.
-
-## Restrict a screen to the current shop
-
-A server can check stock while a manager can also reserve bottles.
-Share one tool map between chat and MCP. Use `enabled` to check the current shop membership. [Migrating existing tools?](tool-migration.md)
-
-Define the operation once. See [approval and recovery](confirmation.md) for writes.
-
-Give a tool an optional `title` for people. Use `event.title ?? event.name` on
-`tool.started` and `tool.completed`. Show `interrupt.title` when present above
-the approval summary, changes and warnings. Keep using the map key for
-calls. MCP clients receive the same title in `tools/list`.
-
-Pass trusted services in `context` on each run. A screen can use portable reads when it needs a custom request schema, a typed reply or per-request authorization. The server supplies a trusted shop after authentication.
-
-```ts
-import { createAgent } from '@agent-inside/core';
-import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
-import { workersProvider, type WorkersProviderBinding } from '@agent-inside/core/cloudflare';
-import { z } from 'zod';
-
-type Shop = { name: string; canReadInventory: boolean; count(item: string): Promise<number> };
-const stock = tool({
-  enabled: (context: Shop) => context.canReadInventory,
-  kind: ToolKind.Read,
-  title: 'Check stock',
-  description: 'Count an item at the selected shop.',
-  inputSchema: z.strictObject({ item: z.string().trim().min(1) }),
-  outputSchema: z.object({ stock: z.number().int() }),
-  async execute({ item }, { context }: ToolContext<Shop>) {
-    return { stock: await context.count(item) };
-  },
-});
-
-// Resolve access from the trusted request context on every turn.
-type CurrentAccess = () => Promise<{ shop: Shop } | null>;
-
-export function inventory(ai: WorkersProviderBinding, gateway: string, currentAccess: CurrentAccess) {
-  const agent = createAgent({
-    model: workersProvider(ai, gateway, { models: 'gpt-6-luna' }),
-    tools: { stock },
-  });
-  return async (request: Request) => {
-    const access = await currentAccess();
-    if (!access) return new Response('Forbidden', { status: 403 });
-    return agent.handle(request, { context: access.shop });
-  };
-}
-```
-
-The authenticated shop service owns the lookup. Only register it when the
-current shop is the intended target. If the request can name another shop,
-use the application's existing target check before returning stock.
-
-The screen uses the validated `{ stock: 12 }` as evidence for a reviewed
-answer. The same tool returns the record directly over MCP. Pass fresh
-context to `handle` on every turn. See [custom requests](screen.md#custom-requests).
-
-### Reviewing related reads
-
-A group list can return a `groupId` that a store lookup accepts. Describe
-what the tools do and declare their inputs and public outputs. For example,
-the reviewer can see these signatures for the reads offered in a step.
-
-```text
-listGroups() -> { groupId, name }[]
-listStores(groupId) -> { storeId, name }[]
-getStock(storeId) -> number
-listTags() -> string[]
-```
-
-Direct and AI SDK agents derive this context when multiple reads are
-available and at least one declares a public output schema. The summary
-shows field names, primitive types and arrays. It omits record values.
+A group lookup may supply the `groupId` a store lookup needs. With multiple
+reads and at least one output schema, the reviewer can see field names,
+types and arrays without record values. Summaries over 4,096 UTF-16 code
+units are omitted. Matching fields never grant access. Validate the target
+in your service and report missing evidence instead of guessing.
 
 In a read-only catalog with multiple reads and a declared output schema,
 a classifier can require evidence before an answer while keeping all
@@ -547,14 +297,3 @@ authorized reads available for prerequisites. Automatic routing skips
 classification for this catalog when all tiers use the same model.
 In other catalogs, a confident selection still narrows the first call
 to the selected read.
-
-The reviewer receives the summary only when it fits within 4,096 UTF-16
-code units, counting each JSON-encoded signature plus one separator.
-Omitting a large summary changes neither the first choice nor the step
-limit.
-
-Matching field names confer no permissions. Validate the requested record
-in the application. If no authorized source can establish a fact, the
-agent can explain that limitation. Repeated lookup rejections of the same
-read and arguments lead to an explanation. A required lookup with
-one generation left reserves that step for the explanation.

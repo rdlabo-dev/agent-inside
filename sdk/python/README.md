@@ -16,8 +16,9 @@ python -m pip install './sdk/python'
 Use your existing model or [connect an async Chat Completions client](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/python/providers/chat-completions.md).
 
 ```python
-from agent_inside import Agent
+from agent_inside import Agent, ToolKind, tool
 
+@tool(kind=ToolKind.READ, enabled=True)
 def tables(guests: int) -> list[str]:
     """Find tables tonight"""
     if guests < 1:
@@ -26,8 +27,10 @@ def tables(guests: int) -> list[str]:
         return []
     return ["7 pm", "8 pm"] if guests <= 4 else ["8 pm"]
 
+tools = [tables]
+
 async def ask(model):
-    thread = Agent(model, tools=[tables]).thread()
+    thread = Agent(model, tools=tools).thread()
     for question in ("A table for four tonight?", "For six?"):
         turn = await thread.run(question)
         if turn.finish_reason != "completed":

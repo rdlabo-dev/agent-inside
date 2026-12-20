@@ -94,7 +94,7 @@ Return JSON synchronously from `serialize`. Await any async work before calling
 their default responses. Request handlers use the configured reply projection. All projections must return plain JSON values. Undefined object fields are omitted. The response data itself and array entries must be defined. Convert dates to strings explicitly.
 For application-defined terminal operations use [structured replies](structured.md).
 
-For a [chat Action](conversations.md#actions-and-existing-tools) with an
+For a [chat Action](confirmation.md#action-replies) with an
 `output` schema, return matching JSON from the tool's `reply` function,
 for example `reply: result => JSON.stringify({ remaining: result.quantity })`.
 The runtime validates this text directly.
