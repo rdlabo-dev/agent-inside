@@ -47,13 +47,15 @@ createAgent(mixed);
 // @ts-expect-error A preset accepts instructions, not a second system prompt.
 createAgent({ model: aiSdk(preset), system: 'Do not disclose' });
 
-import { workersProvider, type WorkersProviderBinding, type JevBinding } from '@agent-inside/core/cloudflare';
+import { workersProvider, type WorkersProviderBinding, workersJev } from '@agent-inside/core/cloudflare';
 import type { Ai } from '@cloudflare/workers-types';
 declare const ai: Ai;
 workersProvider(ai, 'gw');
 declare const workers: WorkersProviderBinding;
-declare const classifier: JevBinding;
+declare const classifier: Parameters<typeof workersJev>[0];
+workersJev(classifier, 'gw');
 workersProvider(workers, 'gw');
+workersProvider(workers, 'gw', { settings: (_model: 'local') => ({ effort: 'low', maxOutputTokens: 128 }) });
 // @ts-expect-error A Jev-only binding cannot generate model responses.
 workersProvider(classifier, 'gw');
 
@@ -106,6 +108,7 @@ const admission = { model: aiSdk(preset), allow: async () => false };
 createAgent(admission);
 
 const direct = workersProvider(workers, 'gw');
+workersProvider(workers, 'gw', { settings: (_model: 'local') => ({ effort: 'low', maxOutputTokens: 128 }) });
 const _providers: (Provider | AiSdkConnection)[] = [
   direct,
   aiSdk(preset),

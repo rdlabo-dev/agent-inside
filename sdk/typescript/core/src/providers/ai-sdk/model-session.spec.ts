@@ -5,7 +5,7 @@ import { MockLanguageModelV3 } from 'ai/test';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createAgent, tool, ToolKind } from '../../index.js';
-import type { JevDecision } from '../../types/provider.js';
+import type { DecisionProvider } from '../../types/provider.js';
 import { aiSdk } from './agent.js';
 
 function call(toolName: string, args: object, toolCallId = 'same') {
@@ -25,7 +25,7 @@ function generation(output: string | ReturnType<typeof call>[]) {
   };
 }
 
-const accept: JevDecision = async ({ questions }) => {
+const accept: DecisionProvider = async ({ questions }) => {
   const key = questions.difficulty ? 'difficulty' : 'review';
   return {
     tokens: 1,
@@ -148,7 +148,7 @@ it('records a direct reply without inventing a review verdict', async () => {
       return generation('Current booking: 3');
     },
   });
-  const jev: JevDecision = async input => {
+  const jev: DecisionProvider = async input => {
     expect(input.questions.review).toBeUndefined();
     return accept(input);
   };

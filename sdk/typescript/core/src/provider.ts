@@ -4,7 +4,7 @@ import type { DecisionProvider, StructuredTransport, Tier } from './types/provid
 export type { DecisionProvider, StructuredTransport };
 
 /** Tool support and output limits for a model. */
-export interface ModelCapabilities {
+interface ModelCapabilities {
   readonly tools: boolean;
   readonly maxOutputTokens: boolean;
 }
@@ -22,7 +22,12 @@ export interface ProviderOptions<Id extends string> {
 /** Bind a transport to the provider's configured model tiers. */
 export interface DirectProvider<Id extends string> {
   readonly models: Readonly<Record<Tier, Id>>;
-  (selected: Record<Tier, string>): { jev: DecisionProvider; transport: StructuredTransport };
+  (selected: Record<Tier, string>): {
+    /** Classify requests and review proposed responses. */
+    jev: DecisionProvider;
+    /** Send a structured query to the selected model and return its response and usage. */
+    transport: StructuredTransport;
+  };
 }
 
 /** Connect a model service to the built-in reviewed tool loop. */

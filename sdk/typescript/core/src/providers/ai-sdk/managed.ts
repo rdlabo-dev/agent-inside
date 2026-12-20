@@ -18,7 +18,7 @@ export type { Conversation } from '../../context/conversation.js';
 import type { LanguageModel } from 'ai';
 import { runModelTurn } from './model-session.js';
 import { jevMessage } from '../../routing/jev.js';
-import type { JevDecision, Tier } from '../../types/provider.js';
+import type { DecisionProvider, Tier } from '../../types/provider.js';
 import { decisions } from '../../loop/decisions.js';
 import { withUsage } from '../../usage/with-usage.js';
 
@@ -30,7 +30,7 @@ export interface AssistantProvider {
   /** Resolve a model id to a LanguageModel. */
   model(id: string): LanguageModel;
   /** The classification and review function. */
-  jev: JevDecision;
+  jev: DecisionProvider;
 }
 
 /** A provider that also ships default model ids per tier. */

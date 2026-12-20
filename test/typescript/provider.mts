@@ -20,3 +20,7 @@ createAgent({ provider });
 createAgent({ model, models: { routine: 'local' } });
 // @ts-expect-error Select the reviewer on the connection.
 export const reviewed = createAgent({ model, reviewer: provider });
+
+provider.models.routine satisfies 'local';
+export const connected = provider(provider.models);
+connected.transport satisfies import('@agent-inside/core/provider').StructuredTransport;

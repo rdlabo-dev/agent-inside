@@ -1,10 +1,10 @@
 import { createAgent, tool, ToolKind } from '../index.js';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import type { StructuredTransport, JevDecision } from '../types/provider.js';
+import type { StructuredTransport, DecisionProvider } from '../types/provider.js';
 
 const models = { routine: 'small', reasoning: 'medium', advanced: 'large' };
-const jev: JevDecision = async ({ questions }) => {
+const jev: DecisionProvider = async ({ questions }) => {
   const key = questions.difficulty ? 'difficulty' : 'review';
   return {
     answers: {
@@ -65,7 +65,7 @@ it('keeps the complete oversized turn until every summary fragment passes review
   };
   const sources: string[] = [];
   let reject = true;
-  const decide: JevDecision = async input => {
+  const decide: DecisionProvider = async input => {
     if (reject && input.state.summary === 'part2') {
       reject = false;
       return { tokens: 1, answers: { review: { type: 'choice', choice: 'retry', confidence: 1 } } };
@@ -124,7 +124,7 @@ it.each(['stock', 'other'])('drafts after a repeated completed lookup with route
   const stock = tool({ kind: ToolKind.Read, description: 'Stock', inputSchema: z.strictObject({}), execute: lookup });
   const choice = (choice: string) => ({ type: 'choice', choice, confidence: 1 });
   const reviewed: unknown[] = [];
-  const decide: JevDecision = async ({ questions, state }) => {
+  const decide: DecisionProvider = async ({ questions, state }) => {
     if (questions.difficulty) return { tokens: 1, answers: { difficulty: choice('routine'), read: choice(route) } };
     reviewed.push(state.proposal);
     return { tokens: 1, answers: { review: choice('accept') } };

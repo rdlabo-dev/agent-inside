@@ -1,6 +1,7 @@
+import type { AuthenticatedAccess } from './access.js';
 import { personalTokens, type TokenStore } from './tokens.js';
 import { knownKeys } from './options.generated.js';
-import { bearerChallenge, grant, type Identity, type Policy, type Dispatch } from './policy.js';
+import { bearerChallenge, grant, type Identity, type Policy } from './policy.js';
 export type { PersonalToken, TokenStore, TokenInput } from './tokens.js';
 export type { Identity, Access, Principal, Grant } from './policy.js';
 
@@ -26,7 +27,7 @@ type PersonalTokens = Pick<ReturnType<typeof personalTokens>, 'issue' | 'list' |
 /** Pass this verifier directly to createMcpServer. */
 export interface ResourceAuth<C extends object> {
   /** Verify credentials and resolve a fresh tool context or return an HTTP denial. */
-  authenticate(request: Request): Promise<Dispatch<C> | Response>;
+  authenticate(request: Request): Promise<AuthenticatedAccess<C> | Response>;
 }
 
 interface Metadata {

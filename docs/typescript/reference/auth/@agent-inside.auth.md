@@ -369,7 +369,7 @@ Pass this verifier directly to createMcpServer.
 ##### authenticate()
 
 ```ts
-authenticate(request: Request): Promise<Dispatch<C> | Response>;
+authenticate(request: Request): Promise<AuthenticatedAccess<C> | Response>;
 ```
 
 Verify credentials and resolve a fresh tool context or return an HTTP denial.
@@ -382,7 +382,7 @@ Verify credentials and resolve a fresh tool context or return an HTTP denial.
 
 ###### Returns
 
-`Promise`\<`Dispatch`\<`C`\> \| `Response`\>
+`Promise`\<`AuthenticatedAccess`\<`C`\> \| `Response`\>
 
 ---
 

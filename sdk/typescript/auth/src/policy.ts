@@ -1,4 +1,5 @@
-import type { PortableTools, ToolPreview } from '@agent-inside/core';
+import type { AuthenticatedAccess } from './access.js';
+import type { Tools, ToolPreview } from '@agent-inside/core';
 
 /** The verified user. Supply tenant and scope only when they are part of the app's identity. */
 export interface Principal {
@@ -21,7 +22,7 @@ export interface Identity extends Grant {
   expiresAt?: number;
 }
 
-type Tool = PortableTools[string];
+type Tool = Tools[string];
 /** Resolve current access once per request. Supplying resourceIds requires an explicit selection. */
 export interface Access<C extends object> extends Grant {
   /** Bind application services only after narrowing the grant. Return null to deny. */
@@ -94,15 +95,6 @@ export async function resolveAccess<C extends object>(policy: Policy<C>, input: 
   return { access, scopes: [...new Set(scopes)], resourceIds, accessVersion, credentialVersion };
 }
 
-export interface Dispatch<C extends object> {
-  context: C;
-  accessVersion: string;
-  /** Return a challenge only for a disclosable scope denial. */
-  challenge?(tool: Tool): Promise<Response | undefined>;
-  /** Consume the current caller's exact approval once. */
-  consumeApproval?: Access<C>['consumeApproval'];
-}
-
 export function bearerChallenge(
   metadataUrl?: string,
   error?: 'invalid_token' | 'invalid_request' | 'insufficient_scope',
@@ -117,7 +109,7 @@ export async function grant<C extends object>(
   policy: Policy<C>,
   identity: Identity,
   metadataUrl?: string,
-): Promise<Dispatch<C> | Response> {
+): Promise<AuthenticatedAccess<C> | Response> {
   if (
     !validScopes(identity.scopes) ||
     (identity.expiresAt !== undefined &&

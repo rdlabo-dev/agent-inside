@@ -21,6 +21,11 @@ const turn = await thread.run('A table for four tonight?');
 console.log(turn.text, turn.usage.totalTokens);
 ```
 
+If you export the model from a TypeScript library that emits declarations,
+import `type Provider` from `@agent-inside/core` and write
+`export const model: Provider = workersProvider(ai, gatewayId)`.
+The annotation keeps internal transport types out of your library's `.d.ts` files.
+
 Keep imports at module scope and run the example inside your handler.
 Replace the sample venue with an authorized
 service and [scope the store](../conversations.md#continue-a-thread)

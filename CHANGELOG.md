@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Breaking TypeScript type imports.** Six names have been removed. Runtime exports are unchanged by this cleanup.
+  - Replace `PortableTools` with `Tools`. Use `const tools = { stock } satisfies Tools` to keep exact keys and per-tool service requirements. Use `Tools<Context>` to enforce a common context.
+  - Drop the `AgentTools` annotation and let `createAgent({ model, tools })` infer hosted tools and retention settings. `Tools` covers portable operations only.
+  - Inline `ActionProjection` callbacks in `tool({ …, toModelOutput })` or annotate the callback's result parameter with the business result type.
+  - Infer `ModelCapabilities` in `defineProvider` or use `ProviderOptions<Id>['capabilities'][Id]`.
+  - Replace `JevBinding` with `Parameters<typeof workersJev>[0]`. For `ResponsesBinding` alone, use the host's generation binding type. `workersProvider` requires a `WorkersProviderBinding` that supports both operations.
+
 - **Breaking TypeScript change.** `bindTools()` returns a named map. Replace
   array destructuring with `const tools = bindTools({ stock })` and call
   `tools.stock(input)` or `tools.stock(input, { context })` when services are required.
@@ -137,7 +144,7 @@
   reservations. It replaces `reservedResponseTokens` from `/structured`.
   Choose one of `maxTurnTokens` and `maxOutputTokens` for a reservation.
   Monthly budgets use a fixed hold. Set generation limits on the run.
-  Use `PortableTools` for the shared tool map.
+  Use `satisfies Tools` for the shared tool map.
   Agent delegation and parent/root run IDs have been removed. Resolve pending
   delegated actions before upgrading. Snapshots containing delegated commands are rejected.
   Workspace `stepUp` receives the registered tool object. Compare it by identity.

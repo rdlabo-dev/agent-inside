@@ -18,18 +18,30 @@ Public
 
 ```ts
 
+// access.generated.d.ts
+import type { Tools, ToolPreview } from '@agent-inside/core';
+export interface RequestAccess<C> {
+    challenge?: ((tool: Tools[string]) => Promise<Response | undefined>) | undefined;
+    context: C;
+    consumeApproval?: undefined | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
+}
+export interface AuthenticatedAccess<C> extends RequestAccess<C> {
+    accessVersion: string;
+}
+
 // index.d.ts
 export { createMcpServer } from './server.js';
 export { type McpServer, type McpAuth, type AuthenticatedMcpServer, type AuthenticatedMcpServerOptions, type McpServerOptions, type McpRequestOptions, } from './types/server.js';
 
 // server.d.ts
-import type { PortableTools } from '@agent-inside/core';
+import type { Tools } from '@agent-inside/core';
 import type { AuthenticatedMcpServer, AuthenticatedMcpServerOptions, McpServer, McpServerOptions } from './types/server.js';
-export declare function createMcpServer<T extends PortableTools>(options: AuthenticatedMcpServerOptions<T>): AuthenticatedMcpServer;
-export declare function createMcpServer<T extends PortableTools>(options: McpServerOptions<T>): McpServer<T>;
+export declare function createMcpServer<T extends Tools>(options: AuthenticatedMcpServerOptions<T>): AuthenticatedMcpServer;
+export declare function createMcpServer<T extends Tools>(options: McpServerOptions<T>): McpServer<T>;
 
 // types/server.d.ts
-import type { PortableTools, ToolPreview, ToolServices } from '@agent-inside/core';
+import type { RequestAccess, AuthenticatedAccess } from '../access.generated.js';
+import type { Tools, ToolServices } from '@agent-inside/core';
 type Icon = {
     src: string;
     mimeType?: string;
@@ -50,7 +62,7 @@ interface SdkServer {
     };
     close(): Promise<void>;
 }
-export interface ServerOptions<T extends PortableTools> extends ServerInfo {
+export interface ServerOptions<T extends Tools> extends ServerInfo {
     sdk?(info: ServerInfo, access: {
         context: ToolServices<NoInfer<T>>;
     }): SdkServer;
@@ -67,26 +79,20 @@ export interface ServerOptions<T extends PortableTools> extends ServerInfo {
     }>;
     allowedOrigins?: readonly string[];
 }
-export type McpServerOptions<T extends PortableTools> = ServerOptions<T> & {
+export type McpServerOptions<T extends Tools> = ServerOptions<T> & {
     auth?: never;
 };
-export interface RequestAccess<C> {
-    challenge?: ((tool: PortableTools[string]) => Promise<Response | undefined>) | undefined;
-    context: C;
-    consumeApproval?: undefined | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
-}
 export interface McpAuth<C extends object> {
-    authenticate(request: Request): Promise<(RequestAccess<C> & {
+    authenticate(request: Request): Promise<(AuthenticatedAccess<C> & {
         scopes?: never;
-        accessVersion: string;
     }) | Response>;
 }
-export type AuthenticatedMcpServerOptions<T extends PortableTools> = ServerOptions<T> & {
+export type AuthenticatedMcpServerOptions<T extends Tools> = ServerOptions<T> & {
     auth: McpAuth<ToolServices<NoInfer<T>>>;
 };
-export type McpRequestOptions<T extends PortableTools> = RequestAccess<ToolServices<T>>;
-type AccessOptions<T extends PortableTools, A> = A & Record<Exclude<A extends unknown ? keyof A : never, keyof McpRequestOptions<T>>, never>;
-export interface McpServer<T extends PortableTools> {
+export type McpRequestOptions<T extends Tools> = RequestAccess<ToolServices<T>>;
+type AccessOptions<T extends Tools, A> = A & Record<Exclude<A extends unknown ? keyof A : never, keyof McpRequestOptions<T>>, never>;
+export interface McpServer<T extends Tools> {
     register<S extends SdkServer, A extends McpRequestOptions<T> = McpRequestOptions<T>>(sdk: S, access: AccessOptions<T, A>): S;
     handle<A extends McpRequestOptions<T>>(request: Request, options: AccessOptions<T, A>): Promise<Response>;
 }

@@ -1,6 +1,6 @@
 import { cachedTokens, FailedDecision } from '../failure.js';
 import { reportedCost } from '../../usage/cost.js';
-import type { DecisionInput, JevDecision } from '../../types/provider.js';
+import type { DecisionInput, DecisionProvider } from '../../types/provider.js';
 
 // Accept the official client's alpha.decisions resource. The host owns
 // credentials, request deadlines and the SDK version.
@@ -16,7 +16,7 @@ export function openRouterJev(
     }>;
   },
   model = 'typesafe/jev-1.14',
-): JevDecision {
+): DecisionProvider {
   return async (input, signal) => {
     signal?.throwIfAborted();
     const request = { decisionsRequest: { ...input, model } };

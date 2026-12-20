@@ -1,7 +1,7 @@
 # Public API review, 2026-12-20
 
 The original inventory covered 160 named exports across 23 entry points.
-After the SDK ownership review, 97 remain across 15 entry points.
+TypeScript exposes 81 names across 12 entry points. Python exposes 11 across 3.
 Counts include types and count each import path separately.
 The TypeScript API reports and Python module exports remain authoritative.
 This snapshot records why the public boundaries exist.
@@ -24,12 +24,12 @@ for its own users while remaining optional for a basic chat.
 | --- | --- | --- |
 | `auth` | `Access`, `AuthOptions`, `Grant`, `Identity`, `OAuthVerifier`, `PersonalToken`, `Principal`, `ResourceAuth`, `TokenInput`, `TokenStore`, `createAuth` | Validate a token for the resource and pass the verified identity and grant to the host. Personal tokens use the same revocation boundary. |
 | `auth/cloudflare` | `cloudflare` | Adapt a private authorization Service Binding to MCP without bundling the issuer. |
-| `core` | `ActionContext`, `Agent`, `AgentErrorCode`, `AgentEvent`, `AgentInput`, `AgentOf`, `AgentOptions`, `AgentResponse`, `AgentStorage`, `ExecutionConfig`, `FinishReason`, `Interrupt`, `PortableAction`, `PortableRead`, `PortableTools`, `Provider`, `RunEvent`, `RunOptions`, `RunResult`, `ScopedAgent`, `StreamedRun`, `Thread`, `ThreadRunOptions`, `ThreadStore`, `ToolContext`, `ToolKind`, `ToolOperation`, `ToolPreview`, `ToolServices`, `Tools`, `Usage`, `agentError`, `createAgent`, `errorMessage`, `memoryThreadStore`, `readAgentRequest`, `tool` | Define operations, run and observe a turn, carry the caller’s context, persist threads and resume a reviewed change. Storage and HTTP integration are optional. |
-| `core/provider` | `DecisionProvider`, `DirectProvider`, `ModelCapabilities`, `ProviderOptions`, `StructuredTransport`, `defineProvider`, `openAICompatible` | Connect a custom provider or compatible HTTP endpoint and report model capabilities. |
+| `core` | `ActionContext`, `Agent`, `AgentErrorCode`, `AgentEvent`, `AgentInput`, `AgentOf`, `AgentOptions`, `AgentResponse`, `AgentStorage`, `ExecutionConfig`, `FinishReason`, `Interrupt`, `PortableAction`, `PortableRead`, `Provider`, `RunEvent`, `RunOptions`, `RunResult`, `ScopedAgent`, `StreamedRun`, `Thread`, `ThreadRunOptions`, `ThreadStore`, `ToolContext`, `ToolKind`, `ToolOperation`, `ToolPreview`, `ToolServices`, `Tools`, `Usage`, `agentError`, `createAgent`, `errorMessage`, `memoryThreadStore`, `readAgentRequest`, `tool` | Define operations, run and observe a turn, carry the caller’s context, persist threads and resume a reviewed change. Storage and HTTP integration are optional. |
+| `core/provider` | `DecisionProvider`, `DirectProvider`, `ProviderOptions`, `StructuredTransport`, `defineProvider`, `openAICompatible` | Connect a custom provider or compatible HTTP endpoint and report model capabilities. |
 | `core/client` | `AgentClient`, `AgentClientError`, `ClientResult`, `createAgentClient`, `createReplyDecoder` | Send messages and decode streams. The [host posts approval decisions](../examples/typescript/approval-chat.mjs) to its own endpoint. |
-| `core/cloudflare` | `JevBinding`, `ResponsesBinding`, `WorkersProviderBinding`, `WorkersProviderOptions`, `workersJev`, `workersProvider` | Use Workers bindings for inference and separate decisions without an HTTP proxy. |
-| `core/tools` | `ActionProjection`, `bindTools`, `BoundTools`, `pageToolResult` | Project approved actions and page long tool results for direct callers. This paging is separate from MCP list cursors. |
-| `core/ai-sdk` | `AgentTools`, `AiSdkConnection`, `ModelProvider`, `aiSdk`, `aiSdkDecisions` | Adapt AI SDK models, decisions and provider usage to the same loop. |
+| `core/cloudflare` | `WorkersProviderBinding`, `WorkersProviderOptions`, `workersJev`, `workersProvider` | Use Workers bindings for inference and separate decisions without an HTTP proxy. |
+| `core/tools` | `bindTools`, `BoundTools`, `pageToolResult` | Project approved actions and page long tool results for direct callers. This paging is separate from MCP list cursors. |
+| `core/ai-sdk` | `AiSdkConnection`, `ModelProvider`, `aiSdk`, `aiSdkDecisions` | Adapt AI SDK models, decisions and provider usage to the same loop. |
 | `core/openrouter` | `openRouter`, `openRouterJev` | Select OpenRouter generation and review providers independently. |
 | `core/vercel` | `vercelGateway` | Connect through Vercel Gateway. |
 | `mcp` | `AuthenticatedMcpServer`, `AuthenticatedMcpServerOptions`, `McpAuth`, `McpRequestOptions`, `McpServer`, `McpServerOptions`, `createMcpServer` | Publish the same eligible operations through the official protocol server and check the caller again at invocation. |
@@ -42,6 +42,11 @@ for its own users while remaining optional for a basic chat.
 
 | Entry | Named exports | Replacement or owner |
 | --- | --- | --- |
+| `core` | `PortableTools` | Use `satisfies Tools` to preserve each definition's input and context. |
+| `core/ai-sdk` | `AgentTools` | Infer hosted tools and retention settings at `createAgent`. |
+| `core/tools` | `ActionProjection` | Infer the projection from the action's `toModelOutput`. |
+| `core/provider` | `ModelCapabilities` | Infer from `defineProvider` or use `ProviderOptions<Id>['capabilities'][Id]`. |
+| `core/cloudflare` | `JevBinding`, `ResponsesBinding` | Use `Parameters<typeof workersJev>[0]` for decisions or `WorkersProviderBinding` for both operations. |
 | `core` | `BudgetPolicyStore`, `BudgetStore`, `createBudget`, `memoryBudgetStore`, `monthlyBudget`, `reservedTokens` | The authenticated application reserves and settles balances. Pass the remaining allowance to each run or recovery. |
 | `core` | `summarizeRun` | [Display usage](../examples/typescript/usage.mjs) from the existing call records, preserving unknown totals. |
 | `core/client` | `agentAccept`, `isEventStream` | The client owns content negotiation and stream detection. |
@@ -58,7 +63,7 @@ for its own users while remaining optional for a basic chat.
 | `core/tools` | `ToolKind`, `approvedAction` | Import the enum from Core. Use thread approval or consume a decision at the direct call boundary. |
 | `auth/client` | `TokenForm`, `TokenIssueState`, `TokenIssuer`, `WorkspaceApproval`, `WorkspaceClient`, `WorkspaceClientOptions`, `WorkspaceConnection`, `WorkspaceConnections`, `WorkspaceConsent`, `WorkspaceState`, `createWorkspaceClient` | The application owns account management and login lifetime. |
 | `auth/mysql` | `MysqlWorkspaceOptions`, `createMysqlWorkspaceStore` | The application owns its storage schema. |
-| `core/portable` | `AgentEvent`, `PortableTools`, `ToolPreview`, `ToolServices` | Import the same types from Core. Type-only imports have no runtime cost. |
+| `core/portable` | `AgentEvent`, `PortableTools`, `ToolPreview`, `ToolServices` | Import the types from Core and use `Tools` for the map. Type-only imports have no runtime cost. |
 | `core/access` | `scopeGrant` | The verifier intersects current access and granted scopes. |
 | `core/context` | `Checkpoint`, `ReplyClaim`, `Transcript`, `TranscriptMessage`, `createReplySession`, `createTranscriptArchive`, `openTranscript`, `textPage`, `transcriptFormat` | The app owns presentation and pagination. Use thread storage for evidence, prior for selected dialogue and pageToolResult for large results. |
 | `core/context/schema` | `storedCheckpoint` | The runtime validates stored thread snapshots. Applications validate their own rows. |

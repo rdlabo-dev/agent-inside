@@ -1,8 +1,8 @@
-import { createAgent, tool, type Provider, type ToolContext } from '@agent-inside/core';
-import { createAuth, type Grant, type TokenStore } from '@agent-inside/auth';
-import { ToolKind } from '@agent-inside/core';
+import { createAgent, tool, type Provider, type ToolContext, type Tools, ToolKind } from '@agent-inside/core';
+import { createAuth, type Access, type Grant, type TokenStore } from '@agent-inside/auth';
+import { bindTools } from '@agent-inside/core/tools';
 
-import { createMcpServer, type AuthenticatedMcpServerOptions } from '@agent-inside/mcp';
+import { createMcpServer, type AuthenticatedMcpServerOptions, type McpAuth } from '@agent-inside/mcp';
 import { z } from 'zod';
 
 declare const storage: TokenStore;
@@ -46,3 +46,29 @@ export const write = tool({
   execute: () => true,
 });
 export const proposal = tool({ ...definition, kind: ToolKind.Proposal });
+
+const catalog = { ...tools, read, write } satisfies Tools;
+export const bound = bindTools(catalog);
+bound.read({ sku: 'red' });
+bound.inventory({ sku: 'red' }, { context: { count: 3 } });
+// @ts-expect-error A catalog with mixed service requirements still needs inventory context.
+bound.inventory({ sku: 'red' });
+// @ts-expect-error Adapter callbacks are unavailable on direct calls.
+bound.read({ sku: 'red' }, { onActionStart() {} });
+
+// Auth policy methods can be specialized by the host.
+const policy: Access<object> = {
+  scopes: [],
+  accessVersion: '1',
+  context: () => ({}),
+  async consumeApproval(name: 'save') {
+    return name;
+  },
+};
+void policy;
+// @ts-expect-error A verified MCP grant requires an access version.
+const incomplete: McpAuth<object> = { authenticate: async () => ({ context: {} }) };
+// @ts-expect-error The verifier must resolve scopes before dispatch.
+const unresolved: McpAuth<object> = { authenticate: async () => ({ context: {}, accessVersion: '1', scopes: [] }) };
+void incomplete;
+void unresolved;
