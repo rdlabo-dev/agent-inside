@@ -10,6 +10,8 @@ export interface Interrupt {
 }
 /** Public thread and usage information returned alongside a reply. */
 export interface ResponseMetadata {
+  /** Business outcome of an explicit decision or receipt lookup, for localized UI. */
+  actionStatus?: 'completed' | 'declined' | 'not_executed';
   threadId: string | null;
   usage: { totalTokens: number | null };
 }

@@ -197,7 +197,7 @@ test('the shared server checks tenant and user before inference and rebinds auth
   };
   const session = {};
   for (const missing of [{ userId: undefined }, { tenantId: ' ' }])
-    await assert.rejects(handleInventory(assistant, post(), { ...alice, ...missing }, session), /scope/);
+    await assert.rejects(handleInventory(assistant, post(), { ...alice, ...missing }, session), /owner/);
   const first = await handleInventory(assistant, post(), alice, session);
   assert.equal(first.status, 200);
   assert.ok(session.threadId);
@@ -207,7 +207,7 @@ test('the shared server checks tenant and user before inference and rebinds auth
     { ...alice, tenantId: 'venue-2' },
   ]) {
     // The foreign session presents the original ID. Clear only its own stale reference.
-    const foreignSession = { threadId: session.threadId };
+    const foreignSession = { ...session };
     const denied = await handleInventory(assistant, post(), foreign, foreignSession);
     assert.equal(foreignSession.threadId, undefined);
     assert.equal(session.threadId, first.headers.get('X-Thread-Id'));
@@ -249,11 +249,7 @@ test('Workers binds approval, execution and metering to one scoped request', asy
     execute: (_, options) => seen.push(options.context),
   });
   const assistant = createAgent({ model: provider, tools: { reserve } });
-  const session = {
-    scope: ['venue', 'alice'],
-    context: { allowed: true, secret: 'never-send' },
-    limits: { tokenBudget: 992 },
-  };
+  const session = { context: { allowed: true, secret: 'never-send' }, limits: { tokenBudget: 992 } };
   const response = await handleAgent(assistant, post(), session);
   assert.equal(response.status, 200);
   assert.equal((await response.json()).meta.usage.totalTokens, 7);
@@ -342,7 +338,7 @@ test('Workers filters reads and actions before routing and preserves only reply 
   };
   const { provider, requests } = workers([['reserve', { sku: 'red' }], answer, answer]);
   const agent = createAgent({ model: provider, tools });
-  const session = { scope: ['venue', 'alice'], context: {} };
+  const session = { context: {} };
   await handleAgent(agent, post(), session);
   const next = await handleAgent(agent, post(), session);
   assert.equal(next.status, 200);
@@ -383,7 +379,7 @@ test('Workers narrows Jev and execution per request without rebuilding the regis
     draft: tool({ ...stock, kind: ToolKind.Proposal }),
   };
   const agent = createAgent({ model: provider, tools });
-  const session = { scope: ['venue', 'bob'], context: {} };
+  const session = { context: {} };
   const first = await handleAgent(agent, post(), { ...session });
   assert.equal(first.status, 200);
   assert.match(JSON.stringify(requests[0].body.questions.read), /stock/);
@@ -488,7 +484,7 @@ test('direct async read validation is reused for execution and retains history',
       }),
     },
   }).threads({ conversations });
-  assert.equal((await agent.thread({ scope: ['local'] }).run('red stock?')).text, '12 bottles');
+  assert.equal((await agent.thread().run('red stock?')).text, '12 bottles');
   assert.equal(checks, 1);
   assert.equal(reads, 1);
   assert.deepEqual(JSON.parse(saved).state.recent, ['red stock?', '12 bottles']);

@@ -166,7 +166,7 @@ test('an error after progress produces a single sanitized terminal event', async
       },
     },
   });
-  const run = agent.thread({ scope: ['venue'] }).runStreamed(post(), { context: options(() => 12).context });
+  const run = agent.thread().runStreamed(post(), { context: options(() => 12).context });
   const body = await (await run.toResponse()).text();
   assert.match(body, /event: progress/);
   assert.equal(body.match(/event: error/g)?.length, 1);
@@ -185,7 +185,7 @@ test('opening SSE keeps the thread locked until storage commits', async () => {
     await release.promise;
     await originalSave(key, value);
   };
-  const thread = inventoryAgent(sdkOptions(localProvider), { conversations: store }).thread({ scope: ['venue'] });
+  const thread = inventoryAgent(sdkOptions(localProvider), { conversations: store }).thread();
   const settings = { context: options(() => 12).context };
   const first = thread.runStreamed(post(), settings);
   const response = await first.toResponse();

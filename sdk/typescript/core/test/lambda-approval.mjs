@@ -1,7 +1,7 @@
 import { sdkOptions, scenarioAgent as createAgent } from '../../../../test/model-fixture.mjs';
 // One local Lambda invocation per process. The test directory stands in for a
 // shared durable store. Lambda's own local disk cannot coordinate cold starts.
-import { appendFile, mkdir, readFile, rmdir } from 'node:fs/promises';
+import { appendFile, writeFile, mkdir, readFile, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { tool } from '@agent-inside/core';
@@ -52,7 +52,10 @@ const agent = createAgent({ model: sdkOptions(actionSdk([])), tools: { reserve }
 
 async function handler(event) {
   const principal = event.requestContext.authorizer;
-  const scope = [principal.tenantId, principal.userId, JSON.stringify(principal.scopeId)];
+  // This application owns a single booking per signed-in account.
+  const session = join(directory, 'session');
+  const owner = JSON.stringify([principal.tenantId, principal.userId, principal.scopeId]);
+
   const context = async () => ({
     principal,
     canReserve: JSON.parse(await readFile(join(directory, 'permissions'), 'utf8')).includes('reserve'),
@@ -65,9 +68,14 @@ async function handler(event) {
   let response;
   if (event.path === '/resume') {
     const { threadId, ...decision } = await request.json();
-    response = (await agent.thread({ id: threadId, scope }).resume(decision, { context })).toResponse();
+    const saved = JSON.parse(await readFile(session, 'utf8'));
+    if (saved.owner !== owner || saved.threadId !== threadId)
+      return { statusCode: 404, body: JSON.stringify({ code: 'thread_not_found' }) };
+    response = (await agent.thread({ id: threadId }).resume(decision, { context })).toResponse();
   } else {
-    response = (await agent.thread({ scope }).run(request, { context })).toResponse();
+    const thread = agent.thread();
+    response = (await thread.run(request, { context })).toResponse();
+    if (response.ok) await writeFile(session, JSON.stringify({ owner, threadId: thread.id }));
   }
   return { statusCode: response.status, body: await response.text() };
 }

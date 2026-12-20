@@ -15,7 +15,7 @@ Bind a model to application tools. Plain functions are reads.
 #### `handle`
 
 ```python
-handle(self, request, *, thread_id: str | None | Literal[False] = None, scope=None, output=None, serialize=None, serialize_proposal=None, **options)
+handle(self, request, *, thread_id: str | None | Literal[False] = None, output=None, serialize=None, serialize_proposal=None, **options)
 ```
 
 Handle a message or decision. Pass None for a new thread, its ID to continue or False to skip history.
@@ -31,10 +31,10 @@ Store completed turns. Supply a version to checkpoint reads and journal actions.
 #### `thread`
 
 ```python
-thread(*, id=None, scope=None)
+thread(*, id=None)
 ```
 
-Start a conversation, or reopen one under its original owner scope.
+Start a conversation, or reopen one by a host-authorized ID.
 
 #### `run_streamed`
 
@@ -79,7 +79,7 @@ Report a failed provider call. Set replay_safe only when the generation can safe
 ### `Result`
 
 ```python
-Result(text: str | None, finish_reason: str, usage: Usage, run_id: str = (lambda: str(uuid.uuid4()))(), error_code: str | None = None, retry_after_ms: int | None = None, output: object = None, proposal: dict | None = None, interrupt: Interrupt | None = None, trace: tuple = (), thread_id: str | None = None)
+Result(text: str | None, finish_reason: str, usage: Usage, run_id: str = (lambda: str(uuid.uuid4()))(), error_code: str | None = None, retry_after_ms: int | None = None, output: object = None, proposal: dict | None = None, interrupt: Interrupt | None = None, trace: tuple = (), thread_id: str | None = None, action_status: Literal['completed', 'declined', 'not_executed'] | None = None)
 ```
 
 The outcome of one turn, including its finish reason, usage and any answer or proposal.
@@ -91,7 +91,7 @@ Group finish reasons for display, reporting proposals and pending approvals as i
 ### `Thread`
 
 ```python
-Thread(agent, thread_id=None, *, scope=None)
+Thread(agent, thread_id=None)
 ```
 
 Serialize turns in one conversation and retain completed question and answer pairs.
@@ -151,7 +151,7 @@ Token counts and cost in USD for a turn, with per-call details. Unknown totals a
 ### `tool`
 
 ```python
-tool(*, kind: ToolKind | None = None, enabled=_UNSET, title=None, preview=None, preview_in_chat=False, to_model_output=None, paginate=False)
+tool(*, kind: ToolKind | None = None, enabled=_UNSET, title=None, preview=None, preview_in_chat=False, reconcile=None, to_model_output=None, paginate=False)
 ```
 
 Infer an action from preview, otherwise a read. Declare other writes with ToolKind.ACTION. Set preview_in_chat=True to offer quotes under the same access check.
@@ -163,7 +163,7 @@ Chat allows omitted enabled. MCP requires an explicit boolean or predicate. None
 ### `create_mcp_server`
 
 ```python
-create_mcp_server(name, *, tools, allowed_hosts, allowed_origins=(), version='', max_calls_per_second=100, max_result_bytes=1024 * 1024, page_size=None, context=None, operation=None, tool_metadata=None, **sdk_options)
+create_mcp_server(name, *, tools, allowed_hosts, allowed_origins=(), version='', max_calls_per_second=None, max_result_bytes=1024 * 1024, page_size=None, context=None, operation=None, consume_approval=None, tool_metadata=None, **sdk_options)
 ```
 
 Serve authorized tools at /mcp. Pass server info and non-tool callbacks directly to the MCP SDK's Server.

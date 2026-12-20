@@ -41,7 +41,6 @@ test('a second permissioned read works offline without changing the model or MCP
   assert.equal(output, 'Chat: ' + expected + '\nMCP: ' + expected);
 });
 
-const ownerScope = { scope: [principal.tenantId, principal.userId] };
 async function setup(t, confirmation = false, skuSchema = z.string(), preview = false) {
   const writes = [],
     log = [];
@@ -100,7 +99,7 @@ async function setup(t, confirmation = false, skuSchema = z.string(), preview = 
 
 test('one preview-enabled action serves direct, chat and MCP calls with independent approvals', async t => {
   const { agent, settings, call, writes, log, operation } = await setup(t, false, z.string(), true);
-  const turn = await agent.thread(ownerScope).run('Reserve red', settings);
+  const turn = await agent.thread().run('Reserve red', settings);
   assert.equal(turn.finishReason, 'completed');
   assert.equal(turn.text, 'Reserved. 11 remain.');
   assert.doesNotMatch(JSON.stringify(log), /remainingStock|11 remain/);
@@ -122,7 +121,7 @@ test('one preview-enabled action serves direct, chat and MCP calls with independ
 
 test('MCP cannot consume a pending chat confirmation', async t => {
   const { agent, settings, call, writes } = await setup(t, true);
-  const thread = agent.thread(ownerScope);
+  const thread = agent.thread();
   const turn = await thread.run('Reserve red', settings);
   assert.equal(turn.finishReason, 'interrupted');
   assert.deepEqual((await call()).structuredContent, { status: 'confirmation_required' });
@@ -135,7 +134,7 @@ test('MCP cannot consume a pending chat confirmation', async t => {
 
 test('permission removal hides a listed MCP tool and blocks the pending chat write', async t => {
   const { agent, settings, client, call, writes, revoke } = await setup(t, true);
-  const thread = agent.thread(ownerScope);
+  const thread = agent.thread();
   const turn = await thread.run('Reserve red', settings);
   assert.equal(turn.finishReason, 'interrupted');
   assert.deepEqual(
@@ -154,7 +153,7 @@ for (const cancel of [false, true])
   test('saved approval after disconnect, explicit cancellation=' + cancel, async t => {
     const { agent, settings, writes, operation, client, log } = await setup(t, true);
     const controller = new AbortController();
-    const thread = agent.thread(ownerScope);
+    const thread = agent.thread();
     const run = thread.runStreamed('reserve red', {
       ...settings,
       signal: controller.signal,
@@ -172,7 +171,7 @@ for (const cancel of [false, true])
     assert.deepEqual(await operation(args, access), { status: 'confirmation_required' });
     assert.equal((await client.callTool({ name: 'reserve', arguments: { sku: 1 } })).isError, true);
     assert.equal(writes.length, 0);
-    const device = agent.thread({ ...ownerScope, id: thread.id });
+    const device = agent.thread({ id: thread.id });
     const approval = { interruptId: interrupt.interruptId, approved: true };
     const calls = log.length;
     if (cancel) await device.resume({ ...approval, approved: false }, settings);
@@ -184,7 +183,7 @@ for (const cancel of [false, true])
 
 test('approval cannot rebuild the order from a changed selection', async t => {
   const { agent, settings, writes, log } = await setup(t, true);
-  const thread = agent.thread(ownerScope);
+  const thread = agent.thread();
   const { interrupt } = await thread.run('reserve red', settings);
   const saved = { interruptId: interrupt.interruptId, approved: true };
   const calls = log.length;
@@ -219,7 +218,7 @@ test('async validation runs once per dispatch and again on the saved input at ap
     return valid && value === 'red';
   });
   const { agent, settings, client, writes, call } = await setup(t, true, sku);
-  const thread = agent.thread(ownerScope);
+  const thread = agent.thread();
   const pending = await thread.run('reserve red', settings);
   assert.equal(pending.finishReason, 'interrupted');
   assert.equal(calls, 1);
@@ -243,7 +242,7 @@ test('shared async tool schemas admit valid calls once and reject invalid calls 
     return value === 'red';
   });
   const { agent, settings, call, writes } = await setup(t, false, sku);
-  assert.equal((await agent.thread(ownerScope).run('reserve red', settings)).finishReason, 'completed');
+  assert.equal((await agent.thread().run('reserve red', settings)).finishReason, 'completed');
   assert.equal(checks, 1);
   assert.equal((await call()).structuredContent.status, 'completed');
   assert.equal(checks, 2);
@@ -253,7 +252,7 @@ test('shared async tool schemas admit valid calls once and reject invalid calls 
     false,
     z.string().refine(async () => false),
   );
-  await denied.agent.thread(ownerScope).run('reserve red', denied.settings);
+  await denied.agent.thread().run('reserve red', denied.settings);
   assert.deepEqual(denied.writes, []);
 });
 
@@ -384,7 +383,7 @@ test('authenticated MCP advertises the application ISO date schema', async t => 
   assert.equal(date.format, 'date');
 });
 
-test('the shared playground retains scopes when starting a new thread', () => {
+test('the shared playground retains its tools when starting a new thread', () => {
   const output = execFileSync(process.execPath, ['examples/typescript/playground.mjs', '--shared', 'shortage'], {
     cwd: new URL('../', import.meta.url),
     encoding: 'utf8',

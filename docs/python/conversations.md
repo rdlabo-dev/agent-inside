@@ -19,7 +19,7 @@ if first.finish_reason == "completed":
 
 Expect 7 or 8 pm for four and only 8 pm for six. The agent keeps the 100
 most recently saved conversations in memory. A restart or eviction clears
-them. With either storage option, an unknown ID or a different owner returns
+them. With either storage option, an unknown ID returns
 `status="error"` and `error_code="thread_not_found"` before inference.
 If the first turn fails without a checkpoint, retry on the original thread.
 Its ID becomes available to other requests after the first completed turn.
@@ -39,29 +39,27 @@ Use `None` for a new conversation and supply its ID to continue.
 saved = agent.threads(store)
 
 async def reply(session, question, shop):
-    scope = [session.tenant_id, session.user_id, shop.id, shop.membership_revision]
-    thread = saved.thread(id=session.thread_id, scope=scope)
+    thread = saved.thread(id=session.thread_id)
     turn = await thread.run(question, context=shop)
     if turn.finish_reason == "completed":
         session.thread_id = thread.id
     return turn
 ```
 
-Use a nonempty sequence of strings or a stable owner string. Never accept a client-supplied scope.
-Change the scope when the same tools expose different records. Start a new
+Only reopen thread IDs authorized by the server for the current caller, resource and membership revision. Start a new
 thread when the tool set changes. Keep a retention policy for saved answers.
 If your app already owns the transcript, [supply completed pairs](context.md).
 
 ## Resume an action
 
 For a [versioned action](confirmation.md), save the thread ID when the
-turn pauses too. Rebuild the [booking scope and context](http.md#share-one-agent)
-from current access and the saved operation ID. Pass the
+turn pauses too. Rebuild the [booking access and context](http.md#share-one-agent)
+from current access for the same reservation. Pass the
 guest’s explicit decision with the ID of the preview they saw.
 
 ```python
 saved = agent.threads(store, version="booking-v1")
-thread = saved.thread(id=thread_id, scope=scope)
+thread = saved.thread(id=thread_id)
 turn = await thread.resume(interrupt_id=interrupt_id, approved=approved, context=ctx)
 ```
 

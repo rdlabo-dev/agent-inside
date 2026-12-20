@@ -13,9 +13,9 @@ from thread_store import memory_store
 
 
 class ChatHTTP(unittest.IsolatedAsyncioTestCase):
-    def client(self, agent, options, scope="owner"):
+    def client(self, agent, options):
         async def chat(request):
-            return await agent.handle(request, scope=scope, **options)
+            return await agent.handle(request, **options)
 
         app = Starlette(routes=[Route("/chat", chat, methods=["POST"])])
         return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="https://test")
@@ -108,7 +108,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
                 choice = {"interruptId": key, "approved": True}
                 self.assertEqual((await client.post("/chat", json=choice)).status_code, 400)
                 options = {"thread_id": thread_id, "context": ctx}
-                async with self.client(agent, options, scope="other") as other:
+                async with self.client(agent, {**options, "thread_id": "missing"}) as other:
                     self.assertEqual((await other.post("/chat", json=choice)).status_code, 404)
                 async with self.client(agent, options) as saved:
                     for extra in (
@@ -126,7 +126,10 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
                         response = await saved.post("/chat", json=choice, headers={"accept": accept})
                         self.assertEqual(response.status_code, 200)
                         self.assertEqual(response.json()["data"]["finishReason"], "completed")
-                        self.assertEqual(response.json()["meta"], {"threadId": thread_id, "usage": {"totalTokens": 0}})
+                        self.assertEqual(
+                            response.json()["meta"],
+                            {"threadId": thread_id, "usage": {"totalTokens": 0}, "actionStatus": "completed"},
+                        )
                     self.assertEqual(ctx["writes"], [4])
                     self.assertEqual(len(model.requests), 1)
 
@@ -185,14 +188,14 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
 
     async def test_only_sdk_thread_errors_are_not_found(self):
         store = memory_store()
-        store.records["owner", "a"] = {"id": "a", "scope": "another"}
+        store.records["a"] = {"id": "a", "scope": "another"}
         agent = Agent(Model()).threads(store)
         async with self.client(agent, {"thread_id": "a"}) as client:
             response = await client.post("/chat", json={"message": "hello"})
             self.assertEqual(response.status_code, 404)
             self.assertEqual(response.json()["code"], "thread_not_found")
 
-        def broken_store(scope, key):
+        def broken_store(key):
             raise PermissionError("private app error")
 
         for accept in ("application/json", "text/event-stream"):
@@ -233,11 +236,11 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
     async def test_local_id_resolves_on_run_and_failures_do_not_evict_history(self):
         model = Model({"text": "four"}, {"text": "six"})
         agent = Agent(model)
-        first = agent.thread(scope="owner")
-        reopened = agent.thread(scope="owner", id=first.id)
+        first = agent.thread()
+        reopened = agent.thread(id=first.id)
         await first.run("table")
         for _ in range(100):
-            await agent.thread(scope="owner").run("blocked", limits={"max_steps": 0})
+            await agent.thread().run("blocked", limits={"max_steps": 0})
         result = await reopened.run("again")
         self.assertEqual(result.text, "six")
         self.assertEqual(model.requests[1]["history"], [{"user": "table", "assistant": "four"}])

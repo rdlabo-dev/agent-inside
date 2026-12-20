@@ -293,21 +293,21 @@ where value is the routing policy including the classification. Use `charge.cost
 Run `python -I examples/python/recovery.py` with the installed wheel.
 The [SQLite example](../examples/python/recovery.py) simulates a lost
 response after committing a reservation. It reopens the conversation,
-rejects an unrelated request and prints `Reserved red.` after checking
+rejects an unrelated request and reports one change for three guests after checking
 the receipt. It asserts that only one reservation exists.
 
-Keep the owner scope, thread ID and server-generated run ID. The locked
-row supplies `journal(run_id)` for that operation. Keep this journal private.
+Authorize the thread ID and retain the server-generated run ID. The locked
+row stores a private record unless you supply `journal(run_id)`.
 A new request needs its own run ID even when the question is identical.
 After a disconnect, use the same store and tool contract.
 
 ```python
 saved = Agent(model, tools=tools).threads(store, version="booking-v1")
-thread = saved.thread(id=thread_id, scope=owner)
+thread = saved.thread(id=thread_id)
 turn = await thread.recover(run_id, context=services)
 ```
 
-A saved claim leads to `journal.reconcile(call)`. Check current access
+A saved claim triggers the tool’s reconciliation callback or the external journal’s `reconcile(call)`. Check current access
 before disclosing a receipt. An uncertain outcome must stay unresolved
 until the business service can verify it. Recovery never repeats a claimed
 write. See [recovery](../docs/python/execution.md) for read checkpoints.
@@ -316,7 +316,7 @@ write. See [recovery](../docs/python/execution.md) for read checkpoints.
 
 Recovery cannot supply consent. Show `turn.interrupt.preview` to the
 authenticated guest and bind the decision to `turn.interrupt.id`. On an
-explicit response, resume the same scoped thread. Supply the current
+explicit response, resume the same authorized thread. Supply the current
 `limits["token_budget"]` on each run that can start model work.
 
 ```python

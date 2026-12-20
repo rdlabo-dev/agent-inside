@@ -52,12 +52,7 @@ function validRequest(input: TokenInput) {
 }
 
 function ownsToken(token: PersonalToken, owner: Principal, resource: string) {
-  return (
-    token.resource === resource &&
-    token.principal.userId === owner.userId &&
-    token.principal.tenantId === owner.tenantId &&
-    token.principal.scopeId === owner.scopeId
-  );
+  return token.resource === resource && JSON.stringify(snapshot(token.principal)) === JSON.stringify(owner);
 }
 
 export function personalTokens<C extends object>(storage: TokenStore, resource: string, policy: Policy<C>) {

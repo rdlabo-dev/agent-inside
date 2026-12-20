@@ -93,6 +93,11 @@ Check that an authorized read appears in `tools/list`. Actions remain hidden
 until the membership provides [`consumeApproval`](https://github.com/rdlabo-dev/agent-inside/blob/main/sdk/typescript/mcp/README.md#host-approval).
 A revoked grant must stop the call even if the user just approved the change.
 
+Pass only stable identity fields to `principal`. Only `userId` is required.
+Use your own identifiers, such as `{ userId, workspace, project }`. Every
+field participates in credential ownership. Pass a deliberate projection
+of the verified identity, never a whole session or a token payload.
+
 ## Select stores at consent
 
 Use the app's own store picker. Return the current store IDs as

@@ -34,11 +34,11 @@ class Agent:
         agent._running = {}
         return agent
 
-    def thread(self, *, id=None, scope=None):
-        """Start a conversation, or reopen one under its original owner scope."""
+    def thread(self, *, id=None):
+        """Start a conversation, or reopen one by a host-authorized ID."""
         if id is not None and (not isinstance(id, str) or not id.strip()):
             raise ValueError("Invalid thread ID")
-        return Thread(self, id, scope=scope)
+        return Thread(self, id)
 
     def run_streamed(self, question: str, **options):
         """Yield progress events and a final run.completed event with the Result. Closing cancels unfinished work."""

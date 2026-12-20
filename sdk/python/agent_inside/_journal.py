@@ -24,7 +24,7 @@ async def _cancel_record(journal, record, state):
 
 
 def _fingerprint(record):
-    # Persist a comparison key, never approval evidence, in conversation storage.
+    # Compare the exact offer across saves, including a separately stored journal.
     data = json.dumps(record, sort_keys=True, allow_nan=False, separators=(",", ":"))
     return hashlib.sha256(data.encode()).hexdigest()
 
@@ -57,6 +57,43 @@ async def _retire_offer(journal, checkpoint, record, *, expired_only=False):
 
 def _now_ms():
     return time.time_ns() // 1_000_000
+
+
+class _LockedJournal:
+    """Single writer under the conversation lock. Persist the claim before dispatch."""
+
+    def __init__(self, checkpoint, save):
+        self._checkpoint = checkpoint
+        self._save = save
+
+    def load(self):
+        return deepcopy(self._checkpoint.get("record"))
+
+    async def _replace(self, expected, record):
+        if self.load() != expected:
+            return False
+        self._checkpoint["record"] = deepcopy(record)
+        await self._save()
+        return True
+
+    cancel = _replace
+
+    async def pending(self, record):
+        old = self.load()
+        if old and old["state"] != "pending":
+            return False
+        return await self._replace(old, record)
+
+    async def claim(self, record):
+        if not await self._replace({**record, "state": "pending"}, record):
+            return False
+        return dict(claimed=record, authorized=True, valid=True, revision=record["previewResult"]["revision"])
+
+    def preview(self, name, args):
+        raise ValueError("Supply a tool preview or an application journal")
+
+    def reconcile(self, call):
+        return {"status": "unknown"}
 
 
 class _RecoveryJournal:
@@ -119,6 +156,9 @@ class _RecoveryJournal:
             self.check_deadline()
             # Recover the displayed quote. Only an explicit decision requests a fresh quote.
             self.restored_preview = deepcopy(saved["previewResult"])
+        # An exact retry after dispatch can only enter Rust receipt reconciliation.
+        if saved["state"] == "claimed" and self._decision and self._decision[1] and key == self._checkpoint["pending"]:
+            return saved
         if self._decision:
             action = resume_decision(
                 saved["state"], self._decision[1], key == self._checkpoint["pending"], self._expired(), False

@@ -50,7 +50,7 @@ for (const interrupt of [false, true]) {
     });
     const thread = createAgent({ ...sdkOptions(actionSdk([])), tools: { reserve } })
       .threads({ conversations: lockedStore() }, { checkpoints: true, version: '1' })
-      .thread({ scope: ['tenant', 'user'] });
+      .thread();
     const first = await thread.run('reserve');
     if (interrupt) {
       const { interruptId } = first.interrupt;
@@ -90,7 +90,7 @@ for (const approval of ['required', 'not_required']) {
     });
     const thread = createAgent({ ...sdkOptions(actionSdk([])), tools: { reserve } })
       .threads({ conversations: lockedStore() }, { checkpoints: true, version: '1' })
-      .thread({ scope: ['tenant', 'user'] });
+      .thread();
     const first = await thread.run('reserve');
     const renewed =
       approval === 'required'

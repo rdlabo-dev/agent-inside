@@ -1,5 +1,5 @@
 import type { TurnUsage, UsageRecord } from './usage.js';
-import type { Interrupt } from './wire.js';
+import type { Interrupt, ResponseMetadata } from './wire.js';
 import type { FinishReason, TraceEntry } from './events.js';
 import type { AgentErrorCode } from './errors.js';
 
@@ -53,7 +53,7 @@ type Completed<T> = [T] extends [never]
 /** Inspect finishReason to distinguish a completed reply, a pending decision or a stopped run. */
 export type RunResult<T = never, I extends string | null = string | null> = TurnDetails<I> &
   (
-    | ({ finishReason: 'completed'; errorCode?: never } & Completed<T>)
+    | ({ finishReason: 'completed'; errorCode?: never; actionStatus?: ResponseMetadata['actionStatus'] } & Completed<T>)
     | (I extends null
         ? never
         : {

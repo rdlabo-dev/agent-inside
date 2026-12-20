@@ -85,9 +85,9 @@ def quote(guests: int, *, context):
     }
 
 @tool(enabled=lambda ctx: ctx.can_edit, preview=quote, preview_in_chat=True)
-def update(guests: int, *, context, expected_version):
+def update(guests: int, *, context, expected_version, idempotency_key):
     """Change the party size of the selected booking"""
-    return context.booking.commit(guests, expected_version, context.operation_id)
+    return context.booking.commit(guests, expected_version, idempotency_key)
 
 booking_tools = [update]
 ```

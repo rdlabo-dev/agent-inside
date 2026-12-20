@@ -40,9 +40,12 @@ export interface AuthenticatedAccess<C> extends RequestAccess<C> {
 }
 
 // cloudflare.d.ts
-import { type Identity, type Principal } from './index.js';
+import { type Identity } from './index.js';
 import type { Policy } from './policy.js';
-type Consent = Omit<Principal, 'userId'> & Pick<Identity, 'credentialVersion' | 'resourceIds'>;
+type Consent = {
+    tenantId?: string;
+    scopeId?: string | null;
+} & Pick<Identity, 'credentialVersion' | 'resourceIds'>;
 interface Binding {
     validateToken(resource: string, token: string): Promise<{
         userId: string;
@@ -103,8 +106,7 @@ export declare function createAuth<C extends object, O extends AuthOptions<C>>(o
 import type { Tools, ToolPreview } from '@agent-inside/core';
 export interface Principal {
     readonly userId: string;
-    readonly tenantId?: string;
-    readonly scopeId?: string | null;
+    readonly [field: string]: string | null | undefined;
 }
 export interface Grant {
     readonly scopes: readonly string[];

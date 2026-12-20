@@ -53,14 +53,14 @@ export async function chat(request: Request, session: { threadId?: string }) {
 
 Start with an empty session object. A 404 clears a stale ID.
 Let the user start again. Do not replay the message. For persistence across
-restarts, [attach a store and bind the owner](conversations.md#persist-a-conversation).
+restarts, [attach a store and authorize the ID](conversations.md#persist-a-conversation).
 
 ## Share one agent
 
 To accept messages and decisions on the same route, switch to the
 [versioned booking agent](confirmation.md#register-once-decide-per-request).
 Apply approval permissions and CSRF protection to both. Derive the
-[scope and context](#per-user-tool-permissions) on every request from the
+[access and context](#per-user-tool-permissions) on every request from the
 authenticated guest, selected venue, booking and current membership.
 
 For the booking example, run the following handler under a session lock.
@@ -71,7 +71,7 @@ The first response uses JSON so a failed stream cannot leave a provisional ID.
 type ChatSession = { threadId?: string };
 export async function chat(
   request: Request, session: ChatSession,
-  scope: readonly [string, ...string[]], context: BookingContext['context'],
+  context: BookingContext['context'],
 ) {
   const { threadId } = session;
   if (threadId === undefined) {
@@ -79,7 +79,7 @@ export async function chat(
     headers.set('Accept', 'application/json');
     request = new Request(request, { headers });
   }
-  const response = await agent.handle(request, { threadId, scope, context });
+  const response = await agent.handle(request, { threadId, context });
   if (response.status === 404) delete session.threadId;
   if (threadId === undefined && response.ok) {
     const id = response.headers.get('X-Thread-Id');
@@ -118,9 +118,10 @@ validate application fields separately and keep permissions and limits server-si
 
 ## Per-user tool permissions
 
-Derive `scope` from the authenticated session on every request, including
-approval and recovery. Include tenant, user, selected resource and a membership
-revision that changes on revocation or reissue. Bind a new handle for each request.
+Only restore a thread from an authenticated, server-owned session for this
+guest, venue, booking and membership revision. Check this binding before
+every turn, decision, cancellation and recovery. Start a fresh conversation
+when access or the target changes. Never use a client ID as authorization. Bind a new handle for each request.
 
 Pass a private object for a snapshot or a function for changing access.
 Core calls the function after acquiring the lock, then rechecks availability
@@ -130,13 +131,12 @@ the turn.
 
 ```ts
 const { tenantId, userId, venueId, bookingId, membershipRevision } = session;
-const scope = [tenantId, userId, venueId, bookingId, membershipRevision] as const;
 const context = async () => {
   const member = await membership(tenantId, userId, venueId);
   if (!member || member.revision !== membershipRevision) return null;
   return member.servicesForBooking(bookingId);
 };
-return agent.handle(request, { threadId: session.threadId, scope, context });
+return agent.handle(request, { threadId: session.threadId, context });
 ```
 
 Set `enabled` on each tool according to the caller’s permissions. A disabled
@@ -144,9 +144,7 @@ tool is excluded from discovery and direct execution. Enforce record ownership
 and recheck changing access in the service before committing a write.
 
 The agent partitions history by the effective tool names, independent of order.
-Start a fresh chat after a permission change. To invalidate history when
-the same tools expose different records, include a permission version in
-`scope`.
+Start a fresh chat after a permission change. Clear the session ID when the same tools expose different records.
 Old records remain subject to your storage retention policy.
 
 When access changes, clear the chat ID and hide the previous transcript.

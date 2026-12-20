@@ -53,13 +53,14 @@ async def handle(
     request,
     *,
     thread_id: str | None | Literal[False] = None,
-    scope=None,
     output=None,
     serialize=None,
     serialize_proposal=None,
     **options,
 ):
     """Handle a message or decision. Pass None for a new thread, its ID to continue or False to skip history."""
+    if "scope" in options:
+        raise TypeError("Authorize the thread ID before calling handle")
     from starlette.responses import JSONResponse, StreamingResponse
 
     headers = {"Cache-Control": "no-store"}
@@ -103,6 +104,8 @@ async def handle(
 
     def public(result):
         meta = {"threadId": result.thread_id, "usage": {"totalTokens": result.usage.total_tokens}}
+        if result.action_status:
+            meta["actionStatus"] = result.action_status
         if result.interrupt is not None:
             interrupt = result.interrupt
             meta["interrupt"] = {**interrupt.preview, "interruptId": interrupt.id, "expiresAt": interrupt.expires_at}
@@ -115,7 +118,7 @@ async def handle(
             data = {"text": result.text, "finishReason": result.finish_reason}
         return {"data": data, "meta": meta}
 
-    target = self if thread_id is False else self.thread(id=thread_id, scope=scope)
+    target = self if thread_id is False else self.thread(id=thread_id)
 
     def reply(result):
         code = _failure(result)

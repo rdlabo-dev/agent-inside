@@ -140,7 +140,7 @@ for (const assistant of deployed) {
 
 const directOptions = { model: direct, tools: { check } } satisfies AgentOptions;
 const selected: Agent<object> = createAgent(directOptions);
-(await selected.thread({ scope: ['tenant', 'user'] }).run('Check stock')).text satisfies string;
+(await selected.thread().run('Check stock')).text satisfies string;
 selected.thread({ id: crypto.randomUUID() });
 
 import type { ToolContext } from '@agent-inside/core';
@@ -181,7 +181,7 @@ shared.thread().run(req);
 shared.run(req, { context: {} });
 
 const runOptions = { context: { inventory: { count: () => 1 } } };
-const scopeOptions = { scope: ['shop'] as const, ...runOptions };
+const scopeOptions = { ...runOptions, scope: ['removed'] };
 shared.run(req, { ...runOptions });
 // @ts-expect-error Availability belongs to the tool, even for a registered name.
 shared.run(req, { ...runOptions, allowedTools: ['note'] });
@@ -207,13 +207,13 @@ const scopedAgent = createAgent(scopedConfig);
 scopedAgent.run(req, { ...runOptions });
 
 import { FinishReason, type RunResult } from '@agent-inside/core';
-const resumed = shared.thread({ id: 'id', scope: ['tenant', 'user'] });
+const resumed = shared.thread({ id: 'id' });
 const streamed: Promise<RunResult> = resumed.runStreamed(req, { context: scopeOptions.context }).result;
 // @ts-expect-error Streamed runs need the current services too.
 shared.runStreamed(req);
 // @ts-expect-error A handle cannot be retargeted.
 resumed.run(req, { context: scopeOptions.context, threadId: 'other' });
-// @ts-expect-error The owner of a handle cannot change through a variable either.
+// @ts-expect-error Legacy scope is rejected even through a variable.
 resumed.run(req, scopeOptions);
 const completed = await streamed;
 if (completed.finishReason === FinishReason.Completed) {
@@ -260,7 +260,7 @@ createAgent({ model: preset.models, tools: { publish } });
 
 declare const selectedProvider: AgentOptions['model'];
 createAgent({ model: selectedProvider });
-const grants = { scope: ['tenant'], allowedTools: [] };
+const grants = { allowedTools: [] };
 const fixedGrants = { model: preset.models, allowedTools: [] };
 // @ts-expect-error A legacy grant list must fail even through a variable.
 createAgent(fixedGrants);
@@ -299,7 +299,7 @@ const { confidential } = {
   }),
 };
 const secured = createAgent({ model: selectedProvider, tools: { confidential } });
-const ownerSettings = { scope: ['org', 'user', 'A'] as const };
+const ownerSettings = {};
 const services = { context: { prices: { red: 2 } } };
 const retargeted = { ...ownerSettings, ...services, threadId: 'id' };
 secured.handle(new Request('https://app.test'), retargeted);
@@ -333,7 +333,7 @@ boundCheck({ sku: 'red' });
 // @ts-expect-error Direct calls cannot supply legacy grants through a variable.
 boundCheck({ sku: 'red' }, legacyCallOptions);
 
-const misplacedAuth = { auth: {}, scope: ['shop'] };
+const misplacedAuth = { limits: {}, auth: {}, scope: ['shop'] };
 // @ts-expect-error Authorization is bound at construction.
 agent.thread(misplacedAuth);
 // @ts-expect-error A per-run policy would be ignored.
@@ -431,7 +431,6 @@ const storedAgent = createAgent({
     async save() {},
   },
 });
-// @ts-expect-error A conversation store is shared unless the owner is supplied.
 storedAgent.thread();
 // @ts-expect-error An arbitrary conversation ID is not an owner.
 storedAgent.runStreamed('red', { threadId: 'other' });
@@ -439,9 +438,8 @@ storedAgent.runStreamed('red', { threadId: 'other' });
 (await storedAgent.runStreamed('red').result).threadId satisfies null;
 // @ts-expect-error Single turns cannot select a history owner.
 storedAgent.run('red', { scope: ['tenant', 'staff'] });
-// @ts-expect-error Reopening a stored thread requires its owner.
 storedAgent.thread({ id: crypto.randomUUID() });
-(await storedAgent.thread({ scope: ['shop'] }).run('red')).threadId satisfies string;
+(await storedAgent.thread().run('red')).threadId satisfies string;
 
 import { tool as portableOperation } from '@agent-inside/core';
 const pageConfig = { inputSchema: base.inputSchema, description: base.description, paginate: true } as const;

@@ -29,7 +29,7 @@ test('the host applies current per-user limits to every entry point', async () =
       },
     },
   });
-  const thread = agent.thread({ scope: ['trial'] });
+  const thread = agent.thread();
   const request = new Request('https://shop.test', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -71,7 +71,7 @@ test('a failed context refresh cannot reuse a prior turn or fall back to public 
       },
     },
   });
-  const thread = agent.thread({ scope: ['tenant', 'alice', 'membership-1'] });
+  const thread = agent.thread();
   const first = await thread.run('hi', { context: async () => ({ user: 'alice' }) });
   assert.equal(first.finishReason, 'completed');
   for (const context of [

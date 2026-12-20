@@ -141,7 +141,6 @@ class Guides(unittest.IsolatedAsyncioTestCase):
         booking.commit.return_value = "Saved"
         ctx = SimpleNamespace(
             booking=booking,
-            operation_id="op",
             can_edit=True,
             venue_id="restaurant",
             booking_id="A",
@@ -160,7 +159,14 @@ class Guides(unittest.IsolatedAsyncioTestCase):
         agent = Agent(model, tools=tools).threads(store, version="booking-v1")
         handler = example("http", "Share one agent").chat
 
+        binding = (ctx.venue_id, ctx.booking_id, ctx.membership_revision)
+
         async def chat(request):
+            if binding != (ctx.venue_id, ctx.booking_id, ctx.membership_revision):
+                from starlette.responses import Response
+
+                session.thread_id = None
+                return Response(status_code=404)
             request.state.session = session
             request.state.booking = ctx
             return await handler(request)
@@ -171,10 +177,10 @@ class Guides(unittest.IsolatedAsyncioTestCase):
             response = await client.post("/chat", json={"message": "Change my booking to three"})
             pending = response.json()["meta"]["interrupt"]
             self.assertEqual(pending["changes"]["totalJPY"], {"before": 11500, "after": 15500})
-            scope = ["tenant", "user", "restaurant", "A", "member-1"]
-            self.assertIn((tuple(scope), session.thread_id, "op"), store.journals)
-            thread = agent.thread(id=session.thread_id, scope=scope)
-            recovered = await thread.recover(ctx.operation_id, context=ctx)
+            ((saved_id, operation),) = store.journals
+            self.assertEqual(saved_id, session.thread_id)
+            thread = agent.thread(id=session.thread_id)
+            recovered = await thread.recover(operation, context=ctx)
             self.assertEqual(recovered.interrupt.id, pending["interruptId"])
             booking.commit.assert_not_called()
             decision = {"interruptId": pending["interruptId"], "approved": True}
@@ -190,4 +196,4 @@ class Guides(unittest.IsolatedAsyncioTestCase):
             for _ in range(2):
                 reply = await client.post("/chat", json=decision)
                 self.assertEqual(reply.json()["data"]["finishReason"], "completed")
-            booking.commit.assert_called_once_with(3, "v1", "op")
+            booking.commit.assert_called_once_with(3, "v1", operation)

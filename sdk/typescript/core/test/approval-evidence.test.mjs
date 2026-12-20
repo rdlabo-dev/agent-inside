@@ -48,7 +48,7 @@ for (const workers of [false, true])
       function build() {
         return createAgent({ model, tools: { update } }).threads({ conversations: store }, { version: '1' });
       }
-      const options = { scope: ['tenant', 'member'] };
+      const options = {};
       let thread = build().thread(options);
       const pending = thread.runStreamed('Update it', { instructions: 'Use the current shop.' });
       const body = await (await pending.toResponse()).text();

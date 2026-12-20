@@ -31,7 +31,7 @@ test('threads rejects execution and run settings misplaced in storage', () => {
   assert.throws(() => agent.threads(inherited), /requireApproval/);
 });
 
-test('new and reopened handles serialize through the same scoped history', async () => {
+test('new and reopened handles serialize through the same stored history', async () => {
   const rows = new Map();
   const storage = {
     conversations: {
@@ -44,11 +44,11 @@ test('new and reopened handles serialize through the same scoped history', async
     },
   };
   const agent = createAgent({ ...sdkOptions(provider), tools }).threads(storage);
-  assert.equal(agent.threads, undefined, 'a scoped agent cannot rebind its store');
-  const scope = ['tenant', 'owner'];
-  const thread = agent.thread({ scope });
+  assert.equal(agent.threads, undefined, 'a stored agent cannot rebind its store');
+
+  const thread = agent.thread();
   const threadId = thread.id;
-  const options = { scope, id: threadId };
+  const options = { id: threadId };
   const [first, next, third, last] = await Promise.all([
     thread.run('red'),
     consume(thread.runStreamed('blue')),
@@ -71,7 +71,7 @@ test('new and reopened handles serialize through the same scoped history', async
     'blue',
     last.text,
   ]);
-  const missing = await agent.thread({ ...options, scope: ['other'] }).run('red');
+  const missing = await agent.thread({ id: crypto.randomUUID() }).run('red');
   assert.equal(missing.errorCode, 'thread_not_found');
   assert.equal(missing.toResponse().status, 404);
   assert.equal(missing.usage.totalTokens, 0);
@@ -131,14 +131,14 @@ test('bounded memory evicts by last successful save and never silently restarts 
   const { memoryThreadStore } = await import('@agent-inside/core');
   assert.throws(() => memoryThreadStore(0), RangeError);
   const agent = createAgent({ ...sdkOptions(provider), tools }).threads({ conversations: memoryThreadStore(2) });
-  const first = await agent.thread({ scope: ['local'] }).run('red');
-  const second = await agent.thread({ scope: ['local'] }).run('blue');
-  await agent.thread({ scope: ['local'], id: first.threadId }).run('blue');
-  await agent.thread({ scope: ['local'] }).run('red');
-  const missing = await agent.thread({ id: second.threadId, scope: ['local'] }).run('red');
+  const first = await agent.thread().run('red');
+  const second = await agent.thread().run('blue');
+  await agent.thread({ id: first.threadId }).run('blue');
+  await agent.thread().run('red');
+  const missing = await agent.thread({ id: second.threadId }).run('red');
   assert.equal(missing.errorCode, 'thread_not_found');
   assert.equal(missing.usage.totalTokens, 0);
-  assert.equal((await agent.thread({ scope: ['local'], id: first.threadId }).run('red')).finishReason, 'completed');
+  assert.equal((await agent.thread({ id: first.threadId }).run('red')).finishReason, 'completed');
 });
 
 test('a fresh agent restores the file store only for the original owner and tool set', async t => {
@@ -150,11 +150,11 @@ test('a fresh agent restores the file store only for the original owner and tool
   t.after(() => rm(directory, { recursive: true, force: true }));
   const open = async () =>
     createAgent({ ...sdkOptions(provider), tools }).threads({ conversations: await fileThreads(directory) });
-  const options = { scope: ['venue', 'staff'] };
+  const options = {};
   const first = await (await open()).thread(options).run('red');
   const agent = await open();
   const { threadId } = first;
-  assert.equal((await agent.thread({ scope: ['other'], id: threadId }).run('blue')).errorCode, 'thread_not_found');
+  assert.equal((await agent.thread({ id: crypto.randomUUID() }).run('blue')).errorCode, 'thread_not_found');
   await assert.rejects(agent.thread({ ...options, id: threadId }).run('blue', { allowedTools: [] }), /allowedTools/);
   const next = await agent.thread({ ...options, id: threadId }).run('blue');
   assert.equal(next.finishReason, 'completed');
@@ -199,13 +199,12 @@ test('separate store instances lock the entire turn under the opaque conversatio
     return createAgent({ ...sdkOptions(provider), tools }).threads({ conversations });
   }
   const a = connect(),
-    b = connect(),
-    scope = ['owner'];
-  const first = await a.thread({ scope }).run('initial');
+    b = connect();
+  const first = await a.thread().run('initial');
   const threadId = first.threadId;
   const [second, third] = await Promise.all([
-    a.thread({ id: threadId, scope }).run('red'),
-    b.thread({ id: threadId, scope }).runStreamed('blue').result,
+    a.thread({ id: threadId }).run('red'),
+    b.thread({ id: threadId }).runStreamed('blue').result,
   ]);
   assert.equal(acquired, 3);
   assert.deepEqual(JSON.parse([...rows.values()][0]).state.recent, [
@@ -231,7 +230,7 @@ test('a lock failure cannot replay tools or discard billed usage', async () => {
     },
   };
   const agent = createAgent({ ...sdkOptions(provider), tools }).threads({ conversations });
-  const turn = await agent.thread({ scope: ['local'] }).run('red');
+  const turn = await agent.thread().run('red');
   assert.equal(turn.errorCode, 'internal_error');
   assert.ok(turn.usage.totalTokens > 0);
   assert.equal(saves, 1);
@@ -252,7 +251,7 @@ test('each direction requires complete metering across generation and decision c
   assert.equal(usage.inputTokens + usage.outputTokens, usage.totalTokens);
 });
 
-test('an explicit conversation store requires ownership before any read or write', async () => {
+test('stored agents reject removed identity settings before any read or write', async () => {
   let touched = 0;
   const conversations = {
     async load() {
@@ -263,15 +262,13 @@ test('an explicit conversation store requires ownership before any read or write
     },
   };
   const agent = createAgent({ ...sdkOptions(provider), tools }).threads({ conversations });
-  assert.throws(() => agent.thread(), /scope/);
-  assert.throws(() => agent.thread({ id: crypto.randomUUID() }), /scope/);
-  await assert.rejects(agent.handle(new Request('https://example.com')), /scope/);
+  assert.throws(() => agent.thread({ scope: ['old'] }), /scope/);
   for (const turn of [await agent.run('red'), await consume(agent.runStreamed('blue'))]) {
     assert.equal(turn.finishReason, FinishReason.Completed);
     assert.equal(turn.threadId, null);
   }
-  await assert.rejects(agent.run('red', { scope: ['tenant'] }), /scope/);
-  await assert.rejects(agent.runStreamed('red', { scope: ['tenant'] }).result, /scope/);
+  await assert.rejects(agent.run('red', { scope: ['old'] }), /scope/);
+  await assert.rejects(agent.runStreamed('red', { scope: ['old'] }).result, /scope/);
   assert.equal(touched, 0);
 });
 
@@ -284,10 +281,10 @@ test('a manual context change hides earlier results before the next generation',
     execute: () => ({ count: 17 }),
   });
   const agent = createAgent({ ...sdkOptions(provider), tools: { stock } });
-  const scope = ['venue', 'alice'];
-  const first = await agent.thread({ scope }).run('red', { context: { canRead: true } });
+
+  const first = await agent.thread().run('red', { context: { canRead: true } });
   assert.equal(first.finishReason, 'completed');
-  const next = await agent.thread({ scope, id: first.threadId }).run('blue', { context: { canRead: false } });
+  const next = await agent.thread({ id: first.threadId }).run('blue', { context: { canRead: false } });
   assert.equal(next.errorCode, 'thread_not_found');
   assert.equal(next.usage.totalTokens, 0);
 });
@@ -295,7 +292,7 @@ test('a manual context change hides earlier results before the next generation',
 test('a fixed catalog change also isolates history without any enabled predicates', async () => {
   const rows = new Map();
   const storage = { conversations: { load: async k => rows.get(k), save: async (k, v) => rows.set(k, v) } };
-  const scope = ['shop', 'user'];
+
   const stock = tool({
     kind: ToolKind.Read,
     description: 'Stock',
@@ -303,13 +300,13 @@ test('a fixed catalog change also isolates history without any enabled predicate
     execute: () => ({ count: 17 }),
   });
   const open = tools => createAgent({ ...sdkOptions(provider), tools }).threads(storage);
-  const first = await open({ stock }).thread({ scope }).run('red');
+  const first = await open({ stock }).thread().run('red');
   assert.equal(first.finishReason, FinishReason.Completed);
   const { threadId } = first;
-  const resumed = await open({ stock }).thread({ scope, id: threadId }).run('blue');
+  const resumed = await open({ stock }).thread({ id: threadId }).run('blue');
   assert.equal(resumed.finishReason, FinishReason.Completed);
   assert.equal(resumed.threadId, threadId);
-  const turn = await open({}).thread({ scope, id: threadId }).run('again');
+  const turn = await open({}).thread({ id: threadId }).run('again');
   assert.equal(turn.errorCode, 'thread_not_found');
   assert.equal(turn.usage.totalTokens, 0);
 });
@@ -370,7 +367,7 @@ test('a portable read named other runs once and supplies the answer', async () =
 test('locked threads expose resume only for catalogs with actions', async () => {
   const { lockedStore } = await import('./action-fixture.mjs');
   const storage = { conversations: lockedStore() };
-  const owner = { scope: ['owner'] };
+  const owner = {};
   const options = sdkOptions(provider);
   const reserve = tool({
     kind: ToolKind.Action,

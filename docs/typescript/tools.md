@@ -1,4 +1,4 @@
-# Define tools that share a scope
+# Define tools that share application services
 
 A tool defaults to a read. A preview or approval policy identifies an action. Import `ToolKind` from `@agent-inside/core` to declare a role explicitly. Use `kind: ToolKind.Proposal` for a draft without a handler.
 
@@ -81,7 +81,7 @@ Availability can only narrow access.
 
 The effective tool set partitions conversation history. After an access change,
 hide the old transcript and start a new thread. If the same tools expose
-different records, also change the [scope](http.md#per-user-tool-permissions).
+different records, also [start a new conversation](http.md#per-user-tool-permissions).
 For a complete read and write pair, see [inventory tools](../../examples/typescript/inventory-tools.ts).
 
 ## Ask what would change

@@ -64,13 +64,16 @@ async def observe(case):
         agent = Agent(model)
         if case.get("storage") != "local":
             agent = agent.threads(memory_store())
-        thread = agent.thread(scope="owner")
+        thread = agent.thread()
         if name.startswith("lifecycle-"):
             failed = await thread.run("count", limits={"token_budget": 0})
-            reopen = await agent.thread(scope="owner", id=thread.id).run("retry")
-            missing = await agent.thread(scope="owner", id=str(uuid.uuid4())).run("retry")
+            reopen = await agent.thread(id=thread.id).run("retry")
+            missing = await agent.thread(id=str(uuid.uuid4())).run("retry")
             saved = await thread.run("count")
-            foreign = await agent.thread(scope="other", id=thread.id).run("repeat")
+            other = Agent(model)
+            if case.get("storage") != "local":
+                other = other.threads(memory_store())
+            foreign = await other.thread(id=thread.id).run("repeat")
             return dict(
                 failed=failed.error_code,
                 reopen=reopen.error_code,
@@ -81,7 +84,7 @@ async def observe(case):
                 tokens=saved.usage.total_tokens,
             )
         turn = await thread.run("count", output=Stock)
-        follow = await agent.thread(scope="owner", id=thread.id).run("repeat")
+        follow = await agent.thread(id=thread.id).run("repeat")
         history = [[role, value] for row in prompts[1][1]["history"] for role, value in row.items()]
         history.append(["user", prompts[1][0]])
         return dict(
@@ -184,7 +187,7 @@ async def observe(case):
             raise AssertionError("Recovery must return the same preview without executing it")
         recovery = dict(recovered=restored.status)
     if name == "replace-expired":
-        reopened = Agent(model, tools=[update]).threads(store, version="1").thread(id=thread.id, scope="owner")
+        reopened = Agent(model, tools=[update]).threads(store, version="1").thread(id=thread.id)
         deadline = pending.interrupt.expires_at
         with patch("agent_inside._journal._now_ms", return_value=deadline - 1) as clock:
             before = await reopened.run("hello", context=context)
@@ -217,14 +220,14 @@ async def observe(case):
                 trace.append("reconcile")
                 return {"status": "completed" if len(writes) == 1 else "unknown", "text": "saved"}
 
-            store.journals["owner", thread.id, pending.run_id].reconcile = reconcile
+            store.journals[thread.id, pending.run_id].reconcile = reconcile
             try:
                 await thread.resume(**decision, limits={"token_budget": 0})
             except ConnectionError as error:
                 tokens.append(error.usage.total_tokens)
             else:
                 raise AssertionError("Expected original application exception")
-            restarted = Agent(model, tools=[update]).threads(store, version="1").thread(id=thread.id, scope="owner")
+            restarted = Agent(model, tools=[update]).threads(store, version="1").thread(id=thread.id)
             recovered = await restarted.recover(pending.run_id, limits={"token_budget": 0}, context=context)
             tokens.append(recovered.usage.total_tokens)
             return dict(status=recovered.status, writes=writes, trace=trace, tokens=tokens)

@@ -8,7 +8,7 @@ interface Store<T, K = string> {
   withLock?<T>(key: string, work: () => Promise<T>): Promise<T>;
   /** Read the saved conversation snapshot if present. */
   load(key: string): Promise<T | undefined>;
-  /** Persist the conversation snapshot under its scoped key. */
+  /** Persist the conversation snapshot under its opaque key. */
   save(key: K, snapshot: T): Promise<void>;
 }
 
@@ -103,9 +103,7 @@ export function enqueue<T>(
 export function validThreadId(id: unknown): id is string {
   return typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id);
 }
-export function threadKey(id: string, scope?: readonly string[]) {
+export function threadKey(id: string) {
   if (!validThreadId(id)) throw new TypeError('Invalid thread id');
-  // A scoped key can never be parsed as a public UUID. Encode components
-  // separately so delimiters in account IDs cannot alias another partition.
-  return scope ? JSON.stringify([...scope, id]) : id;
+  return id;
 }

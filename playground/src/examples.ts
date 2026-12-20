@@ -10,7 +10,7 @@ from tools import tools
 
 def start(model${demo === 'walkthrough' ? ', store' : ''}):
     agent = Agent(model, tools=tools)${demo === 'walkthrough' ? '.threads(store, version="1")' : ''}
-    return agent.thread(${demo === 'walkthrough' ? 'scope=["demo"]' : ''})
+    return agent.thread()
 `;
 
     return `from agent_inside.mcp import create_mcp_server
@@ -32,7 +32,7 @@ import { ${shared ? 'context, ' : ''}tools } from './tools';
 
 export function start(model: LanguageModel) {
   const agent = createAgent({ model, tools });
-  const thread = agent.thread(${shared ? "{ scope: ['shop', 'alice'] }" : ''});
+  const thread = agent.thread();
   return (message: string) => thread.run(message${shared ? ', { context }' : ''});
 }
 `;

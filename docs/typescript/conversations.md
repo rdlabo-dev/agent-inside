@@ -27,15 +27,15 @@ Omit `id` for a new conversation and supply it to continue.
 
 ```ts
 const saved = agent.threads({ conversations });
-const scope = [session.tenantId, session.userId, session.venueId, session.membershipRevision] as const;
-const thread = saved.thread({ id: session.threadId, scope });
+const thread = saved.thread({ id: session.threadId });
 const turn = await thread.run(question, { context });
 if (turn.finishReason === 'completed') session.threadId = thread.id;
 ```
 
-A configured store requires a trusted scope. Keep handles private and bind
-current services, `limits.tokenBudget` and cancellation on each call. An unknown ID or
-mismatched scope returns `thread_not_found` before inference.
+Authorize the thread ID on the server before opening it. Keep it in the
+authenticated user's session for this resource and membership revision.
+When the user, venue or access changes, drop that reference and hide the
+old transcript. An unknown ID returns `thread_not_found` before inference.
 See the [HTTP example](http.md#share-one-agent) for session locking.
 
 ### Choose a store
@@ -62,7 +62,7 @@ const conversations: ThreadStore = {
   withLock: (key, work) => locks.exclusive(key, work),
 };
 const saved = agent.threads({ conversations });
-const thread = saved.thread({ scope: [tenantId, userId] });
+const thread = saved.thread();
 ```
 
 Use a shared lock for writes, recovery or multiple workers.
@@ -73,7 +73,7 @@ Persist [usage](usage.md) separately.
 ## Continue after a proposed change
 
 For [an action](confirmation.md), save the thread ID when the first turn is
-`interrupted` as well as when it completes. Reopen the same scoped thread
+`interrupted` as well as when it completes. Reopen the same authorized thread
 with fresh access checks. A decision applies only to the preview the person saw.
 For a browser, use [one authenticated endpoint](http.md#share-one-agent).
 

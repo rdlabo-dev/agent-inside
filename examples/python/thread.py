@@ -15,18 +15,18 @@ def sqlite_store(path):
     lock = asyncio.Lock()
 
     @asynccontextmanager
-    async def store(scope, key):
+    async def store(key):
         async with lock:
             with closing(sqlite3.connect(path, autocommit=True)) as db:
-                db.execute("CREATE TABLE IF NOT EXISTS chats (owner TEXT, id TEXT, body TEXT, PRIMARY KEY(owner,id))")
+                db.execute("CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, body TEXT)")
 
                 class Row:
                     async def load(self):
-                        row = db.execute("SELECT body FROM chats WHERE owner=? AND id=?", (scope, key)).fetchone()
+                        row = db.execute("SELECT body FROM chats WHERE id=?", (key,)).fetchone()
                         return json.loads(row[0]) if row else None
 
                     async def save(self, snapshot):
-                        db.execute("INSERT OR REPLACE INTO chats VALUES (?,?,?)", (scope, key, json.dumps(snapshot)))
+                        db.execute("INSERT OR REPLACE INTO chats VALUES (?,?)", (key, json.dumps(snapshot)))
 
                 yield Row()
 
@@ -53,13 +53,13 @@ class Online:
 async def main():
     with TemporaryDirectory() as directory:
         path = Path(directory) / "bookings.db"
-        thread = Agent(Offline()).threads(sqlite_store(path), version="1").thread(scope="shop/user")
+        thread = Agent(Offline()).threads(sqlite_store(path), version="1").thread()
         try:
             await thread.run("How many seats?", run_id="lookup")
         except ConnectionError:
             pass
         agent = Agent(Online()).threads(sqlite_store(path), version="1")
-        restored = agent.thread(id=thread.id, scope="shop/user")
+        restored = agent.thread(id=thread.id)
         print((await restored.recover("lookup")).text)
         print((await restored.run("Was that four?")).text)
 

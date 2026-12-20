@@ -157,12 +157,12 @@ test('reply tools see only the current turn context on direct, HTTP and thread c
   const guest = { context: { canRead: false } };
   await agent.run('Stock?', staff);
   await agent.handle(post({ message: 'Stock?' }), guest);
-  const thread = agent.thread({ scope: ['staff'] });
+  const thread = agent.thread();
   lookup = true;
   await thread.runStreamed('Stock?', staff).result;
   assert.match(sent.join(''), /123456/);
   sent.length = 0;
-  await agent.thread({ scope: ['guest'] }).run('Stock?', guest);
+  await agent.thread().run('Stock?', guest);
   assert.doesNotMatch(sent.join(''), /123456/);
   assert.deepEqual(offered, [true, false, true, false]);
 });
