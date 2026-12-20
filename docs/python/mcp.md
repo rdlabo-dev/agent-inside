@@ -15,12 +15,14 @@ python -m pip install './sdk/python[mcp]'
 
 ## Share a lookup
 
-Pass existing functions directly when the same tools are available to
-every authenticated caller. No model or chat agent is required.
+Set `enabled` explicitly on every tool you expose over MCP. Use `True` for
+reads available to every authenticated caller. Chat alone accepts plain functions.
 
 ```python
+from agent_inside import ToolKind, tool
 from agent_inside.mcp import create_mcp_server
 
+@tool(kind=ToolKind.READ, enabled=True)
 def stock():
     """Look up available stock."""
     return {"available": 12}
@@ -114,7 +116,7 @@ def booking_server(tools):
 app = booking_server([update])
 ```
 
-Static and request-scoped tool lists expose reads and drafts by default.
+Without a host approval journal, only enabled reads and drafts are available.
 To expose writes, supply both `version` and `operation`. Bump the
 version when the action contract changes. A direct call bypasses model inference. The resolver
 must bind a stable business ID and durable journal to the authenticated
@@ -144,7 +146,7 @@ For `thread_conflict`, stop and check the operation binding. A confirmed
 
 Pass `title`, `description`, `website_url`, `icons` and `instructions` to
 `create_mcp_server` for server information. Set a display name with
-`@tool(kind=ToolKind.READ, title="Available stock")`. For the [stock lookup](#share-a-lookup),
+`@tool(kind=ToolKind.READ, enabled=True, title="Available stock")`. For the [stock lookup](#share-a-lookup),
 pass `tool_metadata={stock: {"openWorldHint": False}}`. Metadata follows the
 function object. A request resolver must return that same function to reuse
 its metadata. The adapter derives `readOnlyHint`

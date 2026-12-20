@@ -38,7 +38,7 @@ Select the fields of a private action result that may be shared with the model.
 #### Call Signature
 
 ```ts
-function bindTools<T extends PortableTools>(tools: T, options?: BindingOptions): object[];
+function bindTools<T extends PortableTools>(tools: T): object[];
 ```
 
 Bind named tools for direct invocation with argument validation, access checks and approval handling.
@@ -51,10 +51,9 @@ Bind named tools for direct invocation with argument validation, access checks a
 
 ##### Parameters
 
-| Parameter  | Type             |
-| ---------- | ---------------- |
-| `tools`    | `T`              |
-| `options?` | `BindingOptions` |
+| Parameter | Type |
+| --------- | ---- |
+| `tools`   | `T`  |
 
 ##### Returns
 
@@ -63,7 +62,7 @@ Bind named tools for direct invocation with argument validation, access checks a
 #### Call Signature
 
 ```ts
-function bindTools<C extends object>(tools: Record<string, ToolOperation<C>>, options?: BindingOptions): object[];
+function bindTools<C extends object>(tools: Record<string, ToolOperation<C>>): object[];
 ```
 
 Bind named tools for direct invocation with argument validation, access checks and approval handling.
@@ -76,10 +75,9 @@ Bind named tools for direct invocation with argument validation, access checks a
 
 ##### Parameters
 
-| Parameter  | Type                                                                                |
-| ---------- | ----------------------------------------------------------------------------------- |
-| `tools`    | `Record`\<`string`, [`ToolOperation`](@agent-inside.core.md#tooloperation)\<`C`\>\> |
-| `options?` | `BindingOptions`                                                                    |
+| Parameter | Type                                                                                |
+| --------- | ----------------------------------------------------------------------------------- |
+| `tools`   | `Record`\<`string`, [`ToolOperation`](@agent-inside.core.md#tooloperation)\<`C`\>\> |
 
 ##### Returns
 

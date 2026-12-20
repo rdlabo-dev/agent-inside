@@ -13,6 +13,7 @@ import { ToolKind, tool } from '@agent-inside/core';
 import { z } from 'zod';
 
 const tables = tool({
+  enabled: true,
   kind: ToolKind.Read,
   description: 'Find tables tonight',
   inputSchema: z.object({ guests: z.int().min(1) }),
@@ -68,7 +69,7 @@ For manual access use `agent.run(message, { context })` and
 `mcp.handle(request, { context })`. With authentication,
 supply context through the existing access policy.
 
-For MCP, set `enabled` explicitly. Use `true` for all authenticated members. For ordinary public tools, omission means enabled.
+For MCP, set `enabled` explicitly. Use `true` for all authenticated members. Chat and direct calls allow omission for public tools.
 A synchronous predicate can run more than once. Keep it free of I/O and
 side effects. Disabled tools are hidden from the model and MCP list, and
 direct calls are blocked. Keep authorization and target checks in your service.
@@ -222,6 +223,7 @@ import { z } from 'zod';
 type Services = { inventory: { count(sku: string): Promise<number> } };
 const inventory = tool({
   kind: ToolKind.Read,
+  enabled: true,
   description: 'Look up current stock by SKU.',
   inputSchema: z.strictObject({ sku: z.string() }),
   outputSchema: z.number().int(),
@@ -232,9 +234,10 @@ export const tools = { inventory };
 export const operations = bindTools(tools);
 ```
 
-With [Agent Inside Auth](../../sdk/typescript/auth/README.md), set `enabled` on each tool.
-Raw adapters filter with `operation.enabled(context)` and pass the same trusted
-`context` to `operation.execute`.
+Set `enabled` explicitly on every MCP tool, including when the host supplies
+access directly. In a custom adapter, `operation.enabled?.(context) === true`
+selects explicitly authorized tools. Pass the same trusted `context` to
+`operation.execute`. For direct calls a missing rule permits execution.
 The operation checks again before validation, approval or execution.
 
 Pass `tools` directly to `createAgent({ model, tools })` or `createMcpServer({ name, version, tools })`.

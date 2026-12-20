@@ -43,10 +43,10 @@ metadataUrl: string;
 ##### authenticate()
 
 ```ts
-authenticate(request: Request): Promise<Response | Dispatch<C> & object>;
+authenticate(request: Request): Promise<Response | Dispatch<C>>;
 ```
 
-Revalidate the credential and membership, hiding actions without a host approval consumer.
+Verify credentials and resolve a fresh tool context or return an HTTP denial.
 
 ###### Parameters
 
@@ -56,7 +56,7 @@ Revalidate the credential and membership, hiding actions without a host approval
 
 ###### Returns
 
-`Promise`\<`Response` \| `Dispatch`\<`C`\> & `object`\>
+`Promise`\<`Response` \| `Dispatch`\<`C`\>\>
 
 ##### metadata()
 

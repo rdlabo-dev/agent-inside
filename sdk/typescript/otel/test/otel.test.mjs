@@ -5,7 +5,6 @@ import { openTelemetry } from '@agent-inside/otel';
 
 test('overlapping runs isolate parents and close every span despite telemetry failures', () => {
   const spans = [],
-    counts = [],
     times = [];
   const tracer = {
     startSpan(name, options, parent) {
@@ -31,7 +30,6 @@ test('overlapping runs isolate parents and close every span despite telemetry fa
   };
   const meter = {
     createHistogram: (name, { unit }) => ({ record: (value, attrs) => times.push([name, unit, value, attrs]) }),
-    createCounter: () => ({ add: n => counts.push(n) }),
   };
   const emit = openTelemetry({ tracer, meter });
   for (const runId of ['a', 'b']) {
@@ -68,10 +66,9 @@ test('overlapping runs isolate parents and close every span despite telemetry fa
   assert.equal(spans[3].attributes['gen_ai.request.model'], 'local');
   assert.ok(spans.every(span => span.ended === 1));
   assert.doesNotMatch(JSON.stringify(spans), /secret/);
-  assert.deepEqual(counts, [10]);
+  assert.equal(spans[3].attributes['agent.tokens'], 10);
   assert.deepEqual(spans[4].initial, { 'gen_ai.operation.name': 'execute_tool', 'gen_ai.tool.name': 'stock' });
   assert.deepEqual(times, [
-    ['agent.duration', 'ms', 12, { operation: 'generate', status: 'failed' }],
     [
       'gen_ai.execute_tool.duration',
       's',
@@ -111,9 +108,6 @@ test('exporter failures cannot alter a real run or expose its message', async ()
     },
   };
   const meter = {
-    createCounter() {
-      throw Error('offline');
-    },
     createHistogram() {
       throw Error('offline');
     },
@@ -127,19 +121,22 @@ test('exporter failures cannot alter a real run or expose its message', async ()
 });
 
 test('telemetry observes the full response that crossed a per-run limit', async () => {
-  const counts = [];
-  const meter = {
-    createCounter: () => ({ add: n => counts.push(n) }),
-    createHistogram: () => ({ record() {} }),
+  const tracer = {
+    startSpan(name) {
+      return {
+        setAttribute(key, value) {
+          if (name === 'invoke_agent' && key === 'agent.tokens') total = value;
+        },
+        end() {},
+      };
+    },
   };
+  let total;
   const agent = createAgent({ model: aiSdk(localProvider) });
-  const turn = await agent.run('stock?', { limitTokens: 2, onEvent: openTelemetry({ meter }) });
+  const turn = await agent.run('stock?', { limitTokens: 2, onEvent: openTelemetry({ tracer }) });
   assert.equal(turn.finishReason, 'budget_exceeded');
   assert.ok(turn.usage.totalTokens > 2);
-  assert.equal(
-    counts.reduce((sum, count) => sum + count, 0),
-    turn.usage.totalTokens,
-  );
+  assert.equal(total, turn.usage.totalTokens);
 });
 
 test('rejected sink promises never escape the observer', async () => {
@@ -148,7 +145,7 @@ test('rejected sink promises never escape the observer', async () => {
   }
   const observe = openTelemetry({
     tracer: { startSpan: () => ({ setAttribute: fail, end: fail }) },
-    meter: { createCounter: () => ({ add: fail }), createHistogram: () => ({ record: fail }) },
+    meter: { createHistogram: () => ({ record: fail }) },
   });
   observe({ type: 'run.started', runId: 'a' });
   observe({ type: 'stage.completed', runId: 'a', stage: 'generate', tokens: 3 });

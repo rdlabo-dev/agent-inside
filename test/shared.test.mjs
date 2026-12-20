@@ -43,7 +43,7 @@ async function setup(t, confirmation = false, skuSchema = z.string()) {
       context: ({ scopes }) => ({ shop: owner.tenantId, active: scopes.includes('stock.write') }),
       canIssueTokens: true,
       scopes: active ? ['stock.write'] : [],
-      ...(confirmation && { consumeApproval: async () => undefined }),
+      consumeApproval: async () => (confirmation ? undefined : 'approved-reservation'),
       credentialVersion: 'membership',
       accessVersion: active ? '1' : '2',
     };
@@ -188,7 +188,7 @@ test('MCP requires explicit availability even for an otherwise public chat tool'
     }),
   };
   assert.equal([tools, tools].map(bindTools).length, 2);
-  assert.throws(() => bindTools(tools, { authenticated: true }), /enabled/);
+  assert.equal(bindTools(tools)[0].enabled, undefined);
   assert.doesNotThrow(() => createAgent({ model: aiSdk(actionSdk([])), tools }));
   assert.throws(() => createMcpServer({ name: 'inventory', version: '1', tools, auth }), /enabled/);
 });

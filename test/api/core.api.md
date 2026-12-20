@@ -91,7 +91,6 @@ Public
 
 - AgentTools
 - AiSdkConnection
-- AiSdkModel
 - ModelProvider
 - aiSdk
 - aiSdkDecisions
@@ -244,7 +243,7 @@ export type Provider = Transport & {
 // ai-sdk.d.ts
 export type { AssistantTools as AgentTools } from './providers/ai-sdk/registry.js';
 export { aiSdkDecisions } from './providers/ai-sdk/decisions.js';
-export { aiSdk, type AiSdkModel, type AiSdkConnection } from './providers/ai-sdk/agent.js';
+export { aiSdk, type AiSdkConnection } from './providers/ai-sdk/agent.js';
 export type { ModelProvider } from './providers/ai-sdk/managed.js';
 
 // client.d.ts
@@ -399,8 +398,6 @@ import { connectModel, type AdapterModel, type AdapterSettings } from '../../typ
 import { type ModelProvider, type AssistantProvider, type PresetProvider } from './managed.js';
 import type { ManagedEntry } from './registry.js';
 type Tiers = PresetProvider['models'];
-export interface AiSdkModel extends ModelProvider, AdapterModel {
-}
 export interface AiSdkConnection extends AdapterModel {
     readonly [connectModel]: (settings: AdapterSettings) => unknown;
 }
@@ -409,7 +406,7 @@ declare module '../../agent/create.js' {
         sdk: Definition<AiSdkConnection, C, N, ManagedEntry<C>>;
     }
 }
-export declare function aiSdk(model: LanguageModel): AiSdkModel;
+export declare function aiSdk(model: LanguageModel): AiSdkConnection;
 export declare function aiSdk(provider: ModelProvider): AiSdkConnection;
 export declare function aiSdk(provider: PresetProvider, models?: Partial<Tiers>): AiSdkConnection;
 export declare function aiSdk(provider: AssistantProvider, models: Tiers): AiSdkConnection;
@@ -432,11 +429,8 @@ export interface AssistantProvider {
 export interface PresetProvider extends AssistantProvider {
     models: Record<Tier, string>;
 }
-export interface ModelProvider {
-    media?: MediaSupport;
-    reviewMedia?: MediaReviewer;
+export interface ModelProvider extends Omit<AssistantProvider, 'model'> {
     models: Record<Tier, LanguageModel>;
-    jev: JevDecision;
     model?: never;
     transport?: never;
 }
@@ -465,12 +459,10 @@ export type ManagedEntry<C extends object> = ToolOperation<C> | HostedTool | Ass
 export type AssistantTools = Record<string, ManagedEntry<object>>;
 
 // providers/cloudflare/binding.d.ts
-import { type GatewayBinding } from './usage.js';
 import type { StructuredFactory } from '../../agent/structured.js';
 import type { Tier, JevDecision } from '../../types/provider.js';
-export interface JevBinding extends GatewayBinding {
+export interface JevBinding {
     run(model: 'typesafe/jev-1.14.0', input: Record<string, unknown>, options: {
-        returnRawResponse?: boolean;
         gateway: {
             id: string;
             skipCache: boolean;
@@ -480,9 +472,8 @@ export interface JevBinding extends GatewayBinding {
     }): Promise<unknown>;
 }
 export declare function workersJev(ai: JevBinding, gatewayId: string): JevDecision;
-export interface ResponsesBinding extends GatewayBinding {
+export interface ResponsesBinding {
     run(model: `openai/${string}`, input: Record<string, unknown>, options: {
-        returnRawResponse?: boolean;
         gateway: {
             id: string;
             skipCache: boolean;
@@ -499,7 +490,9 @@ interface WorkersRequestOptions {
         maxOutputTokens: number;
     };
 }
-export interface WorkersProviderOptions extends Partial<WorkersRequestOptions> {
+export interface WorkersProviderOptions {
+    timeoutMs?: number;
+    settings?: WorkersRequestOptions['settings'];
     deadlineMs?: number;
     maxOutputTokens?: number;
 }
@@ -508,16 +501,6 @@ export declare function workersProvider(ai: WorkersProviderBinding, gatewayId: s
     models: Record<Tier, string>;
     supportsMaxOutputTokens: true;
 };
-
-// providers/cloudflare/usage.d.ts
-export interface GatewayBinding {
-    gateway?(id: string): {
-        getLog(id: string): Promise<{
-            id: string;
-            cost?: number;
-        }>;
-    };
-}
 
 // providers/openrouter/decisions.d.ts
 import type { DecisionInput, JevDecision } from '../../types/provider.js';
@@ -567,18 +550,16 @@ type CallOptions<C> = Omit<ToolContext<C>, 'toolCallId'> & {
     onInvalidArguments?: (fields: string[]) => void;
     onActionStart?: () => void;
 };
-type BindingOptions = {
-    authenticated?: boolean;
-};
-export declare function bindTools<T extends PortableTools>(tools: T, options?: BindingOptions): ReturnType<typeof bindCatalog<ToolServices<T>>>;
-export declare function bindTools<C extends object>(tools: Record<string, ToolOperation<C>>, options?: BindingOptions): ReturnType<typeof bindCatalog<C>>;
-declare function bindCatalog<C extends object>(tools: Record<string, ToolOperation<C>>, authenticated?: boolean): {
+export declare function bindTools<T extends PortableTools>(tools: T): ReturnType<typeof bindCatalog<ToolServices<T>>>;
+export declare function bindTools<C extends object>(tools: Record<string, ToolOperation<C>>): ReturnType<typeof bindCatalog<C>>;
+declare function bindCatalog<C extends object>(tools: Record<string, ToolOperation<C>>): {
     name: string;
     kind: ToolKind;
     title: string | undefined;
     description: string;
     parameters: object;
-    enabled: (context: C, consume?: CallOptions<C>['consumeApproval']) => boolean;
+    enabled: ((context: C) => boolean) | undefined;
+    hasPreview: boolean | undefined;
     outputSchema: Record<string, unknown> | undefined;
     execute<O extends CallOptions<C>>(args: unknown, options: O & ExactKeys<O, CallOptions<C>>): Promise<unknown>;
 }[];
@@ -652,7 +633,7 @@ export declare function bindOperation<S extends ToolInput, Name extends string, 
     strict: boolean;
     validate: (call: import("../types/tool.js").ToolCall, invalid?: (fields: string[]) => void) => boolean | Promise<boolean>;
     operationKind: ToolKind.Action;
-    canDispatch?: ((hasApprovalHost: boolean) => boolean) | undefined;
+    hasPreview?: boolean | undefined;
     execute(call: import("../types/tool.js").ToolCall, ctx: unknown): Promise<{
         status: 'confirmation_required';
         proposal: {

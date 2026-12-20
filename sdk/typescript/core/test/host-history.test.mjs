@@ -17,8 +17,7 @@ test('model decisions keep usage for both valid and invalid choices', async () =
         warnings: [],
       }),
     });
-    const { models, jev } = aiSdk(model);
-    for (const tier of ['routine', 'reasoning', 'advanced']) assert.equal(models[tier], model);
+    const jev = aiSdkDecisions(model);
     const result = await jev({
       state: {},
       questions: {

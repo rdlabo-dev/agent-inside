@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAgent, FinishReason, tool, ToolKind } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { aiSdk, aiSdkDecisions } from '@agent-inside/core/ai-sdk';
 import { z } from 'zod';
 import {
   localProvider as provider,
@@ -327,11 +327,11 @@ test('a single AI SDK model skips difficulty-only inference and returns the answ
     },
   });
   const single = aiSdk(model);
-  const wrapped = { ...single, jev: single.jev.bind(single) };
+  const explicit = { models: { routine: model, reasoning: model, advanced: model }, jev: aiSdkDecisions(model) };
   for (const [connection, stages] of [
     [single, ['generate']],
-    [wrapped, ['generate']],
-    [aiSdk(wrapped), ['classify', 'generate']],
+    [{ ...single }, ['generate']],
+    [aiSdk(explicit), ['classify', 'generate']],
   ]) {
     const result = await createAgent({ model: connection }).run('Hello');
     assert.equal(result.finishReason, 'completed');

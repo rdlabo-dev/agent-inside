@@ -1,5 +1,7 @@
 from typing import TypedDict
 
+from agent_inside import ToolKind, tool
+
 
 class Stock(TypedDict):
     sku: str
@@ -11,11 +13,13 @@ class Shortage(TypedDict):
     missing: int
 
 
+@tool(kind=ToolKind.READ, enabled=True)
 def stock(sku: str) -> Stock:
     """Read the current bottle count for a SKU"""
     return {"sku": sku, "count": {"red": 12, "blue": 8}.get(sku, 0)}
 
 
+@tool(kind=ToolKind.READ, enabled=True)
 def shortage(sku: str) -> Shortage:
     """How many more bottles are needed to reach 20?"""
     return {"sku": sku, "missing": max(0, 20 - stock(sku)["count"])}

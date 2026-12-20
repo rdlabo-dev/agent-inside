@@ -56,7 +56,7 @@ python -m pip install './sdk/python[mcp]'
 
 The [MCP guide](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/python/mcp.md)
 shows how to reuse the same typed functions and permissions over Streamable HTTP.
-Reads work without a journal. To [offer a change](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/python/mcp.md#offer-a-change),
+Set `enabled` explicitly on every MCP tool. Reads work without a journal. To [offer a change](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/python/mcp.md#offer-a-change),
 bind a versioned action to a stable operation ID and durable journal.
 The app verifies approval and commits the change. A client requesting
 an approval check cannot authorize a write.

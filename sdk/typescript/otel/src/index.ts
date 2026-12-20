@@ -40,7 +40,7 @@ function finish(span: Span, status: string, timestamp: number, errorType = statu
 }
 
 /**
- * Creates an `onEvent` listener for `agent.run` and `agent.runStreamed` that records spans, durations and token counts.
+ * Creates an `onEvent` listener for `agent.run` and `agent.runStreamed` that records spans with token counts and standard duration metrics.
  */
 export function openTelemetry(options: { tracer?: Tracer; meter?: Meter } = {}): (event: AgentEvent) => void {
   const name = '@agent-inside/otel';
@@ -48,8 +48,6 @@ export function openTelemetry(options: { tracer?: Tracer; meter?: Meter } = {}):
   const meter = options.meter ?? optional(() => metrics.getMeter(name));
   const runsDuration = optional(() => meter?.createHistogram('gen_ai.invoke_agent.duration', { unit: 's' }));
   const toolsDuration = optional(() => meter?.createHistogram('gen_ai.execute_tool.duration', { unit: 's' }));
-  const duration = optional(() => meter?.createHistogram('agent.duration', { unit: 'ms' }));
-  const tokens = optional(() => meter?.createCounter('agent.tokens', { unit: 'token' }));
   const runs = new Map<string, ActiveRun>();
 
   function record(event: AgentEvent) {
@@ -89,15 +87,11 @@ export function openTelemetry(options: { tracer?: Tracer; meter?: Meter } = {}):
       return;
     }
     if (event.type === 'stage.completed' || event.type === 'tool.completed') {
-      const operation = event.type === 'stage.completed' ? event.stage : 'tool';
       const span = run?.steps.get(event.stepId);
       run?.steps.delete(event.stepId);
-      if (event.type === 'stage.completed') {
-        optional(() => tokens?.add(event.tokens, { operation }, run?.context));
-        if (span) {
-          optional(() => span.setAttribute('agent.tokens', event.tokens));
-          if (event.model) optional(() => span.setAttribute('gen_ai.request.model', event.model!));
-        }
+      if (span && event.type === 'stage.completed') {
+        optional(() => span.setAttribute('agent.tokens', event.tokens));
+        if (event.model) optional(() => span.setAttribute('gen_ai.request.model', event.model!));
       }
       if (span) finish(span, event.status, timestamp);
       if (event.type === 'tool.completed') {
@@ -112,7 +106,7 @@ export function openTelemetry(options: { tracer?: Tracer; meter?: Meter } = {}):
             run?.context,
           ),
         );
-      } else optional(() => duration?.record(event.durationMs, { operation, status: event.status }, run?.context));
+      }
       return;
     }
     if (run && tracer && (event.type === 'stage.started' || event.type === 'tool.started')) {

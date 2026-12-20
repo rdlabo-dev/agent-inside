@@ -11,7 +11,7 @@ it('honors the host deadline and sends gateway settings only to Workers', async 
     expect.objectContaining({ reasoning: { effort: 'low' }, max_output_tokens: 1200 }),
     { gateway: { id: 'gw', skipCache: true, collectLog: false, requestTimeoutMs: 4000 } },
   );
-  const expired = workersProvider({ run }, 'gw', { settings, deadline: Date.now() })(models);
+  const expired = workersProvider({ run }, 'gw', { settings, deadlineMs: 1 })(models);
   expect(await expired.transport(query)).toMatchObject({ status: 'unavailable' });
   expect(run).toHaveBeenCalledTimes(1);
 });
@@ -19,13 +19,11 @@ it('honors the host deadline and sends gateway settings only to Workers', async 
 const models = { routine: 'small', reasoning: 'middle', advanced: 'large' };
 const query = { model: 'small', input: [], tools: [] };
 
-it('keeps parallel streaming and JSON costs scoped to their own log ID', async () => {
-  const getLog = vi.fn(async (id: string) => ({ id, cost: id === 'stream' ? 0.02 : 0.01 }));
+it('keeps concurrent stream and JSON charges separate', async () => {
   const provider = workersProvider(
     {
-      gateway: () => ({ getLog }),
       async run(_model: string, body: Record<string, unknown>) {
-        const response = { usage: { total_tokens: 5 } };
+        const response = { usage: { total_tokens: 5, cost: body.stream ? 0.02 : 0.01 } };
         const headers = { 'cf-aig-log-id': body.stream ? 'stream' : 'json' };
         return body.stream
           ? new Response('data: ' + JSON.stringify({ type: 'response.completed', response }) + '\n\n', {
@@ -41,18 +39,12 @@ it('keeps parallel streaming and JSON costs scoped to their own log ID', async (
   const [stream, json] = await Promise.all([transport(query, async () => {}), transport(query)]);
   expect(stream.cost).toBe(0.02);
   expect(json.cost).toBe(0.01);
-  expect(getLog).toHaveBeenCalledTimes(2);
 });
 
-it('preserves zero and never guesses a missing, unavailable or mismatched charge', async () => {
-  const getLog = vi.fn(async (id: string) => {
-    if (id === 'missing') throw Error('no log');
-    return { id: 'someone-else', cost: 2 };
-  });
+it('preserves zero and never guesses an unreported charge', async () => {
   for (const id of ['free', 'missing', 'wrong', '']) {
     const provider = workersProvider(
       {
-        gateway: () => ({ getLog }),
         async run() {
           return Response.json(
             { usage: { total_tokens: 3, cost: id === 'free' ? 0 : -1 } },
@@ -67,7 +59,6 @@ it('preserves zero and never guesses a missing, unavailable or mismatched charge
     expect(sample.tokens).toBe(3);
     expect(sample.cost).toBe(id === 'free' ? 0 : undefined);
   }
-  expect(getLog.mock.calls).toEqual([['missing'], ['wrong']]);
 });
 
 it('consumes cross-realm Workers binding responses for both classification and generation', async () => {
@@ -79,7 +70,6 @@ it('consumes cross-realm Workers binding responses for both classification and g
           : { usage: { total_tokens: 7 } };
         return { ok: true, headers: { get: () => null }, json: async () => ({ result }) };
       },
-      gateway: () => ({ getLog: async (id: string) => ({ id }) }),
     },
     'gw',
   )(models);
@@ -107,12 +97,10 @@ it('preserves retry-after and context errors across the Workers binding', async 
 });
 
 it.each(['failed', 'incomplete', 'partial', 'stream', 'http', 'free'])(
-  'resolves each failed charge once: %s',
+  'keeps reported usage on failure: %s',
   async kind => {
-    const getLog = vi.fn(async (id: string) => ({ id, cost: kind === 'http' ? undefined : 0.02 }));
     const provider = workersProvider(
       {
-        gateway: () => ({ getLog }),
         async run() {
           const headers = { 'cf-aig-log-id': kind };
           const response = {
@@ -134,8 +122,7 @@ it.each(['failed', 'incomplete', 'partial', 'stream', 'http', 'free'])(
     )(models);
     const result = await provider.transport(query, kind === 'stream' ? async () => {} : undefined);
     expect(result).toMatchObject({ status: 'unavailable', tokens: kind === 'partial' ? 12 : 15 });
-    expect(result.cost).toBe(kind === 'free' ? 0 : kind === 'http' ? undefined : 0.02);
-    expect(getLog.mock.calls).toEqual(kind === 'free' ? [] : [[kind]]);
+    expect(result.cost).toBe(kind === 'free' ? 0 : undefined);
   },
 );
 

@@ -126,8 +126,9 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
         throw new TypeError('Expected MCP metadata for a registered tool');
     }
   }
-  const catalog = bindTools(tools, { authenticated: true }).map(
-    ({ name, title, description, kind, parameters, outputSchema, execute, enabled }) => {
+  const catalog = bindTools(tools).map(
+    ({ name, title, description, kind, parameters, outputSchema, execute, enabled, hasPreview }) => {
+      if (!enabled) throw new TypeError('Declare enabled on MCP tool: ' + name);
       if (!/^[A-Za-z0-9._-]{1,128}$/.test(name)) throw new TypeError('Invalid MCP tool name: ' + name);
       const { icons, _meta, ...hints } = metadata?.get(tools[name as keyof T]!) ?? {};
       const action = kind === 'action';
@@ -171,7 +172,7 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
       // Core owns argument validation and transforms. The SDK needs the wire
       // shape for its HTTP header checks before it invokes the callback.
       const input = headers.size ? fromJsonSchema(inputSchema, validator) : undefined;
-      return { tool, input, execute, enabled, action, validate: outputValidator(schema) };
+      return { tool, input, execute, enabled, action, hasPreview, validate: outputValidator(schema) };
     },
   );
 
@@ -181,17 +182,16 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
     batch?: { operations: number; denied?: PortableTools[string] },
     target?: SdkServer,
   ) {
-    const { context, consumeApproval } = access;
-
     const version = 'accessVersion' in access ? access.accessVersion : undefined;
-    const visible = catalog.filter(
-      entry => (!entry.action || !access.readOnly) && entry.enabled(context, consumeApproval),
-    );
+    function visible(entry: (typeof catalog)[number], grant: McpRequestOptions<T>) {
+      if (entry.action && (grant.readOnly || !grant.consumeApproval || !entry.hasPreview)) return false;
+      return entry.enabled(grant.context);
+    }
     const sdk =
       target ??
       (factory
         ? factory(structuredClone(serverInfo), {
-            context,
+            context: access.context,
           })
         : new SdkServer(serverInfo));
     if (!(sdk instanceof SdkServer)) throw new TypeError('Expected an official MCP SDK McpServer');
@@ -208,15 +208,16 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
     });
     function lookup(name: unknown) {
       if (batch) batch.operations++;
-      const operation = visible.find(({ tool }) => tool.name === name);
+      const operation = catalog.find(entry => entry.tool.name === name && visible(entry, access));
       if (!operation) {
         if (batch && typeof name === 'string' && Object.hasOwn(tools, name)) batch.denied = tools[name]!;
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Unknown tool');
       }
       return operation;
     }
-    async function invoke(operation: (typeof visible)[number], args: unknown, { mcpReq }: ServerContext) {
+    async function invoke(operation: (typeof catalog)[number], args: unknown, { mcpReq }: ServerContext) {
       const { action } = operation;
+      const { context, consumeApproval } = access;
       const responses = mcpReq.inputResponses;
       if (
         action &&
@@ -240,20 +241,24 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
         const value = await operation.execute(args, {
           context,
           consumeApproval,
-          reauthorize:
-            auth &&
-            request &&
-            (async () => {
+          async reauthorize() {
+            if (auth && request) {
               const current = await auth.authenticate(request);
               if (
-                current instanceof Response ||
-                !validAccess(current, true) ||
-                current.accessVersion !== version ||
-                (operation.action && (current.readOnly || !!current.consumeApproval !== !!consumeApproval)) ||
-                !operation.enabled(current.context, current.consumeApproval)
+                !(current instanceof Response) &&
+                validAccess(current, true) &&
+                current.accessVersion === version &&
+                visible(operation, current)
               )
-                throw new Error('Tool permission revoked');
-            }),
+                return;
+            } else if (
+              access.context === context &&
+              (!action || access.consumeApproval === consumeApproval) &&
+              visible(operation, access)
+            )
+              return;
+            throw new Error('Tool permission revoked');
+          },
           abortSignal,
           // Screen details can be private. Only report the public label to MCP.
           progress:
@@ -328,11 +333,11 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
     }
     // Register header schemas for the SDK's pre-dispatch Mcp-Param checks.
     // Use one terminal handler so all tools pass through host middleware.
-    for (const operation of visible) {
-      if (!operation.input) continue;
+    for (const operation of catalog) {
+      if (!operation.input || (request && !visible(operation, access))) continue;
       const { name, description } = operation.tool;
       sdk.registerTool(name, { description, inputSchema: operation.input }, (args, ctx) =>
-        invoke(operation, args, ctx),
+        invoke(lookup(name), args, ctx),
       );
     }
     server.setRequestHandler('tools/call', ({ params }, ctx) =>
@@ -340,23 +345,24 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
     );
     server.setRequestHandler('tools/list', ({ params }) => {
       if (batch) batch.operations++;
+      const offered = catalog.filter(entry => visible(entry, access));
       const cursor = params?.cursor;
       const offset = cursor === undefined ? 0 : Number(cursor);
       if (
-        pageSize &&
         cursor !== undefined &&
-        (!Number.isSafeInteger(offset) ||
+        (!pageSize ||
+          !Number.isSafeInteger(offset) ||
           offset <= 0 ||
-          offset >= visible.length ||
+          offset >= offered.length ||
           offset % pageSize ||
           String(offset) !== cursor)
       )
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Invalid cursor');
       const start = pageSize ? offset : 0;
-      const end = pageSize ? start + pageSize : visible.length;
+      const end = pageSize ? start + pageSize : offered.length;
       return {
-        tools: visible.slice(start, end).map(({ tool }) => tool),
-        ...(end < visible.length && { nextCursor: String(end) }),
+        tools: offered.slice(start, end).map(({ tool }) => tool),
+        ...(end < offered.length && { nextCursor: String(end) }),
       };
     });
     return sdk;

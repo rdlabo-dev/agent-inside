@@ -44,5 +44,5 @@ to invoke the action through `tools/call`.
 To [limit booking changes across chat and MCP](../architecture.md#account-for-usage-across-requests),
 check the allowance in the booking service. MCP clients run their own models.
 
-For a protected write over MCP, the
+Every MCP write needs a preview. The
 [host must collect and consume approval](../../sdk/typescript/mcp/README.md#host-approval).

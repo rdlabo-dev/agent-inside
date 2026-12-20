@@ -151,7 +151,7 @@ Token counts and cost in USD for a turn, with per-call details. Unknown totals a
 ### `tool`
 
 ```python
-tool(*, kind: ToolKind, enabled=True, title=None, preview=None, to_model_output=None, paginate=False)
+tool(*, kind: ToolKind, enabled=None, title=None, preview=None, to_model_output=None, paginate=False)
 ```
 
 Declare a tool role and access policy. Chat can quote an action's preview under the same access check.

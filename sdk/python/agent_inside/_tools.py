@@ -19,7 +19,7 @@ class _AccessRevoked(PermissionError):
 class _Handler(NamedTuple):
     fn: Callable
     kind: str = "read"
-    enabled: bool | Callable = True
+    enabled: bool | Callable | None = None
     title: str | None = None
     project: Callable | None = None
     paginate: bool = False
@@ -94,7 +94,7 @@ class ToolKind(StrEnum):
 def tool(
     *,
     kind: ToolKind,
-    enabled=True,
+    enabled=None,
     title=None,
     preview=None,
     to_model_output=None,
@@ -113,7 +113,7 @@ def tool(
     if preview is not None and not callable(preview):
         raise TypeError("Invalid preview")
 
-    if type(enabled) is not bool and not callable(enabled):
+    if enabled is not None and type(enabled) is not bool and not callable(enabled):
         raise TypeError("Expected enabled to be a boolean or predicate")
 
     def decorate(fn):
@@ -225,6 +225,8 @@ class Operations:
 
     async def allowed(self, name, context):
         for check in self._enabled.get(name, (False,)):
+            if check is None:
+                continue
             allowed = check if type(check) is bool else await _invoke(check, context)
             if allowed is not True:
                 return False

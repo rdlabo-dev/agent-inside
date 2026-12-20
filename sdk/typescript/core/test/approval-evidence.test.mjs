@@ -31,7 +31,7 @@ for (const workers of [false, true])
         },
         workers,
       );
-      const model = workers ? connection : { ...aiSdk(connection.model('routine')), jev: connection.jev };
+      const model = workers ? connection : aiSdk(connection);
       const controller = new AbortController();
       const update = tool({
         kind: 'action',

@@ -55,7 +55,7 @@ Generated from source comments by `npm run api:update`.
 ### Values
 
 - `cloudflare` Connect an MCP resource to a Cloudflare authorization server over a private Service Binding. Store credentialVersion and any tenantId, scopeId and resourceIds in props at consent. Actions stay hidden without a host approval consumer.
-  - `authenticate` Revalidate the credential and membership, hiding actions without a host approval consumer.
+  - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
   - `authenticate().challenge` Return a challenge only for a disclosable scope denial.
   - `authenticate().consumeApproval` Consume the current caller's exact approval once.
   - `metadata` Return the protected resource metadata response.
@@ -190,18 +190,12 @@ Generated from source comments by `npm run api:update`.
 
 - `JevBinding` Workers AI gateway operations required for Jev decisions.
   - `run` Run the selected model through the configured gateway.
-  - `gateway` Access the named AI gateway.
-  - `gateway().getLog` Look up the gateway request to recover its reported cost.
 - `ResponsesBinding` Workers AI operations required to generate responses.
   - `run` Run the selected model through the configured gateway.
-  - `gateway` Access the named AI gateway.
-  - `gateway().getLog` Look up the gateway request to recover its reported cost.
 - `WorkersProviderBinding` Workers AI binding supporting both decisions and generation.
   - `run` Run the selected model through the configured gateway.
-  - `gateway` Access the named AI gateway.
-  - `gateway().getLog` Look up the gateway request to recover its reported cost.
 - `WorkersProviderOptions` Request overrides and the default generation output limit.
-  - `settings` Resolve the request settings for a model.
+  - `settings` Per-model overrides replace the default output cap and reasoning effort.
 
 ## @agent-inside/core/tools
 
@@ -225,12 +219,9 @@ Generated from source comments by `npm run api:update`.
 
 - `AgentTools` Tools accepted by the AI SDK adapter.
 - `AiSdkConnection` A configured AI SDK connection for model selection and generation.
-- `AiSdkModel` A single AI SDK model connected to the agent.
-  - `reviewMedia.decide` Review the attached media before accepting the response.
-  - `jev` Classify requests and review proposals using the configured decision model.
 - `ModelProvider` AI SDK models already instantiated by the application.
+  - `jev` The classification and review function.
   - `reviewMedia.decide` Review the attached media before accepting the response.
-  - `jev` Classify requests and review proposals using the configured decision model.
 
 ## @agent-inside/core/openrouter
 
@@ -293,4 +284,4 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `openTelemetry` Creates an `onEvent` listener for `agent.run` and `agent.runStreamed` that records spans, durations and token counts.
+- `openTelemetry` Creates an `onEvent` listener for `agent.run` and `agent.runStreamed` that records spans with token counts and standard duration metrics.

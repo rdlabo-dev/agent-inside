@@ -56,12 +56,10 @@ against the approved revision and handle duplicate delivery.
 
 ## Publish actions over MCP
 
-Both SDKs hide actions requiring approval and reject direct calls when no
-approval handler is connected. TypeScript uses `consumeApproval` to claim a
-host decision. Python uses `operation` and `version` to bind an operation ID
-to its journal. TypeScript also supports explicitly immediate actions with
-`approval: 'not_required'` when no host approval policy applies. Python
-requires a journal for every write, including actions without a preview.
+Both SDKs require explicit `enabled` on MCP tools and hide writes without a
+host approval path. TypeScript requires a preview and `consumeApproval`,
+even for actions that run immediately in chat. Python uses `operation`
+and `version` to bind a journal that can supply the preview and claim approval.
 Both SDKs leave resource and prompt pagination to the host.
 
 ## Interpret a run

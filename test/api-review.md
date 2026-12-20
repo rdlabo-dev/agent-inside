@@ -1,7 +1,7 @@
 # Public API review, 2026-12-20
 
 The original inventory covered 160 named exports across 23 entry points.
-After the SDK ownership review, 98 remain across 15 entry points.
+After the SDK ownership review, 97 remain across 15 entry points.
 Counts include types and count each import path separately.
 The TypeScript API reports and Python module exports remain authoritative.
 This snapshot records why the public boundaries exist.
@@ -29,7 +29,7 @@ for its own users while remaining optional for a basic chat.
 | `core/client` | `AgentClient`, `AgentClientError`, `ClientResult`, `createAgentClient`, `createReplyDecoder` | Send messages and decode streams. The [host posts approval decisions](../examples/typescript/approval-chat.mjs) to its own endpoint. |
 | `core/cloudflare` | `JevBinding`, `ResponsesBinding`, `WorkersProviderBinding`, `WorkersProviderOptions`, `workersJev`, `workersProvider` | Use Workers bindings for inference and separate decisions without an HTTP proxy. |
 | `core/tools` | `ActionProjection`, `bindTools`, `pageToolResult` | Project approved actions and page long tool results for direct callers. This paging is separate from MCP list cursors. |
-| `core/ai-sdk` | `AgentTools`, `AiSdkConnection`, `AiSdkModel`, `ModelProvider`, `aiSdk`, `aiSdkDecisions` | Adapt AI SDK models, decisions and provider usage to the same loop. |
+| `core/ai-sdk` | `AgentTools`, `AiSdkConnection`, `ModelProvider`, `aiSdk`, `aiSdkDecisions` | Adapt AI SDK models, decisions and provider usage to the same loop. |
 | `core/openrouter` | `openRouter`, `openRouterJev` | Select OpenRouter generation and review providers independently. |
 | `core/vercel` | `vercelGateway` | Connect through Vercel Gateway. |
 | `mcp` | `AuthenticatedMcpServer`, `AuthenticatedMcpServerOptions`, `McpAuth`, `McpRequestOptions`, `McpServer`, `McpServerOptions`, `createMcpServer` | Publish the same eligible operations through the official protocol server and check the caller again at invocation. |

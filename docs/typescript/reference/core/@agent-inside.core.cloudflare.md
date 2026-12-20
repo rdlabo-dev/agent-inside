@@ -10,55 +10,7 @@
 
 Workers AI gateway operations required for Jev decisions.
 
-#### Extends
-
-- `GatewayBinding`
-
 #### Methods
-
-##### gateway()?
-
-```ts
-gateway?(id: string): object;
-```
-
-Access the named AI gateway.
-
-###### Parameters
-
-| Parameter | Type     |
-| --------- | -------- |
-| `id`      | `string` |
-
-###### Returns
-
-###### getLog()
-
-```ts
-getLog(id: string): Promise<{
-  cost?: number;
-  id: string;
-}>;
-```
-
-Look up the gateway request to recover its reported cost.
-
-###### Parameters
-
-| Parameter | Type     |
-| --------- | -------- |
-| `id`      | `string` |
-
-###### Returns
-
-`Promise`\<\{
-`cost?`: `number`;
-`id`: `string`;
-\}\>
-
-###### Inherited from
-
-`GatewayBinding.gateway`
 
 ##### run()
 
@@ -74,17 +26,16 @@ Run the selected model through the configured gateway.
 
 ###### Parameters
 
-| Parameter                          | Type                                                                                                                                                    |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`                            | `"typesafe/jev-1.14.0"`                                                                                                                                 |
-| `input`                            | `Record`\<`string`, `unknown`\>                                                                                                                         |
-| `options`                          | \{ `gateway`: \{ `collectLog`: `boolean`; `id`: `string`; `requestTimeoutMs`: `number`; `skipCache`: `boolean`; \}; `returnRawResponse?`: `boolean`; \} |
-| `options.gateway`                  | \{ `collectLog`: `boolean`; `id`: `string`; `requestTimeoutMs`: `number`; `skipCache`: `boolean`; \}                                                    |
-| `options.gateway.collectLog`       | `boolean`                                                                                                                                               |
-| `options.gateway.id`               | `string`                                                                                                                                                |
-| `options.gateway.requestTimeoutMs` | `number`                                                                                                                                                |
-| `options.gateway.skipCache`        | `boolean`                                                                                                                                               |
-| `options.returnRawResponse?`       | `boolean`                                                                                                                                               |
+| Parameter                          | Type                                                                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `model`                            | `"typesafe/jev-1.14.0"`                                                                                                |
+| `input`                            | `Record`\<`string`, `unknown`\>                                                                                        |
+| `options`                          | \{ `gateway`: \{ `collectLog`: `boolean`; `id`: `string`; `requestTimeoutMs`: `number`; `skipCache`: `boolean`; \}; \} |
+| `options.gateway`                  | \{ `collectLog`: `boolean`; `id`: `string`; `requestTimeoutMs`: `number`; `skipCache`: `boolean`; \}                   |
+| `options.gateway.collectLog`       | `boolean`                                                                                                              |
+| `options.gateway.id`               | `string`                                                                                                               |
+| `options.gateway.requestTimeoutMs` | `number`                                                                                                               |
+| `options.gateway.skipCache`        | `boolean`                                                                                                              |
 
 ###### Returns
 
@@ -96,55 +47,7 @@ Run the selected model through the configured gateway.
 
 Workers AI operations required to generate responses.
 
-#### Extends
-
-- `GatewayBinding`
-
 #### Methods
-
-##### gateway()?
-
-```ts
-gateway?(id: string): object;
-```
-
-Access the named AI gateway.
-
-###### Parameters
-
-| Parameter | Type     |
-| --------- | -------- |
-| `id`      | `string` |
-
-###### Returns
-
-###### getLog()
-
-```ts
-getLog(id: string): Promise<{
-  cost?: number;
-  id: string;
-}>;
-```
-
-Look up the gateway request to recover its reported cost.
-
-###### Parameters
-
-| Parameter | Type     |
-| --------- | -------- |
-| `id`      | `string` |
-
-###### Returns
-
-`Promise`\<\{
-`cost?`: `number`;
-`id`: `string`;
-\}\>
-
-###### Inherited from
-
-`GatewayBinding.gateway`
 
 ##### run()
 
@@ -160,17 +63,16 @@ Run the selected model through the configured gateway.
 
 ###### Parameters
 
-| Parameter                          | Type                                                                                                                                                    |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`                            | `` `openai/${string}` ``                                                                                                                                |
-| `input`                            | `Record`\<`string`, `unknown`\>                                                                                                                         |
-| `options`                          | \{ `gateway`: \{ `collectLog`: `boolean`; `id`: `string`; `requestTimeoutMs`: `number`; `skipCache`: `boolean`; \}; `returnRawResponse?`: `boolean`; \} |
-| `options.gateway`                  | \{ `collectLog`: `boolean`; `id`: `string`; `requestTimeoutMs`: `number`; `skipCache`: `boolean`; \}                                                    |
-| `options.gateway.collectLog`       | `boolean`                                                                                                                                               |
-| `options.gateway.id`               | `string`                                                                                                                                                |
-| `options.gateway.requestTimeoutMs` | `number`                                                                                                                                                |
-| `options.gateway.skipCache`        | `boolean`                                                                                                                                               |
-| `options.returnRawResponse?`       | `boolean`                                                                                                                                               |
+| Parameter                          | Type                                                                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `model`                            | `` `openai/${string}` ``                                                                                               |
+| `input`                            | `Record`\<`string`, `unknown`\>                                                                                        |
+| `options`                          | \{ `gateway`: \{ `collectLog`: `boolean`; `id`: `string`; `requestTimeoutMs`: `number`; `skipCache`: `boolean`; \}; \} |
+| `options.gateway`                  | \{ `collectLog`: `boolean`; `id`: `string`; `requestTimeoutMs`: `number`; `skipCache`: `boolean`; \}                   |
+| `options.gateway.collectLog`       | `boolean`                                                                                                              |
+| `options.gateway.id`               | `string`                                                                                                               |
+| `options.gateway.requestTimeoutMs` | `number`                                                                                                               |
+| `options.gateway.skipCache`        | `boolean`                                                                                                              |
 
 ###### Returns
 
@@ -182,21 +84,7 @@ Run the selected model through the configured gateway.
 
 Request overrides and the default generation output limit.
 
-#### Extends
-
-- `Partial`\<`WorkersRequestOptions`\>
-
 #### Properties
-
-##### deadline?
-
-```ts
-deadline?: number;
-```
-
-###### Inherited from
-
-`Partial.deadline`
 
 ##### deadlineMs?
 
@@ -204,7 +92,7 @@ deadline?: number;
 deadlineMs?: number;
 ```
 
-Shared duration for one provider connection, separate from the per-call timeout.
+Total time from provider connection, shared by decisions, generation and retries.
 
 ##### maxOutputTokens?
 
@@ -217,6 +105,8 @@ maxOutputTokens?: number;
 ```ts
 settings?: (model: string) => object;
 ```
+
+Per-model overrides replace the default output cap and reasoning effort.
 
 Resolve the request settings for a model.
 
@@ -242,19 +132,13 @@ effort: 'low' | 'medium' | 'high';
 maxOutputTokens: number;
 ```
 
-###### Inherited from
-
-`Partial.settings`
-
 ##### timeoutMs?
 
 ```ts
 timeoutMs?: number;
 ```
 
-###### Inherited from
-
-`Partial.timeoutMs`
+Per-generation timeout in milliseconds.
 
 ## Type Aliases
 

@@ -67,7 +67,7 @@ export function catalog(calls, scenario, size, attempted) {
 }
 
 export function summaries(tools, names, select = entries => entries) {
-  const entries = bindTools(tools).filter(t => names.includes(t.name) && t.enabled({}));
+  const entries = bindTools(tools).filter(t => names.includes(t.name) && t.enabled?.({}) !== false);
   const fields = schema => Object.keys((schema.type === 'array' ? schema.items : schema).properties).join(', ');
   const D = [],
     E = [],

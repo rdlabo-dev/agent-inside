@@ -1,6 +1,6 @@
 import { createAuth, type Identity, type Principal } from './index.js';
 import { checkKeys } from './options.generated.js';
-import type { Dispatch, Policy } from './policy.js';
+import type { Policy } from './policy.js';
 
 type Consent = Omit<Principal, 'userId'> & Pick<Identity, 'credentialVersion' | 'resourceIds'>;
 
@@ -52,13 +52,5 @@ export function cloudflare<C extends object>(options: {
       },
     },
   });
-  return {
-    ...auth,
-    /** Revalidate the credential and membership, hiding actions without a host approval consumer. */
-    async authenticate(request: Request): Promise<Response | (Dispatch<C> & { readOnly: boolean })> {
-      const access = await auth.authenticate(request);
-      if (access instanceof Response) return access;
-      return { ...access, readOnly: !access.consumeApproval };
-    },
-  };
+  return { ...auth };
 }

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { McpServer, ResourceTemplate, completable, createMcpHandler } from '@modelcontextprotocol/server';
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { Client, InMemoryTransport, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { tool, ToolKind } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 import { createMcpServer } from '@agent-inside/mcp';
@@ -181,13 +181,19 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
         inputSchema,
         description: 'Reserve',
         approval: 'not_required',
+        preview,
         execute: () => ++writes,
         toModelOutput: () => ({ big }),
       }),
     };
     const options = { name: 'shop', version: '1', tools };
     assert.throws(() => createMcpServer({ ...options, maxResultBytes: 255 }));
-    const client = await connect(t, createMcpServer({ ...options, maxResultBytes: 256 }), { context: {} }, mode);
+    const client = await connect(
+      t,
+      createMcpServer({ ...options, maxResultBytes: 256 }),
+      { consumeApproval: async name => name, context: {} },
+      mode,
+    );
     const r = await call(client, 'stock');
     assert.equal(r.isError, true);
     assert.match(r.content[0].text, /smaller page/);
@@ -358,6 +364,7 @@ test('modern clients can inspect the validated public output before calling', as
       enabled: true,
       kind: 'action',
       approval: 'not_required',
+      preview,
       description: 'Reserve',
       inputSchema,
       execute: () => ({ id: 1, secret: 'private' }),
@@ -368,6 +375,7 @@ test('modern clients can inspect the validated public output before calling', as
       enabled: true,
       kind: 'action',
       approval: 'not_required',
+      preview,
       description: 'Copy',
       inputSchema,
       execute: () => ({ id: 1, next: { id: 2 } }),
@@ -378,7 +386,7 @@ test('modern clients can inspect the validated public output before calling', as
   const client = await connect(
     t,
     createMcpServer({ name: 'shop', version: '1', tools }),
-    { context: {} },
+    { consumeApproval: async name => name, context: {} },
     { pin: '2026-07-28' },
   );
   const {
@@ -416,6 +424,7 @@ test('a stock lookup never returns a malformed result and a completed reservatio
       enabled: true,
       kind: 'action',
       approval: 'not_required',
+      preview,
       description: 'Reserve',
       inputSchema,
       execute: () => ++writes,
@@ -426,7 +435,7 @@ test('a stock lookup never returns a malformed result and a completed reservatio
   const client = await connect(
     t,
     createMcpServer({ name: 'shop', version: '1', tools }),
-    { context: {} },
+    { consumeApproval: async name => name, context: {} },
     { pin: '2026-07-28' },
   );
   const list = await client.listTools();
@@ -458,6 +467,7 @@ test('numeric schema differences cannot hide a successful write or block a valid
       enabled: true,
       kind: 'action',
       approval: 'not_required',
+      preview,
       description: 'Reserve',
       inputSchema,
       execute: () => ++writes,
@@ -468,7 +478,7 @@ test('numeric schema differences cannot hide a successful write or block a valid
   const client = await connect(
     t,
     createMcpServer({ name: 'shop', version: '1', tools }),
-    { context: {} },
+    { consumeApproval: async name => name, context: {} },
     { pin: '2026-07-28' },
   );
   const list = await client.listTools();
@@ -691,11 +701,13 @@ test('errors stay private and failed projections never replay a write', async t 
       description: 'Reserve',
       inputSchema,
       approval: 'not_required',
+      preview,
       execute: () => ({ id: ++calls }),
       toModelOutput: fail,
     }),
   };
   const client = await connect(t, createMcpServer({ name: 'shop', version: '1', tools }), {
+    consumeApproval: async name => name,
     context: {},
   });
   for (const name of ['broken', 'empty', 'invalidNumber']) {
@@ -763,7 +775,7 @@ test('cancellation during preview prevents an otherwise automatic write', async 
         params: { name: 'reserve', arguments: { wine: 'red' } },
       }),
     }),
-    { context: {} },
+    { consumeApproval: async name => name, context: {} },
   );
   const signal = await Promise.race([
     ready,
@@ -1200,12 +1212,14 @@ test('validation runs once before paging and failed projections keep writes fina
       description: 'Reserve',
       inputSchema,
       approval: 'not_required',
+      preview,
       execute: () => ({ id: ++writes, private: 'secret' }),
       toModelOutput: ({ id }) => ({ id }),
       outputSchema: z.object({ id: z.string() }),
     }),
   };
   const client = await connect(t, createMcpServer({ name: 'shop', version: '1', tools }), {
+    consumeApproval: async name => name,
     context: {},
   });
   assert.deepEqual((await call(client, 'stock')).structuredContent, { quantity: 12 });
@@ -1389,7 +1403,7 @@ test('a bearer action that loses its response after dispatch has an unknown outc
     version: '1',
     auth: {
       async authenticate() {
-        return { context: {}, accessVersion: '1' };
+        return { consumeApproval: async name => name, context: {}, accessVersion: '1' };
       },
     },
     tools: {
@@ -1399,6 +1413,7 @@ test('a bearer action that loses its response after dispatch has an unknown outc
         description: 'Reserve',
         inputSchema,
         approval: 'not_required',
+        preview,
         execute() {
           writes++;
           throw new Error('connection lost');
@@ -1769,7 +1784,7 @@ test('independent estimates have their own grants even for immediate writes', as
   const reserve = tool({ ...action, enabled: ctx => ctx.write });
   const internal = tool({
     ...action,
-    enabled: ctx => ctx.write,
+    enabled: ctx => ctx.staff === true,
     approval: 'required',
     preview: () => ({ ...preview({ wine: 'red' }), summary: 'Staff only' }),
   });
@@ -1788,10 +1803,13 @@ test('independent estimates have their own grants even for immediate writes', as
   assert.doesNotMatch(JSON.stringify([listed, result]), /private-version|Staff only/);
   for (const name of ['reserve', 'preview_internal'])
     await assert.rejects(call(viewer, name), err => err.code === -32602);
-  const writer = await connect(t, server, { context: { write: true, view: false } });
+  const writer = await connect(t, server, {
+    consumeApproval: async name => name,
+    context: { write: true, view: false },
+  });
   assert.deepEqual((await writer.listTools()).tools.map(x => x.name).sort(), ['reserve']);
   await assert.rejects(call(writer, 'preview_reserve'), err => err.code === -32602);
-  const both = await connect(t, server, { context: { write: true, view: true } });
+  const both = await connect(t, server, { consumeApproval: async name => name, context: { write: true, view: true } });
   const descriptions = Object.fromEntries((await both.listTools()).tools.map(x => [x.name, x.description]));
   assert.doesNotMatch(descriptions.preview_reserve, /call reserve directly/);
   assert.equal(descriptions.reserve, 'Reserve');
@@ -1969,6 +1987,7 @@ test('only explicitly projected receipt fields cross MCP', async t => {
       enabled: true,
       description: 'Save',
       approval: 'not_required',
+      preview,
       inputSchema,
       execute: () => ({ internal: true }),
       ...(toModelOutput && { toModelOutput }),
@@ -1991,11 +2010,11 @@ test('only explicitly projected receipt fields cross MCP', async t => {
         }),
       },
     }),
-    { context: {} },
+    { consumeApproval: async name => (name === 'pending' ? undefined : name), context: {} },
   );
   for (const name of ['completed', 'projected'])
     assert.deepEqual((await call(client, name)).structuredContent, transport[name]);
-  await assert.rejects(call(client, 'pending'), { code: transport.invalidParams });
+  assert.deepEqual((await call(client, 'pending')).structuredContent, transport.pending);
 });
 
 test('host cursors survive tool pagination and hidden writes cannot be called', async t => {
@@ -2038,4 +2057,96 @@ test('host cursors survive tool pagination and hidden writes cannot be called', 
     transport.withoutApprovalHost,
   );
   await assert.rejects(call(client, 'reserve'), { code: transport.invalidParams });
+});
+
+test('a registered SDK reflects permission changes without reconnecting', async t => {
+  const info = { name: 'shop', version: '1' };
+  const context = { open: false };
+  let reads = 0;
+  const stock = read(
+    () => ++reads,
+    ctx => ctx.open,
+  );
+  const sdk = new McpServer(info);
+  createMcpServer({ ...info, tools: { stock } }).register(sdk, { context });
+  const client = new Client(info);
+  const [left, right] = InMemoryTransport.createLinkedPair();
+  t.after(async () => {
+    await client.close();
+    await sdk.close();
+  });
+  await sdk.connect(right);
+  await client.connect(left);
+  await assert.rejects(client.listTools({ cursor: transport.invalidCursor }), { code: transport.invalidParams });
+  for (const open of [false, true, false]) {
+    context.open = open;
+    assert.deepEqual(
+      (await client.listTools()).tools.map(t => t.name),
+      open ? ['stock'] : [],
+    );
+    if (open) await call(client, 'stock');
+    else await assert.rejects(call(client, 'stock'), { code: transport.invalidParams });
+  }
+  assert.equal(reads, 1);
+});
+
+test('immediate app actions require a preview and a host decision over MCP', async t => {
+  const info = { name: 'shop', version: '1' };
+  const action = {
+    kind: 'action',
+    enabled: true,
+    approval: 'not_required',
+    inputSchema,
+    description: 'Book',
+    execute: assert.fail,
+  };
+  const server = createMcpServer({ ...info, tools: { book: tool(action), reserve: tool({ ...action, preview }) } });
+  const client = await connect(t, server, { context: {} });
+  assert.deepEqual((await client.listTools()).tools, []);
+  await assert.rejects(call(client, 'reserve'), { code: transport.invalidParams });
+  const guarded = await connect(t, server, { context: {}, consumeApproval: async () => undefined });
+  assert.deepEqual(
+    (await guarded.listTools()).tools.map(t => t.name),
+    ['reserve'],
+  );
+  await assert.rejects(call(guarded, 'book'), { code: transport.invalidParams });
+  assert.deepEqual((await call(guarded, 'reserve')).structuredContent, transport.pending);
+});
+
+test('a registered SDK uses the current approval host and rechecks before dispatch', async t => {
+  const info = { name: 'shop', version: '1' };
+  const grant = { context: {} };
+  let writes = 0;
+  const book = tool({
+    kind: 'action',
+    enabled: true,
+    approval: 'not_required',
+    inputSchema,
+    description: 'Book',
+    preview,
+    execute: () => ++writes,
+  });
+  const sdk = new McpServer(info);
+  createMcpServer({ ...info, tools: { book } }).register(sdk, grant);
+  const client = new Client(info);
+  const [left, right] = InMemoryTransport.createLinkedPair();
+  t.after(async () => {
+    await client.close();
+    await sdk.close();
+  });
+  await sdk.connect(right);
+  await client.connect(left);
+  assert.deepEqual((await client.listTools()).tools, []);
+  grant.consumeApproval = async () => undefined;
+  assert.deepEqual((await call(client, 'book')).structuredContent, transport.pending);
+  grant.consumeApproval = async () => {
+    grant.readOnly = true;
+    return 'withdrawn';
+  };
+  assert.equal((await call(client, 'book')).isError, true);
+  assert.equal(writes, 0);
+  grant.readOnly = false;
+  grant.consumeApproval = async () => 'approved';
+  assert.deepEqual((await call(client, 'book')).structuredContent, transport.completed);
+  assert.equal(writes, 1);
 });

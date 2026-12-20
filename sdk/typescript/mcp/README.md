@@ -209,8 +209,9 @@ Give each audience its own handler or event bus. Use `handler.notify.toolsChange
 `promptsChanged()`, `resourcesChanged()` and `resourceUpdated(uri)` for
 authorized subscribers, then `handler.close()` at shutdown. Advertise only
 the changes the host can publish. The request-local `endpoint.handle`
-path has no shared change bus. For a long-lived connection, recheck mutable
-permissions inside host handlers and close streams on revocation.
+path has no shared change bus. On long-lived connections, `tools/list` and `tools/call` evaluate `enabled`
+against the registered context each time. Keep that context current and
+close streams on revocation.
 
 See the [stdio inventory server](https://github.com/rdlabo-dev/agent-inside/blob/main/examples/typescript/mcp-stdio.mjs)
 for a runnable example with resources, template completion, prompts and
@@ -251,10 +252,9 @@ return mcp.handle(request, {
 Only HTTP `handle(request, access)` uses `access.challenge` to request
 additional OAuth consent. With `register()`, your transport owns HTTP responses.
 
-Without `consumeApproval`, only actions explicitly marked `approval: 'not_required'`
-are callable. Required and conditional actions stay hidden because the server
-cannot complete a confirmation. When the callback is present, every action
-needs a preview and a matching approval, including immediate actions.
+MCP exposes an action only when it has a preview and the host supplies
+`consumeApproval`. Each write needs a matching approval. This includes
+actions marked `approval: 'not_required'` for direct or in-app use.
 Use `readOnly: true` to exclude all actions before evaluating their predicates.
 
 The host receives the tool name, normalized arguments and full validated preview.

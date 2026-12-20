@@ -38,112 +38,13 @@ readonly [connectModel]: (settings: AdapterSettings) => unknown;
 
 ---
 
-### AiSdkModel
-
-A single AI SDK model connected to the agent.
-
-#### Extends
-
-- [`ModelProvider`](#modelprovider)
-- `AdapterModel`
-
-#### Properties
-
-##### jev
-
-```ts
-jev: DecisionProvider;
-```
-
-Classify requests and review proposals using the configured decision model.
-
-###### Inherited from
-
-[`ModelProvider`](#modelprovider).[`jev`](#jev-1)
-
-##### media?
-
-```ts
-media?: Readonly<Record<string, MediaRule>>;
-```
-
-###### Inherited from
-
-[`ModelProvider`](#modelprovider).[`media`](#media-1)
-
-##### model?
-
-```ts
-model?: undefined;
-```
-
-###### Inherited from
-
-[`ModelProvider`](#modelprovider).[`model`](#model-1)
-
-##### models
-
-```ts
-models: Record<Tier, LanguageModel>;
-```
-
-###### Inherited from
-
-[`ModelProvider`](#modelprovider).[`models`](#models-1)
-
-##### reviewMedia?
-
-```ts
-reviewMedia?: MediaReviewer;
-```
-
-Opt in to review of the original image and audio input.
-
-###### Inherited from
-
-[`ModelProvider`](#modelprovider).[`reviewMedia`](#reviewmedia-1)
-
-##### transport?
-
-```ts
-transport?: undefined;
-```
-
-###### Inherited from
-
-[`ModelProvider`](#modelprovider).[`transport`](#transport-1)
-
-#### Methods
-
-##### \[connectModel\]()
-
-```ts
-[connectModel](settings: AdapterSettings): unknown;
-```
-
-###### Parameters
-
-| Parameter  | Type              |
-| ---------- | ----------------- |
-| `settings` | `AdapterSettings` |
-
-###### Returns
-
-`unknown`
-
-###### Inherited from
-
-`AdapterModel.[connectModel]`
-
----
-
 ### ModelProvider
 
 AI SDK models already instantiated by the application.
 
-#### Extended by
+#### Extends
 
-- [`AiSdkModel`](#aisdkmodel)
+- `Omit`\<`AssistantProvider`, `"model"`\>
 
 #### Properties
 
@@ -153,13 +54,21 @@ AI SDK models already instantiated by the application.
 jev: DecisionProvider;
 ```
 
-Classify requests and review proposals using the configured decision model.
+The classification and review function.
+
+###### Inherited from
+
+`Omit.jev`
 
 ##### media?
 
 ```ts
 media?: Readonly<Record<string, MediaRule>>;
 ```
+
+###### Inherited from
+
+`Omit.media`
 
 ##### model?
 
@@ -180,6 +89,10 @@ reviewMedia?: MediaReviewer;
 ```
 
 Opt in to review of the original image and audio input.
+
+###### Inherited from
+
+`Omit.reviewMedia`
 
 ##### transport?
 
@@ -204,7 +117,7 @@ Tools accepted by the AI SDK adapter.
 #### Call Signature
 
 ```ts
-function aiSdk(model: LanguageModel): AiSdkModel;
+function aiSdk(model: LanguageModel): AiSdkConnection;
 ```
 
 Connect a single model, a tier map with its classifier, or a provider resolving model ids.
@@ -217,7 +130,7 @@ Connect a single model, a tier map with its classifier, or a provider resolving 
 
 ##### Returns
 
-[`AiSdkModel`](#aisdkmodel)
+[`AiSdkConnection`](#aisdkconnection)
 
 #### Call Signature
 

@@ -64,7 +64,7 @@ export function personalTokens<C extends object>(storage: TokenStore, resource: 
   return {
     /** Issue a personal token within the current grant and selected resources. */
     async issue({ principal, scopes, label, expiresAt, resourceIds }: TokenInput) {
-      if (!validScopes(scopes) || (resourceIds !== undefined && !Array.isArray(resourceIds)))
+      if (!Array.isArray(scopes) || (resourceIds !== undefined && !Array.isArray(resourceIds)))
         throw new TypeError('Invalid personal token');
       const input = {
         ...(resourceIds && { resourceIds: [...resourceIds] }),

@@ -38,8 +38,10 @@ The default output
 limits are 1,200 tokens for routine and 2,400 for the other tiers.
 Override `maxOutputTokens` or supply per-model `settings` if necessary.
 
-The restaurant app passes an absolute deadline
-and resolves private tool context after checking membership. The core handles JSON, streaming and checkpoint
+Use `deadlineMs` for a time budget starting when the provider connects.
+Generation, decisions and retries share the remaining time. `timeoutMs`
+caps each generation request. The app resolves private tool context after
+checking membership. The core handles JSON, streaming and checkpoint
 delivery. The app selects its accepted HTTP format and maps application
 errors. Supply `limitTokens` once per run to cover classification, retries, review
 and any summary update.
@@ -128,7 +130,6 @@ export function ask(env, question, storage, session, tools) {
 The binding helper calls `typesafe/jev-1.14.0` and normalizes usage.
 It disables gateway logs and caching for these decisions and sets a
 1,800 ms request timeout. An unavailable classification selects reasoning.
-An unavailable operation review blocks dispatch. The runtime first reads the response cost. If absent, it waits up to 150 ms
-for a matching gateway log when the response includes a log ID and the binding
-supports lookup. It never enables logging.
-Without a full breakdown, `usage.cost` is `null`.
+An unavailable operation review blocks dispatch. The adapter uses charges
+reported in the response. It never requests a gateway log. If any charge
+is missing, `usage.cost` is `null`.

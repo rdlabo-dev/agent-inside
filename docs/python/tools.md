@@ -17,7 +17,8 @@ Use one list for all roles, for example `tools=[tables, edit, update]`.
 Plain functions are reads. When migrating an existing list of writes or
 drafts, mark each function with `@tool(kind=ToolKind.ACTION)` or `@tool(kind=ToolKind.PROPOSAL)` before registering it.
 
-Pass `tools=[tables]` to `Agent` or [serve the same lookup over MCP](mcp.md).
+Pass `tools=[tables]` to `Agent`. To [serve the same lookup over MCP](mcp.md),
+declare `enabled` with `@tool(kind=ToolKind.READ, enabled=True)` or a permission check.
 The docstring describes the lookup and the parameter types define its input. The return type defines the public result.
 Register only functions the caller can use. Names must be unique.
 
@@ -172,7 +173,7 @@ from agent_inside import ToolKind, tool
 def public_names(rows) -> list[str]:
     return [row["name"] for row in rows]
 
-@tool(kind=ToolKind.READ, to_model_output=public_names, paginate=True)
+@tool(kind=ToolKind.READ, enabled=True, to_model_output=public_names, paginate=True)
 def inventory(*, context):
     """List wines in the current shop."""
     return context.shop.inventory()

@@ -323,17 +323,13 @@ test('rejects ambiguous reviewer and instruction sources before a turn', () => {
   );
 });
 
-test('Workers preserves Jev log charges and SDK generation costs with logging disabled', async () => {
+test('Workers never fetches a log when the response omits a charge', async () => {
   const ids = [];
   const { provider, calls } = fixture('routine', { logs: ids, cost: 0.25 });
   const { usage } = await createAgent({ provider, tools }).run('stock red?');
-  assert.deepEqual(ids, ['1', '3']);
-  assert.equal(usage.cost, 0.75);
-  assert.ok(
-    calls
-      .filter(c => c.options)
-      .every(({ options }) => options.returnRawResponse && options.gateway.collectLog === false),
-  );
+  assert.deepEqual(ids, []);
+  assert.equal(usage.cost, null);
+  assert.ok(calls.filter(c => c.options).every(({ options }) => options.gateway.collectLog === false));
 });
 
 test('generation never requests a pricing catalog', async () => {
@@ -460,19 +456,18 @@ test('two users can share a provider without sharing thread history or resume ac
   }
 });
 
-test('Workers keeps the matching log charge for partial and rejected decisions', async () => {
+test('Workers keeps the response charge for partial and rejected decisions', async () => {
   for (const [status, success] of [
     [200, true],
     [200, false],
     [502, false],
   ]) {
     const ai = {
-      gateway: () => ({ getLog: async id => ({ id, cost: id === 'one' ? 0.01 : 0 }) }),
       run: async () =>
         Response.json(
           {
             success,
-            result: { answers: {}, usage: { input_tokens: 22, ...(!success && { output_tokens: 1 }) } },
+            result: { answers: {}, usage: { cost: 0.01, input_tokens: 22, ...(!success && { output_tokens: 1 }) } },
           },
           { status, headers: { 'cf-aig-log-id': 'one' } },
         ),

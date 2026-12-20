@@ -1,3 +1,7 @@
+from agent_inside import ToolKind, tool
+
+
+@tool(kind=ToolKind.READ, enabled=True)
 def tables(guests: int) -> list[str]:
     """Find tables tonight"""
     if guests < 1:

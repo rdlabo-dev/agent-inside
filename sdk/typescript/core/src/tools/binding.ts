@@ -20,33 +20,22 @@ type CallOptions<C> = Omit<ToolContext<C>, 'toolCallId'> & {
   /** Best-effort dispatch notification. Use authorization for admission decisions. */
   onActionStart?: () => void;
 };
-type BindingOptions = { authenticated?: boolean };
 
 /** Bind named tools for direct invocation with argument validation, access checks and approval handling. */
-export function bindTools<T extends PortableTools>(
-  tools: T,
-  options?: BindingOptions,
-): ReturnType<typeof bindCatalog<ToolServices<T>>>;
-export function bindTools<C extends object>(
-  tools: Record<string, ToolOperation<C>>,
-  options?: BindingOptions,
-): ReturnType<typeof bindCatalog<C>>;
-export function bindTools(tools: PortableTools, options?: BindingOptions) {
-  return bindCatalog(tools, options?.authenticated);
+export function bindTools<T extends PortableTools>(tools: T): ReturnType<typeof bindCatalog<ToolServices<T>>>;
+export function bindTools<C extends object>(tools: Record<string, ToolOperation<C>>): ReturnType<typeof bindCatalog<C>>;
+export function bindTools(tools: PortableTools) {
+  return bindCatalog(tools);
 }
 
-function bindCatalog<C extends object>(tools: Record<string, ToolOperation<C>>, authenticated?: boolean) {
+function bindCatalog<C extends object>(tools: Record<string, ToolOperation<C>>) {
   // Protocol clients supply input before defaults and transforms. Model catalogs also enforce provider constraints.
   return toolEntries(tools, 'input').map(({ operation, entry }) => {
     if (!operation) throw new TypeError('Use a portable tool with an explicit ToolKind');
     const { name, description, parameters } = operation;
 
-    const enabled = (context: C, consume?: CallOptions<C>['consumeApproval']) => {
-      if (authenticated && 'canDispatch' in operation && operation.canDispatch?.(!!consume) === false) return false;
-      return available(availabilityOf(entry), context);
-    };
-    if (authenticated && availabilityOf(entry) === undefined)
-      throw new TypeError('Declare enabled on authenticated tool: ' + name);
+    const availability = availabilityOf(entry);
+    const enabled = (context: C) => available(availability, context);
     const kind = 'read' in operation ? ToolKind.Read : operation.operationKind;
     return {
       name,
@@ -54,7 +43,8 @@ function bindCatalog<C extends object>(tools: Record<string, ToolOperation<C>>, 
       title: entry.title,
       description,
       parameters,
-      enabled,
+      enabled: availability === undefined ? undefined : enabled,
+      hasPreview: 'hasPreview' in operation && operation.hasPreview,
       outputSchema: entry[publicOutput]?.(),
 
       async execute<O extends CallOptions<C>>(args: unknown, options: O & ExactKeys<O, CallOptions<C>>) {
@@ -71,7 +61,7 @@ function bindCatalog<C extends object>(tools: Record<string, ToolOperation<C>>, 
           ],
           'tool invocation',
         );
-        if (!enabled(options.context, options.consumeApproval)) throw new AccessRevoked();
+        if (!enabled(options.context)) throw new AccessRevoked();
         const call = dispatchCall({ name, args });
         let dispatchedKey: string | undefined;
         const context = {

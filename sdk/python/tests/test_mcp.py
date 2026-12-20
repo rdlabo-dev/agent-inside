@@ -8,7 +8,7 @@ from typing import TypedDict
 from unittest.mock import patch
 
 import httpx2 as httpx
-from agent_inside import Agent
+from agent_inside import Agent, ToolKind, tool
 from agent_inside.mcp import create_mcp_server
 from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
@@ -23,12 +23,14 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         self.grants = ["read", "staff"]
 
         def tools_for(venue, scopes):
+            @tool(kind=ToolKind.READ, enabled=True)
             async def tables(guests: int, terrace: bool | None = None) -> list[str]:
                 """Find tables tonight"""
                 await asyncio.sleep(0)
                 self.calls.append((venue, guests, terrace))
                 return [venue, "7 pm"]
 
+            @tool(kind=ToolKind.READ, enabled=True)
             def notes():
                 """Private staff notes"""
                 raise AssertionError("private")
@@ -64,7 +66,21 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()["result"]
 
+    async def test_unpaged_list_rejects_cursor(self):
+        async with self.app.router.lifespan_context(self.app):
+            response = await self.send("tools/list", {"cursor": TRANSPORT["invalidCursor"]})
+        self.assertEqual(response.json()["error"]["code"], TRANSPORT["invalidParams"])
+
+    def test_mcp_requires_explicit_availability(self):
+        def stock():
+            return 1
+
+        for fn in (stock, tool(kind=ToolKind.READ)(lambda: 1)):
+            with self.assertRaisesRegex(ValueError, "Declare enabled"):
+                create_mcp_server("shop", tools=[fn], allowed_hosts=["test"])
+
     def test_invalid_transport_settings_fail_at_registration(self):
+        @tool(kind=ToolKind.READ, enabled=True)
         def stock():
             return 12
 
@@ -87,9 +103,11 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
     async def test_shared_mcp_transport(self):
         fixture = TRANSPORT
 
+        @tool(kind=ToolKind.READ, enabled=True)
         def stock():
             return {"count": 1}
 
+        @tool(kind=ToolKind.READ, enabled=True)
         def report():
             return {"text": "€" * 60}
 
@@ -118,10 +136,9 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result.get("isError", False), case["isError"])
 
     async def test_sdk_resources_prompts_and_tool_metadata(self):
-        from agent_inside import ToolKind, tool
         from mcp import types
 
-        @tool(kind=ToolKind.READ, title="Inventory", to_model_output=lambda row: row["public"])
+        @tool(enabled=True, kind=ToolKind.READ, title="Inventory", to_model_output=lambda row: row["public"])
         def stock():
             return {"public": 12, "cost": "private"}
 
@@ -165,10 +182,10 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             async def fetch(method, **params):
                 return (await self.send(method, params)).json()["result"]
 
-            tool = (await fetch("tools/list"))["tools"][0]
-            self.assertEqual(tool["title"], "Inventory")
-            self.assertFalse(tool["annotations"]["openWorldHint"])
-            self.assertEqual(tool["_meta"]["app/view"], "card")
+            listed = (await fetch("tools/list"))["tools"][0]
+            self.assertEqual(listed["title"], "Inventory")
+            self.assertFalse(listed["annotations"]["openWorldHint"])
+            self.assertEqual(listed["_meta"]["app/view"], "card")
             self.assertNotIn("private", str(await self.call("stock", {})))
             first = await fetch("resources/list")
             self.assertEqual([r["name"] for r in first["resources"]], ["stock"])
@@ -185,6 +202,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         # provides the authenticated user and operation independently of tool arguments.
         receipts = {}
 
+        @tool(kind=ToolKind.READ, enabled=True)
         def quote(guests: int, *, context) -> str:
             user, operation = context
             if user not in receipts:
@@ -221,7 +239,6 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(receipts, {"alice": ("first", 2, "¥8000"), "bob": ("first", 3, "¥12000")})
 
     async def test_reuse_static_chat_tools_with_request_access(self):
-        from agent_inside import ToolKind, tool
 
         @tool(kind=ToolKind.READ, enabled=lambda ctx: ctx["open"])
         def tables():
@@ -241,16 +258,16 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
                 await mcp.call_tool("tables", {})
 
     async def test_mixed_catalog_keeps_drafts_inert_and_hides_unversioned_writes(self):
-        from agent_inside import ToolKind, tool
 
-        @tool(kind=ToolKind.ACTION, preview=lambda: self.fail("hidden approval"))
+        @tool(enabled=True, kind=ToolKind.ACTION, preview=lambda: self.fail("hidden approval"))
         def reserve(*, expected_version):
             self.fail("unversioned write")
 
-        @tool(kind=ToolKind.PROPOSAL)
+        @tool(enabled=True, kind=ToolKind.PROPOSAL)
         def edit(guests: int):
             self.fail("executed draft")
 
+        @tool(kind=ToolKind.READ, enabled=True)
         def tables():
             return "available"
 
@@ -268,12 +285,12 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
                 await mcp.call_tool("reserve", {})
 
     async def test_request_catalog_can_reuse_the_versioned_agents_functions(self):
-        from agent_inside import ToolKind, tool
 
+        @tool(kind=ToolKind.READ, enabled=True)
         def tables():
             return "available"
 
-        @tool(kind=ToolKind.ACTION, preview=tables)
+        @tool(enabled=True, kind=ToolKind.ACTION, preview=tables)
         def reserve(*, expected_version):
             self.fail("writes require the host journal")
 
@@ -290,8 +307,8 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
                 await mcp.call_tool("reserve", {})
 
     async def test_chat_preview_is_not_an_mcp_read(self):
-        from agent_inside import ToolKind, tool
 
+        @tool(kind=ToolKind.READ, enabled=True)
         def stock():
             return 1
 
@@ -302,7 +319,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         def quote():
             self.fail("A chat-only preview must not run through MCP")
 
-        @tool(kind=ToolKind.ACTION, preview=quote)
+        @tool(enabled=True, kind=ToolKind.ACTION, preview=quote)
         def reserve(*, expected_version):
             self.fail("No write")
 
@@ -360,7 +377,6 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
                 await self._versioned_action(case)
 
     async def _versioned_action(self, case):
-        from agent_inside import ToolKind, tool
 
         state = {"revision": "internal", "allowed": True, "approved": False}
         writes = []
@@ -529,9 +545,11 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(self.calls), 2)
 
     async def test_explicit_null_is_structured_content_on_modern_http(self):
+        @tool(kind=ToolKind.READ, enabled=True)
         def price(value: int | None) -> int | None:
             return value
 
+        @tool(kind=ToolKind.READ, enabled=True)
         def label() -> str:
             return "null"
 
@@ -565,6 +583,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         class Price(TypedDict):
             value: int
 
+        @tool(kind=ToolKind.READ, enabled=True)
         def price(available: bool) -> Price | None:
             return {"value": 12} if available else None
 
@@ -575,8 +594,8 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             httpx.AsyncClient(transport=transport, base_url="https://test") as client,
         ):
             self.client = client
-            tool = (await self.send("tools/list", {})).json()["result"]["tools"][0]
-            record, missing = tool["outputSchema"]["anyOf"]
+            listed = (await self.send("tools/list", {})).json()["result"]["tools"][0]
+            record, missing = listed["outputSchema"]["anyOf"]
             self.assertEqual(record["required"], ["value"])
             self.assertEqual(missing["properties"]["result"], {"type": "null"})
             self.assertEqual((await self.call("price", {"available": True}))["structuredContent"], {"value": 12})
@@ -586,6 +605,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         class Slot(TypedDict):
             time: str
 
+        @tool(kind=ToolKind.READ, enabled=True)
         def tables() -> list[Slot]:
             return [{"time": "19:00", "guest": "private"}]
 
@@ -622,6 +642,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.tools_for("North", ["read"]), [])
 
     async def test_private_failures_and_shared_rate_limit(self):
+        @tool(kind=ToolKind.READ, enabled=True)
         def lookup(key: str):
             self.calls.append(key)
             if key == "fail":

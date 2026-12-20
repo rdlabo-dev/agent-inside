@@ -597,8 +597,8 @@ readonly title?: string;
 }
   | {
   approval?: undefined;
-  canDispatch?: (hasApprovalHost: boolean) => boolean;
   description: string;
+  hasPreview?: boolean;
   kind?: undefined;
   name: string;
   needsApproval?: undefined;
@@ -782,8 +782,8 @@ Validate the proposed call and optionally report invalid fields.
 ```ts
 {
   approval?: undefined;
-  canDispatch?: (hasApprovalHost: boolean) => boolean;
   description: string;
+  hasPreview?: boolean;
   kind?: undefined;
   name: string;
   needsApproval?: undefined;
@@ -815,26 +815,16 @@ Validate the proposed call and optionally report invalid fields.
 approval?: undefined;
 ```
 
-###### canDispatch?
-
-```ts
-canDispatch?: (hasApprovalHost: boolean) => boolean;
-```
-
-###### Parameters
-
-| Parameter         | Type      |
-| ----------------- | --------- |
-| `hasApprovalHost` | `boolean` |
-
-###### Returns
-
-`boolean`
-
 ###### description
 
 ```ts
 description: string;
+```
+
+###### hasPreview?
+
+```ts
+hasPreview?: boolean = !!options.preview;
 ```
 
 ###### kind?
@@ -1340,8 +1330,8 @@ readonly title?: string;
 }
   | {
   approval?: undefined;
-  canDispatch?: (hasApprovalHost: boolean) => boolean;
   description: string;
+  hasPreview?: boolean;
   kind?: undefined;
   name: string;
   needsApproval?: undefined;
@@ -1525,8 +1515,8 @@ Validate the proposed call and optionally report invalid fields.
 ```ts
 {
   approval?: undefined;
-  canDispatch?: (hasApprovalHost: boolean) => boolean;
   description: string;
+  hasPreview?: boolean;
   kind?: undefined;
   name: string;
   needsApproval?: undefined;
@@ -1558,26 +1548,16 @@ Validate the proposed call and optionally report invalid fields.
 approval?: undefined;
 ```
 
-###### canDispatch?
-
-```ts
-canDispatch?: (hasApprovalHost: boolean) => boolean;
-```
-
-###### Parameters
-
-| Parameter         | Type      |
-| ----------------- | --------- |
-| `hasApprovalHost` | `boolean` |
-
-###### Returns
-
-`boolean`
-
 ###### description
 
 ```ts
 description: string;
+```
+
+###### hasPreview?
+
+```ts
+hasPreview?: boolean = !!options.preview;
 ```
 
 ###### kind?

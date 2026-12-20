@@ -30,7 +30,7 @@ Public
 
 // cloudflare.d.ts
 import { type Identity, type Principal } from './index.js';
-import type { Dispatch, Policy } from './policy.js';
+import type { Policy } from './policy.js';
 type Consent = Omit<Principal, 'userId'> & Pick<Identity, 'credentialVersion' | 'resourceIds'>;
 interface Binding {
     validateToken(resource: string, token: string): Promise<{
@@ -47,11 +47,9 @@ export declare function cloudflare<C extends object>(options: {
     issuer: string;
     binding: Binding;
 }): {
+    authenticate(request: Request): Promise<import("./policy.js").Dispatch<C> | Response>;
     metadataUrl: string;
     metadata(): Response;
-    authenticate(request: Request): Promise<Response | (Dispatch<C> & {
-        readOnly: boolean;
-    })>;
 };
 
 // index.d.ts

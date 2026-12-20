@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Breaking changes.** Declare `enabled` on every MCP tool in both SDKs.
+  For writes, supply a preview and a host approval path even if the app
+  can execute immediately. Registered tools reflect current access on
+  every list and call. Unsupported tool cursors return `-32602`.
+- Call `bindTools(tools)` without `authenticated`. A missing availability
+  rule leaves the binding's `enabled` undefined. MCP enforces explicit access.
+  All `aiSdk` overloads now return `AiSdkConnection`. Keep your own model
+  reference if you previously used the returned `AiSdkModel`.
+- Use a relative `deadlineMs` when connecting Workers AI. The adapter
+  no longer fetches gateway logs for missing charges.
+
 - **Breaking changes.** Both SDKs route by capability and report actual
   charges only. Remove model rates and OpenRouter pricing options. A missing
   charge leaves the total unknown. Use `openRouter` or connect your own
@@ -9,7 +20,7 @@
   Read usage on the turn. The AI SDK usage adapter is internal.
 - MCP page size applies to tools alone. Host resource and prompt cursors
   pass through unchanged. Connect a [host approval callback](sdk/typescript/mcp/README.md#host-approval)
-  to expose required or conditional TypeScript actions.
+  to expose TypeScript actions.
 - PAT issuance requires `canIssueTokens: true` from the host. Retire the
   delegation endpoint and [reissue delegated tokens](sdk/typescript/auth/README.md#moving-an-existing-deployment).
   Auth checks scopes internally. Remove imports of `scopeGrant` and `tokenIssueScope`.
@@ -52,7 +63,8 @@
 - A changed execution contract returns `thread_conflict` on approval,
   including TypeScript threads without checkpoints.
 - Update dashboards to read `gen_ai.invoke_agent.duration` and
-  `gen_ai.execute_tool.duration` in seconds. Stage durations remain in milliseconds.
+  `gen_ai.execute_tool.duration` in seconds. Read stage timing and token counts from spans. The custom
+  `agent.duration` histogram and `agent.tokens` counter are removed.
 
 - **Breaking change.** A standalone SDK run keeps no conversation history.
   Use `agent.thread()` in both SDKs for follow-ups. Reopen by ID with a trusted

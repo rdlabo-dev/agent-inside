@@ -9,6 +9,7 @@ class Stock(TypedDict):
     count: int
 
 
+@tool(kind=ToolKind.READ, enabled=True)
 def stock(sku: str) -> Stock:
     """Check stock"""
     return {"count": RED_STOCK if sku == "red" else 0}
@@ -25,7 +26,7 @@ def quote(sku: str):
     }
 
 
-@tool(kind=ToolKind.ACTION, preview=quote)
+@tool(kind=ToolKind.ACTION, enabled=True, preview=quote)
 def reserve(sku: str, *, expected_version):
     """Reserve a bottle"""
     raise RuntimeError("This walkthrough never writes")

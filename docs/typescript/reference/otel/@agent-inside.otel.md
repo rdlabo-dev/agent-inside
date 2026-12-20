@@ -12,7 +12,7 @@
 function openTelemetry(options?: object): (event: AgentEvent) => void;
 ```
 
-Creates an `onEvent` listener for `agent.run` and `agent.runStreamed` that records spans, durations and token counts.
+Creates an `onEvent` listener for `agent.run` and `agent.runStreamed` that records spans with token counts and standard duration metrics.
 
 #### Parameters
 

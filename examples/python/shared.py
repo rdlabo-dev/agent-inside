@@ -3,12 +3,13 @@
 import asyncio
 
 import httpx2
-from agent_inside import Agent
+from agent_inside import Agent, ToolKind, tool
 from agent_inside.mcp import create_mcp_server
 from mcp import Client, types
 from mcp.client.streamable_http import streamable_http_client
 
 
+@tool(kind=ToolKind.READ, enabled=True)
 def tables(guests: int) -> list[str]:
     """Find tables tonight"""
     if guests < 1:

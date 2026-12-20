@@ -179,7 +179,11 @@ def create_mcp_server(
         )
 
     def bind(source):
-        operations = Operations(source)
+        entries = tuple(source)
+        operations = Operations(entries)
+        for fn in entries:
+            if operations.handler(fn.__name__).enabled is None:
+                raise ValueError(f"Declare enabled on MCP tool: {fn.__name__}")
         return operations.with_version(version) if operation is not None else operations
 
     fixed = None if callable(tools) else bind(tools)
@@ -217,10 +221,12 @@ def create_mcp_server(
                     annotations=types.ToolAnnotations(**fields["annotations"], **annotations),
                 )
             )
+        cursor = getattr(params, "cursor", None)
         if page_size is None:
+            if cursor is not None:
+                raise MCPError(types.INVALID_PARAMS, "Invalid cursor")
             return types.ListToolsResult(tools=offered)
         start = 0
-        cursor = params.cursor
         if cursor is not None:
             if not re.fullmatch(r"[1-9][0-9]{0,15}", cursor) or int(cursor) >= len(offered) or int(cursor) % page_size:
                 raise MCPError(types.INVALID_PARAMS, "Invalid cursor")

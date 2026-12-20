@@ -22,15 +22,6 @@ import type { JevDecision, Tier } from '../../types/provider.js';
 import { decisions } from '../../loop/decisions.js';
 import { withUsage } from '../../usage/with-usage.js';
 
-/** Options for an assistant bound to explicit models and a Jev decision function. */
-interface ManagedOptions extends ModelFacts {
-  tools?: AssistantTools;
-  /** One model per tier; routing escalates from `routine` when review or retries call for it. */
-  models: Record<Tier, LanguageModel>;
-  /** Jev classification and review callback. Send only authorized context. */
-  jev: JevDecision;
-}
-
 /** A connection supplying models and the Jev decision function. */
 export interface AssistantProvider {
   media?: MediaSupport;
@@ -49,42 +40,56 @@ export interface PresetProvider extends AssistantProvider {
 }
 
 /** AI SDK models already instantiated by the application. */
-export interface ModelProvider {
-  media?: MediaSupport;
-  /** Opt in to review of the original image and audio input. */
-  reviewMedia?: MediaReviewer;
+export interface ModelProvider extends Omit<AssistantProvider, 'model'> {
   models: Record<Tier, LanguageModel>;
-  /** Classify requests and review proposals using the configured decision model. */
-  jev: JevDecision;
   model?: never;
   transport?: never;
 }
 
-type Connection =
-  | { provider: ModelProvider; models?: never }
-  | { provider: PresetProvider; models?: Partial<Record<Tier, string>> }
-  | { provider: AssistantProvider; models: Record<Tier, string> };
+type ConnectedOptions = ModelFacts & {
+  tools?: AssistantTools;
+  provider: ModelProvider | AssistantProvider | PresetProvider;
+  models?: Partial<PresetProvider['models']> | undefined;
+};
 
-export type ConnectedOptions = Connection &
-  Omit<ManagedOptions, 'models' | 'jev'> & {
-    jev?: never;
-  };
+function resolveModels(provider: ConnectedOptions['provider'], overrides: ConnectedOptions['models']) {
+  if (provider.model === undefined) {
+    if (overrides !== undefined) throw new TypeError('Set models only inside the AI SDK provider');
+    return provider.models;
+  }
+  const ids = { ...('models' in provider ? provider.models : {}), ...overrides };
+  const load = provider.model.bind(provider);
+  function select(tier: Tier) {
+    const id = ids[tier];
+    if (typeof id !== 'string' || !id.trim()) throw new TypeError('Missing model for ' + tier);
+    return load(id);
+  }
+  return { routine: select('routine'), reasoning: select('reasoning'), advanced: select('advanced') };
+}
 
-function managedAssistant(
-  options: ManagedOptions,
-  media?: MediaSupport,
-  reviewer?: MediaReviewer,
-  automatic = false,
-): Runtime {
+export function managedRuntime(options: ConnectedOptions, automatic = false): Runtime {
+  checkKeys(options, ['tools', 'models', 'modelInputBytes', 'provider'], 'AI SDK');
+  if (
+    !options.provider ||
+    typeof options.provider !== 'object' ||
+    'transport' in options.provider ||
+    (options.provider.model === undefined
+      ? !('models' in options.provider)
+      : typeof options.provider.model !== 'function')
+  )
+    throw new TypeError('Expected a model provider. Pass direct transports to createAgent as the model.');
+  if (typeof options.provider.jev !== 'function') throw new TypeError('Expected provider.jev');
+  const { provider } = options;
+  const { media, reviewMedia: reviewer } = provider;
+  const jev = provider.jev.bind(provider);
   const decide = reviewer?.decide.bind(reviewer);
-  const { routine, reasoning, advanced } = options.models;
+  const { routine, reasoning, advanced } = resolveModels(provider, options.models);
   const models = { routine, reasoning, advanced };
   for (const tier of ['routine', 'reasoning', 'advanced'] as const) {
     const model = models[tier];
     if (typeof model === 'string' ? !model.trim() : typeof model?.doGenerate !== 'function')
       throw new TypeError('Missing or invalid model for ' + tier);
   }
-  checkKeys(options, [...modelKeys, 'jev'], 'AI SDK');
   const { catalog, hosted, names } = registerTools(options.tools);
   const limits = inputLimits(options.modelInputBytes);
   async function run(question: string, thread: ThreadExecution, state?: Conversation): Promise<ConversationResult> {
@@ -114,7 +119,7 @@ function managedAssistant(
     } = decisions(
       question,
       {
-        jev: options.jev.bind(options),
+        jev,
         mediaReview: decide && thread.media ? { decide, parts: thread.media.parts } : undefined,
         limitTokens,
       },
@@ -242,52 +247,4 @@ function managedAssistant(
     );
   }
   return { catalog, names, run, mediaTiers: mediaRouter(models, media, reviewer) };
-}
-
-const modelKeys = ['tools', 'models', 'modelInputBytes'];
-export function managedRuntime(options: ConnectedOptions, automatic = false): Runtime {
-  checkKeys(options, [...modelKeys, 'provider'], 'AI SDK');
-  if (
-    !options.provider ||
-    typeof options.provider !== 'object' ||
-    'transport' in options.provider ||
-    (options.provider.model === undefined
-      ? !('models' in options.provider)
-      : typeof options.provider.model !== 'function')
-  )
-    throw new TypeError('Expected a model provider. Pass direct transports to createAgent as the model.');
-  if (typeof options.provider.jev !== 'function') throw new TypeError('Expected provider.jev');
-  const { provider, models: overrides, ...rest } = options;
-  if (provider.model === undefined) {
-    if (overrides !== undefined) throw new TypeError('Set models only inside the AI SDK provider');
-    return managedAssistant(
-      {
-        ...rest,
-        jev: provider.jev.bind(provider),
-        models: provider.models,
-      },
-      provider.media,
-      provider.reviewMedia,
-      automatic,
-    );
-  }
-  const models = { ...('models' in provider ? provider.models : {}), ...overrides };
-  const select = (tier: Tier) => {
-    const id = models[tier];
-    if (typeof id !== 'string' || !id.trim()) throw new TypeError('Missing model for ' + tier);
-    return provider.model(id);
-  };
-  return managedAssistant(
-    {
-      ...rest,
-      jev: provider.jev.bind(provider),
-      models: {
-        routine: select('routine'),
-        reasoning: select('reasoning'),
-        advanced: select('advanced'),
-      },
-    },
-    provider.media,
-    provider.reviewMedia,
-  );
 }
