@@ -76,10 +76,6 @@ export function validateDisplay(value: unknown): Display {
   return snapshotPreview(value, false);
 }
 
-export function actionInput<T>(value: T): T {
-  return JSON.parse(encode(value));
-}
-
 export async function inspectAction<I, C>(
   options: ActionPolicy<I, C> & { enabled?: Availability<C> },
   args: I,

@@ -67,11 +67,20 @@ mod export {
 
     #[test]
     fn typescript_policy() {
-        let prompts = include_str!("prompts.json").trim();
+        // Serialize with the native reviewer so criterion order survives code generation.
+        let mut prompts: Value = serde_json::from_str(include_str!("prompts.json")).unwrap();
+        let mut reviews = String::new();
+        for kind in prompts["accepted"].as_object().unwrap().keys() {
+            let rubric = crate::prompts::PROMPTS.rubric(kind, false);
+            reviews.push_str(&format!("  {kind}: {rubric},\n"));
+        }
+        for key in ["accepted", "instructions", "criteria", "questionRetry"] {
+            prompts.as_object_mut().unwrap().remove(key);
+        }
         check_source(
             "../sdk/typescript/core/src/loop/prompts.ts",
             &format!(
-                "// Generated from runtime/src/prompts.json. Run UPDATE_TURN_POLICY=1 cargo test typescript_policy.\nexport default {prompts};\n"
+                "// Generated from runtime/src/prompts.json. Run UPDATE_TURN_POLICY=1 cargo test typescript_policy.\nexport const reviews = {{\n{reviews}}} as const;\nexport default {prompts};\n"
             ),
         );
         let policy = json!({

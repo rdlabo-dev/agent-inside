@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { planCompaction, fitMemory, memoryReserveBytes } from './compaction.js';
+import { planCompaction, fitMemory, memoryReserveBytes, measureHandoff } from './compaction.js';
 import { Observation } from '../conversation/observation.js';
 import { decisions } from '../loop/decisions.js';
-import { measureHandoff } from './compaction.js';
+import { prepareConversation } from './conversation.js';
 
 const batch = { through: '2', ids: ['1', '2'], turns: ['old', 'new'] };
 
@@ -44,6 +44,27 @@ it('counts escaped UTF-8 bytes only outside the three recent turns', () => {
   const plan = (n: number) => planCompaction([{ id: 'old', text: '€\n' + 'x'.repeat(n) }, ...recent]);
   expect(plan(4087).batch).toBeUndefined();
   expect(plan(4088).batch?.through).toBe('old');
+});
+
+it('retains the original user correction when only a later fragment is selected', async () => {
+  const messages = ['Italy only', '🍷'.repeat(3500), 'q', 'a', 'q', 'a', 'q', 'a'];
+  const { memory } = prepareConversation({ history: { messages }, recent: messages.slice(-6) });
+  let part = 0;
+  const driver = decisions(
+    'continue',
+    {
+      jev: async () => ({
+        tokens: 1,
+        answers: {
+          review: { type: 'choice', choice: 'accept' },
+          retain_0: { type: 'choice', choice: ++part === 1 ? 'skip' : 'keep' },
+        },
+      }),
+    },
+    new Observation(),
+  );
+  const checkpoint = await driver.checkpoint(memory, undefined, async () => 'Wine selection');
+  expect(checkpoint?.constraints).toEqual(['Italy only']);
 });
 
 it('sizes a short handoff against the actual escaped history before generation', async () => {

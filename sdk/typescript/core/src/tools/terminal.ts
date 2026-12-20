@@ -1,7 +1,6 @@
 import type { ToolDefinition, ReadTool, ActionProjection, ToolContext, ActionContext } from '../types/tool.js';
-import { record, encode } from '../utils/json.js';
+import { record, encode, jsonSnapshot } from '../utils/json.js';
 import {
-  actionInput,
   inspectAction,
   expectedHash,
   previewHash,
@@ -229,11 +228,12 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
       request.abortSignal?.throwIfAborted();
       const journal = (ctx as { [boundary]?: ReturnType<typeof writeBoundary.get> } | undefined)?.[boundary];
       const step = policy.approval[approved === true ? 'approved' : 'pending'][journal ? 'journaled' : 'direct'];
-      if (step === 'confirm') {
+      function confirmation(display?: ToolPreview) {
         const outcome = { status: 'confirmation_required' as const, proposal: { name, args } };
-        if (preview) waiting.set(outcome, preview);
+        if (display) waiting.set(outcome, display);
         return outcome;
       }
+      if (step === 'confirm') return confirmation(preview);
       const key = step === 'claim' ? await journal!.claim() : hostKey;
       // Approval and a durable claim can both outlive a grant.
       if (reauthorize) await reauthorize();
@@ -252,17 +252,12 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
       if (preview && conflict(result)) {
         await journal?.release();
         if (hash !== undefined) throw new PreviewMismatch();
-        const outcome = { status: 'confirmation_required' as const, proposal: { name, args } };
-        if (!consume) {
-          if (reauthorize) await reauthorize();
-          request.abortSignal?.throwIfAborted();
-          const updated = await inspectAction(options, args, request);
-          if (updated.preview) {
-            request.abortSignal?.throwIfAborted();
-            waiting.set(outcome, updated.preview);
-          }
-        }
-        return outcome;
+        if (consume) return confirmation();
+        if (reauthorize) await reauthorize();
+        request.abortSignal?.throwIfAborted();
+        const updated = await inspectAction(options, args, request);
+        request.abortSignal?.throwIfAborted();
+        return confirmation(updated.preview);
       }
       const outcome = { status: 'completed' as const, result };
       if (options.reply) Object.defineProperty(outcome, renderReceipt, { value: () => reply(result) });
@@ -272,7 +267,7 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
     },
     io,
     // Detach a schema's reusable output before any asynchronous approval or grant check.
-    value => (options.preview ? actionInput(value) : structuredClone(value)),
+    value => (options.preview ? jsonSnapshot(value) : structuredClone(value)),
   );
   const execute = tracked((call, ctx) =>
     tool.execute(call, { ctx, id: call.id, reauthorize: toolOutcomes.get(call)?.reauthorize }),
