@@ -1,11 +1,8 @@
 # Use a custom request and propose screen actions
 
-## Register a catalog once
-
-Reuse the same tools for [chat and MCP](#restrict-a-screen-to-the-current-shop).
-The [inventory example](../../examples/typescript/screen.mjs) accepts a JSON POST
-with `{"message":"How many red bottles?"}`. Authenticate the caller and pass
-the authorized shop service as `context` on each call.
+Show a suggested edit before saving it. Use the current user’s visible
+controls to constrain the proposal. For a stock card, [restrict the lookup
+to the authorized shop](#restrict-a-screen-to-the-current-shop).
 
 ## Custom requests
 
@@ -17,24 +14,28 @@ Derive access and available controls from trusted application state.
 
 ## Optional controls
 
-Inside your request handler, use the AI SDK model from the [first conversation](README.md).
+Use the [server model](http.md#connect-the-model) and `tools` from `first.mjs`.
+Register this Fetch handler behind your authentication middleware.
 
-Use the [example schema](../../examples/typescript/screen-step.mjs) with `zod@^4.5.4`. Supply visible controls to the model
+Copy [screen-step.mjs](../../examples/typescript/screen-step.mjs) beside `first.mjs`. Supply visible controls to the model
 and use that same list to validate its proposal.
 
 ```ts
 import { createAgent } from '@agent-inside/core';
 import { screenStep } from './screen-step.mjs';
+import { tools } from './first.mjs';
 
 const agent = createAgent({ model, tools });
-const controls = [{ id: 1, kind: 'open', label: 'Reservation' }] as const;
-const turn = await agent.run(request, {
-  context: session.shop,
-  ephemeral: { controls: [...controls] },
-  output: screenStep(controls),
-});
-if (turn.finishReason !== 'completed') return turn.toResponse();
-return turn.toResponse({ serialize: value => value });
+
+export async function chat(request: Request) {
+  const controls = [{ id: 1, kind: 'open', label: 'Reservation' }] as const;
+  const turn = await agent.run(request, {
+    ephemeral: { controls: [...controls] },
+    output: screenStep(controls),
+  });
+  if (turn.finishReason !== 'completed') return turn.toResponse();
+  return turn.toResponse({ serialize: value => value });
+}
 ```
 
 The proposal can edit visible input fields or name one action. With no
@@ -46,16 +47,9 @@ displays the proposal and rechecks access and values on submission.
 Use [typed output](structured.md) for a reservation card. Keep the reservation
 write behind the application's usual approval and validation checks.
 
-## Using a custom HTTP transport
-
-Use the [HTTP guide](http.md) for JSON and streaming responses. Handle
-non-completed turns before serializing a card.
-
-## Ground an answer in the selected record
-
-Load the selected record after checking access. Pass only the fields the
-model may see in `ephemeral`. Keep private services in `context`. If a tool
-must be scoped to that record, bind the authorized service to it in the host.
+Load the selected record after checking access. Pass only public fields
+in `ephemeral`. Keep private services in `context`. Handle interruptions
+before returning a card over [HTTP](http.md).
 
 ## Restrict a screen to the current shop
 

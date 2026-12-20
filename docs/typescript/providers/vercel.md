@@ -15,6 +15,7 @@ requests. Create the tools and thread for the authorized conversation.
 import { createAgent } from '@agent-inside/core';
 import { createGateway } from 'ai';
 import { vercelDecisions } from '@agent-inside/core/vercel';
+import { tools } from './first.mjs';
 
 const key = process.env.AI_GATEWAY_API_KEY;
 if (!key) throw new Error('Set AI_GATEWAY_API_KEY');

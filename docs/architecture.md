@@ -109,7 +109,8 @@ the [default routing policy](typescript/providers/README.md) can skip difficulty
 Model-based checks consume tokens without using generation steps.
 
 The [Rust driver](../runtime/src/driver.rs) directs the turn. The
-[TypeScript binding](../sdk/typescript/core/src/loop/turn.ts) calls the model,
+[TypeScript](../sdk/typescript/core/src/loop/turn.ts) and
+[Python](../sdk/python/agent_inside/_driver.py) bindings call the model,
 validators and tools. This diagram covers in-app chat with local tools.
 MCP clients control their own loop. Your app enforces access and human
 approval in both cases.
@@ -153,7 +154,7 @@ flowchart TD
   (up to six messages and 512 UTF-16 code units per message). Wording alone never forces a
   tier.
 - **Check before executing.** The default is one local call. With
-  [parallel reads](typescript/execution.md#parallel-reads), the runtime validates the
+  parallel reads in [TypeScript](typescript/invocation.md#parallel-reads) or [Python](python/invocation.md#parallel-reads), the runtime validates the
   entire batch and reviews each read separately before starting any.
   Mixed read/write batches are rejected. The provider
   may already have run server-side tools. Their results are replayed.

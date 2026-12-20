@@ -1,7 +1,6 @@
-# Start a structured conversation
+# Get a typed answer
 
-Use the same agent for text and typed results. Set `output` on the run
-that needs a particular shape. For a complete HTTP route, see the
+In [first.py](README.md), add this definition above `main`. For a complete HTTP route, see the
 [inventory example](../../examples/python/screen.py).
 
 ```python
@@ -18,6 +17,10 @@ async def availability(agent):
     return result.output
 ```
 
+Inside `async with connect() as model:`, replace the thread and question loop
+with `print((await availability(agent))["options"])`. For four guests, expect `options` to contain 7 pm and 8 pm. Check availability
+again before booking. The schema validates the shape of the answer.
+
 The model receives JSON instructions. Invalid JSON or a schema mismatch
 uses the remaining step and token allowance to request a correction.
 The model reviews tool calls before dispatch. Ordinary replies skip model review.
@@ -26,6 +29,6 @@ A successful model answer keeps its JSON
 in `text` and its parsed value in `output`. Approval interruptions and
 application write receipts have no structured model answer. A declined
 write returns a host notice in `text` and leaves `output` as `None`. Check the
-finish reason. Shape validation alone does not verify a business fact.
+finish reason.
 
 Use [a thread](conversations.md) to carry completed answers into later turns.

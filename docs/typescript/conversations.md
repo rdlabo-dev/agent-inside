@@ -17,8 +17,12 @@ if (first.finishReason === 'completed') {
 }
 ```
 
-Expect 7 or 8 pm for four and only 8 pm for six. For separate requests,
-save `thread.id` in the authenticated session after a successful turn.
+Expect 7 or 8 pm for four and only 8 pm for six. Use
+[explicit history](context.md) if your app already stores the transcript.
+
+## Persist a conversation
+
+For separate requests, save `thread.id` in the authenticated session after a successful turn.
 Omit `id` for a new conversation and supply it to continue.
 
 ```ts
@@ -34,7 +38,7 @@ current services, `limits.tokenBudget` and cancellation on each call. An unknown
 mismatched scope returns `thread_not_found` before inference.
 See the [HTTP example](http.md#share-one-agent) for session locking.
 
-## Persist a conversation
+### Choose a store
 
 By default the agent keeps the 100 most recently saved chats in memory.
 To change the capacity, import `memoryThreadStore` from the root package
@@ -61,56 +65,10 @@ const saved = agent.threads({ conversations });
 const thread = saved.thread({ scope: [tenantId, userId] });
 ```
 
-For a custom `ThreadStore`, run the [store contract tests](../../test/thread-store.ts)
-against your adapter. Check owner isolation, round trips and lock release
-after failure. Require locking for writes and recovery.
-
-Use an isolated test store. These checks write synthetic records and exercise
-one store instance. Test coordination across workers separately. See
-[Store recipes](store-recipes.md) for a runnable SQLite example and PostgreSQL,
-Cloudflare D1 and Redis persistence options.
-
-The optional lock covers loading, inference, tool calls and saving. Use the
-entire opaque key. Hold exclusivity until the callback settles, return its
-result and release even on failure. Renew leases through long turns.
-Never let a database retry the callback after a conflict. It may already
-have written to another service. Without a shared lock, distinct workers
-can overwrite each other's updates. Enforce retention in the store.
-
-To test a restart, save this as `resume.mjs` in the repository root.
-Run `npm ci`, then `node resume.mjs`.
-It creates a private temporary directory and removes it after the demo.
-
-```js
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createAgent } from '@agent-inside/core';
-import { fileThreads } from './examples/typescript/file-threads.mjs';
-import { tools } from './examples/typescript/support/inventory.mjs';
-import { localProvider as provider } from './examples/typescript/support/local-provider.mjs';
-
-const dir = await mkdtemp(join(tmpdir(), 'stock-'));
-async function connect() {
-  return createAgent({ model: provider.models, decide: provider.decide, tools }).threads({ conversations: await fileThreads(dir) });
-}
-try {
-  const scope = ['local'];
-  const thread = (await connect()).thread({ scope });
-  const first = await thread.run('red');
-  if (first.finishReason !== 'completed') throw new Error(first.finishReason);
-  const restarted = await connect();
-  const next = await restarted.thread({ id: thread.id, scope }).run('blue');
-  console.log(next.finishReason, next.threadId === first.threadId);
-} finally {
-  await rm(dir, { recursive: true, force: true });
-}
-```
-
-Expect `completed true`. The [Node file store](../../examples/typescript/file-threads.mjs)
-uses atomic file replacement with one writer and a versioned snapshot string.
-It stores plaintext. For production, control retention, protect stored data
-and coordinate writers across processes. Persist [usage](usage.md) separately.
+Use a shared lock for writes, recovery or multiple workers.
+[Test a restart](store-recipes.md#test-a-restart) locally, then
+[verify locking across workers](store-recipes.md#shared-storage).
+Persist [usage](usage.md) separately.
 
 ## Continue after a proposed change
 

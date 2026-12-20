@@ -7,9 +7,10 @@ in place of the OpenRouter package. Set the API root, key and model on the serve
 ```ts
 import { createAgent } from '@agent-inside/core';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import { tools } from './first.mjs';
 
 const chat = createOpenAICompatible({
-  name: 'inventory',
+  name: 'restaurant',
   baseURL: process.env.MODEL_BASE_URL!,
   apiKey: process.env.MODEL_API_KEY!,
   supportsStructuredOutputs: true,
@@ -21,7 +22,7 @@ The provider sends structured decisions as JSON schema and uses `max_tokens`
 for generation limits. It omits `parallel_tool_calls`. Check the
 [request formats](../../../eval/README.md#compare-transports-offline) before switching endpoints.
 
-When migrating from `openAICompatible({ decide: 'judge', ... })`, use
+For separate generation and review models, use
 `createAgent({ model: chat('gen'), decide: chat('judge'), tools })` to keep
 both models on the configured endpoint. A bare model ID is resolved by the
 AI SDK and does not inherit `chat`’s base URL or credentials. Routing and

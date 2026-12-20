@@ -97,17 +97,6 @@ test('the documented offline demo shows the read, confirmation and budget outcom
   assert.match(output, /429 before classification/);
 });
 
-test('the documented restart example restores an offline conversation', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const { execFileSync } = await import('node:child_process');
-  const docs = await readFile(new URL('../../../../docs/typescript/conversations.md', import.meta.url), 'utf8');
-  const source = Array.from(docs.matchAll(/^```js\r?\n([\s\S]*?)^```/gm), match => match[1]).find(block =>
-    block.includes('./examples/typescript/file-threads.mjs'),
-  );
-  assert.ok(source, 'Document the restart example with file-backed conversations');
-  const result = execFileSync(process.execPath, ['--input-type=module', '-e', source], {
-    cwd: new URL('../../../../', import.meta.url),
-    encoding: 'utf8',
-  });
-  assert.equal(result.trim(), 'completed true');
+test('the documented restart example restores an offline conversation', () => {
+  assert.equal(runOfflineExample('resume.mjs'), 'Four seats.\nYes, four.');
 });

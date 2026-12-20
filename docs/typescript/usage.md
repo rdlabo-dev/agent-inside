@@ -8,11 +8,12 @@ review as well as generation. To measure the overhead for the same task,
 ## Per-user allowances
 
 For a single request with no concurrent work, compute the remaining tokens
-from the authenticated user's balance.
+from the authenticated user's balance. Use your session’s `user` and the
+`agent` from the [table lookup](README.md#ask-about-a-table).
 
 ```ts
 const limitTokens = Math.max(0, user.tokenLimit - user.usedTokens);
-const turn = await agent.run(question, { limits: { tokenBudget: limitTokens } });
+const turn = await agent.run('A table for four tonight?', { limits: { tokenBudget: limitTokens } });
 const used = turn.usage.totalTokens;
 ```
 

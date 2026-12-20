@@ -1,10 +1,11 @@
 # Share tools between chat and MCP
 
-Let an external assistant check availability using the same Python function
-as in-app chat. The assistant supplies the model. The server uses the
-[official Python SDK](https://github.com/modelcontextprotocol/python-sdk)
-for stateless Streamable HTTP. For updates, [offer a versioned action](#offer-a-change). The app controls [approval and commit](confirmation.md).
+[Compare chat and MCP offline](../README.md#compare-chat-and-mcp-offline)
+before connecting a server. Both should return `7 pm or 8 pm` for four guests.
+The external assistant supplies its own model. Your app serves the same
+`tables` lookup over Streamable HTTP. The adapter uses the [Python MCP SDK](https://github.com/modelcontextprotocol/python-sdk).
 
+Install the MCP extra in the [same environment as the quickstart](README.md#ask-about-a-table).
 Use CPython 3.12+ on Linux (x86_64, arm64), macOS arm64 or Windows x86_64.
 
 ```sh
@@ -57,27 +58,27 @@ Reject unauthenticated requests before dispatch. For a mounted app, run
 
 ## Check what the caller can see
 
+List and call `tables` with the private venue user. Revoke access and
+repeat both requests. The tool must disappear from discovery and the call
+must fail before reaching the venue.
+
 Chat can derive a [preview](tools.md#preview-a-change) from an action.
 To offer quotes over MCP, register a separate read for
 authorized callers. Reuse the pricing function and return only the public
 quote fields. Check that a caller with quote access alone can list and
 call the read and cannot invoke the action.
 
-- `tools(request)` may be synchronous or async. Return only authorized
-  functions. An empty list hides all tools. Listing
-  and calling both resolve the catalog again, including calls by name.
-- Check the target venue in the service. Mark writes explicitly with `"action"`.
-- The client sees docstrings, parameter schemas, declared output schemas and the
-  [public result](tools.md#select-public-fields). Select public fields in the lookup. The adapter rejects invalid
-  inputs before dispatch and keeps handler exception details private.
-- Responses include JSON text and structured content.
-  Check [which fields are public](tools.md#validate-a-read-result) before enabling MCP. The default `max_result_bytes` is 1 MiB (minimum 256 bytes).
-- Set `allowed_hosts` to your HTTP hostnames including nonstandard ports.
-  List trusted browser origins in `allowed_origins` when needed. The default
-  limit is 100 tool calls per second per server instance. Configure
-  `max_calls_per_second` locally and enforce distributed quotas at your gateway.
-- Set `page_size` to paginate visible tools. Your resource, template and
-  prompt callbacks keep control of their own cursors.
+For a dynamic catalog, `tools(request)` can return authorized functions
+synchronously or asynchronously. Listing and calling both resolve it again.
+Check ownership in the service. Clients see docstrings, schemas and
+[public results](tools.md#select-public-fields) as JSON text and structured content.
+
+| Setting | Check before deployment |
+| --- | --- |
+| `allowed_hosts`, `allowed_origins` | Include nonstandard ports and only trusted browser origins. |
+| `max_result_bytes` | Default 1 MiB, minimum 256 bytes. |
+| `max_calls_per_second` | Default 100 per instance. Apply distributed quotas at the gateway. |
+| `page_size` | Paginates tools. Other callbacks own their cursors. |
 
 To [limit booking changes across chat and MCP](../architecture.md#account-for-usage-across-requests),
 check the allowance in the booking service. MCP clients run their own models.
@@ -132,21 +133,11 @@ For `thread_conflict`, stop and check the operation binding. A confirmed
 
 ## Resources and prompts
 
-Pass `title`, `description`, `website_url`, `icons` and `instructions` to
-`create_mcp_server` for server information. Set a display name with
-`@tool(enabled=True, title="Available tables")`. For the [table lookup](#share-a-lookup),
-pass `tool_metadata={tables: {"openWorldHint": False}}`. Metadata follows the
-function object. A request resolver must return that same function to reuse
-its metadata. The adapter derives `readOnlyHint`
-from the tool kind. Supply `destructiveHint`, `idempotentHint` and
-`openWorldHint` only when known. The client can also display `icons`
-and read public `_meta` values.
+Use `tool_metadata={tables: {"openWorldHint": False}}` for the original
+function, including in dynamic catalogs. The adapter derives `readOnlyHint`
+from tool kind. Supply other hints only when known.
 
-Other server options pass directly to the installed MCP SDK's `Server`.
 Agent Inside owns `on_list_tools`, `on_call_tool` and `get_tool_input_schema`.
-Reuse the SDK's async callbacks for `on_list_resources`,
-`on_list_resource_templates`, `on_read_resource`, `on_list_prompts`,
-`on_get_prompt` and `on_completion`. Each receives the SDK request context
-and parameters. Check the authenticated principal in each callback,
-including direct reads and prompt requests. Tool grants do not authorize
-resource or prompt access.
+Pass the MCP SDK’s resource, prompt and completion callbacks to
+`create_mcp_server`. Each receives request context and parameters.
+Check authorization separately in each callback, including direct reads.

@@ -103,7 +103,9 @@ async function quote() {
     assert.equal(result.structuredContent.totalJPY, 19500);
     await assert.rejects(client.callTool({ name: 'update', arguments: args }), { code: -32602 });
     assert.equal(current().version, 1);
-    console.log('MCP quote for four: ¥19,500. Booking still for two.');
+    console.log(
+      `Quote for four: ¥${result.structuredContent.totalJPY.toLocaleString('en-US')}. Booking still for two.`,
+    );
   } finally {
     await client.close();
   }
@@ -160,7 +162,10 @@ async function requestChange() {
     totalJPY: { before: 11500, after: 15500 },
   });
   assert.equal(current().version, 1);
-  console.log(result.interrupt.summary, result.interrupt.changes);
+  const { guests, totalJPY } = result.interrupt.changes;
+  console.log(
+    `Awaiting approval: ${guests.before} → ${guests.after} guests, ¥${totalJPY.before.toLocaleString('en-US')} → ¥${totalJPY.after.toLocaleString('en-US')}.`,
+  );
   return result;
 }
 

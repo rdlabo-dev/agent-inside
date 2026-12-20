@@ -140,6 +140,6 @@ The host chooses the owner and conversation. The
 
 ## Platform-specific guides
 
-The TypeScript SDK also covers [browser media](typescript/client-input.md),
+The TypeScript SDK also covers [AI SDK history and retries](typescript/history-internals.md), [PostgreSQL, D1 and Redis adapters](typescript/storage-backends.md), [browser media](typescript/client-input.md),
 [a headless UI](typescript/headless-ui.md), [Workers bindings](typescript/providers/cloudflare.md),
 [Vercel AI Gateway](typescript/providers/vercel.md) and [direct tool calls](typescript/direct-tools.md).

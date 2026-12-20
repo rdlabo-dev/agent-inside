@@ -1,18 +1,17 @@
-# Share reads between chat and MCP
+# Share tools between chat and MCP
 
-Let an external assistant check availability using the same tool as in-app
-chat. The assistant supplies the model. Use the [MCP package](../../sdk/typescript/mcp/README.md)
-to serve Streamable HTTP.
+[Compare chat and MCP offline](../README.md#compare-chat-and-mcp-offline)
+before connecting a server. Both should return `7 pm or 8 pm` for four guests.
+The external assistant supplies its own model. Your app serves the same
+`tables` lookup over Streamable HTTP. See the [MCP package](../../sdk/typescript/mcp/README.md).
 
 ## Share a lookup
 
-Import the tools from [first.mjs](README.md#ask-about-a-table) in your server.
-Importing the file skips the model setup and chat. Add the MCP package at
-the same version as Core.
-
-```sh
-npm install @agent-inside/mcp
-```
+Import `tools` from [first.mjs](README.md#ask-about-a-table). This skips
+chat and model setup. The checkout already includes MCP. In an app using
+published packages, install `@agent-inside/mcp` at the exact version of
+`@agent-inside/core`. The route below uses your Hono app and authentication
+middleware.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp';
@@ -59,5 +58,34 @@ to invoke the action through `tools/call`.
 To [limit booking changes across chat and MCP](../architecture.md#account-for-usage-across-requests),
 check the allowance in the booking service. MCP clients run their own models.
 
-Every MCP write needs a preview. The
-[host must collect and consume approval](../../sdk/typescript/mcp/README.md#host-approval).
+## Offer a change
+
+Reuse the [booking action](tools.md#ask-what-would-change) with a preview.
+The host must [collect and consume approval](../../sdk/typescript/mcp/README.md#host-approval)
+even when chat allows immediate execution. Without `consumeApproval`,
+the server hides actions.
+
+```ts
+return mcp.handle(request, {
+  context,
+  async consumeApproval(name, input, preview) {
+    return approvals.consumeOnce({
+      tenantId: principal.tenantId,
+      userId: principal.userId,
+      name, input, preview,
+    });
+  },
+});
+```
+
+Keep the pending preview in the app and return `undefined` while waiting.
+After the person approves, repeat the call. Atomically consume an unexpired
+decision for this user, tenant, operation version, input and complete preview.
+Return its business idempotency key only on an exact match. If the price
+changes, require a new decision. Keep the key out of tool arguments.
+
+## Resources and prompts
+
+Use the [MCP SDK callbacks](../../sdk/typescript/mcp/README.md#resources-prompts-and-completion)
+for resources, prompts and completion. Check access in each callback.
+A grant for a tool alone cannot authorize a resource read.

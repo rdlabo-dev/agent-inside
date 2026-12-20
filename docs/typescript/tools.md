@@ -125,7 +125,10 @@ const updateBooking = tool({
 const bookingTools = { update: updateBooking };
 ```
 
-Pass `bookingTools` as `tools` and supply [context](http.md#per-user-tool-permissions) on each turn.
+Import `createAgent` from `@agent-inside/core` and use your [server model](http.md#connect-the-model). For a quote, call
+`await createAgent({ model, tools: bookingTools }).run('What would four cost?', { context })`
+with the guest’s [authorized context](http.md#per-user-tool-permissions).
+Check for ¥19,500, no pending approval and two guests still booked.
 For “Change it to three,” [pause for confirmation](confirmation.md)
 and show the returned changes. Bind the revision to the booking and quoted
 price. On approval, `booking.change` must recheck access, verify that revision
@@ -246,39 +249,22 @@ in the request and verify the record, unit and business constraints in the tool.
 
 ## Reading a long document
 
-For a stable text source, use the application's existing page reader.
-Keep the document version and filters fixed, and recheck access on every
-read. A single excerpt cannot establish totals for the entire source.
-For automatic paging, set `paginate: true` on the read.
+Use `paginate: true` for large JSON reads with a closed or stripping object
+schema and field-level checks. Chat, MCP and direct calls then accept an
+optional `cursor`. For native cursors or whole-object refinements, handle
+paging yourself. For example, use `cursor: z.string().nullish()` with
+`pageToolResult(await search(filters), cursor)` from `@agent-inside/core/tools`.
 
-When routing selects a read on the AI SDK path, a nonempty `nextCursor` or a
-positive integer `nextOffset` keeps that read available for another call.
-The model can answer from the current page. Each additional call still
-requires review and counts toward the turn limits.
+Recheck access on each page. Keep filters and ordering stable. A cursor
+grants no access. Stop at a null cursor. When `restarted` is true, discard
+earlier excerpts for that query. With the input name `cursor`, the runtime
+also replaces those pages in model input and saved evidence. The journal
+still records each read.
 
-For changing lists, use `pageToolResult(await search(filters), cursor)` from
-`@agent-inside/core/tools`. Authorize and fetch on **every call**. Small JSON
-results pass through. Larger ones return a JSON excerpt in `text` and an opaque
-`nextCursor`. Tell the model to keep the filters fixed, discard earlier excerpts
-when `restarted` is true, and stop at a null cursor. Use deterministic ordering.
-The cursor detects content changes and grants no access.
-
-Use the input name `cursor` for automatic restart handling. Within a turn,
-a restart replaces earlier pages of the same tool and filters in model input
-and saved conversation evidence. The execution journal still records each read.
-Five steps allow four page requests and one answer when no retries are
-needed. The number of visible tools does not change the step limit.
-For larger comparisons, return a compact projection or aggregate from the tool.
-A missing page cannot support a complete total.
-
-For a read returning a large JSON value, set `paginate: true` on
-its definition. Chat and MCP tools then accept an optional `cursor` and
-return the same pages as a direct binding. Leave this option off for native cursors.
-For a custom read, let your input schema accept a missing or nullable
-`cursor` string, for example `cursor: z.string().nullish()` with Zod.
-Automatic paging accepts closed or stripping object schemas with field-level
-checks. For whole-object refinements, open objects or custom cursors, use
-`pageToolResult` explicitly so transport fields cannot satisfy a business rule.
+On the AI SDK path, `nextCursor` or a positive `nextOffset` keeps a routed
+read available. Each page requires review and a step. Five steps allow four
+pages and an answer without retries. For totals, return an aggregate if
+the model cannot see all rows.
 
 ## How related reads are reviewed
 

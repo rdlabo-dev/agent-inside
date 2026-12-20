@@ -1,21 +1,45 @@
 # History and recent messages
 
-Keep the guest's question and answer together in a [thread](conversations.md).
-The next turn can resolve “For six?” using the earlier availability check.
-Fetch a new quote when the current price matters.
+Use a [thread](conversations.md) for follow-ups. If your app owns the
+transcript, supply the completed exchanges for this request.
 
-Pass the current shop through `context` on every call. The provider sees
-the conversation and public tool results. The host supplies private services
-to tool handlers through their keyword-only `context` parameter. If a change
-in membership alters the available tools, start a new conversation.
+## Application-owned history
 
-When your app already owns the transcript, pass completed pairs directly.
+Use the `agent` from the [first conversation](README.md#ask-about-a-table).
+Replace the thread and question loop with this call. In your app, load
+the authenticated owner’s public question and answer pairs in question order.
 
 ```python
 result = await agent.run(
-    "For six?", prior=[("A table for four tonight?", "7 or 8 pm")], context=shop,
+    "For six?", prior=[("A table for four tonight?", "7 or 8 pm")],
 )
+print(result.finish_reason, result.text)
 ```
 
-Load pairs only for the authenticated owner. Explicit history is separate
-from ID-based continuation. It does not create another stored conversation.
+Expect only 8 pm. The earlier question tells the agent that “For six?”
+still refers to tonight. This direct run leaves storage to your app.
+
+Pass current permissions and private services in `context` on each call.
+Treat client-supplied text as untrusted dialogue. A transcript cannot
+restore an approval, prove a price or grant access. If part of the
+conversation is missing, ask for clarification before acting.
+
+## Longer conversations
+
+The runtime selects complete question and answer pairs within 16 KiB.
+Keep the original transcript in your app for display. If a guest asks
+why yesterday’s quote was different, retrieve both dated records from
+the booking service. A short history can omit the earlier exchange.
+
+## Limits between steps
+
+Live tool results have a separate 16 KiB budget. Newer results take
+priority. Set [`max_tool_output_bytes`](invocation.md#set-limits-for-one-run)
+to change it. Ask the tool for an aggregate if you need a total from
+omitted rows. See [how the runtime selects context](../../runtime/README.md#context-and-corrections).
+
+## Check a fresh lookup
+
+Change the availability service so that six guests can also book 7 pm.
+Repeat the same call with the original `prior`. Check that the tool
+receives six guests and the reply now offers both times.

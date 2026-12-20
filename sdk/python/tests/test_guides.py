@@ -1,9 +1,13 @@
 """Exercise the published Python guide snippets against the installed wheel."""
 
+import json
 import re
+import subprocess
 import sys
 import unittest
+from contextlib import asynccontextmanager
 from pathlib import Path
+from textwrap import indent
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -17,39 +21,79 @@ from test_journeys import Model
 from thread_store import memory_store
 
 
-def example(page, heading, **bindings):
+def example(page, heading, *, run_with_agent=False):
     path = Path(__file__).resolve().parents[3] / "docs/python" / f"{page}.md"
     section = path.read_text(encoding="utf-8").split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
     source = re.search(r"^```python\n(.*?)^```", section, re.M | re.S)[1]
+    if run_with_agent:
+        source = "async def run(agent):\n" + indent(source, "    ") + "\n    return result"
     module = ModuleType(page)
-    vars(module).update(bindings)
     exec(compile(source, str(path), "exec"), vars(module))
     return module
 
 
+CONVERSATION = json.loads(
+    (Path(__file__).resolve().parents[3] / "test/fixtures/tool-contract/conversation.json").read_text(encoding="utf-8")
+)
+
+
 class Guides(unittest.IsolatedAsyncioTestCase):
+    def test_offline_examples_match_shared_guide(self):
+        root = Path(__file__).resolve().parents[3]
+        guide = (root / "docs/README.md").read_text(encoding="utf-8")
+        for heading in ("Compare chat and MCP offline", "Run the booking demo offline"):
+            with self.subTest(heading=heading):
+                section = guide.split("## " + heading)[1].split("\n## ")[0]
+                script = re.search(r"^python -I (examples/python/[\w-]+\.py)$", section, re.M)[1]
+                expected = section.split("```text")[1].split("```")[0].strip()
+                output = subprocess.check_output(
+                    [sys.executable, "-I", "-X", "utf8", script], cwd=root, encoding="utf-8"
+                )
+                self.assertEqual(output.splitlines(), expected.splitlines())
+
+    async def test_followups_need_only_the_quickstart_agent(self):
+        first = example("README", "Ask about a table")
+        for page, heading, index in [
+            ("context", "Application-owned history", 1),
+            ("invocation", "Set limits for one run", 0),
+        ]:
+            with self.subTest(page=page):
+                lookup = CONVERSATION["lookups"][index]
+                model = Model(
+                    {"calls": [{"name": "tables", "args": {"guests": lookup["guests"]}}]},
+                    {"text": " or ".join(lookup["times"])},
+                )
+                snippet = example(page, heading, run_with_agent=True)
+                with patch("builtins.print"):
+                    result = await snippet.run(Agent(model, tools=first.tools))
+                self.assertEqual(result.finish_reason, "completed")
+                self.assertEqual(model.requests[-1]["history"][-1]["results"], [lookup["times"]])
+                if page == "context":
+                    self.assertEqual(model.requests[0]["history"][0]["user"], CONVERSATION["question"])
+
     async def test_same_lookup_in_chat_and_mcp(self):
         first = example("README", "Ask about a table")
         with patch.dict(sys.modules, first=first):
             app = example("mcp", "Share a lookup").app
-        model = Model(
-            {"calls": [{"name": "tables", "args": {"guests": 4}}]},
-            {"text": "four"},
-            {"calls": [{"name": "tables", "args": {"guests": 6}}]},
-            {"text": "six"},
-        )
+        lookups = CONVERSATION["lookups"]
+        steps = []
+        for lookup in lookups:
+            steps.append({"calls": [{"name": "tables", "args": {"guests": lookup["guests"]}}]})
+            steps.append({"text": " or ".join(lookup["times"])})
+        model = Model(*steps)
         thread = Agent(model, tools=first.tools).thread()
         async with (
             app.router.lifespan_context(app),
             httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http,
         ):
             async with Client(streamable_http_client("https://booking.example.com/mcp", http_client=http)) as client:
-                for guests, question, times in [
-                    (4, "A table for four tonight?", ["7 pm", "8 pm"]),
-                    (6, "For six?", ["8 pm"]),
-                ]:
+                questions = (CONVERSATION["question"], CONVERSATION["followUp"])
+                for question, lookup in zip(questions, lookups, strict=True):
+                    guests, times = lookup["guests"], lookup["times"]
                     self.assertEqual(first.tables(guests), times)
-                    await thread.run(question)
+                    turn = await thread.run(question)
+                    self.assertEqual(turn.finish_reason, "completed")
+                    self.assertEqual(turn.text, " or ".join(times))
                     self.assertEqual(model.requests[-1]["history"][-1]["results"], [times])
                     reply = await client.call_tool("tables", {"guests": guests})
                     self.assertEqual(reply.structured_content, times)
@@ -57,24 +101,33 @@ class Guides(unittest.IsolatedAsyncioTestCase):
     async def test_table_http_handlers(self):
         first = example("README", "Ask about a table")
         model = Model({"text": "one"}, {"text": "four"}, {"text": "six"})
-        with patch.dict(sys.modules, first=first):
-            once = example("http", "Ask once", model=model)
-        follow = example("http", "Continue a chat", agent=once.agent)
+
+        @asynccontextmanager
+        async def connect():
+            yield model
+
+        with patch.dict(sys.modules, first=first), patch.object(first, "connect", connect):
+            once = example("http", "Ask once")
+        follow = example("http", "Continue a chat")
         session = SimpleNamespace(thread_id=None)
 
         async def chat(request):
             request.state.session = session
             return await follow.chat(request)
 
-        app = Starlette(routes=[Route("/once", once.chat, methods=["POST"]), Route("/chat", chat, methods=["POST"])])
-        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="https://test") as client:
+        app = once.app
+        app.add_route("/follow", chat, methods=["POST"])
+        async with (
+            app.router.lifespan_context(app),
+            httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="https://test") as client,
+        ):
             question = {"message": "A table for four tonight?"}
-            reply = await client.post("/once", json=question)
+            reply = await client.post("/chat", json=question)
             self.assertIsNone(reply.json()["meta"]["threadId"])
-            opened = await client.post("/chat", json=question)
+            opened = await client.post("/follow", json=question)
             thread_id = opened.json()["meta"]["threadId"]
             self.assertTrue(thread_id)
-            resumed = await client.post("/chat", json={"message": "For six?"})
+            resumed = await client.post("/follow", json={"message": "For six?"})
             self.assertEqual(resumed.json()["meta"]["threadId"], thread_id)
             self.assertEqual(model.requests[-1]["history"], [{"user": question["message"], "assistant": "four"}])
 
@@ -105,7 +158,7 @@ class Guides(unittest.IsolatedAsyncioTestCase):
         model = Model({"calls": [{"name": "update", "args": {"guests": 3}}]})
         store = memory_store()
         agent = Agent(model, tools=tools).threads(store, version="booking-v1")
-        handler = example("http", "Share one agent", agent=agent).chat
+        handler = example("http", "Share one agent").chat
 
         async def chat(request):
             request.state.session = session
@@ -113,6 +166,7 @@ class Guides(unittest.IsolatedAsyncioTestCase):
             return await handler(request)
 
         app = Starlette(routes=[Route("/chat", chat, methods=["POST"])])
+        app.state.agent = agent
         async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="https://test") as client:
             response = await client.post("/chat", json={"message": "Change my booking to three"})
             pending = response.json()["meta"]["interrupt"]

@@ -5,10 +5,15 @@ Ask for a table for four, then change the party size without repeating the quest
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
 with **Python** and **Mock model**. Select **5 guests** to see the available times
 narrow to 8 pm. No installation or API key is needed.
-To try approval locally, [run the offline booking demo](../README.md#run-the-booking-demo-offline).
+[Compare chat and MCP locally](../README.md#compare-chat-and-mcp-offline) or [try approval](../README.md#run-the-booking-demo-offline).
 
 ## Ask about a table
 
+**Published package** · Run `python -m pip install --only-binary=agent-inside agent-inside`
+and follow the [PyPI version’s example](https://pypi.org/project/agent-inside/)
+for its supported platforms and dependencies. The wheel includes the runtime.
+
+**Example below** · Run the following command in a virtual environment for this guide.
 Use CPython 3.12+ on Linux (x86_64, arm64), macOS arm64 or Windows x86_64.
 
 ```sh
@@ -16,8 +21,7 @@ Use CPython 3.12+ on Linux (x86_64, arm64), macOS arm64 or Windows x86_64.
 python -m pip install './sdk/python' openai
 ```
 
-If you already have a [model connection](providers/README.md), use it in place
-of the sample model. To try the whole conversation, save this as `first.py`. Set `OPENAI_API_KEY` and `OPENAI_MODEL`
+Already have a [model connection](providers/README.md)? Yield it from `connect()` in place of the OpenAI client setup. To try the whole conversation, save this as `first.py`. Set `OPENAI_API_KEY` and `OPENAI_MODEL`
 on the server and choose a model that supports forced function selection
 and `parallel_tool_calls`.
 Running `python first.py` makes **paid requests** for generation and review.
@@ -25,6 +29,7 @@ Running `python first.py` makes **paid requests** for generation and review.
 ```python
 import asyncio
 import os
+from contextlib import asynccontextmanager
 from agent_inside import Agent, tool
 
 @tool(enabled=True)
@@ -38,13 +43,17 @@ def tables(guests: int) -> list[str]:
 
 tools = [tables]
 
-async def main():
+@asynccontextmanager
+async def connect():
     from agent_inside.providers import chat
     from openai import AsyncOpenAI
 
     async with AsyncOpenAI(max_retries=0) as client:
-        model = chat(client.chat.completions.create, model=os.environ["OPENAI_MODEL"])
-        print(tables(4))
+        yield chat(client.chat.completions.create, model=os.environ["OPENAI_MODEL"])
+
+async def main():
+    print(tables(4))
+    async with connect() as model:
         agent = Agent(model, tools=tools)
         thread = agent.thread()
         for question in ("A table for four tonight?", "For six?"):
@@ -66,6 +75,10 @@ only knows tonight’s times. Check that the answer explains this limit
 and makes no claim about tomorrow. See [how review works](../architecture.md#the-turn-loop).
 
 ## Use it in your app
+
+Restore `guests <= 4` and “For six?” before continuing. Keep `first.py`. Other modules can
+import `tools` without opening a client. Try snippets that use `agent` inside
+`async with connect() as model:` after creating the agent.
 
 [Share the same `tools` over MCP](mcp.md) and check that four guests get the
 same times. For private availability, [bind the caller’s venue](tools.md#offer-a-tool-only-when-it-is-available)

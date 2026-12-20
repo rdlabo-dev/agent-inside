@@ -55,6 +55,8 @@ async def availability(ctx, params):
 async def main():
     tools = [tables]
     agent = Agent(OfflineModel(), tools=tools)
+    available = tables(4)
+    assert available == ["7 pm", "8 pm"]
     result = await agent.run("A table for four tonight?")
     assert result.finish_reason == "completed"
     print("Chat:", result.text)
@@ -75,10 +77,10 @@ async def main():
             async with Client(streamable_http_client("https://demo.test/mcp", http_client=http)) as client:
                 (resource,) = (await client.list_resources()).resources
                 (prompt,) = (await client.list_prompts()).prompts
-                print((await client.read_resource(resource.uri)).contents[0].text)
-                print((await client.get_prompt(prompt.name)).messages[0].content.text)
+                assert (await client.read_resource(resource.uri)).contents[0].text == "6–10 pm"
+                assert (await client.get_prompt(prompt.name)).messages[0].content.text == "A table for four tonight?"
                 reply = await client.call_tool("tables", {"guests": 4})
-                assert not reply.is_error and reply.structured_content == ["7 pm", "8 pm"]
+                assert not reply.is_error and reply.structured_content == available
                 answer = " or ".join(reply.structured_content)
                 assert answer == result.text
                 print("MCP:", answer)

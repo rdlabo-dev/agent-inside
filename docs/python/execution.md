@@ -34,13 +34,18 @@ thread = saved.thread(id=thread_id, scope=owner)
 turn = await thread.recover(run_id, context=ctx, limits={"token_budget": remaining})
 ```
 
-Recovery restarts inference from the saved question and completed history. Matching
+For an interrupted read, recovery restarts inference from the saved question and completed history. Matching
 reads reuse saved results after access checks. Store these results privately.
 A correction clears them. The thread saves a correction before acknowledging it
 to the queue.
 
-A pending approval returns the saved
-preview. Reconciliation checks the receipt without repeating the write.
+## Continue after confirmation
+
+A pending approval returns the saved preview. Show it again and
+[resume the same operation](confirmation.md#resume-the-operation) with the
+guest’s decision. Reconciliation checks the receipt without repeating the write.
+To verify this locally, [run the booking demo](examples.md#inspect-a-booking-change)
+and check that replaying approval leaves one saved change.
 
 For actions, [bind `journal(run_id)`](store-recipes.md#bind-the-operation-journal) on the locked row. A claim resumes through reconciliation. Never create
 a new operation to bypass an uncertain outcome. Use [discard](confirmation.md#cancel-before-dispatch)

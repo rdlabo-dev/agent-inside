@@ -1,4 +1,14 @@
-# Persist a conversation
+# Implement a conversation store
+
+## Test a restart
+
+Run `node examples/typescript/resume.mjs` after `npm ci` at the repository root.
+The [example](../../examples/typescript/resume.mjs) reopens a temporary file
+store with a second agent. Expect `Four seats.` followed by `Yes, four.`
+The second agent uses the original thread ID and owner scope. Its scripted
+model only answers “Yes, four.” if it sees the first reply in the restored
+conversation. The [file store](../../examples/typescript/file-threads.mjs)
+uses atomic replacement and plaintext files with a single writer.
 
 ## SQLite in one Node.js isolate
 
@@ -19,7 +29,7 @@ including failure recovery and approval retries.
 
 ## Shared storage
 
-The following examples handle persistence. Supply your application's
+Choose a [PostgreSQL, D1 or Redis adapter](storage-backends.md). Supply your application's
 `withLock` to serialize all writers across instances. Use the entire opaque
 key for both storage and locking. Keep ownership from load through model
 and tool calls until the final save settles. Always release on failure.
@@ -30,112 +40,46 @@ owner per key. A lease that expires mid-turn lets a stale writer overwrite
 a newer snapshot. Enforce idempotency and version checks in the business
 service as well.
 
-## PostgreSQL
+Run the [store contract tests](../../test/thread-store.ts) on a disposable
+database. They check one instance. Then have two workers open the same key.
+Verify the second sees the first worker’s committed snapshot and can still
+acquire the lock if the first fails.
 
-Use a pool for the statements below. Avoid holding a connection from
-that same pool while waiting for the callback to acquire another one.
-A pool of one would deadlock.
+## JSON storage
 
-```sql
-CREATE TABLE IF NOT EXISTS agent_threads (
-  storage_key TEXT PRIMARY KEY,
-  snapshot    TEXT NOT NULL,
-  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-```
+[Measure snapshot size](history-internals.md#measure-persisted-history) before setting retention limits.
 
-```ts
-import type { Pool } from 'pg';
-import type { ThreadStore } from '@agent-inside/core';
+Return the exact string passed to `save(key, snapshot)` from `load(key)`,
+or `undefined` for a missing key. Protect the entire record, including
+verbatim text. Delete derived summaries with the source. Never expire
+unresolved writes.
 
-export function postgresThreadStore(pool: Pool, withLock: Required<ThreadStore>['withLock']): ThreadStore {
-  return {
-    async load(key) {
-      const { rows } = await pool.query<{ snapshot: string }>(
-        'SELECT snapshot FROM agent_threads WHERE storage_key = $1',
-        [key],
-      );
-      return rows[0]?.snapshot;
-    },
-    async save(key, snapshot) {
-      await pool.query(
-        `INSERT INTO agent_threads (storage_key, snapshot, updated_at)
-         VALUES ($1, $2, NOW())
-         ON CONFLICT (storage_key)
-         DO UPDATE SET snapshot = EXCLUDED.snapshot, updated_at = NOW()`,
-        [key, snapshot],
-      );
-    },
-    withLock,
-  };
-}
-```
+For custom readers, check the [v1 schema](../../test/fixtures/thread-snapshot.v1.schema.json),
+[portable fixture](../../sdk/typescript/core/test/snapshot.v1.json) and
+[acceptance cases](../../sdk/typescript/core/test/snapshot-cases.v1.json).
+Preserve ordering, absent fields and command JSON strings. Reject unknown
+versions, incomplete exchanges and inconsistent receipts. Migrate a copy
+under lock. Never reset a claim.
 
-## Cloudflare D1
+Checkpoints bind enabled tool names and access version. Only the original
+owner can discard a matching unfinished request after access changes.
+When encrypting snapshots, keep the trusted absolute `expiresAt` deadline
+in Unix milliseconds with the ciphertext. Missing or expired records
+return `undefined`. Corrupt records must fail to load.
 
-Run the turn inside the owner responsible for serializing the key, for
-example a Durable Object with a per-key queue. An isolate-local queue in
-each front-end Worker cannot coordinate the others.
+## Rolling upgrades
 
-```sql
-CREATE TABLE IF NOT EXISTS agent_threads (
-  storage_key TEXT PRIMARY KEY,
-  snapshot    TEXT NOT NULL,
-  updated_at  INTEGER NOT NULL
-);
-```
+Keep the original runtime and tool contract with each unfinished operation.
+Record their versions alongside the private snapshot under the same lock.
+Route a resume, claim lookup or cancellation to that worker, even during
+rollback. If it is unavailable, leave the record intact and reconcile with
+the business service. Never turn a routing failure into an empty thread.
 
-```ts
-import type { ThreadStore } from '@agent-inside/core';
+Pending approvals store the full preview in `previewJson`. The access key
+stores the enabled tool names. Drain older operations on their original
+worker before switching formats.
 
-export function d1ThreadStore(db: D1Database, withLock: Required<ThreadStore>['withLock']): ThreadStore {
-  return {
-    async load(key) {
-      const row = await db
-        .prepare('SELECT snapshot FROM agent_threads WHERE storage_key = ?1')
-        .bind(key)
-        .first<{ snapshot: string }>();
-      return row?.snapshot;
-    },
-    async save(key, snapshot) {
-      await db
-        .prepare(
-          `INSERT INTO agent_threads (storage_key, snapshot, updated_at)
-           VALUES (?1, ?2, ?3)
-           ON CONFLICT(storage_key) DO UPDATE SET snapshot = excluded.snapshot, updated_at = excluded.updated_at`,
-        )
-        .bind(key, snapshot, Date.now())
-        .run();
-    },
-    withLock,
-  };
-}
-```
-
-## Redis
-
-Use a separate namespace for snapshots. Keep records at least as long as
-pending decisions and recovery receipts can be needed. An expiring Redis
-key by itself cannot provide the lock contract.
-
-```ts
-import type { Redis } from 'ioredis';
-import type { ThreadStore } from '@agent-inside/core';
-
-export function redisThreadStore(redis: Redis, withLock: Required<ThreadStore>['withLock']): ThreadStore {
-  return {
-    async load(key) {
-      return (await redis.get('agent:thread:' + key)) ?? undefined;
-    },
-    async save(key, snapshot) {
-      await redis.set('agent:thread:' + key, snapshot);
-    },
-    withLock,
-  };
-}
-```
-
-Run [store conformance checks](conversations.md#persist-a-conversation)
-on a disposable database. Separately start two independent clients for
-the same key and verify that the second loads the first client's committed
-snapshot. Repeat with the first client failing during a turn.
+After steering, a checkpoint can contain `execution.replayFrom`, the first
+index in `facts` eligible for replay (default zero). Older preview readers
+reject this field. Upgrade all readers before steering checkpointed runs.
+Finish affected runs before rolling back.

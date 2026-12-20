@@ -5,7 +5,9 @@ Compare [conversation and recovery calls](../sdk-differences.md#shared-conversat
 Start with the [table lookup](README.md#ask-about-a-table) for a runnable example.
 Browse the [generated API index](reference.md) for all public imports.
 
-## Agent
+## Create an agent
+
+Use `model` inside [`async with connect() as model:`](README.md#ask-about-a-table) and reuse `tools` from that file.
 
 ```python
 from agent_inside import Agent
@@ -40,7 +42,9 @@ or a [custom provider](providers/README.md#implement-the-provider). The provider
 | `thread.recover(run_id, **options)` | [Check a saved execution](execution.md) |
 | `thread.discard(run_id, **options)` | Abandon an unfinished read or pending approval |
 
-## Agent.run
+## Run options
+
+### Agent.run
 
 ```python
 result = await agent.run(
@@ -71,7 +75,7 @@ approval can still resume. The maximum is `2**32 - 1`.
 
 See [run options](invocation.md) and [per-user allowances](usage.md).
 
-## Parallel reads
+### Parallel reads
 
 A model step allows one read by default. Pass `limits={"max_parallel_reads": 2}`
 to `agent.run()` to allow two independent reads. Use a
@@ -80,18 +84,11 @@ handle. Only independent reads can run together. The runtime checks the
 entire batch before dispatch. An oversized batch consumes a step and
 executes nothing.
 
-## Structured answers
+### Structured answers
 
 Pass a return type as `output` and read `result.output`. See [typed results](structured.md).
 
-## Agent.run_streamed
-
-Iterate with `async for event in agent.run_streamed(question, **options)`. Use the same
-options as `run`, including an optional `on_event` observer. Only `run.completed` carries the final
-`event["result"]`. Closing the iterator cancels unfinished work.
-See the [progress example](providers/README.md#progress-and-independent-review).
-
-## Agent.handle
+### Agent.handle
 
 Use [Starlette](http.md) for JSON and server-sent events. For a custom screen, [select response fields](screen.md).
 
@@ -106,3 +103,40 @@ Read `input_tokens`, `output_tokens`, `total_tokens` and `cost` from
 `result.usage`. Each entry in `result.usage.calls` records a stage, tokens
 and USD as a decimal string when known. `result.trace` contains ordered
 runtime events. Keep these server-side. A missing value (`None`) means the amount is unknown.
+
+## Completion and recovery
+
+| `result.status` | What to do |
+| --- | --- |
+| `completed` | Display the answer and keep the thread ID for follow-ups. |
+| `interrupted` | Show the [draft](screen.md) for `proposal` or [collect a decision](confirmation.md) for `confirmation_required`. |
+| `max_steps` | Clarify the question or review the step limit. |
+| `budget_exceeded` | [Account for usage](usage.md) before another attempt. |
+| `cancelled` | Stop progress and check for work already dispatched. Cancelling an asyncio task can also raise `CancelledError`. |
+| `error` | Check `error_code`. Clear stale IDs on `thread_not_found`. Keep the owner scope intact. |
+
+After a disconnect, [recover the original run](execution.md) before retrying
+a change. An interrupted approval still needs the guest’s decision.
+
+## Streaming
+
+### Agent.run_streamed
+
+Iterate with `async for event in agent.run_streamed(question, **options)`.
+Use the same options as `run`, including an optional `on_event` observer. Only `run.completed` carries the final
+`event["result"]`. Closing the iterator cancels unfinished work.
+See the [progress example](providers/README.md#progress-and-independent-review).
+
+## Observing a run
+
+Pass a synchronous `on_event` callback to follow progress without consuming
+a stream. Use `run_id` to separate concurrent turns. Keep events on the server.
+
+```python
+events = []
+result = await agent.run("A table for four tonight?", on_event=events.append)
+print([event["type"] for event in events])
+```
+
+Check the final `run.completed` event. Use [usage records](usage.md#per-attempt-usage-records)
+to account for charges even when the client disconnects.

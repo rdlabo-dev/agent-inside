@@ -1,20 +1,13 @@
 # Pause and resume an action
 
-A guest wants to change a reservation from two to three. Show the change
-from ¥11,500 to ¥15,500 before saving. If the price changes during approval, ask again. The booking
-service must check the caller’s permissions and the version in the same transaction.
-
-If the model proposes a change but only a lookup runs, the agent reports
-that no action was taken and asks for clarification. This also applies
-when the model misread a question as a request to change the booking.
-Use the booking service’s receipt to show a confirmed change.
-
-[Run the offline demo](../README.md#run-the-booking-demo-offline) to see
-the preview and a retried approval with one saved change.
+[Run the booking demo and check its output](../README.md#run-the-booking-demo-offline).
+In your app, show the guest the exact preview and collect a new decision
+if the terms change. [Check access and retries before launch](../README.md#before-accepting-real-changes).
 
 ## Define the action
 
-Reuse the [booking preview and update](tools.md#preview-a-change). The
+Inside [`async with connect() as model:`](README.md), replace the lookup agent
+and question loop. Use `booking_tools` from the [booking preview and update](tools.md#preview-a-change). The
 action receives the approved revision as a keyword-only `expected_version`.
 Keep the booking, operation ID and current authority in trusted context.
 
@@ -26,6 +19,8 @@ The loop below shows the same decisions inside a single process.
 Bind a [locking conversation store](store-recipes.md#bind-the-operation-journal)
 with a journal for each run. Use a unique server-generated run ID as the
 booking service’s operation ID. Keep both the thread ID and run ID for recovery.
+Build `scope` from the signed-in guest’s session. Your `show_confirmation`
+function displays the preview and returns the guest’s explicit yes or no.
 
 ```python
 agent = Agent(model, tools=booking_tools).threads(conversations, version="booking-v1")
@@ -72,7 +67,7 @@ through the journal because the external client cannot authorize a write.
   response is lost, `journal.load()` must return the saved claim so
   `journal.reconcile(call)` can look up the receipt without another write.
 
-The [recovery example](examples.md#inspect-a-recovery) shows how a lost response is reconciled.
+After a lost response, [recover the original run](execution.md#after-a-disconnect).
 See the [SQLite reservation tests](../../sdk/python/tests/test_agent.py) for versioned writes.
 
 ## Cancel before dispatch

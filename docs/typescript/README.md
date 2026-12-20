@@ -5,18 +5,25 @@ Ask for a table for four, then change the party size without repeating the quest
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
 with **TypeScript** and **Mock model**. Select **5 guests** to see the available times
 narrow to 8 pm. No installation or API key is needed.
-To try approval locally, [run the offline booking demo](../README.md#run-the-booking-demo-offline).
+[Compare chat and MCP locally](../README.md#compare-chat-and-mcp-offline) or [try approval](../README.md#run-the-booking-demo-offline).
 
 ## Ask about a table
 
+**Published package** · Run `npm install @agent-inside/core` in your app
+and follow the [npm version’s example](https://www.npmjs.com/package/@agent-inside/core)
+for its supported providers and dependencies.
+
+**Example below** · Use Node.js 22.19+ at the repository root. The workspace
+builds Core and MCP together and installs the matching AI SDK and OpenRouter
+provider. Save `first.mjs` in that directory.
+
 ```sh
-npm install @agent-inside/core 'ai@^7.1.15' '@ai-sdk/provider-utils@^5.0.96' 'zod@^4.5.4' @openrouter/ai-sdk-provider@3.1.0
+npm ci
 ```
 
-Already have an [AI SDK model](providers/README.md#ai-sdk)? Pass it directly to `createAgent` and skip the OpenRouter setup.
+Already have an [AI SDK model](providers/README.md#ai-sdk)? Replace the OpenRouter import and the lines from `const key` through `const model` with your server’s model setup.
 
-To try the whole conversation in one file, use Node.js 22.19+ and save the
-following as `first.mjs`. Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`
+Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`
 on the server. Choose a model that supports tool calls and structured output.
 Run `node first.mjs`. **This makes paid requests**, including review calls.
 In a TypeScript project, save it as `first.mts` and compile with NodeNext.
@@ -71,6 +78,11 @@ only knows tonight’s times. Check that the answer explains this limit
 and makes no claim about tomorrow. See [how review works](../architecture.md#the-turn-loop).
 
 ## Use it in your app
+
+Restore `guests <= 4` and “For six?” before continuing. Keep `first.mjs`. Other modules can
+import `tools` without starting a conversation. For snippets using `agent` or `model`,
+replace the question loop inside `if (import.meta.main)`. For a server,
+[initialize the model once](http.md#connect-the-model).
 
 [Share the same `tools` over MCP](mcp.md) and check that four guests get the
 same times. For private availability, [bind the caller’s venue](tools.md#offer-a-tool-only-when-it-is-available)

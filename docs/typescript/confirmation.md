@@ -1,32 +1,25 @@
 # Pause and resume an action
 
-A guest wants to change a reservation from two to three. Show the new total
-before saving. If the price changes during approval, ask again. The booking
-service must check the caller’s permissions and the version in the same transaction.
-
-Use a [form proposal](screen.md) if the guest only wants to edit the form.
-For a framework-neutral browser state controller built on `@agent-inside/core/client`,
-see [Headless approval UI recipe](headless-ui.md).
-
-If the model proposes a change but only a lookup runs, the agent reports
-that no action was taken and asks for clarification. This also applies
-when the model misread a question as a request to change the booking.
-Use the booking service’s receipt to show a confirmed change.
-
-[Run the offline demo](../README.md#run-the-booking-demo-offline) to see
-the preview and a retried approval with one saved change.
+[Run the booking demo and check its output](../README.md#run-the-booking-demo-offline).
+In your app, show the guest the exact preview and collect a new decision
+if the terms change. Use the [browser approval UI](headless-ui.md) for a web client.
+[Check access and retries before launch](../README.md#before-accepting-real-changes).
 
 ## Define the action
 
-Reuse [`bookingTools`](tools.md#ask-what-would-change) with the guest’s
-selected booking in `context.booking`. The `updateBooking` preview shows the party size
-and total changing from two at ¥11,500 to three at ¥15,500. Its `execute`
+Keep the [server model](http.md#connect-the-model). Replace the availability lookup
+with [`bookingTools`](tools.md#ask-what-would-change). Bind the guest’s
+selected booking to `context.booking`. The `updateBooking` handler
 passes the approved revision and idempotency key to `booking.change`.
 
 For a web app, [accept messages and decisions on one route](http.md#share-one-agent).
 The loop below shows the same decisions inside a single process using an AI SDK model.
 
 ## Register once, decide per request
+
+Use a [locking store](store-recipes.md#sqlite-in-one-nodejs-isolate) for `conversations`.
+Build `scope` from the signed-in guest’s session. Your `showConfirmation`
+function displays the preview and returns the guest’s explicit yes or no.
 
 ```ts
 import { createAgent } from '@agent-inside/core';
@@ -98,24 +91,15 @@ another trusted layer enforces confirmation.
 
 ## Check current limits before saving
 
-Use `enabled` with the caller's current context to control access. A guest may
-still need to see a quote even when a purchase exceeds their allowance.
-Keep the quote side-effect free. If the app reviews a change before showing
-it, apply that check to each new or renewed preview. When `approval` returns
-`'not_required'`, there is no confirmation step to run that check.
-
-Check the current allowance, access and expected revision in the same
-transaction as the write. A spending limit can fall while the guest is
-deciding, even when the price stays the same.
+Use `enabled` for access. Keep quotes side-effect free. Check allowance,
+access and revision in the same transaction as the write, even if the
+price is unchanged. Apply preview policy again on every renewed preview.
 
 ## Storage and failure recovery
 
-Use a persistent `ThreadStore` with `withLock`. Store the complete
-snapshot string, including the private interrupt record, under its opaque key.
-Protect this record like the original data. Hold a cross-worker exclusive
-lock through load, claim, business execution, and receipt save. Each save
-must be durable when its promise resolves. A transaction that can roll back
-the claim after a write or automatically replay its callback is unsuitable.
+Use a [persistent store with `withLock`](store-recipes.md#shared-storage)
+through load, claim, execution and receipt save. Each save must be durable
+before returning. Never roll back a claim after dispatch or retry the callback.
 
 | State | Behavior |
 | --- | --- |
@@ -124,31 +108,17 @@ the claim after a write or automatically replay its callback is unsuitable.
 | Claimed | The durable claim precedes the write. Never retry an uncertain result. |
 | Completed | Duplicate approval returns `Action completed.` while the receipt remains current. A subsequent turn replaces the receipt. |
 
-When the next question arrives on the same authorized thread, Workers and
-AI SDK pass the last completed or declined approval status to generation
-and review. This signal contains no approval ID, arguments or result.
-A request to stop cannot undo a completed operation. Show the recorded
-outcome and request fresh approval for any reversal.
-
-After worker loss or a failed receipt save, a claimed thread rejects new
-work. Reconcile the interrupt ID against the business API under the same
-store lock before marking the record completed or invalidated.
-
-The server observer receives `interrupt.created` after the pending record
-is saved and `interrupt.resolved` after its first durable decision. Approved
-marks a stored claim. Other outcomes
-are declined, expired or invalidated. Expiry is observed on access. Events
-are best-effort telemetry without approval IDs and never replace receipts.
+A follow-up can see the last approval status. A reversal requires fresh
+approval. The server emits `interrupt.created` after saving the request and
+`interrupt.resolved` after the first durable decision. These best-effort
+events omit approval IDs. Use the business ledger to verify the outcome.
 
 ### Cancel a pending operation
 
-Disconnecting, closing a stream or aborting an HTTP request does not revoke a
-saved approval request. To cancel it, submit `approved: false` for its exact
-interrupt ID. The first durable decision wins across devices. Cancellation
-cannot undo a dispatched write. Only the original principal under the same
-authorization scope can decide. Do not impersonate a requester to delegate
-approval. MCP and `bindTools()` independently enforce access checks and confirmation
-and have no access to the saved decision.
+Closing the stream leaves the request pending. Submit `approved: false`
+for the exact interrupt under the original principal and scope. The first
+durable decision wins across devices. A dispatched write cannot be cancelled.
+MCP and `bindTools()` require independent approval.
 
 ### Reconcile an uncertain write
 
@@ -176,5 +146,4 @@ the action. Without a versioned thread, an action requiring approval returns
 `Confirmation required. No action taken.`
 
 The [booking action](tools.md#ask-what-would-change) uses the guest count
-and total from the saved receipt. For three guests at ¥15,500, the first
-approval returns “Booking updated for 3 guests. Total ¥15500.”
+and total from the saved receipt. A replay returns the completion notice.

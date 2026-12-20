@@ -4,6 +4,11 @@ A stock card needs the SKU and the count. An edit form needs proposed
 values before the user saves anything. In both cases, select the public
 fields on the server.
 
+## Select public fields
+
+Use the [inventory example’s agent and tools](../../examples/python/screen.py).
+Your middleware supplies the authorized shop in `request.state.shop`.
+
 ```python
 from typing import TypedDict
 
@@ -18,6 +23,8 @@ async def chat(request):
         serialize_proposal=lambda draft: {"count": draft["args"]["count"]},
     )
 ```
+
+## Render a card or a draft
 
 Read `data.card` or `data.proposal` from the JSON body or terminal SSE reply.
 Use a schema client for this route. The default text client expects a text reply.
@@ -39,5 +46,14 @@ prefills the form. Saving it still requires the application's normal checks.
 For a custom request, parse the body in your framework and call `agent.run`
 with the validated question and trusted context.
 
-Run `python -I examples/python/screen.py` to check the [JSON and SSE example](../../examples/python/screen.py)
-without an API key.
+## Check the result
+
+Run `python -I examples/python/screen.py` without an API key. Check that
+JSON and the terminal SSE reply show the same count of 12 red bottles.
+
+For a draft, inspect the form before submitting. The proposed count
+should be visible and the stored count unchanged. Switch shops and
+check that the old draft cannot change the new shop’s stock. Bind the
+[authorized service](tools.md#offer-a-tool-only-when-it-is-available)
+to each request. Send only [public screen data](invocation.md#supply-temporary-screen-data)
+to the model.

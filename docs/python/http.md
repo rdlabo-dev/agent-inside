@@ -1,28 +1,39 @@
 # Serve chat over HTTP
 
 Use the [public table lookup](README.md) and a server-side model in an authenticated
-POST route. Reuse the agent across requests. Install Starlette for the HTTP adapter.
-It rejects extra fields and bodies over 1 MiB.
+POST route. Reuse the agent across requests. Install Starlette with `python -m pip install starlette`.
+The SDK handler rejects extra fields and bodies over 1 MiB.
 See the [shared JSON and SSE contract](../sdk-differences.md#shared-http-contract).
 
 ## Ask once
 
-POST `{"message":"A table for four tonight?"}` as JSON. Expect 7 and 8 pm
+Save this beside `first.py`. The Starlette lifespan opens the model client
+once and closes it on shutdown. Mount the route behind your authentication
+middleware. POST `{"message":"A table for four tonight?"}` as JSON. Expect 7 and 8 pm
 in `data.text` and `null` in `meta.threadId`. This lookup saves no history.
 
 ```python
+from contextlib import asynccontextmanager
+from starlette.applications import Starlette
+from starlette.routing import Route
 from agent_inside import Agent
-from first import tools
+from first import connect, tools
 
-agent = Agent(model, tools=tools)
+@asynccontextmanager
+async def lifespan(app):
+    async with connect() as model:
+        app.state.agent = Agent(model, tools=tools)
+        yield
 
 async def chat(request):
-    return await agent.handle(request, thread_id=False)
+    return await request.app.state.agent.handle(request, thread_id=False)
+
+app = Starlette(lifespan=lifespan, routes=[Route("/chat", chat, methods=["POST"])])
 ```
 
 ## Continue a chat
 
-Replace the handler below your agent definition. Keep one server session entry
+Replace `chat` above the route registration. Attach your session to `request.state.session` in middleware. Keep one server session entry
 per chat and serialize requests. Start with no ID. Send the first question
 again, then `{"message":"For six?"}`. Expect only 8 pm and the same thread ID.
 Use JSON for both requests.
@@ -30,7 +41,7 @@ Use JSON for both requests.
 ```python
 async def chat(request):
     session = request.state.session
-    response = await agent.handle(request, thread_id=session.thread_id)
+    response = await request.app.state.agent.handle(request, thread_id=session.thread_id)
     if response.status_code == 404:
         session.thread_id = None
     elif session.thread_id is None and response.status_code == 200:
@@ -50,7 +61,8 @@ selected venue and booking on every request. If any changes, clear the ID
 and hide the previous transcript. Use a new membership revision on reissue.
 Keep the session locked until the response completes.
 
-Use the [versioned agent](confirmation.md#register-once-decide-per-request).
+In `lifespan` replace the lookup agent with the [versioned booking agent](confirmation.md#register-once-decide-per-request).
+Store it on `app.state.agent`. Replace `chat` with the following handler.
 Have middleware set `request.state.booking` to a fresh context with the
 authorized booking service and permissions. Generate and persist a unique
 `operation_id` on the server for each new message. For a decision, load the
@@ -60,7 +72,7 @@ pending operation ID for that chat, including after a revised preview.
 async def chat(request):
     session = request.state.session
     ctx = request.state.booking
-    response = await agent.handle(
+    response = await request.app.state.agent.handle(
         request, thread_id=session.thread_id,
         scope=[session.tenant_id, session.user_id, ctx.venue_id, ctx.booking_id, ctx.membership_revision],
         context=ctx, run_id=ctx.operation_id,

@@ -8,6 +8,9 @@ For exact types, use the [API index](reference.md).
 Call `createAgent({ model, tools })` once. Import `createAgent` and `AgentOptions`
 from `@agent-inside/core` for [all providers](providers/README.md).
 
+Core reviews proposed operations and conversation summaries. Ordinary text
+replies skip review. Confirm writes against business receipts.
+
 The tool map determines which services each run requires. Declare them on the
 handler with `ToolContext<Services>` and supply them as `context` on each run.
 Use `satisfies` to preserve tool names and `AgentOf<typeof options>` for injection.
@@ -15,6 +18,8 @@ Use `satisfies` to preserve tool names and `AgentOf<typeof options>` for injecti
 `AgentInput` accepts text or [ordered content parts](client-input.md). Both
 `run` and `runStreamed` also accept a [Fetch request](http.md). A thread
 groups turns for one owner and conversation.
+
+## Methods
 
 | Method                                  | Returns         | When to use it                                      |
 | --------------------------------------- | --------------- | --------------------------------------------------- |
@@ -29,54 +34,28 @@ groups turns for one owner and conversation.
 | `thread.recover(runId, options?)` | `Promise<RunResult>` | With checkpoints enabled. [Recover a saved execution](execution.md) |
 | `thread.discard(runId, options?)` | `Promise<boolean>` | With checkpoints enabled. Abandon an unfinished read or pending approval. |
 
-When you attach a conversation store, supply a server-derived
-`scope` on `thread` and `handle`. Single turns with `agent.run` or
-`agent.runStreamed` never access stored history and reject `scope`.
-A versioned agent requires a thread for
-programmatic runs. Use `thread.run` or `thread.runStreamed`.
-A thread ID selects a conversation. A scope identifies who may use it.
+Use the agent returned by `threads` with a server-derived `scope`.
+A versioned agent requires a thread for programmatic runs. Direct runs
+on an unversioned agent skip storage, reject `scope` and return `threadId: null`.
+For [HTTP](http.md), omit `threadId` for a new chat, supply an ID to continue,
+or pass `null` for one request.
 
-Keep using the returned agent for requests that need the store. The original
-agent retains its own history.
+### Authenticated agents
 
-### Model review
-
-Core reviews proposed operations before dispatch and checks conversation summaries.
-Ordinary replies skip model review. Explicit media review also checks replies.
-A valid output shape does not guarantee factual accuracy.
-Use your application's execution record to confirm a booking. Authorization,
-required human approval, schema validation and token limits apply independently.
-
-## Authenticated agents
-
-Your application authenticates the caller. Supply [trusted context and scope](http.md#per-user-tool-permissions)
-on the server. Each tool uses its `enabled` predicate to decide availability.
-
-For MCP with existing middleware, [pass authorized services directly](mcp.md#share-a-permission-rule).
-A service that verifies its own bearer tokens can use `AuthenticatedMcpServerOptions<typeof tools>`
-from `@agent-inside/mcp`. Its auth must verify bearer credentials. An in-app
-session policy alone cannot do that.
+Derive [scope and context](http.md#per-user-tool-permissions) on the server.
+Check `enabled` per tool and enforce ownership in the service.
+For [MCP](mcp.md#share-a-permission-rule), verify bearer credentials
+or pass authorized services from your middleware.
 
 ## Run options
 
-Use `ephemeral: { screen: 'inventory' }` for up to 16 KiB of JSON data
-on run, streaming, recovery or continuation. Only generation and its review
-receive this data. Resupply it on each invocation. It is never directly stored
-in history, summaries, checkpoints or events. A model may copy it into a
-saved answer or tool argument. Keep secrets in private `context`.
-
-Pass the current token limit on each recovery that can run inference.
-
-Send a nonempty string or [ordered content parts](client-input.md). A thread restores history. TypeScript infers
-the tool names and required service context from the registered tools.
-Bind the ID and owner scope when opening the thread. Supply access facts, services and
-cancellation on every run. Passing these to the constructor or putting a token limit
-on the thread handle throws before any model or tool is called.
+Supply fresh context, cancellation and limits for each invocation, including
+recovery. Never spread user JSON into these options.
 
 | Option         | Default                                    | Meaning                                                                                                          |
 | -------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | `prior` | None | On a direct run, pass authorized [question and answer pairs](context.md) in chronological order. |
-| `ephemeral` | None | Model-visible screen data for this turn. See [screen context](screen.md). |
+| `ephemeral` | None | [Model-visible screen data](invocation.md#supply-temporary-screen-data) for this turn. |
 | `context`      | No services                                | Private object or function returning the current context or null. Required for tools typed with a required context.                        |
 | `limits` | Runtime defaults | [Narrow steps, retries, output or timeout](invocation.md) for this call. |
 | `output` | Text | Supply a Standard Schema with a JSON Schema input converter for a [typed result](invocation.md#get-a-typed-result). |
@@ -84,21 +63,7 @@ on the thread handle throws before any model or tool is called.
 | `onEvent` | None | Observe events for this invocation. |
 | `signal`       | No cancellation                            | Pass an `AbortSignal` from the request or an abort controller.                                                   |
 
-Never spread user JSON into run options. Derive permissions on the server
-and enforce access inside each tool. See [permission changes](http.md#per-user-tool-permissions).
-
-### Run without conversation history
-
-```ts
-const result = await agent.run('Summarize current stock');
-```
-
-`agent.run` and `agent.runStreamed` skip conversation storage. The result
-has `threadId: null`. Use `agent.thread()` for history, approval or recovery.
-For [HTTP](http.md), `agent.handle` starts a new chat by default. Pass
-`threadId` to continue or `threadId: null` for a single request.
-
-## RunResult
+## Result
 
 Use `turn.finishReason` to narrow `RunResult`.
 On success, read the answer from `turn.text`. For application-specific terminal
@@ -146,27 +111,26 @@ The client receives progress and a final reply. For typed output,
 
 ### Observe events on the server
 
-Use `events` for custom delivery or [steer and cancel](execution.md).
+Use `events` for custom delivery or [steer and cancel](invocation.md#correct-a-running-task).
 Choose one consumer per run, either `events` or `toResponse()`. Both
 leave `result` available without starting a second execution.
 
 ```js
-const { events, result } = agent.runStreamed(message, options);
+const { events, result } = agent.runStreamed('A table for four tonight?');
 for await (const event of events) {
   if (event.type === 'stage.started') console.log(event.stage);
 }
 const turn = await result;
 ```
 
-Each event carries an attempt ID (`runId`), a one-based `sequence` and a Unix timestamp in milliseconds (`timestamp`). Use the sequence for ordering within an attempt. The stream preserves these numbers, so a gap can mean a server-only event. A recovery starts a new attempt. Use `usage.recorded.entry.runId` to group charges across attempts of the same checkpointed run. Deduplicate by `entry.id`. Accounting uses the internal ledger even when the observer fails or nobody reads the stream.
+Execution starts immediately. A valid run emits `run.started`, progress
+and `run.completed` with the same result as `result`. Malformed input can
+yield only `run.completed`. Execution errors reject both the iterator and
+the result. Pass a signal to cancel. Keep the final event on the server.
 
-Invalid messages and malformed thread IDs return an error RunResult before execution. In that case the iterator yields only `run.completed` and the server observer receives no events. A well-formed unknown ID enters execution for the storage lookup and emits both lifecycle events. Neither case calls a model.
-
-Execution starts immediately. Consuming `events` is optional. A valid run emits
-`run.started`, progress and finally `run.completed` with the same RunResult as
-`result`. Inspect its finish reason even on completion. If execution rejects,
-the iterator and result both report the failure. Pass a signal to cancel.
-Never forward the full final event to the browser because it includes server diagnostics.
+Order events by `sequence` within each `runId`. Gaps can indicate private
+events. Recovery creates a new attempt. Group [charges](usage.md#per-attempt-usage-records)
+by `usage.recorded.entry.runId` and deduplicate by `entry.id`.
 
 ## Observing a run
 
@@ -185,42 +149,25 @@ correlate progress with `turn.trace`. IDs are diagnostic, never credentials.
 | `usage.recorded` | Server only. One immutable usage entry per attempted model call or tool dispatch. |
 | `run.completed` | One final status after metering and any history write, including failures and cancellation. Includes totalTokens and a stable errorCode when available. |
 
-`startedAt` is Unix time in milliseconds. `durationMs` measures elapsed time.
-Nested work can reference an enclosing tool with `parentStepId`.
-Use `tool.completed.status` to inspect a local Action.
-See [confirmation and resume](confirmation.md).
-
-The observer receives metadata only. Keep model and tool names free of
-personal information. Arguments, prompt text, outputs, thread IDs, scope
-and exception details stay out of observer events. The progress events
-match `runStreamed()`. The trusted stream additionally carries a thread ID
-on start and a RunResult on success or a resolved failure. HTTP SSE keeps its
-own wire format. Receiving headers does not imply completion.
-
-Callbacks run synchronously in event order. Returned promises are not awaited.
-Failures are isolated. Use a fast callback and arrange durable audit logging
-inside the business transaction if required. Authorization stays in the
-policy and tool. Use `turn.usage` for accounting. A failed stage without
-reported usage can have zero observed tokens.
-
-See [usage and cost](usage.md) for per-attempt records and unknown counts.
+Observer callbacks run synchronously in event order. Returned promises
+are ignored and observer failures are isolated. Use `parentStepId` for
+nested calls and `durationMs` for elapsed time. Observers see metadata
+only. Keep sensitive data out of tool and model names. Record durable
+audit events in the business transaction and use [usage](usage.md) for billing.
 
 ## TypeScript setup
 
-The root entry runs direct providers with Core alone. Include the matching `@types/node` in development dependencies for Node HTTP and Buffer types. The first conversation is checked with TypeScript 5.9, `strict` and `NodeNext`.
-
-Use AI SDK 7 providers with the AI SDK adapter. With strict peer resolution, install `@ai-sdk/provider-utils@^5.0.96` alongside `ai` for attachment validation. Core with a direct provider runs without AI SDK. Its declarations are tested with exact optional properties and full declaration checks.
-
-The [source map](../../sdk/typescript/core/src/README.md) links the public APIs to routing, execution, context and provider modules.
-
-To try the local build in a separate application, [pack the core workspace](../../CONTRIBUTING.md#try-the-package-in-another-project).
+The first conversation uses TypeScript 5.9, `strict`, `NodeNext` and matching
+`@types/node`. With strict peer resolution include `@ai-sdk/provider-utils@^5.0.96`
+for AI SDK attachment validation. See [package setup](#choose-your-packages)
+or [test a local build](../../CONTRIBUTING.md#try-the-package-in-another-project).
 
 ## Compatibility before 1.0
 
 The [context guide](context.md) explains how to supply message pairs and store checkpoints.
 Internal files are excluded from package exports.
 Detailed routing decisions in `turn.trace` are experimental. Use `onEvent` for lifecycle notifications. The versioned
-thread format has a separate [storage contract](execution.md).
+thread format has a separate [storage contract](store-recipes.md#json-storage).
 
 The [API reports](../../test/api/) list the status of every entry point.
 
@@ -240,9 +187,9 @@ Check the imports you use for additional dependencies.
 
 | Core import | Install alongside Core |
 | --- | --- |
-| Root, `/client`, `/provider`, `/tools` | Nothing |
+| Root with a direct provider, `/client`, `/provider`, `/tools` | Nothing |
 | `/cloudflare` | `zod@^4.5.4` |
-| `/ai-sdk`, `/vercel` | `ai@^7.1.15` and `zod@^4.5.4` |
+| Root with an AI SDK model, `/ai-sdk`, `/vercel` | `ai@^7.1.15` and `zod@^4.5.4` |
 | `/openrouter` | AI SDK 7, Zod 4 and [OpenRouter peers](providers/openrouter.md) |
 
 Tool schemas in the root API use Standard Schema and Standard JSON Schema. Install Zod 4 when your tools use Zod.

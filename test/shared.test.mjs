@@ -2,6 +2,7 @@ import { sdkOptions, scenarioAgent as createAgent } from './model-fixture.mjs';
 import { openAiModels } from '../examples/typescript/support/models.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tool, ToolKind } from '@agent-inside/core';
 
@@ -15,9 +16,16 @@ import { workersProvider } from '@agent-inside/core/cloudflare';
 import { actionSdk, lockedStore } from '../sdk/typescript/core/test/action-fixture.mjs';
 import { runOfflineExample } from './offline-example.mjs';
 
-test('the first offline lookup gives chat and MCP the same availability', () => {
-  assert.deepEqual(runOfflineExample('tables.mjs').split(/\r?\n/), ['Chat: 7 pm or 8 pm', 'MCP: 7 pm or 8 pm']);
-});
+for (const heading of ['Compare chat and MCP offline', 'Run the booking demo offline']) {
+  test('TypeScript matches the shared guide: ' + heading, () => {
+    const section = readFileSync(new URL('../docs/README.md', import.meta.url), 'utf8')
+      .split('## ' + heading)[1]
+      .split('\n## ')[0];
+    const file = section.match(/^node examples\/typescript\/([\w-]+\.mjs)$/m)[1];
+    const expected = section.split('```text')[1].split('```')[0].trim();
+    assert.deepEqual(runOfflineExample(file).split(/\r?\n/), expected.split(/\r?\n/));
+  });
+}
 
 test('chat and MCP use the current listener’s library on each request', () => {
   const output = runOfflineExample('music.mjs');

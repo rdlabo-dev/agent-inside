@@ -153,7 +153,12 @@ async def main(path):
             "totalJPY": {"before": 11500, "after": 15500},
         }
         assert current(db) == (1, 2)
-        print(turn.interrupt.preview["summary"], turn.interrupt.preview["changes"])
+        changes = turn.interrupt.preview["changes"]
+        guests, total = changes["guests"], changes["totalJPY"]
+        print(
+            f"Awaiting approval: {guests['before']} → {guests['after']} guests, "
+            f"¥{total['before']:,} → ¥{total['after']:,}."
+        )
         # Simulate the guest approving this exact preview.
         try:
             await thread.resume(interrupt_id=turn.interrupt.id, approved=True, context=request)
