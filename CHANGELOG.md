@@ -2,11 +2,18 @@
 
 ## Unreleased
 
-- **Legacy MCP clients.** For automatically paged reads with array or scalar
-  output schemas, read both full results and page objects from
-  `structuredContent.result`. Object outputs stay at the top level.
-  Both SDKs advertise the full and paged shapes when representable and
-  limit input cursors to 96 Unicode code points.
+- **Legacy MCP clients.** For automatically paged reads with a published
+  output schema, only a root `type: "object"` keeps full values and pages
+  directly in `structuredContent`. For arrays, scalars and unions such as
+  Python `TypedDict | None`, read both forms from `structuredContent.result`.
+  Both SDKs advertise both shapes when representable and limit input
+  cursors to 96 Unicode code points.
+
+- **Breaking TypeScript change.** `bindTools()` returns a named map. Replace
+  array destructuring with `const tools = bindTools({ stock })` and call
+  `tools.stock(input, { context })`. Adapters can iterate `Object.values(tools)`
+  and retain `.execute()`. Enable [preview matching](docs/typescript/tools.md#preview-a-direct-action)
+  with `{ preview: true }` for direct writes.
 
 - **Breaking TypeScript changes.** Remove `readOnly` from MCP access and
   omit `consumeApproval` on read-only requests. Use `enabled` with the current

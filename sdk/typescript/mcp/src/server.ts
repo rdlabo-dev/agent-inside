@@ -106,7 +106,7 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
         throw new TypeError('Expected MCP metadata for a registered tool');
     }
   }
-  const catalog = bindTools(tools).map(
+  const catalog = Object.values(bindTools(tools)).map(
     ({ name, title, description, kind, parameters, outputSchema, execute, enabled, hasPreview }) => {
       if (!enabled) throw new TypeError('Declare enabled on MCP tool: ' + name);
       if (!/^[A-Za-z0-9._-]{1,128}$/.test(name)) throw new TypeError('Invalid MCP tool name: ' + name);
@@ -180,6 +180,8 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
       oldest = (oldest + 1) % maxCallsPerSecond;
       const { action } = operation;
       const { context, consumeApproval } = access;
+      if (action && (!operation.hasPreview || typeof consumeApproval !== 'function'))
+        throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Unknown tool');
       const responses = mcpReq.inputResponses;
       if (
         action &&
@@ -234,7 +236,7 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
           onActionStart() {
             dispatched = true;
           },
-          onInvalidArguments(fields) {
+          onInvalidArguments(fields: string[]) {
             invalid = fields;
           },
         });

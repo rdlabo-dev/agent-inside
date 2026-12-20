@@ -15,7 +15,7 @@ export async function nativeWine(model, variant = 'native') {
     call => turn.calls.push(call),
     () => (turns.length >= 3 ? 7 : 8),
   );
-  const definitions = bindTools(reads);
+  const definitions = Object.values(bindTools(reads));
   // Order-only experiment. Start with reverse registration order to avoid
   // accidentally putting the primary first in all three controls.
   if (variant === 'reverse' || variant === 'primary') {

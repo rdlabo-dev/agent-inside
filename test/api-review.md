@@ -28,7 +28,7 @@ for its own users while remaining optional for a basic chat.
 | `core/provider` | `DecisionProvider`, `DirectProvider`, `ModelCapabilities`, `ProviderOptions`, `StructuredTransport`, `defineProvider`, `openAICompatible` | Connect a custom provider or compatible HTTP endpoint and report model capabilities. |
 | `core/client` | `AgentClient`, `AgentClientError`, `ClientResult`, `createAgentClient`, `createReplyDecoder` | Send messages and decode streams. The [host posts approval decisions](../examples/typescript/approval-chat.mjs) to its own endpoint. |
 | `core/cloudflare` | `JevBinding`, `ResponsesBinding`, `WorkersProviderBinding`, `WorkersProviderOptions`, `workersJev`, `workersProvider` | Use Workers bindings for inference and separate decisions without an HTTP proxy. |
-| `core/tools` | `ActionProjection`, `bindTools`, `pageToolResult` | Project approved actions and page long tool results for direct callers. This paging is separate from MCP list cursors. |
+| `core/tools` | `ActionProjection`, `bindTools`, `BoundTools`, `pageToolResult` | Project approved actions and page long tool results for direct callers. This paging is separate from MCP list cursors. |
 | `core/ai-sdk` | `AgentTools`, `AiSdkConnection`, `ModelProvider`, `aiSdk`, `aiSdkDecisions` | Adapt AI SDK models, decisions and provider usage to the same loop. |
 | `core/openrouter` | `openRouter`, `openRouterJev` | Select OpenRouter generation and review providers independently. |
 | `core/vercel` | `vercelGateway` | Connect through Vercel Gateway. |

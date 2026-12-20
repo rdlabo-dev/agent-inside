@@ -37,9 +37,9 @@ until it is null. Discard previous excerpts when `restarted` is true.
 Cursors accept at most 96 Unicode code points.
 
 When the full schema can be embedded, MCP advertises both shapes in `anyOf`.
-For older MCP clients, a paged tool with an array or scalar output schema
-returns both full values and pages under `structuredContent.result`.
-Object schemas keep both forms directly in `structuredContent`.
+For older MCP clients, a root `type: "object"` keeps both forms directly
+in `structuredContent`. Other published roots, including arrays, scalars
+and unions, wrap both forms under `structuredContent.result`.
 
 ## Preview and approval
 

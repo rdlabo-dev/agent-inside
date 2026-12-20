@@ -1,6 +1,14 @@
 import type { ToolDefinition, ReadTool, ActionProjection, ToolContext, ActionContext } from '../types/tool.js';
 import { record, encode, jsonSnapshot } from '../utils/json.js';
-import { inspectAction, type ActionPolicy, type HostApproval, type ToolPreview } from './preview.js';
+import {
+  inspectAction,
+  expectedHash,
+  previewHash,
+  PreviewMismatch,
+  type ActionPolicy,
+  type HostApproval,
+  type ToolPreview,
+} from './preview.js';
 import policy from './write-policy.js';
 import { wireValue } from '../context/outputs.js';
 import { fieldNames, parseArguments, type ToolInput, type ArgumentsOf } from './input.js';
@@ -116,7 +124,11 @@ export function isOperation(tool: object): boolean {
 
 // Host-facing terminal replies can contain private results. Every model adapter must
 // cross this boundary before preparing evidence or recording observations.
-export async function modelOutput(tool: object, outcome: unknown): Promise<unknown> {
+export async function modelOutput(
+  tool: object,
+  outcome: unknown,
+  authorizeOutput?: () => Promise<void>,
+): Promise<unknown> {
   if (!isOperation(tool)) return outcome;
   if (!outcome || typeof outcome !== 'object' || !('status' in outcome)) return undefined;
   const { status } = outcome;
@@ -127,15 +139,23 @@ export async function modelOutput(tool: object, outcome: unknown): Promise<unkno
       const projection = await outcome[project]();
       if (record(projection)) {
         const fields: Record<string, unknown> = JSON.parse(encode(projection, 'projection'));
-        return { ...fields, status };
+        if (!authorizeOutput) return { ...fields, status };
+        await authorizeOutput();
+        return { status, output: fields };
       }
     } catch {
       // The write already succeeded. Never retry it or expose a projection error.
     }
+    if (authorizeOutput) return { status, outputOmitted: true };
   }
   return { status };
 }
 
+// Keep the read-only inspection path off the model-facing operation.
+export const previewers = new WeakMap<
+  object,
+  (call: ToolCall, ctx: unknown) => Promise<{ preview: Omit<ToolPreview, 'revision'>; hash: string }>
+>();
 // Protocol adapters can distinguish preflight errors from uncertain writes.
 export const consumeApproval = Symbol('host approval');
 export const actionStart = Symbol('action start');
@@ -193,7 +213,10 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
     schema,
     async (args, { ctx, id, reauthorize }: { ctx: unknown; id?: string; reauthorize?: () => Promise<void> }) => {
       const request = executionContext(ctx, id);
-      const { requirement, preview } = await inspectAction(options, args, request);
+      const inspection = await inspectAction(options, args, request);
+      const { requirement, preview } = inspection;
+      const hash = (ctx as { [expectedHash]?: string })?.[expectedHash];
+      if (hash !== undefined && hash !== (await previewHash(name, args, inspection))) throw new PreviewMismatch();
       const consume = (ctx as { [consumeApproval]?: HostApproval })?.[consumeApproval];
       const required = !!consume || requirement === 'required';
       let hostKey: string | undefined;
@@ -208,8 +231,10 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
           if (reauthorize) await reauthorize();
           request.abortSignal?.throwIfAborted();
           const current = await inspectAction(options, args, request);
+          const changed = !current.preview || approvalKey(preview) !== approvalKey(current.preview);
+          if (hash !== undefined && (current.requirement !== requirement || changed)) throw new PreviewMismatch();
           if (current.requirement !== requirement) throw new Error('Operation not permitted');
-          if (!current.preview || approvalKey(preview) !== approvalKey(current.preview)) hostKey = undefined;
+          if (changed) hostKey = undefined;
         }
       }
       const approved = !required || !!hostKey;
@@ -235,6 +260,7 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
       const result = await dispatch(args, request, key, preview);
       if (preview && conflict(result)) {
         await journal?.release();
+        if (hash !== undefined) throw new PreviewMismatch();
         if (consume) return confirmation();
         if (reauthorize) await reauthorize();
         request.abortSignal?.throwIfAborted();
@@ -289,6 +315,15 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
       return result;
     },
   };
+  if (io === 'input' && options.preview)
+    previewers.set(action, async (call, ctx) => {
+      const args = parsedArguments<ArgumentsOf<S>>(call, schema);
+      if (!args || !options.preview) throw new TypeError('Expected a validated action with a preview');
+      const inspection = await inspectAction(options, args.data, executionContext(ctx, call.id));
+      if (!inspection.preview) throw new TypeError('Missing preview');
+      const { revision: _, ...preview } = inspection.preview;
+      return { preview, hash: await previewHash(name, args.data, inspection) };
+    });
   if (options.reconcile) reconcilers.set(action, options.reconcile);
   resumable.set(action, async (command, request, claim, start) => {
     const parsed = await parseArguments(schema, JSON.parse(command.input));

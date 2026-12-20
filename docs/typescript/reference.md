@@ -200,12 +200,13 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `bindTools` Bind named tools for direct invocation with argument validation, access checks and approval handling.
+- `bindTools` Call tools by name or pass the same map to an agent or MCP server. Set preview to require a matching hash on direct action calls only.
 - `pageToolResult` Call with a freshly authorized JSON result. A cursor identifies content, never access.
 
 ### Types
 
 - `ActionProjection` Select the fields of a private action result that may be shared with the model.
+- `BoundTools` Named application calls that can also be passed to chat and MCP.
 
 ## @agent-inside/core/ai-sdk
 

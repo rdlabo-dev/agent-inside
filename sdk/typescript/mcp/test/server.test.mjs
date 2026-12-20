@@ -1146,7 +1146,7 @@ test('host reads and MCP require a concrete ISO date', async t => {
   const server = createMcpServer({ name: 'shop', version: '1', tools: { sales } });
   const ctx = { context: {} };
   const client = await connect(t, server, ctx);
-  const [host] = bindTools({ sales });
+  const { sales: host } = bindTools({ sales });
   for (const date of ['2030-12-31', '2032-02-29']) {
     assert.deepEqual(await host.execute({ date }, ctx), { date });
     assert.deepEqual((await call(client, 'sales', { date })).structuredContent, { date });
@@ -2238,4 +2238,36 @@ test('manual HTTP rejects an obsolete grant added while consuming approval', asy
   const client = await connect(t, createMcpServer({ name: 'shop', version: '1', tools: { book } }), grant);
   assert.equal((await call(client, 'book')).isError, true);
   assert.equal(writes, 0);
+});
+
+test('a preview-enabled direct map preserves MCP access, approval and disclosure', async t => {
+  let writes = 0;
+  const reserve = tool({
+    kind: ToolKind.Action,
+    description: 'Reserve',
+    enabled: true,
+    inputSchema,
+    preview,
+    approval: 'not_required',
+    execute() {
+      writes++;
+      return { secret: 'private' };
+    },
+  });
+  const tools = bindTools({ reserve }, { preview: true });
+  const server = createMcpServer({ name: 'shop', version: '1', tools });
+  const args = { wine: 'red' };
+  await assert.rejects(tools.reserve(args, { context: {} }), /hash/i);
+  const reader = await connect(t, server, { context: {} });
+  assert.deepEqual((await reader.listTools()).tools, []);
+  const writer = await connect(t, server, {
+    context: {},
+    async consumeApproval() {
+      return 'key';
+    },
+  });
+  assert.deepEqual((await writer.callTool({ name: 'reserve', arguments: args })).structuredContent, {
+    status: 'completed',
+  });
+  assert.equal(writes, 1);
 });

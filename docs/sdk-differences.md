@@ -22,6 +22,11 @@ a table lookup to a confirmed booking change. Use the
 | Share tools | [MCP](typescript/mcp.md) | [MCP](python/mcp.md) |
 | Connect an application | [Restaurant](typescript/restaurant.md) | [Restaurant](python/restaurant.md) |
 
+TypeScript [direct bindings](typescript/tools.md#preview-a-direct-action)
+support opt-in preview matching across app requests. Python decorators retain
+ordinary function calls. Calling the Python function directly leaves validation,
+access and preview matching to the application.
+
 ## Choose how to run
 
 | Goal | TypeScript | Python |

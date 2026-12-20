@@ -108,7 +108,7 @@ export async function journey(model, index, filter) {
   const context = starts[index],
     calls = [],
     offers = [];
-  const definitions = bindTools(fixture(calls, index === 4));
+  const definitions = Object.values(bindTools(fixture(calls, index === 4)));
   const tools = Object.fromEntries(
     definitions.map(t => [
       t.name,

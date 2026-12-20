@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { bindTools } from '@agent-inside/core/tools';
 import { inventory, questions, answers, sources } from './wine.mjs';
 
-const tools = bindTools(inventory()).map(({ name, description, parameters }) => ({
+const tools = Object.values(bindTools(inventory())).map(({ name, description, parameters }) => ({
   name,
   description,
   inputSchema: parameters,
