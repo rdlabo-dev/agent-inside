@@ -30,6 +30,7 @@ test('one entry accepts both model contracts and rejects ambiguous settings befo
   assert.doesNotThrow(() => createAgent({ model: provider }));
   assert.throws(() => createAgent({ model: provider, decide: model }), /decide/);
   for (const settings of [
+    { model: { models: 'local', transport: assert.fail, decide: assert.fail } },
     { model, decide: provider },
     { model, decide: ' ' },
     { model, models: {} },
@@ -52,6 +53,7 @@ for (const separate of [false, true]) {
       advanced: mock('advanced', ['done'], seen),
     };
     const agent = createAgent({ model, ...(separate && { decide: mock('judge', [classify], seen) }) });
+    model.advanced = model.reasoning;
     const turn = await agent.run('hello');
     assert.equal(turn.text, 'done');
     assert.deepEqual(seen, [separate ? 'judge' : 'routine', 'advanced']);

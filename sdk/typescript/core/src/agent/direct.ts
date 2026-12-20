@@ -1,15 +1,10 @@
 import { toolEntries, type ToolOperation } from '../tools/registry.js';
 import type { ModelFacts, Runtime } from '../types/runtime.js';
-import { responseRunner, textPlan, resolveModels } from './response.js';
-import type { Provider } from './structured.js';
+import { modelIds } from '../providers/models.js';
+import { responseRunner, responseTools } from './response.js';
+import { prepareStructured, type Provider } from './structured.js';
 
-type DirectAssistantOptions = ModelFacts & {
-  provider: Provider;
-  tools?: Record<string, ToolOperation<object>>;
-};
-
-export function isDirect(options: { provider?: unknown }): options is DirectAssistantOptions {
-  const provider = options.provider;
+export function isDirect(provider: unknown): provider is Provider & ModelFacts {
   return (
     !!provider &&
     (typeof provider === 'function' || (typeof provider === 'object' && 'transport' in provider)) &&
@@ -17,20 +12,25 @@ export function isDirect(options: { provider?: unknown }): options is DirectAssi
   );
 }
 
-export function directAssistant(options: DirectAssistantOptions): Runtime {
-  if ('model' in options.provider) throw new TypeError('Choose one model provider or direct transport');
-  const { tools, provider, ...plan } = options;
-  const catalog = toolEntries(tools === undefined ? {} : tools).map(({ name, operation }) => {
+export function directAssistant(
+  provider: Provider & ModelFacts,
+  tools: Record<string, ToolOperation<object>> = {},
+): Runtime {
+  const { modelInputBytes } = provider;
+  if ('model' in provider) throw new TypeError('Choose one model provider or direct transport');
+  const catalog = toolEntries(tools).map(({ name, operation }) => {
     if (!operation) throw new TypeError('Register direct model tools with tool(): ' + name);
     return operation;
   });
   const names = catalog.map(tool => tool.name).sort();
-  const settings = textPlan({ ...plan, provider, models: resolveModels(provider) }, catalog);
+  const models = modelIds(provider.models);
+  const replies = responseTools(catalog);
+  const connection = prepareStructured({ provider, models, modelInputBytes });
 
   return {
     catalog,
     names,
-    supportsMaxOutputTokens: settings.connection.supportsMaxOutputTokens,
-    run: responseRunner(settings),
+    supportsMaxOutputTokens: connection.supportsMaxOutputTokens,
+    run: responseRunner({ connection, tools: replies }),
   };
 }

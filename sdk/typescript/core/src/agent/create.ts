@@ -45,12 +45,9 @@ export function createAgent<const O extends AgentOptions | AgentOptions<never>>(
 ): AgentOf<ToolOptions<O>>;
 export function createAgent(input: AgentOptions) {
   const { model, tools } = input;
-  if (isDirect({ provider: model })) {
+  if (isDirect(model)) {
     checkKeys(input, ['model', 'tools'], 'agent (model, tools)');
-    const provider = model as DirectOptions['model'];
-    return assembleAgent(tools, entries =>
-      directAssistant({ provider, tools: entries, modelInputBytes: provider.modelInputBytes }),
-    );
+    return assembleAgent(tools, entries => directAssistant(model, entries));
   }
   return assembleAgent(tools, entries => sdkRuntime(input as SdkSettings, entries));
 }

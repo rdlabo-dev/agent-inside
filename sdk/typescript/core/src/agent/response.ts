@@ -2,7 +2,7 @@ import { descriptionOf, pairedDescription } from '../tools/contract.js';
 import { operationReceipt } from '../tools/receipt.js';
 import type { bindOperation } from '../tools/define.js';
 import { snapshot } from '../context/conversation.js';
-import type { ModelFacts, Runtime } from '../types/runtime.js';
+import type { Runtime } from '../types/runtime.js';
 import { errorMessage, type AgentErrorCode } from '../types/errors.js';
 import { observations } from '../tools/reads.js';
 import type { Fact, Observer } from '../tools/reads.js';
@@ -12,25 +12,14 @@ import type { ReadTool } from '../types/tool.js';
 import { answerRead, lookup, checkReads, isRead, evidenceInstructions } from '../tools/reads.js';
 import { isBuiltinReply, jsonReplies, replyKind, replyTools } from '../tools/replies.js';
 import type { TextReply } from '../tools/replies.js';
-import { prepareStructured, structuredRuntime } from './structured.js';
-import type { Tier } from '../types/provider.js';
-import type { ConnectedPlan, Provider } from './structured.js';
+import { structuredRuntime } from './structured.js';
+import type { ConnectedPlan } from './structured.js';
 
 type Context = Observer & { context?: object };
 
-type BoundPlan = Omit<
-  ConnectedPlan<TextReply | AgentErrorCode, Context>,
-  'context' | 'unavailable' | 'aborted' | 'exhausted'
->;
-type TextPlan = ModelFacts & { provider: Provider; models: Record<Tier, string> };
+type BoundPlan = Pick<ConnectedPlan<TextReply | AgentErrorCode, Context>, 'connection' | 'tools'>;
 
-export function resolveModels(provider: Provider): Record<Tier, string> {
-  const { routine, reasoning, advanced } = provider.models ?? {};
-  if (!routine?.trim() || !reasoning?.trim() || !advanced?.trim()) throw new TypeError('Missing structured models');
-  return { routine, reasoning, advanced };
-}
-
-export function textPlan(plan: TextPlan, catalog: readonly ReturnType<typeof bindOperation>[]): BoundPlan {
+export function responseTools(catalog: readonly ReturnType<typeof bindOperation>[]) {
   const tools = replyTools();
   checkReads(catalog);
   const reads: ReadTool[] = [];
@@ -61,10 +50,7 @@ export function textPlan(plan: TextPlan, catalog: readonly ReturnType<typeof bin
       },
     });
   }
-  return {
-    connection: prepareStructured(plan),
-    tools: [...tools, ...reads.map(answerRead), ...operations],
-  };
+  return [...tools, ...reads.map(answerRead), ...operations];
 }
 
 export function responseRunner(plan: BoundPlan): Runtime['run'] {
