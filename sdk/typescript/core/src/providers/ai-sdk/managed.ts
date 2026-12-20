@@ -30,11 +30,9 @@ type ConnectedOptions = ModelFacts & {
 
 export function managedRuntime(options: ConnectedOptions, automatic = false): Runtime {
   const { provider } = options;
-  const { media, reviewMedia: reviewer } = provider;
+  const { models, media, reviewMedia: reviewer } = provider;
   const decide = provider.decide.bind(provider);
   const decideMedia = reviewer?.decide.bind(reviewer);
-  const { routine, reasoning, advanced } = provider.models;
-  const models = { routine, reasoning, advanced };
   const { catalog, hosted, names } = registerTools(options.tools);
   const limits = inputLimits(options.modelInputBytes);
   async function run(question: string, thread: ThreadExecution, state?: Conversation): Promise<ConversationResult> {
