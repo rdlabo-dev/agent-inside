@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { bindTools } from './binding.js';
 
 it('only exposes the current display name from the calling request', async () => {
-  const [read] = bindTools({
+  const { selected: read } = bindTools({
     selected: tool({
       kind: ToolKind.Read,
       description: 'Read the selected name',
@@ -27,7 +27,7 @@ it('projects only the exact turn from the current history', async () => {
       [3, { count: 2, secret: 'private' }],
     ]),
   };
-  const [read] = bindTools({
+  const { recall: read } = bindTools({
     recall: tool({
       kind: ToolKind.Read,
       description: 'Explain a past count',
@@ -56,7 +56,7 @@ it('formats the resolved value of an asynchronous projection', async () => {
       return { count: ctx.rows.get(readTurn) ?? 0 };
     },
   });
-  const [read] = bindTools({ recall });
+  const { recall: read } = bindTools({ recall });
   const result = await read!.execute({ readTurn: 0 }, { context });
   expectTypeOf(recall).toMatchTypeOf<import('./registry.js').PortableRead<typeof context, { count: number }>>();
   expect(result).toEqual({ count: 12 });

@@ -317,7 +317,7 @@ tool(restricted);
 const legacyAccess = { ...base, kind: ToolKind.Read, permission: 'inventory.read', execute: () => 1 } as const;
 // @ts-expect-error A legacy catalog predicate cannot be silently ignored through a variable.
 tool(legacyAccess);
-const [boundCheck] = bindTools({ check });
+const { check: boundCheck } = bindTools({ check });
 const legacyCallOptions = { context: {}, permission: 'inventory.read' };
 boundCheck.execute({ sku: 'red' }, { context: {} });
 // @ts-expect-error Direct calls cannot supply legacy grants through a variable.

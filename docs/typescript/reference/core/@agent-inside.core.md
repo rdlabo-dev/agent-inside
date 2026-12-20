@@ -491,11 +491,12 @@ A read registered with tool() that retains its input schema, result type and req
 
 #### Type Parameters
 
-| Type Parameter                                          | Default type |
-| ------------------------------------------------------- | ------------ |
-| <a id="type-parameter-c-2"></a> `C` _extends_ `object`  | -            |
-| <a id="type-parameter-value"></a> `Value`               | -            |
-| <a id="type-parameter-s"></a> `S` _extends_ `ToolInput` | `ToolInput`  |
+| Type Parameter                                                | Default type |
+| ------------------------------------------------------------- | ------------ |
+| <a id="type-parameter-c-2"></a> `C` _extends_ `object`        | -            |
+| <a id="type-parameter-value"></a> `Value`                     | -            |
+| <a id="type-parameter-s"></a> `S` _extends_ `ToolInput`       | `ToolInput`  |
+| <a id="type-parameter-paged"></a> `Paged` _extends_ `boolean` | `boolean`    |
 
 #### Properties
 
@@ -523,6 +524,12 @@ readonly [readDefinition]: true;
 
 ```ts
 readonly [readInput]?: object;
+```
+
+###### paged
+
+```ts
+paged: Paged;
 ```
 
 ###### schema
@@ -1853,17 +1860,24 @@ How a run ended. Check for interruption before treating the reply as complete.
 ### PortableAction
 
 ```ts
-type PortableAction<C extends object, S extends ToolInput = ToolInput> = ToolOperation<C> & object;
+type PortableAction<
+  C extends object,
+  S extends ToolInput = ToolInput,
+  Output = unknown,
+  Preview extends boolean = boolean,
+> = ToolOperation<C> & object;
 ```
 
 An action registered with tool() that retains its input schema and required application context.
 
 #### Type Parameters
 
-| Type Parameter                                            | Default type |
-| --------------------------------------------------------- | ------------ |
-| <a id="type-parameter-c-8"></a> `C` _extends_ `object`    | -            |
-| <a id="type-parameter-s-1"></a> `S` _extends_ `ToolInput` | `ToolInput`  |
+| Type Parameter                                                    | Default type |
+| ----------------------------------------------------------------- | ------------ |
+| <a id="type-parameter-c-8"></a> `C` _extends_ `object`            | -            |
+| <a id="type-parameter-s-1"></a> `S` _extends_ `ToolInput`         | `ToolInput`  |
+| <a id="type-parameter-output"></a> `Output`                       | `unknown`    |
+| <a id="type-parameter-preview"></a> `Preview` _extends_ `boolean` | `boolean`    |
 
 #### Type Declaration
 
@@ -1876,7 +1890,25 @@ readonly [actionDefinition]: true;
 ##### \[actionInput\]?
 
 ```ts
-readonly [actionInput]?: S;
+readonly [actionInput]?: object;
+```
+
+###### \[actionInput\].output
+
+```ts
+output: Output;
+```
+
+###### \[actionInput\].preview
+
+```ts
+preview: Preview;
+```
+
+###### \[actionInput\].schema
+
+```ts
+schema: S;
 ```
 
 ---
@@ -2271,7 +2303,7 @@ function tool<
   options: T &
     ToolKeys<T> &
     Explicit<S, Result, C, Output, Raw, ToolKind.Read> & { outputSchema: StandardSchemaV1<Raw, Output> },
-): PortableRead<C extends object ? C : object, Output, InputOf<S>>;
+): PortableRead<C extends object ? C : object, Output, InputOf<S>, Paging<T>>;
 ```
 
 Declare a portable read, proposal or confirmed action. The map key supplies its name.
@@ -2283,7 +2315,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | <a id="type-parameter-s-2"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`               |
 | <a id="type-parameter-result"></a> `Result`                              | `unknown`                 |
 | <a id="type-parameter-c-12"></a> `C` _extends_ `object` \| `undefined`   | `undefined`               |
-| <a id="type-parameter-output"></a> `Output`                              | `FinalOutput`\<`Result`\> |
+| <a id="type-parameter-output-1"></a> `Output`                            | `FinalOutput`\<`Result`\> |
 | <a id="type-parameter-raw"></a> `Raw`                                    | `unknown`                 |
 | <a id="type-parameter-t-8"></a> `T` _extends_ `object`                   | `object`                  |
 
@@ -2295,7 +2327,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 ##### Returns
 
-[`PortableRead`](#portableread)\<`C` _extends_ `object` ? `C` : `object`, `Output`, `InputOf`\<`S`\>\>
+[`PortableRead`](#portableread)\<`C` _extends_ `object` ? `C` : `object`, `Output`, `InputOf`\<`S`\>, `Paging`\<`T`\>\>
 
 ##### Since
 
@@ -2313,7 +2345,7 @@ function tool<
   T extends object = object,
 >(
   options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read>,
-): PortableRead<C extends object ? C : object, NoInfer<Output>, InputOf<S>>;
+): PortableRead<C extends object ? C : object, NoInfer<Output>, InputOf<S>, Paging<T>>;
 ```
 
 Declare a portable read, proposal or confirmed action. The map key supplies its name.
@@ -2325,7 +2357,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | <a id="type-parameter-s-3"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`               |
 | <a id="type-parameter-result-1"></a> `Result`                            | `unknown`                 |
 | <a id="type-parameter-c-13"></a> `C` _extends_ `object` \| `undefined`   | `undefined`               |
-| <a id="type-parameter-output-1"></a> `Output`                            | `FinalOutput`\<`Result`\> |
+| <a id="type-parameter-output-2"></a> `Output`                            | `FinalOutput`\<`Result`\> |
 | <a id="type-parameter-raw-1"></a> `Raw`                                  | `unknown`                 |
 | <a id="type-parameter-t-9"></a> `T` _extends_ `object`                   | `object`                  |
 
@@ -2337,7 +2369,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 ##### Returns
 
-[`PortableRead`](#portableread)\<`C` _extends_ `object` ? `C` : `object`, `NoInfer`\<`Output`\>, `InputOf`\<`S`\>\>
+[`PortableRead`](#portableread)\<`C` _extends_ `object` ? `C` : `object`, `NoInfer`\<`Output`\>, `InputOf`\<`S`\>, `Paging`\<`T`\>\>
 
 ##### Since
 
@@ -2354,7 +2386,12 @@ function tool<
   T extends object = object,
 >(
   options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action>,
-): PortableAction<C extends object ? C : object, InputOf<S>>;
+): PortableAction<
+  C extends object ? C : object,
+  InputOf<S>,
+  T extends object ? V : T extends object ? Awaited<V> : never,
+  T extends object ? true : false
+>;
 ```
 
 Declare a portable read, proposal or confirmed action. The map key supplies its name.
@@ -2377,7 +2414,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 ##### Returns
 
-[`PortableAction`](#portableaction)\<`C` _extends_ `object` ? `C` : `object`, `InputOf`\<`S`\>\>
+[`PortableAction`](#portableaction)\<`C` _extends_ `object` ? `C` : `object`, `InputOf`\<`S`\>, `T` _extends_ `object` ? `V` : `T` _extends_ `object` ? `Awaited`\<`V`\> : `never`, `T` _extends_ `object` ? `true` : `false`\>
 
 ##### Since
 

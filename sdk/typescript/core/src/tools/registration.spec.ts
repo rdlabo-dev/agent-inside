@@ -34,7 +34,7 @@ test('only an explicit previewInChat shares a preview regardless of approval syn
   expect(() => core.createAgent({ model: {} as never, tools: { [prefix + 'a']: book, [prefix + 'b']: book } })).toThrow(
     /Duplicate tool/,
   );
-  const [action] = bindTools({ book });
+  const { book: action } = bindTools({ book });
   expect(await action.execute({}, { context: {} })).toMatchObject({ status: 'confirmation_required' });
   expect(() => tool({ ...options, approval: undefined } as never)).toThrow(/approval/);
   expect(() => core.createAgent({ model: {} as never, tools: { book, preview_book: book } })).toThrow(/Duplicate tool/);

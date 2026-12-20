@@ -24,7 +24,7 @@ Start at [createAgent](agent/create.ts). The [conversation interface](agent/conv
 
 ## Where to make a change
 
-- For a business rule, change the application's tool or policy. For tool definitions and catalog entries, see [registration](tools/registry.ts). [Access checks](tools/access.ts) determine visibility and [standalone bindings](tools/binding.ts) connect operations to protocol adapters.
+- For a business rule, change the application's tool or policy. For tool definitions and catalog entries, see [registration](tools/registry.ts). [Access checks](tools/access.ts) determine visibility and [standalone bindings](tools/binding.ts) provide typed app calls, optional preview matching and adapter execution.
 - For tool execution, follow [validated arguments](tools/arguments.ts) and [JSON snapshots](utils/json.ts) through [terminal handlers](tools/terminal.ts) to [call outcomes](tools/outcomes.ts).
 - For [event and trace shapes](types/events.ts), see how [observation](conversation/observation.ts) records a [model sample](types/usage.ts). [Error handling](usage/with-usage.ts) preserves observed usage on failure.
 - For tool selection within a turn, see [managed tools](providers/ai-sdk/managed-tools.ts) and [structured tools](agent/structured-tools.ts).

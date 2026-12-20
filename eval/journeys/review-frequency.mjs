@@ -31,7 +31,7 @@ export async function runFrequency(provider, variant, task) {
     offers = [];
   const tools = catalog(calls, task, 8, attempted);
   const reads = new Set(
-    bindTools(tools)
+    Object.values(bindTools(tools))
       .filter(t => t.kind === 'read')
       .map(t => t.name),
   );

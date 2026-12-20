@@ -28,15 +28,25 @@ export const bind = Symbol('bind operation');
 export const actionDefinition = Symbol('portable action');
 declare const actionInput: unique symbol;
 /** An action registered with tool() that retains its input schema and required application context. */
-export type PortableAction<C extends object, S extends ToolInput = ToolInput> = ToolOperation<C> & {
-  readonly [actionInput]?: S;
+export type PortableAction<
+  C extends object,
+  S extends ToolInput = ToolInput,
+  Output = unknown,
+  Preview extends boolean = boolean,
+> = ToolOperation<C> & {
+  readonly [actionInput]?: { schema: S; output: Output; preview: Preview };
   readonly [actionDefinition]: true;
 };
 declare const readInput: unique symbol;
 const readDefinition = Symbol('portable read');
 /** A read registered with tool() that retains its input schema, result type and required context. */
-export interface PortableRead<C extends object, Value, S extends ToolInput = ToolInput> extends ToolOperation<C> {
-  readonly [readInput]?: { schema: S; value: Value };
+export interface PortableRead<
+  C extends object,
+  Value,
+  S extends ToolInput = ToolInput,
+  Paged extends boolean = boolean,
+> extends ToolOperation<C> {
+  readonly [readInput]?: { schema: S; value: Value; paged: Paged };
   readonly [readDefinition]: true;
 }
 
@@ -91,6 +101,8 @@ type Explicit<
     needsApproval?: never;
   } & ({ inputSchema: S } | ([S] extends [undefined] ? { inputSchema?: never } : never));
 
+type Paging<T> = 'paginate' extends keyof T ? Extract<T['paginate'], boolean> : false;
+
 /**
  * Declare a portable read, proposal or confirmed action. The map key supplies its name.
  * @param options - Tool kind, input schema and handlers. Actions can also supply an approval policy and preview.
@@ -102,39 +114,48 @@ export function tool<
   C extends object | undefined = undefined,
   Output = FinalOutput<Result>,
   Raw = unknown,
-  T extends object = object,
+  const T extends object = object,
 >(
   options: T &
     ToolKeys<T> &
     Explicit<S, Result, C, Output, Raw, ToolKind.Read> & {
       outputSchema: StandardSchemaV1<Raw, Output>;
     },
-): PortableRead<C extends object ? C : object, Output, InputOf<S>>;
+): PortableRead<C extends object ? C : object, Output, InputOf<S>, Paging<T>>;
 export function tool<
   S extends ToolInput | undefined = undefined,
   Result = unknown,
   C extends object | undefined = undefined,
   Output = FinalOutput<Result>,
   Raw = unknown,
-  T extends object = object,
+  const T extends object = object,
 >(
   options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read>,
-): PortableRead<C extends object ? C : object, NoInfer<Output>, InputOf<S>>;
+): PortableRead<C extends object ? C : object, NoInfer<Output>, InputOf<S>, Paging<T>>;
 export function tool<
   S extends ToolInput | undefined = undefined,
   Result = unknown,
   C extends object | undefined = undefined,
   Raw = Fields,
-  T extends object = object,
+  const T extends object = object,
 >(
   options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action>,
-): PortableAction<C extends object ? C : object, InputOf<S>>;
+): PortableAction<
+  C extends object ? C : object,
+  InputOf<S>,
+  T extends { outputSchema: StandardSchemaV1<unknown, infer V> }
+    ? V
+    : T extends { toModelOutput: (...args: never[]) => infer V }
+      ? Awaited<V>
+      : never,
+  T extends { preview: unknown } ? true : false
+>;
 export function tool<
   S extends ToolInput | undefined = undefined,
   Result = unknown,
   C extends object | undefined = undefined,
   Raw = Fields,
-  T extends object = object,
+  const T extends object = object,
 >(
   options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action | ToolKind.Proposal>,
 ): ToolOperation<C extends object ? C : object>;
@@ -182,14 +203,17 @@ export function tool(options: object): unknown {
   return entry;
 }
 
+// Preserve the original declaration when a named binding is reused by an adapter.
+export const boundSources = new WeakMap<object, { name: string; source: ToolOperation<never> }>();
+function original<T extends object>(name: string, entry: T): T {
+  const bound = boundSources.get(entry);
+  if (!bound) return entry;
+  if (bound.name !== name) throw new TypeError('Cannot rename a bound tool: ' + bound.name);
+  return bound.source as T;
+}
 // Derive reads only in the chat snapshot, never for direct binding or MCP.
 export function chatTools(tools: Tools<object>): Tools<object> {
-  if (!tools || typeof tools !== 'object' || Array.isArray(tools)) throw new TypeError('Expected a tools map');
-  const entries = Object.entries(tools).map(([name, entry]) => ({
-    name,
-    entry,
-    source: consultations.get(entry?.[bind]),
-  }));
+  const entries = namedTools(tools).map(({ name, entry }) => ({ name, entry, source: consultations.get(entry[bind]) }));
   const result: Tools<object> = Object.create(null);
   if (!entries.some(({ source }) => source)) {
     for (const { name, entry } of entries) result[name] = entry;
@@ -288,7 +312,7 @@ function outputShape(schema: StandardSchemaV1) {
   }
 }
 
-function bindTool(name: string, entry: object, io: SchemaView) {
+export function bindTool(name: string, entry: object, io: SchemaView) {
   if (!(bind in entry)) return undefined;
   checkKeys(entry, ['title'], 'registered tool');
   if (typeof entry[bind] !== 'function') throw new TypeError('Cannot override a registered operation');
@@ -314,14 +338,21 @@ function linkDescriptions(operation: { name: string; description: string }, pair
 }
 
 // Preserve the map's order for declaration and classify names consistently across providers.
-export function toolEntries<T extends object>(tools: Record<string, T>, io: SchemaView = 'model') {
+export function namedTools<T extends object>(tools: Record<string, T>) {
   if (!tools || typeof tools !== 'object' || Array.isArray(tools))
     throw new TypeError('Use a tools map keyed by name with tool()');
-  const pairs = chatPairs.get(tools);
-  return Object.entries(tools).map(([name, entry]) => {
+  return Object.entries(tools).map(([name, value]) => {
+    const entry = original(name, value);
     if (!name.trim() || name === '__proto__' || !entry || typeof entry !== 'object')
       throw new TypeError('Invalid tool name or definition: ' + name);
-    const operation = bindTool(name, entry, io);
+    return { name, entry, value };
+  });
+}
+
+export function toolEntries<T extends object>(tools: Record<string, T>) {
+  const pairs = chatPairs.get(tools);
+  return namedTools(tools).map(({ name, entry }) => {
+    const operation = bindTool(name, entry, 'model');
     const pair = pairs?.get(name);
     if (operation && pair) linkDescriptions(operation, pair);
     return { name, entry, operation };

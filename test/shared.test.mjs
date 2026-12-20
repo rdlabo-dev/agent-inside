@@ -33,7 +33,7 @@ test('a second permissioned read works offline without changing the model or MCP
 });
 
 const ownerScope = { scope: [principal.tenantId, principal.userId] };
-async function setup(t, confirmation = false, skuSchema = z.string()) {
+async function setup(t, confirmation = false, skuSchema = z.string(), preview = false) {
   const writes = [],
     log = [];
   let active = true;
@@ -48,22 +48,25 @@ async function setup(t, confirmation = false, skuSchema = z.string()) {
       accessVersion: active ? '1' : '2',
     };
   });
-  const tools = {
-    reserve: tool({
-      enabled: ctx => ctx.active,
-      kind: ToolKind.Action,
-      description: 'Reserve stock',
-      inputSchema: z.strictObject({ sku: skuSchema }),
-      approval: confirmation ? 'required' : 'not_required',
-      preview: () => ({ summary: 'Reserve red', revision: '1', changes: {} }),
-      execute({ sku }, { context }) {
-        writes.push([context.shop, sku]);
-        return { count: 11, privateId: 'never-publish' };
-      },
-      reply: ({ count }) => `Reserved. ${count} remain.`,
-      toModelOutput: ({ count }) => ({ remainingStock: count }),
-    }),
-  };
+  const tools = bindTools(
+    {
+      reserve: tool({
+        enabled: ctx => ctx.active,
+        kind: ToolKind.Action,
+        description: 'Reserve stock',
+        inputSchema: z.strictObject({ sku: skuSchema }),
+        approval: confirmation ? 'required' : 'not_required',
+        preview: () => ({ summary: 'Reserve red', revision: '1', changes: {} }),
+        execute({ sku }, { context }) {
+          writes.push([context.shop, sku]);
+          return { count: 11, privateId: 'never-publish' };
+        },
+        reply: ({ count }) => `Reserved. ${count} remain.`,
+        toModelOutput: ({ count }) => ({ remainingStock: count }),
+      }),
+    },
+    { preview },
+  );
   const agent = createAgent({ model: aiSdk(actionSdk(log)), tools }).threads(
     { conversations: lockedStore() },
     { version: '1' },
@@ -75,7 +78,7 @@ async function setup(t, confirmation = false, skuSchema = z.string()) {
   return {
     agent,
     settings: { context: async () => ({ shop: principal.tenantId, active }) },
-    operation: bindTools(tools)[0],
+    operation: tools.reserve,
     client,
     call,
     writes,
@@ -86,8 +89,8 @@ async function setup(t, confirmation = false, skuSchema = z.string()) {
   };
 }
 
-test('one protected action supplies a user receipt and a separate MCP projection', async t => {
-  const { agent, settings, call, writes, log } = await setup(t);
+test('one preview-enabled action serves direct, chat and MCP calls with independent approvals', async t => {
+  const { agent, settings, call, writes, log, operation } = await setup(t, false, z.string(), true);
   const turn = await agent.thread(ownerScope).run('Reserve red', settings);
   assert.equal(turn.finishReason, 'completed');
   assert.equal(turn.text, 'Reserved. 11 remain.');
@@ -96,7 +99,13 @@ test('one protected action supplies a user receipt and a separate MCP projection
   const result = await call();
   assert.deepEqual(result.structuredContent, { status: 'completed', remainingStock: 11 });
   assert.doesNotMatch(JSON.stringify([turn, log, result]), /never-publish/);
+  const context = await settings.context();
+  const input = { sku: 'red' };
+  await assert.rejects(operation(input, { context }), /hash/);
+  const { hash } = await operation.preview(input, { context });
+  assert.deepEqual(await operation(input, { context, hash }), { status: 'completed', output: { remainingStock: 11 } });
   assert.deepEqual(writes, [
+    ['shop', 'red'],
     ['shop', 'red'],
     ['shop', 'red'],
   ]);
@@ -187,8 +196,8 @@ test('MCP requires explicit availability even for an otherwise public chat tool'
       execute: () => 12,
     }),
   };
-  assert.equal([tools, tools].map(bindTools).length, 2);
-  assert.equal(bindTools(tools)[0].enabled, undefined);
+  assert.notEqual(bindTools(tools).stock, bindTools(tools).stock);
+  assert.equal(bindTools(tools).stock.enabled, undefined);
   assert.doesNotThrow(() => createAgent({ model: aiSdk(actionSdk([])), tools }));
   assert.throws(() => createMcpServer({ name: 'inventory', version: '1', tools, auth }), /enabled/);
 });

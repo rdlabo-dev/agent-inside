@@ -14,8 +14,8 @@ const notes = tool({
     return context.notes;
   },
 });
-const [personal] = bindTools({ notes });
-console.log(await personal.execute({}, { context: { signedIn: true, notes: ['Remember the demo'] } }));
+const personal = bindTools({ notes });
+console.log(await personal.notes({}, { context: { signedIn: true, notes: ['Remember the demo'] } }));
 
 // This app can share projects. The host provides current membership and target access.
 const inputSchema = z.strictObject({ project: z.string(), amount: z.int().positive() });
@@ -43,7 +43,7 @@ const expense = tool({
     context.expenses.set(idempotencyKey, input);
   },
 });
-const [forecast, submit] = bindTools({ quote, submit: expense });
+const { quote: forecast, submit } = bindTools({ quote, submit: expense });
 const session = {
   projects: ['design'],
   isMember: true,
@@ -53,11 +53,11 @@ const session = {
 };
 const input = { project: 'design', amount: 35 };
 const viewer = { context: session };
-assert.equal((await forecast.execute(input, viewer)).submitted.after, 35);
-await assert.rejects(forecast.execute({ ...input, project: 'private' }, viewer), /outside policy/);
+assert.equal((await forecast(input, viewer)).submitted.after, 35);
+await assert.rejects(forecast({ ...input, project: 'private' }, viewer), /outside policy/);
 assert.equal(submit.enabled(session), false);
 session.isMember = false;
-await assert.rejects(forecast.execute(input, viewer), /disabled/);
+await assert.rejects(forecast(input, viewer), /disabled/);
 session.isMember = session.canSubmit = true;
 const access = {
   context: session,
@@ -66,6 +66,6 @@ const access = {
     return 'demo-receipt';
   },
 };
-await assert.rejects(submit.execute(input, access), /outside policy/);
+await assert.rejects(submit(input, access), /outside policy/);
 assert.equal(session.expenses.size, 0);
 console.log('Limit changed before dispatch. No expense submitted.');
