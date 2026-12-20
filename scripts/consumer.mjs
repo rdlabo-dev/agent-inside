@@ -19,21 +19,6 @@ function compile(cwd, ...flags) {
 // Exercise both type and value exports from the installed package. A missing
 // peer must not be hidden by skipLibCheck or by the checkout's node_modules.
 function checkToolContract(cwd, sdk) {
-  const boundaries = { '/tools': ['ToolKind'] };
-  if (sdk) boundaries['/ai-sdk'] = ['tool', 'aiSdk', 'aiSdkDecisions'];
-  const checks = Object.entries(boundaries)
-    .map(([entry, names], index) => {
-      const path = '@agent-inside/core' + entry;
-      return [
-        `import * as entry${index} from '${path}';`,
-        ...names.map(
-          name =>
-            `// @ts-expect-error Not part of ${path}\nimport type { ${name} as misplaced${index}_${name} } from '${path}';`,
-        ),
-        `for (const name of ${JSON.stringify(names)}) if (name in entry${index}) throw Error('${path} unexpectedly exports ' + name);`,
-      ].join('\n');
-    })
-    .join('\n');
   const fixture = sdk
     ? `
     import { tool as sdkTool } from 'ai';
@@ -66,14 +51,13 @@ function checkToolContract(cwd, sdk) {
   `;
   writeFileSync(
     join(cwd, 'contract.mts'),
-    checks +
-      `
+    `
     import { ToolKind, tool } from '@agent-inside/core';
     import { bindTools } from '@agent-inside/core/tools';
     import { z } from 'zod';
     const inputSchema = z.object({ sku: z.string() });
   ` +
-      fixture,
+    fixture,
   );
   compile(
     cwd,

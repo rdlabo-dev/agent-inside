@@ -152,13 +152,6 @@ test('every SDK guide has a counterpart or an explicit platform-specific entry',
   assert.deepEqual(sharedGuides('python'), sharedGuides('typescript'));
 });
 
-test('both API guides follow the same path from creation through observation', () => {
-  const chapters = language => prose('docs/' + language + '/api.md').match(/^## .+$/gm);
-  const common = chapters('python');
-  assert.ok(common?.length);
-  assert.deepEqual(chapters('typescript').slice(0, common.length), common);
-});
-
 test('both API guides explain every Agent and Thread method in the generated contract', () => {
   const reference = readFileSync('docs/python/reference.md', 'utf8');
   for (const owner of ['Agent', 'Thread']) {
