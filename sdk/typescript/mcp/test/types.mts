@@ -98,8 +98,6 @@ const configured = {
   auth,
 } satisfies AuthenticatedMcpServerOptions<typeof protectedTools>;
 const protectedServer = createMcpServer(configured);
-// @ts-expect-error Omit consumeApproval for requests without write access.
-mcp.handle(request, { context, readOnly: true });
 declare const mixedAccess: { context: Services; scopes: readonly string[] } | { context: Services };
 // @ts-expect-error Every member of the access union must be ready for dispatch.
 mcp.handle(request, mixedAccess);

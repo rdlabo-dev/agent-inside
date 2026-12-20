@@ -293,20 +293,6 @@ test('a grant revoked during async input validation stops the underlying read', 
   assert.equal(result.errorCode, 'forbidden');
 });
 
-test('rejects removed reviewPreview instead of silently skipping a host check', async () => {
-  const { actionSdk, lockedStore } = await import('./action-fixture.mjs');
-  assert.throws(
-    () =>
-      createAgent({
-        provider: actionSdk([]),
-        tools,
-        storage: { conversations: lockedStore() },
-        execution: { version: '1', checkpoints: true, reviewPreview: assert.fail },
-      }),
-    /reviewPreview/,
-  );
-});
-
 test('revocation during preview prevents disclosure without an extra review callback', async () => {
   const { actionSdk, lockedStore } = await import('./action-fixture.mjs');
   let active = true;

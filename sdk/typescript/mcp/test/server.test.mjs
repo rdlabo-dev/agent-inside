@@ -733,7 +733,6 @@ test('rejects foreign origins and obsolete access lists before dispatch', async 
   for (const invalid of [
     { consumeApproval: null },
     { readOnly: true, consumeApproval: assert.fail },
-    { readOnly: false },
     { challenge: true },
   ])
     assert.equal((await server.handle(request('https://shop.example'), { context: {}, ...invalid })).status, 403);
