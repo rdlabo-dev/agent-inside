@@ -1,3 +1,5 @@
+import type { CallChannels } from '../tools/adapter.js';
+
 /** A model's requested operation and arguments, optionally accompanied by a provider-side result or error. */
 export interface ToolCall {
   name: string;
@@ -50,14 +52,11 @@ export interface ReadTool extends ToolDeclaration {
 }
 
 /** Private application services, call ID and optional cancellation and progress channels for one invocation. */
-export interface ToolContext<C> {
+export interface ToolContext<C> extends CallChannels {
   /** Private server services. Never included in a model prompt. */
   readonly context: C;
   /** Provider call ID, or a fresh ID for a local invocation. */
   readonly toolCallId: string;
-  readonly abortSignal?: AbortSignal;
-  /** Optional screen progress channel. Use only display-safe stage and detail values. */
-  readonly progress?: (stage: string, detail?: string) => Promise<void>;
 }
 
 /** Tool context with the business idempotency key and expected revision when available. */

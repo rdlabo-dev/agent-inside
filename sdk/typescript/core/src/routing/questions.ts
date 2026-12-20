@@ -3,7 +3,7 @@ import { recentWindow } from '../context/conversation.js';
 import { comparableReads } from '../tools/read-summaries.js';
 import { createJevClassifier, jevMessage } from './jev.js';
 import type { Observation } from '../conversation/observation.js';
-import type { JevDecision, Tier } from '../types/provider.js';
+import type { DecisionProvider, Tier } from '../types/provider.js';
 
 const routingConfidence = { read: 0.8 };
 
@@ -62,7 +62,7 @@ export function readOptions(read: ReturnType<typeof lookupQuestion>) {
 }
 
 export function turnClassifier(
-  decide: JevDecision,
+  decide: DecisionProvider,
   models: Record<Tier, unknown>,
   automatic: boolean,
   options: ReturnType<typeof readOptions> & { context?: object },

@@ -60,8 +60,6 @@ export type DecisionProvider = (
   | undefined
 >;
 
-export type JevDecision = DecisionProvider;
-
 // One inference step. Tokens are charged for every status.
 // - 'calls': review one local operation or an eligible batch of parallel reads.
 //   Provider-executed calls are recorded separately. A terminal result ends the turn.

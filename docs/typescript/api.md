@@ -286,7 +286,7 @@ a model. See [conversation storage](conversations.md) to test a custom store.
 | Bind a tool map or derive a preview | `/tools` |
 | Return typed application data | [`agent.run` with `output`](structured.md) |
 | Supply authorized dialogue | [Pass `prior` to `agent.run` or use a durable thread](context.md#application-owned-history) |
-| Share `AgentEvent`, `PortableTools`, `ToolServices` and `ToolPreview` without loading the Agent or Wasm | `import type` from `@agent-inside/core` |
+| Share `AgentEvent`, `Tools`, `ToolServices` and `ToolPreview` without loading the Agent or Wasm | `import type` from `@agent-inside/core` |
 | Connect a specific model SDK | `/cloudflare`, `/openrouter`, `/vercel`, `/ai-sdk` |
 
 ## Compatibility before 1.0

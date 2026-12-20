@@ -1,5 +1,5 @@
 import type { LanguageModel, ModelMessage, UserModelMessage } from 'ai';
-import type { JevDecision, Tier } from '../../types/provider.js';
+import type { DecisionProvider, Tier } from '../../types/provider.js';
 import type { InputPart, MediaInput } from '../../types/input.js';
 import { InvalidAdmission, UnsupportedMedia } from '../../usage/limits.js';
 
@@ -15,7 +15,7 @@ interface MediaRule {
 export type MediaSupport = Readonly<Record<string, MediaRule>>;
 export interface MediaReviewer extends MediaRule {
   /** Review the attached media before accepting the response. */
-  readonly decide: JevDecision;
+  readonly decide: DecisionProvider;
 }
 
 function accepts(rule: MediaRule) {

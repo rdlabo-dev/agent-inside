@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Breaking TypeScript type imports.** Six names have been removed. Runtime exports are unchanged by this cleanup.
+  - Replace `PortableTools` with `Tools`. Use `const tools = { stock } satisfies Tools` to keep exact keys and per-tool service requirements. Use `Tools<Context>` to enforce a common context.
+  - For AI SDK hosted tools and retention callbacks, replace `const tools: AgentTools = …` with `const tools = { … } satisfies NonNullable<AgentOptions['tools']>`. Import `AgentOptions` from `@agent-inside/core` and the AI SDK adapter from `@agent-inside/core/ai-sdk`. For a standalone callback, type its input explicitly, e.g. `retain(result: unknown)`.
+  - Inline `ActionProjection` callbacks in `tool({ …, toModelOutput })` or annotate the callback's result parameter with the business result type.
+  - Infer `ModelCapabilities` in `defineProvider` or use `ProviderOptions<Id>['capabilities'][Id]`.
+  - Replace `JevBinding` with `Parameters<typeof workersJev>[0]`. For `ResponsesBinding` alone, use the host's generation binding type. `workersProvider` requires a `WorkersProviderBinding` that supports both operations.
+
+- **Custom TypeScript authentication.** Under strict function checking, a custom `ResourceAuth.authenticate()` result must accept any tool name in `consumeApproval` and any tool in `challenge`. Accept `name: string` and return `undefined` for unsupported names before checking the exact approval. No change is needed when using `createAuth()`.
+
 - **Breaking TypeScript changes.** Remove `scope` from single-turn
   `agent.run` and `agent.runStreamed`. Keep it on stored threads and HTTP
   handlers. Remove static `approval: 'required'` and keep `preview` for
@@ -151,7 +160,7 @@
   reservations. It replaces `reservedResponseTokens` from `/structured`.
   Choose one of `maxTurnTokens` and `maxOutputTokens` for a reservation.
   Monthly budgets use a fixed hold. Set generation limits on the run.
-  Use `PortableTools` for the shared tool map.
+  Use `satisfies Tools` for the shared tool map.
   Agent delegation and parent/root run IDs have been removed. Resolve pending
   delegated actions before upgrading. Snapshots containing delegated commands are rejected.
   Workspace `stepUp` receives the registered tool object. Compare it by identity.

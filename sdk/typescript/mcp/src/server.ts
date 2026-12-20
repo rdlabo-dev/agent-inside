@@ -1,12 +1,12 @@
+import type { RequestAccess } from './access.generated.js';
 import { knownKeys } from './options.generated.js';
 import { adapterFor } from './adapter.generated.js';
-import type { PortableTools, ToolServices, ToolPreview } from '@agent-inside/core';
+import type { Tools, ToolServices, ToolPreview } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 import type {
   AuthenticatedMcpServer,
   AuthenticatedMcpServerOptions,
   McpAuth,
-  RequestAccess,
   McpRequestOptions,
   McpServer,
   McpServerOptions,
@@ -29,12 +29,10 @@ import { bounded, failure, result } from './result.js';
 import { inputFields, outputFields } from './schema.js';
 
 /** Serves portable tools over HTTP using the supplied bearer authenticator. */
-export function createMcpServer<T extends PortableTools>(
-  options: AuthenticatedMcpServerOptions<T>,
-): AuthenticatedMcpServer;
+export function createMcpServer<T extends Tools>(options: AuthenticatedMcpServerOptions<T>): AuthenticatedMcpServer;
 /** Serves portable tools with host-provided access over HTTP or an existing MCP SDK transport. */
-export function createMcpServer<T extends PortableTools>(options: McpServerOptions<T>): McpServer<T>;
-export function createMcpServer<T extends PortableTools>(
+export function createMcpServer<T extends Tools>(options: McpServerOptions<T>): McpServer<T>;
+export function createMcpServer<T extends Tools>(
   options: ServerOptions<T> & { auth?: McpAuth<ToolServices<T>> },
 ): McpServer<T> | AuthenticatedMcpServer {
   if (
@@ -74,7 +72,7 @@ function validAccess<C>(access: RequestAccess<C> & { accessVersion?: string }, b
 }
 
 // Visit schema nodes without interpreting user property names or example data.
-function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth?: McpAuth<ToolServices<T>> }) {
+function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAuth<ToolServices<T>> }) {
   const { auth, pageSize, sdk: factory } = options;
   if (pageSize !== undefined && (!Number.isSafeInteger(pageSize) || pageSize < 1))
     throw new RangeError('pageSize must be a positive safe integer');
@@ -133,7 +131,7 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
   function attach(
     access: McpRequestOptions<T> | Exclude<Awaited<ReturnType<McpAuth<ToolServices<T>>['authenticate']>>, Response>,
     request?: Request,
-    batch?: { operations: number; denied?: PortableTools[string] },
+    batch?: { operations: number; denied?: Tools[string] },
     target?: SdkServer,
   ) {
     const version = 'accessVersion' in access ? access.accessVersion : undefined;
@@ -338,7 +336,7 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
     if (!access || !validAccess(access, !!auth)) return new Response('Forbidden', { status: 403 });
     const { challenge } = access;
     // A batch may already contain a successful write. Never replace it with a retry challenge.
-    const batch = challenge ? { operations: 0, denied: undefined as PortableTools[string] | undefined } : undefined;
+    const batch = challenge ? { operations: 0, denied: undefined as Tools[string] | undefined } : undefined;
     const response = await createMcpHandler(() => attach(access, request, batch)).fetch(request);
     if (batch?.operations === 1 && batch.denied && challenge) {
       const stepUp = await challenge(batch.denied);

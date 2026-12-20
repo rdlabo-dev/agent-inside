@@ -1,4 +1,5 @@
-import type { PortableTools, ToolPreview, ToolServices } from '@agent-inside/core';
+import type { RequestAccess, AuthenticatedAccess } from '../access.generated.js';
+import type { Tools, ToolServices } from '@agent-inside/core';
 
 type Icon = { src: string; mimeType?: string; sizes?: string[]; theme?: 'light' | 'dark' };
 
@@ -21,7 +22,7 @@ interface SdkServer {
   /** Release the SDK server after the request completes. */
   close(): Promise<void>;
 }
-export interface ServerOptions<T extends PortableTools> extends ServerInfo {
+export interface ServerOptions<T extends Tools> extends ServerInfo {
   /** Build a fresh official McpServer for each authorized HTTP request. */
   sdk?(
     info: ServerInfo,
@@ -52,41 +53,28 @@ export interface ServerOptions<T extends PortableTools> extends ServerInfo {
 }
 
 /** Configures portable tools for a host that supplies trusted access on each request or SDK registration. */
-export type McpServerOptions<T extends PortableTools> = ServerOptions<T> & { auth?: never };
-export interface RequestAccess<C> {
-  /** Challenge a disclosable operation that needs additional OAuth consent. */
-  challenge?: ((tool: PortableTools[string]) => Promise<Response | undefined>) | undefined;
-  context: C;
-  /** Match this principal's exact, unexpired approval once and return its business idempotency key. */
-  consumeApproval?: undefined | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
-}
+export type McpServerOptions<T extends Tools> = ServerOptions<T> & { auth?: never };
 /**
  * Resolves bearer credentials to a tool context or an HTTP response.
  * Change `accessVersion` whenever effective access changes.
  */
 export interface McpAuth<C extends object> {
   /** Resolve MCP request credentials or return an authentication response. */
-  authenticate(request: Request): Promise<
-    | (RequestAccess<C> & {
-        scopes?: never;
-        accessVersion: string;
-      })
-    | Response
-  >;
+  authenticate(request: Request): Promise<(AuthenticatedAccess<C> & { scopes?: never }) | Response>;
 }
 /** Configures an HTTP MCP server with an authenticator that resolves access from each request. */
-export type AuthenticatedMcpServerOptions<T extends PortableTools> = ServerOptions<T> & {
+export type AuthenticatedMcpServerOptions<T extends Tools> = ServerOptions<T> & {
   auth: McpAuth<ToolServices<NoInfer<T>>>;
 };
 
 /** Supplies trusted tool context and approval handling. Omit consumeApproval to hide actions. */
-export type McpRequestOptions<T extends PortableTools> = RequestAccess<ToolServices<T>>;
+export type McpRequestOptions<T extends Tools> = RequestAccess<ToolServices<T>>;
 
-type AccessOptions<T extends PortableTools, A> = A &
+type AccessOptions<T extends Tools, A> = A &
   Record<Exclude<A extends unknown ? keyof A : never, keyof McpRequestOptions<T>>, never>;
 
 /** Handles requests or registers tools on a fresh SDK server using access supplied by the host. */
-export interface McpServer<T extends PortableTools> {
+export interface McpServer<T extends Tools> {
   /** Attach to a fresh official McpServer before connecting an SDK transport. */
   register<S extends SdkServer, A extends McpRequestOptions<T> = McpRequestOptions<T>>(
     sdk: S,

@@ -2,12 +2,12 @@ import { mediaContent, unsupported } from './media.js';
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
 import { needsConfidence } from '../../routing/questions.js';
-import type { JevDecision } from '../../types/provider.js';
+import type { DecisionProvider } from '../../types/provider.js';
 import { FailedDecision } from '../failure.js';
 import { aiSdkUsage } from './messages.js';
 
 /** Use an existing structured-output model for routing and review without a separate Decisions API. */
-export function aiSdkDecisions(model: LanguageModel): JevDecision {
+export function aiSdkDecisions(model: LanguageModel): DecisionProvider {
   return async ({ state, questions, media }, signal) => {
     signal?.throwIfAborted();
     const choices = Object.fromEntries(

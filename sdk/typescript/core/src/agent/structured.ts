@@ -13,7 +13,8 @@ import { contextBytes } from '../context/conversation.js';
 import { resumeMemory, fitPending } from '../context/compaction.js';
 import type { Memory } from '../context/compaction.js';
 import { decisions } from '../loop/decisions.js';
-import type { JevDecision, Tier, StructuredTransport } from '../types/provider.js';
+import type { DirectProvider } from '../provider.js';
+import type { Tier } from '../types/provider.js';
 import { routeForTurn } from '../routing/route-model.js';
 import { runTurn } from '../loop/turn.js';
 
@@ -33,11 +34,7 @@ export type ConnectedPlan<Reply, Context extends object> = StructuredPlan<Contex
     aborted(): Reply;
   };
 
-type Connection = {
-  /** Classify requests and review proposed responses. */
-  jev: JevDecision;
-  /** Send a structured query to the selected model and return its response and usage. */
-  transport: StructuredTransport;
+type Connection = ReturnType<DirectProvider<string>> & {
   limitedModels?: Record<Tier, string>;
 };
 /** Builds the `{jev, transport}` connection once per model-id set. */

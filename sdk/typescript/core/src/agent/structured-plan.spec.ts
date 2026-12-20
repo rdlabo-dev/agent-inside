@@ -6,7 +6,7 @@ import prompts from '../loop/prompts.js';
 import { prepareStructured, structuredRuntime } from './structured.js';
 import { ReplyTool, replyTools } from '../tools/replies.js';
 import { defineTerminalTool } from '../tools/terminal.js';
-import type { JevDecision, StructuredTransport } from '../types/provider.js';
+import type { DecisionProvider, StructuredTransport } from '../types/provider.js';
 
 import { z } from 'zod';
 
@@ -21,7 +21,7 @@ const models = { routine: 'small', reasoning: 'medium', advanced: 'large' };
 function choice(choice: string) {
   return { type: 'choice', choice, confidence: 1 };
 }
-const jev: JevDecision = async ({ questions }) => ({
+const jev: DecisionProvider = async ({ questions }) => ({
   tokens: 1,
   answers: questions.difficulty ? { difficulty: choice('routine') } : { review: choice('accept') },
 });
@@ -149,7 +149,7 @@ it('derives read choices and replans a rejected lookup on a stronger model witho
     .mockResolvedValueOnce(call('sales'))
     .mockResolvedValueOnce(call('answer_question', { message: 'right' }));
   const decide = vi
-    .fn<JevDecision>()
+    .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('retry') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('accept') } })
@@ -183,7 +183,7 @@ it('derives read choices and replans a rejected lookup on a stronger model witho
 
 it('keeps the default plan on an uncertain direct read and rejects reserved names', async () => {
   const transport = vi.fn<StructuredTransport>(async () => call('clarify'));
-  const decide: JevDecision = async input =>
+  const decide: DecisionProvider = async input =>
     input.questions.difficulty
       ? {
           tokens: 1,
@@ -216,7 +216,7 @@ it('can ask after a narrowed read without restoring unrelated tools', async () =
     .mockResolvedValueOnce(call('stock'))
     .mockResolvedValueOnce(call('ask_user', { message: 'Which day?' }));
   const decide = vi
-    .fn<JevDecision>()
+    .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('clarify') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('retry') } });
@@ -240,7 +240,7 @@ it.each([undefined, 2])('preserves a final review outage with maxSteps=%s', asyn
     .mockResolvedValueOnce(call('inventory', { day: 1 }))
     .mockResolvedValueOnce(call('inventory', { day: 2 }));
   const decide = vi
-    .fn<JevDecision>()
+    .fn<DecisionProvider>()
     .mockResolvedValueOnce({
       tokens: 1,
       answers: { difficulty: choice('routine'), read: choice('inventory') },
@@ -266,7 +266,7 @@ it('never executes rejected parameters repeated with reordered keys', async () =
     .mockResolvedValueOnce(call('stock', { day: 1, sku: 'a' }))
     .mockResolvedValueOnce(call('stock', { sku: 'a', day: 1 }));
   const decide = vi
-    .fn<JevDecision>()
+    .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('arguments') } });
   const assistant = structuredRuntime<string>({
@@ -293,7 +293,7 @@ it.each(['clarify', 'blocked'] as const)('narrows a %s repair to a trusted reply
     .mockResolvedValueOnce(call('stock'))
     .mockResolvedValueOnce(call(target.name, { message: 'Check the date' }));
   const decide = vi
-    .fn<JevDecision>()
+    .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice(reason) } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('accept') } });
@@ -317,7 +317,7 @@ it('does not authorize a custom operation named ask_user during a restricted loo
   const custom = defineTerminalTool('ask_user', 'Side effect', z.object({}), execute);
   const transport = vi.fn<StructuredTransport>().mockResolvedValueOnce(call('stock'));
   const decide = vi
-    .fn<JevDecision>()
+    .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('clarify') } });
   const result = await structuredRuntime<string>({
@@ -339,7 +339,7 @@ it('restricts a lookup repair to reads in the current selection', async () => {
     .mockResolvedValueOnce(call('stock'))
     .mockResolvedValueOnce(call('answer_question', { message: 'verified' }));
   const decide = vi
-    .fn<JevDecision>()
+    .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('other') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('lookup') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('accept') } })
@@ -363,7 +363,7 @@ it('keeps clarification available after a rejected direct read is replanned', as
     .mockResolvedValueOnce(call('sales'))
     .mockResolvedValueOnce(call('ask_user', { message: 'Which day?' }));
   const decide = vi
-    .fn<JevDecision>()
+    .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('lookup') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('clarify') } })
@@ -549,7 +549,7 @@ it.each([undefined, 2])(
       .mockResolvedValueOnce(call('stock'))
       .mockResolvedValueOnce(call('ask_user', { message: 'Which day?' }));
     const decide = vi
-      .fn<JevDecision>()
+      .fn<DecisionProvider>()
       .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
       .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('arguments') } })
       .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('accept') } });

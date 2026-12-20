@@ -45,13 +45,17 @@ createAgent(mixed);
 // @ts-expect-error A preset accepts instructions, not a second system prompt.
 createAgent({ model: aiSdk(preset), system: 'Do not disclose' });
 
-import { workersProvider, type WorkersProviderBinding, type JevBinding } from '@agent-inside/core/cloudflare';
+import { workersProvider, type WorkersProviderBinding, workersJev } from '@agent-inside/core/cloudflare';
 import type { Ai } from '@cloudflare/workers-types';
 declare const ai: Ai;
 workersProvider(ai, 'gw');
 declare const workers: WorkersProviderBinding;
-declare const classifier: JevBinding;
-workersProvider(workers, 'gw');
+declare const env: { AI: Parameters<typeof workersJev>[0] };
+export const classifier = env.AI;
+workersJev(classifier, 'gw');
+workersProvider(workers, 'gw', {
+  settings: model => ({ effort: 'low', maxOutputTokens: model === 'local' ? 128 : 256 }),
+});
 // @ts-expect-error A Jev-only binding cannot generate model responses.
 workersProvider(classifier, 'gw');
 
@@ -82,6 +86,10 @@ createAgent({ model: provider, tools: { raw } });
 declare const optionalRaw: { model: Provider; tools?: { raw: typeof raw } };
 // @ts-expect-error Optional tool maps must also contain registered tools.
 createAgent(optionalRaw);
+const retained = {
+  check: { tool: check, retain: result => result },
+} satisfies NonNullable<AgentOptions['tools']>;
+createAgent({ model: aiSdk(connection), tools: retained });
 const registry = { check, note };
 createAgent({ model: aiSdk(connection), tools: registry });
 createAgent({ model: aiSdk(preset), tools: registry });

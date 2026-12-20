@@ -61,12 +61,10 @@ export interface ToolOperation<C extends object = object> {
 
 // Handlers consume context contravariantly, so a catalog requires all
 // services used by any of its entries, while preserving its exact keys.
-/** A shared map of chat and MCP tools consuming one application context. */
-export type Tools<C extends object> = Record<string, ToolOperation<C>>;
-/** A map of reusable tool definitions whose handlers may require different application services. */
-export type PortableTools = Tools<never>;
+/** Reusable tools. Use satisfies Tools to preserve each tool’s service requirements, or Tools<C> for a shared context. */
+export type Tools<C extends object = never> = Record<string, ToolOperation<C>>;
 /** The combined application context required by every tool in a map. */
-export type ToolServices<T extends PortableTools> = T[keyof T & string] extends ToolOperation<infer C> ? C : never;
+export type ToolServices<T extends Tools> = T[keyof T & string] extends ToolOperation<infer C> ? C : never;
 
 const toolKeys = [...operationKeys, 'previewInChat', 'paginate', 'outputSchema'] as const;
 type ToolKeys<T> = Record<Exclude<keyof T, (typeof toolKeys)[number] | symbol>, never>;

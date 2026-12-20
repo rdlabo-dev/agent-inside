@@ -14,7 +14,7 @@ import { z } from 'zod';
 import { defineProvider } from '../../provider.js';
 import { createAgent } from '../../index.js';
 import { openRouterJev } from '../openrouter/decisions.js';
-import type { JevDecision } from '../../types/provider.js';
+import type { DecisionProvider } from '../../types/provider.js';
 
 import { aiSdk } from './agent.js';
 
@@ -69,7 +69,7 @@ function setup(outputs: (string | ReturnType<typeof call>[])[], verdicts: string
       execute: read,
     }),
   };
-  const decide: JevDecision = vi.fn(async ({ questions }) => {
+  const decide: DecisionProvider = vi.fn(async ({ questions }) => {
     const key = questions.difficulty ? 'difficulty' : 'review';
     const choice = key === 'difficulty' ? 'routine' : (verdicts.shift() ?? 'accept');
     return { answers: { [key]: { type: 'choice', choice, confidence: 1 } }, tokens: 2, cost: 0.001 };
@@ -772,7 +772,7 @@ it('stops when rejected arguments repeat even with steps to spare', async () => 
 it('reports missing reviews without saving fallback text across HTTP and threads', async () => {
   const h = setup([[call('red')], [call('red')]]);
   const save = vi.fn(async () => {});
-  const jev: JevDecision = input =>
+  const jev: DecisionProvider = input =>
     input.questions.review ? Promise.resolve({ answers: {}, tokens: 0 }) : h.decide(input);
   const options = { tools: h.tools, model: aiSdk({ models: h.models, jev }) };
   const assistant = createAgent({ ...options }).threads({ conversations: { load: async () => undefined, save } });

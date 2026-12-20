@@ -3,14 +3,14 @@ import { isNonArrayObject } from '../../utils/json.js';
 import { cachedTokens, FailedDecision } from '../failure.js';
 import { createGateway } from 'ai';
 import type { PresetProvider } from '../ai-sdk/managed.js';
-import type { JevDecision } from '../../types/provider.js';
+import type { DecisionProvider } from '../../types/provider.js';
 import { reportedCost, tokenCount } from '../../usage/cost.js';
 
 const model = 'typesafe-ai/jev';
 
 // AI SDK 6 handles generation. Gateway's Decisions API accepts named choices
 // in one batch and bills even refused answers.
-function decisions(apiKey: string): JevDecision {
+function decisions(apiKey: string): DecisionProvider {
   return async ({ state, questions }, signal) => {
     signal?.throwIfAborted();
     const response = await fetch('https://ai-gateway.vercel.sh/v1/decisions', {

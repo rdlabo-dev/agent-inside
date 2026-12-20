@@ -14,14 +14,7 @@ export { type RunResult, type Usage } from './types/result.js';
 export type { ActionContext, ToolContext } from './types/tool.js';
 export { tool } from './tools/registry.js';
 
-export type {
-  PortableRead,
-  PortableAction,
-  ToolOperation,
-  PortableTools,
-  Tools,
-  ToolServices,
-} from './tools/registry.js';
+export type { PortableRead, PortableAction, ToolOperation, Tools, ToolServices } from './tools/registry.js';
 export { ToolKind } from './tools/define.js';
 
 export { memoryThreadStore } from './conversation/thread-store.js';

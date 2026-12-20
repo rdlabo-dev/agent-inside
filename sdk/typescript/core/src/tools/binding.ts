@@ -4,8 +4,7 @@ import { observe } from '../utils/observe.js';
 import { dispatchCall } from './arguments.js';
 import { toolOutcomes } from './outcomes.js';
 import { previewers, actionStart, consumeApproval, modelOutput } from './terminal.js';
-import type { ToolContext } from '../types/tool.js';
-import { attachAdapter, type AdapterOptions } from './adapter.js';
+import { attachAdapter, type AdapterOptions, type InvocationOptions } from './adapter.js';
 import { AccessRevoked, available } from './contract.js';
 import { ToolKind } from './define.js';
 import { availabilityOf } from './access.js';
@@ -21,16 +20,14 @@ import {
   publicOutput,
   namedTools,
   bindTool,
-  type PortableTools,
+  type Tools,
   type ToolOperation,
   type ToolServices,
 } from './registry.js';
 
 type CallOptions<C> = AdapterOptions<C, ToolPreview>;
-type DirectOptions<C> = Omit<ToolContext<C>, 'context' | 'toolCallId'> & {
-  reauthorize?: () => Promise<void>;
-  consumeApproval?: import('./preview.js').HostApproval;
-} & (Record<never, never> extends C ? { context?: C } : { context: C });
+type DirectOptions<C> = InvocationOptions<ToolPreview> &
+  (Record<never, never> extends C ? { context?: C } : { context: C });
 type Options<Shape, O extends Shape> = object extends Shape
   ? [options?: O & ExactKeys<O, Shape>]
   : [options: O & ExactKeys<O, Shape>];
@@ -73,7 +70,7 @@ type WithoutPreview<T> = {
   [K in keyof T]: T[K] extends PortableAction<never, ToolInput, unknown, false> ? K : never;
 }[keyof T];
 /** Named application calls that can also be passed to chat and MCP. */
-export type BoundTools<T extends PortableTools, P extends boolean = false> = {
+export type BoundTools<T extends Tools, P extends boolean = false> = {
   readonly [K in keyof T]: T[K] extends { hasPreview: boolean }
     ? T[K]
     : T[K] & Direct<T[K], P> & ReturnType<typeof bindEntry<ToolServices<T>>>;
@@ -86,7 +83,7 @@ export function bindTools<
   T extends Record<string, Pick<ToolOperation, typeof bind> & { hasPreview?: never }>,
   const P extends boolean = false,
 >(tools: T, options?: { preview?: P & ([WithoutPreview<T>] extends [never] ? boolean : false) }): BoundTools<T, P>;
-export function bindTools(tools: PortableTools, options: { preview?: boolean } = {}) {
+export function bindTools(tools: Tools, options: { preview?: boolean } = {}) {
   checkKeys(options, ['preview'], 'binding');
   const { preview = false } = options;
   if (typeof preview !== 'boolean') throw new TypeError('Expected a boolean preview setting');

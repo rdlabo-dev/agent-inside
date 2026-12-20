@@ -1,5 +1,5 @@
 import { isNonArrayObject } from '../utils/json.js';
-import type { ChoiceQuestion, JevDecision, Tier } from '../types/provider.js';
+import type { ChoiceQuestion, DecisionProvider, Tier } from '../types/provider.js';
 
 // Recent text reaches the classifier only as bounded follow-up cues: at most
 // this many UTF-16 code units per message, on both turn drivers.
@@ -23,7 +23,7 @@ const difficulty: ChoiceQuestion<Tier> = {
   },
 };
 
-/** Read a validated choice answer from a `JevDecision` response; missing or invalid keys fall back. */
+/** Read a validated choice answer from a `DecisionProvider` response; missing or invalid keys fall back. */
 export function readChoice<K extends string>(
   answers: unknown,
   key: string,
@@ -49,7 +49,7 @@ export function readChoice<K extends string>(
 // Batch application questions with difficulty. Parse each independently:
 // malformed answers must neither erase usage nor authorize a cheaper tier.
 export function createJevClassifier(
-  decide: JevDecision,
+  decide: DecisionProvider,
   options: {
     context?: object;
     questions?: Record<string, ChoiceQuestion>;
