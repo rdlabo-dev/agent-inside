@@ -1062,6 +1062,51 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await saved.discard(turn.run_id))
         self.assertEqual(ctx["writes"], [])
 
+    async def test_expiry_retries_only_the_matching_cancellation_before_new_work(self):
+        store = memory_store()
+        model = Model({"calls": [{"name": "update", "args": {"guests": 4}}]}, {"text": "hello"})
+        agent = Agent(model, tools=[update]).threads(store, version="1")
+        thread = agent.thread(scope="owner")
+        ctx = dict(revision="v1", writes=[])
+        turn = await thread.run("change", context=ctx)
+        journal = store.journals["owner", thread.id, turn.run_id]
+        with patch("agent_inside._journal._now_ms", return_value=turn.interrupt.expires_at):
+            with patch.dict(journal.saved, operation="other"):
+                self.assertEqual((await thread.run("hello", context=ctx)).error_code, "thread_conflict")
+            with patch.object(thread, "_save", side_effect=ConnectionError), self.assertRaises(ConnectionError):
+                await thread.run("hello", context=ctx)
+            self.assertEqual(journal.saved["state"], "cancelled")
+            self.assertEqual(len(model.requests), 1)
+            reopened = agent.thread(id=thread.id, scope="owner")
+            late = await reopened.resume(interrupt_id=turn.interrupt.id, approved=False, context=ctx)
+            self.assertEqual(late.error_code, "thread_conflict")
+            with patch.object(journal, "cancel", side_effect=AssertionError("already cancelled")):
+                self.assertEqual((await reopened.run("hello", context=ctx)).text, "hello")
+            self.assertFalse(model.requests[-1]["history"])
+        self.assertEqual(ctx["writes"], [])
+
+    async def test_expiry_cannot_retire_a_concurrent_claim(self):
+        store = memory_store()
+        model = Model({"calls": [{"name": "update", "args": {"guests": 4}}]})
+        thread = action_thread(model, [update], store=store)
+        ctx = dict(revision="v1", writes=[])
+        turn = await thread.run("change", context=ctx)
+        journal = store.journals["owner", thread.id, turn.run_id]
+        cancel = journal.cancel
+
+        def race(expected, replacement):
+            journal.claim({**expected, "state": "claimed"})
+            return cancel(expected, replacement)
+
+        with patch("agent_inside._journal._now_ms", return_value=turn.interrupt.expires_at):
+            with patch.object(journal, "cancel", side_effect=race):
+                self.assertEqual((await thread.run("hello", context=ctx)).error_code, "thread_conflict")
+            self.assertEqual((await thread.run("retry", context=ctx)).error_code, "thread_conflict")
+            self.assertFalse(await thread.discard(turn.run_id))
+            self.assertEqual(journal.saved["state"], "claimed")
+        self.assertEqual(len(model.requests), 1)
+        self.assertEqual(ctx["writes"], [])
+
     async def test_expiry_during_claim_requires_reconciliation(self):
         store = memory_store()
         thread = action_thread(Model({"calls": [{"name": "update", "args": {"guests": 4}}]}), [update], store=store)

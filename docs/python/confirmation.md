@@ -40,7 +40,9 @@ while turn.interrupt is not None:
 print(turn.finish_reason, turn.text)
 ```
 
-The preview expires after five minutes. Check `turn.interrupt.expires_at` in Unix milliseconds. If `resume` returns `thread_conflict` after expiry, discard the pending run and request a fresh quote. A decision for a discarded preview returns `invalid_request`.
+The preview expires after five minutes. Check `turn.interrupt.expires_at` in Unix milliseconds. An expired approval returns `thread_conflict` on `resume`. Send a new message to request a fresh quote.
+The thread must first cancel the exact pending entry in the journal and save the conversation.
+If a write was claimed, use `recover` to check its outcome before continuing. A decision for a discarded preview returns `invalid_request`.
 
 Show the full summary, changes and any warnings. Collect an explicit decision
 in your app. Never interpret a message from the model as the guest’s approval.

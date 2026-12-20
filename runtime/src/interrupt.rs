@@ -1,5 +1,15 @@
 use serde_json::Value;
 
+// Expiry permits retiring the matching offer, never forgetting an in-flight write.
+// A matching cancellation can survive a failed conversation save.
+#[cfg(any(test, target_arch = "wasm32", feature = "python"))]
+pub fn can_expire(state: &str, deadline: f64, now: f64) -> bool {
+    matches!(state, "pending" | "cancelled")
+        && deadline.fract() == 0.0
+        && (0.0..=9_007_199_254_740_991.0).contains(&deadline)
+        && now >= deadline
+}
+
 // A business journal may contain a state without an authoritative receipt.
 // Only acknowledge a completed action when the host actually has that receipt.
 pub fn resume(
@@ -71,6 +81,18 @@ pub fn valid_preview(value: &Value, with_revision: bool, bytes: usize) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn replacement_requires_a_definite_expired_offer() {
+        for state in ["pending", "cancelled"] {
+            assert!(!can_expire(state, 11.0, 10.0));
+            assert!(can_expire(state, 11.0, 11.0));
+            assert!(!can_expire(state, 1.5, 11.0));
+        }
+        for state in ["claimed", "completed", "unknown"] {
+            assert!(!can_expire(state, 10.0, 11.0));
+        }
+    }
 
     #[test]
     fn resume_requires_the_same_target_and_a_definitive_outcome() {

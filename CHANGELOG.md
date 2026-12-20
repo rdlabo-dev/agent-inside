@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Python now accepts a new message after an approval expires when the journal can cancel the matching pending request. A claimed write still requires reconciliation.
+
 - Both SDKs infer reads and preview-backed actions when you omit `kind`. TypeScript also recognizes an explicit approval policy. Use `ToolKind` for drafts and to declare roles explicitly.
 
 - **Breaking TypeScript provider changes.** Replace `openAICompatible()` with an [AI SDK provider](docs/typescript/providers/chat-completions.md). Replace the `jev` callback with `decide`. For AI SDK models, import `createAgent` and `AgentOptions` from `@agent-inside/core`. Replace `aiSdk(...)` with `createAgent({ model, decide, tools })`. Pass a model or a full tier map. Use `decisions(model)` from `@agent-inside/core/ai-sdk` in place of `aiSdkDecisions(model)` only when a callback is required. For custom transports, `defineProvider({ models, generate })` assumes tool support. Declare capabilities to support per-run output caps.

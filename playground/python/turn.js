@@ -207,6 +207,19 @@ export function approval_ttl_ms() {
 
 /**
  * @param {string} state
+ * @param {number} deadline
+ * @param {number} now
+ * @returns {boolean}
+ */
+export function can_expire(state, deadline, now) {
+    const ptr0 = passStringToWasm0(state, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.can_expire(ptr0, len0, deadline, now);
+    return ret !== 0;
+}
+
+/**
+ * @param {string} state
  * @param {boolean} approved
  * @param {boolean} same_target
  * @param {boolean} expired

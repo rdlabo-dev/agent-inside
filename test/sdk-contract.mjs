@@ -318,6 +318,16 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
   if (id === 'changed-price') price = 1500;
   if (id === 'discard') assert.equal(await thread.discard(pending.runId), true);
   try {
+    if (id === 'replace-expired') {
+      const reopened = connect().thread({ scope, id: thread.id });
+      Date.now = () => expiresAt - 1;
+      const before = await reopened.run('hello');
+      Date.now = () => expiresAt;
+      const next = await reopened.run('hello');
+      const stale = await reopened.resume({ interruptId, approved: true });
+      tokens.push(before.usage.totalTokens, next.usage.totalTokens, stale.usage.totalTokens);
+      return { before: before.errorCode, status: next.finishReason, stale: stale.errorCode, writes, trace, tokens };
+    }
     if (id === 'expiry') Date.now = () => expiresAt;
     const turn = await thread.resume({ interruptId, approved: id !== 'decline' }, { limits: { tokenBudget: 0 } });
     tokens.push(turn.usage.totalTokens);

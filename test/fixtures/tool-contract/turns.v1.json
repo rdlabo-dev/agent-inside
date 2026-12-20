@@ -17,6 +17,10 @@
         }
       }
     ],
+    "replace": [
+      { "name": "update", "args": { "guests": 4 } },
+      { "text": "Hello" }
+    ],
     "repair": [
       {
         "name": "tables",
@@ -263,6 +267,26 @@
         "code": "thread_conflict"
       },
       "script": "booking"
+    },
+    {
+      "id": "replace-expired",
+      "script": "replace",
+      "expected": {
+        "before": "thread_conflict",
+        "status": "completed",
+        "stale": "invalid_request",
+        "writes": [],
+        "trace": [
+          "classify",
+          "generate",
+          ["review", "update", { "guests": 4 }],
+          ["preview", 4],
+          "interrupted",
+          "classify",
+          "generate"
+        ],
+        "tokens": [71, 0, 69, 0]
+      }
     },
     {
       "id": "repair",

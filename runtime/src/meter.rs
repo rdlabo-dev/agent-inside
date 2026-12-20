@@ -55,6 +55,14 @@ pub extern "C" fn valid_preview(with_revision: bool) -> bool {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn can_expire(deadline: f64, now: f64) -> bool {
+    BUFFER.with_borrow(|bytes| {
+        let state = std::str::from_utf8(bytes).unwrap_or_default();
+        crate::interrupt::can_expire(state, deadline, now)
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn resume(approved: bool, same_target: bool, expired: bool) -> usize {
     BUFFER.with_borrow_mut(|bytes| {
         let state = std::str::from_utf8(bytes).unwrap_or_default();

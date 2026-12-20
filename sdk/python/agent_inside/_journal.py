@@ -7,7 +7,7 @@ import uuid
 from copy import deepcopy
 
 from ._contracts import Interrupt
-from ._turn import Turn, approval_ttl_ms, resume_decision
+from ._turn import Turn, approval_ttl_ms, can_expire, resume_decision
 from ._utils import _invoke, _wire
 
 
@@ -35,6 +35,22 @@ def _matching_key(checkpoint, record):
         if key in (checkpoint.get("pending"), checkpoint.get("next_pending")):
             return key
     return None
+
+
+async def _retire_offer(journal, checkpoint, record, *, expired_only=False):
+    if (
+        not isinstance(record, dict)
+        or record.get("operation") != checkpoint["run_id"]
+        or not _matching_key(checkpoint, record)
+    ):
+        return False
+    state = record.get("state")
+    if expired_only:
+        deadline = checkpoint.get("expires_at")
+        if type(deadline) is not int or not isinstance(state, str) or not can_expire(state, deadline, _now_ms()):
+            return False
+    # Cancellation may have committed before the conversation save failed.
+    return state == "cancelled" or (state == "pending" and await _cancel_record(journal, record))
 
 
 def _now_ms():
@@ -94,6 +110,9 @@ class _RecoveryJournal:
         key = _matching_key(self._checkpoint, saved)
         if key is None:
             raise _ThreadError("thread_conflict")
+        if saved["state"] == "cancelled":
+            # A cancellation left by automatic expiry is not a human decline.
+            self.check_deadline()
         if saved["state"] == "pending" and not self._decision:
             self.check_deadline()
             # Recover the displayed quote. Only an explicit decision requests a fresh quote.
