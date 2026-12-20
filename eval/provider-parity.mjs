@@ -94,18 +94,32 @@ for (const route of ['compatible', 'binding']) {
     );
     const [judge, gen] = requests;
     assert.equal(judge.body.response_format.type, 'json_schema');
-    assert.equal(gen.body.max_completion_tokens ?? gen.body.max_tokens, 100);
+    assert.equal(gen.body.max_tokens, route === 'compatible' ? 100 : undefined);
+    assert.equal(gen.body.max_completion_tokens, route === 'binding' ? 100 : undefined);
+    assert.equal(gen.body.parallel_tool_calls, undefined);
     if (route === 'binding') {
       assert.equal(gen.options.openaiEndpoint, '/v1/chat/completions');
       assert.deepEqual(gen.options.gateway, gateway);
       assert.equal(globalThis.fetch.mock.callCount(), 0);
     }
-    t.diagnostic(
-      JSON.stringify({
-        cost: turn.usage.cost,
-        cap: gen.body.max_completion_tokens ? 'max_completion_tokens' : 'max_tokens',
-        parallel: gen.body.parallel_tool_calls,
+    assert.equal(turn.usage.cost, 0.04);
+  });
+}
+
+for (const usage of [{ prompt_tokens: 7 }, {}]) {
+  test('compatible stops a budgeted run on incomplete usage ' + JSON.stringify(usage), async t => {
+    const send = t.mock.fn(async () =>
+      Response.json({
+        choices: [{ index: 0, message: { role: 'assistant', content: 'draft' }, finish_reason: 'stop' }],
+        usage,
       }),
     );
+    const chat = createOpenAICompatible({ ...endpoint, name: 'mock', fetch: send, supportsStructuredOutputs: true });
+    const turn = await createAgent({ model: chat('gen') }).run('Stock?', { limits: { tokenBudget: 100 } });
+    assert.equal(send.mock.callCount(), 1);
+    assert.equal(turn.finishReason, 'budget_exceeded');
+    assert.equal(turn.usage.totalTokens, null);
+    assert.equal(turn.usage.inputTokens, usage.prompt_tokens ?? null);
+    assert.equal(turn.usage.outputTokens, null);
   });
 }
