@@ -1,5 +1,5 @@
 import { createAgent } from '@agent-inside/core';
-import { defineProvider } from '@agent-inside/core/provider';
+import { defineProvider, type ProviderOptions } from '@agent-inside/core/provider';
 
 export const provider = defineProvider({
   models: 'local',
@@ -24,3 +24,7 @@ export const reviewed = createAgent({ model, reviewer: provider });
 provider.models.routine satisfies 'local';
 export const connected = provider(provider.models);
 connected.transport satisfies import('@agent-inside/core/provider').StructuredTransport;
+
+// A consumer can re-export inferred capabilities in its own declarations.
+declare const options: ProviderOptions<'local'>;
+export const capabilities = options.capabilities.local;

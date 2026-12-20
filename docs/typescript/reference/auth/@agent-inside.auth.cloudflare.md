@@ -43,7 +43,7 @@ metadataUrl: string;
 ##### authenticate()
 
 ```ts
-authenticate(request: Request): Promise<Response | Dispatch<C>>;
+authenticate(request: Request): Promise<Response | AuthenticatedAccess<C>>;
 ```
 
 Verify credentials and resolve a fresh tool context or return an HTTP denial.
@@ -56,7 +56,7 @@ Verify credentials and resolve a fresh tool context or return an HTTP denial.
 
 ###### Returns
 
-`Promise`\<`Response` \| `Dispatch`\<`C`\>\>
+`Promise`\<`Response` \| `AuthenticatedAccess`\<`C`\>\>
 
 ##### metadata()
 

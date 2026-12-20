@@ -26,7 +26,8 @@ import {
 } from './registry.js';
 
 type CallOptions<C> = AdapterOptions<C, ToolPreview>;
-type DirectOptions<C> = InvocationOptions<ToolPreview> & (Record<never, never> extends C ? { context?: C } : { context: C });
+type DirectOptions<C> = InvocationOptions<ToolPreview> &
+  (Record<never, never> extends C ? { context?: C } : { context: C });
 type Options<Shape, O extends Shape> = object extends Shape
   ? [options?: O & ExactKeys<O, Shape>]
   : [options: O & ExactKeys<O, Shape>];

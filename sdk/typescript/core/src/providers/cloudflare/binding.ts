@@ -9,7 +9,7 @@ import type { Tier, DecisionProvider } from '../../types/provider.js';
 // Structural boundary so the core can compile and run without Workers types.
 const jevModel = 'typesafe/jev-1.14.0';
 type ResponsesModel = `openai/${string}`;
-interface Binding<Model extends string> {
+type Binding<Model extends string> = {
   /** Run the selected model through the configured gateway. */
   run(
     model: Model,
@@ -18,7 +18,7 @@ interface Binding<Model extends string> {
       gateway: { id: string; skipCache: boolean; collectLog: boolean; requestTimeoutMs: number };
     },
   ): Promise<unknown>;
-}
+};
 
 /** Jev decision function backed by the Workers AI gateway. */
 export function workersJev(ai: Binding<typeof jevModel>, gatewayId: string): DecisionProvider {

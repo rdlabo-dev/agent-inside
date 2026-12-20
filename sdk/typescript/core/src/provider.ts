@@ -4,10 +4,10 @@ import type { DecisionProvider, StructuredTransport, Tier } from './types/provid
 export type { DecisionProvider, StructuredTransport };
 
 /** Tool support and output limits for a model. */
-interface ModelCapabilities {
+type ModelCapabilities = {
   readonly tools: boolean;
   readonly maxOutputTokens: boolean;
-}
+};
 
 /** Model identifiers, capabilities and callbacks for a direct provider. */
 export interface ProviderOptions<Id extends string> {

@@ -43,7 +43,7 @@ for its own users while remaining optional for a basic chat.
 | Entry | Named exports | Replacement or owner |
 | --- | --- | --- |
 | `core` | `PortableTools` | Use `satisfies Tools` to preserve each definition's input and context. |
-| `core/ai-sdk` | `AgentTools` | Infer hosted tools and retention settings at `createAgent`. |
+| `core/ai-sdk` | `AgentTools` | Use `satisfies NonNullable<AgentOptions['tools']>` for hosted tools and retention callbacks. |
 | `core/tools` | `ActionProjection` | Infer the projection from the action's `toModelOutput`. |
 | `core/provider` | `ModelCapabilities` | Infer from `defineProvider` or use `ProviderOptions<Id>['capabilities'][Id]`. |
 | `core/cloudflare` | `JevBinding`, `ResponsesBinding` | Use `Parameters<typeof workersJev>[0]` for decisions or `WorkersProviderBinding` for both operations. |

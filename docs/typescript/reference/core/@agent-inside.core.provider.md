@@ -30,13 +30,13 @@ Bind a transport to the provider's configured model tiers.
 
 #### Returns
 
-`object`
-
 ##### jev
 
 ```ts
 jev: DecisionProvider;
 ```
+
+Classify requests and review proposed responses.
 
 ##### transport
 
@@ -44,32 +44,14 @@ jev: DecisionProvider;
 transport: StructuredTransport;
 ```
 
+Send a structured query to the selected model and return its response and usage.
+
 #### Properties
 
 ##### models
 
 ```ts
 readonly models: Readonly<Record<Tier, Id>>;
-```
-
----
-
-### ModelCapabilities
-
-Tool support and output limits for a model.
-
-#### Properties
-
-##### maxOutputTokens
-
-```ts
-readonly maxOutputTokens: boolean;
-```
-
-##### tools
-
-```ts
-readonly tools: boolean;
 ```
 
 ---

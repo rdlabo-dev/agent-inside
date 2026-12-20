@@ -1,5 +1,5 @@
 import { createAgent, tool, type Provider, type ToolContext, type Tools, ToolKind } from '@agent-inside/core';
-import { createAuth, type Access, type Grant, type TokenStore } from '@agent-inside/auth';
+import { createAuth, type ResourceAuth, type Grant, type TokenStore } from '@agent-inside/auth';
 import { bindTools } from '@agent-inside/core/tools';
 
 import { createMcpServer, type AuthenticatedMcpServerOptions, type McpAuth } from '@agent-inside/mcp';
@@ -56,16 +56,20 @@ bound.inventory({ sku: 'red' });
 // @ts-expect-error Adapter callbacks are unavailable on direct calls.
 bound.read({ sku: 'red' }, { onActionStart() {} });
 
-// Auth policy methods can be specialized by the host.
-const policy: Access<object> = {
-  scopes: [],
-  accessVersion: '1',
-  context: () => ({}),
-  async consumeApproval(name: 'save') {
-    return name;
+// Custom verifiers must handle any requested tool, including unsupported names.
+declare const consumeSave: () => Promise<string | undefined>;
+const verifier: ResourceAuth<object> = {
+  async authenticate() {
+    return {
+      context: {},
+      accessVersion: '1',
+      async consumeApproval(name) {
+        return name === 'save' ? consumeSave() : undefined;
+      },
+    };
   },
 };
-void policy;
+verifier satisfies McpAuth<object>;
 // @ts-expect-error A verified MCP grant requires an access version.
 const incomplete: McpAuth<object> = { authenticate: async () => ({ context: {} }) };
 // @ts-expect-error The verifier must resolve scopes before dispatch.

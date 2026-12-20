@@ -52,10 +52,12 @@ import type { Ai } from '@cloudflare/workers-types';
 declare const ai: Ai;
 workersProvider(ai, 'gw');
 declare const workers: WorkersProviderBinding;
-declare const classifier: Parameters<typeof workersJev>[0];
+declare const env: { AI: Parameters<typeof workersJev>[0] };
+export const classifier = env.AI;
 workersJev(classifier, 'gw');
-workersProvider(workers, 'gw');
-workersProvider(workers, 'gw', { settings: (_model: 'local') => ({ effort: 'low', maxOutputTokens: 128 }) });
+workersProvider(workers, 'gw', {
+  settings: model => ({ effort: 'low', maxOutputTokens: model === 'local' ? 128 : 256 }),
+});
 // @ts-expect-error A Jev-only binding cannot generate model responses.
 workersProvider(classifier, 'gw');
 
@@ -86,6 +88,10 @@ createAgent({ model: provider, tools: { raw } });
 declare const optionalRaw: { model: Provider; tools?: { raw: typeof raw } };
 // @ts-expect-error Optional tool maps must also contain registered tools.
 createAgent(optionalRaw);
+const retained = {
+  check: { tool: check, retain: result => result },
+} satisfies NonNullable<AgentOptions['tools']>;
+createAgent({ model: aiSdk(connection), tools: retained });
 const registry = { check, note };
 createAgent({ model: aiSdk(connection), tools: registry });
 createAgent({ model: aiSdk(preset), tools: registry });
@@ -108,7 +114,6 @@ const admission = { model: aiSdk(preset), allow: async () => false };
 createAgent(admission);
 
 const direct = workersProvider(workers, 'gw');
-workersProvider(workers, 'gw', { settings: (_model: 'local') => ({ effort: 'low', maxOutputTokens: 128 }) });
 const _providers: (Provider | AiSdkConnection)[] = [
   direct,
   aiSdk(preset),
