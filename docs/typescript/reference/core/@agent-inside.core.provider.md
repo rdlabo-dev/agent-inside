@@ -168,33 +168,3 @@ Connect a model service to the built-in reviewed tool loop.
 #### Returns
 
 [`DirectProvider`](#directprovider)\<`Id`\>
-
----
-
-### openAICompatible()
-
-```ts
-function openAICompatible<Id extends string>(options: object): DirectProvider<Id>;
-```
-
-Direct Chat Completions connection with independent routing and review requests.
-
-#### Type Parameters
-
-| Type Parameter                                           |
-| -------------------------------------------------------- |
-| <a id="type-parameter-id-3"></a> `Id` _extends_ `string` |
-
-#### Parameters
-
-| Parameter         | Type                                                                                                                          |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `apiKey`: `string`; `baseURL`: `string`; `decide?`: `string` \| [`DecisionProvider`](#decisionprovider); `model`: `Id`; \} |
-| `options.apiKey`  | `string`                                                                                                                      |
-| `options.baseURL` | `string`                                                                                                                      |
-| `options.decide?` | `string` \| [`DecisionProvider`](#decisionprovider)                                                                           |
-| `options.model`   | `Id`                                                                                                                          |
-
-#### Returns
-
-[`DirectProvider`](#directprovider)\<`Id`\>

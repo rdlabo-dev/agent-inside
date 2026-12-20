@@ -50,51 +50,29 @@ export function offerOnly(def: { description?: string; parameters: object; stric
   });
 }
 
-type Awaitable<T> = T | PromiseLike<T>;
-
-// Map a generateText/streamText result onto the runtime contract. Every
-// emitted call is returned — the loop marks unoffered or invalid ones in the
-// trajectory rather than dropping them silently. Fields may be PromiseLike
-// (streamText) and are awaited before the mapping; totalUsage (legacy aggregate)
-// wins over usage if both are supplied. A truncated or failed completion
-// never yields executable calls: 'length' marks every call invalid so the
-// loop retries, while 'error'/'content-filter' report unavailable.
-export async function fromAiSdkResult(result: {
-  toolCalls?: Awaitable<
-    | readonly {
-        toolCallId?: string;
-        toolName: string;
-        input: unknown;
-        invalid?: boolean;
-        providerExecuted?: boolean;
-      }[]
-    | undefined
-  >;
+// Only the final step is mapped. Unfinished calls must never execute.
+export function fromAiSdkResult(result: {
+  toolCalls?: readonly {
+    toolCallId?: string;
+    toolName: string;
+    input: unknown;
+    invalid?: boolean;
+    providerExecuted?: boolean;
+  }[];
   // Provider-executed results are reattached to their calls so the recorded
   // trajectory carries the provider's own output.
-  toolResults?: Awaitable<
-    readonly { toolCallId?: string; toolName: string; output: unknown; providerExecuted?: boolean }[] | undefined
-  >;
+  toolResults?: readonly { toolCallId?: string; toolName: string; output: unknown; providerExecuted?: boolean }[];
   // Provider-executed failures surface as `tool-error` parts in `content`
   // (toolResults only carries successes); they are reattached the same way
   // so the recorded trajectory — and what the next step re-sends — keeps
   // the provider's error instead of a placeholder.
-  content?: Awaitable<readonly { type: string; toolCallId?: string; toolName?: string; error?: unknown }[] | undefined>;
-  text?: Awaitable<string | undefined>;
-  finishReason?: Awaitable<string | undefined>;
-  usage?: Awaitable<{ totalTokens?: number } | undefined>;
-  totalUsage?: Awaitable<{ totalTokens?: number } | undefined>;
-}): Promise<Inference> {
-  const [toolCalls, toolResults, content, text, finishReason, usage, totalUsage] = await Promise.all([
-    result.toolCalls,
-    result.toolResults,
-    result.content,
-    result.text,
-    result.finishReason,
-    result.usage,
-    result.totalUsage,
-  ]);
-  const tokens = totalUsage?.totalTokens ?? usage?.totalTokens ?? 0;
+  content?: readonly { type: string; toolCallId?: string; toolName?: string; error?: unknown }[];
+  text?: string;
+  finishReason?: string;
+  usage?: { totalTokens?: number };
+}): Inference {
+  const { toolCalls, toolResults, content, text, finishReason, usage } = result;
+  const tokens = usage?.totalTokens ?? 0;
   if (finishReason === 'error' || finishReason === 'content-filter') {
     return { status: 'unavailable', tokens };
   }

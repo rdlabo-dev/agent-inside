@@ -11,66 +11,58 @@ it('presents definitions as emit-only tools', () => {
   expect(lookup.execute).toBeUndefined();
 });
 
-it('fromAiSdkResult maps calls, answers, and empty responses', async () => {
-  await expect(
+it('fromAiSdkResult maps calls, answers, and empty responses', () => {
+  expect(
     fromAiSdkResult({
       toolCalls: [{ toolCallId: 'c1', toolName: 'lookup', input: { q: 'a' } }],
       usage: { totalTokens: 9 },
     }),
-  ).resolves.toEqual({ status: 'calls', tokens: 9, calls: [{ name: 'lookup', args: { q: 'a' }, id: 'c1' }] });
-  await expect(fromAiSdkResult({ text: 'done', usage: { totalTokens: 4 } })).resolves.toEqual({
+  ).toEqual({ status: 'calls', tokens: 9, calls: [{ name: 'lookup', args: { q: 'a' }, id: 'c1' }] });
+  expect(fromAiSdkResult({ text: 'done', usage: { totalTokens: 4 } })).toEqual({
     status: 'answer',
     tokens: 4,
     answer: 'done',
   });
-  await expect(fromAiSdkResult({ usage: { totalTokens: 2 } })).resolves.toEqual({
+  expect(fromAiSdkResult({ usage: { totalTokens: 2 } })).toEqual({
     status: 'calls',
     tokens: 2,
     calls: [],
   });
-  await expect(fromAiSdkResult({ usage: {} })).resolves.toEqual({ status: 'unavailable', tokens: 0 });
+  expect(fromAiSdkResult({ usage: {} })).toEqual({ status: 'unavailable', tokens: 0 });
 });
 
-it('fromAiSdkResult awaits streamText-style PromiseLike fields and prefers totalUsage', async () => {
-  await expect(
-    fromAiSdkResult({
-      toolCalls: Promise.resolve([{ toolName: 'lookup', input: { q: 'a' } }]),
-      text: Promise.resolve(''),
-      usage: Promise.resolve({ totalTokens: 4 }),
-      totalUsage: Promise.resolve({ totalTokens: 12 }),
-    }),
-  ).resolves.toEqual({ status: 'calls', tokens: 12, calls: [{ name: 'lookup', args: { q: 'a' } }] });
-});
-
-it('fromAiSdkResult never yields executable calls from an unfinished response', async () => {
-  await expect(
+it('fromAiSdkResult never yields executable calls from an unfinished response', () => {
+  expect(
     fromAiSdkResult({
       toolCalls: [{ toolCallId: 'c1', toolName: 'lookup', input: { q: 'a' } }],
       finishReason: 'length',
       usage: { totalTokens: 9 },
     }),
-  ).resolves.toEqual({
+  ).toEqual({
     status: 'calls',
     tokens: 9,
     calls: [{ name: 'lookup', args: { q: 'a' }, id: 'c1', invalid: true }],
   });
-  await expect(
+  expect(
     fromAiSdkResult({
       toolCalls: [{ toolName: 'lookup', input: {}, invalid: true }],
       usage: { totalTokens: 3 },
     }),
-  ).resolves.toEqual({ status: 'calls', tokens: 3, calls: [{ name: 'lookup', args: {}, invalid: true }] });
-  await expect(fromAiSdkResult({ finishReason: 'error', usage: { totalTokens: 9 } })).resolves.toEqual({
+  ).toEqual({ status: 'calls', tokens: 3, calls: [{ name: 'lookup', args: {}, invalid: true }] });
+  expect(fromAiSdkResult({ finishReason: 'error', usage: { totalTokens: 9 } })).toEqual({
     status: 'unavailable',
     tokens: 9,
   });
-  await expect(
-    fromAiSdkResult({ finishReason: 'content-filter', text: 'partial', usage: { totalTokens: 9 } }),
-  ).resolves.toEqual({ status: 'unavailable', tokens: 9 });
+  expect(fromAiSdkResult({ finishReason: 'content-filter', text: 'partial', usage: { totalTokens: 9 } })).toEqual({
+    status: 'unavailable',
+    tokens: 9,
+  });
   // A truncated text is partial output, not a final answer.
-  await expect(
-    fromAiSdkResult({ finishReason: 'length', text: 'partial', usage: { totalTokens: 9 } }),
-  ).resolves.toEqual({ status: 'calls', tokens: 9, calls: [] });
+  expect(fromAiSdkResult({ finishReason: 'length', text: 'partial', usage: { totalTokens: 9 } })).toEqual({
+    status: 'calls',
+    tokens: 9,
+    calls: [],
+  });
 });
 
 it('never expands a custom JSON projection during model feedback', () => {
@@ -144,8 +136,8 @@ it('toModelMessages groups consecutive calls into one assistant message', () => 
   ]);
 });
 
-it('fromAiSdkResult never offers provider-executed calls for local execution', async () => {
-  await expect(
+it('fromAiSdkResult never offers provider-executed calls for local execution', () => {
+  expect(
     fromAiSdkResult({
       toolCalls: [
         { toolCallId: 'c1', toolName: 'web_search', input: { q: 'a' }, providerExecuted: true },
@@ -153,7 +145,7 @@ it('fromAiSdkResult never offers provider-executed calls for local execution', a
       ],
       usage: { totalTokens: 9 },
     }),
-  ).resolves.toEqual({
+  ).toEqual({
     status: 'calls',
     tokens: 9,
     calls: [
@@ -201,46 +193,46 @@ it('toModelMessages reconstructs one step of interleaved calls and outputs into 
   ]);
 });
 
-it('fromAiSdkResult reattaches provider tool results to their calls', async () => {
-  await expect(
+it('fromAiSdkResult reattaches provider tool results to their calls', () => {
+  expect(
     fromAiSdkResult({
       toolCalls: [{ toolCallId: 'c1', toolName: 'web_search', input: { q: 'a' }, providerExecuted: true }],
       toolResults: [{ toolCallId: 'c1', toolName: 'web_search', output: { hits: 3 }, providerExecuted: true }],
       usage: { totalTokens: 9 },
     }),
-  ).resolves.toEqual({
+  ).toEqual({
     status: 'calls',
     tokens: 9,
     calls: [{ name: 'web_search', args: { q: 'a' }, id: 'c1', providerExecuted: true, result: { hits: 3 } }],
   });
 });
 
-it('fromAiSdkResult reattaches provider tool errors from content', async () => {
+it('fromAiSdkResult reattaches provider tool errors from content', () => {
   // The SDK reports provider-executed failures as `tool-error` parts in
   // `content`; `toolResults` only carries successes.
-  await expect(
+  expect(
     fromAiSdkResult({
       toolCalls: [{ toolCallId: 'c1', toolName: 'web_search', input: { q: 'a' }, providerExecuted: true }],
       content: [{ type: 'tool-error', toolCallId: 'c1', error: new Error('rate limited') }],
       usage: { totalTokens: 9 },
     }),
-  ).resolves.toEqual({
+  ).toEqual({
     status: 'calls',
     tokens: 9,
     calls: [{ name: 'web_search', args: { q: 'a' }, id: 'c1', providerExecuted: true, error: 'rate limited' }],
   });
 });
 
-it('keeps the call and usage when a provider error cannot be serialized', async () => {
+it('keeps the call and usage when a provider error cannot be serialized', () => {
   const circular: Record<string, unknown> = {};
   circular.self = circular;
-  await expect(
+  expect(
     fromAiSdkResult({
       toolCalls: [{ toolCallId: 'c1', toolName: 'web_search', input: {}, providerExecuted: true }],
       content: [{ type: 'tool-error', toolCallId: 'c1', error: circular }],
       usage: { totalTokens: 7 },
     }),
-  ).resolves.toEqual({
+  ).toEqual({
     status: 'calls',
     tokens: 7,
     calls: [{ name: 'web_search', args: {}, id: 'c1', providerExecuted: true, error: '[object Object]' }],
@@ -271,17 +263,17 @@ it.each([
   ]);
 });
 
-it('marks provider-executed calls invalid on a truncated response', async () => {
+it('marks provider-executed calls invalid on a truncated response', () => {
   // A truncated response is unvalidated — partial provider results do not
   // replay, the calls go back for a retry like any invalid proposal.
-  await expect(
+  expect(
     fromAiSdkResult({
       toolCalls: [{ toolCallId: 'c1', toolName: 'web_search', input: { q: 'a' }, providerExecuted: true }],
       toolResults: [{ toolCallId: 'c1', toolName: 'web_search', output: { hits: 3 }, providerExecuted: true }],
       finishReason: 'length',
       usage: { totalTokens: 5 },
     }),
-  ).resolves.toEqual({
+  ).toEqual({
     status: 'calls',
     tokens: 5,
     calls: [{ name: 'web_search', args: { q: 'a' }, id: 'c1', invalid: true }],
@@ -381,11 +373,11 @@ it('omits oversized UTF-8 values only from the live view', () => {
   expect(toModelMessages([items[0]!, ...items])).toEqual([]);
 });
 
-it('never attaches mismatched or ambiguous provider results', async () => {
+it('never attaches mismatched or ambiguous provider results', () => {
   const call = { toolCallId: 'c', toolName: 'a', input: {}, providerExecuted: true };
   const row = { ...call, output: 1 };
   for (const toolResults of [[{ ...row, toolName: 'other' }], [row, row]]) {
-    expect(await fromAiSdkResult({ toolCalls: [call], toolResults })).toEqual({
+    expect(fromAiSdkResult({ toolCalls: [call], toolResults })).toEqual({
       status: 'calls',
       tokens: 0,
       calls: [{ id: 'c', name: 'a', args: {}, providerExecuted: true }],
@@ -393,7 +385,7 @@ it('never attaches mismatched or ambiguous provider results', async () => {
   }
 });
 
-it('rejects ambiguous provider evidence across calls, successes and errors', async () => {
+it('rejects ambiguous provider evidence across calls, successes and errors', () => {
   const call = { toolCallId: 'x', toolName: 'stock', input: {}, providerExecuted: true };
   const row = { ...call, output: 12 };
   const error = { ...call, type: 'tool-error', error: 'failed' };
@@ -402,7 +394,7 @@ it('rejects ambiguous provider evidence across calls, successes and errors', asy
     { content: [error] },
     { toolResults: [], content: [error, error] },
   ]) {
-    const result = await fromAiSdkResult({ toolCalls: [call], toolResults: [row], ...extra });
+    const result = fromAiSdkResult({ toolCalls: [call], toolResults: [row], ...extra });
     expect(result.status).toBe('calls');
     if (result.status === 'calls')
       for (const c of result.calls) {

@@ -8,7 +8,7 @@ a table lookup to a confirmed booking change. Use the
 | --- | --- | --- |
 | Register a tool | [Standard Schema](typescript/tools.md) | [Function annotations](python/tools.md) |
 | Choose a provider | [Connections](typescript/providers/README.md) | [Connections](python/providers/README.md) |
-| Use OpenRouter | [Direct or AI SDK](typescript/providers/openrouter.md) | [Direct](python/providers/openrouter.md) |
+| Use OpenRouter | [AI SDK](typescript/providers/openrouter.md) | [Direct](python/providers/openrouter.md) |
 | Configure a turn | [Run options](typescript/invocation.md) | [Run options](python/invocation.md) |
 | Set an allowance | [Usage and cost](typescript/usage.md) | [Usage and cost](python/usage.md) |
 | Continue by ID | [Conversations](typescript/conversations.md) | [Conversations](python/conversations.md) |

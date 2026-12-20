@@ -124,7 +124,7 @@ and [controller](../../examples/typescript/serverless-nestjs/src/assistant/inven
    Reuse the MCP server across requests. Review the default limit of 100
    calls per second and [wire behavior](../../sdk/typescript/mcp/README.md#wire-behavior).
 5. Verify where routing data may go. Keep model tiers and review
-   routing on the [connection](providers/chat-completions.md#migrating-independent-reviewers).
+   routing on the [connection](providers/README.md#separate-generation-and-decisions).
 
 ## Replace the old APIs
 

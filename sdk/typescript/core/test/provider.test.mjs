@@ -372,3 +372,37 @@ test('omitting capabilities allows tool calls but fails before inference for an 
   assert.equal((await agent.run('Stock?')).text, '12 bottles');
   assert.equal(calls, 1);
 });
+
+test('a generate-only provider still classifies when the answer model can change', async () => {
+  const sent = [];
+  const caps = { tools: true, maxOutputTokens: true };
+  const model = defineProvider({
+    models: { routine: 'small', reasoning: 'large', advanced: 'large' },
+    capabilities: { small: caps, large: caps },
+    async generate({ model, required, input }) {
+      sent.push(model);
+      if (required !== 'decide')
+        return {
+          status: 'calls',
+          tokens: 10,
+          calls: [{ name: 'answer_question', args: { message: '12 bottles' } }],
+        };
+      const { questions } = JSON.parse(input[1].content);
+      const args = questions.difficulty
+        ? { difficulty: { choice: 'advanced', confidence: 1 } }
+        : { review: { choice: 'accept' } };
+      return { status: 'calls', tokens: 10, calls: [{ name: 'decide', args }] };
+    },
+  });
+  const result = await createAgent({ model }).run('Stock?');
+  assert.equal(result.text, '12 bottles');
+  assert.equal(result.usage.totalTokens, 20);
+  assert.deepEqual(sent, ['small', 'large']);
+});
+
+test('rejects invalid decision settings before sending any requests', () => {
+  const model = defineProvider(options);
+  assert.throws(() => createAgent({ model, reviewer: model }), /reviewer/);
+  for (const setting of [{ reviewer: 'judge' }, { jev: options.decide }, { decide: ' ' }])
+    assert.throws(() => defineProvider({ ...options, ...setting }), TypeError);
+});

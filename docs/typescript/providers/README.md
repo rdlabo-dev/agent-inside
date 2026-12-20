@@ -3,15 +3,10 @@
 Keep the [table lookup](../README.md#ask-about-a-table) when you switch
 models. Choose the connection your server already has.
 
-Start with the [direct Chat Completions adapter](chat-completions.md) if
-your endpoint supports forced function selection and `parallel_tool_calls`.
-If your app already uses an
-AI SDK model, keep it and use the [AI SDK adapter](#ai-sdk). Both paths
-accept the same application tools.
+Use an [AI SDK model](#ai-sdk) for [Chat Completions](chat-completions.md) or a provider package below.
 
 | Implementation | Answer models | Classification and review |
 | ------------------------------------------ | ---------------------------------------- | ---------------------------------------- |
-| [Chat Completions](chat-completions.md) | OpenAI-compatible text model | Separate function call on the same or another endpoint |
 | [AI SDK](#ai-sdk)                          | One or more compatible tool-calling models | A model or decision function |
 | [OpenRouter](openrouter.md)    | OpenRouter AI SDK provider               | `openRouterJev(client.alpha.decisions)`  |
 | [Vercel AI Gateway](vercel.md) | AI SDK Gateway                           | Gateway Decisions with `typesafe-ai/jev` |
@@ -260,18 +255,16 @@ views of one product. A completed run alone cannot establish a correct lookup.
 ## Compare transports offline
 
 [The adapter comparison](../../../eval/provider-parity.mjs) sends the same stock
-question through three clients with mocked responses and a separate decision
-model. All three read once and report the same fixture usage. The request
+question through two clients with mocked responses and a separate decision
+model. Both read once and report the same fixture usage. The request
 formats differ even when the answers match.
 
 | Client | Decision request | Generation cap | Parallel calls with one allowed read |
 | --- | --- | --- | --- |
-| `openAICompatible` | Forced `decide` function | `max_completion_tokens` | Explicitly disabled |
 | AI SDK with `createOpenAICompatible` | JSON schema with structured outputs enabled | `max_tokens` | Field omitted |
 | AI SDK with Cloudflare `createAI` | JSON schema | `max_completion_tokens` | Field omitted |
 
-For endpoints that require forced function selection or the explicit parallel
-call flag, keep the direct adapter. The Cloudflare binding test verifies the
+The Cloudflare binding test verifies the
 gateway ID, cache, logging and timeout options on Chat Completions.
 It does not establish parity with Workers Responses streaming or Jev.
 These are wire-format tests. They do not measure live quality or pricing.

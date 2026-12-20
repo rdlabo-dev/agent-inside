@@ -1,6 +1,5 @@
 import { modelTiers } from './providers/models.js';
 import { automaticClassification, modelDecisions } from './routing/model-decisions.js';
-import { chatCompletions } from './providers/chat-completions.js';
 import type { DecisionProvider, StructuredTransport, Tier } from './types/provider.js';
 export type { DecisionProvider, StructuredTransport };
 
@@ -82,21 +81,4 @@ export function defineProvider<const Id extends string>(options: ProviderOptions
       models: Object.freeze({ routine, reasoning, advanced }),
     },
   );
-}
-
-/** Direct Chat Completions connection with independent routing and review requests. */
-export function openAICompatible<const Id extends string>(options: {
-  baseURL: string;
-  apiKey: string;
-  model: Id;
-  decide?: DecisionProvider | string;
-}): DirectProvider<Id> {
-  const { model } = options;
-  if ('jev' in options || 'reviewer' in options) throw new TypeError('Use decide for review');
-  return defineProvider<Id>({
-    models: model,
-    capabilities: { [model]: { tools: true, maxOutputTokens: true } } as Record<Id, ModelCapabilities>,
-    generate: chatCompletions(options),
-    ...(options.decide !== undefined && { decide: options.decide }),
-  });
 }
