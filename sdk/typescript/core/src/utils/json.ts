@@ -39,6 +39,11 @@ export function isJsonRecord(value: unknown): value is Record<string, unknown> {
   return record(value) && isJson(value);
 }
 
+// Detach data before a handler can mutate the approved input or stored evidence.
+export function jsonSnapshot<T>(value: T): T {
+  return JSON.parse(encode(value));
+}
+
 // Storage must round-trip exactly. Model projections can normalize negative zero.
 export function encode(value: unknown, purpose: 'storage' | 'projection' | 'response' = 'storage'): string {
   // JSON.stringify consults toJSON before its replacer. Only serialize copies

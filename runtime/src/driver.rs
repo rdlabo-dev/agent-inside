@@ -428,7 +428,7 @@ impl State {
     pub fn record(&mut self, code: u32, key: u32, call: bool, read: bool, restored: bool) -> bool {
         use Outcome::*;
         self.pending = false;
-        let outcome = [
+        self.outcome = [
             Accept,
             Retry,
             Arguments,
@@ -438,32 +438,27 @@ impl State {
             Unavailable,
             Exhausted,
         ][code as usize];
-        let identity = (key != 0).then_some(key);
-        self.outcome = match outcome {
-            Retry if self.flow.repeated_retry(identity) => Clarify,
-            Lookup if self.flow.repeated_lookup(identity) => Blocked,
-            _ => outcome,
-        };
         let event = match self.outcome {
             Accept => Event::Accept,
-            Retry => {
-                self.promotions += 1;
-                Event::Retry(
-                    call.then_some(if read { Kind::Read } else { Kind::Action }),
-                    restored || !self.flow.completed.is_empty(),
-                )
-            }
-            Arguments => {
-                if key != 0 {
-                    self.flow.rejected.push(key);
-                }
-                Event::Arguments
-            }
+            Retry => Event::Retry(
+                call.then_some(if read { Kind::Read } else { Kind::Action }),
+                restored || !self.flow.completed.is_empty(),
+            ),
+            Arguments => Event::Arguments,
             Lookup => Event::Lookup,
             Clarify => Event::Clarify,
             Blocked => Event::Blocked,
             Unavailable | Exhausted => return false,
         };
+        let event = self
+            .flow
+            .review_event(event, (key != 0).then_some(&key), read);
+        match event {
+            Event::Retry(..) => self.promotions += 1,
+            Event::Clarify => self.outcome = Clarify,
+            Event::Blocked => self.outcome = Blocked,
+            _ => {}
+        }
         if !self.flow.transition(event) {
             self.outcome = Exhausted;
         }

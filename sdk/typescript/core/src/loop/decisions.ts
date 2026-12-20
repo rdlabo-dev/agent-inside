@@ -109,7 +109,7 @@ export function decisions(
       if (!instructions) return previous;
       const pins = retention(memory);
       let summary = previous?.summary;
-      for (const turns of summaryParts(batch.turns)) {
+      for (const { turns, first } of summaryParts(batch.turns)) {
         if (signal?.aborted || !ledger.canStart()) return previous;
         const source = {
           previous: summary,
@@ -121,7 +121,7 @@ export function decisions(
         );
         if (typeof draft !== 'string' || !draft.trim() || draft.length > maxSummaryLength || signal?.aborted)
           return previous;
-        const verdict = await inspectProposal({ ...source, summary: draft }, check, pins.review(turns));
+        const verdict = await inspectProposal({ ...source, summary: draft }, check, pins.review(turns, first));
         if (verdict !== 'accept' || signal?.aborted) return previous;
         summary = draft.trim();
       }

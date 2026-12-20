@@ -11,7 +11,7 @@ Start at [createAgent](agent/create.ts). The [conversation interface](agent/conv
 
 1. [Routing](routing/questions.ts) passes model and tool facts to the [Rust driver](../../../../runtime/src/driver.rs). It skips automatic classification when the choice cannot change the model or narrow the reads. Otherwise [Jev](routing/jev.ts) informs [model selection](routing/route-model.ts).
 2. [Context](context/) restores [older summaries](context/compaction.ts) separately from [recent turns](context/history.ts) and [fits each request](context/live-history.ts).
-3. [The host](loop/turn.ts) executes commands from the Rust turn driver. [Generation](loop/generation.ts) and [review](loop/decisions.ts) share one [Wasm instance](wasm.ts) per turn. Each adapter selects the reads visible at this step. The review loop [summarizes their schemas](tools/read-summaries.ts) only for proposals that need model review. The [output contract](loop/output.ts) validates structured replies.
+3. [The host](loop/turn.ts) executes commands from the Rust turn driver. [Generation](loop/generation.ts) and [review](loop/decisions.ts) share one [Wasm instance](wasm.ts) per turn. Each adapter selects the reads visible at this step. Rust [selects the review criteria](../../../../runtime/src/prompts.rs) and [generates the TypeScript questions](../../../../runtime/src/policy.rs). The review loop [summarizes their schemas](tools/read-summaries.ts) only for proposals that need model review. The [output contract](loop/output.ts) validates structured replies.
 4. [Usage](usage/) records [observed work](usage/accounting.ts). The [display example](../../../../examples/typescript/usage.mjs) summarizes those records for a user interface. [Conversation storage](conversation/) keeps state across turns. [Transport](transport/) handles HTTP and public errors.
 
 ## Shared contracts and helpers
@@ -25,7 +25,7 @@ Start at [createAgent](agent/create.ts). The [conversation interface](agent/conv
 ## Where to make a change
 
 - For a business rule, change the application's tool or policy. For tool definitions and catalog entries, see [registration](tools/registry.ts). [Access checks](tools/access.ts) determine visibility and [standalone bindings](tools/binding.ts) connect operations to protocol adapters.
-- For tool execution, follow [validated arguments](tools/arguments.ts) through [terminal handlers](tools/terminal.ts) to [call outcomes](tools/outcomes.ts).
+- For tool execution, follow [validated arguments](tools/arguments.ts) and [JSON snapshots](utils/json.ts) through [terminal handlers](tools/terminal.ts) to [call outcomes](tools/outcomes.ts).
 - For [event and trace shapes](types/events.ts), see how [observation](conversation/observation.ts) records a [model sample](types/usage.ts). [Error handling](usage/with-usage.ts) preserves observed usage on failure.
 - For tool selection within a turn, see [managed tools](providers/ai-sdk/managed-tools.ts) and [structured tools](agent/structured-tools.ts).
 - For [model defaults](providers/models.ts) and provider formats, see [AI SDK](providers/ai-sdk/), [Cloudflare](providers/cloudflare/), [OpenRouter](providers/openrouter/), [Vercel AI Gateway](providers/vercel/) and [Responses](providers/responses.ts).

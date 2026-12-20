@@ -94,24 +94,34 @@ pub enum Rejection {
 }
 
 impl<T: PartialEq> Flow<T> {
-    // A second rejection of the same read supplies no new evidence.
-    pub fn repeated_lookup(&mut self, read: Option<T>) -> bool {
-        let repeated = read.is_some() && self.declined_lookup == read;
-        self.declined_lookup = read;
-        repeated
-    }
-
-    // Allow a fresh review after promotion. A second retry of the same
-    // operation without new evidence can only lead to clarification.
-    pub fn repeated_retry(&mut self, operation: Option<T>) -> bool {
-        if let Some(prior) = self.retrying.take()
-            && operation.as_ref() == Some(&prior)
-        {
-            self.rejected.push(prior);
-            return true;
+    // Both hosts submit validated call identities. A repeated lookup cannot
+    // add evidence, and a repeated operation after promotion needs clarification.
+    pub fn review_event(&mut self, event: Event, call: Option<&T>, read: bool) -> Event
+    where
+        T: Clone,
+    {
+        match event {
+            Event::Lookup => {
+                let lookup = call.filter(|_| read);
+                if lookup.is_some() && self.declined_lookup.as_ref() == lookup {
+                    return Event::Blocked;
+                }
+                self.declined_lookup = lookup.cloned();
+            }
+            Event::Retry(..) => {
+                let operation = call.filter(|_| !read);
+                if let Some(prior) = self.retrying.take()
+                    && operation == Some(&prior)
+                {
+                    self.rejected.push(prior);
+                    return Event::Clarify;
+                }
+                self.retrying = operation.cloned();
+            }
+            Event::Arguments => self.rejected.extend(call.cloned()),
+            _ => {}
         }
-        self.retrying = operation;
-        false
+        event
     }
 
     // The host supplies post-validation identities, independent of provider IDs.

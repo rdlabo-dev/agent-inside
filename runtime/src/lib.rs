@@ -201,60 +201,46 @@ impl Turn {
     }
 
     fn repair(&mut self, verdict: &Value, call: &Call, kind: Kind) -> Result<Value, &'static str> {
-        let verdict = match verdict.as_str() {
-            Some("retry")
-                if self
-                    .flow
-                    .repeated_retry((kind != Kind::Read).then(|| call.clone())) =>
-            {
-                Some("clarify")
-            }
-            Some("lookup")
-                if self
-                    .flow
-                    .repeated_lookup((kind == Kind::Read).then(|| call.clone())) =>
-            {
-                Some("blocked")
-            }
-            other => other,
+        let verdict = verdict.as_str().ok_or("unsupported verdict")?;
+        let event = match verdict {
+            "clarify" => Event::Clarify,
+            "blocked" => Event::Blocked,
+            "lookup" => Event::Lookup,
+            "arguments" => Event::Arguments,
+            "retry" => Event::Retry(Some(kind), !self.flow.completed.is_empty()),
+            _ => return Err("unsupported verdict"),
+        };
+        let event = self
+            .flow
+            .review_event(event, Some(call), kind == Kind::Read);
+        let reason = match event {
+            Event::Clarify => "clarify",
+            Event::Blocked => "blocked",
+            _ => verdict,
         };
         // Only reads can ask the model to explain a refusal. The host knows a write was not made.
         if kind != Kind::Read
-            && let Some(message) = verdict.and_then(|reason| PROMPTS.declined_operation.get(reason))
+            && let Some(message) = PROMPTS.declined_operation.get(reason)
         {
             return Ok(json!({"complete":message}));
         }
-        let event = match verdict {
-            Some("clarify") => {
-                self.required_reply = Some(Reply::Question);
-                Event::Clarify
-            }
-            Some("blocked") => {
-                self.required_reply = Some(Reply::Limitation);
-                Event::Blocked
-            }
-            Some("lookup") => {
+        match event {
+            Event::Clarify => self.required_reply = Some(Reply::Question),
+            Event::Blocked => self.required_reply = Some(Reply::Limitation),
+            Event::Lookup => {
                 if !self.catalog.iter().any(|t| t.kind == Kind::Read) {
                     return Ok(json!({"stop":"max_steps"}));
                 }
                 self.required_reply = None;
-                Event::Lookup
             }
-            Some("arguments") => {
-                self.flow.rejected.push(call.clone());
-                Event::Arguments
-            }
-            Some("retry") => {
-                self.promote();
-                Event::Retry(Some(kind), !self.flow.completed.is_empty())
-            }
-            _ => return Err("unsupported verdict"),
-        };
+            Event::Retry(..) => self.promote(),
+            _ => {}
+        }
         if !self.flow.transition(event) {
             return Ok(json!({"stop":"max_steps"}));
         }
         self.rejected_step = true;
-        self.correction = verdict.map(str::to_owned);
+        self.correction = Some(reason.to_owned());
         Ok(self.generate(Value::Null))
     }
 
