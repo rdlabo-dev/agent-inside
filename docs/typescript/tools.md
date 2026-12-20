@@ -300,7 +300,7 @@ input schema. It works without Zod or the AI SDK.
 
 Set `preview: true` on the binding to require a matching hash on every direct
 action call. All actions in that map must define a preview. Reads are unchanged.
-Direct reads and previews recheck `enabled` and any host `reauthorize` callback
+Direct calls recheck `enabled` and any host `reauthorize` callback
 before returning data. Pass the bound map straight to chat or MCP, keeping the same tool names.
 Calling `bindTools(tools)` reuses existing entries and keeps their preview settings.
 To change a setting, bind the original definitions again.
@@ -332,8 +332,8 @@ transaction. Keep idempotency in the business service.
 
 Without the flag, a direct call may omit the hash. A supplied hash is always
 checked. Chat and MCP keep their own confirmation flows. A completed direct
-action carries `output` only for a successful public projection. If projection
-fails, `outputOmitted: true` still means the write completed. Check an
+action carries `output` only for a successful public projection. If projection fails or access is
+withdrawn after the write, `outputOmitted: true` still means the write completed. Check an
 `outcome_unknown` against business records before retrying.
 
 ## Dates in portable tools

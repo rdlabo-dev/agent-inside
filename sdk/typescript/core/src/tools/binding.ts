@@ -182,19 +182,24 @@ function bindEntry<C extends object>(name: string, entry: ToolOperation<C>, requ
     }
     if (options.reauthorize) await options.reauthorize();
     options.abortSignal?.throwIfAborted();
+    // A direct result can outlive the grant checked before dispatch.
+    const authorizeOutput = async () => {
+      if (options.reauthorize) await options.reauthorize();
+      context.abortSignal?.throwIfAborted();
+      if (!enabled(context.context)) throw new AccessRevoked();
+    };
     if ('read' in operation || mode === 'preview') {
       const result = 'read' in operation ? await operation.read(call, context) : await inspect!(call, context);
-      // Adapter transports own their disclosure checks. App calls return data directly.
-      if (mode !== 'adapter') {
-        if (options.reauthorize) await options.reauthorize();
-        context.abortSignal?.throwIfAborted();
-        if (!enabled(context.context)) throw new AccessRevoked();
-      }
+      if (mode !== 'adapter') await authorizeOutput();
       return result;
     }
     if (options.reauthorize) toolOutcomes.set(call, { end() {}, reauthorize: options.reauthorize });
     try {
-      return modelOutput(operation, await operation.execute(call, context), mode === 'direct');
+      return modelOutput(
+        operation,
+        await operation.execute(call, context),
+        mode === 'direct' ? authorizeOutput : undefined,
+      );
     } catch (error) {
       if (error instanceof PreviewMismatch) return { status: 'preview_mismatch' };
       // Standalone transports have no thread to resume. Query the exact

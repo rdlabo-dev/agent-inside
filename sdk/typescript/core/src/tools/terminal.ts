@@ -124,7 +124,11 @@ export function isOperation(tool: object): boolean {
 
 // Host-facing terminal replies can contain private results. Every model adapter must
 // cross this boundary before preparing evidence or recording observations.
-export async function modelOutput(tool: object, outcome: unknown, direct = false): Promise<unknown> {
+export async function modelOutput(
+  tool: object,
+  outcome: unknown,
+  authorizeOutput?: () => Promise<void>,
+): Promise<unknown> {
   if (!isOperation(tool)) return outcome;
   if (!outcome || typeof outcome !== 'object' || !('status' in outcome)) return undefined;
   const { status } = outcome;
@@ -135,12 +139,14 @@ export async function modelOutput(tool: object, outcome: unknown, direct = false
       const projection = await outcome[project]();
       if (record(projection)) {
         const fields: Record<string, unknown> = JSON.parse(encode(projection, 'projection'));
-        return direct ? { status, output: fields } : { ...fields, status };
+        if (!authorizeOutput) return { ...fields, status };
+        await authorizeOutput();
+        return { status, output: fields };
       }
     } catch {
       // The write already succeeded. Never retry it or expose a projection error.
     }
-    if (direct) return { status, outputOmitted: true };
+    if (authorizeOutput) return { status, outputOmitted: true };
   }
   return { status };
 }

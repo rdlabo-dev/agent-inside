@@ -219,3 +219,21 @@ test('direct reads withhold results if access changes during lookup', async () =
   });
   await assert.rejects(bindTools({ stock }).stock({}, { context }), /disabled/);
 });
+
+test('revocation during projection withholds the output without retrying a completed write', async () => {
+  const context = { allowed: true };
+  let writes = 0;
+  const save = tool({
+    kind: ToolKind.Action,
+    description: 'Save',
+    enabled: ctx => ctx.allowed,
+    approval: 'not_required',
+    execute: () => ++writes,
+    async toModelOutput(id) {
+      context.allowed = false;
+      return { id };
+    },
+  });
+  assert.deepEqual(await bindTools({ save }).save({}, { context }), { status: 'completed', outputOmitted: true });
+  assert.equal(writes, 1);
+});
