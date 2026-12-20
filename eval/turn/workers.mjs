@@ -22,7 +22,7 @@ const instructions =
 // Use the same provider receipts for both engines, including failed attempts.
 function sum(rows, field) {
   if (!rows.length || rows.some(row => row[field] == null)) return null;
-  return Number(amount(rows.map(row => [row[field], 1])));
+  return Number(amount(rows.map(row => row[field])));
 }
 
 function reported(sample) {

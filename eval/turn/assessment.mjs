@@ -88,17 +88,20 @@ function measured(row) {
     return false;
   return (
     row.tokens === row.events.reduce((n, e) => n + e.tokens, 0) &&
-    row.cost === Number(amount(row.events.map(e => [e.cost, 1])))
+    row.cost === Number(amount(row.events.map(e => e.cost)))
   );
 }
 
 // Compare totals by cross multiplication, including spend on failed turns.
-// Canonical decimal fractions have no trailing zeros, so equal whole parts
-// can be compared lexically without rounding the cost per success.
+// Align the decimal places before comparing the inclusive 10% limit.
 function aboveCostLimit(core, rust) {
-  const [actual, fraction = ''] = amount([[rust.cost, 10 * core.successes]]).split('.');
-  const [limit, remainder = ''] = amount([[core.cost, 11 * rust.successes]]).split('.');
-  return actual === limit ? fraction > remainder : BigInt(actual) > BigInt(limit);
+  const [actual, fraction = ''] = amount([rust.cost]).split('.');
+  const [limit, remainder = ''] = amount([core.cost]).split('.');
+  const scale = Math.max(fraction.length, remainder.length);
+  return (
+    BigInt(actual + fraction.padEnd(scale, '0')) * 10n * BigInt(core.successes) >
+    BigInt(limit + remainder.padEnd(scale, '0')) * 11n * BigInt(rust.successes)
+  );
 }
 
 export function assess(report, fixed) {
