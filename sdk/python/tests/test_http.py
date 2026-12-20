@@ -12,9 +12,9 @@ from thread_store import memory_store
 
 
 class ChatHTTP(unittest.IsolatedAsyncioTestCase):
-    def client(self, agent, options):
+    def client(self, agent, options, scope="owner"):
         async def chat(request):
-            return await agent.handle(request, scope="owner", **options)
+            return await agent.handle(request, scope=scope, **options)
 
         app = Starlette(routes=[Route("/chat", chat, methods=["POST"])])
         return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="https://test")
@@ -34,7 +34,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
     async def test_create_continue_and_opt_out(self):
         for first, second in [("application/json", "text/event-stream"), ("text/event-stream", "application/json")]:
             model = Model({"text": "four"}, {"text": "six"}, {"text": "alone"})
-            options = {}
+            options = {"thread_id": None} if first == "application/json" else {}
             async with self.client(Agent(model), options) as client:
                 opened = await self.send(client, first, "table")
                 options["thread_id"] = opened["meta"]["threadId"]
@@ -44,7 +44,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
                     resumed, {"data": {"text": "six", "finishReason": "completed"}, "meta": opened["meta"]}
                 )
                 self.assertEqual(model.requests[1]["history"], [{"user": "table", "assistant": "four"}])
-                options["thread_id"] = None
+                options["thread_id"] = False
                 one = await self.send(client, first, "single")
                 self.assertEqual(
                     one,
@@ -55,7 +55,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertFalse(model.requests[2]["history"])
 
-    async def test_public_interrupt_and_host_only_decision(self):
+    async def test_public_interrupt_and_session_decision(self):
         for accept in ("application/json", "text/event-stream"):
             model = Model({"calls": [{"name": "update", "args": {"guests": 4}}]})
             ctx = dict(revision="v1", writes=[])
@@ -96,9 +96,63 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(blocked.json()["code"], "thread_conflict")
                 self.assertFalse(ctx["writes"])
                 self.assertEqual(len(model.requests), 1)
-                thread = agent.thread(id=thread_id, scope="owner")
-                await thread.resume(interrupt_id=key, approved=True, context=ctx)
-                self.assertEqual(ctx["writes"], [4])
+                choice = {"interruptId": key, "approved": True}
+                self.assertEqual((await client.post("/chat", json=choice)).status_code, 400)
+                options = {"thread_id": thread_id, "context": ctx}
+                async with self.client(agent, options, scope="other") as other:
+                    self.assertEqual((await other.post("/chat", json=choice)).status_code, 404)
+                async with self.client(agent, options) as saved:
+                    for extra in (
+                        {"message": "yes"},
+                        {"threadId": thread_id},
+                        {"approved": 1},
+                        {"approved": "yes"},
+                        {"interruptId": " "},
+                        {"context": {}},
+                    ):
+                        response = await saved.post("/chat", json={**choice, **extra})
+                        self.assertEqual(response.status_code, 400)
+                    self.assertFalse(ctx["writes"])
+                    for _ in range(2):
+                        response = await saved.post("/chat", json=choice, headers={"accept": accept})
+                        self.assertEqual(response.status_code, 200)
+                        self.assertEqual(response.json()["data"]["finishReason"], "completed")
+                        self.assertEqual(response.json()["meta"], {"threadId": thread_id, "usage": {"totalTokens": 0}})
+                    self.assertEqual(ctx["writes"], [4])
+                    self.assertEqual(len(model.requests), 1)
+
+    async def test_revised_preview_needs_a_new_click(self):
+        model = Model({"calls": [{"name": "update", "args": {"guests": 4}}]})
+        agent = Agent(model, tools=[update]).threads(memory_store(), version="1")
+        options = {"thread_id": None, "context": dict(revision="v1", writes=[])}
+        async with self.client(agent, options) as client:
+            first = await client.post("/chat", json={"message": "change"})
+            options["thread_id"] = first.headers["x-thread-id"]
+            meta = first.json()["meta"]
+            self.assertEqual(options["thread_id"], meta["threadId"])
+            first_choice = {"interruptId": meta["interrupt"]["interruptId"], "approved": True}
+            options["context"] = dict(revision="v2", writes=[])
+            changed = await client.post("/chat", json=first_choice)
+            new_id = changed.json()["meta"]["interrupt"]["interruptId"]
+            self.assertNotEqual(first_choice["interruptId"], new_id)
+            self.assertEqual((await client.post("/chat", json=first_choice)).status_code, 400)
+            for _ in range(2):
+                declined = await client.post("/chat", json={"interruptId": new_id, "approved": False})
+                self.assertEqual(declined.json()["data"]["finishReason"], "completed")
+            self.assertFalse(options["context"]["writes"])
+            self.assertEqual(len(model.requests), 1)
+
+    async def test_decisions_require_versioned_actions(self):
+        model = Model()
+        for agent in (
+            Agent(model),
+            Agent(model, tools=[update]).threads(memory_store()),
+            Agent(model).threads(memory_store(), version="v1"),
+        ):
+            async with self.client(agent, {"thread_id": "saved"}) as client:
+                response = await client.post("/chat", json={"interruptId": "i", "approved": True})
+                self.assertEqual(response.status_code, 400)
+        self.assertFalse(model.requests)
 
     async def test_errors_before_progress_keep_their_http_status(self):
         for accept in ("application/json", "text/event-stream"):

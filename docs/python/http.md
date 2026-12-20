@@ -2,35 +2,60 @@
 
 See the [shared JSON and SSE contract](../sdk-differences.md#shared-http-contract) for both SDKs.
 
-With Starlette installed, call `agent.handle` in an authenticated POST route. Send a JSON object with just a `message`
-string. The adapter rejects bodies over 1 MiB and extra fields. Choose SSE
-with `Accept: text/event-stream`. Only the final event contains the answer.
+With Starlette installed, use one authenticated POST route for messages and
+explicit decisions. The adapter rejects extra fields and bodies over 1 MiB.
 
 ## Share one agent
+
+Pass the session’s thread ID directly. Omit it or pass `None` to start a
+chat. Derive scope and permissions from the authenticated session on every
+request. Use one session entry per chat and serialize updates.
 
 ```python
 async def chat(request):
     session = request.state.session
-    options = {} if session.thread_id is None else {"thread_id": session.thread_id}
-    return await agent.handle(
-        request, scope=[session.tenant_id, session.user_id],
-        context=request.state.shop, **options,
+    response = await agent.handle(
+        request, thread_id=session.thread_id,
+        scope=[session.tenant_id, session.user_id], context=request.state.shop,
     )
+    if response.status_code == 404:
+        session.thread_id = None
+    elif session.thread_id is None and response.status_code == 200:
+        session.thread_id = response.headers["X-Thread-Id"]
+    return response
 ```
 
-Omit `thread_id` for a new chat. For the next request, save `meta.threadId`
-from the completed reply or approval prompt. A trusted scope is required
-with a configured store. Keep one ID per chat and serialize session updates.
-For one question without saving history, pass `thread_id=None` on an
-unversioned agent.
+The first response supplies the new ID in `X-Thread-Id`. With
+`Accept: text/event-stream`, this ID is provisional until the final
+`reply` event. Wait for that reply before sending another turn. A failed
+first turn without a saved checkpoint can leave a stale ID. If the next
+request returns 404, clear that ID and return the error. Let the user
+start a new chat. Never replay the request automatically.
+
+**Migration.** If you used `thread_id=None` to avoid retaining history,
+change it to `thread_id=False` on an unversioned agent. Passing `None` now
+starts a conversation, just like `agent.thread(id=None)`.
+
+Existing chat routes with versioned actions can now accept decisions.
+Apply [approval permissions](#confirm-a-change) before deploying.
 
 Use the server's [remaining token count](usage.md) as `limits["token_budget"]`
 when limiting a run. Use `thread.run` or `thread.run_streamed` directly
 if your application needs to record usage before projecting a public reply.
 
-When `meta.interrupt` is present, display its summary, changes and warnings. Send the guest’s
-explicit decision to a separate authenticated route that [reopens the
-thread](conversations.md#resume-an-action) and resumes with `meta.interrupt.interruptId`.
+## Confirm a change
+
+Send `{"message":"Change my booking to three guests."}`. On a versioned
+agent with actions, show the full preview in `meta.interrupt`. After an
+explicit click, POST exactly `{"interruptId":"…","approved":true}` or
+the same object with `false` to the same route. Use the displayed ID.
+A changed preview requires a fresh click. The decision returns JSON even
+when the client requests SSE. The [TypeScript client](../typescript/headless-ui.md#connect-one-endpoint)
+handles both formats.
+
+Apply approval permissions to this route. If your app requires additional
+checks on a separate route, accept messages only on the chat route and
+call [thread.resume](conversations.md#resume-an-action) after those checks.
 
 ## Handle errors
 

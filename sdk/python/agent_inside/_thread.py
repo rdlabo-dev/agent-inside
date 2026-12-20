@@ -65,6 +65,10 @@ def _dialogue(pairs):
     return prior
 
 
+def _valid_decision(interrupt_id, approved):
+    return isinstance(interrupt_id, str) and bool(interrupt_id.strip()) and type(approved) is bool
+
+
 class Thread:
     """Serialize turns in one conversation and retain completed question and answer pairs."""
 
@@ -297,7 +301,7 @@ class Thread:
 
     async def resume(self, *, interrupt_id, approved: bool, context=None, limits=None):
         """Approve or decline the exact pending action in this stored conversation. The host rechecks approval."""
-        if not isinstance(interrupt_id, str) or not interrupt_id.strip() or type(approved) is not bool:
+        if not _valid_decision(interrupt_id, approved):
             raise ValueError("Expected an interrupt ID and boolean decision")
         return await self._run(None, dict(context=context, limits=limits), decision=(interrupt_id, approved))
 

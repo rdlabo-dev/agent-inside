@@ -39,7 +39,7 @@ access and preview matching to the application.
 | Limit attempts | `{ limits: { maxSteps: 3 } }` | `limits={"max_steps": 3}` |
 | Start a chat over HTTP | `agent.handle(request)` | `agent.handle(request)` |
 | Continue over HTTP | `agent.handle(request, { threadId: id })` | `agent.handle(request, thread_id=key)` |
-| Skip HTTP history | `agent.handle(request, { threadId: null })` | `agent.handle(request, thread_id=None)` |
+| Skip HTTP history | `agent.handle(request, { threadId: null })` | `agent.handle(request, thread_id=False)` |
 
 Await the run and HTTP calls. With a versioned store, use a thread for
 every turn. Both SDKs retain up to 100 local conversations per agent. On a server, bind
@@ -149,7 +149,7 @@ The host chooses the owner and conversation. The
 
 - A standalone turn has `meta.threadId` set to `null`. Unknown token usage is `null`.
 - Structured data goes in `data`. Use the public schema of the serialized value on the client.
-- For approval, display `meta.interrupt.summary`, changes and warnings. Send the decision and `meta.interrupt.interruptId` to the host before `expiresAt` (Unix milliseconds). Never submit approvals as model input.
+- For approval, display `meta.interrupt.summary`, changes and warnings. On the same authenticated endpoint, send exactly `{ interruptId, approved }` with the displayed ID and a boolean before `expiresAt` (Unix milliseconds). The server supplies the existing thread ID and scope. Never submit approvals as model input.
 - With SSE, consume `progress` events with a string `stage`, then one `reply` carrying the same envelope or an `error` with `status`, `code` and `message`. Check for a JSON response before decoding a stream.
 
 ## Platform-specific guides
