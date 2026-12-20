@@ -6,7 +6,6 @@ as in-app chat. The assistant supplies the model. The server uses the
 for stateless Streamable HTTP. For updates, [offer a versioned action](#offer-a-change). The app controls [approval and commit](confirmation.md).
 
 Use CPython 3.12+ on Linux (x86_64, arm64), macOS arm64 or Windows x86_64.
-Include `chat` if you also use the built-in Chat Completions provider.
 
 ```sh
 # From the repository root with Rust installed

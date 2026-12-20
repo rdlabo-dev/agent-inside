@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking Python provider change.** Replace `openai_compatible(...)` and the `[chat]` extra with [`chat(client.chat.completions.create, model=...)`](docs/python/providers/chat-completions.md). Install the client separately. The application now owns credentials, endpoint, retries, redirects, timeouts and client lifetime. Keep `reviewer=` for a second model.
+
 - **Breaking TypeScript type imports.** Six names have been removed. Runtime exports are unchanged by this cleanup.
   - Replace `PortableTools` with `Tools`. Use `const tools = { stock } satisfies Tools` to keep exact keys and per-tool service requirements. Use `Tools<Context>` to enforce a common context.
   - For AI SDK hosted tools and retention callbacks, replace `const tools: AgentTools = …` with `const tools = { … } satisfies NonNullable<AgentOptions['tools']>`. Import `AgentOptions` from `@agent-inside/core` and the AI SDK adapter from `@agent-inside/core/ai-sdk`. For a standalone callback, type its input explicitly, e.g. `retain(result: unknown)`.

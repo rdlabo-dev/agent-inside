@@ -118,15 +118,15 @@ test('release pushes aligned versions and an annotated tag only from synchronize
   assert.equal(mcp.peerDependencies['@agent-inside/core'], version);
   const minimum = show('sdk/python/pyproject.toml').match(/^requires-python = ">=([0-9.]+)"$/m)[1];
   for (const [path, extras] of Object.entries({
-    'docs/python/README.md': ['chat'],
-    'docs/python/mcp.md': ['mcp'],
-    'sdk/python/README.md': ['chat', 'mcp'],
+    'docs/python/README.md': [''],
+    'docs/python/mcp.md': ['[mcp]'],
+    'sdk/python/README.md': ['', '[mcp]'],
   })) {
     const guide = show(path);
-    assert.ok(!guide.includes('./sdk/python['), path);
+    assert.ok(!guide.includes('./sdk/python'), path);
     for (const extra of extras)
       assert.ok(
-        guide.includes(`python -m pip install --only-binary=agent-inside 'agent-inside[${extra}]==${version}'`),
+        guide.includes(`python -m pip install --only-binary=agent-inside 'agent-inside${extra}==${version}'`),
         path,
       );
     assert.ok(guide.includes('CPython ' + minimum + '+ on Linux'), path);

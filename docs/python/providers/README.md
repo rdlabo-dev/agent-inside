@@ -12,10 +12,8 @@ Completions adapter for a compatible endpoint or implement `generate` and
 ## Progress and independent review
 
 For separate endpoints, bind generation and review to their respective providers.
-Only send conversation and evidence to an authorized reviewer. To reuse HTTP
-connections, pass `client=` with an application-owned `httpx.AsyncClient` to
-`openai_compatible`. Close that client in the application after all runs finish.
-Without a client the adapter creates and closes one per request.
+Only send conversation and evidence to an authorized reviewer. Reuse the application's async clients
+across runs and close them on shutdown.
 
 ```python
 from agent_inside import Agent
