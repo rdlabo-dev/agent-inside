@@ -22,7 +22,7 @@ a table lookup to a confirmed booking change. Use the
 | Share tools | [MCP](typescript/mcp.md) | [MCP](python/mcp.md) |
 | Connect an application | [Restaurant](typescript/restaurant.md) | [Restaurant](python/restaurant.md) |
 
-TypeScript [direct bindings](typescript/tools.md#preview-a-direct-action)
+TypeScript [direct bindings](typescript/direct-tools.md#preview-a-direct-action)
 support opt-in preview matching across app requests. Python decorators retain
 ordinary function calls. Calling the Python function directly leaves validation,
 access and preview matching to the application.
@@ -160,4 +160,4 @@ The host chooses the owner and conversation. The
 
 The TypeScript SDK also covers [browser media](typescript/client-input.md),
 [a headless UI](typescript/headless-ui.md), [Workers bindings](typescript/providers/cloudflare.md),
-[Vercel AI Gateway](typescript/providers/vercel.md) and [npm migration](typescript/tool-migration.md).
+[Vercel AI Gateway](typescript/providers/vercel.md) and [direct tool calls](typescript/direct-tools.md).

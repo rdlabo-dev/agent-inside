@@ -17,6 +17,7 @@ npm install @agent-inside/mcp
 import { createMcpServer } from '@agent-inside/mcp';
 
 const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
+// In a Hono app with your authentication middleware
 app.all('/mcp', requireMcpAuth, (c) => {
   return mcp.handle(c.req.raw, { context: c.get('principal') });
 });
@@ -33,6 +34,11 @@ tokens, [apply effective OAuth scopes](../../sdk/typescript/auth/README.md#conne
 when building the caller’s context.
 
 ## Check what the caller can see
+
+With the [table lookup](README.md), verify that `tools/list` includes `tables`.
+Call it with `{"guests":4}` and expect 7 pm and 8 pm. Revoke access, then
+repeat both requests. The tool should disappear and the call should fail
+before reaching the venue.
 
 A disabled tool is hidden from discovery and cannot be called directly. Return
 only public fields. An action’s [opt-in preview](tools.md#ask-what-would-change)

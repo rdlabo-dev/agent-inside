@@ -19,5 +19,5 @@ const agent = createAgent({ model: chat(process.env.MODEL_ID!), tools });
 
 The provider sends structured decisions as JSON schema and uses `max_tokens`
 for generation limits. It omits `parallel_tool_calls`. Check the
-[request formats](README.md#compare-transports-offline) before switching endpoints.
+[request formats](../../../eval/README.md#compare-transports-offline) before switching endpoints.
 To use a separate reviewer, [pass a decision model](README.md#separate-generation-and-decisions).

@@ -1,13 +1,13 @@
 # OpenRouter
 
-For the [table lookup](../README.md#ask-about-a-table), one model can handle generation and review. Use the setup below to route decisions to a separate model.
+For one model, use the [table lookup](../README.md#ask-about-a-table).
+To use Jev for routing and review, keep the same `tools` and use the setup below.
 
 The [AI SDK provider](https://github.com/OpenRouterTeam/ai-sdk-provider)
 handles answer generation. The [Decisions client](https://openrouter.ai/typesafe/jev-1.14)
 uses Jev for routing and review. Configure both on the server.
 
-The example uses `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` on the server and sends
-paid requests. Log `turn.usage` inside the loop to inspect each turn.
+Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` on the server. Running a turn makes paid requests.
 
 Choose the generation model in your application. Install `@openrouter/ai-sdk-provider` for generation and `@openrouter/sdk` for optional Jev decisions.
 

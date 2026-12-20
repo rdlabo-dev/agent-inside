@@ -3,7 +3,7 @@
 “For six?” makes sense after [the first availability check](README.md#ask-about-a-table).
 Keep those turns together even if they arrive in separate HTTP requests.
 
-### Continue a thread
+## Continue a thread
 
 Use `agent.run(message)` for one question without saving history. For
 follow-ups, create a thread before the first question and reuse it.
@@ -34,7 +34,7 @@ current services, `limits.tokenBudget` and cancellation on each call. An unknown
 mismatched scope returns `thread_not_found` before inference.
 See the [HTTP example](http.md#share-one-agent) for session locking.
 
-### Persist a conversation
+## Persist a conversation
 
 By default the agent keeps the 100 most recently saved chats in memory.
 To change the capacity, import `memoryThreadStore` from the root package
@@ -112,72 +112,14 @@ uses atomic file replacement with one writer and a versioned snapshot string.
 It stores plaintext. For production, control retention, protect stored data
 and coordinate writers across processes. Persist [usage](usage.md) separately.
 
-### Actions and existing tools
+## Continue after a proposed change
 
-[Migrate SDK handlers](tool-migration.md) to the Core builder. Use a
-[durable conversation](confirmation.md) for human approval. An approval
-applies only to the displayed version of the operation.
+For [an action](confirmation.md), save the thread ID when the first turn is
+`interrupted` as well as when it completes. Reopen the same scoped thread
+with fresh access checks. A decision applies only to the preview the person saw.
+For a browser, use [one authenticated endpoint](http.md#share-one-agent).
 
-Suppose the restaurant also lets staff reserve bottles. Start with your
-existing `model`, a `stock` read and the inventory service for the signed-in
-user. Import `createAgent`, `tool` and `ToolKind` from `@agent-inside/core`
-and `z` from `zod`. Add `reserve` beside `stock`. The key supplies the tool name.
-`ToolKind.Read`, `ToolKind.Proposal` and `ToolKind.Action` are the same
-values as `'read'`, `'proposal'` and `'action'`. Use `ToolKind.Proposal`
-without an execution handler to prepare a draft. Chat returns
-`Proposal prepared. No action taken.`
-For writes, verify an authenticated confirmation against the exact arguments.
-The host owns authorization, receipt expiry and idempotency.
-
-```js
-const reserve = tool({
-  kind: ToolKind.Action,
-  description: 'Reserve bottles',
-  inputSchema: z.strictObject({ sku: z.string(), quantity: z.number().int().positive() }),
-  outputSchema: z.object({ quantity: z.int().nonnegative() }),
-  async preview({ sku, quantity }) {
-    const stock = await inventory.find(user, sku);
-    if (!stock || quantity > stock.available) throw new Error('Insufficient stock');
-    return {
-      revision: stock.version,
-      summary: `Reserve ${quantity} bottles of ${sku}?`,
-      changes: { available: { before: stock.available, after: stock.available - quantity } },
-    };
-  },
-  execute: (args, { idempotencyKey, expectedVersion }) =>
-    inventory.reserveOnce(user, args, { idempotencyKey, expectedVersion }),
-  toModelOutput: result => ({ quantity: result.quantity }),
-  reply: result => `Reserved. ${result.quantity} bottles remain.`,
-});
-const agent = createAgent({ model, tools: { stock, reserve } });
-```
-
-An Action ends the turn. After `execute` succeeds, the runtime returns
-`Action completed.` or the string from `reply(result)`. Select only public
-data for this text. No model call follows the Action.
-
-The example above returns `Confirmation required. No action taken.`
-until you [enable interrupts with a locking store](confirmation.md).
-On approval the runtime checks the preview again before executing the write.
-Use [typed output](structured.md) for typed application replies.
-
-Define application tools with `tool` from `@agent-inside/core`. The adapter
-rejects local SDK handlers and provider tools that require SDK approval.
-
-Return a separate value for each concurrent read. If an async handler reuses a mutable
-buffer, copy its contents before resolving. Another handler can overwrite the
-buffer before the runtime receives the result. For parallel model reads, Core
-rejects reuse of the same top-level result object when either read is asynchronous.
-This check cannot detect shared nested buffers. Copy those too, for example
-with `return structuredClone(buffer)` before resolving.
-
-Return plain JSON from reads. Dates become UTC ISO strings in model feedback
-and saved history. Project objects with custom `toJSON` methods into public
-fields yourself. A public read wrapper on the AI SDK adapter can return `undefined` from `retain`
-to omit the call and its result from future history. This still exposes the
-result to the current model and keeps any separate host references.
-
-### Conversation results
+## Conversation results
 
 `run` resolves to a `RunResult`. Both the agent and thread also expose
 `runStreamed` for progress events. The final event and the result promise

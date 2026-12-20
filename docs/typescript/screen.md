@@ -2,7 +2,7 @@
 
 ## Register a catalog once
 
-Reuse the same tools for [chat and MCP](tools.md#restrict-a-screen-to-the-current-shop).
+Reuse the same tools for [chat and MCP](#restrict-a-screen-to-the-current-shop).
 The [inventory example](../../examples/typescript/screen.mjs) accepts a JSON POST
 with `{"message":"How many red bottles?"}`. Authenticate the caller and pass
 the authorized shop service as `context` on each call.
@@ -17,11 +17,13 @@ Derive access and available controls from trusted application state.
 
 ## Optional controls
 
+Inside your request handler, use the AI SDK model from the [first conversation](README.md).
+
 Use the [example schema](../../examples/typescript/screen-step.mjs) with `zod@^4.5.4`. Supply visible controls to the model
 and use that same list to validate its proposal.
 
 ```ts
-import { createAgent } from '@agent-inside/core';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 import { screenStep } from './screen-step.mjs';
 
 const agent = createAgent({ model, tools });
@@ -54,3 +56,55 @@ non-completed turns before serializing a card.
 Load the selected record after checking access. Pass only the fields the
 model may see in `ephemeral`. Keep private services in `context`. If a tool
 must be scoped to that record, bind the authorized service to it in the host.
+
+## Restrict a screen to the current shop
+
+Give a tool an optional `title` for people. Use `event.title ?? event.name` on
+`tool.started` and `tool.completed`. Show `interrupt.title` when present above
+the approval summary, changes and warnings. Keep using the map key for
+calls. MCP clients receive the same title in `tools/list`.
+
+Pass trusted services in `context` on each run. A screen can use portable reads when it needs a custom request schema, a typed reply or per-request authorization. The server supplies a trusted shop after authentication.
+
+```ts
+import { createAgent } from '@agent-inside/core';
+import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
+import { workersProvider, type WorkersProviderBinding } from '@agent-inside/core/cloudflare';
+import { z } from 'zod';
+
+type Shop = { name: string; canReadInventory: boolean; count(item: string): Promise<number> };
+const stock = tool({
+  enabled: (context: Shop) => context.canReadInventory,
+  kind: ToolKind.Read,
+  title: 'Check stock',
+  description: 'Count an item at the selected shop.',
+  inputSchema: z.strictObject({ item: z.string().trim().min(1) }),
+  outputSchema: z.object({ stock: z.number().int() }),
+  async execute({ item }, { context }: ToolContext<Shop>) {
+    return { stock: await context.count(item) };
+  },
+});
+
+// Resolve access from the trusted request context on every turn.
+type CurrentAccess = () => Promise<{ shop: Shop } | null>;
+
+export function inventory(ai: WorkersProviderBinding, gateway: string, currentAccess: CurrentAccess) {
+  const agent = createAgent({
+    model: workersProvider(ai, gateway, { models: 'gpt-6-luna' }),
+    tools: { stock },
+  });
+  return async (request: Request) => {
+    const access = await currentAccess();
+    if (!access) return new Response('Forbidden', { status: 403 });
+    return agent.handle(request, { context: access.shop });
+  };
+}
+```
+
+The authenticated shop service owns the lookup. Only register it when the
+current shop is the intended target. If the request can name another shop,
+use the application's existing target check before returning stock.
+
+The screen uses the validated `{ stock: 12 }` as evidence for a reviewed
+answer. The same tool returns the record directly over MCP. Pass fresh
+context to `handle` on every turn. See [custom requests](screen.md#custom-requests).

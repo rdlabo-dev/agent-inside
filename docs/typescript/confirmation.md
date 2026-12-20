@@ -20,18 +20,21 @@ selected booking in `context.booking`. The `updateBooking` preview shows the par
 and total changing from two at ¥11,500 to three at ¥15,500. Its `execute`
 passes the approved revision and idempotency key to `booking.change`.
 
+For a web app, [accept messages and decisions on one route](http.md#share-one-agent).
+The loop below shows the same decisions inside a single process using an AI SDK model.
+
 ## Register once, decide per request
 
 ```ts
-import { createAgent } from '@agent-inside/core';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 
 const agent = createAgent({ model, tools: bookingTools })
   .threads({ conversations }, { version: 'booking-v1', ttlMs: 300_000 });
 const thread = agent.thread({ scope });
 let turn = await thread.run('Change my booking to three', { context });
 while (turn.finishReason === 'interrupted') {
-  const { interruptId, summary, changes, warnings, expiresAt } = turn.interrupt;
-  const approved = await showConfirmation({ summary, changes, warnings, expiresAt });
+  const { interruptId, ...preview } = turn.interrupt;
+  const approved = await showConfirmation(preview);
   turn = await thread.resume({ interruptId, approved }, { context });
 }
 console.log(turn.finishReason, turn.text);
@@ -160,3 +163,41 @@ It never invokes the model or retries the write.
 Confirmed outcomes replace the claim with a deterministic receipt. A fresh
 request is required after non-execution. Unknown outcomes, exceptions and
 missing handlers leave the claim blocked. The lookup itself must be safe to repeat.
+
+## Action replies
+
+After `execute` succeeds, the runtime returns `Action completed.` or the
+string from `reply(result)`. Select only public fields. No model call follows
+the action. Without a versioned thread, an action requiring approval returns
+`Confirmation required. No action taken.`
+
+For example, reserve bottles using an AI SDK model, a `stock` read and
+the signed-in user’s inventory service. Import `createAgent` from
+`@agent-inside/core/ai-sdk`, `tool` and `ToolKind` from `@agent-inside/core`
+and `z` from `zod`. Enable [approval](#register-once-decide-per-request)
+before running the action.
+
+```js
+const reserve = tool({
+  kind: ToolKind.Action,
+  description: 'Reserve bottles',
+  inputSchema: z.strictObject({ sku: z.string(), quantity: z.number().int().positive() }),
+  outputSchema: z.object({ quantity: z.int().nonnegative() }),
+  async preview({ sku, quantity }) {
+    const stock = await inventory.find(user, sku);
+    if (!stock || quantity > stock.available) throw new Error('Insufficient stock');
+    return {
+      revision: stock.version,
+      summary: `Reserve ${quantity} bottles of ${sku}?`,
+      changes: { available: { before: stock.available, after: stock.available - quantity } },
+    };
+  },
+  execute(args, { idempotencyKey, expectedVersion }) {
+    if (!idempotencyKey || !expectedVersion) throw new Error('Missing approval data');
+    return inventory.reserveOnce(user, args, { idempotencyKey, expectedVersion });
+  },
+  toModelOutput: result => ({ quantity: result.quantity }),
+  reply: result => `Reserved. ${result.quantity} bottles remain.`,
+});
+const agent = createAgent({ model, tools: { stock, reserve } });
+```

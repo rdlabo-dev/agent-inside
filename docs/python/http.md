@@ -32,12 +32,8 @@ first turn without a saved checkpoint can leave a stale ID. If the next
 request returns 404, clear that ID and return the error. Let the user
 start a new chat. Never replay the request automatically.
 
-**Migration.** If you used `thread_id=None` to avoid retaining history,
-change it to `thread_id=False` on an unversioned agent. Passing `None` now
-starts a conversation, just like `agent.thread(id=None)`.
-
-Existing chat routes with versioned actions can now accept decisions.
-Apply [approval permissions](#confirm-a-change) before deploying.
+For one question without saved history, pass `thread_id=False` to an
+unversioned agent. Use a stored thread for [approval](#confirm-a-change).
 
 Use the server's [remaining token count](usage.md) as `limits["token_budget"]`
 when limiting a run. Use `thread.run` or `thread.run_streamed` directly

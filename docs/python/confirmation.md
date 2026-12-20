@@ -17,6 +17,9 @@ Keep the booking, operation ID and current authority in trusted context.
 
 ## Register once, decide per request
 
+For a web app, [accept messages and decisions on one route](http.md#confirm-a-change).
+The loop below shows the same decisions inside a single process.
+
 Bind a [locking conversation store](store-recipes.md#bind-the-operation-journal)
 with a journal for each run. Use a unique server-generated run ID as the
 booking service’s operation ID. Keep both the thread ID and run ID for recovery.

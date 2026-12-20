@@ -38,7 +38,7 @@
   `tools.stock(input)` or `tools.stock(input, { context })` when services are required.
   Bound tools no longer expose `.execute()`. Keep the handler in `tool({ execute })`.
   Direct calls reject invalid arguments and return projected action fields under
-  `output`. Enable [preview matching](docs/typescript/tools.md#preview-a-direct-action)
+  `output`. Enable [preview matching](docs/typescript/direct-tools.md#preview-a-direct-action)
   with `{ preview: true }` for direct writes.
 
 - **Breaking TypeScript changes.** Remove `readOnly` from MCP access and
@@ -171,7 +171,7 @@
   delegated actions before upgrading. Snapshots containing delegated commands are rejected.
   Workspace `stepUp` receives the registered tool object. Compare it by identity.
   Old catalog configurations and unprocessed scope arrays are rejected.
-  [Migrate existing settings](docs/typescript/tool-migration.md)
+  [Earlier migration notes](https://github.com/rdlabo-dev/agent-inside/blob/19663cba0e6653232641a74d145c642ae698baa5/docs/typescript/tool-migration.md)
 - **Breaking Python change.** Register every function in `tools`. Published previews now use the preview function name. A public preview must pass both read and preview access checks and cannot use automatic pagination. Mark writes
   with `@tool(kind=ToolKind.ACTION)` and drafts with `@tool(kind=ToolKind.PROPOSAL)` before moving them out of
   `actions` and `proposals`. Undecorated functions are reads.

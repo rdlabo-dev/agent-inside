@@ -243,7 +243,7 @@ try {
       execFileSync(process.execPath, ['core-only.mjs'], { cwd });
       continue;
     }
-    if (name === 'mcp') {
+    if (name === 'shared') {
       const readme = readFileSync('README.md', 'utf8');
       const snippets = readme.matchAll(/^```js\r?\n([\s\S]*?)^```/gm);
       const [intro, mcp] = Array.from(snippets, match => match[1]);
@@ -256,7 +256,7 @@ try {
       writeFileSync(
         join(cwd, 'intro.mts'),
         `
-        declare const model: import('@agent-inside/core').Provider;
+        declare const model: import('ai').LanguageModel;
         declare const venue: { findTables(guests: number): string[] };
         ${intro}
         ${mcp}
@@ -269,15 +269,16 @@ try {
       assert.ok(first, 'Document the first conversation in a JavaScript block');
       assert.doesNotMatch(first, /from ['"]\./, 'The first conversation must work outside the checkout');
       writeFileSync(join(cwd, 'first.mts'), first);
-      const action = readFileSync('docs/typescript/conversations.md', 'utf8')
-        .split('### Actions and existing tools')[1]
+      const action = readFileSync('docs/typescript/confirmation.md', 'utf8')
+        .split('## Action replies')[1]
         .match(/^```js\r?\n([\s\S]*?)^```/m)[1];
       writeFileSync(
         join(cwd, 'actions.mts'),
         `
-        import { createAgent, tool, ToolKind, type Provider } from '@agent-inside/core';
+        import { createAgent } from '@agent-inside/core/ai-sdk';
+        import { tool, ToolKind } from '@agent-inside/core';
         import { z } from 'zod';
-        declare const model: Provider;
+        declare const model: import('ai').LanguageModel;
         const stock = tool({
           kind: ToolKind.Read, description: 'Count bottles',
           inputSchema: z.object({ sku: z.string() }),
@@ -305,13 +306,10 @@ try {
         toolExample('Look up tables') +
           '\ndeclare const venue: { findTables(guests: number): string[] };\nexport { tables };',
       );
-      writeFileSync(
-        join(cwd, 'migration.mts'),
-        toolExample('Define each operation once', readFileSync('docs/typescript/tool-migration.md', 'utf8')),
-      );
+      copyFileSync('examples/typescript/inventory-tools.ts', join(cwd, 'inventory-tools.mts'));
       const booking = toolExample('Ask what would change');
       writeFileSync(
-        join(cwd, 'booking.mts'),
+        join(cwd, 'http.mts'),
         booking +
           `
         interface BookingService {
@@ -320,27 +318,27 @@ try {
           }>;
           change(guests: number, options: { expectedVersion: string; idempotencyKey: string }): Promise<{ guests: number; totalJPY: number }>;
         }
-        import type { Provider, ThreadStore, Interrupt } from '@agent-inside/core';
-        declare const model: Provider;
+        import type { ThreadStore, Interrupt } from '@agent-inside/core';
+        declare const model: import('ai').LanguageModel;
         declare const conversations: Required<ThreadStore>;
         declare const scope: [string, string];
         declare const context: BookingContext['context'];
         declare function showConfirmation(preview: Omit<Interrupt, 'interruptId'>): Promise<boolean>;
         ${toolExample('Register once, decide per request', readFileSync('docs/typescript/confirmation.md', 'utf8'))}
+        ${toolExample('Share one agent', readFileSync('docs/typescript/http.md', 'utf8'))}
         export { bookingTools };
       `,
       );
-      const screen = toolExample('Restrict a screen to the current shop');
+      const screen = toolExample(
+        'Restrict a screen to the current shop',
+        readFileSync('docs/typescript/screen.md', 'utf8'),
+      );
       writeFileSync(join(cwd, 'screen.mts'), screen + '\nexport { tool, stock };');
       copyFileSync('sdk/typescript/core/test/assistant-types.mts', join(cwd, 'assistant-types.mts'));
       const coreGuide = readFileSync(join(cwd, 'node_modules/@agent-inside/core/README.md'), 'utf8');
       const lookup = coreGuide.match(/^```js\r?\n([\s\S]*?)^```/m)?.[1];
       assert.ok(lookup, 'Include a standalone lookup in the installed Core README');
       writeFileSync(join(cwd, 'lookup.mts'), lookup);
-      writeFileSync(
-        join(cwd, 'http.mts'),
-        readFileSync('docs/typescript/http.md', 'utf8').split('```ts\n')[1].split('```')[0],
-      );
       // Compile the invocation examples against the shipped API.
       copyFileSync('docs/typescript/invocation.mts', join(cwd, 'invocation.mts'));
       const snippet = readFileSync('docs/typescript/providers/README.md', 'utf8').match(
@@ -458,7 +456,8 @@ try {
     // Check all declarations in strict mode, then the consumer in exact mode as well.
     const modes =
       name === 'agent' ? [[], ['--exactOptionalPropertyTypes', '--skipLibCheck']] : [['--exactOptionalPropertyTypes']];
-    const guides = name === 'agent' ? ['provider.mts', 'invocation.mts', 'first.mts', 'lookup.mts', 'http.mts'] : [];
+    const guides =
+      name === 'agent' ? ['provider.mts', 'invocation.mts', 'first.mts', 'lookup.mts', 'actions.mts', 'http.mts'] : [];
     for (const flags of modes)
       compile(
         cwd,
@@ -468,7 +467,7 @@ try {
         'consumer.mts',
         ...guides,
         ...(name === 'agent' && !flags.length
-          ? ['assistant-types.mts', 'actions.mts', 'tables.mts', 'booking.mts', 'migration.mts', 'screen.mts']
+          ? ['assistant-types.mts', 'tables.mts', 'inventory-tools.mts', 'screen.mts']
           : []),
       );
     console.log(name + ' installed, executed and emitted declarations');

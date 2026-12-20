@@ -14,8 +14,8 @@ def tables(guests: int) -> list[str]:
 ```
 
 Use one list for all roles, for example `tools=[tables, edit, update]`.
-Plain functions are reads. When migrating an existing list of writes or
-drafts, mark each function with `@tool(kind=ToolKind.ACTION)` or `@tool(kind=ToolKind.PROPOSAL)` before registering it.
+Plain functions are reads. Mark writes with `@tool(kind=ToolKind.ACTION)`
+and drafts with `@tool(kind=ToolKind.PROPOSAL)`.
 
 Pass `tools=[tables]` to `Agent`. To [serve the same lookup over MCP](mcp.md),
 declare `enabled` with `@tool(kind=ToolKind.READ, enabled=True)` or a permission check.
@@ -119,8 +119,7 @@ def stock(sku: str) -> PublicStock:
     return {"available": row.available, "price": row.price}
 ```
 
-For a fixed record previously annotated as `dict` or `dict[str, Any]`,
-declare the public fields as above. For a collection such as per-store
+For a fixed record, declare only the public fields. For a collection such as per-store
 counts, use `dict[str, int]` only if every key and count can be disclosed.
 An unsupported annotation can prevent the whole MCP catalog from loading.
 

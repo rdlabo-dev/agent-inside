@@ -1,27 +1,24 @@
-# Start a structured conversation
+# Get a typed answer
 
-Use the same agent for text and typed results. Set `output` on the run
-that needs a particular shape. See the [inventory example](../../examples/typescript/structured.ts).
+Reuse `model` and `tools` from the [table lookup](README.md).
+Pass a schema on the run that needs data for a screen.
 
 ```ts
-import { createAgent } from '@agent-inside/core';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 import { z } from 'zod';
 
 const agent = createAgent({ model, tools });
+
 const output = z.strictObject({ message: z.string(), options: z.array(z.string()) });
 const turn = await agent.run('Which tables are available for four tonight?', { output });
-if (turn.finishReason !== 'completed') return turn.toResponse();
-return turn.toResponse({ serialize: value => value });
+if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);
+console.log(turn.output.options);
 ```
 
-### Reply language and choices
+Expect 7 pm and 8 pm in `options`. The schema checks the shape. Confirm availability
+with the booking service before saving. Use `thread.run` for follow-ups.
+Checkpointed turns require text output.
 
-Use the user's language for display text. Express constraints on choices in
-the schema. Use [screenStep](screen.md#optional-controls) to limit proposals
-to the current controls.
-
-### Connect reads and custom replies
-
-Register the [tools](tools.md) once and supply authorized services in
-`context` for each run. Check the [run outcome](invocation.md#get-a-typed-result)
-before rendering. A valid card alone does not confirm a booking.
+For HTTP, [select the public fields](invocation.md#get-a-typed-result) with
+`toResponse({ serialize })`. For interactive controls, [validate the proposal](screen.md#optional-controls)
+against the actions the caller can currently take.

@@ -64,6 +64,6 @@ Keep [each guest’s conversation](conversations.md) private.
 You can [limit token use per guest](usage.md) and
 [share the lookup with external assistants over MCP](mcp.md).
 
-For a screen, [serve a typed result](screen.md) over JSON or SSE.
+[Connect your frontend](http.md) or [return typed data](structured.md) to your screen.
 
 A lookup never holds a table. To change a booking, [ask for approval](confirmation.md).

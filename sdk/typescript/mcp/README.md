@@ -354,7 +354,8 @@ resubmit a write to retrieve additional details. Use a separate Read.
 If execution throws after dispatch and the host supplied a business key,
 Core calls the action's optional `reconcile` once with that key. A confirmed
 commit returns `completed` with `outputOmitted: true`. A definitive
-`not_executed` returns a tool error. Neither case repeats the write.
+non-execution returns a tool error with `structuredContent.status === 'not_executed'`.
+Neither case repeats the write.
 The host must authorize receipt access. Missing evidence, lookup failure
 or an interrupted request can still leave the outcome uncertain.
 

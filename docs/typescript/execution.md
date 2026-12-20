@@ -4,11 +4,11 @@ The connection drops after the service accepts a reservation. Before trying
 again, check whether the write took effect. A checkpoint records where to
 resume. Your service must still recognize a repeated write.
 
-Use a normal `agent.run()` for short requests. For multi-step work, enable
+For the [AI SDK model](README.md) and your inventory tools, enable
 checkpoints on a trusted thread with a persistent, locking conversation store.
 
 ```ts
-import { createAgent } from '@agent-inside/core';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 
 const agent = createAgent({ model, tools })
   .threads({ conversations }, { version: 'inventory-v1', checkpoints: true });

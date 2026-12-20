@@ -15,12 +15,17 @@ over MCP.
 
 ## Examples
 
-Both examples use your app’s `model` and a `venue` the caller can access.
+Start with an authorized `venue` and your app’s `model`. For a runnable example,
+choose [TypeScript](docs/typescript/README.md) or [Python](docs/python/README.md).
 
 ### TypeScript
 
+Pass an AI SDK model directly. For Workers bindings or a custom transport,
+use the [direct provider entry](docs/typescript/providers/README.md).
+
 ```js
-import { ToolKind, createAgent, tool } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 import { bindTools } from '@agent-inside/core/tools';
 import { z } from 'zod';
 
@@ -157,12 +162,14 @@ Your app checks access and saves the change against the approved version.
 | Tools | [Define tools](docs/typescript/tools.md) | [Define tools](docs/python/tools.md) |
 | Model providers | [Choose a connection](docs/typescript/providers/README.md) | [Choose a connection](docs/python/providers/README.md) |
 | MCP server | [Share tools](docs/typescript/mcp.md) | [Share tools](docs/python/mcp.md) |
+| Chat and approval over HTTP | [Fetch](docs/typescript/http.md) | [Starlette](docs/python/http.md) |
 | Conversations | [Continue a conversation](docs/typescript/conversations.md) | [Continue a conversation](docs/python/conversations.md) |
 | Usage and cost | [Limit token use](docs/typescript/usage.md) | [Limit token use](docs/python/usage.md) |
 | Approval and recovery | [Pause and resume an action](docs/typescript/confirmation.md) | [Pause and resume an action](docs/python/confirmation.md) |
 | Examples | [Browse examples](docs/typescript/examples.md) | [Browse examples](docs/python/examples.md) |
 | API reference | [Agent API](docs/typescript/api.md) | [Agent API](docs/python/api.md) |
 
+- [Browse by task](docs/README.md)
 - [How a turn works](docs/architecture.md)
 - [Shared tool contract](docs/tool-contract.md)
 - [SDK differences](docs/sdk-differences.md)
