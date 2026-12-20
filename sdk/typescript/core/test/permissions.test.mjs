@@ -293,49 +293,48 @@ test('a grant revoked during async input validation stops the underlying read', 
   assert.equal(result.errorCode, 'forbidden');
 });
 
-for (const stage of ['preview', 'review', 'no reviewer'])
-  test('revocation prevents further disclosure at ' + stage, async () => {
-    const { actionSdk, lockedStore } = await import('./action-fixture.mjs');
-    let active = true;
-    const seen = [];
-    const agent = createAgent({
-      provider: actionSdk([]),
+test('rejects removed reviewPreview instead of silently skipping a host check', async () => {
+  const { actionSdk, lockedStore } = await import('./action-fixture.mjs');
+  assert.throws(
+    () =>
+      createAgent({
+        provider: actionSdk([]),
+        tools,
+        storage: { conversations: lockedStore() },
+        execution: { version: '1', checkpoints: true, reviewPreview: assert.fail },
+      }),
+    /reviewPreview/,
+  );
+});
 
-      tools: {
-        reserve: tool({
-          enabled: true,
-          kind: 'action',
-          description: 'Reserve',
-          inputSchema: z.object({ sku: z.string() }),
-          approval: 'required',
-          preview() {
-            if (stage !== 'review') active = false;
-            return { revision: '1', summary: 'Private', changes: {} };
-          },
-          execute() {
-            seen.push('execute');
-          },
-        }),
-      },
-      storage: { conversations: lockedStore() },
-      execution: {
-        version: '1',
-        ...(stage !== 'no reviewer' && {
-          async reviewPreview(display) {
-            if (active) active = false;
-            else seen.push(display);
-            return 'continue';
-          },
-        }),
-      },
-    });
-    const result = await agent
-      .thread({ scope: ['alice'] })
-      .run('Reserve red', { context: async () => (active ? policy.context : null) });
-    assert.equal(active, false);
-    assert.deepEqual(seen, []);
-    assert.equal(result.errorCode, 'forbidden');
+test('revocation during preview prevents disclosure without an extra review callback', async () => {
+  const { actionSdk, lockedStore } = await import('./action-fixture.mjs');
+  let active = true;
+  const agent = createAgent({
+    provider: actionSdk([]),
+    tools: {
+      reserve: tool({
+        enabled: ctx => ctx.canRead,
+        kind: 'action',
+        description: 'Reserve',
+        inputSchema: z.object({ sku: z.string() }),
+        preview() {
+          active = false;
+          return { revision: '1', summary: 'Private', changes: {} };
+        },
+        execute: assert.fail,
+      }),
+    },
+    storage: { conversations: lockedStore() },
+    execution: { version: '1' },
   });
+  const result = await agent
+    .thread({ scope: ['alice'] })
+    .run('Reserve red', { context: async () => ({ canRead: active }) });
+  assert.equal(active, false);
+  assert.equal(result.interrupt, undefined);
+  assert.equal(result.errorCode, 'forbidden');
+});
 
 test('AI SDK offers each automatic forecast with its action', async () => {
   const seen = [];

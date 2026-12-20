@@ -54,8 +54,6 @@ export interface ServerOptions<T extends PortableTools> extends ServerInfo {
 /** Configures portable tools for a host that supplies trusted access on each request or SDK registration. */
 export type McpServerOptions<T extends PortableTools> = ServerOptions<T> & { auth?: never };
 export interface RequestAccess<C> {
-  /** Limit this request to reads and proposals, even when a tool can write without confirmation. */
-  readOnly?: boolean;
   /** Challenge a disclosable operation that needs additional OAuth consent. */
   challenge?: ((tool: PortableTools[string]) => Promise<Response | undefined>) | undefined;
   context: C;
@@ -81,7 +79,7 @@ export type AuthenticatedMcpServerOptions<T extends PortableTools> = ServerOptio
   auth: McpAuth<ToolServices<NoInfer<T>>>;
 };
 
-/** Supplies trusted tool context and approval handling. Use readOnly to hide actions. */
+/** Supplies trusted tool context and approval handling. Omit consumeApproval to hide actions. */
 export type McpRequestOptions<T extends PortableTools> = RequestAccess<ToolServices<T>>;
 
 type AccessOptions<T extends PortableTools, A> = A &

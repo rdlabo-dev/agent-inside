@@ -727,8 +727,6 @@ export type ActionPolicy<I, C> = {
     previewInChat?: true;
     preview: Preview<I, C>;
 };
-type Display = Omit<ToolPreview, 'revision'>;
-export type PreviewReview = (display: Display) => Promise<'continue' | 'stop'>;
 
 // tools/registry.d.ts
 import type { StandardSchemaV1 } from '@standard-schema/spec';
@@ -1023,7 +1021,6 @@ export interface AssistantToolSpec extends BoundOptions {
 }
 
 // types/approval.d.ts
-import type { PreviewReview } from '../tools/preview.js';
 export interface InterruptDecision {
     readonly interruptId: string;
     readonly approved: boolean;
@@ -1032,7 +1029,6 @@ export type ExecutionConfig = {
     readonly checkpoints?: true;
     readonly version: string;
     readonly ttlMs?: number;
-    readonly reviewPreview?: PreviewReview;
 };
 
 // types/events.d.ts

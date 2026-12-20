@@ -102,7 +102,6 @@ Generated from source comments by `npm run api:update`.
   - `conversations.load` Read the saved conversation snapshot if present.
   - `conversations.save` Persist the conversation snapshot under its scoped key.
 - `ExecutionConfig` Configure versioned action approvals and optional recovery checkpoints on a locked thread store.
-  - `reviewPreview` Optional host model review. Continuing never satisfies human approval.
 - `Interrupt` Display this preview to the user and return its interruptId with their decision before it expires.
 - `PortableAction` An action registered with tool() that retains its input schema and required application context.
 - `PortableRead` A read registered with tool() that retains its input schema, result type and required context.
@@ -265,7 +264,7 @@ Generated from source comments by `npm run api:update`.
   - `authenticate` Resolve MCP request credentials or return an authentication response.
   - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
   - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
-- `McpRequestOptions` Supplies trusted tool context and approval handling. Use readOnly to hide actions.
+- `McpRequestOptions` Supplies trusted tool context and approval handling. Omit consumeApproval to hide actions.
   - `challenge` Challenge a disclosable operation that needs additional OAuth consent.
   - `consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
 - `McpServer` Handles requests or registers tools on a fresh SDK server using access supplied by the host.

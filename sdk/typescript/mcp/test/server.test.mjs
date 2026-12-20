@@ -66,7 +66,7 @@ test('modern HTTP preserves explicit null in structured results', async t => {
     execute: input => input.value,
   });
   const server = createMcpServer({ name: 'shop', version: '1', tools: { price } });
-  const client = await connect(t, server, { context: {}, readOnly: true }, { pin: '2026-07-28' });
+  const client = await connect(t, server, { context: {} }, { pin: '2026-07-28' });
   assert.ok((await client.listTools()).tools[0].outputSchema);
   for (const value of transport.nullable) {
     const reply = await call(client, 'price', { value });
@@ -730,7 +730,12 @@ test('rejects foreign origins and obsolete access lists before dispatch', async 
   assert.equal((await server.handle(request('https://shop.example.evil'), { context: {} })).status, 403);
   assert.equal((await server.handle(request('https://shop.example'), { context: {}, allowedTools: [] })).status, 403);
   assert.equal((await server.handle(request('https://shop.example'), { context: {}, scopes: undefined })).status, 403);
-  for (const invalid of [{ consumeApproval: null }, { readOnly: 1 }, { challenge: true }])
+  for (const invalid of [
+    { consumeApproval: null },
+    { readOnly: true, consumeApproval: assert.fail },
+    { readOnly: false },
+    { challenge: true },
+  ])
     assert.equal((await server.handle(request('https://shop.example'), { context: {}, ...invalid })).status, 403);
   const inherited = Object.assign(Object.create({ unknownGrant: true }), { context: {} });
   const hidden = Object.defineProperty({ context: {} }, 'unknownGrant', { get: assert.fail });
@@ -1239,7 +1244,7 @@ test('a read-only workspace never evaluates write predicates', async t => {
     execute: assert.fail,
   });
   const server = createMcpServer({ name: 'shop', version: '1', tools: { change } });
-  const client = await connect(t, server, { context: {}, readOnly: true });
+  const client = await connect(t, server, { context: {} });
   assert.deepEqual((await client.listTools()).tools, []);
 });
 for (const mode of ['legacy', { pin: '2026-07-28' }]) {
@@ -1325,7 +1330,7 @@ test('a denied operation never replaces completed results in a legacy batch', as
 
 for (const [mode, revoked] of Object.entries({
   denied: new Response(null, { status: 403 }),
-  readOnly: { context: {}, accessVersion: '1', readOnly: true },
+  obsoleteGrant: { context: {}, accessVersion: '1', readOnly: true, consumeApproval: assert.fail },
   approvalRemoved: { context: {}, accessVersion: '1' },
   rawScopes: { context: {}, accessVersion: '1', scopes: ['read'] },
 })) {
@@ -2115,11 +2120,11 @@ test('immediate app actions require a preview and a host decision over MCP', asy
 
 test('a registered SDK uses the current approval host and rechecks before dispatch', async t => {
   const info = { name: 'shop', version: '1' };
-  const grant = { context: {} };
+  const grant = { context: { canBook: true } };
   let writes = 0;
   const book = tool({
     kind: 'action',
-    enabled: true,
+    enabled: ctx => ctx.canBook,
     approval: 'not_required',
     inputSchema,
     description: 'Book',
@@ -2140,13 +2145,46 @@ test('a registered SDK uses the current approval host and rechecks before dispat
   grant.consumeApproval = async () => undefined;
   assert.deepEqual((await call(client, 'book')).structuredContent, transport.pending);
   grant.consumeApproval = async () => {
-    grant.readOnly = true;
+    grant.context.canBook = false;
     return 'withdrawn';
   };
   assert.equal((await call(client, 'book')).isError, true);
   assert.equal(writes, 0);
-  grant.readOnly = false;
+  assert.deepEqual((await client.listTools()).tools, []);
+  await assert.rejects(call(client, 'book'), { code: transport.invalidParams });
+  grant.context.canBook = true;
+  grant.consumeApproval = async () => {
+    grant.readOnly = true; // Obsolete settings must not silently authorize a write.
+    return 'obsolete';
+  };
+  assert.equal((await call(client, 'book')).isError, true);
+  assert.equal(writes, 0);
+  assert.deepEqual((await client.listTools()).tools, []);
+  await assert.rejects(call(client, 'book'), { code: transport.invalidParams });
+  delete grant.readOnly;
   grant.consumeApproval = async () => 'approved';
   assert.deepEqual((await call(client, 'book')).structuredContent, transport.completed);
   assert.equal(writes, 1);
+});
+
+test('manual HTTP rejects an obsolete grant added while consuming approval', async t => {
+  let writes = 0;
+  const book = tool({
+    kind: 'action',
+    enabled: true,
+    inputSchema,
+    description: 'Book',
+    preview,
+    execute: () => ++writes,
+  });
+  const grant = {
+    context: {},
+    async consumeApproval() {
+      grant.readOnly = true;
+      return 'obsolete';
+    },
+  };
+  const client = await connect(t, createMcpServer({ name: 'shop', version: '1', tools: { book } }), grant);
+  assert.equal((await call(client, 'book')).isError, true);
+  assert.equal(writes, 0);
 });

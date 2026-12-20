@@ -610,15 +610,15 @@ readonly title?: string;
   validate: (call: ToolCall, invalid?: (fields: string[]) => void) => boolean | Promise<boolean>;
   execute(call: ToolCall, ctx: unknown): Promise<
      | {
-     result: unknown;
-     status: "completed";
-   }
-     | {
      proposal: {
         args: object & object;
         name: string;
      };
      status: "confirmation_required";
+   }
+     | {
+     result: unknown;
+     status: "completed";
    }
     | undefined>;
 }
@@ -795,15 +795,15 @@ Validate the proposed call and optionally report invalid fields.
   validate: (call: ToolCall, invalid?: (fields: string[]) => void) => boolean | Promise<boolean>;
   execute(call: ToolCall, ctx: unknown): Promise<
      | {
-     result: unknown;
-     status: "completed";
-   }
-     | {
      proposal: {
         args: object & object;
         name: string;
      };
      status: "confirmation_required";
+   }
+     | {
+     result: unknown;
+     status: "completed";
    }
     | undefined>;
 }
@@ -899,15 +899,15 @@ Validate the proposed call and optionally report invalid fields.
 ```ts
 execute(call: ToolCall, ctx: unknown): Promise<
   | {
-  result: unknown;
-  status: "completed";
-}
-  | {
   proposal: {
      args: object & object;
      name: string;
   };
   status: "confirmation_required";
+}
+  | {
+  result: unknown;
+  status: "completed";
 }
 | undefined>;
 ```
@@ -923,15 +923,15 @@ execute(call: ToolCall, ctx: unknown): Promise<
 
 `Promise`\<
 \| \{
-`result`: `unknown`;
-`status`: `"completed"`;
-\}
-\| \{
 `proposal`: \{
 `args`: `object` & `object`;
 `name`: `string`;
 \};
 `status`: `"confirmation_required"`;
+\}
+\| \{
+`result`: `unknown`;
+`status`: `"completed"`;
 \}
 \| `undefined`\>
 
@@ -1343,15 +1343,15 @@ readonly title?: string;
   validate: (call: ToolCall, invalid?: (fields: string[]) => void) => boolean | Promise<boolean>;
   execute(call: ToolCall, ctx: unknown): Promise<
      | {
-     result: unknown;
-     status: "completed";
-   }
-     | {
      proposal: {
         args: object & object;
         name: string;
      };
      status: "confirmation_required";
+   }
+     | {
+     result: unknown;
+     status: "completed";
    }
     | undefined>;
 }
@@ -1528,15 +1528,15 @@ Validate the proposed call and optionally report invalid fields.
   validate: (call: ToolCall, invalid?: (fields: string[]) => void) => boolean | Promise<boolean>;
   execute(call: ToolCall, ctx: unknown): Promise<
      | {
-     result: unknown;
-     status: "completed";
-   }
-     | {
      proposal: {
         args: object & object;
         name: string;
      };
      status: "confirmation_required";
+   }
+     | {
+     result: unknown;
+     status: "completed";
    }
     | undefined>;
 }
@@ -1632,15 +1632,15 @@ Validate the proposed call and optionally report invalid fields.
 ```ts
 execute(call: ToolCall, ctx: unknown): Promise<
   | {
-  result: unknown;
-  status: "completed";
-}
-  | {
   proposal: {
      args: object & object;
      name: string;
   };
   status: "confirmation_required";
+}
+  | {
+  result: unknown;
+  status: "completed";
 }
 | undefined>;
 ```
@@ -1656,15 +1656,15 @@ execute(call: ToolCall, ctx: unknown): Promise<
 
 `Promise`\<
 \| \{
-`result`: `unknown`;
-`status`: `"completed"`;
-\}
-\| \{
 `proposal`: \{
 `args`: `object` & `object`;
 `name`: `string`;
 \};
 `status`: `"confirmation_required"`;
+\}
+\| \{
+`result`: `unknown`;
+`status`: `"completed"`;
 \}
 \| `undefined`\>
 
@@ -1823,14 +1823,6 @@ readonly checkpoints?: true;
 ```
 
 Persist intermediate results for recovery.
-
-##### reviewPreview?
-
-```ts
-readonly reviewPreview?: PreviewReview;
-```
-
-Optional host model review. Continuing never satisfies human approval.
 
 ##### ttlMs?
 

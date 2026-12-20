@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Breaking TypeScript changes.** Remove `readOnly` from MCP access and
+  omit `consumeApproval` on read-only requests. Use `enabled` with the current
+  context for per-tool access. Move any `execution.reviewPreview` checks to
+  the app before accepting a decision. Recheck business limits at commit.
+  Both removed options are rejected.
+
 - **Breaking changes.** Declare `enabled` on every MCP tool in both SDKs.
   For writes, supply a preview and a host approval path even if the app
   can execute immediately. Registered tools reflect current access on
@@ -87,7 +93,7 @@
   Set Python tool titles on `@tool`. Drafts return `proposed` over MCP.
   An action with `to_model_output` also shares its projected receipt over MCP.
   Move TypeScript `annotations` hints into those entries and set titles on tools.
-  For manual HTTP access, replace `consumeApproval: null` with `readOnly: true`
+  For manual HTTP access, omit `consumeApproval` instead of passing `null`
   and move the third `handle` argument into `access.challenge`. Forward
   `register` when wrapping a manual server for Workers. The `authorization`
   tag is gone. See the [TypeScript](sdk/typescript/mcp/README.md) and

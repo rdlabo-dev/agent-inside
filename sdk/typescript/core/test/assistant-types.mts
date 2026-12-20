@@ -384,6 +384,10 @@ const durable = createAgent({ model: durableMixed.model, tools: { scopedStock } 
   durableMixed.execution,
 );
 
+const obsoleteExecution = { ...durableMixed.execution, reviewPreview: async () => 'continue' };
+// @ts-expect-error The application owns any additional review of the preview.
+createAgent({ model: durableMixed.model, tools: { scopedStock } }).threads(durableMixed.storage, obsoleteExecution);
+
 // @ts-expect-error Checkpointed turns require a thread.
 durable.run(req, scopeOptions);
 // @ts-expect-error Streaming cannot bypass checkpoints.

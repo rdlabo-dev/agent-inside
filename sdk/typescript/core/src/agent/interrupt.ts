@@ -2,7 +2,7 @@ import writePolicy from '../tools/write-policy.js';
 import { checkKeys } from '../utils/options.js';
 import { policy as runtimePolicy, policyText } from '../wasm.js';
 import { encode } from '../utils/json.js';
-import { reviewDisplay, validatePreview } from '../tools/preview.js';
+import { validatePreview } from '../tools/preview.js';
 import { completedAction, unknownAction, unexecutedAction } from '../tools/receipt.js';
 import { checkpointPolicy, matchesCheckpoint } from '../conversation/checkpoint.js';
 import { restore, snapshot, type Conversation } from '../context/conversation.js';
@@ -44,7 +44,6 @@ const executionKeys = {
   version: true,
   ttlMs: true,
   checkpoints: true,
-  reviewPreview: true,
 } satisfies Record<keyof ExecutionConfig, true>;
 
 export function executionFor(settings: ExecutionConfig | undefined, { catalog, names }: Runtime, store?: StateStore) {
@@ -58,9 +57,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
     if (handler) handlers.set(operation.name, handler);
   }
   const interrupts = handlers.size > 0;
-  const { version, ttlMs = writePolicy.approvalTtlMs, checkpoints: enabled = false, reviewPreview } = settings;
-  if (reviewPreview !== undefined && typeof reviewPreview !== 'function')
-    throw new TypeError('Expected a preview reviewer');
+  const { version, ttlMs = writePolicy.approvalTtlMs, checkpoints: enabled = false } = settings;
   if (typeof enabled !== 'boolean' || !(interrupts || enabled))
     throw new TypeError('Enable checkpoints for a read-only thread');
   if (
@@ -91,7 +88,6 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
   return {
     checkpoints,
     interrupts,
-    reviewPreview,
     finishWrite,
     pending(id: string, session: AuthorizedThread, command: Pending) {
       const { interruptId, name, summary, expiresAt } = command;
@@ -334,9 +330,6 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
         if (error instanceof RenewApproval) {
           try {
             signal?.throwIfAborted();
-            if (observation.reauthorize) await observation.reauthorize();
-            if (Date.now() >= command.expiresAt || !(await reviewDisplay(error.preview, observation.reviewPreview)))
-              throw new AccessRevoked();
             if (observation.reauthorize) await observation.reauthorize();
             signal?.throwIfAborted();
             if (Date.now() >= command.expiresAt) throw new Expired();

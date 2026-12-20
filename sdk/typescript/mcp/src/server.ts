@@ -60,14 +60,13 @@ export function createMcpServer<T extends PortableTools>(
   return buildServer(options);
 }
 
-const requestKeys = ['context', 'consumeApproval', 'challenge', 'readOnly'];
+const requestKeys = ['context', 'consumeApproval', 'challenge'];
 const bearerKeys = [...requestKeys, 'accessVersion'];
 function validAccess<C>(access: RequestAccess<C> & { accessVersion?: string }, bearer: boolean) {
   return (
     knownKeys(access, bearer ? bearerKeys : requestKeys) &&
     !!access.context &&
     typeof access.context === 'object' &&
-    (access.readOnly === undefined || typeof access.readOnly === 'boolean') &&
     (access.consumeApproval === undefined || typeof access.consumeApproval === 'function') &&
     (access.challenge === undefined || typeof access.challenge === 'function') &&
     (!bearer || (typeof access.accessVersion === 'string' && !!access.accessVersion.trim()))
@@ -183,8 +182,12 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
     target?: SdkServer,
   ) {
     const version = 'accessVersion' in access ? access.accessVersion : undefined;
+    // The host can change a grant between listing, approval and dispatch.
+    function currentAccess() {
+      return validAccess(access, !!auth);
+    }
     function visible(entry: (typeof catalog)[number], grant: McpRequestOptions<T>) {
-      if (entry.action && (grant.readOnly || !grant.consumeApproval || !entry.hasPreview)) return false;
+      if (entry.action && (!grant.consumeApproval || !entry.hasPreview)) return false;
       return entry.enabled(grant.context);
     }
     const sdk =
@@ -208,7 +211,7 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
     });
     function lookup(name: unknown) {
       if (batch) batch.operations++;
-      const operation = catalog.find(entry => entry.tool.name === name && visible(entry, access));
+      const operation = currentAccess() && catalog.find(entry => entry.tool.name === name && visible(entry, access));
       if (!operation) {
         if (batch && typeof name === 'string' && Object.hasOwn(tools, name)) batch.denied = tools[name]!;
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Unknown tool');
@@ -252,6 +255,7 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
               )
                 return;
             } else if (
+              currentAccess() &&
               access.context === context &&
               (!action || access.consumeApproval === consumeApproval) &&
               visible(operation, access)
@@ -345,7 +349,7 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
     );
     server.setRequestHandler('tools/list', ({ params }) => {
       if (batch) batch.operations++;
-      const offered = catalog.filter(entry => visible(entry, access));
+      const offered = currentAccess() ? catalog.filter(entry => visible(entry, access)) : [];
       const cursor = params?.cursor;
       const offset = cursor === undefined ? 0 : Number(cursor);
       if (
