@@ -366,7 +366,8 @@ export type { PortableRead, PortableAction, ToolOperation, Tools, ToolServices }
 export { ToolKind } from './tools/define.js';
 export { memoryThreadStore } from './conversation/thread-store.js';
 export type { ThreadStore } from './conversation/thread-store.js';
-export { AgentErrorCode, agentError, errorMessage } from './transport/errors.js';
+export { AgentErrorCode, errorMessage } from './types/errors.js';
+export { agentError } from './transport/errors.js';
 export { readAgentRequest } from './transport/input.js';
 export type { ThreadStorage as AgentStorage } from './agent/assemble.js';
 
@@ -903,22 +904,7 @@ declare const _default: {
 };
 
 // transport/errors.d.ts
-export declare const AgentErrorCode: Readonly<{
-    readonly InvalidRequest: 'invalid_request';
-    readonly Forbidden: 'forbidden';
-    readonly MethodNotAllowed: 'method_not_allowed';
-    readonly UnsupportedMediaType: 'unsupported_media_type';
-    readonly ThreadNotFound: 'thread_not_found';
-    readonly ThreadConflict: 'thread_conflict';
-    readonly Exhausted: 'exhausted';
-    readonly BudgetExceeded: 'budget_exceeded';
-    readonly RateLimited: 'rate_limited';
-    readonly Unavailable: 'unavailable';
-    readonly Cancelled: 'cancelled';
-    readonly Internal: 'internal_error';
-}>;
-export type AgentErrorCode = (typeof AgentErrorCode)[keyof typeof AgentErrorCode];
-export declare function errorMessage(code: AgentErrorCode): string;
+import { type AgentErrorCode } from '../types/errors.js';
 export declare function agentError(code: AgentErrorCode, message?: string): Response;
 
 // transport/input.d.ts
@@ -927,13 +913,6 @@ export declare function readAgentRequest(request: Request): Promise<{
     message: AgentInput;
     body: Record<string, unknown>;
 }>;
-
-// transport/projection.d.ts
-export type JsonBody<B> = B extends PromiseLike<unknown> | CallableFunction | NewableFunction ? never : B extends readonly unknown[] ? {
-    [K in keyof B]: JsonBody<B[K]>;
-} : B extends object ? {
-    [K in keyof B]: JsonBody<B[K]> | Extract<B[K], undefined>;
-} : B extends string | number | boolean | null ? B : never;
 
 // transport/reply.d.ts
 import type { StandardSchemaV1 } from '@standard-schema/spec';
@@ -1048,10 +1027,28 @@ export type ExecutionConfig = {
     readonly ttlMs?: number;
 };
 
+// types/errors.d.ts
+export declare const AgentErrorCode: Readonly<{
+    readonly InvalidRequest: 'invalid_request';
+    readonly Forbidden: 'forbidden';
+    readonly MethodNotAllowed: 'method_not_allowed';
+    readonly UnsupportedMediaType: 'unsupported_media_type';
+    readonly ThreadNotFound: 'thread_not_found';
+    readonly ThreadConflict: 'thread_conflict';
+    readonly Exhausted: 'exhausted';
+    readonly BudgetExceeded: 'budget_exceeded';
+    readonly RateLimited: 'rate_limited';
+    readonly Unavailable: 'unavailable';
+    readonly Cancelled: 'cancelled';
+    readonly Internal: 'internal_error';
+}>;
+export type AgentErrorCode = (typeof AgentErrorCode)[keyof typeof AgentErrorCode];
+export declare function errorMessage(code: AgentErrorCode): string;
+
 // types/events.d.ts
 import type { Tier } from './provider.js';
 import type { Sample, UsageRecord } from './usage.js';
-import type { AgentErrorCode } from '../transport/errors.js';
+import type { AgentErrorCode } from './errors.js';
 import type { ToolStatus } from '../tools/outcomes.js';
 export declare const FinishReason: Readonly<{
     readonly Completed: 'completed';
@@ -1240,8 +1237,7 @@ export type StructuredTransport = (query: StructuredQuery & {
 import type { TurnUsage, UsageRecord } from './usage.js';
 import type { Interrupt } from './wire.js';
 import type { FinishReason, TraceEntry } from './events.js';
-import type { JsonBody } from '../transport/projection.js';
-import type { AgentErrorCode } from '../transport/errors.js';
+import type { AgentErrorCode } from './errors.js';
 export type Usage = Pick<TurnUsage, 'cost' | 'calls' | 'budgetStopped'> & {
     totalTokens: number | null;
     entries: readonly UsageRecord[];
@@ -1257,6 +1253,11 @@ interface TurnDetails<I> extends TurnAccounting<Usage> {
     text: string;
     threadId: I;
 }
+type JsonBody<B> = B extends PromiseLike<unknown> | CallableFunction | NewableFunction ? never : B extends readonly unknown[] ? {
+    [K in keyof B]: JsonBody<B[K]>;
+} : B extends object ? {
+    [K in keyof B]: JsonBody<B[K]> | Extract<B[K], undefined>;
+} : B extends string | number | boolean | null ? B : never;
 type PublicResponse = {
     toResponse(): Response;
 };

@@ -1,8 +1,7 @@
 import type { TurnUsage, UsageRecord } from './usage.js';
 import type { Interrupt } from './wire.js';
 import type { FinishReason, TraceEntry } from './events.js';
-import type { JsonBody } from '../transport/projection.js';
-import type { AgentErrorCode } from '../transport/errors.js';
+import type { AgentErrorCode } from './errors.js';
 
 /** Calls and charges for the whole run, including review and retries. Incomplete totals are null. */
 export type Usage = Pick<TurnUsage, 'cost' | 'calls' | 'budgetStopped'> & {
@@ -28,6 +27,16 @@ interface TurnDetails<I> extends TurnAccounting<Usage> {
   text: string;
   threadId: I;
 }
+type JsonBody<B> = B extends PromiseLike<unknown> | CallableFunction | NewableFunction
+  ? never
+  : B extends readonly unknown[]
+    ? { [K in keyof B]: JsonBody<B[K]> }
+    : B extends object
+      ? { [K in keyof B]: JsonBody<B[K]> | Extract<B[K], undefined> }
+      : B extends string | number | boolean | null
+        ? B
+        : never;
+
 type PublicResponse = {
   /** Convert the turn result to an HTTP response. */
   toResponse(): Response;

@@ -21,7 +21,8 @@ export { ToolKind } from './tools/define.js';
 export { memoryThreadStore } from './conversation/thread-store.js';
 export type { ThreadStore } from './conversation/thread-store.js';
 
-export { AgentErrorCode, agentError, errorMessage } from './transport/errors.js';
+export { AgentErrorCode, errorMessage } from './types/errors.js';
+export { agentError } from './transport/errors.js';
 export { readAgentRequest } from './transport/input.js';
 
 export type { ThreadStorage as AgentStorage } from './agent/assemble.js';

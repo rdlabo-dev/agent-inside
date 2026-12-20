@@ -1,6 +1,6 @@
 import type { Tier } from './provider.js';
 import type { Sample, UsageRecord } from './usage.js';
-import type { AgentErrorCode } from '../transport/errors.js';
+import type { AgentErrorCode } from './errors.js';
 import type { ToolStatus } from '../tools/outcomes.js';
 
 /** How a run ended. Check for interruption before treating the reply as complete. */

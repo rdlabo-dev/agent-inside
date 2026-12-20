@@ -1,7 +1,8 @@
 import type { Observer, StreamSignal } from '../types/events.js';
 import { usageSummary } from '../usage/cost.js';
 import { failureReason } from './turn.js';
-import { agentError, type AgentErrorCode } from '../transport/errors.js';
+import { agentError } from '../transport/errors.js';
+import type { AgentErrorCode } from '../types/errors.js';
 import type { Control } from '../conversation/control.js';
 import { Observation } from '../conversation/observation.js';
 import type { ThreadState } from '../conversation/thread-state.js';

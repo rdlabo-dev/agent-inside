@@ -31,8 +31,9 @@ ownership across the runtime and its hosts.
 | MCP | Shared action recovery rules | The official SDK owns protocol handling. MCP adapters enforce discovery, recheck access and project receipts. The app consumes approval. |
 | Events | Ordering, public failure categories and retry safety | Native exceptions, cancellation, delivery, OpenTelemetry export and framework integration |
 
-The [HTTP adapter](../sdk/typescript/core/src/transport/errors.ts) owns
-public error defaults. `npm run api:update` derives the Python table.
+The [SDK error contract](../sdk/typescript/core/src/types/errors.ts) defines
+codes and default messages. The [HTTP adapter](../sdk/typescript/core/src/transport/errors.ts)
+maps them to HTTP statuses. `npm run api:update` derives the Python table.
 The Python journal also reports a stale revision. Do not infer the error
 from status alone. For example, both a budget limit and a provider rate
 limit return 429. HTTP negotiation and serialization stay outside Rust.

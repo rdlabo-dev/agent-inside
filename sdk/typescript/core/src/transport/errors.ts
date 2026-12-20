@@ -1,48 +1,28 @@
-/** Stable machine-readable codes for assistant failures; clients translate these, not messages. */
-export const AgentErrorCode = Object.freeze({
-  InvalidRequest: 'invalid_request',
-  Forbidden: 'forbidden',
-  MethodNotAllowed: 'method_not_allowed',
-  UnsupportedMediaType: 'unsupported_media_type',
-  ThreadNotFound: 'thread_not_found',
-  ThreadConflict: 'thread_conflict',
-  Exhausted: 'exhausted',
-  BudgetExceeded: 'budget_exceeded',
-  RateLimited: 'rate_limited',
-  Unavailable: 'unavailable',
-  Cancelled: 'cancelled',
-  Internal: 'internal_error',
-} as const);
+import { errorMessage, type AgentErrorCode } from '../types/errors.js';
 
-export type AgentErrorCode = (typeof AgentErrorCode)[keyof typeof AgentErrorCode];
-
-const errors = {
-  invalid_request: [400, 'Invalid request.'],
-  forbidden: [403, 'Access denied.'],
-  method_not_allowed: [405, 'Use POST for assistant requests.'],
-  unsupported_media_type: [415, 'Unsupported request or attachment media type.'],
-  thread_not_found: [404, 'Thread not found.'],
-  thread_conflict: [409, 'Thread already exists.'],
-  exhausted: [422, 'Could not complete this request. Please clarify your question.'],
-  budget_exceeded: [429, 'The token budget has been exhausted.'],
-  rate_limited: [429, 'Too many requests. Please try again shortly.'],
-  unavailable: [503, 'Assistant unavailable.'],
-  cancelled: [499, 'Request cancelled.'],
-  internal_error: [500, 'Assistant request failed.'],
-} satisfies Record<AgentErrorCode, [number, string]>;
+const statuses = {
+  invalid_request: 400,
+  forbidden: 403,
+  method_not_allowed: 405,
+  unsupported_media_type: 415,
+  thread_not_found: 404,
+  thread_conflict: 409,
+  exhausted: 422,
+  budget_exceeded: 429,
+  rate_limited: 429,
+  unavailable: 503,
+  cancelled: 499,
+  internal_error: 500,
+} satisfies Record<AgentErrorCode, number>;
 
 // Only runtime errors may cross the stream boundary. Never relay arbitrary
 // response bodies, exception messages or upstream diagnostics.
 const codes = new WeakMap<Response, AgentErrorCode>();
 
-/** Return the default display message for an agent error code. */
-export function errorMessage(code: AgentErrorCode) {
-  return errors[code][1];
-}
-
 /** Create a JSON error response with the HTTP status for the code and an optional public message. */
 export function agentError(code: AgentErrorCode, message?: string) {
-  const [status, fallback] = errors[code];
+  const fallback = errorMessage(code);
+  const status = statuses[code];
   const headers = new Headers({ 'Cache-Control': 'no-store' });
   if (status === 405) headers.set('Allow', 'POST');
   const response = Response.json({ code, message: message ?? fallback }, { status, headers });
@@ -55,11 +35,11 @@ export function responseCode(response: Response) {
 }
 function statusCode(status: number): AgentErrorCode {
   switch (status) {
-    case 403:
+    case statuses.forbidden:
       return 'forbidden';
-    case 429:
+    case statuses.budget_exceeded:
       return 'budget_exceeded';
-    case 503:
+    case statuses.unavailable:
       return 'unavailable';
     default:
       return 'internal_error';
@@ -68,5 +48,5 @@ function statusCode(status: number): AgentErrorCode {
 
 export function streamError(status: number, response?: Response) {
   const code = (response && codes.get(response)) ?? statusCode(status);
-  return JSON.stringify({ status, code, message: errors[code][1] });
+  return JSON.stringify({ status, code, message: errorMessage(code) });
 }

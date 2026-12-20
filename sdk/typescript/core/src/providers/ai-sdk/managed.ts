@@ -1,6 +1,6 @@
 import { loadSdk } from './sdk.js';
 import { mediaRouter, type MediaReviewer, type MediaSupport } from './media.js';
-import type { ThreadExecution, Runtime, ModelFacts } from '../../types/runtime.js';
+import type { ConversationResult, ThreadExecution, Runtime, ModelFacts } from '../../types/runtime.js';
 
 import { inputLimits } from '../../context/live-history.js';
 import { stepLimit } from '../../usage/invocation.js';
@@ -9,7 +9,6 @@ import { languageInstructions } from '../../tools/replies.js';
 import { isRead, evidenceInstructions } from '../../tools/reads.js';
 import { lookupQuestion, readOptions, turnClassifier, initialRead } from '../../routing/questions.js';
 import { registerTools, type AssistantTools } from './registry.js';
-import type { ConversationResult } from '../../transport/http.js';
 import { prepareConversation, snapshot, recentWindow } from '../../context/conversation.js';
 import type { Conversation } from '../../context/conversation.js';
 export type { Conversation } from '../../context/conversation.js';
