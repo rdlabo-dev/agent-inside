@@ -148,7 +148,7 @@ characters. Choose distinct names within this limit.
 
 With both operations available, the framework explains that an explicit
 change can go straight to the action and that a prior preview is unnecessary.
-It mentions required confirmation when known. With just the read, there
+With just the read, there
 is no invitation to call a hidden action. No prompt configuration is needed.
 These descriptions guide selection. They cannot establish the user's intent.
 Withhold immediate writes until the host has established an execution request.

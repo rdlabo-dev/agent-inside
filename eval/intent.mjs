@@ -49,7 +49,7 @@ async function probe([question, expected], session, gateway, scripted, mode = 'd
           next(input) {
             const check = mode === 'independent' ? assert.doesNotMatch : assert.match;
             check(input.tools.find(t => t.name === 'preview_update').description, /call update directly/i);
-            check(input.tools.find(t => t.name === 'update').description, /preview.*required confirmation/i);
+            check(input.tools.find(t => t.name === 'update').description, /no prior preview call is needed/i);
             const name = step++ === 0 && scripted;
             proposals.push([name || 'answer_question']);
             return name ? { name, args: { guests: 4 } } : { text: '回答' };

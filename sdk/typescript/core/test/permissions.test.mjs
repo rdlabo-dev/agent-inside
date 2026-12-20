@@ -345,6 +345,7 @@ test('AI SDK offers each automatic forecast with its action', async () => {
 
       description,
       inputSchema: z.object({ sku: z.string() }),
+      approval: () => 'not_required',
       previewInChat: true,
       preview({ sku }) {
         seen.push(description);
@@ -380,7 +381,7 @@ test('AI SDK offers each automatic forecast with its action', async () => {
     'release',
     'reserve',
   ]);
-  assert.match(calls[0].tools.find(t => t.name === 'release').description, /required confirmation/);
+  assert.doesNotMatch(calls[0].tools.find(t => t.name === 'release').description, /required confirmation/);
   assert.match(calls[0].tools.find(t => t.name === 'preview_release').description, /call release directly/);
 });
 

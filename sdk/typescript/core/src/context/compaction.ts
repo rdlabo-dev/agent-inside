@@ -1,3 +1,5 @@
+import policy from '../loop/policy.js';
+
 // An opaque position in the application's immutable, authorized transcript.
 // Keep original rows and exact observations outside this replaceable summary.
 /** An accepted summary and the last turn it covers. */
@@ -27,7 +29,7 @@ export interface Memory {
   batch?: { through: string; turns: string[]; ids: string[] };
 }
 
-export const recentTurns = 3;
+export const recentTurns = policy.recentTurns;
 export const maxSummaryLength = 1200;
 export const maxBatchTurns = 8;
 const batchBytes = 12288;

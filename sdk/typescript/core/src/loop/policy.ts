@@ -10,5 +10,6 @@ export default {
     "transient",
     "invalid_request"
   ],
-  "maxSteps": 4294967295
+  "maxSteps": 4294967295,
+  "recentTurns": 3
 } as const;

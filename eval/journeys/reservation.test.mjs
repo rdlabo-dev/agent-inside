@@ -269,7 +269,7 @@ for (const channel of ['sdk', 'workers']) {
       ['preview_update', 'update'],
     );
     assert.equal(/call update directly/i.test(pair[0].description), true);
-    assert.equal(/preview and required confirmation/i.test(pair[1].description), true);
+    assert.equal(/no prior preview call is needed/i.test(pair[1].description), true);
   });
 
   for (const [label, proposal] of Object.entries({

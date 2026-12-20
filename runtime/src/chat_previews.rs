@@ -37,7 +37,7 @@ pub fn pairs(input: &str) -> Option<String> {
         result.push(json!({
             "action": action, "read": read, "description": preview,
             "pairedRead": append(&preview, &format!("For explicit change requests, call {action} directly.")),
-            "pairedAction": append(description, "Includes preview and required confirmation. No prior preview call is needed.")
+            "pairedAction": append(description, "Includes a preview. No prior preview call is needed.")
         }));
     }
     serde_json::to_string(&result).ok()

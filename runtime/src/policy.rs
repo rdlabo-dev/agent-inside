@@ -75,6 +75,7 @@ mod export {
             ),
         );
         let policy = json!({
+            "recentTurns": 3,
             "defaultSteps": DEFAULT_STEPS,
             "defaultRetries": DEFAULT_RETRIES,
             "maxSteps": u32::MAX,

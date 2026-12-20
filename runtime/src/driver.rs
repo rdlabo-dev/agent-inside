@@ -54,6 +54,19 @@ impl State {
             pending: false,
         }
     }
+    // An explicit classifier may have observable effects even with one model.
+    pub fn classify_turn(
+        &self,
+        automatic: bool,
+        single_model: bool,
+        has_reads: bool,
+        keep_choices: bool,
+    ) -> bool {
+        !automatic || !single_model || (has_reads && !keep_choices)
+    }
+    pub fn initial_read(&self, steered: bool, restored: bool, observed: bool) -> bool {
+        !steered && !restored && !observed
+    }
     pub fn route_begin(
         &mut self,
         classified: bool,

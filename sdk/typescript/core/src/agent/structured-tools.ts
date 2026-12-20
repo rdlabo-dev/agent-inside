@@ -30,7 +30,7 @@ export function structuredTools<Context extends object>(options: {
 
   const successfulSteps = new Set<number>();
   function routing() {
-    return { read: successfulSteps.size ? undefined : initialRead(options.observation, options.metadata?.read) };
+    return { read: initialRead(options.observation, options.metadata?.read, successfulSteps.size > 0) };
   }
   function query(step: number) {
     if (progress.stopped) return { tools: [], input: [], required: undefined };
