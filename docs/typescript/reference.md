@@ -147,7 +147,6 @@ Generated from source comments by `npm run api:update`.
 ### Values
 
 - `defineProvider` Connect a model service to the built-in reviewed tool loop.
-- `openAICompatible` Direct Chat Completions connection with independent routing and review requests.
 
 ### Types
 

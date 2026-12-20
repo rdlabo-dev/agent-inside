@@ -52,7 +52,6 @@ Public
 - ProviderOptions
 - StructuredTransport
 - defineProvider
-- openAICompatible
 
 ## @agent-inside/core/client
 
@@ -384,12 +383,6 @@ export interface DirectProvider<Id extends string> {
     };
 }
 export declare function defineProvider<const Id extends string>(options: ProviderOptions<Id>): DirectProvider<Id>;
-export declare function openAICompatible<const Id extends string>(options: {
-    baseURL: string;
-    apiKey: string;
-    model: Id;
-    decide?: DecisionProvider | string;
-}): DirectProvider<Id>;
 
 // providers/ai-sdk/agent.d.ts
 import type { LanguageModel } from 'ai';

@@ -1186,7 +1186,12 @@ test('closed streams and rejected observers do not lose charges after final stor
 for (const [usage, expected, status] of [
   [{ inputTokens: { total: 12 }, outputTokens: {} }, 12, 'unknown'],
   [{ inputTokens: {}, outputTokens: { total: 7 } }, 7, 'unknown'],
-  [{ inputTokens: { total: 0 }, outputTokens: { total: 0 } }, 0, 'reported'],
+  [{ inputTokens: { total: 8 }, outputTokens: { total: 0 }, raw: { prompt_tokens: 8 } }, 8, 'unknown'],
+  [
+    { inputTokens: { total: 0 }, outputTokens: { total: 0 }, raw: { prompt_tokens: 0, completion_tokens: 0 } },
+    0,
+    'reported',
+  ],
   [{ inputTokens: { total: 12 }, outputTokens: {}, raw: { total_tokens: 15 } }, 15, 'reported'],
 ])
   test('SDK reports ' + status + ' when counting ' + expected + ' tokens', async () => {

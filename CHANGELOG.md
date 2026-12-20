@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Breaking TypeScript provider changes.** Replace the `jev` callback and Chat Completions `reviewer` option with `decide`. For AI SDK models, import `createAgent` and `AgentOptions` from `@agent-inside/core/ai-sdk`. Replace `aiSdk(...)` with `createAgent({ model, decide, tools })`. Pass a model or a full tier map. Use `decisions(model)` in place of `aiSdkDecisions(model)` only when a callback is required. For custom transports, `defineProvider({ models, generate })` assumes tool support. Declare capabilities to support per-run output caps.
+- **Breaking TypeScript provider changes.** Replace `openAICompatible()` with an [AI SDK provider](docs/typescript/providers/chat-completions.md). Replace the `jev` callback with `decide`. For AI SDK models, import `createAgent` and `AgentOptions` from `@agent-inside/core/ai-sdk`. Replace `aiSdk(...)` with `createAgent({ model, decide, tools })`. Pass a model or a full tier map. Use `decisions(model)` in place of `aiSdkDecisions(model)` only when a callback is required. For custom transports, `defineProvider({ models, generate })` assumes tool support. Declare capabilities to support per-run output caps.
   - Replace `openRouter(key)` and `vercelGateway(key)` with application-selected AI SDK models. For dedicated decisions see [OpenRouter](docs/typescript/providers/openrouter.md) and [Vercel](docs/typescript/providers/vercel.md).
   - Pass `workersProvider(ai, gatewayId, { models })` a model ID or tier map. To preserve the old tiers use `{ routine: 'gpt-6-luna', reasoning: 'gpt-6.1-terra', advanced: 'gpt-6.3-astra' }`. Prefix each ID with `openai/` for OpenRouter or Vercel.
 

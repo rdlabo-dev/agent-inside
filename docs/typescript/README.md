@@ -9,32 +9,27 @@ narrow to 8 pm. No installation or API key is needed.
 ## Ask about a table
 
 ```sh
-npm install @agent-inside/core 'zod@^4.5.4'
+npm install @agent-inside/core 'ai@^7.1.15' '@ai-sdk/provider-utils@^5.0.96' 'zod@^4.5.4' @openrouter/ai-sdk-provider@3.1.0
 ```
 
-If you already have a [model connection](providers/README.md), use it in place
-of the sample model. For an [AI SDK model](providers/README.md#ai-sdk), import `createAgent` from `@agent-inside/core/ai-sdk` and pass the model directly. Keep the same tools.
+Already have an [AI SDK model](providers/README.md#ai-sdk)? Pass it directly to `createAgent` and skip the OpenRouter setup.
 
 To try the whole conversation in one file, use Node.js 22.19+ and save the
 following as `first.mjs`. Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`
-on the server. Pick a Chat Completions model
-with forced function selection and `parallel_tool_calls` support.
+on the server. Choose a model that supports tool calls and structured output.
 Run `node first.mjs`. **This makes paid requests**, including review calls.
 
 ```js
-import { ToolKind, createAgent, tool } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
-import { openAICompatible } from '@agent-inside/core/provider';
+import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { z } from 'zod';
 
 const key = process.env.OPENROUTER_API_KEY;
 const id = process.env.OPENROUTER_MODEL;
 if (!key || !id) throw new Error('Set OPENROUTER_API_KEY and OPENROUTER_MODEL');
-const model = openAICompatible({
-  baseURL: 'https://openrouter.ai/api/v1',
-  apiKey: key,
-  model: id,
-});
+const model = createOpenRouter({ apiKey: key })(id);
 
 const venue = {
   findTables(guests = 2) {

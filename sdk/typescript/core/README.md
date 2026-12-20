@@ -7,33 +7,28 @@ with the party size the model supplies.
 
 ## First lookup with OpenRouter
 
-Use Node.js 22.19 or newer on the server. This example uses the direct
-Chat Completions adapter and Zod to validate the lookup input.
+Use Node.js 22.19 or newer on the server. This example uses the OpenRouter AI SDK provider and Zod to validate the lookup input.
 
 ```sh
-npm install @agent-inside/core 'zod@^4.5.4'
+npm install @agent-inside/core 'ai@^7.1.15' '@ai-sdk/provider-utils@^5.0.96' 'zod@^4.5.4' @openrouter/ai-sdk-provider@3.1.0
 ```
 
 **Running this example sends paid requests to OpenRouter.**
 
-Choose a model and endpoint that support forced function selection and
-`parallel_tool_calls`. Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` on
+Choose a model that supports tool calls and structured output. Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` on
 the server. Save this file as `first.mjs` and run `node first.mjs`.
 
 ```js
-import { ToolKind, createAgent, tool } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
-import { openAICompatible } from '@agent-inside/core/provider';
+import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { z } from 'zod';
 
 const key = process.env.OPENROUTER_API_KEY;
 const id = process.env.OPENROUTER_MODEL;
 if (!key || !id) throw new Error('Set OPENROUTER_API_KEY and OPENROUTER_MODEL');
-const model = openAICompatible({
-  baseURL: 'https://openrouter.ai/api/v1',
-  apiKey: key,
-  model: id,
-});
+const model = createOpenRouter({ apiKey: key })(id);
 
 const venue = {
   findTables(guests = 2) {

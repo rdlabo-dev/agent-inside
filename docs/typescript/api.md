@@ -9,8 +9,7 @@ Here you can look up how to register tools, run a turn and read its result.
 ## Register once
 
 Import `createAgent` from `@agent-inside/core` for direct connections,
-including [Chat Completions](providers/chat-completions.md), custom transports
-and Workers AI. The root also exports the `AgentOptions`
+including custom transports and Workers AI. The root also exports the `AgentOptions`
 and `Provider` types. For a single [AI SDK model](providers/README.md#ai-sdk),
 import `createAgent` and `AgentOptions` from `@agent-inside/core/ai-sdk`. Pass a model directly or use `model: { routine, reasoning, advanced }`. Set `decide` to a model or a decision function when needed.
 
@@ -310,7 +309,6 @@ version as Core.
 | Cloudflare authorization Worker | [`@agent-inside/auth/cloudflare`](../../sdk/typescript/auth/README.md#cloudflare-workers) | Private Service Binding |
 | OpenTelemetry | [`@agent-inside/otel`](../../sdk/typescript/otel/) | `@opentelemetry/api@^1.10.0` |
 
-For a direct Chat Completions connection, Core alone is enough.
 Check the imports you use for additional dependencies.
 
 | Core import | Install alongside Core |

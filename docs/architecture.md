@@ -104,12 +104,8 @@ The managed assistant keeps a compact index of the full conversation and a separ
 ## The turn loop
 
 A conversational run produces one **turn**. Each answer-model sample is a **step**.
-For direct connections, the main connection handles classification.
-An independent `reviewer` checks proposals when configured. Otherwise the
-main connection also handles review. With one effective model, no explicit
-classifier and no extra routing questions, the
-[built-in direct connection](typescript/providers/chat-completions.md#choose-a-reviewer)
-can skip difficulty classification. Proposed operations still require review. Ordinary replies go through local validation. Explicit media review also checks replies.
+With one effective model, no explicit classifier and no extra routing questions,
+the [default routing policy](typescript/providers/README.md) can skip difficulty classification. Proposed operations still require review. Ordinary replies go through local validation. Explicit media review also checks replies.
 Model-based checks consume tokens without using generation steps.
 
 The [Rust driver](../runtime/src/driver.rs) directs the turn. The

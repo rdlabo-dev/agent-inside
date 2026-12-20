@@ -3,15 +3,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAI } from 'agents/models/ai-sdk';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import { createAgent, tool, ToolKind } from '@agent-inside/core';
-import { openAICompatible } from '@agent-inside/core/provider';
-import { createAgent as createSdkAgent } from '@agent-inside/core/ai-sdk';
+import { tool, ToolKind } from '@agent-inside/core';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 import { z } from 'zod';
 
 const endpoint = { baseURL: 'https://mock.invalid/v1', apiKey: 'mock' };
 const gateway = { id: 'inventory', skipCache: true, collectLog: false, requestTimeoutMs: 4000 };
 
-for (const route of ['direct', 'compatible', 'binding']) {
+for (const route of ['compatible', 'binding']) {
   test(route + ' reads the same stock with a separate reviewer', async t => {
     const requests = [];
     let reads = 0;
@@ -19,14 +18,14 @@ for (const route of ['direct', 'compatible', 'binding']) {
       requests.push({ model, body, options });
       const names = body.tools?.map(tool => tool.function.name) ?? [];
       const review = model.endsWith('judge');
-      const toolName = review ? 'decide' : reads ? 'answer_question' : 'stock';
+      const toolName = reads ? 'answer_question' : 'stock';
       const questions = review ? JSON.parse(body.messages.at(-1).content).questions : {};
       const answers = {};
       for (const name of Object.keys(questions)) {
         const choice = { read: 'stock', difficulty: 'routine', review: 'accept' }[name];
-        answers[name] = name === 'review' && body.response_format ? choice : { choice, confidence: 1 };
+        answers[name] = name === 'review' ? choice : { choice, confidence: 1 };
       }
-      const args = review ? answers : reads ? { message: '12 bottles' } : {};
+      const args = reads ? { message: '12 bottles' } : {};
       const message = body.response_format
         ? { content: JSON.stringify(answers) }
         : names.includes(toolName)
@@ -82,10 +81,7 @@ for (const route of ['direct', 'compatible', 'binding']) {
       },
     });
     const tools = { stock };
-    const agent =
-      route === 'direct'
-        ? createAgent({ model: openAICompatible({ ...endpoint, model: 'gen', decide: 'judge' }), tools })
-        : createSdkAgent({ model: sdk(prefix + 'gen'), decide: sdk(prefix + 'judge'), tools });
+    const agent = createAgent({ model: sdk(prefix + 'gen'), decide: sdk(prefix + 'judge'), tools });
     const turn = await agent.run('Stock?', {
       limits: { maxOutputTokens: 100, maxParallelReads: 1 },
     });
@@ -97,22 +93,33 @@ for (const route of ['direct', 'compatible', 'binding']) {
       ['judge', 'gen', 'judge', 'gen'].map(id => prefix + id),
     );
     const [judge, gen] = requests;
-    if (route === 'direct') {
-      assert.equal(judge.body.tool_choice.function.name, 'decide');
-      assert.equal(gen.body.parallel_tool_calls, false);
-    } else assert.equal(judge.body.response_format.type, 'json_schema');
-    assert.equal(gen.body.max_completion_tokens ?? gen.body.max_tokens, 100);
+    assert.equal(judge.body.response_format.type, 'json_schema');
+    assert.equal(gen.body.max_tokens, route === 'compatible' ? 100 : undefined);
+    assert.equal(gen.body.max_completion_tokens, route === 'binding' ? 100 : undefined);
+    assert.equal(gen.body.parallel_tool_calls, undefined);
     if (route === 'binding') {
       assert.equal(gen.options.openaiEndpoint, '/v1/chat/completions');
       assert.deepEqual(gen.options.gateway, gateway);
       assert.equal(globalThis.fetch.mock.callCount(), 0);
     }
-    t.diagnostic(
-      JSON.stringify({
-        cost: turn.usage.cost,
-        cap: gen.body.max_completion_tokens ? 'max_completion_tokens' : 'max_tokens',
-        parallel: gen.body.parallel_tool_calls,
+    assert.equal(turn.usage.cost, 0.04);
+  });
+}
+
+for (const usage of [{ prompt_tokens: 7 }, {}]) {
+  test('compatible stops a budgeted run on incomplete usage ' + JSON.stringify(usage), async t => {
+    const send = t.mock.fn(async () =>
+      Response.json({
+        choices: [{ index: 0, message: { role: 'assistant', content: 'draft' }, finish_reason: 'stop' }],
+        usage,
       }),
     );
+    const chat = createOpenAICompatible({ ...endpoint, name: 'mock', fetch: send, supportsStructuredOutputs: true });
+    const turn = await createAgent({ model: chat('gen') }).run('Stock?', { limits: { tokenBudget: 100 } });
+    assert.equal(send.mock.callCount(), 1);
+    assert.equal(turn.finishReason, 'budget_exceeded');
+    assert.equal(turn.usage.totalTokens, null);
+    assert.equal(turn.usage.inputTokens, usage.prompt_tokens ?? null);
+    assert.equal(turn.usage.outputTokens, null);
   });
 }

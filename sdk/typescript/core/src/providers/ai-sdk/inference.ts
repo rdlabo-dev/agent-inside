@@ -89,7 +89,7 @@ export function sdkInference(options: {
         return { status: 'unavailable' as const, tokens: usage.tokens };
       }
       const tokens = record('generate', model, result);
-      return { ...(await fromAiSdkResult(result.finalStep)), tokens };
+      return { ...fromAiSdkResult(result.finalStep), tokens };
     });
   }
   async function summarize(system: string, prompt: string) {

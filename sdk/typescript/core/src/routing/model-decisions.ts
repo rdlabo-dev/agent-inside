@@ -9,7 +9,7 @@ export const automaticClassification = Symbol('automatic classification');
 // Provider-independent decision requests reuse the same inference and accounting contract.
 export function modelDecisions(generate: StructuredTransport, reviewer: string): DecisionProvider {
   return async ({ questions, state, media }, signal) => {
-    if (media?.length) throw new TypeError('Chat Completions review requires text input');
+    if (media?.length) throw new TypeError('Default model review requires text input');
     const properties = Object.fromEntries(
       Object.entries(questions).map(([key, question]) => {
         const confidence = needsConfidence(key);
