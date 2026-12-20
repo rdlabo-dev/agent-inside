@@ -112,18 +112,19 @@ test('client rejects private run context before sending a request', async () => 
   await assert.rejects(client.send('red', { context: { secret: 'private' } }), /context/);
 });
 
-test('a decision posts only the displayed identifiers and a boolean to the approval endpoint', async () => {
-  const decision = { threadId: 'booking', interruptId: 'first', approved: false };
+test('a decision sends only the displayed interrupt ID and a boolean to chat', async () => {
+  const decision = { interruptId: 'first', approved: false };
   let requests = 0;
   const client = createAgentClient({
-    endpoint: '/resume',
+    endpoint: '/chat',
     async fetch(url, init) {
       requests++;
-      assert.equal(url, '/resume');
+      assert.equal(url, '/chat');
       assert.deepEqual(JSON.parse(init.body), decision);
       return ok();
     },
   });
+  await assert.rejects(client.send({ ...decision, threadId: 'booking' }), TypeError);
   await assert.rejects(client.send({ ...decision, approved: 'yes' }), TypeError);
   await assert.rejects(client.send({ ...decision, message: 'yes' }), TypeError);
   await assert.rejects(client.send(decision, { body: { approved: true } }), TypeError);

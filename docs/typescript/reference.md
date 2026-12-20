@@ -173,7 +173,7 @@ Generated from source comments by `npm run api:update`.
 ### Types
 
 - `AgentClient` Send requests to an agent endpoint and receive its replies.
-  - `send` Send one message and resolve the decoded reply. Send an explicit user decision to the app's authenticated approval endpoint.
+  - `send` Send a message or an explicit decision for the displayed preview.
 - `ClientResult` Validated business data or a control message, never both.
 
 ## @agent-inside/core/cloudflare

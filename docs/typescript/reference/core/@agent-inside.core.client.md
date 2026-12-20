@@ -133,39 +133,19 @@ Send requests to an agent endpoint and receive its replies.
 
 ##### send()
 
-###### Call Signature
-
 ```ts
-send(message: AgentInput, options?: SendOptions): Promise<R>;
+send(...args:
+  | [message: AgentInput, options?: SendOptions]
+| [decision: InterruptDecision, options?: Omit<SendOptions, "body">]): Promise<R>;
 ```
 
-Send one message and resolve the decoded reply.
+Send a message or an explicit decision for the displayed preview.
 
 ###### Parameters
 
-| Parameter  | Type                                             |
-| ---------- | ------------------------------------------------ |
-| `message`  | [`AgentInput`](@agent-inside.core.md#agentinput) |
-| `options?` | `SendOptions`                                    |
-
-###### Returns
-
-`Promise`\<`R`\>
-
-###### Call Signature
-
-```ts
-send(decision: ClientDecision, options?: Omit<SendOptions, "body">): Promise<R>;
-```
-
-Send an explicit user decision to the app's authenticated approval endpoint.
-
-###### Parameters
-
-| Parameter  | Type                              |
-| ---------- | --------------------------------- |
-| `decision` | `ClientDecision`                  |
-| `options?` | `Omit`\<`SendOptions`, `"body"`\> |
+| Parameter | Type                                                                                                                                                                                |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ...`args` | \| \[`message`: [`AgentInput`](@agent-inside.core.md#agentinput), `options?`: `SendOptions`\] \| \[`decision`: `InterruptDecision`, `options?`: `Omit`\<`SendOptions`, `"body"`\>\] |
 
 ###### Returns
 

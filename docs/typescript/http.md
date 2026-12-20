@@ -208,7 +208,7 @@ and thread identity. Check `finishReason` before reading business data.
 - `completed` exposes `data`. A Standard Schema can validate an array, a scalar,
   or an object with its own `budget` field.
 - `interrupted` exposes `interrupt` and a non-null `meta.threadId`. Show the
-  summary and submit the decision through your authenticated resume endpoint.
+  preview and [send the decision to the same endpoint](headless-ui.md#connect-one-endpoint) with `allowResume: true` on the server.
   This path skips business validation. Save a reply only after completion.
 
 Malformed replies throw `AgentClientError` with status 502.

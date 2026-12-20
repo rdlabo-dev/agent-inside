@@ -1,10 +1,9 @@
+import { isNonArrayObject } from './json.js';
 import type { InterruptDecision } from '../types/approval.js';
 
-export function decision(input: InterruptDecision): InterruptDecision {
+export function decision(input: unknown): InterruptDecision {
   if (
-    !input ||
-    typeof input !== 'object' ||
-    Array.isArray(input) ||
+    !isNonArrayObject(input) ||
     Reflect.ownKeys(input).length !== 2 ||
     !Object.hasOwn(input, 'approved') ||
     !Object.hasOwn(input, 'interruptId')

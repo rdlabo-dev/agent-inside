@@ -7,7 +7,7 @@ Create a fresh controller when the signed-in user or conversation changes.
 ```js
 import { createApprovalChat } from './approval-chat.mjs';
 
-const chat = createApprovalChat({ chatEndpoint: '/chat', resumeEndpoint: '/resume' });
+const chat = createApprovalChat({ endpoint: '/chat' });
 const unsubscribe = chat.subscribe(() => render(chat.getSnapshot()));
 await chat.send('Change my booking to three guests.');
 ```
@@ -30,36 +30,50 @@ Clear the card while resuming. A changed price produces a new card and
 requires another click. In `error`, stop and [check the outcome](confirmation.md#reconcile-an-uncertain-write)
 before continuing. Call `unsubscribe()` when the view closes.
 
-## Connect your endpoints
+## Connect one endpoint
 
-Use your existing authenticated fetch wrapper, including CSRF protection,
-for both endpoints. Pass it as `fetch` to the controller. Both requests
-use the same client and reply format. Each client sends to its configured endpoint.
+Use the same authenticated fetch wrapper with CSRF protection for messages
+and decisions. Pass it as `fetch` to the controller. If you build your own
+UI, keep showing each revised preview until the turn completes.
 
 ```js
-const chat = createAgentClient({ endpoint: '/chat', fetch });
-const approvals = createAgentClient({ endpoint: '/resume', fetch });
-const reply = await chat.send('Change my booking to three guests.');
-if (reply.finishReason === 'interrupted') {
+import { createAgentClient } from '@agent-inside/core/client';
+
+const client = createAgentClient({ endpoint: '/chat', fetch });
+let reply = await client.send('Change my booking to three guests.');
+while (reply.finishReason === 'interrupted') {
   const approved = await showConfirmation(reply.interrupt);
-  await approvals.send({
-    threadId: reply.meta.threadId,
-    interruptId: reply.interrupt.interruptId,
-    approved,
-  });
+  reply = await client.send({ interruptId: reply.interrupt.interruptId, approved });
+}
+renderAnswer(reply.data.text);
+```
+
+Resolve `showConfirmation` only on an explicit approval or refusal. The
+server accepts exactly `{ interruptId, approved }` as JSON when you enable
+`allowResume` on a versioned agent with approvals and supply an existing
+thread ID. Other routes remain message-only by default.
+
+After authentication, derive `scope` and fresh `context` from the session.
+Under the [session lock](http.md#share-one-agent), request JSON for the
+first turn to save the server-issued ID before releasing the lock. Later
+turns can stream.
+
+```js
+async function chat(request, session, scope, context) {
+  const { threadId } = session;
+  if (threadId === undefined) {
+    const headers = new Headers(request.headers);
+    headers.set('Accept', 'application/json');
+    request = new Request(request, { headers });
+  }
+  const response = await agent.handle(request, { threadId, scope, context, allowResume: true });
+  if (threadId === undefined && response.ok) session.threadId = response.headers.get('X-Thread-Id');
+  return response;
 }
 ```
 
-Only send a decision after an explicit click. The standard `agent.handle`
-route accepts messages only. Keep the approval route under app control.
-
-- `/chat` accepts `{ message }`. Keep the thread ID in the authenticated
-  [server session](http.md) and return `runStreamed(...).toResponse()`.
-- `/resume` accepts exactly `{ threadId, interruptId, approved }`. Validate
-  the body, match the thread against that session and resolve the current
-  scope and context on the server. Call `agent.thread({ id: threadId, scope })`,
-  then return `(await thread.resume({ interruptId, approved }, { context })).toResponse()`
-  as JSON. Send no model text or tool arguments as approval.
+Keep a separate route with [thread.resume](confirmation.md#register-once-decide-per-request)
+if decisions require different app permissions.
 
 ## Subscribe in your UI
 

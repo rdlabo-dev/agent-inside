@@ -13,11 +13,11 @@ function card(interruptId, summary) {
 test('a renewed price needs a fresh decision and stale buttons cannot confirm it', async () => {
   const requests = [];
   const chat = createApprovalChat({
-    chatEndpoint: '/chat',
-    resumeEndpoint: '/resume',
+    endpoint: '/chat',
     async fetch(url, { body }) {
       requests.push(JSON.parse(body));
-      if (url === '/chat')
+      assert.equal(url, '/chat');
+      if (requests.length === 1)
         return new Response(
           'event: progress\ndata: {"stage":"generate"}\n\nevent: reply\ndata: ' +
             JSON.stringify(card('first', 'Pay 100?')) +
@@ -39,8 +39,8 @@ test('a renewed price needs a fresh decision and stale buttons cannot confirm it
   await chat.decide('second', false);
   assert.deepEqual(requests, [
     { message: 'Book' },
-    { threadId: 'booking', interruptId: 'first', approved: true },
-    { threadId: 'booking', interruptId: 'second', approved: false },
+    { interruptId: 'first', approved: true },
+    { interruptId: 'second', approved: false },
   ]);
   assert.equal(chat.getSnapshot().messages.at(-1).text, 'Declined');
   stop();
@@ -49,10 +49,10 @@ test('a renewed price needs a fresh decision and stale buttons cannot confirm it
 test('an uncertain resume blocks both automatic and repeated writes', async () => {
   let attempts = 0;
   const chat = createApprovalChat({
-    chatEndpoint: '/chat',
-    resumeEndpoint: '/resume',
-    async fetch(url) {
-      if (url === '/chat') return Response.json(card('first', 'Confirm?'));
+    endpoint: '/chat',
+    async fetch(url, { body }) {
+      assert.equal(url, '/chat');
+      if ('message' in JSON.parse(body)) return Response.json(card('first', 'Confirm?'));
       attempts++;
       throw Error('Lost response');
     },

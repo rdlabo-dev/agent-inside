@@ -107,9 +107,9 @@ function checkContext(value: unknown) {
     throw new TypeError('Expected a private request context');
 }
 
-export function resolve(session: ExecutionOptions): ResolvedRequest {
+export function resolve(session: ExecutionOptions, http = false): ResolvedRequest {
   checkLimitPlacement(session);
-  checkKeys(session, runKeys, 'run');
+  checkKeys(session, http ? [...runKeys, 'allowResume'] : runKeys, 'run');
   const { context, signal, instructions, onEvent } = session;
   if (instructions !== undefined && typeof instructions !== 'string') throw new TypeError('Expected instructions text');
   if (onEvent !== undefined && typeof onEvent !== 'function') throw new TypeError('Expected an event observer');

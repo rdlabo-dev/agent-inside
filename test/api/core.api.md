@@ -268,17 +268,19 @@ interface ClientOptions {
     fetch?: typeof fetch;
     headers?: HeadersInit;
 }
-type ClientDecision = InterruptDecision & {
-    readonly threadId: string;
-};
 type SendOptions = {
     body?: object;
     onProgress?: Progress;
     signal?: AbortSignal;
 };
 export interface AgentClient<R = ClientResult> {
-    send(message: AgentInput, options?: SendOptions): Promise<R>;
-    send(decision: ClientDecision, options?: Omit<SendOptions, 'body'>): Promise<R>;
+    send(...args: [
+        message: AgentInput,
+        options?: SendOptions
+    ] | [
+        decision: InterruptDecision,
+        options?: Omit<SendOptions, 'body'>
+    ]): Promise<R>;
 }
 export declare function createAgentClient(options: ClientOptions & {
     replySchema?: never;
@@ -1049,7 +1051,11 @@ type Conversations<C extends object, E extends Mode, Owner extends ThreadOptions
 export type Agent<C extends object = object> = SingleTurn<C> & Http<C, HttpOptions<C>> & Conversations<C, undefined, ThreadOptions>;
 export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined ? SingleTurn<C> : unknown) & Http<C & Scoped, HttpOptions<C> & Scoped & (E extends undefined ? unknown : {
     threadId?: string;
-})> & Conversations<C, E, ThreadOptions & Scoped>;
+}) & (E extends {
+    interrupts: infer I;
+} ? (true extends I ? {
+    allowResume?: boolean;
+} : unknown) : unknown)> & Conversations<C, E, ThreadOptions & Scoped>;
 
 // types/ai-sdk.d.ts
 import type { ModelMessage } from 'ai';

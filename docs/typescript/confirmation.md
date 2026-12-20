@@ -38,7 +38,7 @@ console.log(turn.finishReason, turn.text);
 ```
 
 Derive [scope and context](http.md#per-user-tool-permissions) from the current
-server session. On a separate approval request, reopen the saved thread with
+server session. To [handle both inputs on one endpoint](headless-ui.md#connect-one-endpoint), enable `allowResume` in `agent.handle`. For a custom approval route, reopen the saved thread with
 `agent.thread({ id: threadId, scope })` and pass fresh context to `resume`.
 Forward only `{ interruptId, approved }` from the explicit decision UI. The runtime
 rejects extra fields. Never treat a free-text reply as approval.

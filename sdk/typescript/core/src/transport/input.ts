@@ -1,3 +1,4 @@
+import { decision } from '../utils/decision.js';
 import { record } from '../utils/json.js';
 import { withSignal } from './abort.js';
 import { maxAttachmentBytes, maxInputParts, start } from '../utils/input.js';
@@ -42,6 +43,12 @@ export async function readAgentRequest(request: Request): Promise<{
   message: AgentInput;
   body: Record<string, unknown>;
 }> {
+  const parsed = await parseRequest(request, false);
+  if (parsed.kind === 'resume') return invalid();
+  return parsed;
+}
+
+async function parseRequest(request: Request, allowResume: boolean) {
   const format = requestFormat(request);
   if (!format) return invalid();
   const form = format === 'multipart' ? await request.formData() : undefined;
@@ -49,6 +56,8 @@ export async function readAgentRequest(request: Request): Promise<{
   if (typeof json !== 'string') return invalid();
   const payload: unknown = JSON.parse(json);
   if (!record(payload)) return invalid();
+  if (!form && allowResume && !Object.hasOwn(payload, 'message'))
+    return { kind: 'resume' as const, decision: decision(payload) };
   const { message, ...body } = payload;
   if (!form) {
     if (typeof message !== 'string' || !message.trim()) return invalid();
@@ -84,12 +93,14 @@ export async function readAgentRequest(request: Request): Promise<{
 }
 
 // The standard route accepts input only. Extra fields belong to custom adapters.
-export async function readTurn(request: Request, signal: AbortSignal) {
+export async function readTurn(request: Request, signal: AbortSignal, allowResume: boolean) {
   if (request.method !== 'POST') return 'method_not_allowed';
   if (!requestFormat(request)) return 'unsupported_media_type';
   if (signal.aborted) return 'cancelled';
-  const parsed = await withSignal(() => readAgentRequest(request), signal).catch(() => undefined);
+  const parsed = await withSignal(() => parseRequest(request, allowResume), signal).catch(() => undefined);
   if (signal.aborted) return 'cancelled';
-  if (!parsed || Object.keys(parsed.body).length) return 'invalid_request';
+  if (!parsed) return 'invalid_request';
+  if (parsed.kind === 'resume') return parsed;
+  if (Object.keys(parsed.body).length) return 'invalid_request';
   return start(parsed.message);
 }
