@@ -71,24 +71,24 @@ export function planCompaction(turns: readonly PendingTurn[], checkpoint?: Check
 // code point boundaries and keep the public checkpoint at a complete turn.
 export function* summaryParts(turns: readonly string[]) {
   if (encoder.encode(JSON.stringify(turns)).length <= batchBytes + 1) {
-    yield turns;
+    yield { turns, first: 0 };
     return;
   }
-  for (const text of turns) {
+  for (const [first, text] of turns.entries()) {
     let start = 0;
     let end = 0;
     let bytes = 0;
     for (const char of text) {
       const size = encoder.encode(JSON.stringify(char)).length - 2;
       if (bytes + size > batchBytes - 4) {
-        yield [text.slice(start, end)];
+        yield { turns: [text.slice(start, end)], first };
         start = end;
         bytes = 0;
       }
       bytes += size;
       end += char.length;
     }
-    yield [text.slice(start)];
+    yield { turns: [text.slice(start)], first };
   }
 }
 
@@ -101,9 +101,6 @@ export function measureHandoff(memory: Memory, candidate: Checkpoint) {
     afterBytes = encoder.encode(after).length;
   const shrinks = candidate.through !== memory.checkpoint?.through && afterBytes < beforeBytes;
   return { beforeBytes, afterBytes, accepted: shrinks };
-}
-export function smallerHandoff(memory: Memory, candidate: Checkpoint) {
-  return measureHandoff(memory, candidate).accepted;
 }
 
 // Size the draft before generation using the same wire format as admission.

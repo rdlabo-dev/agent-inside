@@ -5,8 +5,7 @@ import type { SchemaView } from './schema.js';
 import type { ToolInput, ArgumentsOf } from './input.js';
 import type { ActionContext, ActionProjection, ToolContext } from '../types/tool.js';
 import { defineAction, defineProposal, defineRead } from './terminal.js';
-
-import { actionInput } from './preview.js';
+import { jsonSnapshot } from '../utils/json.js';
 
 export const previewRead = Symbol('preview read');
 
@@ -82,6 +81,6 @@ export function bindOperation<S extends ToolInput, Name extends string, Result>(
     inputSchema,
     options.execute,
     io,
-    options[previewRead] ? actionInput : undefined,
+    options[previewRead] ? jsonSnapshot : undefined,
   );
 }

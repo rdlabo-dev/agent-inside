@@ -1,5 +1,5 @@
 import type { Pending } from '../types/approval.js';
-import { encode, canonicalJson } from '../utils/json.js';
+import { jsonSnapshot, canonicalJson } from '../utils/json.js';
 import writePolicy from './write-policy.js';
 import type { ToolContext } from '../types/tool.js';
 import type { ToolPreview } from './preview.js';
@@ -21,7 +21,7 @@ export const writeBoundary = new WeakMap<
 >();
 // Validate before normalizing. Storage keeps the original key order for v1 readers.
 export function approvalKey(value: unknown) {
-  return canonicalJson(JSON.parse(encode(value)));
+  return canonicalJson(jsonSnapshot(value));
 }
 
 export class Pause extends Error {

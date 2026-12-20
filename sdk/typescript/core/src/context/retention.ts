@@ -9,27 +9,17 @@ export const maxStatements = 8;
 export const maxStatementLength = 1024;
 
 export function retention(memory: Memory) {
-  const batch = memory.batch!;
-  const users = batchSources.get(batch);
+  const users = batchSources.get(memory.batch!);
   const statements = [...(memory.checkpoint?.constraints ?? [])];
-  let position = 0,
-    offset = 0;
   return {
     statements,
-    review(turns: readonly string[]) {
+    review(turns: readonly string[], first: number) {
       const questions: Record<string, ChoiceQuestion> = {};
       const candidates = new Map<string, string>();
       if (users)
-        for (const [index, turn] of turns.entries()) {
+        for (const index of turns.keys()) {
           const key = 'retain_' + index;
-          const user = users[position]!;
-          // A split exchange may be reviewed across multiple bounded prompts.
-          offset += turn.length;
-          if (offset === batch.turns[position]?.length) {
-            position++;
-            offset = 0;
-          }
-          candidates.set(key, user);
+          candidates.set(key, users[first + index]!);
           questions[key] = {
             type: 'choice',
             instructions:

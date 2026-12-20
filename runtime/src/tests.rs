@@ -941,14 +941,21 @@ fn retrying_the_same_operation_twice_requires_a_question() {
 
 #[test]
 fn new_evidence_or_steering_allows_a_fresh_review() {
+    let retry = |flow: &mut Flow<u32>, key| {
+        let event = Event::Retry(Some(Kind::Action), false);
+        assert!(matches!(
+            flow.review_event(event, key, false),
+            Event::Retry(..)
+        ));
+    };
     let mut flow = Flow::new(5, 0);
-    assert!(!flow.repeated_retry(Some(1)));
+    retry(&mut flow, Some(&1));
     flow.observe([2]);
-    assert!(!flow.repeated_retry(Some(1)));
+    retry(&mut flow, Some(&1));
     flow.redirect();
-    assert!(!flow.repeated_retry(Some(1)));
-    assert!(!flow.repeated_retry(None));
-    assert!(!flow.repeated_retry(Some(1)));
+    retry(&mut flow, Some(&1));
+    retry(&mut flow, None);
+    retry(&mut flow, Some(&1));
     assert!(flow.rejected.is_empty());
 }
 
