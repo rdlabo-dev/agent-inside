@@ -78,7 +78,8 @@ test('modern HTTP preserves explicit null in structured results', async t => {
   assert.ok(!Object.hasOwn(error, 'structuredContent'));
 });
 
-test('optional server and tool fields can be absent but cannot be null', () => {
+test('server registration requires tools and rejects invalid metadata', () => {
+  assert.throws(() => createMcpServer({ name: 'shop', version: '1' }), /tools/);
   const base = { name: 'shop', version: '1', tools: { stock: read(() => null) } };
   for (const entry of [
     [base.tools.stock, { title: 'Duplicate' }],
@@ -731,7 +732,7 @@ test('errors stay private and failed projections never replay a write', async t 
   assert.equal(calls, 1);
 });
 
-test('rejects foreign origins and obsolete access lists before dispatch', async () => {
+test('rejects foreign origins and invalid access settings before dispatch', async () => {
   const server = createMcpServer({
     name: 'shop',
     version: '1',
@@ -740,9 +741,10 @@ test('rejects foreign origins and obsolete access lists before dispatch', async 
   });
   const request = origin => new Request(url, { headers: { origin } });
   assert.equal((await server.handle(request('https://shop.example.evil'), { context: {} })).status, 403);
-  assert.equal((await server.handle(request('https://shop.example'), { context: {}, allowedTools: [] })).status, 403);
-  assert.equal((await server.handle(request('https://shop.example'), { context: {}, scopes: undefined })).status, 403);
   for (const invalid of [
+    { allowedTools: [] },
+    { scopes: undefined },
+    { scopes: ['read'] },
     { consumeApproval: null },
     { readOnly: true, consumeApproval: assert.fail },
     { challenge: true },
@@ -1005,12 +1007,6 @@ test('a non-serializable result cannot become an empty successful MCP result or 
   assert.deepEqual((await call(client, 'stock')).structuredContent, { stock: 12 });
 });
 
-test('obsolete grants cannot widen a manual request', async () => {
-  const server = createMcpServer({ name: 'store', version: '1', tools: { stock: read(assert.fail) } });
-  for (const scopes of [[], ['read'], undefined])
-    assert.equal((await server.handle(new Request(url), { context: {}, scopes })).status, 403);
-  assert.throws(() => createMcpServer({ name: 'store', version: '1', catalog: {} }), /tools/);
-});
 test('the existing shop operation validates input and checks access over MCP', async t => {
   const calls = [];
   const tools = {
