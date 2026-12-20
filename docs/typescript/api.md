@@ -308,6 +308,7 @@ version as Core.
 | --- | --- | --- |
 | MCP over HTTP | [`@agent-inside/mcp`](mcp.md) | None. Install Zod if your tool schemas use it. |
 | Personal tokens or OAuth | [`@agent-inside/auth`](../../sdk/typescript/auth/) | Your verifier for OAuth |
+| Cloudflare authorization Worker | [`@agent-inside/auth/cloudflare`](../../sdk/typescript/auth/README.md#cloudflare-workers) | Private Service Binding |
 | OpenTelemetry | [`@agent-inside/otel`](../../sdk/typescript/otel/) | `@opentelemetry/api@^1.10.0` |
 
 For a direct Chat Completions connection, Core alone is enough.

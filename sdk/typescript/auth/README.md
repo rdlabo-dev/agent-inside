@@ -4,6 +4,8 @@ Share an app's tools with an MCP client using an existing OAuth issuer or
 personal access tokens. If middleware already verifies each request and
 builds the caller's authorized services, use [MCP alone](https://github.com/rdlabo-dev/agent-inside/blob/main/sdk/typescript/mcp/README.md).
 
+Using a Cloudflare authorization Worker? [Connect its Service Binding](#cloudflare-workers).
+
 ## Connect an existing issuer
 
 ```sh
@@ -57,6 +59,40 @@ must hide it and block direct calls.
   reuse the tool's `enabled` predicate. Return null to deny access.
   The bearer server checks access again before execution.
 
+## Cloudflare Workers
+
+If your issuer uses [Cloudflare’s split Workers setup](https://developers.cloudflare.com/agents/model-context-protocol/authorization/),
+bind its private `validateToken(resource, token)` method as `AUTH_SERVER`.
+Keep login, consent and token issuance on the authorization Worker. The
+resource Worker only needs the packages above.
+
+```ts
+import { env } from 'cloudflare:workers';
+import { cloudflare } from '@agent-inside/auth/cloudflare';
+import { createMcpServer } from '@agent-inside/mcp';
+import { authorize, tools } from './app';
+
+const auth = cloudflare({
+  resource: 'https://shop.example/mcp',
+  issuer: 'https://id.example',
+  binding: env.AUTH_SERVER,
+  authorize,
+});
+
+const mcp = createMcpServer({ name: 'shop', version: '1', tools, auth });
+```
+
+Serve `auth.metadata()` at
+`auth.metadataUrl` and `mcp.handle(request)` at the exact registered resource.
+Use the same membership lookup as above. At consent, store the membership’s
+`credentialVersion` in `props` along with any `tenantId`, `scopeId` and
+selected `resourceIds`. Preserve that snapshot on refresh. The verified
+token supplies the user ID and scopes.
+
+Check that an authorized read appears in `tools/list`. Actions remain hidden
+until the membership provides [`consumeApproval`](https://github.com/rdlabo-dev/agent-inside/blob/main/sdk/typescript/mcp/README.md#host-approval).
+A revoked grant must stop the call even if the user just approved the change.
+
 ## Select stores at consent
 
 Use the app's own store picker. Return the current store IDs as
@@ -102,7 +138,7 @@ outlive the parent. Keep this endpoint out of the tool catalog.
 
 ## Moving an existing deployment
 
-Use the same resource server setup on Workers. Configure discovery,
+Replace `createWorkersOAuthProvider` with the [Service Binding setup](#cloudflare-workers) when splitting Workers. Configure discovery,
 client registration, PKCE, consent, refresh and revocation at the external
 authorization server. Require fresh consent when changing issuers. Retire
 old credentials and check that the new issuer targets this resource.

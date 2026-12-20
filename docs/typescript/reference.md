@@ -54,6 +54,16 @@ Generated from source comments by `npm run api:update`.
   - `delete` Revoke a personal token by ID.
   - `list` List the personal tokens belonging to this principal.
 
+## @agent-inside/auth/cloudflare
+
+### Values
+
+- `cloudflare` Connect an MCP resource to a Cloudflare authorization server over a private Service Binding. Store credentialVersion and any tenantId, scopeId and resourceIds in props at consent. Actions stay hidden without a host approval consumer.
+  - `authenticate` Revalidate the credential and membership, hiding actions without a host approval consumer.
+  - `authenticate().challenge` Return a challenge only for a disclosable scope denial.
+  - `authenticate().consumeApproval` Consume the current caller's exact approval once.
+  - `metadata` Return the protected resource metadata response.
+
 [Full @agent-inside/core reference](reference/core/README.md)
 
 ## @agent-inside/core

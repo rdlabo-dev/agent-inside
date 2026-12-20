@@ -20,9 +20,41 @@ Public
 - scopeGrant
 - tokenIssueScope
 
+## @agent-inside/auth/cloudflare
+
+Public
+
+- cloudflare
+
 ## Reachable declarations
 
 ```ts
+
+// cloudflare.d.ts
+import { type Identity, type Principal } from './index.js';
+import type { Dispatch, Policy } from './policy.js';
+type Consent = Omit<Principal, 'userId'> & Pick<Identity, 'credentialVersion' | 'resourceIds'>;
+interface Binding {
+    validateToken(resource: string, token: string): Promise<{
+        userId: string;
+        audience: string;
+        scope: readonly string[];
+        expiresAt: number;
+        props: Consent;
+    } | null>;
+}
+export declare function cloudflare<C extends object>(options: {
+    authorize: Policy<C>['authorize'];
+    resource: string;
+    issuer: string;
+    binding: Binding;
+}): {
+    metadataUrl: string;
+    metadata(): Response;
+    authenticate(request: Request): Promise<Response | (Dispatch<C> & {
+        readOnly: boolean;
+    })>;
+};
 
 // index.d.ts
 import { personalTokens, type TokenOptions } from './tokens.js';
