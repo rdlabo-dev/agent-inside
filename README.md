@@ -2,6 +2,8 @@
 
 **Let users ask what would change, then decide whether to go ahead.**
 
+> This repository began as Serverless NestJS in 2018 and became home to Agent Inside in 2026.
+
 Agent Inside adds AI chat to existing apps with SDKs for TypeScript and Python.
 Define a tool once. The harness reviews proposed calls, runs the tool loop
 and pauses for approval when required. For example, your app can reuse
