@@ -45,9 +45,10 @@ function tiers(model: SdkSettings['model']): Models {
   if (languageModel(model)) return { routine: model, reasoning: model, advanced: model };
   checkKeys(model, ['routine', 'reasoning', 'advanced'], 'model tiers');
   const { routine, reasoning, advanced } = model;
-  for (const [tier, value] of Object.entries({ routine, reasoning, advanced }))
+  const models = { routine, reasoning, advanced };
+  for (const [tier, value] of Object.entries(models))
     if (!languageModel(value)) throw new TypeError('Missing or invalid model for ' + tier);
-  return { routine, reasoning, advanced };
+  return models;
 }
 
 function decision(value: LanguageModel | DecisionProvider): DecisionProvider {
