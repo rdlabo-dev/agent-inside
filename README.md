@@ -1,13 +1,12 @@
 # Agent Inside
 
-**One set of tools for your app, its AI assistant and your MCP server.**
+**Turn your app’s existing functions into tools for AI chat and MCP.**
 
-Agent Inside is an open-source SDK for **TypeScript** and **Python**.
-Wrap the functions your app already uses. Share their input schemas and
-access rules across chat and MCP, and let users approve changes before
-your app saves them.
+Agent Inside gives **TypeScript** and **Python** apps a shared set of tools
+for in-app assistants and MCP servers. Define who can use a tool once.
+Let users preview changes and approve exactly what gets saved.
 
-[Try the Playground without an API key](https://docs.rdlabo.dev/projects/agent-inside/playground/) · [TypeScript quickstart](docs/typescript/README.md) · [Python quickstart](docs/python/README.md)
+[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) · [TypeScript quickstart](docs/typescript/README.md) · [Python quickstart](docs/python/README.md)
 
 > This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
 
@@ -31,99 +30,121 @@ Agent Inside streams progress and then the final reply. MCP
 [elicitation](https://ts.sdk.modelcontextprotocol.io/v2/servers/elicitation)
 can collect user input. The host decides which actions require approval.
 
-### A price question or a booking change?
-
-A guest asks **“What would it cost to change my booking to four?”**
-They have permission to change it. Four is a valid party size. Calling
-`updateBooking(4)` would still be a mistake.
+**“What would four guests cost?”** and **“Change my booking to four.”** both
+give you a valid guest count. Only one asks you to change the booking.
 
 Agent Inside reviews proposed tool calls against the conversation before
-running them in chat. With a read-only preview, your assistant can quote
-**¥19,500 for four** while the booking stays at two.
+running them in chat. Enable a read-only preview on your booking action
+and the assistant can quote a price for four while the reservation stays
+at two. When the guest requests a change, the same pricing function supplies
+the preview they approve. If the price changes before they confirm, Agent
+Inside asks them to approve the new quote.
 
-Now the guest says **“Make it three instead.”** The same pricing function
-shows them the change from **¥11,500 to ¥15,500**. If the price changes
-before they confirm, Agent Inside asks again. Your service checks access
-and the approved version when it saves.
+Your service still checks permissions and the approved version when it saves.
+[See how the integrations fit together](docs/architecture.md#sharing-a-booking-action).
 
-[TypeScript approval flow](docs/typescript/confirmation.md) · [Python approval flow](docs/python/confirmation.md) · [Run the booking demo](docs/README.md#run-the-booking-demo-offline)
+## One lookup, three ways to use it
 
-Keep your AI SDK model in TypeScript. Chat review adds model calls, so
-[measure the cost and latency](eval/README.md#compare-with-ai-sdk) for your workload.
-If you only need an MCP server, both SDKs can serve tools without a model.
-
-## Define a tool once
-
-Your app already knows which tables are free. Let the model supply the
-party size. Your server supplies the caller’s venue and permissions on
-each request. The examples assume an authenticated user, your app’s `Venue`
-service and a configured `model`.
+Wrap your existing `venue` lookup, call it directly, then pass the same
+`tools` to chat and MCP. These examples assume a public venue and a
+configured model. Authenticate requests before serving MCP.
 
 ### TypeScript
 
-```ts
-import { ToolKind, tool, type Tools } from '@agent-inside/core';
+Use an [AI SDK model](docs/typescript/providers/README.md#ai-sdk).
+
+```js
+import { ToolKind, tool } from '@agent-inside/core';
 import { createAgent } from '@agent-inside/core/ai-sdk';
-import { createMcpServer } from '@agent-inside/mcp';
+import { bindTools } from '@agent-inside/core/tools';
 import { z } from 'zod';
 
-type Context = { canViewTables: boolean; venue: Venue };
-
-export const tools = {
+const tools = bindTools({
   tables: tool({
     kind: ToolKind.Read,
+    enabled: true,
     description: 'Find tables tonight',
     inputSchema: z.object({ guests: z.int().min(1) }),
     outputSchema: z.array(z.string()),
-    enabled: ({ canViewTables }) => canViewTables,
-    execute: ({ guests }, { context }) => context.venue.findTables(guests),
+    execute: ({ guests }) => venue.findTables(guests),
   }),
-} satisfies Tools<Context>;
+});
 
+console.log(await tools.tables({ guests: 4 }));
 const agent = createAgent({ model, tools });
+const result = await agent.run('A table for four tonight?');
+if (result.finishReason !== 'completed') throw new Error(result.finishReason);
+console.log(result.text);
+```
+
+Pass the same `tools` to the [MCP server](docs/typescript/mcp.md).
+
+```js
+import { createMcpServer } from '@agent-inside/mcp';
+
 const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
-
-export function ask(question: string, user: Context) {
-  return agent.run(question, { context: user });
-}
-
-export function serve(request: Request, user: Context) {
-  return mcp.handle(request, { context: user });
-}
 ```
 
 ### Python
 
-```python
-from agent_inside import Agent, ToolKind, tool
-from agent_inside.mcp import create_mcp_server
+Use a [connected model](docs/python/providers/README.md). Direct calls to `tables` run as ordinary Python.
 
-@tool(kind=ToolKind.READ, enabled=lambda user: user.can_view_tables)
-def tables(guests: int, *, context) -> list[str]:
+```python
+import asyncio
+from agent_inside import Agent, ToolKind, tool
+
+@tool(kind=ToolKind.READ, enabled=True)
+def tables(guests: int) -> list[str]:
     """Find tables tonight"""
     if guests < 1:
         raise ValueError("Expected at least one guest")
-    return context.venue.find_tables(guests)
+    return venue.find_tables(guests)
 
 tools = [tables]
+print(tables(4))
 agent = Agent(model, tools=tools)
-app = create_mcp_server(
-    "restaurant", version="1.0.0", tools=tools, allowed_hosts=["booking.example.com"],
-    context=lambda request: request.state.user,
-)
-
-async def ask(question, user):
-    return await agent.run(question, context=user)
+result = asyncio.run(agent.run("A table for four tonight?"))
+if result.finish_reason != "completed":
+    raise RuntimeError(result.finish_reason)
+print(result.text)
 ```
 
-Revoke access and `tables` disappears from the model’s next set of tools. The MCP
-server also hides it from `tools/list` and rejects calls by name. Keep
-record-level checks in your venue service.
+Pass the same `tools` to the [MCP server](docs/python/mcp.md).
+
+```python
+from agent_inside.mcp import create_mcp_server
+
+app = create_mcp_server(
+    "restaurant", version="1.0.0", tools=tools, allowed_hosts=["booking.example.com"],
+)
+```
+
+## How the harness runs a turn
+
+The model proposes a step. The reviewer checks proposed tool calls against the request
+before dispatch. Ordinary replies skip model review. The [shared Rust runtime](runtime/BOUNDARIES.md)
+decides whether to execute, retry, pause or stop.
+
+```mermaid
+flowchart TD
+    Request[Request and history] --> Context[Select context and enabled tools]
+    Context --> Model[Model proposes a step]
+    Model -->|Tool call| Call[Validate inputs and review intent]
+    Model -->|Answer| Answer[Validate output when configured]
+    Call -->|Rejected| Model
+    Answer -->|Revise| Model
+    Answer -->|Accepted| Reply[Reply to the guest]
+    Call -->|Read or preview| Read[App looks up the booking or quote]
+    Read -->|New evidence| Model
+    Call -->|Approval required| Preview[Show the proposed change]
+    Preview -->|Guest confirms| Check{Same terms?}
+    Check -->|No| Preview
+    Check -->|Yes| Save[App saves the change and issues a receipt]
+```
 
 ## Documentation
 
-- [Developer guide](docs/README.md) · Connect a model, serve chat over HTTP or recover an interrupted change.
-- [Architecture](docs/architecture.md#sharing-a-booking-action) · See which decisions stay in your app.
-- [SDK differences](docs/sdk-differences.md) · Compare TypeScript and Python APIs side by side.
-
-[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+- [Developer guide](docs/README.md) · Set up tools, permissions, HTTP and recovery.
+- [Preview a change in TypeScript](docs/typescript/tools.md#ask-what-would-change) or [Python](docs/python/tools.md#preview-a-change) · Reuse your pricing logic for quotes and approvals.
+- [Run the booking demo](docs/README.md#run-the-booking-demo-offline) · Verify that retrying an approval saves one change.
+- [How a turn works](docs/architecture.md#the-turn-loop) · See when review adds a model call.
