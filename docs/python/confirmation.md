@@ -86,9 +86,10 @@ saved but its acknowledgement was lost. The thread saves a comparison
 key before the journal write. This never authorizes execution.
 
 For an MCP operation, the host owns cancellation.
-Both `discard` and a negative `resume` require `journal.cancel(expected, replacement)` to atomically compare
-the entire pending record and persist the cancelled replacement only on a
-match. Return literal `True` on success. Recheck ownership in that transaction.
+Automatic expiry, `discard` and a negative `resume` require `journal.cancel(expected, replacement)` to atomically compare
+the entire pending record and persist the supplied replacement unchanged on a match.
+A human refusal records `declined` so the same decision can be acknowledged even after
+the deadline. Expiry and discard record `cancelled`. Return literal `True` on success. Recheck ownership in that transaction.
 
 If a thread stops before any journal entry exists, `discard` calls
 `journal.cancel(None, replacement)`. In the same transaction, verify the

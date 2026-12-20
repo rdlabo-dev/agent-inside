@@ -189,7 +189,7 @@ export declare function createAgent<const O extends SdkSettings & {
 }>(input: O & (object extends O['tools'] ? unknown : O extends SdkOptions | SdkOptions<never> ? unknown : never) & ExactKeys<O, SdkOptions> & (O['model'] extends Models ? {
     model: ExactKeys<O['model'], Models>;
 } : unknown)): AgentOf<ToolOptions<O>>;
-export declare function createAgent<const O extends AgentOptions>(input: O & ExactKeys<O, AgentOptions> & (AgentOptions extends O ? unknown : never)): AgentOf<ToolOptions<O>>;
+export declare function createAgent<const O extends AgentOptions | AgentOptions<never>>(input: O & ExactKeys<O, AgentOptions> & ExactKeys<Exclude<O, SdkSettings>, DirectOptions> & (AgentOptions['model'] extends O['model'] ? unknown : never)): AgentOf<ToolOptions<O>>;
 
 // agent/request.d.ts
 import type { ModelSchema } from '../schema.js';

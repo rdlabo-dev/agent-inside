@@ -19,8 +19,8 @@ class _ThreadError(Exception):
         self.code = code
 
 
-async def _cancel_record(journal, record):
-    return await _invoke(journal.cancel, deepcopy(record), deepcopy({**record, "state": "cancelled"})) is True
+async def _cancel_record(journal, record, state):
+    return await _invoke(journal.cancel, deepcopy(record), deepcopy({**record, "state": state})) is True
 
 
 def _fingerprint(record):
@@ -50,7 +50,9 @@ async def _retire_offer(journal, checkpoint, record, *, expired_only=False):
         if type(deadline) is not int or not isinstance(state, str) or not can_expire(state, deadline, _now_ms()):
             return False
     # Cancellation may have committed before the conversation save failed.
-    return state == "cancelled" or (state == "pending" and await _cancel_record(journal, record))
+    return state in ("cancelled", "declined") or (
+        state == "pending" and await _cancel_record(journal, record, "cancelled")
+    )
 
 
 def _now_ms():
@@ -118,11 +120,8 @@ class _RecoveryJournal:
             # Recover the displayed quote. Only an explicit decision requests a fresh quote.
             self.restored_preview = deepcopy(saved["previewResult"])
         if self._decision:
-            state = saved["state"]
-            if state == "cancelled":
-                state = "declined"
             action = resume_decision(
-                state, self._decision[1], key == self._checkpoint["pending"], self._expired(), False
+                saved["state"], self._decision[1], key == self._checkpoint["pending"], self._expired(), False
             )
             if action == "expired":
                 raise _ThreadError("thread_conflict")

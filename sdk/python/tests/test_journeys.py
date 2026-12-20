@@ -139,7 +139,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.error_code, change["errorCode"])
         declined = await resumed.resume(interrupt_id=first.interrupt.id, approved=False, context=ctx)
         self.assertEqual(declined.finish_reason, "completed")
-        self.assertEqual(store.journals["owner", thread.id, first.run_id].saved["state"], "cancelled")
+        self.assertEqual(store.journals["owner", thread.id, first.run_id].saved["state"], "declined")
         next_turn = await resumed.run("hello", context=ctx)
         self.assertEqual(next_turn.text, "ok")
         self.assertEqual(len(ctx["writes"]), change["writeCount"])
@@ -166,7 +166,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             await thread.resume(interrupt_id=changed.interrupt.id, approved=1, context=ctx)
         with patch.object(thread, "_save", side_effect=ConnectionError), self.assertRaises(ConnectionError):
             await thread.resume(interrupt_id=changed.interrupt.id, approved=False, context=ctx)
-        self.assertEqual(journal.saved["state"], "cancelled")
+        self.assertEqual(journal.saved["state"], "declined")
         denied = await thread.resume(interrupt_id=changed.interrupt.id, approved=True, context=ctx)
         self.assertEqual(denied.error_code, "thread_conflict")
         result = await thread.resume(interrupt_id=changed.interrupt.id, approved=False, context=ctx)
@@ -198,7 +198,10 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(await thread.discard(pending.run_id))
             else:
                 await thread.resume(interrupt_id=pending.interrupt.id, approved=False, context=ctx)
-            self.assertEqual(journals[(("venue", "staff"), thread.id, pending.run_id)].saved["state"], "cancelled")
+            self.assertEqual(
+                journals[(("venue", "staff"), thread.id, pending.run_id)].saved["state"],
+                "cancelled" if discard else "declined",
+            )
         self.assertEqual(ctx["writes"], [4])
         with self.assertRaises(ValueError):
             await agent.run("unbound", context=ctx)
@@ -1045,6 +1048,51 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.text, "one")
         self.assertEqual(calls, ["red"])
         self.assertNotIn("checkpoint", store.records["owner", thread.id])
+
+    async def test_expiry_after_first_offer_loses_conversation_save(self):
+        store = memory_store()
+        model = Model({"calls": [{"name": "update", "args": {"guests": 4}}]}, {"text": "hello"})
+        agent = Agent(model, tools=[update]).threads(store, version="1")
+        thread = agent.thread(scope="owner")
+        ctx = dict(revision="v1", writes=[])
+        save = thread._save
+
+        async def fail_after_journal(row):
+            if thread._checkpoint.get("pending"):
+                raise ConnectionError()
+            await save(row)
+
+        with patch.object(thread, "_save", fail_after_journal), self.assertRaises(ConnectionError):
+            await thread.run("change", context=ctx, run_id="first")
+        checkpoint = store.records["owner", thread.id]["checkpoint"]
+        self.assertIsNone(checkpoint["pending"])
+        self.assertTrue(checkpoint["next_pending"])
+        reopened = agent.thread(id=thread.id, scope="owner")
+        with patch("agent_inside._journal._now_ms", return_value=checkpoint["expires_at"]):
+            self.assertEqual((await reopened.recover("first", context=ctx)).error_code, "thread_conflict")
+            self.assertEqual((await reopened.run("next", context=ctx)).text, "hello")
+        self.assertEqual(len(model.requests), 2)
+        self.assertFalse(ctx["writes"])
+
+    async def test_decline_survives_lost_conversation_save_and_deadline(self):
+        store = memory_store()
+        model = Model({"calls": [{"name": "update", "args": {"guests": 4}}]})
+        agent = Agent(model, tools=[update]).threads(store, version="1")
+        thread = agent.thread(scope="owner")
+        ctx = dict(revision="v1", writes=[])
+        pending = await thread.run("change", context=ctx)
+        decision = dict(interrupt_id=pending.interrupt.id, approved=False, context=ctx)
+        with patch.object(thread, "_save", side_effect=ConnectionError), self.assertRaises(ConnectionError):
+            await thread.resume(**decision)
+        journal = store.journals["owner", thread.id, pending.run_id]
+        reopened = agent.thread(id=thread.id, scope="owner")
+        with patch("agent_inside._journal._now_ms", return_value=pending.interrupt.expires_at):
+            with patch.object(journal, "cancel", side_effect=AssertionError("duplicate cancellation")):
+                replay = await reopened.resume(**decision)
+                self.assertEqual(replay.status, "completed")
+                self.assertEqual(replay.text, "Action declined. No action taken.")
+        self.assertEqual(len(model.requests), 1)
+        self.assertFalse(ctx["writes"])
 
     async def test_approval_deadline_survives_reopen(self):
         ctx = dict(revision="v1", writes=[])

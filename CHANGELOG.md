@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Python journals must persist the supplied cancellation state unchanged. A human refusal now records `declined` so a retry survives a failed thread save and the approval deadline. Existing `cancelled` records do not prove a human decision.
+
 - Python now accepts a new message after an approval expires when the journal can cancel the matching pending request. A claimed write still requires reconciliation.
 
 - Both SDKs infer reads and preview-backed actions when you omit `kind`. TypeScript also recognizes an explicit approval policy. Use `ToolKind` for drafts and to declare roles explicitly.

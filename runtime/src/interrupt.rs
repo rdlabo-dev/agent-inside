@@ -4,7 +4,7 @@ use serde_json::Value;
 // A matching cancellation can survive a failed conversation save.
 #[cfg(any(test, target_arch = "wasm32", feature = "python"))]
 pub fn can_expire(state: &str, deadline: f64, now: f64) -> bool {
-    matches!(state, "pending" | "cancelled")
+    matches!(state, "pending" | "cancelled" | "declined")
         && deadline.fract() == 0.0
         && (0.0..=9_007_199_254_740_991.0).contains(&deadline)
         && now >= deadline
@@ -84,7 +84,7 @@ mod tests {
 
     #[test]
     fn replacement_requires_a_definite_expired_offer() {
-        for state in ["pending", "cancelled"] {
+        for state in ["pending", "cancelled", "declined"] {
             assert!(!can_expire(state, 11.0, 10.0));
             assert!(can_expire(state, 11.0, 11.0));
             assert!(!can_expire(state, 1.5, 11.0));

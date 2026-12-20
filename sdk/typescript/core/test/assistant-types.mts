@@ -191,6 +191,18 @@ const scopedConfig: AgentOptions<InventoryContext, 'stock'> = {
   model: direct,
   tools: { stock: scopedStock },
 };
+function forwardScoped(options: AgentOptions<InventoryContext>) {
+  return createAgent(options);
+}
+declare const invalidForward: AgentOptions<InventoryContext> & { decide: string };
+// @ts-expect-error A wrapper cannot add SDK-only settings to a direct connection.
+createAgent(invalidForward);
+const forwarded = forwardScoped(scopedConfig);
+forwarded.run(req, runOptions);
+// @ts-expect-error Forwarding connection options must preserve required services.
+forwarded.run(req);
+// @ts-expect-error An unrelated context cannot provide inventory.
+forwarded.thread().run(req, { context: { db: 'other' } });
 const scopedAgent = createAgent(scopedConfig);
 scopedAgent.run(req, { ...runOptions });
 

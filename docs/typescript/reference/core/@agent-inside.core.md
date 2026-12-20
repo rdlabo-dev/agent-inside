@@ -2248,8 +2248,11 @@ Connect an AI SDK model or three tiers. Omit decide to use the routine model for
 #### Call Signature
 
 ```ts
-function createAgent<O extends AgentOptions<object, string>>(
-  input: O & ExactKeys<O, AgentOptions<object, string>> & (AgentOptions<object, string> extends O ? unknown : never),
+function createAgent<O extends AgentOptions<object, string> | AgentOptions<never, string>>(
+  input: O &
+    ExactKeys<O, AgentOptions<object, string>> &
+    ExactKeys<Exclude<O, SdkSettings>, DirectOptions<object, string>> &
+    ((Provider & ModelFacts) | Model | Readonly<Record<Tier, Model>> extends O['model'] ? unknown : never),
 ): AgentOf<ToolOptions<O>>;
 ```
 
@@ -2257,15 +2260,15 @@ Connect a model to optional tools once, then reuse the agent with each caller's 
 
 ##### Type Parameters
 
-| Type Parameter                                                                                      |
-| --------------------------------------------------------------------------------------------------- |
-| <a id="type-parameter-o-3"></a> `O` _extends_ [`AgentOptions`](#agentoptions)\<`object`, `string`\> |
+| Type Parameter                                                                                                                                                 |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="type-parameter-o-3"></a> `O` _extends_ \| [`AgentOptions`](#agentoptions)\<`object`, `string`\> \| [`AgentOptions`](#agentoptions)\<`never`, `string`\> |
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                                                          | Description                                           |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `input`   | `O` & `ExactKeys`\<`O`, [`AgentOptions`](#agentoptions)\<`object`, `string`\>\> & ([`AgentOptions`](#agentoptions)\<`object`, `string`\> _extends_ `O` ? `unknown` : `never`) | The model and the named tools available to the agent. |
+| Parameter | Type                                                                                                                                                                                                                                                                                                       | Description                                           |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `input`   | `O` & `ExactKeys`\<`O`, [`AgentOptions`](#agentoptions)\<`object`, `string`\>\> & `ExactKeys`\<`Exclude`\<`O`, `SdkSettings`\>, `DirectOptions`\<`object`, `string`\>\> & (Provider & ModelFacts \| `Model` \| `Readonly`\<`Record`\<`Tier`, `Model`\>\> _extends_ `O`\[`"model"`\] ? `unknown` : `never`) | The model and the named tools available to the agent. |
 
 ##### Returns
 

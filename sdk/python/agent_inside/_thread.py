@@ -159,7 +159,7 @@ class Thread:
                 raise ValueError("Invalid run ID")
             if recover is None and self._checkpoint:
                 previous = self._checkpoint
-                if not previous.get("pending") or previous["run_id"] == run_id:
+                if previous["run_id"] == run_id or not (previous.get("pending") or previous.get("next_pending")):
                     raise _ThreadError("thread_conflict")
                 factory = getattr(row, "journal", None)
                 if not callable(factory) or (old := factory(previous["run_id"])) is None:
@@ -277,7 +277,7 @@ class Thread:
         messages, journal = await self._prepare(row, question, options, recover, decision)
         if decision and not decision[1]:
             record = await journal.load()
-            if record["state"] == "pending" and not await _cancel_record(journal, record):
+            if record["state"] == "pending" and not await _cancel_record(journal, record, "declined"):
                 raise _ThreadError("thread_conflict")
             result = Result(
                 "Action declined. No action taken.", "completed", Usage(0, 0, 0, 0), run_id=options["run_id"]
