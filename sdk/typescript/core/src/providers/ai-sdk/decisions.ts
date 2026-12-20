@@ -37,6 +37,8 @@ export function aiSdkDecisions(model: LanguageModel): DecisionProvider {
         output: Output.object({ schema: z.object(choices) }),
       });
       const usage = receipt ?? aiSdkUsage(model, response.finalStep);
+      if (response.finalStep.finishReason !== 'stop')
+        return { ...usage, answers: undefined, failure: 'invalid_response' as const };
       if (media && response.finalStep.warnings?.some(unsupported)) return { ...usage, answers: undefined };
       const answers = Object.fromEntries(
         Object.entries(response.output).map(([key, answer]) => {

@@ -36,7 +36,7 @@ function createAgent<O extends ModelFacts & object & object>(
         : never) &
     ExactKeys<O, AgentOptions<object, string>> &
     (O['model'] extends Readonly<Record<Tier, LanguageModel>> ? object : unknown),
-): AgentOf<O>;
+): AgentOf<ToolOptions<O>>;
 ```
 
 Create an agent with an AI SDK model and optional independent decisions.
@@ -55,7 +55,7 @@ Create an agent with an AI SDK model and optional independent decisions.
 
 #### Returns
 
-[`AgentOf`](@agent-inside.core.md#agentof)\<`O`\>
+[`AgentOf`](@agent-inside.core.md#agentof)\<`ToolOptions`\<`O`\>\>
 
 ---
 
@@ -76,3 +76,9 @@ Use an existing structured-output model for routing and review without a separat
 #### Returns
 
 [`DecisionProvider`](@agent-inside.core.provider.md#decisionprovider)
+
+## References
+
+### AgentOf
+
+Re-exports [AgentOf](@agent-inside.core.md#agentof)

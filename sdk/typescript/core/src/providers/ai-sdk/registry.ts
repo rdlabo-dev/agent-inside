@@ -4,7 +4,7 @@ import { checkKeys } from '../../utils/options.js';
 import { checkReads, isRead } from '../../tools/reads.js';
 import { toolEntries, type ToolOperation } from '../../tools/registry.js';
 
-type HostedTool = Extract<Tool, { type: 'provider'; isProviderExecuted: true }> & { needsApproval?: false };
+type HostedTool = Extract<Tool, { type: 'provider'; isProviderExecuted: true }>;
 export type ManagedEntry<C extends object> = ToolOperation<C> | HostedTool | AssistantToolSpec;
 /** Tools accepted by the AI SDK adapter. */
 export type AssistantTools = Record<string, ManagedEntry<object>>;

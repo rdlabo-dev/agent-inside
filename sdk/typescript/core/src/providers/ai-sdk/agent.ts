@@ -8,6 +8,7 @@ import { managedRuntime } from './managed.js';
 import type { ManagedEntry } from './registry.js';
 import type { MediaReviewer, MediaSupport } from './media.js';
 
+type ToolOptions<O> = O extends { tools: infer T } ? { tools: T } : object;
 type Judge = LanguageModel | DecisionProvider;
 type Models = Readonly<Record<Tier, LanguageModel>>;
 type Settings = ModelFacts & {
@@ -51,7 +52,7 @@ export function createAgent<const O extends Settings & { tools?: object }>(
     (object extends O['tools'] ? unknown : O extends AgentOptions | AgentOptions<never> ? unknown : never) &
     ExactKeys<O, AgentOptions> &
     (O['model'] extends Models ? { model: ExactKeys<O['model'], Models> } : unknown),
-): AgentOf<O> {
+): AgentOf<ToolOptions<O>> {
   checkKeys(input, ['model', 'decide', 'media', 'reviewMedia', 'modelInputBytes', 'tools'], 'AI SDK agent');
   const { model, decide, media, reviewMedia, modelInputBytes, tools } = input;
   const models = tiers(model);
@@ -64,7 +65,7 @@ export function createAgent<const O extends Settings & { tools?: object }>(
         ? undefined
         : { mediaTypes: reviewMedia.mediaTypes, maxBytes: reviewMedia.maxBytes, decide: decision(reviewMedia.decide) },
   };
-  return assembleAgent<O>(tools, entries =>
+  return assembleAgent<ToolOptions<O>>(tools, entries =>
     managedRuntime({ tools: entries, provider, modelInputBytes }, typeof decide !== 'function'),
   );
 }

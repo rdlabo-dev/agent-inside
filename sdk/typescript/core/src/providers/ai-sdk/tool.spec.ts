@@ -99,7 +99,6 @@ it('rejects provider-side execution that requires SDK approval before offering i
       inputSchema: schema,
       needsApproval,
     };
-    // @ts-expect-error The provider can execute before any local approval.
     expect(() => registerTools({ search })).toThrow(/provider tools requiring approval/i);
   }
   const inherited = Object.assign(Object.create({ needsApproval: approve }), {

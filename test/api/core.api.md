@@ -85,6 +85,7 @@ Public
 
 Public
 
+- AgentOf
 - AgentOptions
 - createAgent
 - decisions
@@ -234,6 +235,7 @@ export type Provider = Transport & {
 // ai-sdk.d.ts
 export { createAgent, type AgentOptions } from './providers/ai-sdk/agent.js';
 export { aiSdkDecisions as decisions } from './providers/ai-sdk/decisions.js';
+export type { AgentOf } from './agent/assemble.js';
 
 // client.d.ts
 import type { AgentInput } from './types/input.js';
@@ -390,6 +392,11 @@ import type { ModelFacts } from '../../types/runtime.js';
 import type { DecisionProvider, Tier } from '../../types/provider.js';
 import type { ManagedEntry } from './registry.js';
 import type { MediaReviewer, MediaSupport } from './media.js';
+type ToolOptions<O> = O extends {
+    tools: infer T;
+} ? {
+    tools: T;
+} : object;
 type Judge = LanguageModel | DecisionProvider;
 type Models = Readonly<Record<Tier, LanguageModel>>;
 type Settings = ModelFacts & {
@@ -409,7 +416,7 @@ export declare function createAgent<const O extends Settings & {
     tools?: object;
 }>(input: O & (object extends O['tools'] ? unknown : O extends AgentOptions | AgentOptions<never> ? unknown : never) & ExactKeys<O, AgentOptions> & (O['model'] extends Models ? {
     model: ExactKeys<O['model'], Models>;
-} : unknown)): AgentOf<O>;
+} : unknown)): AgentOf<ToolOptions<O>>;
 
 // providers/ai-sdk/decisions.d.ts
 import { type LanguageModel } from 'ai';
@@ -434,9 +441,7 @@ import { type ToolOperation } from '../../tools/registry.js';
 type HostedTool = Extract<Tool, {
     type: 'provider';
     isProviderExecuted: true;
-}> & {
-    needsApproval?: false;
-};
+}>;
 export type ManagedEntry<C extends object> = ToolOperation<C> | HostedTool | AssistantToolSpec;
 
 // providers/cloudflare/binding.d.ts

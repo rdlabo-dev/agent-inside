@@ -119,7 +119,15 @@ const consumers = {
   },
   agent: {
     packages: ['core'],
-    peers: ['valibot', '@valibot/to-json-schema', 'zod', '@types/node', 'ai', '@openrouter/ai-sdk-provider'],
+    peers: [
+      'valibot',
+      '@valibot/to-json-schema',
+      'zod',
+      '@types/node',
+      'ai',
+      '@ai-sdk/openai',
+      '@openrouter/ai-sdk-provider',
+    ],
   },
   shared: {
     packages: ['core', 'mcp', 'auth'],
@@ -435,6 +443,18 @@ try {
     assert.ok(!existsSync(join(cwd, 'node_modules/@agent-inside/auth')));
     install(name === 'agent' ? pinned('@cloudflare/workers-types') : tarball('auth'));
     copyFileSync('test/typescript/' + name + '.mts', join(cwd, 'consumer.mts'));
+    if (name === 'agent') {
+      // A root import can hide inaccessible types in the standalone SDK entry.
+      copyFileSync('test/typescript/ai-sdk.mts', join(cwd, 'ai-sdk.mts'));
+      compile(
+        cwd,
+        '--declaration',
+        '--emitDeclarationOnly',
+        '--exactOptionalPropertyTypes',
+        '--skipLibCheck',
+        'ai-sdk.mts',
+      );
+    }
     // Check all declarations in strict mode, then the consumer in exact mode as well.
     const modes =
       name === 'agent' ? [[], ['--exactOptionalPropertyTypes', '--skipLibCheck']] : [['--exactOptionalPropertyTypes']];

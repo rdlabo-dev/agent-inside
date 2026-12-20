@@ -205,6 +205,11 @@ Generated from source comments by `npm run api:update`.
 ### Values
 
 - `createAgent` Create an agent with an AI SDK model and optional independent decisions.
+- `decisions` Use an existing structured-output model for routing and review without a separate Decisions API.
+
+### Types
+
+- `AgentOf` Agent with the context requirements and thread capabilities inferred from its tool definitions.
   - `run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
   - `run().toResponse` Convert the turn result to an HTTP response. Project structured output before returning it in an HTTP response.
   - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
@@ -234,10 +239,6 @@ Generated from source comments by `npm run api:update`.
   - `threads().thread().resume` With interrupts enabled, submit the user's decision for a pending action.
   - `threads().thread().recover` With checkpoints enabled, continue a run by ID or check the outcome of a claimed write.
   - `threads().thread().discard` With checkpoints enabled, discard a read or pending approval checkpoint. Returns false if removal is unsafe.
-- `decisions` Use an existing structured-output model for routing and review without a separate Decisions API.
-
-### Types
-
 - `AgentOptions` AI SDK generation, review and named tools for one agent.
 
 ## @agent-inside/core/openrouter
