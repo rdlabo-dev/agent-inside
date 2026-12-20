@@ -9,7 +9,7 @@ that no action was taken and asks for clarification. This also applies
 when the model misread a question as a request to change the booking.
 Use the booking service’s receipt to show a confirmed change.
 
-[Run the offline demo](../../README.md#run-the-booking-demo-offline) to see
+[Run the offline demo](../README.md#run-the-booking-demo-offline) to see
 the preview and a retried approval with one saved change.
 
 ## Define the action

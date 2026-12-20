@@ -30,7 +30,7 @@ typed function can query your inventory database.
 
 ## Inspect a recovery
 
-[Run the offline demo](../../README.md#run-the-booking-demo-offline).
+[Run the offline demo](../README.md#run-the-booking-demo-offline).
 The [SQLite example](../../examples/python/recovery.py) quotes four in chat
 and asks for approval for three. It simulates a lost response after saving.
 After restart, look up the original operation ID in the journal. Reject

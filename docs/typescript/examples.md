@@ -30,7 +30,7 @@ a stock lookup across chat, its own screen and MCP.
 
 ## Inspect a booking change
 
-[Run the offline demo](../../README.md#run-the-booking-demo-offline).
+[Run the offline demo](../README.md#run-the-booking-demo-offline).
 The [SQLite example](../../examples/typescript/approval.mjs) quotes four over
 MCP and asks for approval in chat for three. It reopens the database and
 retries the same decision. Check that only one receipt exists.

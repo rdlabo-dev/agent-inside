@@ -1,6 +1,6 @@
 # Developer guide
 
-[Run the booking demo offline](../README.md#run-the-booking-demo-offline) or jump to the step you need.
+[Run the booking demo offline](#run-the-booking-demo-offline) or jump to the step you need.
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) with **Mock model** to explore without credentials.
 
 | Task | TypeScript | Python |
@@ -27,3 +27,32 @@
 
 Compare [SDK behavior](sdk-differences.md), inspect the [tool contract](tool-contract.md)
 or follow [one turn](architecture.md#the-turn-loop).
+
+## Run the booking demo offline
+
+From the repository root, choose one SDK. Both demos use a scripted model
+and a temporary SQLite database. Setup downloads dependencies. Running the
+demo needs no API key or network connection.
+
+**[TypeScript](../examples/typescript/approval.mjs)** · Node.js 22.19+
+
+```sh
+npm ci
+node examples/typescript/approval.mjs
+```
+
+**[Python](../examples/python/recovery.py)** · CPython 3.12+ in a virtual environment, Rust for the source build
+
+```sh
+python -m pip install ./sdk/python
+python -I examples/python/recovery.py
+```
+
+Check three results as the demo runs.
+
+1. A quote for four shows ¥19,500. The booking stays at two guests.
+2. A change to three shows the total going from ¥11,500 to ¥15,500 before approval.
+3. The demo simulates the guest’s approval and retries it. Look for `One change saved for three guests.`
+
+[Add approval in TypeScript](typescript/confirmation.md) or
+[Python](python/confirmation.md).

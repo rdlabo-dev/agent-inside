@@ -1,60 +1,42 @@
 # Agent Inside
 
-**Let users ask what would change, then decide whether to go ahead.**
+**Turn your app’s existing functions into tools for AI chat and MCP.**
 
-Agent Inside adds AI chat to existing apps with SDKs for TypeScript and Python.
-Define a tool once. The harness reviews proposed calls, runs the tool loop
-and pauses for approval when required. For example, your app can reuse
-its pricing logic to show a guest the new total before they confirm a
-booking change. You can share the same lookups with external assistants
-over MCP.
+Agent Inside gives **TypeScript** and **Python** apps a shared set of tools
+for in-app assistants and MCP servers. Define who can use a tool once.
+Let users preview changes and approve exactly what gets saved.
 
-[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) without installing anything or using an API key.
+[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) · [TypeScript quickstart](docs/typescript/README.md) · [Python quickstart](docs/python/README.md)
 
-> This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
+## Why Agent Inside?
 
-## What happens before a booking changes?
+**“What would four guests cost?”** and **“Change my booking to four.”** both
+give you a valid guest count. Only one asks you to change the booking.
 
-| The guest says | What the app does |
+Agent Inside reviews proposed tool calls against the conversation before
+running them in chat. Enable a read-only preview on your booking action
+and the assistant can quote a price for four while the reservation stays
+at two. When the guest requests a change, the same pricing function supplies
+the preview they approve. If the price changes before they confirm, Agent
+Inside asks them to approve the new quote.
+
+| If you already use… | What Agent Inside adds |
 | --- | --- |
-| “What would four cost?” | Shows ¥19,500 instead of the current ¥11,500. The booking stays at two guests. |
-| “Change my booking to three.” | Shows the new total of ¥15,500 and asks for approval. |
-| The guest confirms | Checks access and the quoted revision, then saves once. If the price changed, it asks again. |
+| [Vercel AI SDK](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling) for model calls and tool approvals | Keep your AI SDK model. Agent Inside runs the chat loop, checks proposed calls against user intent and ties approval to the exact preview shown. |
+| [MCP SDK](https://modelcontextprotocol.io/docs/sdk) to serve tools | Share one tool definition and access rule across in-app chat, MCP discovery and MCP calls. External assistants run their own model loop. |
 
-### Run the booking demo offline
+Your service still checks permissions and the approved version when it saves.
+[See how the integrations fit together](docs/architecture.md#sharing-a-booking-action).
 
-From the repository root, choose one SDK. Both demos use a scripted model
-and a temporary SQLite database. Setup downloads dependencies. Running the
-demo needs no API key or network connection.
+## One lookup, three ways to use it
 
-**[TypeScript](examples/typescript/approval.mjs)** · Node.js 22.19+
-
-```sh
-npm ci
-node examples/typescript/approval.mjs
-```
-
-**[Python](examples/python/recovery.py)** · CPython 3.12+ in a virtual environment, Rust for the source build
-
-```sh
-python -m pip install ./sdk/python
-python -I examples/python/recovery.py
-```
-
-Check the quote and preview against the table above. Both demos simulate
-approval and retry it. Look for `One change saved for three guests.`
-[Add approval in TypeScript](docs/typescript/confirmation.md) or
-[Python](docs/python/confirmation.md).
-
-## Examples
-
-Start with an authorized `venue` and your app’s `model`. For a runnable example,
-choose [TypeScript](docs/typescript/README.md) or [Python](docs/python/README.md).
+Wrap your existing `venue` lookup, call it directly, then pass the same
+`tools` to chat and MCP. These examples assume a public venue and a
+configured model. Authenticate requests before serving MCP.
 
 ### TypeScript
 
-Pass an AI SDK model directly. For Workers bindings or a custom transport,
-use the [direct provider entry](docs/typescript/providers/README.md).
+Use an [AI SDK model](docs/typescript/providers/README.md#ai-sdk).
 
 ```js
 import { ToolKind, tool } from '@agent-inside/core';
@@ -80,9 +62,7 @@ if (result.finishReason !== 'completed') throw new Error(result.finishReason);
 console.log(result.text);
 ```
 
-#### Share the same tools over MCP
-
-Authorize each request before exposing the venue’s tools.
+Pass the same `tools` to the [MCP server](docs/typescript/mcp.md).
 
 ```js
 import { createMcpServer } from '@agent-inside/mcp';
@@ -92,8 +72,7 @@ const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
 
 ### Python
 
-Use a [connected model](docs/python/providers/README.md). Calling the function directly
-uses ordinary Python. Your service checks permissions on every path.
+Use a [connected model](docs/python/providers/README.md). Direct calls to `tables` run as ordinary Python.
 
 ```python
 import asyncio
@@ -115,10 +94,7 @@ if result.finish_reason != "completed":
 print(result.text)
 ```
 
-#### Share the same tools over MCP
-
-Reuse the same `tools` list. Authenticate each request and check access to
-the venue in middleware before it reaches this single-venue server.
+Pass the same `tools` to the [MCP server](docs/python/mcp.md).
 
 ```python
 from agent_inside.mcp import create_mcp_server
@@ -128,42 +104,11 @@ app = create_mcp_server(
 )
 ```
 
-For a single question, `agent.run` leaves no saved conversation. For a
-follow-up like “For six?”, call `agent.thread()` before the first question
-and use `thread.run` for both turns in either SDK.
-
-## How the harness runs a turn
-
-The model proposes a step. The reviewer checks proposed tool calls against the request
-before dispatch. Ordinary replies skip model review. The [shared Rust runtime](runtime/BOUNDARIES.md)
-decides whether to execute, retry, pause or stop.
-
-```mermaid
-flowchart TD
-    Request[Request and history] --> Context[Select context and enabled tools]
-    Context --> Model[Model proposes a step]
-    Model -->|Tool call| Call[Validate inputs and review intent]
-    Model -->|Answer| Answer[Validate output when configured]
-    Call -->|Rejected| Model
-    Answer -->|Revise| Model
-    Answer -->|Accepted| Reply[Reply to the guest]
-    Call -->|Read or preview| Read[App looks up the booking or quote]
-    Read -->|New evidence| Model
-    Call -->|Approval required| Preview[Show the proposed change]
-    Preview -->|Guest confirms| Check{Same terms?}
-    Check -->|No| Preview
-    Check -->|Yes| Save[App saves the change and issues a receipt]
-```
-
-- **Tool review.** Input and output schemas help the reviewer see why a
-  booking ID is needed for a quote. A staff lookup might pass the same
-  access checks and still be irrelevant.
-- **Execution.** Independent reads can run in parallel. The quote waits for
-  the booking ID. Retries use the remaining steps and token budget.
-- **Recovery.** If a response is lost after saving, the harness can use
-  your service’s receipt to recover the outcome without repeating the write.
-
 ## Documentation
 
-[Follow the booking example or find a task](docs/README.md).
-See [how a turn works](docs/architecture.md) and [where the SDKs differ](docs/sdk-differences.md).
+- [Developer guide](docs/README.md) · Set up tools, permissions, HTTP and recovery.
+- [Preview a change in TypeScript](docs/typescript/tools.md#ask-what-would-change) or [Python](docs/python/tools.md#preview-a-change) · Reuse your pricing logic for quotes and approvals.
+- [Run the booking demo](docs/README.md#run-the-booking-demo-offline) · Verify that retrying an approval saves one change.
+- [How a turn works](docs/architecture.md#the-turn-loop) · See when review adds a model call.
+
+> This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
