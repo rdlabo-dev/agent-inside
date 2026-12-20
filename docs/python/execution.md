@@ -12,8 +12,9 @@ it as `idempotency_key` to the action. Save it with the thread ID
 under the authenticated owner before dispatch.
 
 ```python
-owner = [tenant_id, user_id, ctx.venue_id, ctx.booking_id, ctx.membership_revision]
 from uuid import uuid4
+
+owner = [tenant_id, user_id, ctx.venue_id, ctx.booking_id, ctx.membership_revision]
 run_id = str(uuid4())
 saved = Agent(model, tools=booking_tools).threads(conversations, version="booking-v1")
 thread = saved.thread()
@@ -27,7 +28,7 @@ Rebuild [the original session](http.md#share-one-agent) from current access.
 Load both IDs only after checking current access. If the venue, booking or membership
 changed, keep the old chat private. Resolve any uncertain write through the
 booking service before offering another change. Reopen the store with the same version.
-Build fresh `ctx` with the saved operation ID and current permissions.
+Build fresh `ctx` with current permissions. The SDK restores the operation ID.
 Pass the current [allowance](usage.md).
 
 ```python

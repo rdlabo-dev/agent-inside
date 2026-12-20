@@ -46,8 +46,10 @@ async def reply(session, question, shop):
     return turn
 ```
 
-Only reopen thread IDs authorized by the server for the current caller, resource and membership revision. Start a new
-thread when the tool set changes. Keep a retention policy for saved answers.
+Authorize the thread ID on the server before opening it. A venue switch can
+preserve the chat if the user still has access to its full history and the
+tool set stays the same. Use fresh context for new requests and the original
+target for pending actions. Keep a retention policy for saved answers.
 If your app already owns the transcript, [supply completed pairs](context.md).
 
 ## Resume an action

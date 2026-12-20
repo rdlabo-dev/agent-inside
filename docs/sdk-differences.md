@@ -19,6 +19,7 @@ access and preview matching to the application.
 | Pass the remaining tokens for one run | `{ limits: { tokenBudget: remaining } }` | `limits={"token_budget": remaining}` |
 | Limit attempts | `{ limits: { maxSteps: 3 } }` | `limits={"max_steps": 3}` |
 | Start a chat over HTTP | `agent.handle(request)` | `agent.handle(request)` |
+| Remember one chat on the server | `agent.handle(request, { session })` | `agent.handle(request, session=session)` |
 | Continue over HTTP | `agent.handle(request, { threadId: id })` | `agent.handle(request, thread_id=key)` |
 | Skip HTTP history | `agent.handle(request, { threadId: null })` | `agent.handle(request, thread_id=False)` |
 
@@ -28,9 +29,14 @@ the authenticated owner when starting and resuming a thread. Each SDK
 uses its own storage format. Keep outstanding operations with their
 original binding and store.
 
-The host must authorize each thread ID for the current user and resource.
-Keep IDs in server-side sessions. Start a new conversation after account,
-resource or membership changes. Direct runs skip conversation storage.
+Keep thread IDs in server-side sessions. Authorize the current user to
+read the whole saved conversation before reopening it. A user who can
+still read both venues may keep the conversation when switching venues.
+Refresh tool context for the current venue. History is not live inventory.
+Resume, recover or discard a pending operation only against its original
+authorized target. Bind the preview revision to the venue, record and
+terms, even when two records have the same local version number.
+Direct runs skip conversation storage.
 Keep the [user’s balance](architecture.md#account-for-usage-across-requests)
 in the application, independently of conversation IDs.
 
@@ -134,6 +140,7 @@ The host chooses the owner and conversation. The
 - A standalone turn has `meta.threadId` set to `null`. Unknown token usage is `null`.
 - Structured data goes in `data`. Use the public schema of the serialized value on the client.
 - For approval, display `meta.interrupt.summary`, changes and warnings. On the same authenticated endpoint, send exactly `{ interruptId, approved }` with the displayed ID and a boolean before `expiresAt` (Unix milliseconds). The server supplies the existing thread ID after checking access. Use `meta.actionStatus` for localized decision results (`completed`, `declined` or `not_executed`). Never submit approvals as model input.
+- With a server-side `session`, the first reply uses JSON to save the new ID before streaming later turns. A 404 clears the ID without resending the message.
 - For messages, both adapters default to JSON. Request `text/event-stream` explicitly with a positive quality. Higher quality wins, then header order. A wildcard alone keeps JSON.
 - With SSE, consume `progress` events with a string `stage`, then one `reply` carrying the same envelope or an `error` with `status`, `code` and `message`. Check for a JSON response before decoding a stream.
 

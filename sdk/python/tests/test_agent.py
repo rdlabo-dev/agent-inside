@@ -1266,7 +1266,9 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             ("not_executed", "not_executed"),
         ]:
             journal.outcome = outcome
-            self.assertEqual((await thread.recover(pending.run_id)).finish_reason, expected)
+            recovered = await thread.recover(pending.run_id)
+            self.assertEqual(recovered.finish_reason, expected)
+            self.assertEqual(recovered.action_status, "not_executed" if outcome == "not_executed" else None)
         self.assertEqual(journal.lookups, 3)
 
     async def test_argument_correction_cannot_switch_to_a_write(self):

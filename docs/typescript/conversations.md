@@ -33,9 +33,10 @@ if (turn.finishReason === 'completed') session.threadId = thread.id;
 ```
 
 Authorize the thread ID on the server before opening it. Keep it in the
-authenticated user's session for this resource and membership revision.
-When the user, venue or access changes, drop that reference and hide the
-old transcript. An unknown ID returns `thread_not_found` before inference.
+authenticated user's session. A venue switch can preserve the chat if the
+user still has access to its full history and the tool set stays the same.
+Use fresh context for new requests and the original target for pending actions.
+An unknown ID returns `thread_not_found` before inference.
 See the [HTTP example](http.md#share-one-agent) for session locking.
 
 ### Choose a store

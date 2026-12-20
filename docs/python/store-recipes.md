@@ -36,6 +36,6 @@ def journal(self, run_id):
     return self.reservations.journal(self.owner, self.thread_id, run_id)
 ```
 
-Optionally pass a unique server-generated `run_id` to `thread.run` and use that ID
-for the business write. Reopen the same journal on resume and recovery.
+For recovery, pass a unique server-generated `run_id` to `thread.run`.
+The action receives that ID as `idempotency_key` when requested. Reopen the same journal on resume and recovery.
 See the [approval contract](confirmation.md) and [recovery steps](execution.md).
