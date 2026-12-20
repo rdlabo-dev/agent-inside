@@ -1,5 +1,27 @@
 mod window;
 
+// The full result schema belongs to the host. Only the envelope and cursor are portable.
+pub fn contract() -> serde_json::Value {
+    serde_json::json!({
+        "resultBytes": window::RESULT_BYTES,
+        "cursor": {
+            "type": ["string", "null"],
+            "maxLength": window::CURSOR_LIMIT,
+            "description": "Start with null. Pass nextCursor unchanged with identical filters until null. On restart discard earlier excerpts."
+        },
+        "output": {
+            "type": "object",
+            "required": ["text", "nextCursor", "restarted"],
+            "properties": {
+                "text": {"type": "string"},
+                "nextCursor": {"type": ["string", "null"]},
+                "restarted": {"type": "boolean"}
+            },
+            "additionalProperties": false
+        }
+    })
+}
+
 pub struct Page<'a> {
     pub text: &'a str,
     pub next_cursor: Option<String>,

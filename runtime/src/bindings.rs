@@ -262,6 +262,13 @@ pub fn page_result(source: &str, version: &str, cursor: Option<String>) -> Strin
 #[cfg(any(target_arch = "wasm32", feature = "python"))]
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 #[cfg_attr(all(not(target_arch = "wasm32"), feature = "python"), pyfunction)]
+pub fn page_contract() -> String {
+    crate::page::contract().to_string()
+}
+
+#[cfg(any(target_arch = "wasm32", feature = "python"))]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+#[cfg_attr(all(not(target_arch = "wasm32"), feature = "python"), pyfunction)]
 pub fn approval_ttl_ms() -> u32 {
     crate::policy::APPROVAL_TTL_MS
 }
@@ -286,6 +293,7 @@ fn _turn(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(read_summaries, module)?)?;
     module.add_function(wrap_pyfunction!(accepts_arguments, module)?)?;
     module.add_function(wrap_pyfunction!(page_result, module)?)?;
+    module.add_function(wrap_pyfunction!(page_contract, module)?)?;
     module.add_function(wrap_pyfunction!(approval_ttl_ms, module)?)?;
     module.add_function(wrap_pyfunction!(resume_decision, module)?)?;
     module.add_class::<Turn>()
