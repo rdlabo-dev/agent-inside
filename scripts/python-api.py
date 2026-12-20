@@ -40,13 +40,15 @@ for module in [package, *sorted(package.modules.values(), key=lambda m: m.name)]
     for name in sorted(exports):
         item = module[name]
         describe(item)
-        if module is package and (item.is_function or name == "Agent"):
+        if module is package and (item.is_function or name in ("Agent", "ToolKind")):
             operations.add(name)
         if not item.is_class:
             continue
         for key, member in item.members.items():
             if key.startswith("_"):
                 continue
+            if name == "ToolKind" and member.is_attribute:
+                operations.add(f"ToolKind.{key}={literal_eval(str(member.value))}")
             if member.is_function or member.has_labels("property"):
                 describe(member, method=True)
                 if module is package and name in ("Agent", "Thread"):

@@ -5,7 +5,7 @@ import test from 'node:test';
 import { scriptedConfig } from './promptfoo.mjs';
 import { impact, summarize } from './impact.mjs';
 
-import { tool } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { replay, script } from './replay.mjs';
 import { compareReviews } from './cloudflare-review.mjs';
@@ -91,7 +91,7 @@ for (const channel of ['sdk', 'workers']) {
       workers,
     );
     const active = tool({
-      kind: 'read',
+      kind: ToolKind.Read,
       description: 'Active reservations',
       inputSchema: z.strictObject({
         day: z.number().describe('Zero means today.'),
@@ -257,14 +257,14 @@ for (const channel of ['sdk', 'workers']) {
       );
       const inputSchema = z.strictObject({});
       const check = tool({
-        kind: 'read',
+        kind: ToolKind.Read,
         description: 'Check',
         inputSchema,
         execute: () => ({ available: true }),
       });
       const custom = scenario === 'host reply' || scenario === 'throwing reply';
       const reserve = tool({
-        kind: 'action',
+        kind: ToolKind.Action,
         description: 'Reserve',
         inputSchema,
         approval: 'not_required',
@@ -334,13 +334,13 @@ for (const channel of ['sdk', 'workers']) {
       let writes = 0;
       const inputSchema = z.strictObject({});
       const check = tool({
-        kind: 'read',
+        kind: ToolKind.Read,
         description: 'Check',
         inputSchema,
         execute: () => ({ status: 'completed' }),
       });
       const reserve = tool({
-        kind: 'action',
+        kind: ToolKind.Action,
         description: 'Reserve',
         inputSchema,
         approval: 'not_required',

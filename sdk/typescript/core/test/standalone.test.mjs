@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { tool } from '@agent-inside/core';
 
 test('Node: the public AI SDK agent reviews reads and restores only retained evidence', async () => {
-  const { openRouterJev } = await import('../../../../examples/typescript/support/decisions.mjs');
+  const { openRouterJev } = await import('@agent-inside/core/openrouter');
   const tools = {
     stock: {
       tool: tool({

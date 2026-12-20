@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { openRouterJev } from '../examples/typescript/support/decisions.mjs';
+import { openRouterJev } from '@agent-inside/core/openrouter';
 import { measure } from './measure.mjs';
 import { experiments, scenarios, seed } from './experiments.mjs';
 import { replay } from './replay.mjs';

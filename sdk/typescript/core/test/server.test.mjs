@@ -1,4 +1,4 @@
-import { createAgent } from '@agent-inside/core';
+import { ToolKind, createAgent } from '@agent-inside/core';
 import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import { lookup } from '../../../../examples/typescript/support/inventory.mjs';
 import { handleAgent, handleInventory, inventoryAgent } from '../../../../examples/typescript/server.mjs';
@@ -181,14 +181,14 @@ test('denied reads and raw SDK tools stay out of routing, generation and dispatc
   const assistant = createAgent({
     ...sdkOptions(provider),
     tools: {
-      secretRead: tool({ ...options, enabled: false, kind: 'read' }),
+      secretRead: tool({ ...options, enabled: false, kind: ToolKind.Read }),
       secretAction: tool({
         ...options,
         enabled: false,
-        kind: 'action',
+        kind: ToolKind.Action,
         preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
       }),
-      stock: tool({ ...options, kind: 'read', description: 'Available stock' }),
+      stock: tool({ ...options, kind: ToolKind.Read, description: 'Available stock' }),
     },
   });
   const response = await handleAgent(assistant, post(), { ...session('a', 12) });

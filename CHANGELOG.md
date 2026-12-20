@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- **Breaking TypeScript provider changes.** Replace `openAICompatible()` with an [AI SDK provider](docs/typescript/providers/chat-completions.md). Replace the `jev` callback with `decide`. For AI SDK models, import `createAgent` and `AgentOptions` from `@agent-inside/core`. Replace `aiSdk(...)` with `createAgent({ model, decide, tools })`. Pass a model or a full tier map. Use `decisions(model)` in place of `aiSdkDecisions(model)` only when a callback is required. For custom transports, `defineProvider({ models, generate })` assumes tool support. Declare capabilities to support per-run output caps.
+- Both SDKs infer reads and preview-backed actions when you omit `kind`. TypeScript also recognizes an explicit approval policy. Use `ToolKind` for drafts and to declare roles explicitly.
+
+- **Breaking TypeScript provider changes.** Replace `openAICompatible()` with an [AI SDK provider](docs/typescript/providers/chat-completions.md). Replace the `jev` callback with `decide`. For AI SDK models, import `createAgent` and `AgentOptions` from `@agent-inside/core`. Replace `aiSdk(...)` with `createAgent({ model, decide, tools })`. Pass a model or a full tier map. Use `decisions(model)` from `@agent-inside/core/ai-sdk` in place of `aiSdkDecisions(model)` only when a callback is required. For custom transports, `defineProvider({ models, generate })` assumes tool support. Declare capabilities to support per-run output caps.
   - Replace `openRouter(key)` and `vercelGateway(key)` with application-selected AI SDK models. For dedicated decisions see [OpenRouter](docs/typescript/providers/openrouter.md) and [Vercel](docs/typescript/providers/vercel.md).
   - Pass `workersProvider(ai, gatewayId, { models })` a model ID or tier map. To preserve the old tiers use `{ routine: 'gpt-6-luna', reasoning: 'gpt-6.1-terra', advanced: 'gpt-6.3-astra' }`. Prefix each ID with `openai/` for OpenRouter or Vercel.
 
@@ -15,7 +17,7 @@
   - For AI SDK hosted tools and retention callbacks, replace `const tools: AgentTools = …` with `const tools = { … } satisfies NonNullable<AgentOptions['tools']>`. Import the SDK `AgentOptions` from `@agent-inside/core`. For a standalone callback, type its input explicitly, e.g. `retain(result: unknown)`.
   - Inline `ActionProjection` callbacks in `tool({ …, toModelOutput })` or annotate the callback's result parameter with the business result type.
   - Infer `ModelCapabilities` in `defineProvider` or use `NonNullable<ProviderOptions<Id>['capabilities']>[Id]`.
-  - Use `WorkersProviderBinding` for generation. Dedicated decision callbacks now live in [the application examples](examples/typescript/support/decisions.mjs).
+  - Replace `JevBinding` with `Parameters<typeof workersJev>[0]`. For `ResponsesBinding` alone, use the host's generation binding type. `workersProvider` requires a `WorkersProviderBinding` that supports both operations.
 
 - **Custom TypeScript authentication.** Under strict function checking, a custom `ResourceAuth.authenticate()` result must accept any tool name in `consumeApproval` and any tool in `challenge`. Accept `name: string` and return `undefined` for unsupported names before checking the exact approval. No change is needed when using `createAuth()`.
 
@@ -115,7 +117,7 @@
   for a private authorization Service Binding. Replace `/client` and `/mysql`
   with app-owned UI and storage. [Drain pending approvals and reconcile
   uncertain writes](sdk/typescript/auth/README.md#moving-an-existing-deployment).
-- **Breaking TypeScript changes.** Remove `ToolKind`. Omit `kind` for reads and actions with previews. Use `approval: 'not_required'` for immediate writes and `kind: 'proposal'` for drafts.
+- **Breaking TypeScript changes.** Import `ToolKind` from the Core root.
   Replace `approvedAction` with [preview and confirmation](docs/typescript/confirmation.md).
   Direct callers consume approvals through `bindTools`. Replace `messageHistory`
   with [prior dialogue or durable threads](docs/typescript/context.md#application-owned-history).
@@ -186,7 +188,7 @@
   Old catalog configurations and unprocessed scope arrays are rejected.
   [Earlier migration notes](https://github.com/rdlabo-dev/agent-inside/blob/19663cba0e6653232641a74d145c642ae698baa5/docs/typescript/tool-migration.md)
 - **Breaking Python change.** Register every function in `tools`. Published previews now use the preview function name. A public preview must pass both read and preview access checks and cannot use automatic pagination. Mark writes
-  with `@tool(kind="action")` and drafts with `@tool(kind="proposal")` before moving them out of
+  with `@tool(kind=ToolKind.ACTION)` and drafts with `@tool(kind=ToolKind.PROPOSAL)` before moving them out of
   `actions` and `proposals`. Undecorated functions are reads.
   Implement `review` and optional `classify(question)` on the model provider.
   The Python agent no longer accepts `reviewer` or a per-run `routing` argument.
@@ -237,8 +239,8 @@
 - **Breaking TypeScript registration changes.** Import `createAgent` from
   `@agent-inside/core`. For AI SDK models, pass `model: aiSdk(languageModel)`
   using `aiSdk` from `@agent-inside/core`. Use `agent.handle` for HTTP
-  and `agent.run(message, { output })` for structured results. Use `'read'`,
-  `'action'` or `'proposal'` in typed definitions.
+  and `agent.run(message, { output })` for structured results. Use `ToolKind.Read`,
+  `ToolKind.Action` or `ToolKind.Proposal` in typed definitions.
 
 - Auth and MCP can load without the Agent runtime. The Auth client also avoids loading WebAssembly. Existing `@agent-inside/core/access` imports still work.
 

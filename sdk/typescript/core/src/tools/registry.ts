@@ -79,9 +79,13 @@ type Explicit<
   K extends ToolKind = ToolKind,
 > = Extract<Operation<InputOf<S>, Result, C, FinalOutput<Result>>, { kind?: K }> &
   Extract<
-    | ({ kind?: 'read'; paginate?: boolean } & OutputPolicy<Output, Raw, [ArgumentsOf<InputOf<S>>, ToolContext<C>]>)
-    | ({ kind?: 'action'; paginate?: never } & Projection<FinalOutput<Result>, Raw>)
-    | { kind: 'proposal'; paginate?: never; outputSchema?: never },
+    | ({ kind?: ToolKind.Read; paginate?: boolean } & OutputPolicy<
+        Output,
+        Raw,
+        [ArgumentsOf<InputOf<S>>, ToolContext<C>]
+      >)
+    | ({ kind?: ToolKind.Action; paginate?: never } & Projection<FinalOutput<Result>, Raw>)
+    | { kind: ToolKind.Proposal; paginate?: never; outputSchema?: never },
     { kind?: K }
   > & {
     [previewRead]?: boolean;
@@ -100,7 +104,7 @@ type Paging<T> = 'paginate' extends keyof T ? Extract<T['paginate'], boolean> : 
 
 /**
  * Declare a portable read, proposal or confirmed action. The map key supplies its name.
- * @param options - An execute handler declares a read. Preview or approval declares an action. Use kind 'proposal' for drafts.
+ * @param options - An execute handler declares a read. Preview or approval declares an action. Use ToolKind.Proposal for drafts.
  * @since 0.1.0
  */
 export function tool<
@@ -113,7 +117,7 @@ export function tool<
 >(
   options: T &
     ToolKeys<T> &
-    Explicit<S, Result, C, Output, Raw, 'read'> & {
+    Explicit<S, Result, C, Output, Raw, ToolKind.Read> & {
       outputSchema: StandardSchemaV1<Raw, Output>;
     },
 ): PortableRead<C extends object ? C : object, Output, InputOf<S>, Paging<T>>;
@@ -125,7 +129,7 @@ export function tool<
   Raw = unknown,
   const T extends object = object,
 >(
-  options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, 'read'>,
+  options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read>,
 ): PortableRead<C extends object ? C : object, NoInfer<Output>, InputOf<S>, Paging<T>>;
 export function tool<
   S extends ToolInput | undefined = undefined,
@@ -134,7 +138,7 @@ export function tool<
   Raw = Fields,
   const T extends object = object,
 >(
-  options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, 'action'>,
+  options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action>,
 ): PortableAction<
   C extends object ? C : object,
   InputOf<S>,
@@ -152,14 +156,14 @@ export function tool<
   Raw = Fields,
   const T extends object = object,
 >(
-  options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, 'action' | 'proposal'>,
+  options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action | ToolKind.Proposal>,
 ): ToolOperation<C extends object ? C : object>;
 export function tool(options: object): unknown {
   checkKeys(options, toolKeys, 'tool');
   // Resolve getters once so the policy checked here is also the one dispatched.
   const raw = { ...options };
   const definition = (
-    'kind' in raw ? raw : { ...raw, kind: 'preview' in raw || 'approval' in raw ? 'action' : 'read' }
+    'kind' in raw ? raw : { ...raw, kind: 'preview' in raw || 'approval' in raw ? ToolKind.Action : ToolKind.Read }
   ) as Resolved;
   for (const key of [bind, ...toolKeys]) {
     if (key in options && !Object.hasOwn(raw, key))
@@ -171,11 +175,11 @@ export function tool(options: object): unknown {
   const immediate = definition.approval === 'not_required';
   const consultable = 'previewInChat' in definition;
   if (consultable) {
-    if (definition.kind !== 'action' || definition.previewInChat !== true || immediate)
+    if (definition.kind !== ToolKind.Action || definition.previewInChat !== true || immediate)
       throw new TypeError('previewInChat requires an action with an approval preview');
     delete definition.previewInChat;
   }
-  if (definition.kind === 'action') {
+  if (definition.kind === ToolKind.Action) {
     const { approval, preview } = definition;
     if ('approval' in definition && !immediate && typeof approval !== 'function')
       throw new TypeError('Omit approval to require confirmation, or provide a function or "not_required"');
@@ -190,7 +194,7 @@ export function tool(options: object): unknown {
   const { execute, kind } = definition;
   if (typeof execute === 'function') {
     definition.execute = (input: object, request: ToolContext<unknown>) => {
-      if (kind === 'read' && !available(enabled, request.context)) throw new AccessRevoked();
+      if (kind === ToolKind.Read && !available(enabled, request.context)) throw new AccessRevoked();
       return finalOutput(execute(input, request), request.abortSignal);
     };
   }
@@ -224,11 +228,11 @@ export function chatTools(tools: Tools<object>): Tools<object> {
     pairs.set(pair.action, pair);
   }
   for (const { name, entry, source } of entries) {
-    if (source?.kind === 'action') {
+    if (source?.kind === ToolKind.Action) {
       const { read, description } = pairs.get(name)!;
       result[read] = register(
         {
-          kind: 'read',
+          kind: ToolKind.Read,
           [previewRead]: true,
           enabled: source.enabled,
           description,
@@ -250,15 +254,19 @@ export function chatTools(tools: Tools<object>): Tools<object> {
 
 function register(options: Resolved, output?: ToolOperation[typeof publicOutput]): ToolOperation {
   if (bind in options) throw new TypeError('Cannot redefine a registered operation');
-  if ('paginate' in options && (options.kind !== 'read' || typeof options.paginate !== 'boolean'))
+  if ('paginate' in options && (options.kind !== ToolKind.Read || typeof options.paginate !== 'boolean'))
     throw new TypeError('Only reads can paginate');
   // Validate the public result once, before pagination.
   if ('outputSchema' in options) {
-    if (options.kind === 'read' && typeof options.execute === 'function' && options.outputSchema) {
+    if (options.kind === ToolKind.Read && typeof options.execute === 'function' && options.outputSchema) {
       const { outputSchema, execute, ...rest } = options;
       options = { ...rest, execute: checkedOutput(outputSchema, execute) };
       output = () => outputShape(outputSchema);
-    } else if (options.kind === 'action' && typeof options.toModelOutput === 'function' && options.outputSchema) {
+    } else if (
+      options.kind === ToolKind.Action &&
+      typeof options.toModelOutput === 'function' &&
+      options.outputSchema
+    ) {
       const { outputSchema, toModelOutput, ...rest } = options;
       options = { ...rest, toModelOutput: checkedOutput(outputSchema, toModelOutput) };
       output = () => outputShape(outputSchema);
@@ -276,8 +284,8 @@ function register(options: Resolved, output?: ToolOperation[typeof publicOutput]
   }
   if (!Object.values(ToolKind).includes(definition.kind)) throw new TypeError('Unknown tool kind');
   return Object.freeze({
-    ...(definition.kind === 'action' && { [actionDefinition]: true }),
-    ...(definition.kind === 'read' && { [readDefinition]: true }),
+    ...(definition.kind === ToolKind.Action && { [actionDefinition]: true }),
+    ...(definition.kind === ToolKind.Read && { [readDefinition]: true }),
     [availability]: definition.enabled,
 
     [publicOutput]: paginate && output ? () => pagedOutput(output()) : output,
@@ -286,7 +294,7 @@ function register(options: Resolved, output?: ToolOperation[typeof publicOutput]
       const operation = bindOperation({ ...definition, name }, io);
       if (definition.title) Object.assign(operation, { title: definition.title });
       // Chat summaries describe a single record shape, never a page union.
-      if (io === 'model' && !paginate && definition.kind === 'read' && output) {
+      if (io === 'model' && !paginate && definition.kind === ToolKind.Read && output) {
         const schema = output();
         if (schema) Object.assign(operation, { [publicOutput]: schema });
       }

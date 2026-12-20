@@ -1,4 +1,4 @@
-import { createAgent } from '@agent-inside/core';
+import { ToolKind, createAgent } from '@agent-inside/core';
 import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ test('an approved date cannot drift across midnight', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T15:05Z') });
   const seen = [];
   const reserve = tool({
-    kind: 'action',
+    kind: ToolKind.Action,
     description: 'Reserve',
     inputSchema,
     preview: ({ date }) => ({ summary: date, revision: 'v1', changes: {} }),

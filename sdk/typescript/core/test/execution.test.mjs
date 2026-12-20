@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tool as sdkTool } from 'ai';
 import { z } from 'zod';
-import { tool } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
 import { fixtureAgent as createAgent } from './runtime-fixture.mjs';
-import { workersWithJev } from '../../../../examples/typescript/support/workers.mjs';
+import { workersProvider } from '@agent-inside/core/cloudflare';
 import { actionSdk, lockedStore } from './action-fixture.mjs';
 import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
 
@@ -34,7 +34,7 @@ for (const kind of ['direct', 'sdk'])
       kind === 'direct' ? direct(log) : sdk,
       {
         stock: tool({
-          kind: 'read',
+          kind: ToolKind.Read,
           inputSchema,
           description: 'read',
           execute: () => ({ unit: 'bottles' }),
@@ -83,7 +83,7 @@ function rejectFinal(store) {
 }
 function direct(log, hint = 'other', reviews) {
   const choice = choice => ({ type: 'choice', choice, confidence: 1 });
-  return workersWithJev(
+  return workersProvider(
     {
       async run(_, body) {
         if (body.questions?.review) reviews?.push(body.state);
@@ -124,7 +124,7 @@ for (const kind of ['direct', 'sdk'])
       log = [];
     const tools = {
       stock: tool({
-        kind: 'read',
+        kind: ToolKind.Read,
         description: 'Read',
         inputSchema,
         execute() {
@@ -171,7 +171,7 @@ for (const kind of ['direct', 'sdk'])
         return localProvider.models.routine.doGenerate(input);
       };
       const stock = tool({
-        kind: 'read',
+        kind: ToolKind.Read,
         description: 'Read stock',
         inputSchema,
         execute(args) {
@@ -228,7 +228,7 @@ for (const reason of ['arguments', 'lookup'])
       };
     };
     const stock = tool({
-      kind: 'read',
+      kind: ToolKind.Read,
       inputSchema,
       description: 'Stock',
       execute({ sku }) {
@@ -257,7 +257,7 @@ for (const uncertain of [true, false])
       log = [];
     const tools = {
       reserve: tool({
-        kind: 'action',
+        kind: ToolKind.Action,
         description: 'Reserve',
         inputSchema,
         approval: 'not_required',
@@ -299,7 +299,7 @@ for (const mode of ['abort', 'expire'])
       save = store.save;
     const tools = {
       reserve: tool({
-        kind: 'action',
+        kind: ToolKind.Action,
         description: 'Reserve',
         inputSchema,
         approval: 'not_required',
@@ -325,7 +325,7 @@ test('direct recovery retains the aggregate output cap and clears stale approval
     log = [];
   const tools = {
     stock: tool({
-      kind: 'read',
+      kind: ToolKind.Read,
       description: 'Stock',
       inputSchema,
       execute: () => ({ privatePayload: 'Z'.repeat(1400) }),
@@ -366,7 +366,7 @@ for (const approved of [true, false, 'discard'])
     let writes = 0;
     const tools = {
       reserve: tool({
-        kind: 'action',
+        kind: ToolKind.Action,
         description: 'Reserve',
         inputSchema,
         preview: () => ({ summary: 'Confirm red', revision: '1', changes: {} }),
@@ -431,7 +431,7 @@ for (const kind of ['sdk', 'direct'])
     let calls = 0;
     const tools = {
       stock: tool({
-        kind: 'read',
+        kind: ToolKind.Read,
         description: 'Stock',
         inputSchema,
         outputSchema: z.object({
@@ -492,13 +492,13 @@ test('a confirmed action does not resubmit large reads for generation', async ()
     provider,
     {
       stock: tool({
-        kind: 'read',
+        kind: ToolKind.Read,
         description: 'Stock',
         inputSchema,
         execute: () => ({ count: 12, rows: ['Z'.repeat(11000)] }),
       }),
       reserve: tool({
-        kind: 'action',
+        kind: ToolKind.Action,
         description: 'Reserve',
         inputSchema,
         preview: () => ({ summary: 'red', revision: '1', changes: {} }),
@@ -525,7 +525,7 @@ for (const kind of ['sdk', 'direct'])
       reviews = [];
     const tools = {
       stock: tool({
-        kind: 'read',
+        kind: ToolKind.Read,
         description: 'Stock',
         inputSchema,
         execute: () => ({
@@ -554,7 +554,7 @@ for (const stage of ['generate', 'review'])
     let writes = 0;
     const tools = {
       reserve: tool({
-        kind: 'action',
+        kind: ToolKind.Action,
         description: 'Reserve',
         inputSchema,
         approval: 'not_required',
@@ -587,7 +587,7 @@ test('direct steering during an active read becomes a user instruction on the ne
   let accepted;
   const tools = {
     stock: tool({
-      kind: 'read',
+      kind: ToolKind.Read,
       description: 'Stock',
       inputSchema,
       execute() {
@@ -609,7 +609,7 @@ test('direct steering during an active read becomes a user instruction on the ne
 test('an execution can cancel independently and rejects steering after write dispatch', async () => {
   let accepted;
   const reserve = tool({
-    kind: 'action',
+    kind: ToolKind.Action,
     description: 'Reserve',
     inputSchema,
     approval: 'not_required',
@@ -632,7 +632,7 @@ for (const kind of ['direct', 'sdk'])
       log = [];
     const tools = {
       stock: tool({
-        kind: 'read',
+        kind: ToolKind.Read,
         description: 'Stock',
         inputSchema,
         execute() {
@@ -681,7 +681,7 @@ for (const kind of ['sdk', 'direct']) {
         done = [];
       const tools = {
         stock: tool({
-          kind: 'read',
+          kind: ToolKind.Read,
           description: 'Stock',
           inputSchema,
           async execute({ sku }) {
@@ -695,7 +695,7 @@ for (const kind of ['sdk', 'direct']) {
       };
       if (label === 'mixed')
         tools.reserve = tool({
-          kind: 'action',
+          kind: ToolKind.Action,
           description: 'Reserve',
           inputSchema,
           approval: 'not_required',
@@ -737,7 +737,7 @@ for (const kind of ['sdk', 'direct']) {
         };
       };
       const choice = choice => ({ type: 'choice', choice, confidence: 1 });
-      const workers = workersWithJev(
+      const workers = workersProvider(
         {
           async run(_, body) {
             if (body.questions)
@@ -812,7 +812,7 @@ for (const kind of ['sdk', 'direct'])
     const events = [];
     let aborted = false;
     const stock = tool({
-      kind: 'read',
+      kind: ToolKind.Read,
       inputSchema,
       description: 'Stock',
       execute(_, ctx) {
@@ -863,7 +863,7 @@ test('parallel calls sharing a frozen result keep their own IDs and one continua
       warnings: [],
     };
   };
-  const stock = tool({ kind: 'read', description: 'Stock', inputSchema, execute: () => shared });
+  const stock = tool({ kind: ToolKind.Read, description: 'Stock', inputSchema, execute: () => shared });
   const result = await createAgent({ provider: sdk, tools: { stock } }).run('Compare', {
     limits: { maxParallelReads: 3 },
   });
@@ -878,7 +878,7 @@ test('parallel calls sharing a frozen result keep their own IDs and one continua
 test('temporary model input never becomes portable tool context or replaces the latest question', async () => {
   let seen;
   const stock = tool({
-    kind: 'read',
+    kind: ToolKind.Read,
     inputSchema,
     description: 'Stock',
     async execute({ sku }, request) {
@@ -917,7 +917,7 @@ for (const kind of ['direct', 'sdk'])
       },
       tools: {
         stock: tool({
-          kind: 'read',
+          kind: ToolKind.Read,
           inputSchema,
           description: 'Stock',
           execute: () => ({ unit: 'bottles' }),
@@ -961,7 +961,7 @@ for (const kind of ['sdk', 'direct'])
         usage: { inputTokens: { total: 2 }, outputTokens: { total: 1 } },
         warnings: [],
       });
-      const workers = workersWithJev(
+      const workers = workersProvider(
         {
           async run(_, body) {
             if (body.questions)
@@ -984,7 +984,7 @@ for (const kind of ['sdk', 'direct'])
         { models: openAiModels('') },
       );
       let calls = 0;
-      const stock = tool({ kind: 'read', inputSchema, description: 'stock', execute: () => ++calls });
+      const stock = tool({ kind: ToolKind.Read, inputSchema, description: 'stock', execute: () => ++calls });
       const agent = createAgent({
         provider: kind === 'sdk' ? sdk : workers,
         tools: { stock },
@@ -1010,7 +1010,7 @@ for (const kind of ['sdk', 'direct'])
 test('failed usage and retry success are each counted once', async () => {
   let attempts = 0;
   const choice = choice => ({ type: 'choice', choice, confidence: 1 });
-  const provider = workersWithJev(
+  const provider = workersProvider(
     {
       async run(_, body) {
         if (body.questions)
@@ -1060,11 +1060,11 @@ for (const target of ['generation', 'decision', 'workers'])
     if (target === 'generation') sdk.models.routine.doGenerate = fail;
     else sdk.decide = fail;
     const provider =
-      target === 'workers' ? workersWithJev({ run: fail }, 'gateway', { models: openAiModels('') }) : sdk;
+      target === 'workers' ? workersProvider({ run: fail }, 'gateway', { models: openAiModels('') }) : sdk;
     const result = await createAgent({
       provider,
 
-      tools: { stock: tool({ kind: 'read', inputSchema, description: 'Stock', execute: () => 1 }) },
+      tools: { stock: tool({ kind: ToolKind.Read, inputSchema, description: 'Stock', execute: () => 1 }) },
     }).run('red', { limits: { tokenBudget: 100 } });
     assert.equal(result.usage.calls.at(-1)?.tokens, target === 'generation' ? 130 : 510);
     if (target !== 'generation') assert.equal(result.usage.calls.length, 1);
@@ -1082,7 +1082,7 @@ test('discard only the exact authorized read checkpoint after cancellation', asy
     direct([]),
     {
       stock: tool({
-        kind: 'read',
+        kind: ToolKind.Read,
         description: 'Stock',
         inputSchema,
         execute: () => ({ unit: 'bottles' }),
@@ -1114,7 +1114,7 @@ test('invalid budget and execution settings fail before writes or persistence', 
     storage: { conversations: store },
     tools: {
       reserve: tool({
-        kind: 'action',
+        kind: ToolKind.Action,
         inputSchema,
         description: 'Reserve',
         preview: () => ({ summary: 'red', revision: '1', changes: {} }),
@@ -1158,7 +1158,7 @@ test('closed streams and rejected observers do not lose charges after final stor
     direct([]),
     {
       stock: tool({
-        kind: 'read',
+        kind: ToolKind.Read,
         description: 'Read',
         inputSchema,
         execute: () => ({ unit: 'bottles' }),
@@ -1212,7 +1212,7 @@ for (const [usage, expected, status] of [
 test('threads expose only configured execution methods and reject incompatible output before storage', async () => {
   const tools = {
     reserve: tool({
-      kind: 'action',
+      kind: ToolKind.Action,
       inputSchema,
       description: 'reserve',
       preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
@@ -1236,7 +1236,7 @@ test('threads expose only configured execution methods and reject incompatible o
       provider: localProvider,
       tools: interrupts
         ? tools
-        : { stock: tool({ kind: 'read', inputSchema, description: 'stock', execute: () => 1 }) },
+        : { stock: tool({ kind: ToolKind.Read, inputSchema, description: 'stock', execute: () => 1 }) },
       storage: { conversations },
       ...((interrupts || checkpoints) && { execution: { version: '1', checkpoints } }),
     });
@@ -1253,7 +1253,7 @@ test('each journaled write has its own durable key before dispatch', async () =>
   const store = lockedStore();
   const keys = [];
   const reserve = tool({
-    kind: 'action',
+    kind: ToolKind.Action,
     inputSchema,
     description: 'Reserve',
     approval: 'not_required',
@@ -1285,7 +1285,7 @@ test('a mutating validator cannot alter the original command during approval', a
     },
   };
   const reserve = tool({
-    kind: 'action',
+    kind: ToolKind.Action,
     description: 'Reserve',
     inputSchema: schema,
     preview: () => ({ summary: 'Confirm red', revision: '1', changes: {} }),
@@ -1337,7 +1337,7 @@ test('after revocation only the owner may discard a read checkpoint, without res
     direct(log),
     {
       stock: tool({
-        kind: 'read',
+        kind: ToolKind.Read,
         inputSchema,
         description: 'Stock',
         enabled: ctx => ctx.canRead,
@@ -1365,7 +1365,7 @@ for (const approved of [true, false])
       writes = [];
     let revision = '1';
     const reserve = tool({
-      kind: 'action',
+      kind: ToolKind.Action,
       description: 'Reserve',
       inputSchema,
       preview: () => ({ summary: 'Pay ' + revision, revision, changes: {} }),
@@ -1442,7 +1442,7 @@ test('HTTP decisions require a resumable action even with a thread ID', async ()
     createAgent({ provider: actionSdk(log) }),
     register(
       actionSdk(log),
-      { stock: tool({ kind: 'read', description: 'Stock', inputSchema, execute: () => 1 }) },
+      { stock: tool({ kind: ToolKind.Read, description: 'Stock', inputSchema, execute: () => 1 }) },
       lockedStore(),
     ),
   ]) {

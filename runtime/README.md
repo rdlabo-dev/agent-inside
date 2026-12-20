@@ -270,7 +270,7 @@ values. Use async functions for nontrivial I/O as sync functions run inline.
   The reviewer retains the original results. Other failures stop with
   `unavailable`. Review and tool execution never receive a transport retry.
 - Register reads, drafts and actions together in `Agent(model, tools=tools)`.
-  Mark writes with `@tool(kind="action")` and accept the approved
+  Mark writes with `@tool(kind=ToolKind.ACTION)` and accept the approved
   revision as a keyword-only `expected_version`. For chat, attach a
   [versioned store](../docs/python/store-recipes.md#bind-the-operation-journal)
   and run on a thread. Direct runs can quote a change without offering a write.

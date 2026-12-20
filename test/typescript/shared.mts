@@ -1,4 +1,4 @@
-import { createAgent, tool, type Provider, type ToolContext, type Tools } from '@agent-inside/core';
+import { createAgent, tool, type Provider, type ToolContext, type Tools, ToolKind } from '@agent-inside/core';
 import { createAuth, type ResourceAuth, type Grant, type TokenStore } from '@agent-inside/auth';
 import { bindTools } from '@agent-inside/core/tools';
 
@@ -10,7 +10,7 @@ declare const storage: TokenStore;
 export const tools = {
   inventory: tool({
     enabled: true,
-    kind: 'read',
+    kind: ToolKind.Read,
     description: 'Look up stock',
     outputSchema: z.object({ sku: z.string(), count: z.number() }),
     inputSchema: z.object({ sku: z.string() }),
@@ -38,14 +38,14 @@ export const screen = createAgent({
   tools,
 });
 const definition = { description: 'Inventory', inputSchema: z.object({ sku: z.string() }) };
-export const read = tool({ ...definition, kind: 'read', execute: ({ sku }) => sku });
+export const read = tool({ ...definition, kind: ToolKind.Read, execute: ({ sku }) => sku });
 export const write = tool({
   ...definition,
-  kind: 'action',
+  kind: ToolKind.Action,
   approval: 'not_required',
   execute: () => true,
 });
-export const proposal = tool({ ...definition, kind: 'proposal' });
+export const proposal = tool({ ...definition, kind: ToolKind.Proposal });
 
 const catalog = { ...tools, read, write } satisfies Tools;
 export const bound = bindTools(catalog);

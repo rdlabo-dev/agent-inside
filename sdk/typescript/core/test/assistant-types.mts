@@ -2,29 +2,29 @@ import { z } from 'zod';
 import { bindTools } from '@agent-inside/core/tools';
 declare const provider: Provider;
 const models = { routine: 'r', reasoning: 'm', advanced: 'l' };
-import { type Agent, createAgent, tool, type AgentOptions, type Provider } from '@agent-inside/core';
+import { ToolKind, type Agent, createAgent, tool, type AgentOptions, type Provider } from '@agent-inside/core';
 import { createGateway } from 'ai';
 const preset = { model: createGateway({ apiKey: 'test' }), models, decide: async () => undefined };
 const base = { description: 'Reserve one bottle', inputSchema: z.strictObject({ sku: z.string() }) };
 const action = tool({
   ...base,
-  kind: 'action',
+  kind: ToolKind.Action,
   approval: ({ sku }) => (sku === 'red' ? 'not_required' : 'required'),
   preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
   execute: ({ sku }) => sku.toUpperCase(),
 });
-const proposal = tool({ ...base, kind: 'proposal' });
+const proposal = tool({ ...base, kind: ToolKind.Proposal });
 const config = { model: preset.models, tools: { reserve: action, draft: proposal } } satisfies AgentOptions;
 const agent: Agent<object> = createAgent(config);
 (await agent.thread().run('reserve one')).text satisfies string;
 // @ts-expect-error A write cannot run without a confirmation policy.
-tool({ ...base, kind: 'action', execute: () => 1 });
+tool({ ...base, kind: ToolKind.Action, execute: () => 1 });
 // @ts-expect-error Dynamic approval can request confirmation and requires a preview.
-tool({ ...base, kind: 'action', approval: () => 'not_required' as const, execute: () => 1 });
+tool({ ...base, kind: ToolKind.Action, approval: () => 'not_required' as const, execute: () => 1 });
 // @ts-expect-error The old boolean approval handler cannot be merged with the new policy.
-tool({ ...base, kind: 'action', approval: 'not_required', approve: () => true, execute: () => 1 });
+tool({ ...base, kind: ToolKind.Action, approval: 'not_required', approve: () => true, execute: () => 1 });
 // @ts-expect-error Proposals do not execute.
-tool({ ...base, kind: 'proposal', execute: () => 1 });
+tool({ ...base, kind: ToolKind.Proposal, execute: () => 1 });
 // @ts-expect-error A read cannot silently ignore an approval guard.
 tool({ ...base, approve: () => true, execute: () => 1 });
 const guarded = { ...base, needsApproval: true, execute: () => 1 };
@@ -40,28 +40,32 @@ createAgent(mixed);
 // @ts-expect-error A preset accepts instructions, not a second system prompt.
 createAgent({ model: preset.models, system: 'Do not disclose' });
 
-import { workersProvider, type WorkersProviderBinding } from '@agent-inside/core/cloudflare';
+import { workersProvider, type WorkersProviderBinding, workersJev } from '@agent-inside/core/cloudflare';
 import type { Ai } from '@cloudflare/workers-types';
 declare const ai: Ai;
 workersProvider(ai, 'gw', { models });
 declare const workers: WorkersProviderBinding;
+declare const env: { AI: Parameters<typeof workersJev>[0] };
+export const classifier = env.AI;
+workersJev(classifier, 'gw');
 workersProvider(workers, 'gw', {
   models,
   settings: model => ({ effort: 'low', maxOutputTokens: model === 'local' ? 128 : 256 }),
 });
-workersProvider(workers, 'gw', { models, decide: async () => undefined });
+// @ts-expect-error A Jev-only binding cannot generate model responses.
+workersProvider(classifier, 'gw', { models });
 
 import type { LanguageModel } from 'ai';
 import { tool as operation } from '@agent-inside/core';
 import { tool as sdkTool } from 'ai';
 declare const connection: LanguageModel;
 const check = operation({
-  kind: 'read',
+  kind: ToolKind.Read,
   description: 'SKU',
   inputSchema: base.inputSchema,
   execute: ({ sku }) => sku.toUpperCase(),
 });
-const note = operation({ kind: 'proposal', description: 'Note', inputSchema: base.inputSchema });
+const note = operation({ kind: ToolKind.Proposal, description: 'Note', inputSchema: base.inputSchema });
 const legacy = sdkTool({ inputSchema: base.inputSchema, execute: ({ sku }) => sku });
 // @ts-expect-error Executable SDK tools cannot be registered through the SDK model adapter.
 createAgent({ model: connection, tools: { legacy } });
@@ -95,7 +99,7 @@ createAgent({ model: preset.models, budget: 12000 });
 // @ts-expect-error Tool names come from the map.
 createAgent({ model: preset.models, tools: [check] });
 // @ts-expect-error A confirmed action always needs an approval handler.
-operation({ kind: 'action', description: 'Reserve', inputSchema: base.inputSchema, execute: () => 0 });
+operation({ kind: ToolKind.Action, description: 'Reserve', inputSchema: base.inputSchema, execute: () => 0 });
 // @ts-expect-error The SDK overload must not swallow an approval callback.
 operation({ description: 'Reserve', inputSchema: base.inputSchema, approve: () => false, execute: () => 0 });
 
@@ -116,7 +120,7 @@ createAgent({ model: direct, decide: preset.decide });
 
 const portableTools = {
   stock: operation({
-    kind: 'read',
+    kind: ToolKind.Read,
     description: 'Stock',
     inputSchema: base.inputSchema,
     execute: ({ sku }) => sku,
@@ -142,7 +146,7 @@ selected.thread({ id: crypto.randomUUID() });
 import type { ToolContext } from '@agent-inside/core';
 type InventoryContext = { inventory: { count(sku: string): number } };
 const scopedStock = operation({
-  kind: 'read',
+  kind: ToolKind.Read,
   description: 'Stock',
   inputSchema: base.inputSchema,
   execute: ({ sku }, { context }: ToolContext<InventoryContext>) => context.inventory.count(sku),
@@ -161,7 +165,7 @@ server.run(req, { context: {} });
 server.run(req, { context: { inventory: { count: () => 2 } } });
 
 const withAction = operation({
-  kind: 'action',
+  kind: ToolKind.Action,
   description: 'Reserve',
   inputSchema: base.inputSchema,
   approval: ({ sku }, { context }: ToolContext<InventoryContext>) =>
@@ -227,7 +231,7 @@ screenReply.meta.usage?.totalTokens satisfies number | null | undefined;
 
 import { tool as portable } from '@agent-inside/core';
 const publish = portable({
-  kind: 'action',
+  kind: ToolKind.Action,
   description: 'Reserve stock',
   inputSchema: base.inputSchema,
   approval: 'not_required',
@@ -253,7 +257,7 @@ agent.thread(grants);
 // @ts-expect-error Token limits belong on each run.
 agent.thread({ id: 'id', ...grants, limits: { tokenBudget: 0 } });
 const price = operation({
-  kind: 'read',
+  kind: ToolKind.Read,
   description: 'Price',
   inputSchema: base.inputSchema,
   execute: ({ sku }, { context }: ToolContext<{ prices: Record<string, number> }>) => context.prices[sku],
@@ -268,7 +272,7 @@ createAgent({ model: direct, tools: {} }).run(req);
 createAgent({
   model: preset.models,
   tools: {
-    inline: operation({ kind: 'read', description: 'Read', inputSchema: base.inputSchema, execute: () => 1 }),
+    inline: operation({ kind: ToolKind.Read, description: 'Read', inputSchema: base.inputSchema, execute: () => 1 }),
   },
 }).run(req);
 
@@ -276,7 +280,7 @@ const principal = { userId: 'user', tenantId: 'org', scopeId: 'A' };
 const { confidential } = {
   confidential: portable({
     enabled: true,
-    kind: 'read',
+    kind: ToolKind.Read,
     description: 'Price',
     inputSchema: base.inputSchema,
     execute: ({ sku }, { context }: ToolContext<{ prices: Record<string, number> }>) => context.prices[sku],
@@ -302,13 +306,13 @@ secured.run('red', { ...ownerSettings, principal });
 // @ts-expect-error A refresh must supply required services.
 secured.run('red', { context: async () => ({}) });
 // @ts-expect-error Spreading a registered tool cannot discard its access policy.
-tool({ ...confidential, kind: 'read', description: 'Read', inputSchema: base.inputSchema, execute: () => 1 });
-const restricted = { ...base, kind: 'read', permissions: ['inventory.read'], execute: () => 1 };
+tool({ ...confidential, kind: ToolKind.Read, description: 'Read', inputSchema: base.inputSchema, execute: () => 1 });
+const restricted = { ...base, kind: ToolKind.Read, permissions: ['inventory.read'], execute: () => 1 };
 // @ts-expect-error Plain tools cannot bypass the application's catalog.
 operation(restricted);
 // @ts-expect-error String permissions cannot be attached to a tool.
 tool(restricted);
-const legacyAccess = { ...base, kind: 'read', permission: 'inventory.read', execute: () => 1 } as const;
+const legacyAccess = { ...base, kind: ToolKind.Read, permission: 'inventory.read', execute: () => 1 } as const;
 // @ts-expect-error A legacy catalog predicate cannot be silently ignored through a variable.
 tool(legacyAccess);
 const { check: boundCheck } = bindTools({ check });
@@ -385,7 +389,7 @@ const inventoryScreen = createAgent({
   model: direct,
   tools: {
     stock: operation({
-      kind: 'read',
+      kind: ToolKind.Read,
       description: 'Stock',
       inputSchema: base.inputSchema,
       execute: ({ sku }, { context }: ToolContext<InventoryContext>) => String(context.inventory.count(sku)),
@@ -429,11 +433,11 @@ storedAgent.thread({ id: crypto.randomUUID() });
 
 import { tool as portableOperation } from '@agent-inside/core';
 const pageConfig = { inputSchema: base.inputSchema, description: base.description, paginate: true } as const;
-portableOperation({ ...pageConfig, kind: 'read', execute: ({ sku }) => sku.toUpperCase() });
+portableOperation({ ...pageConfig, kind: ToolKind.Read, execute: ({ sku }) => sku.toUpperCase() });
 // @ts-expect-error Only reads can paginate.
-portableOperation({ ...pageConfig, kind: 'action', approval: 'not_required', execute: () => 1 });
+portableOperation({ ...pageConfig, kind: ToolKind.Action, approval: 'not_required', execute: () => 1 });
 // @ts-expect-error A proposal cannot be paged.
-portable({ ...pageConfig, kind: 'proposal' });
+portable({ ...pageConfig, kind: ToolKind.Proposal });
 
 import { tool as sdkDefinition } from '@agent-inside/core';
 sdkDefinition({ ...pageConfig, execute: () => 1 });
@@ -457,7 +461,7 @@ createAgent({ model: defineProvider(service), models: { routine: 'typo' } });
 
 const checkedRead = {
   description: 'Read',
-  kind: 'read',
+  kind: ToolKind.Read,
   inputSchema: z.object({}),
   outputSchema: z.string().transform(Number),
 } as const;
@@ -469,17 +473,17 @@ portable({ ...checkedRead, execute: () => 2 });
 // @ts-expect-error Actions require an explicit public projection.
 portable({
   ...checkedRead,
-  kind: 'action',
+  kind: ToolKind.Action,
   approval: 'not_required',
   execute: () => 'private',
   outputSchema: z.object({}),
 });
 // @ts-expect-error Proposals never execute.
-portable({ ...checkedRead, kind: 'proposal' });
+portable({ ...checkedRead, kind: ToolKind.Proposal });
 const outputShape = z.object({ n: z.number() });
 const badAction = {
   ...checkedRead,
-  kind: 'action',
+  kind: ToolKind.Action,
   outputSchema: outputShape,
   execute: async () => 'ok',
   approval: 'not_required',
@@ -489,7 +493,7 @@ const badAction = {
 portable(badAction);
 
 // @ts-expect-error SDK approval cannot override portable registration.
-tool({ ...base, kind: 'read', execute: () => 1, needsApproval: true });
+tool({ ...base, kind: ToolKind.Read, execute: () => 1, needsApproval: true });
 // @ts-expect-error Optional null must be declared in the schema.
 portable({ ...checkedRead, outputSchema: outputShape, execute: () => (Math.random() > 0.5 ? null : { n: 1 }) });
 // @ts-expect-error Low-level tools must never silently ignore validation.
@@ -502,7 +506,7 @@ const validAction = {
 portable(validAction);
 portable({ ...validAction, toModelOutput: ({ id }) => ({ n: id }) });
 const stockOutput = {
-  kind: 'read',
+  kind: ToolKind.Read,
   description: 'Stock',
   inputSchema: z.object({ sku: z.string() }),
   outputSchema: z.number(),

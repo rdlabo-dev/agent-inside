@@ -42,7 +42,7 @@ test('portable snapshots preserve checkpoints, reject missing pairs, nonfinite n
   assert.deepEqual(codec.decode(codec.encode(state)), state);
 });
 
-import { tool } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
 import { fixtureAgent as createAgent } from './runtime-fixture.mjs';
 import { actionSdk, lockedStore } from './action-fixture.mjs';
 import { z } from 'zod';
@@ -96,7 +96,7 @@ function setup({ title, checkpoints = false, approval = true, reconcile, execute
   const store = lockedStore(),
     log = [];
   const reserve = tool({
-    kind: 'action',
+    kind: ToolKind.Action,
     title,
     inputSchema: z.object({ sku: z.string() }),
     description: 'Reserve',
@@ -187,7 +187,7 @@ test('old approval cannot resolve a newer request and duplicate submissions do n
     execution: { version: 'v1' },
     tools: {
       reserve: tool({
-        kind: 'action',
+        kind: ToolKind.Action,
         inputSchema: z.object({ sku: z.string() }),
         description: 'Reserve',
         preview: () => ({ summary: 'Reserve red', revision: 'v1', changes: {} }),
@@ -288,8 +288,8 @@ for (const route of ['sdk', 'workers'])
         warnings: [],
       };
     };
-    const { workersWithJev } = await import('../../../../examples/typescript/support/workers.mjs');
-    const workers = workersWithJev(
+    const { workersProvider } = await import('@agent-inside/core/cloudflare');
+    const workers = workersProvider(
       {
         async run(_, body) {
           if (body.questions)
@@ -358,7 +358,7 @@ test('recover looks up the business receipt after a committed action loses its r
   const writes = [],
     lookups = [];
   const reserve = tool({
-    kind: 'action',
+    kind: ToolKind.Action,
     description: 'Reserve',
     inputSchema: z.object({ sku: z.string() }),
     approval: 'not_required',
@@ -424,7 +424,7 @@ test('a v1 pending action survives a change in schema field order', async () => 
 test('reject misplaced transcripts, misspelled settings', async () => {
   const provider = actionSdk([]);
   const tools = {
-    stock: tool({ kind: 'read', description: 'stock', inputSchema: z.object({}), execute: () => 1 }),
+    stock: tool({ kind: ToolKind.Read, description: 'stock', inputSchema: z.object({}), execute: () => 1 }),
   };
   const execution = { version: 'v1', checkpoints: true };
   const options = { provider, tools, execution, storage: { conversations: lockedStore() } };
@@ -465,7 +465,7 @@ for (const checkpoints of [false, true])
     const log = [];
     const when = new Date(0);
     const reserve = tool({
-      kind: 'read',
+      kind: ToolKind.Read,
       inputSchema: z.object({ sku: z.string() }),
       description: 'stock',
       execute: () => [{ when, note: undefined }],

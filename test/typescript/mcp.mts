@@ -1,5 +1,5 @@
 import { createAuth, type Grant, type TokenStore } from '@agent-inside/auth';
-import { tool } from '@agent-inside/core';
+import { tool, ToolKind } from '@agent-inside/core';
 import { createMcpServer, type AuthenticatedMcpServerOptions } from '@agent-inside/mcp';
 import { z } from 'zod';
 
@@ -7,7 +7,7 @@ declare const storage: TokenStore;
 
 export const tools = {
   inventory: tool({
-    kind: 'read',
+    kind: ToolKind.Read,
     description: 'Look up stock',
     inputSchema: z.object({ sku: z.string() }),
     execute: ({ sku }) => ({ sku, count: 12 }),

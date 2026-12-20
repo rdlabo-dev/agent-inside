@@ -52,7 +52,7 @@ type Definition<S extends ToolInput, Name extends string> = {
 };
 
 export function bindOperation<S extends ToolInput, Name extends string, Result>(
-  options: Definition<S, Name> & Operation<S, Result> & { kind: ToolKind },
+  options: Definition<S, Name> & Operation<S, Result>,
   io: SchemaView = 'model',
 ) {
   const { name, description, inputSchema } = options;

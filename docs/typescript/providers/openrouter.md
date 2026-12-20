@@ -1,7 +1,5 @@
 # OpenRouter
 
-For dedicated decisions, copy [the example callbacks](../../../examples/typescript/support/decisions.mjs) into `decisions.mjs`.
-
 For one model, use the [table lookup](../README.md#ask-about-a-table).
 To use Jev for routing and review, keep the same `tools` and use the setup below.
 
@@ -15,7 +13,7 @@ Choose the generation model in your application. Install `@openrouter/ai-sdk-pro
 
 ```js
 import { createAgent } from '@agent-inside/core';
-import { openRouterJev } from './decisions.mjs';
+import { openRouterJev } from '@agent-inside/core/openrouter';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { OpenRouter } from '@openrouter/sdk';
 

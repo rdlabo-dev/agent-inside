@@ -1,4 +1,4 @@
-import { tool, createAgent, type Provider } from '@agent-inside/core';
+import { ToolKind, tool, createAgent, type Provider } from '@agent-inside/core';
 declare const provider: Provider;
 const assistant = createAgent({ model: provider, tools: {} });
 await assistant.run('Hello', { limits: { tokenBudget: 0 } });
@@ -8,7 +8,7 @@ const resultTurn = await assistant.run('Hello');
 resultTurn.text.toUpperCase();
 import { z } from 'zod';
 const lookup = tool({
-  kind: 'read',
+  kind: ToolKind.Read,
   description: 'Read stock',
   inputSchema: z.strictObject({ sku: z.string() }),
   execute: ({ sku }) => ({ sku, count: 12 }),
@@ -25,3 +25,5 @@ if (typed.finishReason === 'completed') typed.output.fields.map(field => field.i
 assistant.run('red', { allowedTools: [] });
 
 tool({ description: 'Count', inputSchema: z.object({}), execute: () => 1 });
+// @ts-expect-error Explicit roles use the public enum.
+tool({ kind: 'read', description: 'Count', inputSchema: z.object({}), execute: () => 1 });

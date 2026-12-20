@@ -1,12 +1,12 @@
 import * as v from 'valibot';
-import { createAgent, tool, type Provider, type ToolContext } from '@agent-inside/core';
+import { ToolKind, createAgent, tool, type Provider, type ToolContext } from '@agent-inside/core';
 import { z } from 'zod';
 
 declare const provider: Provider;
 
 export const tools = {
   inventory: tool({
-    kind: 'read',
+    kind: ToolKind.Read,
     description: 'Look up stock',
     inputSchema: z.object({ sku: z.string() }),
     execute: ({ sku }, { context }: ToolContext<{ count(sku: string): number }>) => context.count(sku),
@@ -179,7 +179,7 @@ combined.discard('r', { context });
 combined.runStreamed('red', shape);
 const plain = {
   model: provider,
-  tools: { stock: tool({ kind: 'read', description: 'stock', inputSchema: z.object({}), execute: () => 1 }) },
+  tools: { stock: tool({ kind: ToolKind.Read, description: 'stock', inputSchema: z.object({}), execute: () => 1 }) },
 };
 const owner = { scope: ['shop'] as const };
 // @ts-expect-error No approval configured.
@@ -188,7 +188,7 @@ createAgent(plain).thread().resume(decision);
 createAgent({ model: provider }).threads(storage, checkpoints);
 // @ts-expect-error Approval belongs to the tool, even for a catalog with actions.
 createAgent(plain).threads(storage, { ...checkpoints, requireApproval: true });
-const manual = createAgent(plain).threads(storage, { version: '1' }).thread(owner);
+const manual = createAgent(plain).threads(storage, checkpoints).thread(owner);
 manual.recover('r');
 manual.discard('r');
 // @ts-expect-error Checkpoints only support text.
@@ -380,7 +380,7 @@ const converted = toStandardJsonSchema(
   ),
 );
 const valibotStock = tool({
-  kind: 'read',
+  kind: ToolKind.Read,
   description: 'stock',
   inputSchema: converted,
   execute(input) {
@@ -394,7 +394,7 @@ createAgent({
   tools: { valibotStock },
 });
 
-const arrayTool = { kind: 'read', description: 'list', execute: () => 0 } as const;
+const arrayTool = { kind: ToolKind.Read, description: 'list', execute: () => 0 } as const;
 // @ts-expect-error Tool inputs must be objects.
 tool({ ...arrayTool, inputSchema: z.array(z.number()) });
 // @ts-expect-error Handlers also require object-shaped results after validation.
@@ -414,7 +414,7 @@ const stockChoices = createAgent({
 
   tools: {
     stock: tool({
-      kind: 'read',
+      kind: ToolKind.Read,
       description: 'Read stock',
       inputSchema: z.object({}),
       execute: (_, { context }: ToolContext<{ shop: string }>) => context.shop,

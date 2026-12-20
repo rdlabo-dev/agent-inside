@@ -1,6 +1,6 @@
 # Register typed functions
 
-Plain functions are reads. A preview identifies an action. Use `kind="action"` for other writes and `kind="proposal"` for drafts.
+Plain functions are reads. A preview identifies an action. Import `ToolKind` from `agent_inside`. Use `kind=ToolKind.ACTION` for other writes and `kind=ToolKind.PROPOSAL` for drafts.
 
 ## Look up tables
 
@@ -206,7 +206,7 @@ With paging enabled, a small first result is unchanged. For larger results,
 collect the JSON text excerpts using `nextCursor` with the same filters.
 Discard older excerpts when `restarted` is true. A page alone cannot establish
 a total. Each call rechecks access and reads current data. For a native
-cursor, omit `paginate`. An action can use `@tool(kind="action", to_model_output=...)`
+cursor, omit `paginate`. An action can use `@tool(kind=ToolKind.ACTION, to_model_output=...)`
 to select a public receipt string. For a projected action, return the same raw receipt shape under
 `text` from `journal.reconcile` when completed. Both paths apply the same
 projection. Without one, reconciliation must return public text.
@@ -214,9 +214,9 @@ projection. Without one, reconciliation must return public text.
 ## Draft a change
 
 ```python
-from agent_inside import Agent, tool
+from agent_inside import Agent, ToolKind, tool
 
-@tool(kind="proposal")
+@tool(kind=ToolKind.PROPOSAL)
 def edit(guests: int):
     """Propose a party size for the user to review."""
 

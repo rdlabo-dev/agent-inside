@@ -4,13 +4,13 @@ import asyncio
 import json
 import unittest
 
-from agent_inside import Agent, ProviderFailure, tool
+from agent_inside import Agent, ProviderFailure, ToolKind, tool
 from thread_store import action_thread
 
 
 class Invocation(unittest.IsolatedAsyncioTestCase):
     async def test_private_preview_is_not_a_chat_tool(self):
-        @tool(kind="action", preview=lambda: self.fail("private"))
+        @tool(kind=ToolKind.ACTION, preview=lambda: self.fail("private"))
         def change(*, expected_version):
             self.fail("write")
 
@@ -26,12 +26,12 @@ class Invocation(unittest.IsolatedAsyncioTestCase):
     async def test_preview_access_controls_the_entire_action(self):
         calls = []
 
-        @tool(kind="read", enabled=lambda ctx: ctx["view"])
+        @tool(enabled=lambda ctx: ctx["view"])
         def quote(count: int):
             calls.append("quote")
             return dict(summary="Order", revision="v1", changes={"cost": {"after": count}})
 
-        @tool(kind="action", enabled=lambda ctx: ctx["edit"], preview=quote)
+        @tool(enabled=lambda ctx: ctx["edit"], preview=quote)
         def order(count: int, *, expected_version):
             calls.append("write")
             return "Ordered"

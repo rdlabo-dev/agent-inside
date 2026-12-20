@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { tool } from '@agent-inside/core';
+import { tool, ToolKind } from '@agent-inside/core';
 import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
 import { connect, localAuth } from '../../examples/typescript/support/local-auth.mjs';
@@ -18,7 +18,7 @@ test('a scoped MCP token never gains extra operations or retains revoked access'
   const read = enabled =>
     tool({
       enabled,
-      kind: 'read',
+      kind: ToolKind.Read,
       description: 'Stock',
       inputSchema: z.strictObject({}),
       execute() {

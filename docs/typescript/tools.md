@@ -1,6 +1,6 @@
 # Define tools that share a scope
 
-A tool defaults to a read. A preview or approval policy identifies an action. Use `kind: 'proposal'` for a draft without a handler.
+A tool defaults to a read. A preview or approval policy identifies an action. Import `ToolKind` from `@agent-inside/core` to declare a role explicitly. Use `kind: ToolKind.Proposal` for a draft without a handler.
 
 Use a read to answer a question, a [proposal](screen.md) to draft an edit,
 or an [action](#ask-what-would-change) to save a confirmed change.

@@ -4,7 +4,7 @@ import { bindOperation } from '../dist/tools/define.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixtureAgent as createAgent } from './runtime-fixture.mjs';
-import { createAgent as createPublicAgent, tool } from '@agent-inside/core';
+import { ToolKind, createAgent as createPublicAgent, tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 import { localProvider as provider, skuProvider } from '../../../../examples/typescript/support/local-provider.mjs';
 import { z } from 'zod';
@@ -13,7 +13,7 @@ const principal = { userId: 'alice', tenantId: 'org', scopeId: 'A' };
 const { stock } = {
   stock: tool({
     enabled: ctx => ctx.canRead && ctx.canSeeCost,
-    kind: 'read',
+    kind: ToolKind.Read,
     description: 'stock',
     inputSchema: z.object({ sku: z.string() }),
     execute: ({ sku }, { context }) => ({ sku, count: context.count }),
@@ -117,11 +117,11 @@ test('low-level builders never discard permission declarations', () => {
     inputSchema: z.object({}),
     execute: () => 5,
   };
-  assert.throws(() => bindOperation({ ...restricted, kind: 'read' }), /permissions/);
+  assert.throws(() => bindOperation({ ...restricted, kind: ToolKind.Read }), /permissions/);
   const { name, ...definition } = restricted;
-  assert.throws(() => tool({ ...definition, kind: 'read' }), /permissions/);
+  assert.throws(() => tool({ ...definition, kind: ToolKind.Read }), /permissions/);
   const action = { ...restricted, approval: 'not_required' };
-  assert.throws(() => bindOperation({ ...action, kind: 'action' }), /permissions/);
+  assert.throws(() => bindOperation({ ...action, kind: ToolKind.Action }), /permissions/);
 });
 
 test('reject misplaced auth, including inherited configuration', async () => {
@@ -182,7 +182,7 @@ test('structured definitions reject unsupported paging on registration', () => {
 });
 
 test('spreading a protected operation into a new definition cannot strip permissions', () => {
-  const read = { kind: 'read', description: 'Stock', inputSchema: z.object({}), execute: () => 12 };
+  const read = { kind: ToolKind.Read, description: 'Stock', inputSchema: z.object({}), execute: () => 12 };
   const guarded = tool({ ...read, enabled: false });
   assert.throws(() => tool({ ...guarded, ...read }), TypeError);
 });
@@ -202,7 +202,7 @@ for (const when of ['generation', 'approval', 'resume']) {
     const context = async () => ({ granted });
     const reserve = tool({
       enabled: ctx => ctx.granted,
-      kind: 'action',
+      kind: ToolKind.Action,
       description: 'Reserve',
       inputSchema: z.object({ sku: z.string() }),
       ...(when !== 'resume' && { approval: 'not_required' }),
@@ -235,20 +235,20 @@ for (const when of ['generation', 'approval', 'resume']) {
 }
 
 test('a Workers read cannot use the membership that offered it after revocation', async () => {
-  const { workersWithJev } = await import('../../../../examples/typescript/support/workers.mjs');
+  const { workersProvider } = await import('@agent-inside/core/cloudflare');
   let active = true,
     reads = 0;
   const context = async () => (active ? policy.context : null);
   const tools = {
     stock: tool({
       enabled: true,
-      kind: 'read',
+      kind: ToolKind.Read,
       description: 'Stock',
       inputSchema: z.object({}),
       execute: () => ++reads,
     }),
   };
-  const provider = workersWithJev(
+  const provider = workersProvider(
     {
       async run(_, body) {
         if (body.questions) {
@@ -282,7 +282,7 @@ test('a grant revoked during async input validation stops the underlying read', 
   const context = async () => (granted ? policy.context : null);
   const stock = tool({
     enabled: true,
-    kind: 'read',
+    kind: ToolKind.Read,
     description: 'Stock',
     inputSchema: z.object({
       sku: z.string().refine(async () => {
@@ -306,7 +306,7 @@ test('revocation during preview prevents disclosure without an extra review call
     tools: {
       reserve: tool({
         enabled: ctx => ctx.canRead,
-        kind: 'action',
+        kind: ToolKind.Action,
         description: 'Reserve',
         inputSchema: z.object({ sku: z.string() }),
         preview() {
@@ -332,7 +332,7 @@ test('AI SDK offers each automatic forecast with its action', async () => {
   function change(description) {
     return tool({
       enabled: ctx => ctx.write,
-      kind: 'action',
+      kind: ToolKind.Action,
 
       description,
       inputSchema: z.object({ sku: z.string() }),
@@ -381,7 +381,7 @@ test('authenticated chat uses fresh availability before executing a selected rea
   let checks = 0;
   const scoped = {
     stock: tool({
-      kind: 'read',
+      kind: ToolKind.Read,
       description: 'stock',
       inputSchema: z.object({ sku: z.string() }),
       enabled: ({ open }) => open,
@@ -407,7 +407,7 @@ test('standalone tools reject disabled or asynchronous predicates before dispatc
   ]) {
     const { read: op } = bindTools({
       read: tool({
-        kind: 'read',
+        kind: ToolKind.Read,
         description: 'stock',
         inputSchema: z.object({}),
         enabled,
@@ -421,7 +421,7 @@ test('standalone tools reject disabled or asynchronous predicates before dispatc
 
 test('a misspelled enabled policy cannot silently expose a tool', () => {
   assert.throws(
-    () => tool({ kind: 'read', description: 'Check', enable: false, execute: assert.fail }),
+    () => tool({ kind: ToolKind.Read, description: 'Check', enable: false, execute: assert.fail }),
     /Unsupported tool setting: enable/,
   );
 });

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { snapshot } from '../dist/context/conversation.js';
 
-import { createAgent } from '@agent-inside/core';
+import { ToolKind, createAgent } from '@agent-inside/core';
 import { decisions } from '@agent-inside/core/ai-sdk';
 import { MockLanguageModelV4 } from 'ai/test';
 
@@ -57,7 +57,7 @@ test('steering before the first generation invalidates the original read selecti
       return completion({ type: 'text', text: 'Ready' });
     },
   });
-  const read = description => tool({ kind: 'read', description, inputSchema: z.object({}), execute: () => 1 });
+  const read = description => tool({ kind: ToolKind.Read, description, inputSchema: z.object({}), execute: () => 1 });
   const agent = createAgent({
     model,
     decide: localProvider.decide,
@@ -115,7 +115,7 @@ test('routing honors confidence and allows a selected read to finish paging with
       });
     }
     const stock = tool({
-      kind: 'read',
+      kind: ToolKind.Read,
       description: 'Look up stock',
       inputSchema: z.object({ cursor: (stable ? z.number() : z.string()).nullable() }),
       async execute(input) {
@@ -199,7 +199,7 @@ test('a comparison uses all three current pages and no superseded records', asyn
       },
     });
     const stock = tool({
-      kind: 'read',
+      kind: ToolKind.Read,
       description: 'Look up stock',
       inputSchema: z.strictObject({}),
       paginate: true,

@@ -165,7 +165,7 @@ test('model catalogs may expose tiers through prototype getters', async () => {
 });
 
 import { actionSdk, lockedStore } from './action-fixture.mjs';
-import { tool } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
 import { z } from 'zod';
 
 for (const mode of ['valid', 'missing', 'changed', 'expired', 'denied', 'declined', 'recover', 'reconcile']) {
@@ -187,7 +187,7 @@ for (const mode of ['valid', 'missing', 'changed', 'expired', 'denied', 'decline
     };
     const provider = { ...actionSdk(log), media: { stock: { mediaTypes: ['image/png'], maxBytes: 32 } } };
     const reserve = tool({
-      kind: 'action',
+      kind: ToolKind.Action,
       description: 'Reserve',
       inputSchema: z.object({ sku: z.string() }),
       ...((mode === 'reconcile' || mode === 'recover') && { approval: 'not_required' }),
@@ -278,7 +278,7 @@ for (const phase of ['proposal', 'save', 'write', 'immediate write']) {
       };
     }
     const reserve = tool({
-      kind: 'action',
+      kind: ToolKind.Action,
       description: 'Reserve',
       inputSchema: z.object({ sku: z.string() }),
       ...(phase === 'immediate write' && { approval: 'not_required' }),
@@ -373,7 +373,7 @@ for (const [Model, warning, write] of [
       },
       tools: {
         reserve: tool({
-          kind: 'action',
+          kind: ToolKind.Action,
           description: 'Reserve',
           inputSchema: z.object({}),
           approval() {

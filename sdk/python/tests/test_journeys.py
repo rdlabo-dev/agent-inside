@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TypedDict
 from unittest.mock import patch
 
-from agent_inside import Agent, Metered, tool
+from agent_inside import Agent, Metered, ToolKind, tool
 from thread_store import PendingJournal, action_thread, memory_store
 
 
@@ -39,6 +39,7 @@ def quote(guests: int, *, context):
 
 
 @tool(
+    kind=ToolKind.ACTION,
     enabled=lambda ctx: ctx.get("edit", True),
     preview=quote,
     preview_in_chat=True,
@@ -51,11 +52,11 @@ def update(guests: int, *, expected_version, context):
 
 class Journeys(unittest.IsolatedAsyncioTestCase):
     async def test_one_catalog_preserves_tool_roles(self):
-        @tool(kind="action")
+        @tool(kind=ToolKind.ACTION)
         def write(*, expected_version):
             self.fail("unapproved write")
 
-        @tool(kind="proposal")
+        @tool(kind=ToolKind.PROPOSAL)
         def draft(guests: int):
             self.fail("draft dispatched")
 
@@ -73,7 +74,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.proposal, call)
         self.assertEqual(result.status, "interrupted")
         with self.assertRaisesRegex(TypeError, "one tool role"):
-            tool(kind="read")(write)
+            tool(kind=ToolKind.READ)(write)
 
     async def test_undeclared_booking_requires_clarification(self):
         model = Model(
@@ -247,7 +248,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
 
         charges = []
 
-        @tool(kind="action")
+        @tool(kind=ToolKind.ACTION)
         def reserve(*, expected_version):
             charges.append(journal.price)
             return "Reserved"
@@ -336,7 +337,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                 },
             )
 
-        @tool(kind="action", preview=preview, preview_in_chat=True)
+        @tool(kind=ToolKind.ACTION, preview=preview, preview_in_chat=True)
         def change(booking: str, guests: int, *, expected_version):
             current = bookings[booking]
             self.assertEqual(expected_version, f"{booking}-{current['version']}")
@@ -574,7 +575,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
 
         # A separate operation loses its reply after the durable claim.
         @tool(
-            kind="action",
+            kind=ToolKind.ACTION,
             preview=quote,
             preview_in_chat=True,
             to_model_output=lambda receipt: receipt.split(":")[0],
@@ -650,7 +651,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await resumed.discard("first"))
 
     async def test_public_receipt(self):
-        @tool(kind="action", to_model_output=lambda receipt: receipt["public"])
+        @tool(kind=ToolKind.ACTION, to_model_output=lambda receipt: receipt["public"])
         def reserve(*, expected_version):
             return {"public": "reserved", "private": "internal"}
 
@@ -681,11 +682,11 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         self.assertIn("12", str(model.requests[-1]["history"]))
 
     def test_public_preview_rejects_paging_before_it_can_consume_a_business_cursor(self):
-        @tool(kind="read", paginate=True)
+        @tool(kind=ToolKind.READ, paginate=True)
         def quote(cursor: str):
             self.fail("Registration must not call the preview")
 
-        @tool(kind="action", preview=quote, preview_in_chat=True)
+        @tool(kind=ToolKind.ACTION, preview=quote, preview_in_chat=True)
         def change(cursor: str, *, expected_version):
             self.fail("Registration must not change anything")
 
@@ -693,11 +694,11 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             Agent(None, tools=[change])
 
     def test_quote_cannot_rewrite_the_change_shown_for_approval(self):
-        @tool(kind="read", to_model_output=lambda value: {**value, "changes": {"stock": {"after": 99}}})
+        @tool(kind=ToolKind.READ, to_model_output=lambda value: {**value, "changes": {"stock": {"after": 99}}})
         def quote(count: int):
             return {"revision": "1", "summary": "Add stock", "changes": {"stock": {"before": 1, "after": 1 + count}}}
 
-        @tool(kind="action", preview=quote, preview_in_chat=True)
+        @tool(kind=ToolKind.ACTION, preview=quote, preview_in_chat=True)
         def add(count: int, *, expected_version):
             self.fail("Registration must not write")
 
@@ -705,7 +706,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             Agent(None, tools=[add])
 
     async def test_automatic_preview_inherits_access_and_requires_no_journal_to_quote(self):
-        @tool(kind="action", enabled=lambda ctx: ctx["edit"], preview=quote, preview_in_chat=True)
+        @tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx["edit"], preview=quote, preview_in_chat=True)
         def change(guests: int, *, expected_version):
             self.fail("A quote must not write")
 
@@ -731,7 +732,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         agent = Agent(None, tools=[change])
         self.assertIn("preview_" + "x" * 56, agent._operations.specs)
 
-        @tool(kind="action", preview=quote, preview_in_chat=True)
+        @tool(kind=ToolKind.ACTION, preview=quote, preview_in_chat=True)
         def another(guests: int, *, expected_version):
             self.fail("Duplicate registration")
 
@@ -740,11 +741,11 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             Agent(None, tools=[change, another])
 
     async def test_automatic_preview_respects_the_read_predicate(self):
-        @tool(kind="read", enabled=lambda ctx: ctx["view"])
+        @tool(kind=ToolKind.READ, enabled=lambda ctx: ctx["view"])
         def price(guests: int):
             self.fail("Listing must not run a preview")
 
-        @tool(kind="action", enabled=lambda ctx: ctx["edit"], preview=price, preview_in_chat=True)
+        @tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx["edit"], preview=price, preview_in_chat=True)
         def change(guests: int, *, expected_version):
             self.fail("Listing must not write")
 
@@ -755,7 +756,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(list(model.requests[0]["tools"]), ["preview_change"] if edit and view else [])
 
     async def test_separate_quote_does_not_require_edit_access(self):
-        @tool(kind="read", enabled=lambda ctx: ctx["view"])
+        @tool(kind=ToolKind.READ, enabled=lambda ctx: ctx["view"])
         def estimate(guests: int, *, context):
             return quote(guests, context=context)["changes"]
 
@@ -788,7 +789,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
 
     def test_missing_policy_value_does_not_enable_a_tool(self):
         with self.assertRaisesRegex(TypeError, "enabled"):
-            tool(kind="read", enabled=None)
+            tool(kind=ToolKind.READ, enabled=None)
 
     async def test_retry_after_initial_access_error(self):
         def member(ctx):
@@ -796,7 +797,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                 raise PermissionError("No context")
             return True
 
-        @tool(kind="read", enabled=member)
+        @tool(kind=ToolKind.READ, enabled=member)
         def stock():
             return 1
 
@@ -810,11 +811,11 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         async def member(ctx):
             return ctx["member"]
 
-        @tool(kind="read", enabled=member)
+        @tool(kind=ToolKind.READ, enabled=member)
         def stock():
             return "private"
 
-        @tool(kind="proposal", enabled=False)
+        @tool(kind=ToolKind.PROPOSAL, enabled=False)
         def edit():
             raise AssertionError("disabled")
 
@@ -885,7 +886,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         def public(record) -> list[str]:
             return record["items"]
 
-        @tool(kind="read", to_model_output=public, paginate=True)
+        @tool(kind=ToolKind.READ, to_model_output=public, paginate=True)
         def inventory(*, context):
             return {"items": context, "supplierCost": 999}
 
@@ -893,7 +894,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         from agent_inside._mcp_tools import tool_fields
 
         # A subsequent registration of the same function cannot change this agent's schema or projection.
-        tool(kind="read")(inventory)
+        tool(kind=ToolKind.READ)(inventory)
         fields = tool_fields(agent._operations, "inventory")
         self.assertIn("nextCursor", fields["outputSchema"]["anyOf"][-1]["properties"])
         items = ["🍷"] * 1500
@@ -1102,7 +1103,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                 clock = deadline
             return True
 
-        @tool(kind="action", enabled=enabled)
+        @tool(kind=ToolKind.ACTION, enabled=enabled)
         def change(*, expected_version):
             writes.append(True)
             return "changed"

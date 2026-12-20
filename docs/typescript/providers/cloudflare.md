@@ -1,14 +1,13 @@
 # Cloudflare AI
 
-For a dedicated decision service, copy the relevant callback from [the application example](../../../examples/typescript/support/decisions.mjs) into `decisions.mjs`.
-
 Use your Worker’s AI binding with the `tools` from the [table lookup](../README.md#ask-about-a-table).
 
 ## Direct binding
 
 Pass the Workers connection as the agent model.
 Install `zod@^4.5.4` for the Workers AI binding. It validates the provider response without the AI SDK.
-Configure your Worker's `AI` binding and `GATEWAY_ID`. The routine model handles classification and review by default. To use a separate service, supply `decide` alongside `models` in the binding options.
+Configure your Worker's `AI` binding and `GATEWAY_ID`, then enable Jev
+on the gateway. The binding handles classification, generation and review.
 
 ```js
 import { createAgent } from '@agent-inside/core';
@@ -133,7 +132,7 @@ storage and a trusted session. Keep the returned
 
 ```js
 import { createAgent } from '@agent-inside/core';
-import { workersJev } from './decisions.mjs';
+import { workersJev } from '@agent-inside/core/cloudflare';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 
 export function ask(env, question, storage, session, tools) {

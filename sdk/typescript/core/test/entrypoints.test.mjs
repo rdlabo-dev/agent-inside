@@ -70,7 +70,7 @@ test('registered actions enforce confirmation', async () => {
   const { z } = await import('zod');
   const root = await import('@agent-inside/core');
   {
-    assert.ok(!('ToolKind' in root));
+    assert.deepEqual(root.ToolKind, { Read: 'read', Action: 'action', Proposal: 'proposal' });
     let approvals = 0;
     let executions = 0;
     const options = {

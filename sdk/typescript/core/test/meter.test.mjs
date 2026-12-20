@@ -1,4 +1,4 @@
-import { createAgent } from '@agent-inside/core';
+import { ToolKind, createAgent } from '@agent-inside/core';
 import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -29,7 +29,7 @@ test('usage records distinguish unknown from zero and survive repeated snapshots
 
 test('resume retains logical run ID and never reuses a charge ID', async () => {
   const reserve = tool({
-    kind: 'action',
+    kind: ToolKind.Action,
     description: 'Reserve',
     inputSchema: z.object({ sku: z.string() }),
     preview: () => ({ summary: 'Reserve', revision: 'v1', changes: {} }),

@@ -2,10 +2,10 @@ import { expect, test } from 'vitest';
 import { chatTools } from './registry.js';
 import * as core from '../index.js';
 import { bindTools } from '../tools.js';
-import { tool } from '../index.js';
+import { tool, ToolKind } from '../index.js';
 
 test('tool definitions reject misplaced authorization settings', () => {
-  const read = { kind: 'read', description: 'Read', execute: () => 1 } as const;
+  const read = { kind: ToolKind.Read, description: 'Read', execute: () => 1 } as const;
   // @ts-expect-error OAuth scopes do not belong on tool definitions.
   expect(() => tool({ ...read, ...{ scopes: ['inventory.read'] } })).toThrow(/scopes/);
   const unexpected = { ...read, permission: 'ignored' };
@@ -14,7 +14,7 @@ test('tool definitions reject misplaced authorization settings', () => {
 });
 test('only an explicit previewInChat shares an approval preview', async () => {
   const options = {
-    kind: 'action',
+    kind: ToolKind.Action,
     description: 'Book',
     enabled: true,
     preview: () => ({ revision: 'private', summary: 'Book', changes: {} }),

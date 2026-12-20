@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MockLanguageModelV4 } from 'ai/test';
-import { createAgent, tool } from '@agent-inside/core';
+import { ToolKind, createAgent, tool } from '@agent-inside/core';
 import { decisions } from '@agent-inside/core/ai-sdk';
 import { defineProvider } from '@agent-inside/core/provider';
 
@@ -77,7 +77,7 @@ for (const [verdict, reason, expectedWrites] of [
       const seen = [];
       let writes = 0;
       const update = tool({
-        kind: 'action',
+        kind: ToolKind.Action,
         description: 'Update',
         approval: 'not_required',
         execute() {

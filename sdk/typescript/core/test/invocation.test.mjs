@@ -6,8 +6,8 @@ import test from 'node:test';
 import { z } from 'zod';
 import { MockLanguageModelV4 } from 'ai/test';
 import { fixtureAgent as createAgent } from './runtime-fixture.mjs';
-import { tool } from '@agent-inside/core';
-import { workersWithJev } from '../../../../examples/typescript/support/workers.mjs';
+import { ToolKind, tool } from '@agent-inside/core';
+import { workersProvider } from '@agent-inside/core/cloudflare';
 
 function choice(choice) {
   return { type: 'choice', choice, confidence: 1 };
@@ -31,7 +31,7 @@ function setup(kind, options = {}) {
   if (kind === 'workers') {
     return {
       requests,
-      provider: workersWithJev(
+      provider: workersProvider(
         {
           async run(model, body, { gateway }) {
             options.timeouts?.push(gateway.requestTimeoutMs);
@@ -158,7 +158,7 @@ for (const kind of ['workers', 'sdk']) {
 test('a retry that spends the last generation on a read stops at max_steps', async () => {
   const { provider, requests } = setup('workers', { failures: 1, read: true });
   let reads = 0;
-  const stock = tool({ kind: 'read', description: 'Stock', inputSchema: z.object({}), execute: () => ++reads });
+  const stock = tool({ kind: ToolKind.Read, description: 'Stock', inputSchema: z.object({}), execute: () => ++reads });
   const turn = await createAgent({ provider, tools: { stock } }).run('Stock?', { limits: { maxSteps: 2 } });
   assert.equal(requests.length, 2);
   assert.equal(reads, 1);
@@ -432,7 +432,7 @@ test('a history-free request cannot bypass a revoked grant or opt out of durable
   assert.equal(denied.threadId, null);
   const storage = { conversations: { load: assert.fail, save: assert.fail, withLock: assert.fail } };
   const stock = tool({
-    kind: 'read',
+    kind: ToolKind.Read,
     description: 'Stock',
     inputSchema: z.object({}),
     execute: () => 1,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { createAgent } from '@agent-inside/core';
-import { workersWithJev } from '../../examples/typescript/support/workers.mjs';
+import { workersProvider } from '@agent-inside/core/cloudflare';
 import { fixture, grade, ledgerReplies, tasks } from '../../eval/cases.mjs';
 import { replay, script } from '../../eval/replay.mjs';
 import { ReplyTool } from '../../sdk/typescript/core/dist/tools/replies.js';
@@ -125,7 +125,7 @@ async function runCase(task, engine, { binding, gateway, model, limits }, wire) 
   const calls = [],
     events = [];
   const base = binding
-    ? workersWithJev(binding, gateway, { models: openAiModels('') })
+    ? workersProvider(binding, gateway, { models: openAiModels('') })
     : replay(
         task.expected.ask
           ? {

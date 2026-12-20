@@ -31,14 +31,10 @@ export async function checkWorker(cwd) {
       contents: `
         import { answerStock } from './examples/typescript/worker.mjs';
         const AI = { async run(model, input) {
-          if (input.tool_choice?.name === 'decide') {
-            const {questions} = JSON.parse(input.input.at(-1).content);
-            const answers = Object.fromEntries(Object.keys(questions).map(key => [key, {
-              choice: key === 'difficulty' ? 'routine' : key === 'read' ? 'other' : 'accept', confidence: 1
-            }]));
-            return { status: 'completed', usage:{total_tokens:2}, output: [
-              { type: 'function_call', name: 'decide', arguments: JSON.stringify(answers) }
-            ] };
+          if (input.questions) {
+            const key = Object.keys(input.questions)[0];
+            const choice = key === 'difficulty' ? 'routine' : 'accept';
+            return { result: { usage: {input_tokens:1, output_tokens:1}, answers: { [key]: { type: 'choice', choice, confidence: 1 } } } };
           }
           return { status: "completed", usage:{total_tokens:7}, output: [
             input.input.at(-1).content.includes('"count":12')

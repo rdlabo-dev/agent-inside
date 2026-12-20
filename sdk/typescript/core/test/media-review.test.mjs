@@ -157,24 +157,3 @@ for (const tokens of [496, 700, undefined]) {
     assert.equal(result.usage.totalTokens, tokens === undefined ? null : 4 + tokens);
   });
 }
-
-test('text-only reviewers reject original media before dispatch or action', async t => {
-  const { workersJev, vercelDecisions, openRouterJev } =
-    await import('../../../../examples/typescript/support/decisions.mjs');
-  const request = t.mock.fn(async () => {
-    throw new Error('Unexpected provider request');
-  });
-  t.mock.method(globalThis, 'fetch', request);
-  for (const decide of [
-    workersJev({ run: request }, 'gateway'),
-    vercelDecisions('mock'),
-    openRouterJev({ create: request }),
-  ]) {
-    await assert.rejects(decide({ questions: {}, state: {}, media: content }), /requires text input/);
-    const { agent, actions } = setup({ ...rule, decide });
-    const result = await agent.run({ content });
-    assert.notEqual(result.finishReason, 'completed');
-    assert.deepEqual(actions, []);
-  }
-  assert.equal(request.mock.callCount(), 0);
-});

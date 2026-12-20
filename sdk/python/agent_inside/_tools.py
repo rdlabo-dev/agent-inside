@@ -4,7 +4,8 @@ import hashlib
 import inspect
 import json
 from copy import copy, deepcopy
-from typing import Callable, Literal, NamedTuple, get_args, get_type_hints
+from enum import StrEnum
+from typing import Callable, NamedTuple, get_args, get_type_hints
 
 from ._schema import _matches, _object, _schema
 from ._turn import Turn, chat_previews, page_contract, page_result
@@ -80,12 +81,20 @@ def _page(value, cursor):
     return json.loads(page_result(source, version, cursor))
 
 
+class ToolKind(StrEnum):
+    """Choose a read, an approved write, or a draft returned without execution."""
+
+    READ = "read"
+    ACTION = "action"
+    PROPOSAL = "proposal"
+
+
 _UNSET = object()
 
 
 def tool(
     *,
-    kind: Literal["read", "action", "proposal"] | None = None,
+    kind: ToolKind | None = None,
     enabled=_UNSET,
     title=None,
     preview=None,
@@ -93,20 +102,20 @@ def tool(
     to_model_output=None,
     paginate=False,
 ):
-    """Preview implies an action. Other handlers default to reads. Set preview_in_chat=True to offer quotes under the same access check.
+    """Infer an action from preview, otherwise a read. Declare other writes with ToolKind.ACTION. Set preview_in_chat=True to offer quotes under the same access check.
 
     Chat allows omitted enabled. MCP requires an explicit boolean or predicate. None is invalid."""
     if kind is None:
-        kind = "action" if preview is not None else "read"
-    if kind not in ("read", "action", "proposal"):
-        raise ValueError("Unknown tool kind")
+        kind = ToolKind.ACTION if preview is not None else ToolKind.READ
+    else:
+        kind = ToolKind(kind)
     if title is not None and (not isinstance(title, str) or not title.strip()):
         raise ValueError("Expected a nonempty title")
-    if kind != "action" and preview is not None:
+    if kind != ToolKind.ACTION and preview is not None:
         raise TypeError("Only actions support preview")
-    if type(paginate) is not bool or (paginate and kind != "read"):
+    if type(paginate) is not bool or (paginate and kind != ToolKind.READ):
         raise TypeError("Only reads support pagination")
-    if to_model_output is not None and (not callable(to_model_output) or kind == "proposal"):
+    if to_model_output is not None and (not callable(to_model_output) or kind == ToolKind.PROPOSAL):
         raise TypeError("Invalid projection")
     if type(preview_in_chat) is not bool or (preview_in_chat and preview is None):
         raise TypeError("preview_in_chat requires an action preview")
@@ -120,9 +129,11 @@ def tool(
 
     def decorate(fn):
         previous = getattr(fn, "__agent_tool__", None)
-        if previous and previous.kind != kind:
+        if previous and previous.kind != kind.value:
             raise TypeError("Choose one tool role per function")
-        fn.__agent_tool__ = _Handler(fn, kind, enabled, title, to_model_output, paginate, preview, preview_in_chat)
+        fn.__agent_tool__ = _Handler(
+            fn, kind.value, enabled, title, to_model_output, paginate, preview, preview_in_chat
+        )
         return fn
 
     return decorate

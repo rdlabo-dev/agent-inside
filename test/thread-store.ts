@@ -1,4 +1,4 @@
-import { createAgent, tool, type ThreadStore } from '@agent-inside/core';
+import { ToolKind, createAgent, tool, type ThreadStore } from '@agent-inside/core';
 import { defineProvider } from '@agent-inside/core/provider';
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
 /** Configure the thread store contract tests. */
@@ -167,7 +167,7 @@ export async function testThreadStore(
 
     const tools = {
       updateTarget: tool({
-        kind: 'action',
+        kind: ToolKind.Action,
         description: 'Update target for store conformance check',
         inputSchema: targetSchema,
         preview: ({ target }) => ({

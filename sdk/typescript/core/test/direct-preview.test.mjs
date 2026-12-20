@@ -2,14 +2,14 @@ import { adapterFor } from '../dist/tools/adapter.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { tool } from '@agent-inside/core';
+import { tool, ToolKind } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 
 function fixture(onPreview) {
   const calls = [];
   const context = { allowed: true, revision: 'internal-1', warnings: [], needsApproval: false };
   const change = tool({
-    kind: 'action',
+    kind: ToolKind.Action,
     description: 'Change stock',
     enabled: ctx => ctx.allowed,
     inputSchema: z.object({ count: z.string().transform(Number), sku: z.string().default('a') }),
@@ -100,7 +100,7 @@ test('direct preview is opt-in and missing previews fail at registration', async
   const { context, input, definitions } = fixture();
   const normal = bindTools(definitions);
   assert.equal((await normal.change(input, { context })).status, 'completed');
-  const noPreview = tool({ kind: 'action', approval: 'not_required', description: 'Fast', execute: () => 123 });
+  const noPreview = tool({ kind: ToolKind.Action, approval: 'not_required', description: 'Fast', execute: () => 123 });
   assert.throws(() => bindTools({ fast: noPreview }, { preview: true }), /fast/);
   assert.throws(() => bindTools({ different: normal.change }), /rename/);
   assert.throws(() => bindTools(definitions, { preview: 'true' }), /boolean/);
@@ -113,7 +113,7 @@ test('direct preview is opt-in and missing previews fail at registration', async
 test('direct calls preserve the public receipt and never retry a failed projection', async () => {
   let writes = 0;
   const job = tool({
-    kind: 'action',
+    kind: ToolKind.Action,
     description: 'Change',
     approval: 'not_required',
     execute() {
@@ -131,7 +131,7 @@ test('direct calls preserve the public receipt and never retry a failed projecti
 test('a version conflict at commit requires a new preview and never repeats the write', async () => {
   let attempts = 0;
   const update = tool({
-    kind: 'action',
+    kind: ToolKind.Action,
     description: 'Save',
     approval: 'not_required',
     preview: () => ({ revision: 'r', summary: 'Save', changes: {} }),
@@ -159,7 +159,7 @@ test('a failed lookup after dispatch leaves the outcome unknown', async () => {
   let writes = 0,
     lookups = 0;
   const save = tool({
-    kind: 'action',
+    kind: ToolKind.Action,
     description: 'Save',
     preview: () => ({ summary: 'Save', revision: '1', changes: {} }),
     execute() {
@@ -210,7 +210,7 @@ test('the host can withdraw access while the direct preview is running', async (
 test('direct reads withhold results if access changes during lookup', async () => {
   const context = { allowed: true };
   const stock = tool({
-    kind: 'read',
+    kind: ToolKind.Read,
     description: 'Stock',
     enabled: ctx => ctx.allowed,
     execute() {
@@ -225,7 +225,7 @@ test('revocation during projection withholds the output without retrying a compl
   const context = { allowed: true };
   let writes = 0;
   const save = tool({
-    kind: 'action',
+    kind: ToolKind.Action,
     description: 'Save',
     enabled: ctx => ctx.allowed,
     approval: 'not_required',
@@ -240,9 +240,9 @@ test('revocation during projection withholds the output without retrying a compl
 });
 
 test('context-free bindings isolate calls and still enforce preview matching', async () => {
-  const lookup = tool({ kind: 'read', description: 'Lookup', execute: (_, { context }) => context });
+  const lookup = tool({ kind: ToolKind.Read, description: 'Lookup', execute: (_, { context }) => context });
   const save = tool({
-    kind: 'action',
+    kind: ToolKind.Action,
     description: 'Save',
     approval: 'not_required',
     preview: () => ({ revision: '1', summary: 'Save', changes: {} }),

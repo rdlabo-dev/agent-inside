@@ -25,6 +25,7 @@ export type ThreadStorage = Pick<AssistantStorage, 'artifacts'> & {
 type LockedStorage = ThreadStorage & { conversations: Required<ThreadStorage['conversations']> };
 type Action = { readonly [actionDefinition]: true };
 // An index signature or a read/action union does not promise a concrete action.
+// A successful attachment without checkpoints always requires one at runtime.
 type ActionKeys<T> = {
   [K in keyof T]-?: K extends symbol
     ? never
@@ -45,9 +46,9 @@ type HasAction<T> = T extends Catalog
   : false;
 type Capabilities<O, E extends ExecutionConfig> =
   HasAction<Entries<O>> extends false
-    ? E & { checkpoints: true }
+    ? E
     : E & {
-        interrupts: HasAction<Entries<O>>;
+        interrupts: 'checkpoints' extends keyof E ? HasAction<Entries<O>> : true;
       };
 type Threads<O> = {
   /**
@@ -67,13 +68,12 @@ type Threads<O> = {
     execution: E &
       ExactKeys<E, ExecutionConfig> &
       (keyof Entries<O> extends never ? never : unknown) &
-      (Entries<O> extends Record<string, ToolOperation<never>>
-        ? unknown
-        : E extends { checkpoints: true }
-          ? never
-          : HasAction<Entries<O>> extends false
-            ? never
-            : unknown),
+      (E extends { checkpoints: true }
+        ? Entries<O> extends Record<string, ToolOperation<never>>
+          ? unknown
+          : never
+        : unknown) &
+      (HasAction<Entries<O>> extends false ? { checkpoints: true } : unknown),
   ): ScopedAgent<ThreadContext<O>, Capabilities<O, E>>;
 };
 /**

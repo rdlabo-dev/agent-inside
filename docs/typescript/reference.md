@@ -68,6 +68,7 @@ Generated from source comments by `npm run api:update`.
 
 - `AgentErrorCode` Stable machine-readable codes for assistant failures; clients translate these, not messages.
 - `FinishReason` How a run ended. Check for interruption before treating the reply as complete.
+- `ToolKind` Identifies a read, an action that can change application state, or a proposal for the host to handle.
 - `agentError` Create a JSON error response with the HTTP status for the code and an optional public message.
 - `createAgent` Connect a model to optional tools once, then reuse the agent with each caller's context. Connect an AI SDK model or three tiers. Omit decide to use the routine model for judgments.
 - `errorMessage` Return the default display message for an agent error code.
@@ -177,14 +178,14 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `workersProvider` Run a Responses transport through an existing Workers binding.
+- `workersJev` Jev decision function backed by the Workers AI gateway.
+- `workersProvider` Structured provider (Jev + Responses transport) backed by Workers bindings.
 
 ### Types
 
-- `WorkersProviderBinding` Workers AI binding for Responses requests.
+- `WorkersProviderBinding` Workers AI binding supporting both decisions and generation.
   - `run` Run the selected model through the configured gateway.
 - `WorkersProviderOptions` Request overrides and the default generation output limit.
-  - `decide` Defaults to the routine Responses model.
   - `settings` Per-model settings cannot exceed an explicit shared output cap.
 
 ## @agent-inside/core/tools
@@ -203,6 +204,18 @@ Generated from source comments by `npm run api:update`.
 ### Values
 
 - `decisions` Use an existing structured-output model for routing and review without a separate Decisions API.
+
+## @agent-inside/core/openrouter
+
+### Values
+
+- `openRouterJev` Use OpenRouter for Jev decisions.
+
+## @agent-inside/core/vercel
+
+### Values
+
+- `vercelDecisions` Classify and review through the Vercel Gateway Decisions API.
 
 [Full @agent-inside/mcp reference](reference/mcp/README.md)
 

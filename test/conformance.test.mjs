@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
-import { tool } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
 
-import { workersWithJev } from '../examples/typescript/support/workers.mjs';
+import { workersProvider } from '@agent-inside/core/cloudflare';
 import { openRouter } from '../examples/typescript/support/openrouter.mjs';
 import { createMcpServer } from '@agent-inside/mcp';
 import { connect, localAuth } from '../examples/typescript/support/local-auth.mjs';
@@ -43,7 +43,7 @@ for (const channel of ['workers', 'openrouter', 'sdk', 'mcp'])
     const tools = {
       stock: tool({
         enabled: ctx => ctx?.canRead ?? channel !== 'mcp',
-        kind: 'read',
+        kind: ToolKind.Read,
         description: 'Stock',
         inputSchema: z.strictObject({
           sku: z.string().max(50),
@@ -76,7 +76,7 @@ for (const channel of ['workers', 'openrouter', 'sdk', 'mcp'])
         warnings: [],
       };
     };
-    const workers = workersWithJev(
+    const workers = workersProvider(
       {
         async run(_, q) {
           if (q.questions)
@@ -188,7 +188,7 @@ for (const channel of ['sdk', 'workers'])
   describe(channel + ' reservation', () => {
     function reservationProvider(log = []) {
       if (channel === 'sdk') return actionSdk(log, approval.input, approval.tool);
-      return workersWithJev(
+      return workersProvider(
         {
           async run(_, q) {
             log.push(q);
@@ -278,7 +278,7 @@ for (const channel of ['sdk', 'workers'])
         const scope = ['restaurant', 'staff'];
         let writes = 0;
         const action = tool({
-          kind: 'action',
+          kind: ToolKind.Action,
           description: 'Change reservation',
           inputSchema: z.strictObject({ reservationId: z.string(), guests: z.int() }),
           preview: () => approval.initialPreview,

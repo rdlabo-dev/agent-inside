@@ -283,7 +283,7 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
   );
   const action = {
     ...tool,
-    operationKind: ToolKind.Action,
+    operationKind: ToolKind.Action as const,
     ...(io === 'input' && { hasPreview: !!options.preview }),
     async execute(call: ToolCall, ctx: unknown) {
       const input = agentInput(call);
@@ -373,5 +373,5 @@ export function defineProposal<S extends ToolInput, Name extends string>(
     }),
     io,
   );
-  return { ...tool, operationKind: ToolKind.Proposal, execute: tracked(tool.execute) };
+  return { ...tool, operationKind: ToolKind.Proposal as const, execute: tracked(tool.execute) };
 }

@@ -1,0 +1,63 @@
+import { isNonArrayObject } from '../../utils/json.js';
+import { cachedTokens, FailedDecision } from '../failure.js';
+import type { DecisionProvider } from '../../types/provider.js';
+import { reportedCost, tokenCount } from '../../usage/cost.js';
+
+const model = 'typesafe-ai/jev';
+
+// AI SDK 7 handles generation. Gateway's Decisions API accepts named choices
+// in one batch and bills even refused answers.
+/** Classify and review through the Vercel Gateway Decisions API. */
+export function vercelDecisions(key: string): DecisionProvider {
+  if (!key?.trim()) throw new TypeError('A Vercel AI Gateway API key is required');
+  const apiKey = key.trim();
+  return async ({ state, questions }, signal) => {
+    signal?.throwIfAborted();
+    const response = await fetch('https://ai-gateway.vercel.sh/v1/decisions', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json' },
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000),
+      body: JSON.stringify({
+        model,
+        input: JSON.stringify(state),
+        questions: Object.entries(questions).map(([name, { instructions, criteria }]) => ({
+          name,
+          type: 'choice',
+          instructions,
+          choices: Object.entries(criteria).map(([value, description]) => ({ value, description })),
+        })),
+      }),
+    }).catch(() => undefined);
+    if (!response) return undefined;
+    const data: unknown = await response.json().catch(() => undefined);
+    if (!isNonArrayObject(data)) return undefined;
+    const usage = isNonArrayObject(data.usage) ? data.usage : {};
+    const inputTokens = tokenCount(usage.input_tokens);
+    const outputTokens = tokenCount(usage.output_tokens);
+    const tokens =
+      tokenCount(usage.total_tokens) ??
+      (inputTokens !== undefined && outputTokens !== undefined ? tokenCount(inputTokens + outputTokens) : undefined);
+
+    const gateway = isNonArrayObject(data.provider_metadata) ? data.provider_metadata.gateway : undefined;
+    const cost = (isNonArrayObject(gateway) ? reportedCost(gateway.cost) : undefined) ?? reportedCost(usage.cost);
+    if (!response.ok || tokens === undefined) return new FailedDecision({ usage: { ...usage, cost } }, model);
+    const answers: Record<string, unknown> = Object.create(null);
+    if (Array.isArray(data.answers)) {
+      for (const answer of data.answers) {
+        if (!isNonArrayObject(answer) || typeof answer.name !== 'string' || !Object.hasOwn(questions, answer.name))
+          continue;
+        // A repeated name is ambiguous even when only one entry is a refusal.
+        answers[answer.name] = Object.hasOwn(answers, answer.name) ? undefined : answer;
+      }
+    }
+    return {
+      answers,
+      model,
+      tokens,
+      inputTokens,
+      cachedInputTokens: cachedTokens(usage),
+      outputTokens,
+      cost,
+    };
+  };
+}

@@ -1,3 +1,4 @@
+import { ToolKind } from '../../tools/define.js';
 import { threadSnapshot } from '../../context/snapshot.js';
 import { historyKey, threadKey } from '../../conversation/thread-store.js';
 import { Observation } from '../../conversation/observation.js';
@@ -12,6 +13,7 @@ import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { defineProvider } from '../../provider.js';
 import { createAgent as directAgent } from '../../index.js';
+import { openRouterJev } from '../openrouter/decisions.js';
 import type { DecisionProvider } from '../../types/provider.js';
 
 import { createAgent } from '../../agent/create.js';
@@ -61,7 +63,7 @@ function setup(outputs: (string | ReturnType<typeof call>[])[], verdicts: string
   const read = vi.fn(async ({ sku }: { sku: string }) => ({ sku, count: 12 }));
   const tools = {
     stock: tool({
-      kind: 'read',
+      kind: ToolKind.Read,
       description: 'Stock',
       inputSchema: z.strictObject({ sku: z.string() }),
       execute: read,
@@ -155,16 +157,15 @@ it('keeps compact all-turn history separate from verbatim recent messages and re
   expect(result.state.recent).not.toContain(long);
 });
 
-it('keeps concurrent turn totals independent and includes decision costs', async () => {
+it('keeps concurrent turn totals independent and includes OpenRouter decision costs', async () => {
   const h = setup(['one', 'two']);
-  const decide: DecisionProvider = async ({ questions }) => ({
-    answers: questions.difficulty
-      ? { difficulty: { type: 'choice', choice: 'routine', confidence: 1 } }
-      : { review: { type: 'choice', choice: 'accept' } },
-    tokens: 3,
-    inputTokens: 2,
-    outputTokens: 1,
-    cost: 0.01,
+  const decide = openRouterJev({
+    create: async ({ decisionsRequest: { questions } }) => ({
+      answers: questions.difficulty
+        ? { difficulty: { type: 'choice', choice: 'routine', confidence: 1 } }
+        : { review: { type: 'choice', choice: 'accept' } },
+      usage: { inputTokens: 2, outputTokens: 1, cost: 0.01 },
+    }),
   });
   const assistant = managedRuntime({ provider: { models: h.models, decide } });
   const results = await Promise.all([assistant.run('one', execution()), assistant.run('two', execution())]);
@@ -363,23 +364,21 @@ it('connects named tiers and instructions with one provider across restored turn
   expect(second.usage.totalTokens).toBe(9);
 });
 
-it('uses a callback for review and model selection', async () => {
+it('uses the OpenRouter connection for Jev and model selection', async () => {
   const h = setup(['in stock']);
-  const create = vi.fn(async (decisionsRequest: { questions: Record<string, unknown> }) => {
+  const create = vi.fn(async ({ decisionsRequest }: { decisionsRequest: { questions: Record<string, unknown> } }) => {
     const key = decisionsRequest.questions.difficulty ? 'difficulty' : 'review';
     return {
       answers: {
         [key]: { type: 'choice', choice: key === 'review' ? 'accept' : 'routine', confidence: 1 },
       },
-      tokens: 3,
-      inputTokens: 2,
-      outputTokens: 1,
+      usage: { inputTokens: 2, outputTokens: 1 },
     };
   });
 
   const assistant = createAgent({
     model: h.models,
-    decide: create,
+    decide: openRouterJev({ create }),
     tools: h.tools,
   });
   const result = await assistant.run('stock?');
@@ -490,10 +489,10 @@ it('routes a catalog read, reconsiders only reads without repeating the lookup',
       },
     },
     tools: {
-      wrong: portable({ kind: 'read', description: 'Wrong', inputSchema: schema, execute: wrong }),
-      stock: portable({ kind: 'read', description: 'Stock', inputSchema: schema, execute: h.read }),
+      wrong: portable({ kind: ToolKind.Read, description: 'Wrong', inputSchema: schema, execute: wrong }),
+      stock: portable({ kind: ToolKind.Read, description: 'Stock', inputSchema: schema, execute: h.read }),
       write: portable({
-        kind: 'action',
+        kind: ToolKind.Action,
         description: 'Write',
         inputSchema: schema,
         preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
@@ -518,7 +517,7 @@ it('mixes hosted tools and portable reads while restricting an evidence retry to
     provider: { models: h.models, decide: h.decide },
     tools: {
       stock: portable({
-        kind: 'read',
+        kind: ToolKind.Read,
         description: 'Read stock',
         inputSchema: z.strictObject({ sku: z.string() }),
         execute: h.read,
@@ -620,7 +619,7 @@ it('can discuss the effect of a change in a single turn without claiming or writ
     tools: {
       reserve: tool({
         description: 'Reserve',
-        kind: 'action',
+        kind: ToolKind.Action,
         inputSchema: z.strictObject({ sku: z.string() }),
         previewInChat: true,
         preview: () => ({ revision: 'private-revision', summary: 'One left', changes: { stock: { after: 1 } } }),
@@ -648,13 +647,13 @@ it.each([false, true])(
       tools: {
         reserve: tool({
           description: 'Reserve',
-          kind: 'action',
+          kind: ToolKind.Action,
           inputSchema,
           approval: () => (approved ? 'not_required' : 'required'),
           preview,
           execute: write,
         }),
-        draft: tool({ description: 'Draft only', kind: 'proposal', inputSchema }),
+        draft: tool({ description: 'Draft only', kind: ToolKind.Proposal, inputSchema }),
       },
     });
     const turn = await agent.thread().run('Reserve red');
@@ -730,7 +729,7 @@ it.each(['clarify', 'blocked'])('reports an unexecuted action after %s without a
     decide: h.decide,
     tools: {
       reserve: tool({
-        kind: 'action',
+        kind: ToolKind.Action,
         description: 'Reserve',
         inputSchema: z.strictObject({ sku: z.string() }),
         approval: 'not_required',
@@ -786,7 +785,7 @@ it.each(['wrapped', 'read'])('reviews the advertised %s tool description only on
   const h = setup([[call('red')], '12']);
   const description = 'Read available inventory';
   const stock = tool({
-    kind: 'read',
+    kind: ToolKind.Read,
     description,
     inputSchema: z.strictObject({ sku: z.string() }),
     execute: h.read,
@@ -831,7 +830,7 @@ it('caps the managed classifier cues without truncating the verbatim tail', asyn
 it('rejects equivalent portable calls before a second review', async () => {
   const h = setup([[call('white')], [call(' white ', 'b')]], ['arguments', 'accept']);
   const stock = tool({
-    kind: 'read',
+    kind: ToolKind.Read,
     description: 'Stock',
     inputSchema: z.strictObject({ sku: z.string().trim() }),
     execute: h.read,

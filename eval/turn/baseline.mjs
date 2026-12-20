@@ -1,7 +1,7 @@
 import { sdkOptions, scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 
-import { tool } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { repairs, reviewQuestion } from '../../sdk/typescript/core/dist/loop/repair.js';
 import { replay } from '../../eval/replay.mjs';
@@ -105,7 +105,7 @@ async function run(scenario, workers, direct) {
   const tools = {
     stock: read,
     reserve: tool({
-      kind: 'action',
+      kind: ToolKind.Action,
       description: 'Reserve',
       inputSchema,
       ...(!direct && {

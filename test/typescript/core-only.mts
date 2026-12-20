@@ -1,6 +1,7 @@
 import {
   createAgent,
   tool,
+  ToolKind,
   readAgentRequest,
   agentError,
   errorMessage,
@@ -11,7 +12,7 @@ import { defineProvider } from '@agent-inside/core/provider';
 
 let listed = false;
 const groups = tool({
-  kind: 'read',
+  kind: ToolKind.Read,
   description: 'List accessible groups.',
   execute() {
     listed = true;
@@ -41,7 +42,7 @@ const inputSchema: {
 } = schema;
 let reads = 0;
 const stock = tool({
-  kind: 'read',
+  kind: ToolKind.Read,
   description: 'Check stock',
   inputSchema,
   execute({ sku }) {

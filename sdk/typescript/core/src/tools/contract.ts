@@ -1,7 +1,11 @@
 import { checkKeys } from '../utils/options.js';
 /** Identifies a read, an action that can change application state, or a proposal for the host to handle. */
-export const ToolKind = Object.freeze({ Read: 'read', Action: 'action', Proposal: 'proposal' } as const);
-export type ToolKind = (typeof ToolKind)[keyof typeof ToolKind];
+export enum ToolKind {
+  Read = 'read',
+  Action = 'action',
+  Proposal = 'proposal',
+}
+Object.freeze(ToolKind);
 
 export const pairedDescription = Symbol('paired description');
 export function descriptionOf(tool: object) {
