@@ -1,3 +1,2 @@
-export { aiSdkDecisions } from './providers/ai-sdk/decisions.js';
-export { aiSdk, type AiSdkConnection } from './providers/ai-sdk/agent.js';
-export type { ModelProvider } from './providers/ai-sdk/managed.js';
+export { createAgent, type AgentOptions } from './providers/ai-sdk/agent.js';
+export { aiSdkDecisions as decisions } from './providers/ai-sdk/decisions.js';

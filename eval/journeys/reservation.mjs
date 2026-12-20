@@ -1,7 +1,7 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { tool } from '@agent-inside/core';
 import { lockedStore } from '../../sdk/typescript/core/test/action-fixture.mjs';
 import { replay } from '../replay.mjs';
@@ -166,7 +166,7 @@ async function journey(row, live) {
   }
   function build() {
     return createAgent({
-      model: connection.model ?? aiSdk(connection.provider),
+      model: connection.model ?? sdkOptions(connection.provider),
       tools,
     }).threads({ conversations }, { version: '1' });
   }

@@ -6,8 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { ToolKind, tool } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 
 import { createAgentClient } from '@agent-inside/core/client';
 import { readAgentRequest } from '@agent-inside/core';
@@ -124,17 +123,13 @@ async function openAgent() {
       await rmdir(lock);
     }
   };
-  return createAgent({
-    model: aiSdk(
-      offlineProvider('update', () => ({
-        type: 'tool-call',
-        toolCallId: crypto.randomUUID(),
-        toolName: 'update',
-        input: '{"guests":3}',
-      })),
-    ),
-    tools,
-  }).threads({ conversations }, { version: 'booking-v1' });
+  const { models, decide } = offlineProvider('update', () => ({
+    type: 'tool-call',
+    toolCallId: crypto.randomUUID(),
+    toolName: 'update',
+    input: '{"guests":3}',
+  }));
+  return createAgent({ model: models, decide, tools }).threads({ conversations }, { version: 'booking-v1' });
 }
 
 async function requestChange() {

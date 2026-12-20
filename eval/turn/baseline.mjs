@@ -1,6 +1,6 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { tool, ToolKind } from '@agent-inside/core';
 import { z } from 'zod';
 import { repairs, reviewQuestion } from '../../sdk/typescript/core/dist/loop/repair.js';
@@ -143,7 +143,7 @@ async function run(scenario, workers, direct) {
     );
     const { text, errorCode, finishReason, usage } = await direct({
       async routing(signal) {
-        const { answers, ...usage } = await provider(provider.models).jev(
+        const { answers, ...usage } = await provider(provider.models).decide(
           {
             state: { question: scenario.question },
             questions: { difficulty: {} },
@@ -187,7 +187,7 @@ async function run(scenario, workers, direct) {
     };
   }
   const turn = await createAgent({
-    model: workers ? provider : aiSdk(provider),
+    model: workers ? provider : sdkOptions(provider),
     tools,
   }).run(scenario.question, { limits: { ...limits, tokenBudget: scenario.maxTokens } });
   checkEvidence();

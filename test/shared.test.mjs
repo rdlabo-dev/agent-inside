@@ -1,9 +1,10 @@
+import { sdkOptions, scenarioAgent as createAgent } from './model-fixture.mjs';
+import { openAiModels } from '../examples/typescript/support/models.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { tool, ToolKind } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { bindTools } from '@agent-inside/core/tools';
 import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
@@ -67,7 +68,7 @@ async function setup(t, confirmation = false, skuSchema = z.string(), preview = 
     },
     { preview },
   );
-  const agent = createAgent({ model: aiSdk(actionSdk(log)), tools }).threads(
+  const agent = createAgent({ model: sdkOptions(actionSdk(log)), tools }).threads(
     { conversations: lockedStore() },
     { version: '1' },
   );
@@ -198,7 +199,7 @@ test('MCP requires explicit availability even for an otherwise public chat tool'
   };
   assert.notEqual(bindTools(tools).stock, bindTools(tools).stock);
   assert.equal(bindTools(tools).stock.enabled, undefined);
-  assert.doesNotThrow(() => createAgent({ model: aiSdk(actionSdk([])), tools }));
+  assert.doesNotThrow(() => createAgent({ model: sdkOptions(actionSdk([])), tools }));
   assert.throws(() => createMcpServer({ name: 'inventory', version: '1', tools, auth }), /enabled/);
 });
 
@@ -313,6 +314,7 @@ test('screen and MCP share the same read and honor permission removal on the nex
       },
     },
     'offline',
+    { models: openAiModels('') },
   );
   let allowed = true;
   function access() {

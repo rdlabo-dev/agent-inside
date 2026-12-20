@@ -1,4 +1,5 @@
-import { createAgent, tool } from '@agent-inside/core';
+import { scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
+import { tool } from '@agent-inside/core';
 import { lockedStore } from '../../sdk/typescript/core/test/action-fixture.mjs';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';

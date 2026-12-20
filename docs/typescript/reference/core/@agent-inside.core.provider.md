@@ -30,10 +30,10 @@ Bind a transport to the provider's configured model tiers.
 
 #### Returns
 
-##### jev
+##### decide
 
 ```ts
-jev: DecisionProvider;
+decide: DecisionProvider;
 ```
 
 Classify requests and review proposed responses.
@@ -68,16 +68,18 @@ Model identifiers, capabilities and callbacks for a direct provider.
 
 #### Properties
 
-##### capabilities
+##### capabilities?
 
 ```ts
-readonly capabilities: Readonly<Record<NoInfer<Id>, ModelCapabilities>>;
+readonly capabilities?: Readonly<Record<NoInfer<Id>, ModelCapabilities>>;
 ```
+
+Defaults to tool support without a guaranteed output cap.
 
 ##### decide?
 
 ```ts
-readonly decide?: DecisionProvider;
+readonly decide?: string | DecisionProvider;
 ```
 
 Classify requests and review proposals. By default the agent uses the generation transport.
@@ -185,13 +187,13 @@ Direct Chat Completions connection with independent routing and review requests.
 
 #### Parameters
 
-| Parameter           | Type                                                                                 |
-| ------------------- | ------------------------------------------------------------------------------------ |
-| `options`           | \{ `apiKey`: `string`; `baseURL`: `string`; `model`: `Id`; `reviewer?`: `string`; \} |
-| `options.apiKey`    | `string`                                                                             |
-| `options.baseURL`   | `string`                                                                             |
-| `options.model`     | `Id`                                                                                 |
-| `options.reviewer?` | `string`                                                                             |
+| Parameter         | Type                                                                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `options`         | \{ `apiKey`: `string`; `baseURL`: `string`; `decide?`: `string` \| [`DecisionProvider`](#decisionprovider); `model`: `Id`; \} |
+| `options.apiKey`  | `string`                                                                                                                      |
+| `options.baseURL` | `string`                                                                                                                      |
+| `options.decide?` | `string` \| [`DecisionProvider`](#decisionprovider)                                                                           |
+| `options.model`   | `Id`                                                                                                                          |
 
 #### Returns
 

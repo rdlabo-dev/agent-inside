@@ -4,7 +4,7 @@ import { checkKeys } from '../../utils/options.js';
 import { checkReads, isRead } from '../../tools/reads.js';
 import { toolEntries, type ToolOperation } from '../../tools/registry.js';
 
-type HostedTool = Extract<Tool, { type: 'provider' }> & { needsApproval?: false };
+type HostedTool = Extract<Tool, { type: 'provider'; isProviderExecuted: true }> & { needsApproval?: false };
 export type ManagedEntry<C extends object> = ToolOperation<C> | HostedTool | AssistantToolSpec;
 /** Tools accepted by the AI SDK adapter. */
 export type AssistantTools = Record<string, ManagedEntry<object>>;
@@ -13,13 +13,15 @@ export type AssistantTools = Record<string, ManagedEntry<object>>;
 // requirement or advertise a local handler through the SDK.
 function hostedTool(name: string, definition: HostedTool) {
   const { type, needsApproval } = definition;
-  if (type !== 'provider') throw new TypeError('Register application tools with tool(): ' + name);
+  if (type !== 'provider' || definition.isProviderExecuted !== true)
+    throw new TypeError('Register application tools with tool(): ' + name);
   if (needsApproval !== undefined && needsApproval !== false)
     throw new TypeError('Provider tools requiring approval cannot be offered. Register an application action instead.');
   checkKeys(
     definition,
     [
       'type',
+      'isProviderExecuted',
       'needsApproval',
       'execute',
       'onInputStart',

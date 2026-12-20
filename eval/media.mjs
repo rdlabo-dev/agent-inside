@@ -1,18 +1,19 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../test/model-fixture.mjs';
 // Opt-in paid evaluation. Supply a configured AI SDK model and synthetic inputs only.
 import assert from 'node:assert/strict';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk, aiSdkDecisions } from '@agent-inside/core/ai-sdk';
+
+import { decisions } from '@agent-inside/core/ai-sdk';
 import { tool, ToolKind } from '@agent-inside/core';
 import { z } from 'zod';
 
-export async function checkLabels(model, images, decide = aiSdkDecisions(model)) {
+export async function checkLabels(model, images, decide = decisions(model)) {
   assert.ok(images.length >= 1 && images.length <= 2);
   const media = { mediaTypes: ['image/jpeg', 'image/png'], maxBytes: 128 * 1024 };
   const provider = {
     models: { routine: model, reasoning: model, advanced: model },
-    jev: decide,
+    decide,
     media: { [model.modelId]: media },
-    reviewMedia: { ...media, decide: aiSdkDecisions(model) },
+    reviewMedia: { ...media, decide: decisions(model) },
   };
   const reads = [];
   const stock = tool({
@@ -24,7 +25,7 @@ export async function checkLabels(model, images, decide = aiSdkDecisions(model))
       return { count: color.toLowerCase() === 'blue' ? 17 : 0 };
     },
   });
-  const agent = createAgent({ model: aiSdk(provider), tools: { stock } });
+  const agent = createAgent({ model: sdkOptions(provider), tools: { stock } });
   const result = await agent.run(
     {
       content: [

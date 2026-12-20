@@ -1,105 +1,14 @@
-import { actionDefinition, chatTools, type ToolServices, type ToolOperation, type Tools } from '../tools/registry.js';
-import { stateStore } from '../conversation/thread-store.js';
-import type { ExecutionConfig } from '../types/approval.js';
-import { executionFor } from './interrupt.js';
-import { resolveStorage, type AssistantStorage } from '../conversation/store.js';
-import { checkKeys, type ExactKeys } from '../utils/options.js';
-import { toolAvailability } from '../tools/access.js';
 import { directAssistant, isDirect } from './direct.js';
-
-import { bindAgent } from './conversation.js';
-import {
-  connectModel,
-  type AdapterModel,
-  type AdapterSettings,
-  type ModelFacts,
-  type Runtime,
-} from '../types/runtime.js';
-import type { ScopedAgent, Agent } from '../types/agent.js';
+import { assembleAgent, type AgentOf } from './assemble.js';
 import type { Provider } from './structured.js';
+import { checkKeys, type ExactKeys } from '../utils/options.js';
+import type { ModelFacts } from '../types/runtime.js';
+import type { ToolOperation } from '../tools/registry.js';
 export type { Provider };
-type Catalog = Record<string, object>;
-type PortableEntry<T extends Catalog> = Extract<T[keyof T], ToolOperation<never>>;
-type Services<T extends Catalog> = [PortableEntry<T>] extends [never]
-  ? object
-  : ToolServices<Record<string, PortableEntry<T>>>;
-
-export type Definition<M, C, N extends string, Entry> = { model: M | (M & ModelFacts) } & (object extends C
-  ? { tools?: Record<N, Entry> }
-  : { tools: Record<N, Entry> });
-export interface ModelOptions<C extends object, N extends string> {
-  portable: Definition<Provider | AdapterModel, C, N, ToolOperation<C>>;
-}
-/** Model and named tools shared across runs. Supply the caller's context and limits at run time. */
-export type AgentOptions<C extends object = object, N extends string = string> = ModelOptions<C, N>[keyof ModelOptions<
-  C,
-  N
->];
-type Entries<O> = O extends { tools: infer T extends Catalog } ? T : Record<never, never>;
-type ThreadContext<O> = Services<Entries<O>>;
-/** Conversation storage and optional attachment storage for an agent's threads. */
-export type ThreadStorage = Pick<AssistantStorage, 'artifacts'> & {
-  conversations: import('../conversation/thread-store.js').ThreadStore;
-};
-type LockedStorage = ThreadStorage & { conversations: Required<ThreadStorage['conversations']> };
-type Action = { readonly [actionDefinition]: true };
-// An index signature or a read/action union does not promise a concrete action.
-// A successful attachment without checkpoints always requires one at runtime.
-type ActionKeys<T> = {
-  [K in keyof T]-?: K extends symbol
-    ? never
-    : Record<never, never> extends Pick<T, K>
-      ? never
-      : T[K] extends Action
-        ? K
-        : never;
-}[keyof T];
-type HasAction<T> = T extends Catalog
-  ? Tools<Services<T>> extends T
-    ? boolean
-    : [ActionKeys<T>] extends [never]
-      ? [Extract<T[keyof T], Action>] extends [never]
-        ? false
-        : boolean
-      : true
-  : false;
-type Capabilities<O, E extends ExecutionConfig> =
-  HasAction<Entries<O>> extends false
-    ? E
-    : E & {
-        interrupts: 'checkpoints' extends keyof E ? HasAction<Entries<O>> : true;
-      };
-type Threads<O> = {
-  /**
-   * Attach a conversation store and require an owner scope for each thread.
-   * @param storage - A thread store or a store with attachment storage.
-   * @since 0.3.0
-   */
-  threads(storage: ThreadStorage): ScopedAgent<ThreadContext<O>, undefined>;
-  /**
-   * Use a store with exclusive locking to support action approvals or checkpoint recovery.
-   * @param storage - A store that locks the conversation during each turn.
-   * @param execution - Versioning, approval and checkpoint settings for durable actions.
-   * @since 0.3.0
-   */
-  threads<const E extends ExecutionConfig>(
-    storage: LockedStorage,
-    execution: E &
-      ExactKeys<E, ExecutionConfig> &
-      (keyof Entries<O> extends never ? never : unknown) &
-      (E extends { checkpoints: true }
-        ? Entries<O> extends Record<string, ToolOperation<never>>
-          ? unknown
-          : never
-        : unknown) &
-      (HasAction<Entries<O>> extends false ? { checkpoints: true } : unknown),
-  ): ScopedAgent<ThreadContext<O>, Capabilities<O, E>>;
-};
-/**
- * Agent with the context requirements and thread capabilities inferred from its tool definitions.
- * @interface
- */
-export type AgentOf<O> = Agent<ThreadContext<O>> & Threads<O>;
+/** Direct model and named tools shared across runs. */
+export type AgentOptions<C extends object = object, N extends string = string> = {
+  model: Provider & ModelFacts;
+} & (object extends C ? { tools?: Record<N, ToolOperation<C>> } : { tools: Record<N, ToolOperation<C>> });
 type AnyDefinition = AgentOptions | AgentOptions<never>;
 /**
  * Connect a model to optional tools once, then reuse the agent with each caller's context.
@@ -114,33 +23,11 @@ export function createAgent<const O extends { model: AgentOptions['model']; tool
   checkKeys(input, ['model', 'tools'], 'agent (model, tools)');
   const { model, tools } = input;
 
-  const entries = tools === undefined ? undefined : chatTools(tools as Record<string, ToolOperation<object>>);
-  const { modelInputBytes } = model as ModelFacts;
-  const settings = { tools: entries, modelInputBytes } as AdapterSettings;
-  const availableTools = toolAvailability(entries ?? {});
-  const runtime = connect(model, settings);
-  function threads(storage: ThreadStorage, execution?: ExecutionConfig) {
-    checkKeys(storage, ['conversations', 'artifacts'], 'thread storage');
-    const checked = resolveStorage(storage);
-    if (!checked.conversations) throw new TypeError('Expected conversation storage');
-    return attach(checked, execution);
-  }
-  function attach(storage?: AssistantStorage, execution?: ExecutionConfig) {
-    const store = storage?.conversations && stateStore(storage.conversations);
-    const services = executionFor(execution, runtime, store);
-    return bindAgent(runtime, {
-      storage,
-      execution: services,
-      availableTools,
-    });
-  }
-  return Object.assign(attach(), { threads }) as unknown as AgentOf<O>;
-}
-
-function connect(model: AgentOptions['model'], settings: AdapterSettings) {
-  if (model && typeof model === 'object' && connectModel in model && typeof model[connectModel] === 'function')
-    return (model as AdapterModel<Runtime>)[connectModel](settings);
-  const direct = { ...settings, provider: model };
-  if (!isDirect(direct)) throw new TypeError('Expected a direct model or aiSdk(model)');
-  return directAssistant(direct);
+  return assembleAgent<O>(tools, entries => {
+    if (!isDirect({ provider: model }))
+      throw new TypeError(
+        'Expected a direct model. Import createAgent from @agent-inside/core/ai-sdk for AI SDK models.',
+      );
+    return directAssistant({ provider: model, tools: entries, modelInputBytes: model.modelInputBytes });
+  });
 }

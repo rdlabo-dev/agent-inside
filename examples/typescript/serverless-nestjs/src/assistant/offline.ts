@@ -1,10 +1,10 @@
 // Only for the offline examples. A SKU goes in, a stock call comes out.
 // The second generation reads the actual tool result. No language understanding.
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 
 import { z } from 'zod';
 const stock = z.object({ sku: z.string(), count: z.number() });
-const model = new MockLanguageModelV3({
+const model = new MockLanguageModelV4({
   modelId: 'local',
   async doGenerate({ prompt }) {
     const last = prompt.at(-1);
@@ -45,7 +45,7 @@ function choice(choice: string) {
 }
 export const provider = {
   models: { routine: model, reasoning: model, advanced: model },
-  async jev({ questions }: { questions: Record<string, unknown> }) {
+  async decide({ questions }: { questions: Record<string, unknown> }) {
     return {
       tokens: 1,
       answers: questions.difficulty

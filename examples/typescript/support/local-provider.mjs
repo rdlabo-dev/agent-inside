@@ -1,6 +1,6 @@
 // Only for the offline examples. A SKU goes in, a selected read comes out.
 // The second generation reads the actual tool result. No language understanding.
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 
 export function skuProvider(toolName, format) {
   return offlineProvider(toolName, prompt => {
@@ -15,7 +15,7 @@ export function skuProvider(toolName, format) {
 }
 
 export function offlineProvider(toolName, next) {
-  const model = new MockLanguageModelV3({
+  const model = new MockLanguageModelV4({
     modelId: 'local',
     async doGenerate({ prompt }) {
       const part = next(prompt);
@@ -30,7 +30,7 @@ export function offlineProvider(toolName, next) {
   const choice = choice => ({ type: 'choice', choice, confidence: 1 });
   return {
     models: { routine: model, reasoning: model, advanced: model },
-    async jev({ questions }) {
+    async decide({ questions }) {
       return {
         tokens: 1,
         answers: questions.difficulty

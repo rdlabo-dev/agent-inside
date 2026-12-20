@@ -1,9 +1,9 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../test/model-fixture.mjs';
 // Scripted requests only. Report compact UTF-8 JSON bytes, never synthetic usage as token counts.
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { tool } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { z } from 'zod';
 import { replay } from './replay.mjs';
 
@@ -80,13 +80,13 @@ async function measure(workers, size, policy, target, restricted = false) {
     ? mock
     : {
         ...mock,
-        jev(input, signal) {
+        decide(input, signal) {
           inspect(input);
-          return mock.jev(input, signal);
+          return mock.decide(input, signal);
         },
       };
   const agent = createAgent({
-    model: workers ? provider : aiSdk(provider),
+    model: workers ? provider : sdkOptions(provider),
     tools: entries,
   });
   const turn = await agent.run('Check inventory', { context: { restricted } });

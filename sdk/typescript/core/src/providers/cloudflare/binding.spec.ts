@@ -4,15 +4,17 @@ import { workersProvider } from './binding.js';
 it('honors the generation timeout and sends gateway settings only to Workers', async () => {
   const run = vi.fn(async () => ({ usage: { total_tokens: 5 } }));
   const settings = () => ({ effort: 'low' as const, maxOutputTokens: 1200 });
-  const provider = workersProvider({ run }, 'gw', { settings, timeoutMs: 4000 })(models);
+  const provider = workersProvider({ run }, 'gw', { models, settings, timeoutMs: 4000 })(models);
   expect(await provider.transport(query)).toMatchObject({ tokens: 5 });
   expect(run).toHaveBeenCalledWith(
     'openai/small',
     expect.objectContaining({ reasoning: { effort: 'low' }, max_output_tokens: 1200 }),
     { gateway: { id: 'gw', skipCache: true, collectLog: false, requestTimeoutMs: 4000 } },
   );
-  expect(() => workersProvider({ run }, 'gw', { timeoutMs: 500 })).toThrow();
-  expect(() => workersProvider({ run }, 'gw', { ...settings, deadlineMs: 1 } as never)).toThrow(/limits.timeoutMs/);
+  expect(() => workersProvider({ run }, 'gw', { models, timeoutMs: 500 })).toThrow();
+  expect(() => workersProvider({ run }, 'gw', { models, ...settings, deadlineMs: 1 } as never)).toThrow(
+    /limits.timeoutMs/,
+  );
   expect(run).toHaveBeenCalledTimes(1);
 });
 
@@ -33,6 +35,7 @@ it('keeps concurrent stream and JSON charges separate', async () => {
       },
     },
     'gw',
+    { models },
   );
   if (typeof provider !== 'function') throw Error('Expected a model factory');
   const { transport } = provider(models);
@@ -53,6 +56,7 @@ it('preserves zero and never guesses an unreported charge', async () => {
         },
       },
       'gw',
+      { models },
     );
     if (typeof provider !== 'function') throw Error('Expected a model factory');
     const sample = await provider(models).transport(query);
@@ -72,8 +76,9 @@ it('consumes cross-realm Workers binding responses for both classification and g
       },
     },
     'gw',
+    { models },
   )(models);
-  expect(await provider.jev({ state: { question: '?', hasPriorContext: false }, questions: {} })).toMatchObject({
+  expect(await provider.decide({ state: { question: '?', hasPriorContext: false }, questions: {} })).toMatchObject({
     tokens: 6,
   });
   expect(await provider.transport(query)).toMatchObject({ tokens: 7 });
@@ -84,7 +89,7 @@ it('preserves retry-after and context errors across the Workers binding', async 
     .fn()
     .mockResolvedValueOnce(Response.json({}, { status: 429, headers: { 'retry-after': '0.25' } }))
     .mockResolvedValueOnce(Response.json({ error: { code: 'context_length_exceeded' } }, { status: 400 }));
-  const provider = workersProvider({ run }, 'gw')(models);
+  const provider = workersProvider({ run }, 'gw', { models })(models);
   await expect(provider.transport(query)).resolves.toMatchObject({
     status: 'unavailable',
     reason: 'rate_limit',
@@ -119,6 +124,7 @@ it.each(['failed', 'incomplete', 'partial', 'stream', 'http', 'free'])(
         },
       },
       'gw',
+      { models },
     )(models);
     const result = await provider.transport(query, kind === 'stream' ? async () => {} : undefined);
     expect(result).toMatchObject({ status: 'unavailable', tokens: kind === 'partial' ? 12 : 15 });
@@ -129,6 +135,7 @@ it.each(['failed', 'incomplete', 'partial', 'stream', 'http', 'free'])(
 it('combines the connection, model and run caps', async () => {
   const run = vi.fn().mockResolvedValue({ usage: { total_tokens: 1 } });
   const client = workersProvider({ run }, 'gw', {
+    models,
     maxOutputTokens: 200,
     settings: () => ({ effort: 'medium', maxOutputTokens: 300 }),
   })(models);

@@ -1,11 +1,11 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../../../test/model-fixture.mjs';
 // One local Lambda invocation per process. The test directory stands in for a
 // shared durable store. Lambda's own local disk cannot coordinate cold starts.
 import { appendFile, mkdir, readFile, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { tool } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { z } from 'zod';
 import { fileThreads } from '../../../../examples/typescript/file-threads.mjs';
 import { actionSdk } from './action-fixture.mjs';
@@ -45,7 +45,7 @@ const reserve = tool({
     );
   },
 });
-const agent = createAgent({ model: aiSdk(actionSdk([])), tools: { reserve } }).threads(
+const agent = createAgent({ model: sdkOptions(actionSdk([])), tools: { reserve } }).threads(
   { conversations },
   { version: '1' },
 );

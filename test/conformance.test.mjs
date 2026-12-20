@@ -1,12 +1,13 @@
+import { sdkOptions, scenarioAgent as createAgent } from './model-fixture.mjs';
+import { openAiModels } from '../examples/typescript/support/models.mjs';
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { ToolKind, tool } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { workersProvider } from '@agent-inside/core/cloudflare';
-import { openRouter } from '@agent-inside/core/openrouter';
+import { openRouter } from '../examples/typescript/support/openrouter.mjs';
 import { createMcpServer } from '@agent-inside/mcp';
 import { connect, localAuth } from '../examples/typescript/support/local-auth.mjs';
 import { actionSdk, lockedStore } from '../sdk/typescript/core/test/action-fixture.mjs';
@@ -56,7 +57,7 @@ for (const channel of ['workers', 'openrouter', 'sdk', 'mcp'])
     };
     let schema, input, feedback;
     const sdk = actionSdk([]);
-    sdk.jev = async ({ questions }) => ({ answers: answers(questions), tokens: 1 });
+    sdk.decide = async ({ questions }) => ({ answers: answers(questions), tokens: 1 });
     sdk.models.routine.doGenerate = async q => {
       if (schema) {
         feedback = q.prompt;
@@ -99,6 +100,7 @@ for (const channel of ['workers', 'openrouter', 'sdk', 'mcp'])
         },
       },
       'gw',
+      { models: openAiModels('') },
     );
     if (channel === 'openrouter')
       t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -157,7 +159,7 @@ for (const channel of ['workers', 'openrouter', 'sdk', 'mcp'])
     const provider = channel === 'workers' ? workers : channel === 'openrouter' ? openRouter('offline') : sdk;
     const agent = client
       ? undefined
-      : createAgent({ model: channel === 'workers' ? provider : aiSdk(provider), tools });
+      : createAgent({ model: channel === 'workers' ? provider : sdkOptions(provider), tools });
     for (const scenario of contract.cases) {
       input = scenario.input;
       calls.length = 0;
@@ -202,6 +204,7 @@ for (const channel of ['sdk', 'workers'])
           },
         },
         'gw',
+        { models: openAiModels('') },
       );
     }
 
@@ -240,7 +243,7 @@ for (const channel of ['sdk', 'workers'])
       function agent() {
         const tools = { [approval.tool]: action };
         return createAgent({
-          model: channel === 'workers' ? reservationProvider(log) : aiSdk(reservationProvider(log)),
+          model: channel === 'workers' ? reservationProvider(log) : sdkOptions(reservationProvider(log)),
           tools,
         }).threads(storage, { version: '1' });
       }
@@ -287,7 +290,7 @@ for (const channel of ['sdk', 'workers'])
         function connect(version) {
           const provider = reservationProvider();
           return createAgent({
-            model: channel === 'workers' ? provider : aiSdk(provider),
+            model: channel === 'workers' ? provider : sdkOptions(provider),
             tools: { [approval.tool]: action },
           }).threads(storage, { version, ...(checkpoints && { checkpoints }) });
         }
@@ -333,7 +336,7 @@ for (const channel of ['sdk', 'workers'])
           },
         });
         const agent = createAgent({
-          model: channel === 'workers' ? provider : aiSdk(provider),
+          model: channel === 'workers' ? provider : sdkOptions(provider),
           tools: { [approval.tool]: action },
         }).threads({ conversations: lockedStore() }, { version: '1', checkpoints: true });
         const scope = ['restaurant', 'staff'];
@@ -383,7 +386,7 @@ for (const mode of ['dynamic', 'implicit', 'cancel']) {
     const controller = new AbortController();
     let writes = 0;
     const agent = createAgent({
-      model: aiSdk(actionSdk([], approval.input, approval.tool)),
+      model: sdkOptions(actionSdk([], approval.input, approval.tool)),
       tools: {
         [approval.tool]: tool({
           enabled: true,
@@ -423,7 +426,7 @@ for (const mode of ['revoked', 'conflict', 'failed_refresh']) {
     let active = true;
     const calls = [];
     const agent = createAgent({
-      model: aiSdk(actionSdk([], approval.input, approval.tool)),
+      model: sdkOptions(actionSdk([], approval.input, approval.tool)),
       tools: {
         [approval.tool]: tool({
           enabled: true,
@@ -485,7 +488,7 @@ test('the SDK keeps history only for an explicit conversation and isolates owner
     prompts.push(prompt);
     return { type: 'text', text: prompts.length < 3 ? data.reply : data.nextReply };
   });
-  const agent = createAgent({ model: aiSdk(provider) });
+  const agent = createAgent({ model: sdkOptions(provider) });
   assert.equal((await agent.run(data.question)).threadId, null);
   const chat = agent.thread({ scope: data.owner });
   const first = await chat.run(data.question);
@@ -535,7 +538,7 @@ test('chat and MCP share one paid quote per user, with idempotent retries', asyn
     const guests = Number(last.content[0].text.match(/\d+/)[0]);
     return { type: 'tool-call', toolCallId: crypto.randomUUID(), toolName: 'quote', input: JSON.stringify({ guests }) };
   });
-  const agent = createAgent({ model: aiSdk(provider), tools });
+  const agent = createAgent({ model: sdkOptions(provider), tools });
   for (const { via, user, operation, guests, expected } of cases) {
     current = { user, operation };
     const actual =

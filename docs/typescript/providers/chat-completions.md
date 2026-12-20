@@ -26,7 +26,7 @@ The TypeScript adapter uses fetch and the existing direct provider contract.
 It requires no AI SDK or OpenRouter client.
 
 - All generation tiers use the configured model. Reviews use separate requests
-  to the same endpoint. The optional `reviewer` model also handles TypeScript
+  to the same endpoint. The optional `decide` model also handles TypeScript
   routing decisions. It receives the evidence needed for each decision.
 - TypeScript uses terminal functions for final replies. The agent runtime
   handles dispatch and authorization. A reviewer verdict cannot approve a write.
@@ -55,16 +55,14 @@ const judge = secondary(secondary.models);
 const model = {
   ...main,
   models: primary.models,
-  jev: input => input.questions.review ? judge.jev(input) : main.jev(input),
+  decide: input => input.questions.review ? judge.decide(input) : main.decide(input),
 };
 const agent = createAgent({ model, tools });
 ```
 
 To require classification, pass `decide` to `defineProvider` or supply a direct
-`{ models, jev, transport }` connection. Spreading a built-in connection and
-wrapping or replacing its `jev` preserves the built-in routing policy. If you
-previously replaced `jev` that way to force classification, register it as
-`decide` instead.
+`{ models, decide, transport }` connection. Spreading a built-in connection and
+wrapping or replacing its `decide` preserves the built-in routing policy. To force classification, pass the callback directly to `openAICompatible({ baseURL, apiKey, model, decide })`.
 
 Tool calls still receive independent review. Ordinary replies skip review. A missing verdict never becomes acceptance.
 

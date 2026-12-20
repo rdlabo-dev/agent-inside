@@ -1,5 +1,5 @@
 import type { Memory } from './compaction.js';
-import { readChoice } from '../routing/jev.js';
+import { readChoice } from '../routing/classifier.js';
 import type { ChoiceQuestion } from '../types/provider.js';
 
 // Only server-packed exchanges have trusted speaker boundaries. Arbitrary transcript

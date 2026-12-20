@@ -3,7 +3,7 @@ import test from 'node:test';
 import { lockedStore } from './action-fixture.mjs';
 import { createAgent, tool, ToolKind } from '@agent-inside/core';
 import { fixtureAgent as createSdkAgent } from './runtime-fixture.mjs';
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
 import { defineProvider } from '@agent-inside/core/provider';
 
@@ -90,7 +90,7 @@ function scriptedAgent(path, config, decide, next) {
       return { status: 'calls', calls: [next(tools, input)], tokens: 2 };
     },
   });
-  const model = new MockLanguageModelV3({
+  const model = new MockLanguageModelV4({
     modelId: 'local',
     async doGenerate({ tools = [], prompt }) {
       const { name, args } = next(tools, prompt);
@@ -107,7 +107,7 @@ function scriptedAgent(path, config, decide, next) {
       };
     },
   });
-  const sdk = { models: { routine: model, reasoning: model, advanced: model }, jev: decide };
+  const sdk = { models: { routine: model, reasoning: model, advanced: model }, decide };
   if (path !== 'direct') return createSdkAgent({ provider: sdk, ...config });
   const agent = createAgent({ model: direct, tools: config.tools });
   return config.storage ? agent.threads(config.storage, config.execution) : agent;
@@ -256,7 +256,7 @@ for (const path of ['direct', 'sdk']) {
         };
       },
     });
-    const model = new MockLanguageModelV3({
+    const model = new MockLanguageModelV4({
       modelId: 'local',
       async doGenerate({ prompt }) {
         generated = prompt;
@@ -268,7 +268,7 @@ for (const path of ['direct', 'sdk']) {
         };
       },
     });
-    const sdk = { models: { routine: model, reasoning: model, advanced: model }, jev: decide };
+    const sdk = { models: { routine: model, reasoning: model, advanced: model }, decide };
     const agent = path === 'direct' ? createAgent({ model: direct }) : createSdkAgent({ provider: sdk });
     const turn = await agent.run(
       'Weeks one and two are both marked. How many bookings are there for the circled week?',
@@ -353,3 +353,22 @@ for (const path of ['direct', 'sdk'])
       assert.equal(result.text, '9 bottles');
     });
   }
+
+test('omitting capabilities allows tool calls but fails before inference for an unverified cap', async () => {
+  let calls = 0;
+  const model = defineProvider({
+    models: 'single',
+    async generate() {
+      calls++;
+      return options.generate();
+    },
+  });
+  const agent = createAgent({ model });
+  await assert.rejects(
+    async () => agent.run('Stock?', { limits: { maxOutputTokens: 32 } }),
+    /maxOutputTokens|output limit/i,
+  );
+  assert.equal(calls, 0);
+  assert.equal((await agent.run('Stock?')).text, '12 bottles');
+  assert.equal(calls, 1);
+});

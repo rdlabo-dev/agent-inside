@@ -1,8 +1,9 @@
+import { createAgent } from '@agent-inside/core/ai-sdk';
+import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { createAgent, tool, ToolKind } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { tool, ToolKind } from '@agent-inside/core';
 import { actionSdk, lockedStore } from './action-fixture.mjs';
 
 const inputSchema = z.strictObject({ date: z.iso.date() });
@@ -19,7 +20,7 @@ test('an approved date cannot drift across midnight', async t => {
       return { ok: true };
     },
   });
-  const agent = createAgent({ model: aiSdk(actionSdk([], { date: '2027-01-02' })), tools: { reserve } }).threads(
+  const agent = createAgent({ ...sdkOptions(actionSdk([], { date: '2027-01-02' })), tools: { reserve } }).threads(
     { conversations: lockedStore() },
     { version: 'v1', ttlMs: 172800000 },
   );

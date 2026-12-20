@@ -1,3 +1,4 @@
+import { openAiModels } from '../examples/typescript/support/models.mjs';
 // Both tools stay available. Only the offline proposal is scripted.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
@@ -42,7 +43,7 @@ async function probe([question, expected], session, gateway, scripted, mode = 'd
           },
         },
         gateway,
-        { maxOutputTokens: 1200 },
+        { models: openAiModels(''), maxOutputTokens: 1200 },
       )
     : replay(
         {

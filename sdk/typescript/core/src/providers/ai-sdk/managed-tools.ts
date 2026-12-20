@@ -1,3 +1,4 @@
+import { offerOnly } from './messages.js';
 import { descriptionOf } from '../../tools/contract.js';
 import type { ToolSet } from 'ai';
 import type { ModelTurn } from './model-session.js';
@@ -21,8 +22,9 @@ export function managedTools(
   const check: ModelTurn['review'] = async (proposal, history) => {
     const call = 'calls' in proposal && proposal.calls.length === 1 ? proposal.calls[0] : undefined;
     const read = call && reads.find(t => t.name === call.name);
+    const description = call && advertised[call.name]?.description;
     return review(proposal, history, {
-      description: call && advertised[call.name]?.description,
+      description: typeof description === 'string' ? description : undefined,
       read: read?.parameters,
       offeredReads: !call || read ? () => reads.filter(t => Object.hasOwn(advertised, t.name)) : undefined,
     });
@@ -43,10 +45,7 @@ export function managedTools(
         const describe = descriptionOf(tool);
         if (!describe || !visible.has(tool.name)) continue;
         if (advertised === tools) advertised = { ...tools };
-        advertised[tool.name] = {
-          ...advertised[tool.name]!,
-          description: describe(visible),
-        };
+        advertised[tool.name] = offerOnly({ ...tool, description: describe(visible) });
       }
       const required = !selection.replies;
       return {

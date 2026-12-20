@@ -1,7 +1,7 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAgent, tool } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { replay } from '../replay.mjs';
 
@@ -9,7 +9,7 @@ for (const maxSteps of [5, 2]) {
   test(`rejected warehouse lookups leave a limitation within ${maxSteps} steps`, async () => {
     const reviewed = [];
     const text = '現在の店頭在庫は確認できません。';
-    const model = aiSdk(
+    const model = sdkOptions(
       replay({
         next({ tools }) {
           return tools?.some(t => t.name === 'central') ? { name: 'central', args: { name: '月丘' } } : { text };
@@ -35,7 +35,7 @@ for (const maxSteps of [5, 2]) {
 }
 
 test('an unsupported draft is observable even when the turn completes', async () => {
-  const model = aiSdk(replay({ next: () => ({ text: '17本' }), review: () => assert.fail() }));
+  const model = sdkOptions(replay({ next: () => ({ text: '17本' }), review: () => assert.fail() }));
   const central = tool({
     kind: 'read',
     description: 'Warehouse stock only',

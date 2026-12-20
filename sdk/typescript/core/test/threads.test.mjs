@@ -13,7 +13,7 @@ test('thread handles snapshot their owner and distinguish delimiters in scope ke
     calls: [{ name: 'answer_question', args: { message: 'ok' } }],
     tokens: 1,
   });
-  const agent = createAgent({ model: { models, jev: localProvider.jev, transport } }).threads({
+  const agent = createAgent({ model: { models, decide: localProvider.decide, transport } }).threads({
     conversations: memoryThreadStore(),
   });
   const scope = ['a/b', 'c'];
@@ -40,9 +40,9 @@ for (const stage of stages) {
     });
     const model = {
       models,
-      jev(input) {
+      decide(input) {
         started.push(input.questions.difficulty ? 'classify' : 'review');
-        return localProvider.jev(input);
+        return localProvider.decide(input);
       },
       async transport() {
         started.push('generate');
@@ -68,7 +68,7 @@ test('incomplete usage stays unknown across thread replies, SSE and completion e
     inputTokens: 7,
     usageStatus: 'unknown',
   });
-  const thread = createAgent({ model: { models, jev: localProvider.jev, transport } }).thread();
+  const thread = createAgent({ model: { models, decide: localProvider.decide, transport } }).thread();
   const events = [];
   const run = thread.runStreamed('red', { onEvent: event => events.push(event) });
   assert.match(await (await run.toResponse()).text(), /"totalTokens":null/);
@@ -88,9 +88,9 @@ test('large read results stay in thread storage but are bounded for generation',
   const reviews = [];
   const model = {
     models,
-    jev(input) {
+    decide(input) {
       if (input.questions.review) reviews.push(JSON.stringify(input.state));
-      return localProvider.jev(input);
+      return localProvider.decide(input);
     },
     async transport({ input }) {
       prompts.push(JSON.stringify(input));

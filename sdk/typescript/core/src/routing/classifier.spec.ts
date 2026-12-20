@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createJevClassifier } from './jev.js';
+import { createClassifier } from './classifier.js';
 import { openRouterJev } from '../providers/openrouter/decisions.js';
 import { runtime } from '../wasm.js';
 import { routeForTurn } from './route-model.js';
@@ -19,7 +19,7 @@ it('sends one OpenRouter Decisions request and accounts for both token counters'
     },
     usage: { inputTokens: 6, outputTokens: 3 },
   }));
-  const classify = createJevClassifier(openRouterJev({ create }), {
+  const classify = createClassifier(openRouterJev({ create }), {
     context: { sku: 'red' },
     questions: { intent },
     criteria: { routine: 'Inventory lookup' },
@@ -46,7 +46,7 @@ it('keeps usage and valid choices when another answer is malformed', async () =>
     difficulty: { type: 'choice', choice: 'routine', confidence: 2 },
     intent: { type: 'choice', choice: 'stock' },
   };
-  const classify = createJevClassifier(async () => ({ answers, tokens: 17 }), { questions: { intent } });
+  const classify = createClassifier(async () => ({ answers, tokens: 17 }), { questions: { intent } });
   expect(await classify('read', false)).toMatchObject({ tokens: 17, metadata: { intent: 'stock' } });
   expect((await routeForTurn(runtime().core, { models, classify }, 'read', { hasPriorContext: false })).tier).toBe(
     'reasoning',
@@ -60,7 +60,7 @@ it('keeps usage and valid choices when another answer is malformed', async () =>
 
 it('distinguishes skipped and unavailable classifications', async () => {
   const decide = vi.fn(async () => undefined);
-  const classify = createJevClassifier(decide);
+  const classify = createClassifier(decide);
   expect((await routeForTurn(runtime().core, { models, classify }, '', { hasPriorContext: false })).tier).toBe(
     'routine',
   );
@@ -72,7 +72,7 @@ it('distinguishes skipped and unavailable classifications', async () => {
 
 it('does not force a tool on an uncertain decision or change the chosen model', async () => {
   for (const confidence of [undefined, 0.79, 0.8]) {
-    const classify = createJevClassifier(
+    const classify = createClassifier(
       async () => ({
         tokens: 4,
         answers: {

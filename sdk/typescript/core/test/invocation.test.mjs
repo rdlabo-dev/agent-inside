@@ -1,10 +1,11 @@
+import { sdkOptions, scenarioAgent as register } from '../../../../test/model-fixture.mjs';
+import { openAiModels } from '../../../../examples/typescript/support/models.mjs';
 import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { MockLanguageModelV3 } from 'ai/test';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
-import { ToolKind, createAgent as register } from '@agent-inside/core';
+import { MockLanguageModelV4 } from 'ai/test';
+import { ToolKind } from '@agent-inside/core';
 import { fixtureAgent as createAgent } from './runtime-fixture.mjs';
 import { tool } from '@agent-inside/core';
 import { workersProvider } from '@agent-inside/core/cloudflare';
@@ -54,11 +55,11 @@ function setup(kind, options = {}) {
           },
         },
         'gateway',
-        { maxOutputTokens: 200 },
+        { models: openAiModels(''), maxOutputTokens: 200 },
       ),
     };
   }
-  const model = new MockLanguageModelV3({
+  const model = new MockLanguageModelV4({
     modelId: 'local',
     async doGenerate({ maxOutputTokens }) {
       generate(maxOutputTokens);
@@ -74,7 +75,7 @@ function setup(kind, options = {}) {
     requests,
     provider: {
       models: { routine: model, reasoning: model, advanced: model },
-      async jev({ questions }) {
+      async decide({ questions }) {
         return { answers: answers(questions), tokens: 2 };
       },
     },
@@ -175,7 +176,7 @@ test('a custom direct provider must opt in before accepting an output cap', asyn
   let calls = 0;
   const provider = {
     models: { routine: 'small', reasoning: 'medium', advanced: 'big' },
-    async jev() {
+    async decide() {
       calls++;
     },
     async transport() {
@@ -374,7 +375,7 @@ test('registration settings cannot silently disappear on threads or runs', async
 
 test('incomplete persistent adapters fail before a request', () => {
   const { provider } = setup('sdk');
-  const agent = register({ model: aiSdk(provider) });
+  const agent = register({ model: sdkOptions(provider) });
   for (const key of ['conversations', 'artifacts', 'usage', 'modelHistory'])
     assert.throws(() => agent.threads({ [key]: {} }), new RegExp(key));
 });
@@ -382,7 +383,7 @@ test('incomplete persistent adapters fail before a request', () => {
 for (const kind of ['sdk', 'workers'])
   test(kind + ' checks model and run adapter contracts', async () => {
     const { provider } = setup(kind);
-    const model = kind === 'sdk' ? aiSdk(provider) : provider;
+    const model = kind === 'sdk' ? sdkOptions(provider) : provider;
     const agent = register({ model });
     for (const limitTokens of [-1, 0.5, Infinity, NaN, 2 ** 53, null, false, '1'])
       await assert.rejects(agent.run('hi', { limits: { tokenBudget: limitTokens } }), /tokenBudget/);

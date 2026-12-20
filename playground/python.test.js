@@ -152,7 +152,7 @@ test('Python live bridge uses SDK-selected tools, evidence and review criteria',
     models: { routine: 'fixture' },
     model: () => ({
       provider: 'fixture',
-      specificationVersion: 'v3',
+      specificationVersion: 'v4',
       modelId: 'fixture',
       supportedUrls: {},
       async doGenerate({ tools, prompt }) {
@@ -172,7 +172,7 @@ test('Python live bridge uses SDK-selected tools, evidence and review criteria',
         };
       },
     }),
-    async jev({ questions }) {
+    async decide({ questions }) {
       reviews++;
       assert.ok(questions.review.criteria.accept);
       return { answers: { review: { type: 'choice', choice: 'accept' } }, tokens: 1 };
@@ -190,7 +190,7 @@ test('Python live bridge uses SDK-selected tools, evidence and review criteria',
     session.close();
   }
   await assert.rejects(
-    infer({ jev: async () => undefined }, JSON.stringify({ rubric: { criteria: {} } })),
+    infer({ decide: async () => undefined }, JSON.stringify({ rubric: { criteria: {} } })),
     /Review unavailable/,
   );
 });

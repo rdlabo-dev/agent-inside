@@ -1,13 +1,13 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
 // Capture the same proposal before dispatch. Only the reviewer is live.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { replay } from '../replay.mjs';
 import { catalog, extraCases, summaries } from './review-context.mjs';
 import { fixture } from './dependencies.mjs';
 import { reviewQuestion } from '../../sdk/typescript/core/dist/loop/repair.js';
-import { aiSdkDecisions } from '../../sdk/typescript/core/dist/providers/ai-sdk/decisions.js';
+import { decisions } from '../../sdk/typescript/core/dist/providers/ai-sdk/decisions.js';
 
 const groups = { name: 'listGroups', args: {} };
 const stores = { name: 'listStores', args: { groupId: 'G73' } };
@@ -41,7 +41,7 @@ export async function proposals(size) {
         return captured ? 'blocked' : 'accept';
       },
     });
-    const agent = createAgent({ model: aiSdk(provider), tools });
+    const agent = createAgent({ model: sdkOptions(provider), tools });
     await agent.run(question, { ephemeral });
     assert.deepEqual(calls, prior);
     if (call.text) assert.ok(JSON.stringify(captured.proposal).includes(call.text));
@@ -69,7 +69,7 @@ export async function proposals(size) {
 
 export async function judge(model, row) {
   const start = performance.now();
-  const result = await aiSdkDecisions(model)(row.input);
+  const result = await decisions(model)(row.input);
   const choice = result.answers?.review?.choice;
   if (!choice) throw Error('Missing verdict');
   return {

@@ -4,7 +4,7 @@ import { workerAction } from './worker-action.mjs';
 import { resumable } from '../../sdk/typescript/core/dist/tools/confirmation.js';
 import { jsonBytes } from '../../sdk/typescript/core/dist/context/outputs.js';
 import { wait } from '../../sdk/typescript/core/dist/loop/generation.js';
-import { readChoice } from '../../sdk/typescript/core/dist/routing/jev.js';
+import { readChoice } from '../../sdk/typescript/core/dist/routing/classifier.js';
 import { Turn } from './dist/turn_probe.js';
 import { replyKind, replyTools } from '../../sdk/typescript/core/dist/tools/replies.js';
 import { reviewParameters, dispatchCall, signature } from '../../sdk/typescript/core/dist/tools/arguments.js';
@@ -112,7 +112,7 @@ export async function direct({
     (maxTokens !== undefined && !Number.isFinite(maxTokens))
   )
     invalid('invalid_limit');
-  const { transport, jev } = provider(provider.models);
+  const { transport, decide } = provider(provider.models);
   const replies = replyTools();
   const tools = bindOperations(definitions, journal);
   if (journal) {
@@ -286,7 +286,7 @@ export async function direct({
       } else if (request.review) {
         const { tool, call } = pending.lookup(request.review);
         const input = reviewInput(question, messages, observations, request, tool, call);
-        const result = await jev(input, signal);
+        const result = await decide(input, signal);
         pendingCharge = receipt(result);
         signal.throwIfAborted();
         const verdict = readChoice(result?.answers, 'review', input.questions.review)?.choice;

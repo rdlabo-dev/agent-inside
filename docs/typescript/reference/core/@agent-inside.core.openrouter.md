@@ -6,26 +6,6 @@
 
 ## Functions
 
-### openRouter()
-
-```ts
-function openRouter(apiKey: string): PresetProvider;
-```
-
-Preset connection for the managed assistant: Jev and three generation tiers.
-
-#### Parameters
-
-| Parameter | Type     |
-| --------- | -------- |
-| `apiKey`  | `string` |
-
-#### Returns
-
-`PresetProvider`
-
----
-
 ### openRouterJev()
 
 ```ts

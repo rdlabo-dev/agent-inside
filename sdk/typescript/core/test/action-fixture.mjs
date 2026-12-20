@@ -1,9 +1,9 @@
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
 
 export function actionSdk(log, args = { sku: 'red' }, toolName = 'reserve') {
   let first = true;
-  const model = new MockLanguageModelV3({
+  const model = new MockLanguageModelV4({
     modelId: 'stock',
     async doGenerate({ prompt }) {
       log.push(prompt);
@@ -24,9 +24,9 @@ export function actionSdk(log, args = { sku: 'red' }, toolName = 'reserve') {
   });
   return {
     models: { routine: model, reasoning: model, advanced: model },
-    async jev(input) {
+    async decide(input) {
       log.push(input);
-      return localProvider.jev(input);
+      return localProvider.decide(input);
     },
   };
 }

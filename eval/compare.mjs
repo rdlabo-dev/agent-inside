@@ -1,4 +1,4 @@
-import { openRouter } from '@agent-inside/core/openrouter';
+import { openRouter } from '../examples/typescript/support/openrouter.mjs';
 import { recorder, differential, modesFor } from './recording.mjs';
 import { scenarios, seed } from './experiments.mjs';
 import { measure, quickModes, limits } from './measure.mjs';

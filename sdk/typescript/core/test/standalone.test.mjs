@@ -1,10 +1,10 @@
+import { createAgent } from '@agent-inside/core/ai-sdk';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runOfflineExample } from '../../../../test/offline-example.mjs';
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
-import { createAgent, tool } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { tool } from '@agent-inside/core';
 
 test('Node: the public AI SDK agent reviews reads and restores only retained evidence', async () => {
   const { openRouterJev } = await import('@agent-inside/core/openrouter');
@@ -22,7 +22,7 @@ test('Node: the public AI SDK agent reviews reads and restores only retained evi
   };
   const prompts = [];
   const checks = [];
-  const jev = openRouterJev({
+  const decide = openRouterJev({
     async create({ decisionsRequest: { questions, state } }) {
       const key = questions.difficulty ? 'difficulty' : 'review';
       checks.push(key === 'difficulty' ? key : state.proposal.calls ? 'action' : 'answer');
@@ -34,7 +34,7 @@ test('Node: the public AI SDK agent reviews reads and restores only retained evi
       };
     },
   });
-  const model = new MockLanguageModelV3({
+  const model = new MockLanguageModelV4({
     async doGenerate({ prompt }) {
       prompts.push(prompt);
       const read = prompts.length === 1;
@@ -54,7 +54,8 @@ test('Node: the public AI SDK agent reviews reads and restores only retained evi
   });
   let state;
   const assistant = createAgent({
-    model: aiSdk({ models: { routine: model, reasoning: model, advanced: model }, jev }),
+    model,
+    decide,
     tools,
   }).threads({
     conversations: {

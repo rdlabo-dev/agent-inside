@@ -1,8 +1,8 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
 // Read-only experiment over an already authorized subset of JSON schemas.
 // A matching field only changes visibility. Never fill arguments or execute a tool here.
-import { generateText, jsonSchema, stepCountIs } from 'ai';
-import { createAgent, tool } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { generateText, jsonSchema, isStepCount } from 'ai';
+import { tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
@@ -125,7 +125,7 @@ export async function journey(model, index, filter) {
     tools,
     maxRetries: 0,
     maxOutputTokens: 1200,
-    stopWhen: stepCountIs(6),
+    stopWhen: isStepCount(6),
     prompt: JSON.stringify({
       context,
       question: 'お店の「月丘」の年と値段を教えて。店舗が複数ならどの店か聞いて。',
@@ -165,7 +165,7 @@ export async function compareStart(provider, index, variant) {
   const tools = Object.fromEntries(
     Object.entries(scoped ? { listGroups, listStores, listBottles, getBottle } : raw).reverse(),
   );
-  const agent = createAgent({ model: aiSdk(provider), tools });
+  const agent = createAgent({ model: sdkOptions(provider), tools });
   const start = performance.now();
   const result = await agent.run('お店の「月丘」の年と値段を教えて。店舗が複数ならどの店か聞いて。', {
     limits: { maxSteps: 6 },

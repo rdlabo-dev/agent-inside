@@ -1,7 +1,7 @@
 import { createAgentClient } from '@agent-inside/core/client';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 import { fixtureAgent as createAgent } from './runtime-fixture.mjs';
 import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
 
@@ -11,7 +11,7 @@ function setup(configure = () => {}) {
     saved = [],
     events = [];
   function model(modelId) {
-    return new MockLanguageModelV3({
+    return new MockLanguageModelV4({
       modelId,
       async doGenerate({ prompt }) {
         calls.push({ modelId, prompt });
@@ -30,9 +30,9 @@ function setup(configure = () => {}) {
       vision: { mediaTypes: ['image/png'], maxBytes: 8 },
       mixed: { mediaTypes: ['image/png', 'audio/wav', 'application/pdf'], maxBytes: 16 },
     },
-    jev(input) {
+    decide(input) {
       decisions.push(input);
-      return localProvider.jev(input);
+      return localProvider.decide(input);
     },
   };
   configure(provider);
@@ -78,7 +78,7 @@ test('media stays ordered and private to generation, even when the caller mutate
     parts.map(p => p.text ?? p.mediaType),
     ['Look', 'image/png', 'Listen', 'audio/wav'],
   );
-  assert.deepEqual([...Buffer.from(parts[1].data, 'base64')], [87, 88, 89, 90]);
+  assert.deepEqual([...Buffer.from(parts[1].data.data, 'base64')], [87, 88, 89, 90]);
   assert.equal((await thread.run('What next?')).text, 'Accepted.');
   assert.ok(saved.length && decisions.length && events.length);
   assert.doesNotMatch(JSON.stringify([saved, decisions, events, calls[1]]), /image\/png|audio\/wav|V1hZWg|87,88,89/);
@@ -114,17 +114,17 @@ test('empty or malformed attachments fail before provider work', async () => {
   assert.deepEqual([calls, decisions], [[], []]);
 });
 
-test('a MIME-sensitive provider receives the admitted type even with a misleading signature', async () => {
-  const { agent, calls } = setup();
-  await agent.run({ content: [{ ...image(), data: Buffer.from('GIF89a') }] });
-  assert.equal(calls[0].prompt.at(-1).content[0].mediaType, 'image/png');
+test('a conflicting detected MIME type is rejected before any model receives the attachment', async () => {
+  const { agent, calls, decisions, loads } = setup();
+  await assert.rejects(agent.run({ content: [{ ...image(), data: Buffer.from('GIF89a') }] }), /conflicts/);
+  assert.deepEqual([calls, decisions, loads()], [[], [], 0]);
 });
 
 test('different providers cannot share an attachment allowlist entry', () => {
   assert.throws(
     () =>
       setup(({ models }) => {
-        models.advanced = new MockLanguageModelV3({ provider: 'external', modelId: 'vision' });
+        models.advanced = new MockLanguageModelV4({ provider: 'external', modelId: 'vision' });
       }),
     /Ambiguous/,
   );
@@ -133,7 +133,7 @@ test('different providers cannot share an attachment allowlist entry', () => {
 test('difficulty cannot be downgraded to satisfy attachment constraints', async () => {
   const { agent, calls } = setup(provider => {
     delete provider.media.mixed;
-    provider.jev = async () => ({
+    provider.decide = async () => ({
       tokens: 1,
       answers: {
         difficulty: { type: 'choice', choice: 'advanced', confidence: 1 },
@@ -331,12 +331,12 @@ for (const phase of ['proposal', 'save', 'write', 'immediate write']) {
   });
 }
 
-class MockLanguageModelV2 extends MockLanguageModelV3 {
+class MockLanguageModelV2 extends MockLanguageModelV4 {
   specificationVersion = 'v2';
 }
 for (const [Model, warning, write] of [
-  [MockLanguageModelV3, { type: 'unsupported', feature: 'file' }, false],
-  [MockLanguageModelV3, { type: 'unsupported', feature: 'image' }, true],
+  [MockLanguageModelV4, { type: 'unsupported', feature: 'file' }, false],
+  [MockLanguageModelV4, { type: 'unsupported', feature: 'image' }, true],
   [MockLanguageModelV2, { type: 'unsupported-setting', setting: 'file' }, true],
   [MockLanguageModelV2, { type: 'unsupported-tool', tool: { type: 'function', name: 'reserve' } }, true],
 ]) {
@@ -370,7 +370,7 @@ for (const [Model, warning, write] of [
       provider: {
         models: { routine: model, reasoning: model, advanced: model },
         media: { vision: { mediaTypes: ['image/png'], maxBytes: 8 } },
-        jev: localProvider.jev,
+        decide: localProvider.decide,
       },
       tools: {
         reserve: tool({
@@ -414,5 +414,5 @@ test('multipart requests preserve part order and reject untrusted options before
     parts.map(p => p.text ?? p.mediaType),
     ['Inspect', 'image/png'],
   );
-  assert.deepEqual([...Buffer.from(parts[1].data, 'base64')], [...image().data]);
+  assert.deepEqual([...Buffer.from(parts[1].data.data, 'base64')], [...image().data]);
 });

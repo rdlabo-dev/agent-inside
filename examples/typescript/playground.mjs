@@ -1,7 +1,6 @@
 import { printEvent } from './support/trace.mjs';
 import { createInterface } from 'node:readline';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 import { tools } from './support/inventory.mjs';
 
 async function connect(mode) {
@@ -11,12 +10,12 @@ async function connect(mode) {
     case '--openrouter': {
       const key = process.env.OPENROUTER_API_KEY;
       if (!key) throw new Error('Set OPENROUTER_API_KEY');
-      return (await import('@agent-inside/core/openrouter')).openRouter(key);
+      return (await import('./support/openrouter.mjs')).openRouter(key);
     }
     case '--vercel': {
       const key = process.env.AI_GATEWAY_API_KEY;
       if (!key) throw new Error('Set AI_GATEWAY_API_KEY');
-      return (await import('@agent-inside/core/vercel')).vercelGateway(key);
+      return (await import('./support/vercel.mjs')).vercelGateway(key);
     }
     default:
       throw new Error('Expected --openrouter or --vercel, or no flag for offline mode');
@@ -38,7 +37,10 @@ if (
 const staff = shared ? await import('./support/staff.mjs') : undefined;
 const name = positional[0] ?? 'stock';
 const provider = staff && !mode ? staff.offlineRead(name).provider : await connect(mode);
-const agent = createAgent({ model: aiSdk(provider), tools: staff?.tools ?? tools });
+const model = provider.model
+  ? Object.fromEntries(Object.entries(provider.models).map(([tier, id]) => [tier, provider.model(id)]))
+  : provider.models;
+const agent = createAgent({ model, decide: provider.decide, tools: staff?.tools ?? tools });
 function start() {
   return staff ? agent.thread({ scope: staff.scope }) : agent.thread();
 }

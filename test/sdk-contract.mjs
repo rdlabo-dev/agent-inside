@@ -1,8 +1,8 @@
+import { sdkOptions, scenarioAgent as createAgent } from './model-fixture.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { createAgent, tool } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { replay } from '../eval/replay.mjs';
 import { lockedStore } from '../sdk/typescript/core/test/action-fixture.mjs';
@@ -129,7 +129,7 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
     },
     workers,
   );
-  const model = workers ? provider : aiSdk(provider);
+  const model = workers ? provider : sdkOptions(provider);
   const scope = ['owner'];
   if (id === 'concurrent') {
     const agent = createAgent({ model });

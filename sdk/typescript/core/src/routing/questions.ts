@@ -1,7 +1,7 @@
 import { policy } from '../wasm.js';
 import { recentWindow } from '../context/conversation.js';
 import { comparableReads } from '../tools/read-summaries.js';
-import { createJevClassifier, jevMessage } from './jev.js';
+import { createClassifier, classifierMessage } from './classifier.js';
 import type { Observation } from '../conversation/observation.js';
 import type { DecisionProvider, Tier } from '../types/provider.js';
 
@@ -39,10 +39,10 @@ export function turnQuestions(
   read: ReturnType<typeof lookupQuestion>,
   messages?: readonly { role: string; content: string }[],
 ) {
-  // The last message is the current question, supplied separately to Jev.
+  // The last message is the current question, supplied separately to the classifier.
   const dialogue = messages
     ?.slice(-recentWindow - 1, -1)
-    .map(({ role, content }) => ({ role, content: jevMessage(content) }));
+    .map(({ role, content }) => ({ role, content: classifierMessage(content) }));
   return {
     hasPriorContext: !!dialogue?.length,
     options: {
@@ -76,7 +76,7 @@ export function turnClassifier(
     )
   )
     return;
-  const classify = createJevClassifier(decide, options);
+  const classify = createClassifier(decide, options);
   return async (question: string, prior: boolean) => {
     const result = await classify(question, prior);
     if (result && options.none && result.metadata.read === options.none) delete result.metadata.read;

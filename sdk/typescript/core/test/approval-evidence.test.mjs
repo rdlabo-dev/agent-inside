@@ -1,8 +1,8 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { createAgent, tool } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { tool } from '@agent-inside/core';
 import { lockedStore } from './action-fixture.mjs';
 import { replay } from '../../../../eval/replay.mjs';
 
@@ -31,7 +31,7 @@ for (const workers of [false, true])
         },
         workers,
       );
-      const model = workers ? connection : aiSdk(connection);
+      const model = workers ? connection : sdkOptions(connection);
       const controller = new AbortController();
       const update = tool({
         kind: 'action',

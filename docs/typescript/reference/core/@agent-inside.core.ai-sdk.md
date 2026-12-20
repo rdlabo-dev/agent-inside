@@ -4,186 +4,65 @@
 
 # @agent-inside/core/ai-sdk
 
-## Interfaces
+## Type Aliases
 
-### AiSdkConnection
-
-A configured AI SDK connection for model selection and generation.
-
-#### Extends
-
-- `AdapterModel`
-
-#### Properties
-
-##### \[connectModel\]
+### AgentOptions
 
 ```ts
-readonly [connectModel]: (settings: AdapterSettings) => unknown;
+type AgentOptions<C extends object = object, N extends string = string> = Settings &
+  (object extends C ? object : object);
 ```
 
-###### Parameters
+AI SDK generation, review and named tools for one agent.
 
-| Parameter  | Type              |
-| ---------- | ----------------- |
-| `settings` | `AdapterSettings` |
+#### Type Parameters
 
-###### Returns
-
-`unknown`
-
-###### Overrides
-
-`AdapterModel.[connectModel]`
-
----
-
-### ModelProvider
-
-AI SDK models already instantiated by the application.
-
-#### Extends
-
-- `Omit`\<`AssistantProvider`, `"model"`\>
-
-#### Properties
-
-##### jev
-
-```ts
-jev: DecisionProvider;
-```
-
-The classification and review function.
-
-###### Inherited from
-
-`Omit.jev`
-
-##### media?
-
-```ts
-media?: Readonly<Record<string, MediaRule>>;
-```
-
-###### Inherited from
-
-`Omit.media`
-
-##### model?
-
-```ts
-model?: undefined;
-```
-
-##### models
-
-```ts
-models: Record<Tier, LanguageModel>;
-```
-
-##### reviewMedia?
-
-```ts
-reviewMedia?: MediaReviewer;
-```
-
-Opt in to review of the original image and audio input.
-
-###### Inherited from
-
-`Omit.reviewMedia`
-
-##### transport?
-
-```ts
-transport?: undefined;
-```
+| Type Parameter                                       | Default type |
+| ---------------------------------------------------- | ------------ |
+| <a id="type-parameter-c"></a> `C` _extends_ `object` | `object`     |
+| <a id="type-parameter-n"></a> `N` _extends_ `string` | `string`     |
 
 ## Functions
 
-### aiSdk()
-
-#### Call Signature
+### createAgent()
 
 ```ts
-function aiSdk(model: LanguageModel): AiSdkConnection;
+function createAgent<O extends ModelFacts & object & object>(
+  input: O &
+    (object extends O['tools']
+      ? unknown
+      : O extends AgentOptions<object, string> | AgentOptions<never, string>
+        ? unknown
+        : never) &
+    ExactKeys<O, AgentOptions<object, string>> &
+    (O['model'] extends Readonly<Record<Tier, LanguageModel>> ? object : unknown),
+): AgentOf<O>;
 ```
 
-Connect a single model, a tier map with its classifier, or a provider resolving model ids.
+Create an agent with an AI SDK model and optional independent decisions.
 
-##### Parameters
+#### Type Parameters
 
-| Parameter | Type            |
-| --------- | --------------- |
-| `model`   | `LanguageModel` |
+| Type Parameter                                                                 |
+| ------------------------------------------------------------------------------ |
+| <a id="type-parameter-o"></a> `O` _extends_ `ModelFacts` & `object` & `object` |
 
-##### Returns
+#### Parameters
 
-[`AiSdkConnection`](#aisdkconnection)
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ \| [`AgentOptions`](#agentoptions)\<`object`, `string`\> \| [`AgentOptions`](#agentoptions)\<`never`, `string`\> ? `unknown` : `never`) & `ExactKeys`\<`O`, [`AgentOptions`](#agentoptions)\<`object`, `string`\>\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `LanguageModel`\>\> ? `object` : `unknown`) |
 
-#### Call Signature
+#### Returns
 
-```ts
-function aiSdk(provider: ModelProvider): AiSdkConnection;
-```
-
-Connect a single model, a tier map with its classifier, or a provider resolving model ids.
-
-##### Parameters
-
-| Parameter  | Type                              |
-| ---------- | --------------------------------- |
-| `provider` | [`ModelProvider`](#modelprovider) |
-
-##### Returns
-
-[`AiSdkConnection`](#aisdkconnection)
-
-#### Call Signature
-
-```ts
-function aiSdk(provider: PresetProvider, models?: Partial<Record<Tier, string>>): AiSdkConnection;
-```
-
-Connect a single model, a tier map with its classifier, or a provider resolving model ids.
-
-##### Parameters
-
-| Parameter  | Type                                      |
-| ---------- | ----------------------------------------- |
-| `provider` | `PresetProvider`                          |
-| `models?`  | `Partial`\<`Record`\<`Tier`, `string`\>\> |
-
-##### Returns
-
-[`AiSdkConnection`](#aisdkconnection)
-
-#### Call Signature
-
-```ts
-function aiSdk(provider: AssistantProvider, models: Tiers): AiSdkConnection;
-```
-
-Connect a single model, a tier map with its classifier, or a provider resolving model ids.
-
-##### Parameters
-
-| Parameter  | Type                |
-| ---------- | ------------------- |
-| `provider` | `AssistantProvider` |
-| `models`   | `Tiers`             |
-
-##### Returns
-
-[`AiSdkConnection`](#aisdkconnection)
+[`AgentOf`](@agent-inside.core.md#agentof)\<`O`\>
 
 ---
 
-### aiSdkDecisions()
+### decisions()
 
 ```ts
-function aiSdkDecisions(model: LanguageModel): DecisionProvider;
+function decisions(model: LanguageModel): DecisionProvider;
 ```
 
 Use an existing structured-output model for routing and review without a separate Decisions API.

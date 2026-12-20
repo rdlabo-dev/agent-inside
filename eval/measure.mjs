@@ -1,8 +1,8 @@
-import { readChoice } from '../sdk/typescript/core/dist/routing/jev.js';
-import { createAgent } from '@agent-inside/core';
+import { sdkOptions, scenarioAgent as createAgent } from '../test/model-fixture.mjs';
+import { readChoice } from '../sdk/typescript/core/dist/routing/classifier.js';
+
 import { aiSdkUsage } from '../sdk/typescript/core/dist/providers/ai-sdk/messages.js';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
-import { generateText, stepCountIs, tool, wrapLanguageModel } from 'ai';
+import { generateText, isStepCount, tool, wrapLanguageModel } from 'ai';
 import { handoff } from './experiments.mjs';
 import { fixture, grade, instructions, validProposal } from './cases.mjs';
 import * as replay from './replay.mjs';
@@ -20,18 +20,18 @@ async function runSdk(model, tools, prompt, abortSignal, system) {
   const { steps, text } = await generateText({
     model,
     tools,
-    system,
+    instructions: system,
     ...(Array.isArray(prompt) ? { messages: prompt } : { prompt }),
     abortSignal,
     maxRetries: 0,
     stopWhen: [
-      stepCountIs(limits.maxSteps),
+      isStepCount(limits.maxSteps),
       ({ steps }) => steps.reduce((n, s) => n + (s.usage.totalTokens ?? 0), 0) >= limits.maxTokens,
     ],
   });
   const calls = steps.map(step => ({
     stage: 'generate',
-    ...aiSdkUsage(model, { ...step, totalUsage: step.usage }),
+    ...aiSdkUsage(model, step),
   }));
   const sum = key => (calls.some(c => c[key] == null) ? null : calls.reduce((n, c) => n + c[key], 0));
   const unknown = calls.some(c => c.usageStatus === 'unknown');
@@ -91,7 +91,7 @@ export async function measure(
       wrapLanguageModel({
         model: base.model(id),
         middleware: {
-          specificationVersion: 'v3',
+          specificationVersion: 'v4',
           async wrapGenerate({ doGenerate, params }) {
             const { abortSignal, headers, ...input } = params;
             if (activeStage === 'compact') {
@@ -111,7 +111,7 @@ export async function measure(
           },
         },
       }),
-    async jev(input, signal) {
+    async decide(input, signal) {
       const proposal = input.state?.proposal;
       const stage = input.questions.difficulty
         ? 'classify'
@@ -143,7 +143,7 @@ export async function measure(
       charge();
       seen[stage]++;
 
-      const result = await exchange(stage, 'jev', input, () => base.jev(input, signal));
+      const result = await exchange(stage, 'jev', input, () => base.decide(input, signal));
       if (input.questions.review)
         reviews.push({
           generation: proposals.length,
@@ -156,7 +156,7 @@ export async function measure(
     },
   };
   const tools = fixture(task, calls, native ? tool : undefined);
-  const model = native ? null : aiSdk(provider, models);
+  const model = native ? null : sdkOptions(provider, models);
   const assistant = native ? null : createAgent({ model, tools });
   const before = performance.now();
   let reply, usage, error, finishReason;

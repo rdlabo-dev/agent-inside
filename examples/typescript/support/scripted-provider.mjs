@@ -1,7 +1,7 @@
 // Deterministic test double for examples/typescript/offline.mjs. Real providers supply
 // the model, reviewer and token counts in production.
 import assert from 'node:assert/strict';
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 
 export function scriptedProvider() {
   let decisions = 0;
@@ -28,7 +28,7 @@ export function scriptedProvider() {
   const prompts = [];
   const proposed = [];
   function model(modelId) {
-    return new MockLanguageModelV3({
+    return new MockLanguageModelV4({
       modelId,
       async doGenerate({ prompt }) {
         prompts.push(prompt);
@@ -46,7 +46,7 @@ export function scriptedProvider() {
   }
   const provider = {
     models: { routine: model('routine'), reasoning: model('reasoning'), advanced: model('advanced') },
-    async jev({ questions }) {
+    async decide({ questions }) {
       decisions++;
       if (questions.difficulty)
         return {

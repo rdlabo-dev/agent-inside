@@ -1,7 +1,7 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
 // Run this same fixture against each installed checkout. Always use the
 // agent's own limits, schema validation, review and classification.
-import { createAgent, tool } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { pathToFileURL } from 'node:url';
 
@@ -90,7 +90,7 @@ export async function runTask(provider, [task, message, ephemeral]) {
           })),
         }
       : catalog;
-  const agent = createAgent({ model: aiSdk(provider), tools });
+  const agent = createAgent({ model: sdkOptions(provider), tools });
   const start = performance.now();
   const result = await agent.run(message, { ephemeral });
   return {

@@ -26,6 +26,7 @@ it('rejects SDK definitions even when wrapped, gated or lacking an executor', ()
 it('keeps hosted tools on the provider side even when executable', () => {
   const search = {
     type: 'provider' as const,
+    isProviderExecuted: true as const,
     id: 'sample.search' as const,
     args: {},
     inputSchema: schema,
@@ -92,6 +93,7 @@ it('rejects provider-side execution that requires SDK approval before offering i
   for (const needsApproval of [true, approve]) {
     const search = {
       type: 'provider' as const,
+      isProviderExecuted: true as const,
       id: 'sample.search' as const,
       args: {},
       inputSchema: schema,
@@ -102,10 +104,25 @@ it('rejects provider-side execution that requires SDK approval before offering i
   }
   const inherited = Object.assign(Object.create({ needsApproval: approve }), {
     type: 'provider',
+    isProviderExecuted: true,
     id: 'sample.search',
     args: {},
     inputSchema: schema,
   });
   expect(() => registerTools({ search: inherited })).toThrow(/provider tools requiring approval/i);
   expect(approve).not.toHaveBeenCalled();
+});
+
+it('rejects SDK provider definitions requiring local execution', () => {
+  const shell = {
+    type: 'provider' as const,
+    isProviderExecuted: false as const,
+    id: 'sample.shell' as const,
+    args: {},
+    inputSchema: schema,
+    execute: vi.fn(),
+  };
+  // @ts-expect-error Local handlers must go through the application tool contract.
+  expect(() => registerTools({ shell })).toThrow(/Register application tools/);
+  expect(shell.execute).not.toHaveBeenCalled();
 });

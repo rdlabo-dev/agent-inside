@@ -85,36 +85,32 @@ Public
 
 Public
 
-- AiSdkConnection
-- ModelProvider
-- aiSdk
-- aiSdkDecisions
+- AgentOptions
+- createAgent
+- decisions
 
 ## @agent-inside/core/openrouter
 
 Public
 
-- openRouter
 - openRouterJev
 
 ## @agent-inside/core/vercel
 
 Public
 
-- vercelGateway
+- vercelDecisions
 
 ## Reachable declarations
 
 ```ts
 
-// agent/create.d.ts
+// agent/assemble.d.ts
 import { actionDefinition, type ToolServices, type ToolOperation, type Tools } from '../tools/registry.js';
 import type { ExecutionConfig } from '../types/approval.js';
 import { type AssistantStorage } from '../conversation/store.js';
 import { type ExactKeys } from '../utils/options.js';
-import { type AdapterModel, type ModelFacts } from '../types/runtime.js';
 import type { ScopedAgent, Agent } from '../types/agent.js';
-import type { Provider } from './structured.js';
 type Catalog = Record<string, object>;
 type PortableEntry<T extends Catalog> = Extract<T[keyof T], ToolOperation<never>>;
 type Services<T extends Catalog> = [
@@ -122,17 +118,6 @@ type Services<T extends Catalog> = [
 ] extends [
     never
 ] ? object : ToolServices<Record<string, PortableEntry<T>>>;
-export type Definition<M, C, N extends string, Entry> = {
-    model: M | (M & ModelFacts);
-} & (object extends C ? {
-    tools?: Record<N, Entry>;
-} : {
-    tools: Record<N, Entry>;
-});
-export interface ModelOptions<C extends object, N extends string> {
-    portable: Definition<Provider | AdapterModel, C, N, ToolOperation<C>>;
-}
-export type AgentOptions<C extends object = object, N extends string = string> = ModelOptions<C, N>[keyof ModelOptions<C, N>];
 type Entries<O> = O extends {
     tools: infer T extends Catalog;
 } ? T : Record<never, never>;
@@ -170,6 +155,20 @@ type Threads<O> = {
     } : unknown)): ScopedAgent<ThreadContext<O>, Capabilities<O, E>>;
 };
 export type AgentOf<O> = Agent<ThreadContext<O>> & Threads<O>;
+
+// agent/create.d.ts
+import { type AgentOf } from './assemble.js';
+import type { Provider } from './structured.js';
+import { type ExactKeys } from '../utils/options.js';
+import type { ModelFacts } from '../types/runtime.js';
+import type { ToolOperation } from '../tools/registry.js';
+export type AgentOptions<C extends object = object, N extends string = string> = {
+    model: Provider & ModelFacts;
+} & (object extends C ? {
+    tools?: Record<N, ToolOperation<C>>;
+} : {
+    tools: Record<N, ToolOperation<C>>;
+});
 type AnyDefinition = AgentOptions | AgentOptions<never>;
 export declare function createAgent<const O extends {
     model: AgentOptions['model'];
@@ -233,9 +232,8 @@ export type Provider = Transport & {
 };
 
 // ai-sdk.d.ts
-export { aiSdkDecisions } from './providers/ai-sdk/decisions.js';
-export { aiSdk, type AiSdkConnection } from './providers/ai-sdk/agent.js';
-export type { ModelProvider } from './providers/ai-sdk/managed.js';
+export { createAgent, type AgentOptions } from './providers/ai-sdk/agent.js';
+export { aiSdkDecisions as decisions } from './providers/ai-sdk/decisions.js';
 
 // client.d.ts
 import type { AgentInput } from './types/input.js';
@@ -338,7 +336,8 @@ export type { ExecutionConfig } from './types/approval.js';
 export type { ToolPreview } from './tools/preview.js';
 export { FinishReason, type AgentEvent } from './types/events.js';
 export { createAgent } from './agent/create.js';
-export type { AgentOf, AgentOptions, Provider } from './agent/create.js';
+export type { AgentOptions, Provider } from './agent/create.js';
+export type { AgentOf } from './agent/assemble.js';
 export type { Agent, ScopedAgent, Thread, StreamedRun, RunEvent } from './types/agent.js';
 export type { RunOptions, ThreadRunOptions } from './agent/request.js';
 export { type RunResult, type Usage } from './types/result.js';
@@ -350,7 +349,7 @@ export { memoryThreadStore } from './conversation/thread-store.js';
 export type { ThreadStore } from './conversation/thread-store.js';
 export { AgentErrorCode, agentError, errorMessage } from './transport/errors.js';
 export { readAgentRequest } from './transport/input.js';
-export type { ThreadStorage as AgentStorage } from './agent/create.js';
+export type { ThreadStorage as AgentStorage } from './agent/assemble.js';
 
 // loop/repair.d.ts
 export type Repair = 'retry' | 'arguments' | 'lookup' | 'clarify' | 'blocked';
@@ -364,14 +363,14 @@ type ModelCapabilities = {
 };
 export interface ProviderOptions<Id extends string> {
     readonly models: Id | Readonly<Record<Tier, Id>>;
-    readonly capabilities: Readonly<Record<NoInfer<Id>, ModelCapabilities>>;
+    readonly capabilities?: Readonly<Record<NoInfer<Id>, ModelCapabilities>>;
     readonly generate: StructuredTransport;
-    readonly decide?: DecisionProvider;
+    readonly decide?: DecisionProvider | string;
 }
 export interface DirectProvider<Id extends string> {
     readonly models: Readonly<Record<Tier, Id>>;
     (selected: Record<Tier, string>): {
-        jev: DecisionProvider;
+        decide: DecisionProvider;
         transport: StructuredTransport;
     };
 }
@@ -380,51 +379,42 @@ export declare function openAICompatible<const Id extends string>(options: {
     baseURL: string;
     apiKey: string;
     model: Id;
-    reviewer?: string;
+    decide?: DecisionProvider | string;
 }): DirectProvider<Id>;
 
 // providers/ai-sdk/agent.d.ts
 import type { LanguageModel } from 'ai';
-import { connectModel, type AdapterModel, type AdapterSettings } from '../../types/runtime.js';
-import { type ModelProvider, type AssistantProvider, type PresetProvider } from './managed.js';
+import { type ExactKeys } from '../../utils/options.js';
+import { type AgentOf } from '../../agent/assemble.js';
+import type { ModelFacts } from '../../types/runtime.js';
+import type { DecisionProvider, Tier } from '../../types/provider.js';
 import type { ManagedEntry } from './registry.js';
-type Tiers = PresetProvider['models'];
-export interface AiSdkConnection extends AdapterModel {
-    readonly [connectModel]: (settings: AdapterSettings) => unknown;
-}
-declare module '../../agent/create.js' {
-    interface ModelOptions<C extends object, N extends string> {
-        sdk: Definition<AiSdkConnection, C, N, ManagedEntry<C>>;
-    }
-}
-export declare function aiSdk(model: LanguageModel): AiSdkConnection;
-export declare function aiSdk(provider: ModelProvider): AiSdkConnection;
-export declare function aiSdk(provider: PresetProvider, models?: Partial<Tiers>): AiSdkConnection;
-export declare function aiSdk(provider: AssistantProvider, models: Tiers): AiSdkConnection;
+import type { MediaReviewer, MediaSupport } from './media.js';
+type Judge = LanguageModel | DecisionProvider;
+type Models = Readonly<Record<Tier, LanguageModel>>;
+type Settings = ModelFacts & {
+    model: LanguageModel | Models;
+    decide?: Judge;
+    media?: MediaSupport;
+    reviewMedia?: Omit<MediaReviewer, 'decide'> & {
+        decide: Judge;
+    };
+};
+export type AgentOptions<C extends object = object, N extends string = string> = Settings & (object extends C ? {
+    tools?: Record<N, ManagedEntry<C>>;
+} : {
+    tools: Record<N, ManagedEntry<C>>;
+});
+export declare function createAgent<const O extends Settings & {
+    tools?: object;
+}>(input: O & (object extends O['tools'] ? unknown : O extends AgentOptions | AgentOptions<never> ? unknown : never) & ExactKeys<O, AgentOptions> & (O['model'] extends Models ? {
+    model: ExactKeys<O['model'], Models>;
+} : unknown)): AgentOf<O>;
 
 // providers/ai-sdk/decisions.d.ts
 import { type LanguageModel } from 'ai';
 import type { DecisionProvider } from '../../types/provider.js';
 export declare function aiSdkDecisions(model: LanguageModel): DecisionProvider;
-
-// providers/ai-sdk/managed.d.ts
-import { type MediaReviewer, type MediaSupport } from './media.js';
-import type { LanguageModel } from 'ai';
-import type { DecisionProvider, Tier } from '../../types/provider.js';
-export interface AssistantProvider {
-    media?: MediaSupport;
-    reviewMedia?: MediaReviewer;
-    model(id: string): LanguageModel;
-    jev: DecisionProvider;
-}
-export interface PresetProvider extends AssistantProvider {
-    models: Record<Tier, string>;
-}
-export interface ModelProvider extends Omit<AssistantProvider, 'model'> {
-    models: Record<Tier, LanguageModel>;
-    model?: never;
-    transport?: never;
-}
 
 // providers/ai-sdk/media.d.ts
 import type { DecisionProvider, Tier } from '../../types/provider.js';
@@ -443,6 +433,7 @@ import type { AssistantTool, AssistantToolSpec } from '../../types/ai-sdk.js';
 import { type ToolOperation } from '../../tools/registry.js';
 type HostedTool = Extract<Tool, {
     type: 'provider';
+    isProviderExecuted: true;
 }> & {
     needsApproval?: false;
 };
@@ -465,6 +456,7 @@ type Binding<Model extends string> = {
 };
 export declare function workersJev(ai: Binding<typeof jevModel>, gatewayId: string): DecisionProvider;
 export interface WorkersProviderOptions {
+    models: string | Readonly<Record<Tier, string>>;
     timeoutMs?: number;
     settings?(model: string): {
         effort: 'low' | 'medium' | 'high';
@@ -473,7 +465,7 @@ export interface WorkersProviderOptions {
     maxOutputTokens?: number;
 }
 export type WorkersProviderBinding = Binding<typeof jevModel> & Binding<ResponsesModel>;
-export declare function workersProvider(ai: WorkersProviderBinding, gatewayId: string, options?: WorkersProviderOptions): StructuredFactory & {
+export declare function workersProvider(ai: WorkersProviderBinding, gatewayId: string, options: WorkersProviderOptions): StructuredFactory & {
     models: Record<Tier, string>;
     supportsMaxOutputTokens: true;
 };
@@ -497,14 +489,9 @@ export declare function openRouterJev(decisions: {
     }>;
 }, model?: string): DecisionProvider;
 
-// providers/openrouter/preset.d.ts
-import type { PresetProvider } from '../ai-sdk/managed.js';
-export declare function openRouter(apiKey: string): PresetProvider;
-export { openRouterJev } from './decisions.js';
-
-// providers/vercel/preset.d.ts
-import type { PresetProvider } from '../ai-sdk/managed.js';
-export declare function vercelGateway(apiKey: string): PresetProvider;
+// providers/vercel/decisions.d.ts
+import type { DecisionProvider } from '../../types/provider.js';
+export declare function vercelDecisions(key: string): DecisionProvider;
 
 // schema.d.ts
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
@@ -1319,14 +1306,6 @@ export type RunResult<T = never, I extends string | null = string | null> = Turn
 } & PublicResponse));
 
 // types/runtime.d.ts
-import type { ToolOperation } from '../tools/registry.js';
-export declare const connectModel: unique symbol;
-export type AdapterSettings = ModelFacts & {
-    tools?: Record<string, ToolOperation<object>>;
-};
-export interface AdapterModel<R = unknown> {
-    [connectModel](settings: AdapterSettings): R;
-}
 export interface ModelFacts {
     modelInputBytes?: import('../context/live-history.js').ModelInputBytes;
 }

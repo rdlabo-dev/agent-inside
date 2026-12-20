@@ -1,6 +1,7 @@
+import { scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
 // One inventory screen per warehouse. A clerk can access every warehouse,
 // but the app knows which one is open before it sees the question.
-import { createAgent } from '@agent-inside/core';
+
 import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { lockedStore } from '../../sdk/typescript/core/test/action-fixture.mjs';

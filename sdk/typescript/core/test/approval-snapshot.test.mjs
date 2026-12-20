@@ -1,8 +1,9 @@
+import { createAgent } from '@agent-inside/core/ai-sdk';
+import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tool } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { z } from 'zod';
 import { actionSdk, lockedStore } from './action-fixture.mjs';
 
@@ -26,7 +27,7 @@ for (const phase of ['immediate', 'proposal', 'resume']) {
         writes.push(item.sku);
       },
     });
-    const agent = createAgent({ model: aiSdk(actionSdk([])), tools: { reserve } }).threads(
+    const agent = createAgent({ ...sdkOptions(actionSdk([])), tools: { reserve } }).threads(
       { conversations: lockedStore() },
       { version: '1' },
     );

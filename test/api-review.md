@@ -1,7 +1,7 @@
 # Public API review, 2026-12-20
 
 The original inventory covered 160 named exports across 23 entry points.
-TypeScript exposes 81 names across 12 entry points. Python exposes 11 across 3.
+TypeScript exposes 79 names across 12 entry points. Python exposes 11 across 3.
 Counts include types and count each import path separately.
 The TypeScript API reports and Python module exports remain authoritative.
 This snapshot records why the public boundaries exist.
@@ -29,9 +29,9 @@ for its own users while remaining optional for a basic chat.
 | `core/client` | `AgentClient`, `AgentClientError`, `ClientResult`, `createAgentClient`, `createReplyDecoder` | Send messages and decode streams. The [host posts approval decisions](../examples/typescript/approval-chat.mjs) to its own endpoint. |
 | `core/cloudflare` | `WorkersProviderBinding`, `WorkersProviderOptions`, `workersJev`, `workersProvider` | Use Workers bindings for inference and separate decisions without an HTTP proxy. |
 | `core/tools` | `bindTools`, `BoundTools`, `pageToolResult` | Project approved actions and page long tool results for direct callers. This paging is separate from MCP list cursors. |
-| `core/ai-sdk` | `AiSdkConnection`, `ModelProvider`, `aiSdk`, `aiSdkDecisions` | Adapt AI SDK models, decisions and provider usage to the same loop. |
-| `core/openrouter` | `openRouter`, `openRouterJev` | Select OpenRouter generation and review providers independently. |
-| `core/vercel` | `vercelGateway` | Connect through Vercel Gateway. |
+| `core/ai-sdk` | `AgentOptions`, `createAgent`, `decisions` | Adapt AI SDK models, decisions and provider usage to the same loop. |
+| `core/openrouter` | `openRouterJev` | Select OpenRouter generation and review providers independently. |
+| `core/vercel` | `vercelDecisions` | Preserve Vercel decision usage and refusal handling. |
 | `mcp` | `AuthenticatedMcpServer`, `AuthenticatedMcpServerOptions`, `McpAuth`, `McpRequestOptions`, `McpServer`, `McpServerOptions`, `createMcpServer` | Publish the same eligible operations through the official protocol server and check the caller again at invocation. |
 | `otel` | `openTelemetry` | Forward sampled events through an optional OpenTelemetry integration. |
 | `agent_inside` | `Agent`, `Interrupt`, `Metered`, `ProviderFailure`, `Result`, `Thread`, `Usage`, `ToolKind`, `tool` | Define the same operations, run a turn, inspect usage and interruptions, and resume on the same thread. Metered failures preserve spent tokens. |
@@ -45,7 +45,7 @@ for its own users while remaining optional for a basic chat.
 | `core` | `PortableTools` | Use `satisfies Tools` to preserve each definition's input and context. |
 | `core/ai-sdk` | `AgentTools` | Use `satisfies NonNullable<AgentOptions['tools']>` for hosted tools and retention callbacks. |
 | `core/tools` | `ActionProjection` | Infer the projection from the action's `toModelOutput`. |
-| `core/provider` | `ModelCapabilities` | Infer from `defineProvider` or use `ProviderOptions<Id>['capabilities'][Id]`. |
+| `core/provider` | `ModelCapabilities` | Infer from `defineProvider` or use `NonNullable<ProviderOptions<Id>['capabilities']>[Id]`. |
 | `core/cloudflare` | `JevBinding`, `ResponsesBinding` | Use `Parameters<typeof workersJev>[0]` for decisions or `WorkersProviderBinding` for both operations. |
 | `core` | `BudgetPolicyStore`, `BudgetStore`, `createBudget`, `memoryBudgetStore`, `monthlyBudget`, `reservedTokens` | The authenticated application reserves and settles balances. Pass the remaining allowance to each run or recovery. |
 | `core` | `summarizeRun` | [Display usage](../examples/typescript/usage.mjs) from the existing call records, preserving unknown totals. |
@@ -57,7 +57,7 @@ for its own users while remaining optional for a basic chat.
 | `core/testing` | `BudgetStoreFactory`, `testBudgetStore` | Test the ledger in the application that owns its transactions. |
 | `auth` | `scopeGrant`, `tokenIssueScope` | The host decides who can issue a PAT. Auth validates the requested subset. |
 | `core/ai-sdk` | `aiSdkUsage`, `GenerationUsage` | The AI SDK adapter translates provider receipts internally. |
-| `core/openrouter` | `openRouterProvider` | Use `openRouter` or supply a model and `openRouterJev` to `aiSdk`. |
+| `core/openrouter` | `openRouterProvider` | Supply a model and `openRouterJev` to the AI SDK `createAgent`. |
 | `auth/cloudflare` | `WorkersAuthOptions`, `WorkspaceOptions`, `WorkspaceRecord`, `WorkspaceStore`, `createWorkersOAuthProvider`, `createWorkspaceHandler`, `workersGrant` | The external authorization server owns the OAuth lifecycle. The host owns its approval inbox. |
 | `core` | `messageHistory` | Pass dialogue via `prior` or persist a thread for checkpoints. |
 | `core/tools` | `ToolKind`, `approvedAction` | Import the enum from Core. Use thread approval or consume a decision at the direct call boundary. |

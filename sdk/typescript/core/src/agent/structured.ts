@@ -37,9 +37,9 @@ export type ConnectedPlan<Reply, Context extends object> = StructuredPlan<Contex
 type Connection = ReturnType<DirectProvider<string>> & {
   limitedModels?: Record<Tier, string>;
 };
-/** Builds the `{jev, transport}` connection once per model-id set. */
+/** Builds the `{decide, transport}` connection once per model-id set. */
 export type StructuredFactory = (models: Record<Tier, string>) => Connection;
-/** A direct `{jev, transport}` connection or a factory that builds one per model set. */
+/** A direct `{decide, transport}` connection or a factory that builds one per model set. */
 type Transport = (Connection | StructuredFactory) & {
   /** The transport enforces query.maxOutputTokens for every generation, including summaries. */
   supportsMaxOutputTokens?: true;
@@ -56,15 +56,15 @@ export function prepareStructured(settings: {
   const limits = inputLimits(settings.modelInputBytes);
   const { provider, models } = settings;
   const connection = typeof provider === 'function' ? provider(models) : provider;
-  if (typeof connection?.jev !== 'function' || typeof connection.transport !== 'function')
-    throw new TypeError('A structured provider must supply jev and transport');
+  if (typeof connection?.decide !== 'function' || typeof connection.transport !== 'function')
+    throw new TypeError('A structured provider must supply decide and transport');
   return {
     models,
     supportsMaxOutputTokens: !!connection.limitedModels || provider.supportsMaxOutputTokens === true,
     limits,
     automatic: automaticClassification in connection && connection[automaticClassification] === true,
     limitedModels: connection.limitedModels,
-    jev: connection.jev.bind(connection),
+    decide: connection.decide.bind(connection),
     transport: connection.transport.bind(connection),
   };
 }
@@ -73,7 +73,7 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
   config: ConnectedPlan<Reply, Context>,
 ) {
   const { invocationLimits: invocation, outputContract: output } = config;
-  const { automatic, limitedModels, limits, jev, transport } = config.connection;
+  const { automatic, limitedModels, limits, decide, transport } = config.connection;
   const models = invocation?.maxOutputTokens && limitedModels ? limitedModels : config.connection.models;
   const maxSteps = stepLimit(invocation?.maxSteps);
   const outputBytes = outputLimit(invocation?.maxToolOutputBytes);
@@ -87,7 +87,7 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
         review,
         generation: createGeneration,
         checkpoint: advance,
-      } = decisions(question, { jev, limitTokens }, observation, signal, output);
+      } = decisions(question, { decide, limitTokens }, observation, signal, output);
       const plan = preparePlan(config, question);
       const classification = turnQuestions(plan.readQuestion, config.dialogue);
       let checkpoint = config.memory?.checkpoint;
