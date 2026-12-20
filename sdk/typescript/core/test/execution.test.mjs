@@ -1375,19 +1375,17 @@ for (const approved of [true, false])
     });
     const agent = register(actionSdk(log), { reserve }, lockedStore());
     const endpoint = 'https://example.test/chat';
-    const settings = { scope, context: { user: 'first' } };
+    const session = {};
+    const settings = { scope, session, context: { user: 'first' } };
     const client = createAgentClient({
       endpoint,
       async fetch(url, init) {
         assert.equal(url, endpoint);
-        if (!settings.threadId) init.headers.set('Accept', 'application/json');
-        const response = await agent.handle(new Request(url, init), settings);
-        if (!settings.threadId && response.ok) settings.threadId = response.headers.get('X-Thread-Id');
-        return response;
+        return agent.handle(new Request(url, init), settings);
       },
     });
     const first = await client.send('reserve');
-    assert.equal(settings.threadId, first.meta.threadId);
+    assert.equal(session.threadId, first.meta.threadId);
     settings.context = { user: 'current' };
     const choice = { interruptId: first.interrupt.interruptId, approved: true };
     const post = async (body, options = settings) =>
@@ -1403,13 +1401,13 @@ for (const approved of [true, false])
       ).json();
     log.length = 0;
     for (const extra of [
-      { threadId: settings.threadId },
+      { threadId: session.threadId },
       { message: 'yes' },
       { approved: 'yes' },
       { approved: undefined },
     ])
       assert.equal((await post({ ...choice, ...extra })).code, 'invalid_request');
-    const messageOnly = await agent.thread({ scope, id: settings.threadId }).run(
+    const messageOnly = await agent.thread({ scope, id: session.threadId }).run(
       new Request(endpoint, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -1418,8 +1416,11 @@ for (const approved of [true, false])
       { context: settings.context },
     );
     assert.equal(messageOnly.errorCode, 'invalid_request');
-    assert.equal((await post(choice, { ...settings, threadId: undefined })).code, 'invalid_request');
-    assert.equal((await post(choice, { ...settings, scope: ['other'] })).code, 'thread_not_found');
+    assert.equal((await post(choice, { ...settings, session: {} })).code, 'invalid_request');
+    assert.equal(
+      (await post(choice, { ...settings, session: { ...session }, scope: ['other'] })).code,
+      'thread_not_found',
+    );
     revision = '2';
     const renewed = await client.send(choice);
     assert.equal(renewed.interrupt.summary, 'Pay 2');

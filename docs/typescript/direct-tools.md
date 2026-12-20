@@ -25,7 +25,7 @@ export function count(context: Services) {
 ```
 
 For the [table lookup](README.md), no services are required. Call
-`await tools.tables({ guests: 4 })` with just its input. The same applies to `.preview(input)`.
+`await bindTools(tools).tables({ guests: 4 })` with just its input. The same applies to `.preview(input)`.
 Each call gets a fresh empty context when omitted. TypeScript requires
 `{ context }` for tools with required services, even in a mixed map.
 

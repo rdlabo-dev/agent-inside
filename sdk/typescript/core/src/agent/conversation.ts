@@ -298,7 +298,7 @@ export function bindAgent(
     if (id === null) throw new TypeError('A thread requires an ID');
     const { submit, discard } = open(id, existing === undefined, identity);
     function checkThreadOptions(settings: ThreadRunOptions) {
-      if ('threadId' in settings || 'scope' in settings || 'prior' in settings)
+      if ('session' in settings || 'threadId' in settings || 'scope' in settings || 'prior' in settings)
         throw new TypeError('A thread already owns its ID, scope and history');
     }
     async function run(
@@ -341,7 +341,8 @@ export function bindAgent(
     emit?: (event: StreamSignal) => void,
     control?: Control,
   ) {
-    if ('threadId' in settings) throw new TypeError('Use agent.thread({ id }) to continue a conversation');
+    if ('session' in settings || 'threadId' in settings)
+      throw new TypeError('Use agent.thread({ id }) to continue a conversation');
     if ('scope' in settings) throw new TypeError('Only threads and HTTP requests accept scope');
     return open(null, true, undefined, priorDialogue(settings.prior)).submit(
       commandFor(message),
@@ -353,7 +354,15 @@ export function bindAgent(
   async function handle(request: Request, settings: HttpOptions = {}) {
     if ('output' in settings) throw new TypeError('Use run with an explicit output projection');
     if ('prior' in settings) throw new TypeError('Use run with external history');
-    const { threadId } = settings;
+    const { session } = settings;
+    if (
+      session !== undefined &&
+      (!session || typeof session !== 'object' || Array.isArray(session) || settings.threadId !== undefined)
+    )
+      throw new TypeError('Supply a mutable chat session or a thread ID');
+    const threadId = session ? session.threadId : settings.threadId;
+    if (session && threadId !== undefined && typeof threadId !== 'string')
+      throw new TypeError('Invalid session thread ID');
     async function deliver(emit?: (event: StreamSignal) => void, control?: Control) {
       if (threadId != null && !validThreadId(threadId))
         return finishTurn(crypto.randomUUID(), undefined, { errorCode: 'thread_not_found' });
@@ -361,8 +370,19 @@ export function bindAgent(
       const canResume = threadId != null && !!options.execution?.interrupts;
       return submit({ kind: 'http', request, canResume }, settings, emit, control);
     }
-    if (acceptsEvents(request)) return controlled(deliver).toResponse();
-    return (await deliver()).toResponse();
+    // A streaming response can expose a provisional ID before the first save.
+    const response =
+      (!session || threadId !== undefined) && acceptsEvents(request)
+        ? await controlled(deliver).toResponse()
+        : (await deliver()).toResponse();
+    if (session) {
+      if (response.status === 404) delete session.threadId;
+      else if (threadId === undefined && response.ok) {
+        const id = response.headers.get('X-Thread-Id');
+        if (id) session.threadId = id;
+      }
+    }
+    return response;
   }
   if (options.execution) return { handle, thread };
   return {

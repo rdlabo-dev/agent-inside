@@ -231,7 +231,7 @@ try {
       const snippets = readme.matchAll(/^```js\r?\n([\s\S]*?)^```/gm);
       const [intro, mcp] = Array.from(snippets, match => match[1]);
       assert.ok(mcp, 'Document how to serve the chat tools over MCP');
-      const lookup = intro?.match(/const tools = bindTools\(\{[\s\S]*?^\}\);/m)?.[0];
+      const lookup = intro?.match(/const tools = \{[\s\S]*?^\};/m)?.[0];
       assert.ok(
         lookup && readFileSync('docs/typescript/README.md', 'utf8').includes(lookup),
         'Use the same lookup in the README and the runnable guide',

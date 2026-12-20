@@ -994,23 +994,25 @@ Start a conversation or reopen one by ID. Stored conversations require a trusted
 ##### handle()
 
 ```ts
-handle<T extends Omit<RunOptions<C>, "prior" | "scope"> & OwnerOptions & object & Scoped = Omit<RunOptions<C>, "prior" | "scope"> & OwnerOptions & object & Scoped & (E extends undefined ? unknown : object)>(request: Request, ...args: Args<C & Scoped, RunSettings<T, Omit<RunOptions<C>, "prior" | "scope"> & OwnerOptions & object & Scoped & (E extends undefined ? unknown : object)>>): Promise<Response>;
+handle<T extends
+  | Omit<RunOptions<C>, "prior" | "scope"> & OwnerOptions & object & Scoped
+| Omit<RunOptions<C>, "prior" | "scope"> & OwnerOptions & object & Scoped = HttpOptions<C> & Scoped & (E extends undefined ? unknown : object)>(request: Request, ...args: Args<C & Scoped, RunSettings<T, HttpOptions<C> & Scoped & (E extends undefined ? unknown : object)>>): Promise<Response>;
 ```
 
 Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
 
 ###### Type Parameters
 
-| Type Parameter                                                                                                                                            | Default type                                                                                                                                                     |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="type-parameter-t-2"></a> `T` _extends_ `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"` \| `"scope"`\> & `OwnerOptions` & `object` & `Scoped` | `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"` \| `"scope"`\> & `OwnerOptions` & `object` & `Scoped` & (`E` _extends_ `undefined` ? `unknown` : `object`) |
+| Type Parameter                                                                                                                                                                                                                                                              | Default type                                                                         |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| <a id="type-parameter-t-2"></a> `T` _extends_ \| `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"` \| `"scope"`\> & `OwnerOptions` & `object` & `Scoped` \| `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"` \| `"scope"`\> & `OwnerOptions` & `object` & `Scoped` | `HttpOptions`\<`C`\> & `Scoped` & (`E` _extends_ `undefined` ? `unknown` : `object`) |
 
 ###### Parameters
 
-| Parameter | Type                                                                                                                                                                                                             | Description                                                                                                                  |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `request` | `Request`                                                                                                                                                                                                        | A message or an explicit decision for a pending action on an existing thread. Request text/event-stream for progress events. |
-| ...`args` | `Args`\<`C` & `Scoped`, `RunSettings`\<`T`, `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"` \| `"scope"`\> & `OwnerOptions` & `object` & `Scoped` & (`E` _extends_ `undefined` ? `unknown` : `object`)\>\> | Turn options. Supply context when required by your tools.                                                                    |
+| Parameter | Type                                                                                                                                 | Description                                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `request` | `Request`                                                                                                                            | A message or an explicit decision for a pending action on an existing thread. Request text/event-stream for progress events. |
+| ...`args` | `Args`\<`C` & `Scoped`, `RunSettings`\<`T`, `HttpOptions`\<`C`\> & `Scoped` & (`E` _extends_ `undefined` ? `unknown` : `object`)\>\> | Turn options. Supply context when required by your tools.                                                                    |
 
 ###### Returns
 

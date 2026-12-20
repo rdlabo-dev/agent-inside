@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Pass a server-side `session` to `agent.handle` in TypeScript or Python to remember one chat. The first reply uses JSON. A missing thread clears the stored ID without retrying the request.
+- Python actions can request the journal operation ID through the reserved keyword-only `idempotency_key` parameter. Rename any model input with this name before upgrading.
+
 - Python journals must persist the supplied cancellation state unchanged. A human refusal now records `declined` so a retry survives a failed thread save and the approval deadline. Existing `cancelled` records do not prove a human decision.
 
 - Python now accepts a new message after an approval expires when the journal can cancel the matching pending request. A claimed write still requires reconciliation.

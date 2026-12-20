@@ -316,7 +316,12 @@ async def run_turn(
             elif any(key in request for key in ("preview", "approve", "claim", "reconcile", "execute")):
                 try:
                     response = await operations.action_step(
-                        request, journal, context, journal.check_deadline, restored_preview=journal.restored_preview
+                        request,
+                        journal,
+                        context,
+                        journal.check_deadline,
+                        operation=run_id,
+                        restored_preview=journal.restored_preview,
                     )
                 except _AccessRevoked:
                     if saved is not None or not ("preview" in request or "approve" in request):

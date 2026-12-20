@@ -433,8 +433,9 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             preview=preview,
             to_model_output=None if case == "completed" else lambda _: "Saved" if case == "projected" else "€" * 500,
         )
-        def update(guests: int, note: str | None = None, *, context, expected_version):
+        def update(guests: int, note: str | None = None, *, context, expected_version, idempotency_key):
             """Update seats."""
+            self.assertEqual(idempotency_key, "booking-1")
             self.assertIs(context, state)
             self.assertEqual(expected_version, context["revision"])
             writes.append(guests)
