@@ -89,7 +89,7 @@ test('unsupported inputs never reach routing, storage or inference', async () =>
     { ...image(), mediaType: 'image/gif' },
     { ...image(), data: new Uint8Array(17) },
   ]) {
-    await assert.rejects(agent.run({ content: [media] }, { scope: ['owner'] }), /attachments/);
+    await assert.rejects(agent.run({ content: [media] }), /attachments/);
   }
   assert.equal(loads(), 0);
   assert.deepEqual([calls, decisions, saved], [[], [], []]);
@@ -109,14 +109,14 @@ test('image-only questions select vision while text-only parts retain normal rou
 test('empty or malformed attachments fail before provider work', async () => {
   const { agent, calls, decisions } = setup();
   for (const content of [[], [{ ...image(), mediaType: 'audio/wav' }], [{ ...image(), data: new Uint8Array() }]]) {
-    assert.equal((await agent.run({ content }, { scope: ['owner'] })).errorCode, 'invalid_request');
+    assert.equal((await agent.run({ content })).errorCode, 'invalid_request');
   }
   assert.deepEqual([calls, decisions], [[], []]);
 });
 
 test('a MIME-sensitive provider receives the admitted type even with a misleading signature', async () => {
   const { agent, calls } = setup();
-  await agent.run({ content: [{ ...image(), data: Buffer.from('GIF89a') }] }, { scope: ['owner'] });
+  await agent.run({ content: [{ ...image(), data: Buffer.from('GIF89a') }] });
   assert.equal(calls[0].prompt.at(-1).content[0].mediaType, 'image/png');
 });
 
@@ -140,7 +140,7 @@ test('difficulty cannot be downgraded to satisfy attachment constraints', async 
       },
     });
   });
-  const result = await agent.run({ content: [image()] }, { scope: ['owner'] });
+  const result = await agent.run({ content: [image()] });
   assert.notEqual(result.finishReason, 'completed');
   assert.equal(calls.length, 0);
 });
@@ -160,7 +160,7 @@ test('model catalogs may expose tiers through prototype getters', async () => {
       }
     })();
   });
-  await agent.run('Hello', { scope: ['owner'] });
+  await agent.run('Hello');
   assert.equal(calls[0].modelId, 'small');
 });
 
@@ -191,7 +191,7 @@ for (const mode of ['valid', 'missing', 'changed', 'expired', 'denied', 'decline
       kind: ToolKind.Action,
       description: 'Reserve',
       inputSchema: z.object({ sku: z.string() }),
-      approval: mode === 'reconcile' || mode === 'recover' ? 'not_required' : 'required',
+      ...((mode === 'reconcile' || mode === 'recover') && { approval: 'not_required' }),
       preview: () => ({ summary: 'Confirm reserve', revision: 'v1', changes: {} }),
       execute() {
         writes++;
@@ -282,7 +282,7 @@ for (const phase of ['proposal', 'save', 'write', 'immediate write']) {
       kind: ToolKind.Action,
       description: 'Reserve',
       inputSchema: z.object({ sku: z.string() }),
-      approval: phase === 'immediate write' ? 'not_required' : 'required',
+      ...(phase === 'immediate write' && { approval: 'not_required' }),
       preview() {
         if (phase === 'proposal') t.mock.timers.tick(61000);
         return { summary: 'Reserve', revision: 'v1', changes: {} };
@@ -401,10 +401,10 @@ test('multipart requests preserve part order and reject untrusted options before
   const { agent, calls } = setup();
   const client = createAgentClient({
     endpoint: 'https://example.test/chat',
-    fetch: (url, init) => agent.runStreamed(new Request(url, init), { scope: ['owner'] }).toResponse(),
+    fetch: (url, init) => agent.runStreamed(new Request(url, init)).toResponse(),
   });
   const input = { content: [{ type: 'text', text: 'Inspect' }, image()] };
-  await assert.rejects(client.send(input, { context: { allowedTools: ['write'] } }), { status: 400 });
+  await assert.rejects(client.send(input, { body: { allowedTools: ['write'] } }), { status: 400 });
   await assert.rejects(client.send({ content: [{ ...image(), mediaType: 'image/gif' }] }), { status: 415 });
   assert.equal(calls.length, 0);
   assert.equal((await client.send(input)).data.text, 'Accepted.');

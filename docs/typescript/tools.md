@@ -136,8 +136,8 @@ check. A quote creates no pending approval. An explicit change request gets
 a fresh quote and follows the action's approval policy.
 
 Opt in only if every display field is safe for the model and caller.
-Omitting `approval` has the same effect as `approval: 'required'`.
-Neither exposes a quote to chat by default. MCP requires an explicit read.
+Actions require approval by default. The preview stays private to
+confirmation unless you opt in. MCP requires an explicit read.
 The host can call the bound action’s `preview()` directly.
 
 For a separate estimate, register a read with its own access check and

@@ -47,8 +47,9 @@ the authenticated owner when starting and resuming a thread. Each SDK
 uses its own storage format. Keep outstanding operations with their
 original binding and store.
 
-Both SDKs require a trusted owner scope for stored threads. When the
-TypeScript agent has storage attached, supply the scope on direct runs too.
+Both SDKs require a trusted owner scope for stored threads. Direct runs
+in either SDK omit the scope and never read or save thread history.
+TypeScript also requires a scope on `handle` when storage is attached.
 Keep the [user’s balance](architecture.md#account-for-usage-across-requests)
 in the application, independently of conversation IDs.
 

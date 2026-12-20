@@ -11,7 +11,6 @@ const reserve = tool({
   kind: ToolKind.Action,
   description: 'Reserve bottles',
   inputSchema: z.object({ quantity: z.number().int().positive() }),
-  approval: 'required',
   preview({ quantity }, { context }: ToolContext<{ inventory: number; revision: string }>) {
     if (quantity > context.inventory) throw new Error('Insufficient stock');
     return {

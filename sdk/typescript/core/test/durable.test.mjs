@@ -99,7 +99,7 @@ function setup({ title, checkpoints = false, approval = true, reconcile, execute
     title,
     inputSchema: z.object({ sku: z.string() }),
     description: 'Reserve',
-    approval: approval ? 'required' : 'not_required',
+    ...(!approval && { approval: 'not_required' }),
     preview: () => ({ summary: 'Reserve red', revision: 'v1', changes: {} }),
     execute: execute ?? (() => ({ ok: true })),
     ...(reconcile && { reconcile }),
@@ -189,7 +189,6 @@ test('old approval cannot resolve a newer request and duplicate submissions do n
         kind: ToolKind.Action,
         inputSchema: z.object({ sku: z.string() }),
         description: 'Reserve',
-        approval: 'required',
         preview: () => ({ summary: 'Reserve red', revision: 'v1', changes: {} }),
         execute: () => ++writes,
       }),
@@ -400,7 +399,6 @@ test('a v1 pending action survives a change in schema field order', async () => 
       kind: 'action',
       description: 'Reserve',
       inputSchema: z.object(shape),
-      approval: 'required',
       preview: () => ({ summary: 'Reserve red', revision: '1', changes: {} }),
       execute: input => writes.push(input),
     });
@@ -540,7 +538,6 @@ test('a cheaper quote needs fresh consent and cannot replace the original spendi
     kind: 'action',
     description: 'Reserve',
     inputSchema: z.object({ sku: z.string() }),
-    approval: 'required',
     preview() {
       if (price > limit) {
         blocked++;

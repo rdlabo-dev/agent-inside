@@ -25,7 +25,7 @@ test('text keeps the JSON body and context, including literal attachment placeho
       return ok();
     },
   });
-  await client.send('[image attachment]', { context: { shop: 2, message: 'shadow' } });
+  await client.send('[image attachment]', { body: { shop: 2, message: 'shadow' } });
 });
 
 test('multipart preserves ordered input and snapshots views before dispatch', async () => {
@@ -51,7 +51,7 @@ test('multipart preserves ordered input and snapshots views before dispatch', as
       return ok();
     },
   });
-  const result = client.send({ content }, { context: { shop: 2 } });
+  const result = client.send({ content }, { body: { shop: 2 } });
   content[1].data.fill(0);
   content.reverse();
   assert.equal((await result).data.text, 'Done');
@@ -105,4 +105,9 @@ test('client rejects untrusted history without reading it', () => {
   const options = { endpoint, fetch: assert.fail };
   Object.defineProperty(options, 'history', { get: assert.fail });
   assert.throws(() => createAgentClient(options), /Unsupported agent client setting: history/);
+});
+
+test('client rejects private run context before sending a request', async () => {
+  const client = createAgentClient({ endpoint, fetch: assert.fail });
+  await assert.rejects(client.send('red', { context: { secret: 'private' } }), /context/);
 });

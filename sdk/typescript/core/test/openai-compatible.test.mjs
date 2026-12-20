@@ -335,7 +335,6 @@ test('a compatible reviewer cannot approve a portable write or reuse a changed p
     title: 'Wine reservation',
     description: 'Reserve stock',
     inputSchema: z.strictObject({ sku: z.string() }),
-    approval: 'required',
     preview: () => ({ revision: 'private-r1', summary: 'Reserve red', changes: { fee: { after: fee } } }),
     execute: ({ sku }, { expectedVersion, idempotencyKey }) => writes.push({ sku, expectedVersion, idempotencyKey }),
   });

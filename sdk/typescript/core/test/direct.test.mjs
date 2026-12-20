@@ -117,7 +117,7 @@ test('confirmation is separate from review, and action results stay private', as
     const reserve = tool({
       ...stock,
       kind: ToolKind.Action,
-      approval: allowed ? 'not_required' : 'required',
+      ...(allowed && { approval: 'not_required' }),
       preview() {
         approvals++;
         return { revision: '1', summary: 'Reserve', changes: {} };
@@ -274,7 +274,6 @@ test('a proposal yields only a safe public status and cancelled approval never w
   const reserve = tool({
     ...stock,
     kind: ToolKind.Action,
-    approval: 'required',
     preview() {
       controller.abort();
       return { revision: '1', summary: 'Reserve', changes: {} };
@@ -447,7 +446,7 @@ test('direct connection and limits are resolved once at registration', async () 
   assert.equal(calls, 0);
   const agent = createAgent({ model: factory });
   assert.equal(calls, 1);
-  const turns = await Promise.all(['a', 'b'].map(user => agent.run('red', { scope: [user] })));
+  const turns = await Promise.all([agent.run('red'), agent.run('red')]);
   assert.deepEqual(
     turns.map(turn => turn.text),
     ['12 bottles', '12 bottles'],

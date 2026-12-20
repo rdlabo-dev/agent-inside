@@ -218,7 +218,6 @@ test('review does not replace human approval', async () => {
     kind: 'action',
     description: 'Book table',
     inputSchema: z.strictObject({ guests: z.number().int() }),
-    approval: 'required',
     preview: ({ guests }) => ({
       revision: 'v1',
       summary: `Book for ${guests}`,

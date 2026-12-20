@@ -18,7 +18,6 @@ async function journey(redCount, expected) {
     kind: ToolKind.Action,
     description: 'Order bottles for dinner service',
     inputSchema: z.strictObject({ sku: z.enum(['red', 'white']), bottles: z.int().positive() }),
-    approval: 'required',
     preview: ({ sku, bottles }) => ({
       revision: String(orders.length),
       summary: `Order ${bottles} bottles of ${sku}?`,

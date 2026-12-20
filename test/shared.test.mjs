@@ -55,7 +55,7 @@ async function setup(t, confirmation = false, skuSchema = z.string(), preview = 
         kind: ToolKind.Action,
         description: 'Reserve stock',
         inputSchema: z.strictObject({ sku: skuSchema }),
-        approval: confirmation ? 'required' : 'not_required',
+        ...(!confirmation && { approval: 'not_required' }),
         preview: () => ({ summary: 'Reserve red', revision: '1', changes: {} }),
         execute({ sku }, { context }) {
           writes.push([context.shop, sku]);

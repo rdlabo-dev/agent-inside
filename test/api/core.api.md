@@ -214,14 +214,13 @@ export type ThreadRunOptions<C extends object = object> = ExecutionOptions<C> & 
     output?: never;
     scope?: never;
 };
-export type RunOptions<C extends object = object> = ExecutionOptions<C> & OwnerOptions & {
-    output?: never;
+export type RunOptions<C extends object = object> = ThreadRunOptions<C> & {
     prior?: readonly (readonly [
         string,
         string
     ])[];
 };
-export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior'> & {
+export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior' | 'scope'> & OwnerOptions & {
     threadId?: string | null | undefined;
 };
 
@@ -277,7 +276,7 @@ interface ClientOptions {
     headers?: HeadersInit;
 }
 type SendOptions = {
-    context?: object;
+    body?: object;
     onProgress?: Progress;
     signal?: AbortSignal;
 };
@@ -781,7 +780,7 @@ export type ActionPolicy<I, C> = {
     approval: 'not_required';
     preview?: Preview<I, C>;
 } | {
-    approval?: 'required' | Requirement<I, C>;
+    approval?: Requirement<I, C>;
     previewInChat?: true;
     preview: Preview<I, C>;
 };
@@ -1061,7 +1060,7 @@ type Conversations<C extends object, E extends Mode, Owner extends ThreadOptions
     thread: Owner extends Scoped ? <T extends Owner = Owner>(options: T & ExactKeys<T, Owner>) => Thread<C, E> : <T extends Owner = Owner>(options?: T & ExactKeys<T, Owner>) => Thread<C, E>;
 };
 export type Agent<C extends object = object> = SingleTurn<C> & Http<C, HttpOptions<C>> & Conversations<C, undefined, ThreadOptions>;
-export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined ? RunMethods<C & Scoped, RunOptions<C> & Scoped, undefined, null> : unknown) & Http<C & Scoped, HttpOptions<C> & Scoped & (E extends undefined ? unknown : {
+export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined ? SingleTurn<C> : unknown) & Http<C & Scoped, HttpOptions<C> & Scoped & (E extends undefined ? unknown : {
     threadId?: string;
 })> & Conversations<C, E, ThreadOptions & Scoped>;
 

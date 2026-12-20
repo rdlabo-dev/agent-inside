@@ -36,7 +36,6 @@ const reserve = tool({
   enabled: ctx => ctx.canReserve,
   description: 'Reserve stock',
   inputSchema: z.strictObject({ sku: z.string() }),
-  approval: 'required',
   preview: ({ sku }) => ({ revision: 'v1', summary: 'Reserve ' + sku, changes: { reserved: { after: 1 } } }),
   async execute({ sku }, { context, expectedVersion, idempotencyKey }) {
     // Record every dispatch, including duplicates that a real service might deduplicate.

@@ -263,13 +263,13 @@ test('invalid JavaScript tool definitions fail before any handler can run', () =
     inputSchema: z.object({}),
     execute: () => assert.fail('unexpected execution'),
   };
-  assert.throws(() => bindOperation({ ...base, kind: 'action' }), /approval/);
   const action = {
     kind: 'action',
     description: base.description,
     inputSchema: base.inputSchema,
     execute: base.execute,
   };
+  assert.throws(() => tool(action), /preview/);
   for (const approval of [undefined, true, false, 'required', () => 'not_required']) {
     assert.throws(() => tool({ ...action, approval }), /approval|preview/);
   }
@@ -394,7 +394,6 @@ test('only reads are eligible for direct lookup in a map with actions and propos
     kind: 'action',
     description: 'Reserve',
     inputSchema: schema,
-    approval: 'required',
     preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
     execute: () => assert.fail(),
   });
@@ -412,7 +411,6 @@ test('the map cannot replace a confirmation handler or absorb another approval p
     description: 'Reserve',
     inputSchema: z.object({}),
     execute: () => assert.fail(),
-    approval: 'required',
     preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
   };
   const reserve = tool(base);
@@ -559,7 +557,6 @@ test('editing the source map after registration cannot bypass action approval', 
     kind: 'action',
     description: 'Reserve',
     inputSchema: z.strictObject({ sku: z.string() }),
-    approval: 'required',
     preview() {
       approvals++;
       return { revision: '1', summary: 'Reserve', changes: {} };

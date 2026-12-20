@@ -32,7 +32,6 @@ test('resume retains logical run ID and never reuses a charge ID', async () => {
     kind: ToolKind.Action,
     description: 'Reserve',
     inputSchema: z.object({ sku: z.string() }),
-    approval: 'required',
     preview: () => ({ summary: 'Reserve', revision: 'v1', changes: {} }),
     execute: () => ({ secret: true }),
   });

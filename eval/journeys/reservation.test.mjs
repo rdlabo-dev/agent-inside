@@ -56,7 +56,6 @@ for (const channel of ['sdk', 'workers']) {
       [{ change: { ...change }, quote }, { edit: true, view: false }, ['preview_change', 'change']],
       [{ quote, change }, { edit: false, view: true }, ['quote']],
       [{ change: tool(options) }, { edit: true }, ['change']],
-      [{ change: tool({ ...options, approval: 'required' }) }, { edit: true }, ['change']],
       [{ change: tool({ ...options, approval: 'not_required' }) }, { edit: true }, ['change']],
       [{ change: tool({ ...options, approval: () => 'required' }) }, { edit: true }, ['change']],
     ]) {

@@ -38,7 +38,6 @@ export class InventoryController {
     if (typeof sku !== 'string' || !sku.trim() || sku.length > 40) throw new BadRequestException();
     const turn = await this.inside.agent.run(sku, {
       context,
-      scope: [context.shop],
     });
     await send(turn.toResponse(), res);
   }

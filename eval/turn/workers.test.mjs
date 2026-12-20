@@ -1144,7 +1144,6 @@ test('direct Workers binds a reservation to its preview, claim and business rece
     kind: 'action',
     description: 'Change booking',
     inputSchema: z.strictObject({ guests: z.number().int() }),
-    approval: 'required',
     preview: ({ guests }) => ({
       revision: db.prepare('SELECT revision FROM booking').get().revision,
       summary: 'Change booking',
@@ -1226,7 +1225,6 @@ test('Workers rejects corrupt claims and closes a revoked dispatch with its usag
     kind: 'action',
     description: 'Reserve',
     inputSchema: z.object({ sku: z.string() }),
-    approval: 'required',
     preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
     execute() {
       calls++;

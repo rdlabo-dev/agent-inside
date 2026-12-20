@@ -180,7 +180,7 @@ export type Agent<C extends object = object> = SingleTurn<C> &
  * @interface
  */
 export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined
-  ? RunMethods<C & Scoped, RunOptions<C> & Scoped, undefined, null>
+  ? SingleTurn<C>
   : unknown) &
   Http<C & Scoped, HttpOptions<C> & Scoped & (E extends undefined ? unknown : { threadId?: string })> &
   Conversations<C, E, ThreadOptions & Scoped>;

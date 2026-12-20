@@ -15,7 +15,7 @@ for (const phase of ['immediate', 'proposal', 'resume']) {
       kind: 'action',
       description: 'Reserve stock',
       inputSchema: z.object({ sku: z.string() }).transform(input => ({ item: Object.assign(buffer, input) })),
-      approval: phase === 'immediate' ? 'not_required' : 'required',
+      ...(phase === 'immediate' && { approval: 'not_required' }),
       preview({ item }) {
         previews.push(item.sku);
         // Simulate another validation reusing the same nested result during a lookup.

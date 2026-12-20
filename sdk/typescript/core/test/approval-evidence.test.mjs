@@ -35,7 +35,6 @@ for (const workers of [false, true])
       const controller = new AbortController();
       const update = tool({
         kind: 'action',
-        approval: 'required',
         description: 'Update stock',
         inputSchema: z.strictObject({ sku: z.string() }),
         preview() {

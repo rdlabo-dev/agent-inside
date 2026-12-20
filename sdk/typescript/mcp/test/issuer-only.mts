@@ -130,7 +130,6 @@ const book = tool({
   kind: ToolKind.Action,
   enabled: (ctx: { scopes: readonly string[] }) => ctx.scopes.includes('write'),
   description: 'Book',
-  approval: 'required',
   preview: () => ({ revision: '1', summary: 'Book', changes: {} }),
   execute: () => ++writes,
 });
