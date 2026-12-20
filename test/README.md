@@ -12,7 +12,7 @@ MCP transport and offline model responses. It makes no paid inference requests.
 See the [public API review](api-review.md) for the scope of these checks.
 
 Run `npm ci` at the repository root. Install the [docs dependencies](../scripts/requirements-docs.txt)
-and the candidate Python wheel with its `chat` and `mcp` extras in the
+and the candidate Python wheel with its `mcp` extra in the
 active environment. Use `python` and `python3` from that environment.
 
 | Check | What a failure means |

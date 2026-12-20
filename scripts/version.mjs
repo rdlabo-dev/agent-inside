@@ -24,10 +24,10 @@ for (const file of pythonGuides) {
   const source = readFileSync(file, 'utf8')
     .replaceAll('# From the repository root with Rust installed\n', '')
     .replaceAll(
-      "python -m pip install './sdk/python[",
-      "python -m pip install --only-binary=agent-inside 'agent-inside[",
+      "python -m pip install './sdk/python",
+      "python -m pip install --only-binary=agent-inside 'agent-inside",
     );
-  const pin = /(agent-inside\[(?:chat|mcp|chat,mcp)\])(?:==\d+\.\d+\.\d+)?(?=')/g;
+  const pin = /(agent-inside(?:\[mcp\])?)(?:==\d+\.\d+\.\d+)?(?=')/g;
   if (!source.match(pin)) throw new Error('Check the Python installation command in ' + file);
   writeFileSync(
     file,

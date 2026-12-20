@@ -1,24 +1,56 @@
-# OpenAI-compatible Chat Completions
+# Chat Completions
 
-[Install the `chat` extra](../README.md) and set `OPENROUTER_API_KEY` and
-`OPENROUTER_MODEL` on the server. Pass the connection to `Agent(model, tools=[tables])`
-as in the [table lookup](../README.md). Live requests may incur charges.
+Pass an async Chat Completions function to `chat`. The [table lookup](../README.md)
+uses the official OpenAI client. Install `openai` separately and set
+`OPENAI_API_KEY` and `OPENAI_MODEL` on the server.
 
 ```python
 import os
-from agent_inside.providers import openai_compatible
+from openai import AsyncOpenAI
+from agent_inside.providers import chat
 
-model = openai_compatible(
-    base_url="https://openrouter.ai/api/v1",
-    api_key=os.environ["OPENROUTER_API_KEY"],
-    model=os.environ["OPENROUTER_MODEL"],
+async with AsyncOpenAI(max_retries=0) as client:
+    model = chat(client.chat.completions.create, model=os.environ["OPENAI_MODEL"])
+    # Run your agent here while the client is open.
+```
+
+Reuse the client across runs. Set `base_url` and `api_key` on the client for
+[a compatible endpoint](openrouter.md). Choose a trusted HTTPS endpoint.
+The client controls retries, timeouts and redirects. Automatic retries can
+add requests and cost that the turn cannot see. For a 60-second timeout
+without redirects or retries, use the following OpenAI Python 3.x settings.
+
+```python
+from openai import DefaultAsyncHttpx2Client
+
+client = AsyncOpenAI(
+    timeout=60,
+    max_retries=0,
+    http_client=DefaultAsyncHttpx2Client(follow_redirects=False),
 )
 ```
 
-The model must support function calls, forced function selection
-and `parallel_tool_calls=False`.
-Each review uses a separate request with the runtime rubric. Set
-`reviewer="another-model-id"` to review with a different model on the same endpoint.
-Use a trusted HTTPS API root including the version. The adapter appends `/chat/completions`.
+## LiteLLM
 
-See [result fields and usage](../api.md#result) for token counts and cost.
+If your app uses `litellm`, pass its async function directly. Configure the
+provider credentials in the app and use LiteLLM model IDs. Some LiteLLM
+errors omit the original usage or `Retry-After` header. Agent Inside can
+only report the fields the client exposes.
+
+```python
+from litellm import acompletion
+from agent_inside.providers import chat
+
+model = chat(acompletion, model="anthropic/your-model", reviewer="gemini/your-reviewer")
+```
+
+## Model requirements
+
+Use a non-streaming Chat Completions function that accepts keyword arguments
+and returns a dictionary or an SDK object with `model_dump()`. Choose models
+that support function calls, forced function selection and
+`parallel_tool_calls=False`. Each review uses a separate request with the
+runtime rubric. Omit `reviewer` to use the generation model. For independent
+clients, [bind their methods separately](README.md#progress-and-independent-review).
+
+See [result fields and usage](../api.md#result) for reported token counts and cost.

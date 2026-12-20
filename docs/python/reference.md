@@ -170,10 +170,10 @@ Serve authorized tools at /mcp. Pass server info and non-tool callbacks directly
 
 ## agent_inside.providers
 
-### `openai_compatible`
+### `chat`
 
 ```python
-openai_compatible(*, base_url: str, api_key: str, model: str, reviewer: str | None = None, client=None)
+chat(create, *, model: str, reviewer: str | None = None)
 ```
 
-Create a Chat Completions provider. Reviews use a separate request and default to the same model.
+Bind an async Chat Completions function. Reviews default to the same model.

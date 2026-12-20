@@ -10,10 +10,10 @@ the native runtime.
 
 ```sh
 # From the repository root with Rust installed
-python -m pip install './sdk/python[chat]'
+python -m pip install './sdk/python'
 ```
 
-The `chat` extra includes HTTPX. Omit it for a custom provider.
+Use your existing model or [connect an async Chat Completions client](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/python/providers/chat-completions.md).
 
 ```python
 from agent_inside import Agent

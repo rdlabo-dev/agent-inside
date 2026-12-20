@@ -1,13 +1,13 @@
 """Optional text Chat Completions transport for the shared turn driver."""
 
+import inspect
 import json
-from urllib.parse import urlsplit
 
 from ._contracts import Metered, ProviderFailure
 from ._turn import Turn, read_summaries
 from ._utils import _wire
 
-__all__ = ["openai_compatible"]
+__all__ = ["chat"]
 
 
 def _read_signatures(tools):
@@ -81,31 +81,38 @@ def _proposal(body, names, criteria):
     return {"calls": calls}
 
 
-async def _post(url, api_key, payload, client=None):
-    import httpx
+def _failure(body, status=None, retry=None):
+    error = body.get("error", body)
+    code = error.get("code") if isinstance(error, dict) else None
+    failure = ProviderFailure(status=status, retry_after_ms=retry, code=code if isinstance(code, str) else None)
+    return _meter(failure, body.get("usage"))
 
-    async def send(session):
-        return await session.post(
-            url, json=payload, follow_redirects=False, headers={"Authorization": "Bearer " + api_key}
-        )
 
+def _sdk_failure(exc):
+    # LiteLLM also exposes OpenAI exceptions. Custom callables need neither package.
     try:
-        if client is None:
-            async with httpx.AsyncClient(timeout=60) as session:
-                response = await send(session)
-        else:
-            response = await send(client)
-    except httpx.TimeoutException:
+        import openai
+    except ImportError:
+        raise exc from None
+
+    if isinstance(exc, openai.APITimeoutError):
         return ProviderFailure(reason="timeout")
-    except httpx.HTTPError:
+    if isinstance(exc, openai.APIConnectionError):
         return ProviderFailure(reason="unavailable")
+    if isinstance(exc, openai.APIResponseValidationError):
+        usage = exc.body.get("usage") if isinstance(exc.body, dict) else None
+        return _meter(ProviderFailure(reason="invalid_response"), usage)
+    if not isinstance(exc, openai.APIStatusError):
+        raise exc
+    # The SDK may unwrap "error" in exc.body and omit sibling usage.
     try:
-        body = response.json()
+        body = exc.response.json()
     except ValueError:
         body = None
-    delay = response.headers.get("retry-after", "")
-    retry = Turn.retry_after(delay)
-    return response.status_code, body, retry
+    if not isinstance(body, dict):
+        body = exc.body if isinstance(exc.body, dict) else {}
+    retry = Turn.retry_after(exc.response.headers.get("retry-after", ""))
+    return _failure(body, exc.status_code, retry)
 
 
 def _context(history):
@@ -127,22 +134,8 @@ def _context(history):
 
 
 class _Chat:
-    def __init__(self, base_url, api_key, model, reviewer, client):
-        url = urlsplit(base_url)
-        if (
-            url.scheme not in ("http", "https")
-            or not url.hostname
-            or url.username is not None
-            or url.query
-            or url.fragment
-            or not api_key.strip()
-            or not model.strip()
-            or not reviewer.strip()
-        ):
-            raise ValueError("Expected a Chat Completions base URL, API key and model")
-        self._url = base_url.rstrip("/") + "/chat/completions"
-        self._client = client
-        self._key = api_key
+    def __init__(self, create, model, reviewer):
+        self._create = create
         self._model = model
         self._reviewer = reviewer
 
@@ -165,21 +158,19 @@ class _Chat:
             payload["parallel_tool_calls"] = parallel
         if criteria is not None:
             payload["tool_choice"] = {"type": "function", "function": {"name": "decide"}}
-        response = await _post(self._url, self._key, payload, self._client)
-        if isinstance(response, ProviderFailure):
-            return response
-        status, body, retry = response
+        try:
+            response = await self._create(**payload)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return ProviderFailure(reason="invalid_response")
+        except TimeoutError:
+            return ProviderFailure(reason="timeout")
+        except Exception as exc:
+            return _sdk_failure(exc)
+        body = response.model_dump() if hasattr(response, "model_dump") else response
         if not isinstance(body, dict):
-            return (
-                ProviderFailure(reason="invalid_response")
-                if 200 <= status < 300
-                else ProviderFailure(status=status, retry_after_ms=retry)
-            )
-        if not 200 <= status < 300 or body.get("error"):
-            error = body.get("error")
-            code = error.get("code") if isinstance(error, dict) else None
-            failure = ProviderFailure(status=status, retry_after_ms=retry, code=code if isinstance(code, str) else None)
-            return _meter(failure, body.get("usage"))
+            return ProviderFailure(reason="invalid_response")
+        if body.get("error"):
+            return _failure(body)
         try:
             value = _proposal(body, tools, criteria)
         except (AttributeError, KeyError, ValueError, TypeError):
@@ -235,6 +226,14 @@ class _Chat:
         return await self._request(self._reviewer, messages, {"decide": decision}, criteria)
 
 
-def openai_compatible(*, base_url: str, api_key: str, model: str, reviewer: str | None = None, client=None):
-    """Create a Chat Completions provider. Reviews use a separate request and default to the same model."""
-    return _Chat(base_url, api_key, model, model if reviewer is None else reviewer, client)
+def chat(create, *, model: str, reviewer: str | None = None):
+    """Bind an async Chat Completions function. Reviews default to the same model."""
+    if not callable(create) or not (
+        inspect.iscoroutinefunction(create) or inspect.iscoroutinefunction(inspect.unwrap(create))
+    ):
+        raise TypeError("Expected an async Chat Completions function")
+    if reviewer is None:
+        reviewer = model
+    if not all(isinstance(name, str) and name.strip() for name in (model, reviewer)):
+        raise ValueError("Expected non-empty model and reviewer names")
+    return _Chat(create, model, reviewer)

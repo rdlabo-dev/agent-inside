@@ -12,11 +12,11 @@ Use CPython 3.12+ on Linux (x86_64, arm64), macOS arm64 or Windows x86_64.
 
 ```sh
 # From the repository root with Rust installed
-python -m pip install './sdk/python[chat]'
+python -m pip install './sdk/python' openai
 ```
 
 If you already have a [model connection](providers/README.md), use it in place
-of the sample model. To try the whole conversation, save this as `first.py`. Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`
+of the sample model. To try the whole conversation, save this as `first.py`. Set `OPENAI_API_KEY` and `OPENAI_MODEL`
 on the server and choose a model that supports forced function selection
 and `parallel_tool_calls`.
 Running `python first.py` makes **paid requests** for generation and review.
@@ -25,7 +25,8 @@ Running `python first.py` makes **paid requests** for generation and review.
 import asyncio
 import os
 from agent_inside import Agent
-from agent_inside.providers import openai_compatible
+from agent_inside.providers import chat
+from openai import AsyncOpenAI
 
 def tables(guests: int) -> list[str]:
     """Find tables tonight"""
@@ -35,21 +36,15 @@ def tables(guests: int) -> list[str]:
         return []
     return ["7 pm", "8 pm"] if guests <= 4 else ["8 pm"]
 
-model = openai_compatible(
-    base_url="https://openrouter.ai/api/v1",
-    api_key=os.environ["OPENROUTER_API_KEY"],
-    model=os.environ["OPENROUTER_MODEL"],
-)
-tools = [tables]
-agent = Agent(model, tools=tools)
-
 async def main():
-    thread = agent.thread()
-    for question in ("A table for four tonight?", "For six?"):
-        result = await thread.run(question)
-        if result.finish_reason != "completed":
-            raise RuntimeError(result.finish_reason)
-        print(result.text)
+    async with AsyncOpenAI(max_retries=0) as client:
+        model = chat(client.chat.completions.create, model=os.environ["OPENAI_MODEL"])
+        thread = Agent(model, tools=[tables]).thread()
+        for question in ("A table for four tonight?", "For six?"):
+            result = await thread.run(question)
+            if result.finish_reason != "completed":
+                raise RuntimeError(result.finish_reason)
+            print(result.text)
 
 asyncio.run(main())
 ```

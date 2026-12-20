@@ -2,20 +2,20 @@
 
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock
 
 from agent_inside import Agent
-from agent_inside.providers import openai_compatible
+from agent_inside.providers import chat
 
 
 def proposal(name, **arguments):
     function = {"name": name, "arguments": json.dumps(arguments)}
     call = {"id": "c", "type": "function", "function": function}
-    return 200, {"choices": [{"finish_reason": "tool_calls", "message": {"tool_calls": [call]}}]}, None
+    return {"choices": [{"finish_reason": "tool_calls", "message": {"tool_calls": [call]}}]}
 
 
 def answer(text):
-    return 200, {"choices": [{"finish_reason": "stop", "message": {"content": text}}]}, None
+    return {"choices": [{"finish_reason": "stop", "message": {"content": text}}]}
 
 
 class IntentSources(unittest.IsolatedAsyncioTestCase):
@@ -27,15 +27,15 @@ class IntentSources(unittest.IsolatedAsyncioTestCase):
             reads.append((booking, guests))
             return 15500
 
-        provider = openai_compatible(base_url="https://example.invalid", api_key="test", model="test")
-        with patch("agent_inside.providers._post") as post:
-            post.side_effect = [
+        create = AsyncMock(
+            side_effect=[
                 proposal("quote", booking="K8", guests=3),
                 proposal("decide", choice=verdict),
                 *continuation,
             ]
-            result = await Agent(provider, tools=[quote]).run(question)
-        first, review, following = [call.args[2]["messages"] for call in post.call_args_list[:3]]
+        )
+        result = await Agent(chat(create, model="test"), tools=[quote]).run(question)
+        first, review, following = [call.kwargs["messages"] for call in create.call_args_list[:3]]
         reviewed = json.loads(review[-1]["content"])
         self.assertEqual(reviewed["question"], question)
         self.assertEqual(reviewed["proposal"]["args"], {"booking": "K8", "guests": 3})
