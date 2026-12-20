@@ -1,5 +1,6 @@
 import { knownKeys } from './options.generated.js';
-import type { PortableTools, ToolServices } from '@agent-inside/core';
+import { adapterFor } from './adapter.generated.js';
+import type { PortableTools, ToolServices, ToolPreview } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 import type {
   AuthenticatedMcpServer,
@@ -106,28 +107,28 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
         throw new TypeError('Expected MCP metadata for a registered tool');
     }
   }
-  const catalog = Object.values(bindTools(tools)).map(
-    ({ name, title, description, kind, parameters, outputSchema, execute, enabled, hasPreview }) => {
-      if (!enabled) throw new TypeError('Declare enabled on MCP tool: ' + name);
-      if (!/^[A-Za-z0-9._-]{1,128}$/.test(name)) throw new TypeError('Invalid MCP tool name: ' + name);
-      const { icons, _meta, ...hints } = metadata?.get(tools[name as keyof T]!) ?? {};
-      const action = kind === 'action';
-      const { inputSchema, input } = inputFields(name, parameters);
-      const output = outputFields(outputSchema, action);
-      const tool: Tool = {
-        name,
-        title,
-        icons,
-        _meta,
-        description,
-        inputSchema,
-        outputSchema: output.outputSchema,
-        annotations: { ...hints, readOnlyHint: !action },
-      };
-      if (!isSpecType.Tool(tool)) throw new TypeError('Invalid MCP tool definition: ' + name);
-      return { tool, input, execute, enabled, action, hasPreview, validate: output.validate };
-    },
-  );
+  const catalog = Object.values(bindTools(tools)).map(entry => {
+    const { name, title, description, kind, parameters, outputSchema, enabled, hasPreview } = entry;
+    const execute = adapterFor<ToolServices<T>, ToolPreview>(entry);
+    if (!enabled) throw new TypeError('Declare enabled on MCP tool: ' + name);
+    if (!/^[A-Za-z0-9._-]{1,128}$/.test(name)) throw new TypeError('Invalid MCP tool name: ' + name);
+    const { icons, _meta, ...hints } = metadata?.get(tools[name as keyof T]!) ?? {};
+    const action = kind === 'action';
+    const { inputSchema, input } = inputFields(name, parameters);
+    const output = outputFields(outputSchema, action);
+    const tool: Tool = {
+      name,
+      title,
+      icons,
+      _meta,
+      description,
+      inputSchema,
+      outputSchema: output.outputSchema,
+      annotations: { ...hints, readOnlyHint: !action },
+    };
+    if (!isSpecType.Tool(tool)) throw new TypeError('Invalid MCP tool definition: ' + name);
+    return { tool, input, execute, enabled, action, hasPreview, validate: output.validate };
+  });
 
   function attach(
     access: McpRequestOptions<T> | Exclude<Awaited<ReturnType<McpAuth<ToolServices<T>>['authenticate']>>, Response>,

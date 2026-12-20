@@ -16,9 +16,10 @@ it('only exposes the current display name from the calling request', async () =>
     }),
   });
   const context = { name: 'East', secret: 'private' };
-  expect(await read!.execute({}, { context })).toEqual({ name: 'East' });
-  expect(await read!.execute({}, { context: { name: null } })).toEqual({ name: null });
-  expect(await read!.execute({ name: 'Other' }, { context })).toBeUndefined();
+  expect(await read({}, { context })).toEqual({ name: 'East' });
+  expect(await read({}, { context: { name: null } })).toEqual({ name: null });
+  // @ts-expect-error trusted context cannot be supplied in input
+  await expect(read({ name: 'Other' }, { context })).rejects.toThrow(/Invalid arguments/);
 });
 it('projects only the exact turn from the current history', async () => {
   const context = {
@@ -37,13 +38,13 @@ it('projects only the exact turn from the current history', async () => {
       },
     }),
   });
-  const run = (readTurn: number | null) => read!.execute({ readTurn }, { context });
+  const run = (readTurn: number | null) => read({ readTurn }, { context });
   expect(await run(0)).toBe(1);
   expect(await run(3)).toBe(2);
   expect(await run(null)).toBe('Unavailable');
   expect(await run(2)).toBe('Unavailable');
-  expect(await run(-1)).toBeUndefined();
-  expect(await read!.execute({ readTurn: 3 }, { context: { rows: new Map() } })).toBe('Unavailable');
+  await expect(run(-1)).rejects.toThrow(/Invalid arguments/);
+  expect(await read({ readTurn: 3 }, { context: { rows: new Map() } })).toBe('Unavailable');
 });
 
 it('formats the resolved value of an asynchronous projection', async () => {
@@ -57,7 +58,7 @@ it('formats the resolved value of an asynchronous projection', async () => {
     },
   });
   const { recall: read } = bindTools({ recall });
-  const result = await read!.execute({ readTurn: 0 }, { context });
+  const result = await read({ readTurn: 0 }, { context });
   expectTypeOf(recall).toMatchTypeOf<import('./registry.js').PortableRead<typeof context, { count: number }>>();
   expect(result).toEqual({ count: 12 });
 });

@@ -5,6 +5,7 @@ import { dispatchCall } from './arguments.js';
 import { toolOutcomes } from './outcomes.js';
 import { previewers, actionStart, consumeApproval, modelOutput } from './terminal.js';
 import type { ToolContext } from '../types/tool.js';
+import { attachAdapter, type AdapterOptions } from './adapter.js';
 import { AccessRevoked, available } from './contract.js';
 import { ToolKind } from './define.js';
 import { availabilityOf } from './access.js';
@@ -25,25 +26,21 @@ import {
   type ToolServices,
 } from './registry.js';
 
-// A protocol adapter can expose the same definitions without loading the agent.
-// Every invocation parses arguments and uses the same action disclosure policy.
-type CallOptions<C> = Omit<ToolContext<C>, 'toolCallId'> & {
+type CallOptions<C> = AdapterOptions<C, ToolPreview>;
+type DirectOptions<C> = Omit<ToolContext<C>, 'context' | 'toolCallId'> & {
   reauthorize?: () => Promise<void>;
-  /** Trusted hosts atomically consume an exact approval and return its business key. */
   consumeApproval?: import('./preview.js').HostApproval;
-  onInvalidArguments?: (fields: string[]) => void;
-  /** Best-effort dispatch notification. Use authorization for admission decisions. */
-  onActionStart?: () => void;
-};
-
-type DirectOptions<C> = Omit<CallOptions<C>, 'onInvalidArguments' | 'onActionStart'>;
-type InspectOptions<C> = Omit<DirectOptions<C>, 'consumeApproval'> & { hash?: never };
+} & (Record<never, never> extends C ? { context?: C } : { context: C });
+type Options<Shape, O extends Shape> = object extends Shape
+  ? [options?: O & ExactKeys<O, Shape>]
+  : [options: O & ExactKeys<O, Shape>];
+type InspectOptions<C> = Omit<DirectOptions<C>, 'consumeApproval'>;
 type Match<T, P extends boolean> =
   T extends PortableAction<never, ToolInput, unknown, true>
     ? true extends P
       ? { hash: string }
       : { hash?: string }
-    : { hash?: never };
+    : unknown;
 type Receipt<V> =
   | { status: 'confirmation_required' | 'not_executed' | 'outcome_unknown' | 'preview_mismatch' }
   | { status: 'completed'; outputOmitted: true }
@@ -54,17 +51,20 @@ type PageInput<S extends ToolInput> = (Input<S> extends Record<string, never> ? 
 };
 type Direct<T, P extends boolean> =
   T extends PortableRead<infer C, infer V, infer S, infer Paged>
-    ? (
+    ? <O extends InspectOptions<C>>(
         input: Paged extends true ? PageInput<S> : Input<S>,
-        options: InspectOptions<C>,
+        ...options: Options<InspectOptions<C>, O>
       ) => true extends Paged ? ReturnType<typeof pageToolResult<V>> : Promise<V>
     : T extends PortableAction<infer C, infer S, infer V, infer HasPreview>
-      ? ((input: Input<S>, options: DirectOptions<C> & Match<T, P>) => Promise<Receipt<V>>) &
+      ? (<O extends DirectOptions<C> & Match<T, P>>(
+          input: Input<S>,
+          ...options: Options<DirectOptions<C> & Match<T, P>, O>
+        ) => Promise<Receipt<V>>) &
           (HasPreview extends true
             ? {
-                preview(
+                preview<O extends InspectOptions<C>>(
                   input: Input<S>,
-                  options: InspectOptions<C>,
+                  ...options: Options<InspectOptions<C>, O>
                 ): Promise<{ preview: Omit<ToolPreview, 'revision'>; hash: string }>;
               }
             : object)
@@ -74,31 +74,16 @@ type WithoutPreview<T> = {
 }[keyof T];
 /** Named application calls that can also be passed to chat and MCP. */
 export type BoundTools<T extends PortableTools, P extends boolean = false> = {
-  readonly [K in keyof T]: T[K] extends { execute: unknown }
+  readonly [K in keyof T]: T[K] extends { hasPreview: boolean }
     ? T[K]
-    : T[K] &
-        Direct<T[K], P> &
-        Omit<ReturnType<typeof bindEntry<ToolServices<T>>>, 'preview' | 'execute'> & {
-          execute<
-            O extends CallOptions<ToolServices<T>> &
-              (
-                | Match<T[K], P>
-                | (Match<T[K], false> & {
-                    consumeApproval: NonNullable<CallOptions<ToolServices<T>>['consumeApproval']>;
-                  })
-              ),
-          >(
-            args: unknown,
-            options: O & ExactKeys<O, CallOptions<ToolServices<T>> & { hash?: string }>,
-          ): Promise<unknown>;
-        };
+    : T[K] & Direct<T[K], P> & ReturnType<typeof bindEntry<ToolServices<T>>>;
 };
 
 /** Call tools by name or pass the same map to an agent or MCP server.
- * Set preview to require a matching hash on direct action calls only. */
+ * Omit context when the tool needs no services. Set preview to require a matching hash on direct action calls only. */
 export function bindTools<T extends Record<string, Pick<ToolOperation, typeof bind>>>(tools: T): BoundTools<T>;
 export function bindTools<
-  T extends Record<string, Pick<ToolOperation, typeof bind> & { execute?: never }>,
+  T extends Record<string, Pick<ToolOperation, typeof bind> & { hasPreview?: never }>,
   const P extends boolean = false,
 >(tools: T, options?: { preview?: P & ([WithoutPreview<T>] extends [never] ? boolean : false) }): BoundTools<T, P>;
 export function bindTools(tools: PortableTools, options: { preview?: boolean } = {}) {
@@ -133,14 +118,10 @@ function bindEntry<C extends object>(name: string, entry: ToolOperation<C>, requ
     enabled: availability === undefined ? undefined : enabled,
     hasPreview,
     outputSchema: entry[publicOutput]?.(),
-
-    async execute<O extends CallOptions<C>>(args: unknown, options: O & ExactKeys<O, CallOptions<C>>) {
-      return invoke(args, options, 'adapter');
-    },
   };
   const invoke = async (
     args: unknown,
-    options: CallOptions<C> & { hash?: string },
+    options: Partial<CallOptions<C>> & { hash?: string },
     mode: 'direct' | 'adapter' | 'preview',
   ) => {
     checkKeys(
@@ -150,14 +131,15 @@ function bindEntry<C extends object>(name: string, entry: ToolOperation<C>, requ
         'abortSignal',
         'progress',
         'reauthorize',
-        ...(mode === 'preview' ? [] : ['consumeApproval']),
-        ...(mode !== 'preview' && hasPreview ? ['hash'] : []),
-        'onInvalidArguments',
-        'onActionStart',
+        ...(mode === 'adapter' || (mode === 'direct' && kind === ToolKind.Action) ? ['consumeApproval'] : []),
+        ...(mode === 'direct' && hasPreview ? ['hash'] : []),
+        ...(mode === 'adapter' ? ['onInvalidArguments', 'onActionStart'] : []),
       ],
       'tool invocation',
     );
-    if (!enabled(options.context)) throw new AccessRevoked();
+    // TypeScript requires services whenever the declared context has required fields.
+    const { context: services = {} as C } = options;
+    if (!enabled(services)) throw new AccessRevoked();
     const consume = options.consumeApproval;
     // Hosts consume an approval for the current preview. Direct calls still need the caller's hash.
     const hostApproval = mode === 'adapter' && typeof consume === 'function';
@@ -173,7 +155,7 @@ function bindEntry<C extends object>(name: string, entry: ToolOperation<C>, requ
     let dispatchedKey: string | undefined;
     let dispatched = false;
     const context = {
-      context: options.context,
+      context: services,
       [consumeApproval]: consume,
       [expectedHash]: hash,
       [actionStart](key?: string) {
@@ -225,7 +207,7 @@ function bindEntry<C extends object>(name: string, entry: ToolOperation<C>, requ
         abortSignal?.throwIfAborted();
         const status = await reconcile({
           idempotencyKey: dispatchedKey,
-          context: options.context,
+          context: services,
           abortSignal,
         });
         const resolution = resolveWrite(status);
@@ -237,20 +219,20 @@ function bindEntry<C extends object>(name: string, entry: ToolOperation<C>, requ
       }
     }
   };
-  const direct = (args: unknown, options: CallOptions<C>) => invoke(args, options, 'direct');
+  const direct = (args: unknown, options: Partial<CallOptions<C>> = {}) => invoke(args, options, 'direct');
   const target =
     kind === ToolKind.Proposal ? {} : Object.defineProperty(direct, 'name', { writable: true, enumerable: true });
-  const result = Object.freeze(
-    Object.assign(
-      target,
-      metadata,
-      hasPreview
-        ? {
-            preview: (args: unknown, options: CallOptions<C>) => invoke(args, options, 'preview'),
-          }
-        : {},
-    ),
+  const result: typeof metadata = Object.assign(
+    target,
+    metadata,
+    hasPreview
+      ? {
+          preview: (args: unknown, options: Partial<CallOptions<C>> = {}) => invoke(args, options, 'preview'),
+        }
+      : {},
   );
+  attachAdapter<C, ToolPreview>(result, (args, options) => invoke(args, options, 'adapter'));
+
   boundSources.set(result, { name, source: entry });
-  return result;
+  return Object.freeze(result);
 }

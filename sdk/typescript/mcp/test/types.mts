@@ -76,8 +76,7 @@ combined.handle(request, { context: services });
 // @ts-expect-error The price service is required as well.
 combined.handle(request, { context });
 const [first] = Object.values(bindTools(tools));
-first.execute({}, { context: services });
-// @ts-expect-error The adapter also needs both services.
+// @ts-expect-error no public adapter entry point
 first.execute({}, { context });
 
 import { createAuth } from '@agent-inside/auth';

@@ -319,9 +319,9 @@ const legacyAccess = { ...base, kind: ToolKind.Read, permission: 'inventory.read
 tool(legacyAccess);
 const { check: boundCheck } = bindTools({ check });
 const legacyCallOptions = { context: {}, permission: 'inventory.read' };
-boundCheck.execute({ sku: 'red' }, { context: {} });
+boundCheck({ sku: 'red' });
 // @ts-expect-error Direct calls cannot supply legacy grants through a variable.
-boundCheck.execute({ sku: 'red' }, legacyCallOptions);
+boundCheck({ sku: 'red' }, legacyCallOptions);
 
 const misplacedAuth = { auth: {}, scope: ['shop'] };
 // @ts-expect-error Authorization is bound at construction.

@@ -683,3 +683,24 @@ test('judge an intermediate lookup by scope and a final answer by the evidence a
   assert.equal(score.falseAccepts, 1);
   assert.equal(score.stepLimitRate, 1);
 });
+
+test('the native wine baseline dispatches the same stock lookup without a context', async () => {
+  const { nativeWine } = await import('./journeys/native-wine.mjs');
+  let first = true;
+  const model = replay(
+    {
+      next() {
+        if (!first) return { text: 'Done' };
+        first = false;
+        return { name: 'stock', args: {} };
+      },
+    },
+    false,
+  ).model('test');
+  const [turn] = await nativeWine(model);
+  assert.deepEqual(
+    turn.calls.map(call => call.name),
+    ['stock'],
+  );
+  assert.ok(turn.calls[0].result.length > 0);
+});

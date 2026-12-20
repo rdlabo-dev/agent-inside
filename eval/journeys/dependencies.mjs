@@ -115,7 +115,7 @@ export async function journey(model, index, filter) {
       {
         description: t.description,
         inputSchema: jsonSchema(t.parameters),
-        execute: args => t.execute(args, {}),
+        execute: args => t(args),
       },
     ]),
   );

@@ -127,7 +127,7 @@ and [controller](../../examples/typescript/serverless-nestjs/src/assistant/inven
 | `ServerTool`, SDK `ToolExecutionOptions` | Infer the registered tool type. Use `ToolContext<Services>` for reads, policy and preview, and `ActionContext<Services>` for writes. |
 | `toolContext(options)`, `experimental_context`, `toolProgress(options)` | Use `options.context`, forward `options.abortSignal` and trace `options.toolCallId`. Use `runStreamed()` for stage and tool events. Only a custom `bindTools()` caller can supply `options.progress`. |
 | SDK `messages` | Pass only the trusted facts the operation needs through application context. |
-| `toAiSdkTools()` | Give the map directly to the agent. For a custom protocol adapter use `bindTools` from the tools subpath. |
+| `toAiSdkTools()` | Give the map directly to the agent. For direct application calls use `bindTools` from the tools subpath. |
 | `needsApproval`, `approve()`, `Confirmation` | For confirmed changes implement `preview` returning `ToolPreview`. Collect the person's decision in the host. |
 | Tool permission maps | Define `enabled` on each tool. Return trusted context from the host. |
 | `defineReads()`, `RegisterReads`, `ReadCatalog` | Share the same read map between the screen and MCP. |

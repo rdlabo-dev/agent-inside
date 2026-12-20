@@ -30,8 +30,8 @@ it('infers direct input before transforms and output after transforms', async ()
   const value = await tools.read(input, { context });
   expectTypeOf(value).toEqualTypeOf<string>();
   expect(value).toBe('8');
-  const { hash } = await tools.update.preview(input, { context: {} });
-  const result = await tools.update(input, { context: {}, hash });
+  const { hash } = await tools.update.preview(input);
+  const result = await tools.update(input, { hash });
   if (result.status === 'completed' && 'output' in result) {
     expectTypeOf(result.output).toEqualTypeOf<{ id: string }>();
   }
@@ -46,7 +46,13 @@ it('infers direct input before transforms and output after transforms', async ()
     // @ts-expect-error sharing the binding preserves its required hash
     await bindTools(tools).update(input, { context });
     // @ts-expect-error reads cannot match a preview
-    await tools.read.execute(input, { context, hash });
+    await tools.read(input, { context, hash });
+    // @ts-expect-error required services cannot be omitted
+    await tools.read(input);
+    // @ts-expect-error preview mode requires the hash even without services
+    await tools.update(input);
+    // @ts-expect-error a preview cannot accept a hash, even when passed through options
+    await tools.update.preview(input, { hash: undefined });
     // @ts-expect-error no preview on reads
     await tools.read.preview(input, { context });
   };
@@ -60,8 +66,8 @@ it('requires a preview on all actions when the flag is set', () => {
   const invalid = async () => {
     // @ts-expect-error immediate actions cannot match a preview
     await immediate({}, options);
-    // @ts-expect-error adapter execution has the same restriction
-    await immediate.execute({}, options);
+    // @ts-expect-error an unsupported setting is invalid even when explicitly undefined
+    await immediate({}, { hash: undefined });
   };
   void invalid;
   // @ts-expect-error cannot bind an immediate action without a preview
@@ -71,8 +77,14 @@ it('requires a preview on all actions when the flag is set', () => {
 it('infers an inline tool without requiring services', async () => {
   const tools = bindTools({
     count: tool({ kind: ToolKind.Read, enabled: true, description: 'Count', execute: () => 1 }),
+    labels: tool({
+      kind: ToolKind.Read,
+      description: 'Labels',
+      execute: (_, { context }: ToolContext<Record<string, string>>) => Object.keys(context),
+    }),
   });
-  expect(await tools.count({}, { context: {} })).toBe(1);
+  expect(await tools.count({})).toBe(1);
+  expect(await tools.labels({})).toEqual([]);
 });
 
 it('rejects rebinding and preserves the page result for a runtime flag', async () => {
@@ -84,9 +96,32 @@ it('rejects rebinding and preserves the page result for a runtime flag', async (
     execute: () => Array.from({ length: 10000 }, () => 1),
   });
   const tools = bindTools({ read });
-  const result = await tools.read({}, { context: {} });
+  const result = await tools.read({});
   expectTypeOf(result).toEqualTypeOf<number[] | { text: string; nextCursor: string | null; restarted: boolean }>();
   expect(result).toHaveProperty('nextCursor');
   // @ts-expect-error rebinding would combine different call signatures
   expect(() => bindTools(tools, { preview: true })).toThrow(/already bound/);
+});
+
+it('requires services for both preview and commit even when other tools need none', async () => {
+  const save = tool({
+    kind: ToolKind.Action,
+    description: 'Save',
+    approval: 'not_required',
+    preview: () => ({ revision: '1', summary: 'Save', changes: {} }),
+    execute: (_, { context }: ToolContext<{ shop: string }>) => context.shop,
+  });
+  const tools = bindTools({ save }, { preview: true });
+  const context = { shop: 'east' };
+  const { hash } = await tools.save.preview({}, { context });
+  expect(await tools.save({}, { context, hash })).toEqual({ status: 'completed' });
+  const invalid = async () => {
+    // @ts-expect-error the preview requires the shop
+    await tools.save.preview({});
+    // @ts-expect-error a hash cannot supply the shop
+    await tools.save({}, { hash });
+    // @ts-expect-error the shop cannot supply the hash
+    await tools.save({}, { context });
+  };
+  void invalid;
 });

@@ -26,7 +26,8 @@ export async function nativeWine(model, variant = 'native') {
     definitions.find(t => t.name === 'stock').parameters.properties.sku.description =
       'Omit for a list. Specify only for a single wine.';
   const tools = Object.fromEntries(
-    definitions.map(({ name, description, parameters, execute }) => {
+    definitions.map(operation => {
+      const { name, description, parameters } = operation;
       let strict;
       if (['derived', 'screen', 'reverse', 'primary'].includes(variant)) strict = modelSchema(parameters).strict;
       if (variant === 'optional') strict = false;
@@ -36,7 +37,7 @@ export async function nativeWine(model, variant = 'native') {
           description,
           strict,
           inputSchema: jsonSchema(parameters),
-          execute: input => execute(input, {}),
+          execute: input => operation(input),
         },
       ];
     }),

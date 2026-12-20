@@ -14,3 +14,4 @@ __pycache__/
 .ruff_cache/
 
 /sdk/typescript/*/src/options.generated.ts
+/sdk/typescript/mcp/src/adapter.generated.ts

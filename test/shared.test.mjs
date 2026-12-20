@@ -158,9 +158,9 @@ for (const cancel of [false, true])
     assert.ok(controller.signal.aborted);
     const access = { context: { shop: 'shop', active: true } };
     const args = { sku: 'red' };
-    await assert.rejects(operation.execute(args, { context: { ...access.context, active: false } }), /disabled/);
-    assert.equal(await operation.execute({ sku: 1 }, access), undefined);
-    assert.deepEqual(await operation.execute(args, access), { status: 'confirmation_required' });
+    await assert.rejects(operation(args, { context: { ...access.context, active: false } }), /disabled/);
+    await assert.rejects(operation({ sku: 1 }, access), /Invalid arguments/);
+    assert.deepEqual(await operation(args, access), { status: 'confirmation_required' });
     assert.equal((await client.callTool({ name: 'reserve', arguments: { sku: 1 } })).isError, true);
     assert.equal(writes.length, 0);
     const device = agent.thread({ ...ownerScope, id: thread.id });

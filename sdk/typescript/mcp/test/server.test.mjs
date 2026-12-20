@@ -1148,11 +1148,11 @@ test('host reads and MCP require a concrete ISO date', async t => {
   const client = await connect(t, server, ctx);
   const { sales: host } = bindTools({ sales });
   for (const date of ['2030-12-31', '2032-02-29']) {
-    assert.deepEqual(await host.execute({ date }, ctx), { date });
+    assert.deepEqual(await host({ date }), { date });
     assert.deepEqual((await call(client, 'sales', { date })).structuredContent, { date });
   }
   for (const date of ['today', '2031-02-29']) {
-    assert.equal(await host.execute({ date }, ctx), undefined);
+    await assert.rejects(host({ date }), /Invalid arguments/);
     assert.equal((await call(client, 'sales', { date })).isError, true);
   }
 });
