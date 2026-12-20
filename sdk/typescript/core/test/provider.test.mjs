@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { lockedStore } from './action-fixture.mjs';
-import { createAgent, tool, ToolKind } from '@agent-inside/core';
+import { createAgent, tool } from '@agent-inside/core';
 import { fixtureAgent as createSdkAgent } from './runtime-fixture.mjs';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
@@ -141,7 +141,7 @@ for (const path of ['direct', 'sdk'])
         const offers = [];
         const read = (name, result) =>
           tool({
-            kind: ToolKind.Read,
+            kind: 'read',
             description: 'Read ' + name,
             inputSchema: z.strictObject({ sku: z.string() }),
             execute({ sku }) {
@@ -154,7 +154,7 @@ for (const path of ['direct', 'sdk'])
           stock: read('stock', { availableUnits: 12 }),
           sales: read('sales', { soldUnits: 7 }),
           update: tool({
-            kind: ToolKind.Action,
+            kind: 'action',
             description: 'Update stock',
             inputSchema: z.strictObject({ sku: z.string() }),
             preview: () => assert.fail('unexpected preview'),
@@ -299,7 +299,7 @@ for (const path of ['direct', 'sdk'])
       let execution;
       let corrected = false;
       const stock = tool({
-        kind: ToolKind.Read,
+        kind: 'read',
         description: 'Stock by day',
         inputSchema: z.strictObject({ day: z.string() }),
         execute({ day }) {

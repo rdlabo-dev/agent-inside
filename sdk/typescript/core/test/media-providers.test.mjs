@@ -3,7 +3,8 @@ import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createAgent, decisions } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
+import { decisions } from '@agent-inside/core/ai-sdk';
 import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { createOpenAI } from '@ai-sdk/openai';

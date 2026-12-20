@@ -1,6 +1,6 @@
 import { printEvent } from './support/trace.mjs';
 import { createInterface } from 'node:readline';
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { tools } from './support/inventory.mjs';
 
 async function connect(mode) {

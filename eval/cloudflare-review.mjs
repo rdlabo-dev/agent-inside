@@ -3,7 +3,7 @@ import { readChoice } from '../sdk/typescript/core/dist/routing/classifier.js';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { createAgent } from '@agent-inside/core';
-import { workersJev } from '@agent-inside/core/cloudflare';
+import { workersJev } from '../examples/typescript/support/decisions.mjs';
 import { tasks, fixture, grade, instructions } from './cases.mjs';
 
 import { script, replay } from './replay.mjs';

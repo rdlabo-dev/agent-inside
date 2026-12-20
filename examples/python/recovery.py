@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from agent_inside import Agent, ToolKind, tool
+from agent_inside import Agent, tool
 
 
 class Journal:
@@ -98,7 +98,7 @@ def preview(guests: int, *, context):
     }
 
 
-@tool(kind=ToolKind.ACTION, preview=preview, preview_in_chat=True)
+@tool(preview=preview, preview_in_chat=True)
 def update(guests: int, *, context, expected_version):
     """Change the party size of the selected booking"""
     with context.db:

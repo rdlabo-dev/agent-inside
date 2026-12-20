@@ -8,7 +8,7 @@ import uuid
 from contextlib import nullcontext
 from unittest.mock import patch
 
-from agent_inside import Agent, Metered, ToolKind, tool
+from agent_inside import Agent, Metered, tool
 from test_journeys import Stock, quote
 from thread_store import PendingJournal, action_thread, memory_store
 
@@ -105,7 +105,7 @@ async def observe(case):
             trace.append(["enabled", allowed])
             return allowed
 
-        @tool(kind=ToolKind.READ, enabled=enabled)
+        @tool(kind="read", enabled=enabled)
         def tables(guests: int):
             trace.append(["tables", guests])
             return "8 pm"
@@ -133,7 +133,7 @@ async def observe(case):
         proposal["changes"]["totalJPY"] = {"after": context["price"]}
         return proposal
 
-    @tool(kind=ToolKind.ACTION, enabled=lambda _: allowed, preview=preview, preview_in_chat=True)
+    @tool(kind="action", enabled=lambda _: allowed, preview=preview, preview_in_chat=True)
     def update(guests: int, *, expected_version):
         trace.append(["execute", guests, expected_version])
         writes.append(guests)

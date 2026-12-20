@@ -1,4 +1,4 @@
-import { tool, ToolKind } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 
 const inputSchema = z.strictObject({ sku: z.string() });
@@ -8,7 +8,6 @@ const redStock = 12;
 export const tools = {
   stock: tool({
     enabled: true,
-    kind: ToolKind.Read,
     description: 'Check stock',
     inputSchema,
     outputSchema: z.object({ count: z.int() }),
@@ -16,7 +15,7 @@ export const tools = {
   }),
   reserve: tool({
     enabled: true,
-    kind: ToolKind.Action,
+    kind: 'action',
     description: 'Reserve a bottle',
     inputSchema: z.strictObject({ sku: z.literal('red') }),
     previewInChat: true,

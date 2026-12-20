@@ -1,7 +1,7 @@
 import { lookup as readMarker, evidenceInstructions } from '../tools/reads.js';
 import { Observation } from '../conversation/observation.js';
 import { expect, it, vi } from 'vitest';
-import { createAgent, tool, ToolKind } from '../index.js';
+import { createAgent, tool } from '../index.js';
 import prompts from '../loop/prompts.js';
 import { prepareStructured, structuredRuntime } from './structured.js';
 import { ReplyTool, replyTools } from '../tools/replies.js';
@@ -45,7 +45,7 @@ it('uses only the active reads for classification, generation and evidence guida
   const mockDecision = vi.fn(decide);
   const transport = vi.fn<StructuredTransport>(async () => call('answer_question', { message: 'Hello' }));
   const model = Object.assign(() => ({ decide: mockDecision, transport }), { models });
-  const stock = tool({ kind: ToolKind.Read, description: 'Private inventory', enabled: false, execute: () => 1 });
+  const stock = tool({ kind: 'read', description: 'Private inventory', enabled: false, execute: () => 1 });
   await createAgent({ model, tools: { stock } }).run('Hello');
   expect(mockDecision.mock.calls[0]![0].questions.read).toBeUndefined();
   const query = transport.mock.calls[0]![0];
@@ -61,7 +61,7 @@ it('binds the provider once while reviewing each proposed action without grantin
   const connect = vi.fn(() => ({ decide: mockDecision, transport }));
   const execute = vi.fn(() => 'written');
   const reserve = tool({
-    kind: ToolKind.Action,
+    kind: 'action',
     description: 'Reserve',
     inputSchema: z.strictObject({}),
     preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),

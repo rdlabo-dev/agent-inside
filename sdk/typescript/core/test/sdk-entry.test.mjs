@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MockLanguageModelV4 } from 'ai/test';
-import { createAgent as direct, tool, ToolKind } from '@agent-inside/core';
-import { createAgent, decisions } from '@agent-inside/core/ai-sdk';
+import { createAgent, tool } from '@agent-inside/core';
+import { decisions } from '@agent-inside/core/ai-sdk';
 import { defineProvider } from '@agent-inside/core/provider';
 
 function mock(modelId, outputs, seen, reason = 'stop') {
@@ -23,13 +23,13 @@ function mock(modelId, outputs, seen, reason = 'stop') {
   });
 }
 
-test('both entries reject misplaced connections and incomplete tiers before inference', () => {
+test('one entry accepts both model contracts and rejects ambiguous settings before inference', async () => {
   const model = mock('model', [], []);
   const provider = defineProvider({ models: 'local', generate: assert.fail });
-  assert.throws(() => direct({ model }), /ai-sdk/);
-  assert.throws(() => direct({ model: provider, decide: model }), /decide/);
+  assert.equal('createAgent' in (await import('@agent-inside/core/ai-sdk')), false);
+  assert.doesNotThrow(() => createAgent({ model: provider }));
+  assert.throws(() => createAgent({ model: provider, decide: model }), /decide/);
   for (const settings of [
-    { model: provider },
     { model, decide: provider },
     { model, decide: ' ' },
     { model, models: {} },
@@ -77,7 +77,7 @@ for (const [verdict, reason, expectedWrites] of [
       const seen = [];
       let writes = 0;
       const update = tool({
-        kind: ToolKind.Action,
+        kind: 'action',
         description: 'Update',
         approval: 'not_required',
         execute() {

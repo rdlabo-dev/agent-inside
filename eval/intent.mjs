@@ -3,7 +3,7 @@ import { openAiModels } from '../examples/typescript/support/models.mjs';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { createAgent } from '@agent-inside/core';
-import { workersProvider } from '@agent-inside/core/cloudflare';
+import { workersWithJev } from '../examples/typescript/support/workers.mjs';
 import { lockedStore } from '../sdk/typescript/core/test/action-fixture.mjs';
 import { fixture } from './effect-fixture.mjs';
 import { replay } from './replay.mjs';
@@ -31,7 +31,7 @@ async function probe([question, expected], session, gateway, scripted, mode = 'd
     dispatched = [];
   let step = 0;
   const model = session
-    ? workersProvider(
+    ? workersWithJev(
         {
           async run(name, body, options) {
             const raw = await session.run(name, body, options);

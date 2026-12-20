@@ -8,7 +8,6 @@ export async function lookup(run) {
   const reads = [];
   let generations = 0;
   const stock = tool({
-    kind: 'read',
     description: 'Count bottles',
     inputSchema: z.strictObject({ sku: z.string() }),
     execute({ sku }) {
@@ -16,15 +15,19 @@ export async function lookup(run) {
       return sku === 'red' ? 12 : 4;
     },
   });
-  const choice = choice => ({ type: 'choice', choice, confidence: 1 });
   const provider = workersProvider(
     {
       async run(_, body) {
-        if (body.questions) {
-          const answers = body.questions.difficulty
-            ? { difficulty: choice('routine'), read: choice('other') }
-            : { review: choice('accept') };
-          return { answers, usage: { input_tokens: 1, output_tokens: 1 } };
+        if (body.tool_choice?.name === 'decide') {
+          const { questions } = JSON.parse(body.input.at(-1).content);
+          const answers = questions.difficulty
+            ? { difficulty: { choice: 'routine', confidence: 1 }, read: { choice: 'other', confidence: 1 } }
+            : { review: { choice: 'accept' } };
+          return {
+            status: 'completed',
+            output: [{ type: 'function_call', name: 'decide', arguments: JSON.stringify(answers) }],
+            usage: { total_tokens: 2 },
+          };
         }
         if (!generations++) console.error('first-generation');
         const name = reads.length ? 'answer_question' : 'stock';

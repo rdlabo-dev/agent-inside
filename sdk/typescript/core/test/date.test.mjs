@@ -1,9 +1,9 @@
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { tool, ToolKind } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 import { actionSdk, lockedStore } from './action-fixture.mjs';
 
 const inputSchema = z.strictObject({ date: z.iso.date() });
@@ -11,7 +11,7 @@ test('an approved date cannot drift across midnight', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T15:05Z') });
   const seen = [];
   const reserve = tool({
-    kind: ToolKind.Action,
+    kind: 'action',
     description: 'Reserve',
     inputSchema,
     preview: ({ date }) => ({ summary: date, revision: 'v1', changes: {} }),

@@ -1,9 +1,10 @@
+import * as sdk from 'ai';
 import { expect, it } from 'vitest';
 import { aiSdkUsage, fromAiSdkResult, offerOnly, toModelMessages } from './messages.js';
 import type { Item } from '../../types/turn.js';
 
 it('presents definitions as emit-only tools', () => {
-  const lookup = offerOnly({
+  const lookup = offerOnly(sdk, {
     description: 'Read records',
     parameters: { type: 'object', properties: { q: { type: 'string' } } },
   });

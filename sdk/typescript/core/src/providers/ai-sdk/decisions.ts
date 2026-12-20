@@ -1,5 +1,6 @@
+import { loadSdk } from './sdk.js';
 import { mediaContent, unsupported } from './media.js';
-import { generateText, Output, type LanguageModel } from 'ai';
+import type { LanguageModel } from 'ai';
 import { z } from 'zod';
 import { needsConfidence } from '../../routing/questions.js';
 import type { DecisionProvider } from '../../types/provider.js';
@@ -10,6 +11,7 @@ import { aiSdkUsage } from './messages.js';
 export function aiSdkDecisions(model: LanguageModel): DecisionProvider {
   return async ({ state, questions, media }, signal) => {
     signal?.throwIfAborted();
+    const { generateText, Output } = await loadSdk();
     const choices = Object.fromEntries(
       Object.entries(questions).map(([key, question]) => {
         const choice = z.enum(Object.keys(question.criteria));

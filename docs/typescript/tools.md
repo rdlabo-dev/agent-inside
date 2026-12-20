@@ -1,5 +1,7 @@
 # Define tools that share a scope
 
+A tool defaults to a read. A preview or approval policy identifies an action. Use `kind: 'proposal'` for a draft without a handler.
+
 Use a read to answer a question, a [proposal](screen.md) to draft an edit,
 or an [action](#ask-what-would-change) to save a confirmed change.
 You can also [call a tool from your own code](direct-tools.md).
@@ -13,12 +15,11 @@ Define the arguments with `inputSchema` and the public result with
 receives a list of times.
 
 ```ts
-import { ToolKind, tool } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 
 const tables = tool({
   enabled: true,
-  kind: ToolKind.Read,
   description: 'Find tables tonight',
   inputSchema: z.object({ guests: z.int().min(1) }),
   outputSchema: z.array(z.string()),
@@ -35,10 +36,9 @@ empty object schema and rejects extra arguments before calling the function.
 This lookup needs no schema library.
 
 ```ts
-import { ToolKind, tool } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 
 const listGroups = tool({
-  kind: ToolKind.Read,
   description: 'List accessible groups.',
   execute: () => getGroups(),
 });
@@ -51,14 +51,13 @@ and pass them in the host context. Both chat and MCP infer that context from
 the same map.
 
 ```ts
-import { ToolKind, tool, type Tools } from '@agent-inside/core';
+import { tool, type Tools } from '@agent-inside/core';
 import { z } from 'zod';
 
 type Context = { canViewTables: boolean; venue: Venue };
 
 export const tools = {
   tables: tool({
-    kind: ToolKind.Read,
     description: 'Find tables tonight',
     inputSchema: z.object({ guests: z.int().min(1) }),
     outputSchema: z.array(z.string()),
@@ -94,13 +93,12 @@ Its `quote` method reads the current booking and calculates the new total
 without saving anything.
 
 ```ts
-import { ToolKind, tool, type ToolContext } from '@agent-inside/core';
+import { tool, type ToolContext } from '@agent-inside/core';
 import { z } from 'zod';
 
 type BookingContext = ToolContext<{ booking: BookingService; canChange: boolean }>;
 
 const updateBooking = tool({
-  kind: ToolKind.Action,
   enabled: (context: BookingContext['context']) => context.canChange,
   description: 'Change the party size of the selected booking',
   inputSchema: z.strictObject({ guests: z.int().min(1) }),
@@ -198,7 +196,6 @@ withholds the result.
 
 ```ts
 const stock = tool({
-  kind: ToolKind.Read,
   description: 'Check warehouse stock',
   inputSchema: z.object({ sku: z.string() }),
   execute: ({ sku }) => inventory.find(sku),

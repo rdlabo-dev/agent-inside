@@ -4,9 +4,9 @@ import { APICallError } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { tool, ToolKind } from '../../index.js';
+import { tool } from '../../index.js';
 import type { DecisionProvider } from '../../types/provider.js';
-import { createAgent } from './agent.js';
+import { createAgent } from '../../agent/create.js';
 
 function call(toolName: string, args: object, toolCallId = 'same') {
   return { type: 'tool-call' as const, toolCallId, toolName, input: JSON.stringify(args) };
@@ -68,7 +68,7 @@ it('resolves the second item after restoring a thread with reused call IDs and o
     tools: {
       searchWines: {
         tool: tool({
-          kind: ToolKind.Read,
+          kind: 'read',
           description: 'Wine lookup',
           inputSchema: z.strictObject({ q: z.string() }),
           execute: search,
@@ -80,7 +80,7 @@ it('resolves the second item after restoring a thread with reused call IDs and o
         references: (result: unknown) => (result as typeof wines).map(({ internalSku }) => internalSku),
       },
       getWineDetails: tool({
-        kind: ToolKind.Read,
+        kind: 'read',
         description: 'Wine details',
         inputSchema: z.strictObject({ id: z.string() }),
         execute: details,
@@ -111,7 +111,7 @@ it.each(
     decide: accept,
     tools: {
       search: tool({
-        kind: ToolKind.Read,
+        kind: 'read',
         description: 'Wine lookup',
         inputSchema: z.strictObject({ q: z.string() }),
         execute,

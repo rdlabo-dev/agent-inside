@@ -1,4 +1,4 @@
-import { createAgent, tool, ToolKind } from '../index.js';
+import { createAgent, tool } from '../index.js';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { StructuredTransport, DecisionProvider } from '../types/provider.js';
@@ -17,7 +17,7 @@ const decide: DecisionProvider = async ({ questions }) => {
 it('allows a previously rejected read after new evidence justifies it', async () => {
   const seen: string[] = [];
   const stock = tool({
-    kind: ToolKind.Read,
+    kind: 'read',
     description: 'Stock',
     inputSchema: z.object({ sku: z.string() }),
     execute({ sku }) {
@@ -121,7 +121,7 @@ it.each(['stock', 'other'])('drafts after a repeated completed lookup with route
   const routed = route === 'stock';
   const { ReplyTool } = await import('../tools/replies.js');
   const lookup = vi.fn(() => ({ count: 17 }));
-  const stock = tool({ kind: ToolKind.Read, description: 'Stock', inputSchema: z.strictObject({}), execute: lookup });
+  const stock = tool({ kind: 'read', description: 'Stock', inputSchema: z.strictObject({}), execute: lookup });
   const choice = (choice: string) => ({ type: 'choice', choice, confidence: 1 });
   const reviewed: unknown[] = [];
   const mockDecision: DecisionProvider = async ({ questions, state }) => {

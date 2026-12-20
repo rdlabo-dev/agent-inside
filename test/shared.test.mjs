@@ -3,7 +3,7 @@ import { openAiModels } from '../examples/typescript/support/models.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { tool, ToolKind } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 
 import { bindTools } from '@agent-inside/core/tools';
 import { createMcpServer } from '@agent-inside/mcp';
@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { connect, localAuth, principal } from '../examples/typescript/support/local-auth.mjs';
 import { Scope, tools } from '../examples/typescript/support/staff.mjs';
 import { inventoryScreen, publicHistory } from '../examples/typescript/screen.mjs';
-import { workersProvider } from '@agent-inside/core/cloudflare';
+import { workersWithJev } from '../examples/typescript/support/workers.mjs';
 import { actionSdk, lockedStore } from '../sdk/typescript/core/test/action-fixture.mjs';
 import { runOfflineExample } from './offline-example.mjs';
 
@@ -53,7 +53,7 @@ async function setup(t, confirmation = false, skuSchema = z.string(), preview = 
     {
       reserve: tool({
         enabled: ctx => ctx.active,
-        kind: ToolKind.Action,
+        kind: 'action',
         description: 'Reserve stock',
         inputSchema: z.strictObject({ sku: skuSchema }),
         ...(!confirmation && { approval: 'not_required' }),
@@ -191,7 +191,7 @@ test('MCP requires explicit availability even for an otherwise public chat tool'
   const auth = localAuth(async () => null);
   const tools = {
     stock: tool({
-      kind: ToolKind.Read,
+      kind: 'read',
       description: 'Stock',
       inputSchema: z.object({}),
       execute: () => 12,
@@ -293,7 +293,7 @@ test('screen and MCP share the same read and honor permission removal on the nex
     },
   };
   const choice = choice => ({ type: 'choice', choice, confidence: 1 });
-  const provider = workersProvider(
+  const provider = workersWithJev(
     {
       async run(_, body) {
         if (body.questions) {
@@ -362,7 +362,7 @@ test('authenticated MCP advertises the application ISO date schema', async t => 
   }));
   const stock = tool({
     enabled: ctx => ctx.canRead,
-    kind: ToolKind.Read,
+    kind: 'read',
     description: 'Read stock',
     inputSchema: z.strictObject({ date: z.iso.date() }),
     execute: ({ date }) => ({ date }),

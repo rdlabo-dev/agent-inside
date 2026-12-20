@@ -1,9 +1,9 @@
 import { createMcpServer } from '@agent-inside/mcp';
-import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
+import { tool, type ToolContext } from '@agent-inside/core';
 import { z } from 'zod';
 
 const stock = tool({
-  kind: ToolKind.Read,
+  kind: 'read',
   description: 'stock',
   inputSchema: z.object({}),
   execute: (_, { context }: ToolContext<{ tenant: string }>) => context.tenant,

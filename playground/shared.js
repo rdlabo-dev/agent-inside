@@ -1,4 +1,4 @@
-import { tool, ToolKind } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 
 const inventory = new Map([
@@ -16,7 +16,6 @@ export const context = { canReadInventory: true };
 export const tools = {
   stock: tool({
     enabled: canRead,
-    kind: ToolKind.Read,
     description: 'Read the current bottle count for a SKU',
     inputSchema,
     outputSchema: z.object({ sku: z.string(), count: z.int() }),
@@ -24,7 +23,6 @@ export const tools = {
   }),
   shortage: tool({
     enabled: canRead,
-    kind: ToolKind.Read,
     description: 'How many more bottles are needed to reach 20?',
     inputSchema,
     outputSchema: z.object({ sku: z.string(), missing: z.int() }),

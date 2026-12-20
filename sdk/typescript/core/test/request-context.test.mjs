@@ -3,8 +3,8 @@ import { createAgent } from '@agent-inside/core';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { ToolKind, tool } from '@agent-inside/core';
-import { workersProvider } from '@agent-inside/core/cloudflare';
+import { tool } from '@agent-inside/core';
+import { workersWithJev } from '../../../../examples/typescript/support/workers.mjs';
 
 for (const oversized of [false, true])
   test(
@@ -14,7 +14,7 @@ for (const oversized of [false, true])
     async () => {
       const prompts = [];
       let reads = 0;
-      const model = workersProvider(
+      const model = workersWithJev(
         {
           async run(_, body) {
             prompts.push(JSON.stringify(body));
@@ -43,7 +43,7 @@ for (const oversized of [false, true])
         { models: openAiModels('') },
       );
       const stock = tool({
-        kind: ToolKind.Read,
+        kind: 'read',
         description: 'Check stock',
         paginate: true,
         outputSchema: z.object({ items: z.array(z.string()) }),

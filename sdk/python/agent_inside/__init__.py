@@ -3,6 +3,6 @@
 from ._agent import Agent
 from ._contracts import Interrupt, Metered, ProviderFailure, Result, Usage
 from ._thread import Thread
-from ._tools import ToolKind, tool
+from ._tools import tool
 
-__all__ = ["Agent", "Interrupt", "Metered", "ProviderFailure", "Result", "Thread", "Usage", "ToolKind", "tool"]
+__all__ = ["Agent", "Interrupt", "Metered", "ProviderFailure", "Result", "Thread", "Usage", "tool"]

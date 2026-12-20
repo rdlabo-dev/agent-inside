@@ -1,4 +1,4 @@
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { tools } from './support/inventory.mjs';
 import { localProvider as provider } from './support/local-provider.mjs';
 

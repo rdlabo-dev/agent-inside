@@ -1,6 +1,5 @@
 import type { ModelMessage } from 'ai';
 import type { ToolCall, BoundOptions } from './tool.js';
-import type { PortableRead } from '../tools/registry.js';
 
 // Internal model state for a single inference step.
 export interface ModelContext {
@@ -21,12 +20,5 @@ export interface AssistantTool extends BoundOptions {
   // reply actually presented. Without it the whole result is retained.
   retain?(result: unknown): unknown;
   // App-only data kept on the entry — never rendered into model input.
-  references?(result: unknown): unknown;
-}
-
-// Session history projections for a public read.
-export interface AssistantToolSpec extends BoundOptions {
-  tool: PortableRead<object, unknown>;
-  retain?(result: unknown): unknown;
   references?(result: unknown): unknown;
 }

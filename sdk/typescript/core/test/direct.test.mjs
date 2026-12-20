@@ -2,14 +2,14 @@ import { openAiModels } from '../../../../examples/typescript/support/models.mjs
 import { handleAgent } from '../../../../examples/typescript/server.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAgent, tool, ToolKind } from '@agent-inside/core';
-import { workersProvider } from '@agent-inside/core/cloudflare';
+import { createAgent, tool } from '@agent-inside/core';
+import { workersWithJev } from '../../../../examples/typescript/support/workers.mjs';
 import { z } from 'zod';
 
 const stock = { description: 'Check stock', inputSchema: z.strictObject({ sku: z.string() }) };
 function workers(steps, verdict = 'accept') {
   const requests = [];
-  const provider = workersProvider(
+  const provider = workersWithJev(
     {
       async run(model, body) {
         requests.push({ model, body });
@@ -40,7 +40,7 @@ test('direct preset runs a declared read and resumes with its own history and ac
   const tools = {
     stock: tool({
       ...stock,
-      kind: ToolKind.Read,
+      kind: 'read',
       execute({ sku }) {
         reads.push(sku);
         return { count: 12 };
@@ -85,7 +85,7 @@ test('direct review receives the current question once and retains identical his
   const question = 'How many red bottles?';
   const { provider, requests } = workers([answer, ['stock', { sku: 'red' }], answer]);
   const tools = {
-    stock: tool({ ...stock, kind: ToolKind.Read, execute: () => ({ count: 12 }) }),
+    stock: tool({ ...stock, kind: 'read', execute: () => ({ count: 12 }) }),
   };
   const thread = createAgent({ model: provider, tools }).thread();
   await thread.run(question);
@@ -118,7 +118,7 @@ test('confirmation is separate from review, and action results stay private', as
       writes = 0;
     const reserve = tool({
       ...stock,
-      kind: ToolKind.Action,
+      kind: 'action',
       ...(allowed && { approval: 'not_required' }),
       preview() {
         approvals++;
@@ -240,7 +240,7 @@ test('Workers binds approval, execution and metering to one scoped request', asy
   const seen = [];
   const reserve = tool({
     ...stock,
-    kind: ToolKind.Action,
+    kind: 'action',
     preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
     approval(_, options) {
       seen.push(options.context);
@@ -270,12 +270,12 @@ test('a proposal yields only a safe public status and cancelled approval never w
     ['draft', { sku: 'red' }],
     ['reserve', { sku: 'red' }],
   ]);
-  const draft = tool({ ...stock, kind: ToolKind.Proposal });
+  const draft = tool({ ...stock, kind: 'proposal' });
   const controller = new AbortController();
   let writes = 0;
   const reserve = tool({
     ...stock,
-    kind: ToolKind.Action,
+    kind: 'action',
     preview() {
       controller.abort();
       return { revision: '1', summary: 'Reserve', changes: {} };
@@ -329,10 +329,10 @@ test('Workers filters reads and actions before routing and preserves only reply 
   let executions = 0;
   const hidden = { ...stock, enabled: false, description: 'Private tool', execute: () => ++executions };
   const tools = {
-    secretRead: tool({ ...hidden, kind: ToolKind.Read }),
+    secretRead: tool({ ...hidden, kind: 'read' }),
     reserve: tool({
       ...hidden,
-      kind: ToolKind.Action,
+      kind: 'action',
       approval: 'not_required',
       preview() {
         executions++;
@@ -362,7 +362,7 @@ test('Workers narrows Jev and execution per request without rebuilding the regis
       registrations++;
       return tool({
         ...stock,
-        kind: ToolKind.Read,
+        kind: 'read',
         enabled: ctx => !ctx.restricted,
         execute() {
           seen.push('stock');
@@ -372,7 +372,7 @@ test('Workers narrows Jev and execution per request without rebuilding the regis
     },
     hidden: tool({
       ...stock,
-      kind: ToolKind.Read,
+      kind: 'read',
       description: 'Do not expose',
       enabled: false,
       execute() {
@@ -380,7 +380,7 @@ test('Workers narrows Jev and execution per request without rebuilding the regis
         return 0;
       },
     }),
-    draft: tool({ ...stock, kind: ToolKind.Proposal }),
+    draft: tool({ ...stock, kind: 'proposal' }),
   };
   const agent = createAgent({ model: provider, tools });
   const session = { scope: ['venue', 'bob'], context: {} };
@@ -400,7 +400,7 @@ test('Workers narrows Jev and execution per request without rebuilding the regis
 
 test('direct agents report a step limit on an unfinished read', async () => {
   const { provider } = workers([['stock', { sku: 'red' }]]);
-  const tools = { stock: tool({ ...stock, kind: ToolKind.Read, execute: () => ({ count: 12 }) }) };
+  const tools = { stock: tool({ ...stock, kind: 'read', execute: () => ({ count: 12 }) }) };
   const turn = await createAgent({ model: provider, tools }).run('red', { limits: { maxSteps: 1 } });
   assert.equal(turn.finishReason, 'max_steps');
   assert.equal('output' in turn, false);
@@ -419,7 +419,7 @@ test('the default five read steps can be overridden and narrowed per request', a
     ]);
     const agent = createAgent({
       model: provider,
-      tools: { stock: tool({ ...stock, kind: ToolKind.Read, execute: () => ({ count: 12 }) }) },
+      tools: { stock: tool({ ...stock, kind: 'read', execute: () => ({ count: 12 }) }) },
     });
     const result = await agent.run('stock', { limits: { maxSteps: request } });
     assert.equal(requests.filter(({ body }) => !body.questions).length, expected);
@@ -474,7 +474,7 @@ test('direct async read validation is reused for execution and retains history',
     tools: {
       stock: tool({
         ...stock,
-        kind: ToolKind.Read,
+        kind: 'read',
         inputSchema: z.object({
           sku: z.string().refine(async value => {
             checks++;

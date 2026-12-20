@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { memoryThreadStore, tool, ToolKind } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { memoryThreadStore, tool, createAgent } from '@agent-inside/core';
 import { inventory, lookup } from '../support/inventory.mjs';
 import { offlineProvider } from '../support/local-provider.mjs';
 
@@ -14,7 +13,6 @@ await journey(15, 5);
 async function journey(redCount, expected) {
   const orders = [];
   const order = tool({
-    kind: ToolKind.Action,
     description: 'Order bottles for dinner service',
     inputSchema: z.strictObject({ sku: z.enum(['red', 'white']), bottles: z.int().positive() }),
     preview: ({ sku, bottles }) => ({

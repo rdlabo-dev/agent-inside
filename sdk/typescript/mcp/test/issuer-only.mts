@@ -1,7 +1,7 @@
 // Compiled and run by scripts/consumer.mjs in an isolated tarball install.
 import assert from 'node:assert/strict';
 import { createAuth } from '@agent-inside/auth';
-import { tool, ToolKind } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 import { createMcpServer } from '@agent-inside/mcp';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 
@@ -32,7 +32,7 @@ const auth = createAuth({
 assert.ok(!('tokens' in auth));
 assert.deepEqual((await auth.metadata().json()).authorization_servers, [issuer]);
 const stock = tool({
-  kind: ToolKind.Read,
+  kind: 'read',
   enabled: (ctx: { read: boolean }) => ctx.read,
   description: 'Count bottles',
   execute: () => ({ count: ++calls }),
@@ -127,7 +127,7 @@ for (const token of ['wrong', 'expired']) {
   assert.ok(denial instanceof Response && denial.status === 401);
 }
 const book = tool({
-  kind: ToolKind.Action,
+  kind: 'action',
   enabled: (ctx: { scopes: readonly string[] }) => ctx.scopes.includes('write'),
   description: 'Book',
   preview: () => ({ revision: '1', summary: 'Book', changes: {} }),

@@ -1,13 +1,11 @@
 import { modelTiers } from '../models.js';
-import { cachedTokens, FailedDecision } from '../failure.js';
-import { reportedCost } from '../../usage/cost.js';
-import { gatewayResult, record } from './usage.js';
+import { automaticClassification, modelDecisions } from '../../routing/model-decisions.js';
+import { gatewayResult } from './usage.js';
 import { defaultMaxOutputTokens, requestTimeout } from '../../usage/limits.js';
 import type { StructuredFactory } from '../../agent/structured.js';
-import type { Tier, DecisionProvider } from '../../types/provider.js';
+import type { Tier, DecisionProvider, StructuredTransport } from '../../types/provider.js';
 
 // Structural boundary so the core can compile and run without Workers types.
-const jevModel = 'typesafe/jev-1.14.0';
 type ResponsesModel = `openai/${string}`;
 type Binding<Model extends string> = {
   /** Run the selected model through the configured gateway. */
@@ -20,46 +18,10 @@ type Binding<Model extends string> = {
   ): Promise<unknown>;
 };
 
-/** Jev decision function backed by the Workers AI gateway. */
-export function workersJev(ai: Binding<typeof jevModel>, gatewayId: string): DecisionProvider {
-  const model = jevModel;
-  return async ({ state, questions }, signal) => {
-    const requestTimeoutMs = requestTimeout(signal, 1800, 1000);
-    const result = await ai
-      .run(
-        model,
-        { state, questions },
-        {
-          gateway: { id: gatewayId, skipCache: true, collectLog: false, requestTimeoutMs },
-        },
-      )
-      .then(raw => gatewayResult(raw))
-      .catch(error => new FailedDecision(error, model));
-    if (result instanceof FailedDecision) return result;
-    const report = record(result) && record(result.usage) ? result.usage : {};
-    const cost = reportedCost(report.cost);
-    const { input_tokens: inputTokens, output_tokens: outputTokens } = report;
-    if (
-      !record(result) ||
-      typeof inputTokens !== 'number' ||
-      typeof outputTokens !== 'number' ||
-      ![inputTokens, outputTokens].every(n => Number.isSafeInteger(n) && n >= 0)
-    )
-      return new FailedDecision({ usage: { ...report, cost } }, model);
-    return {
-      answers: result.answers,
-      model,
-      inputTokens,
-      outputTokens,
-      cachedInputTokens: cachedTokens(report),
-      tokens: inputTokens + outputTokens,
-      ...(cost !== undefined && { cost }),
-    };
-  };
-}
-
 /** Request overrides and the default generation output limit. */
 export interface WorkersProviderOptions {
+  /** Defaults to the routine Responses model. */
+  decide?: (...args: [...Parameters<DecisionProvider>, requestTimeoutMs?: number]) => ReturnType<DecisionProvider>;
   /** OpenAI model IDs without the gateway prefix. */
   models: string | Readonly<Record<Tier, string>>;
   /** Per-generation timeout in milliseconds, at least 1000. */
@@ -91,16 +53,16 @@ function responsesRequest(ai: Binding<ResponsesModel>, gatewayId: string, option
   };
 }
 
-// Lazy loading keeps the binding-only Jev helper usable without Responses dependencies.
-/** Workers AI binding supporting both decisions and generation. */
-export type WorkersProviderBinding = Binding<typeof jevModel> & Binding<ResponsesModel>;
-/** Structured provider (Jev + Responses transport) backed by Workers bindings. */
+/** Workers AI binding for Responses requests. */
+export type WorkersProviderBinding = Binding<ResponsesModel>;
+/** Run a Responses transport through an existing Workers binding. */
 export function workersProvider(
   ai: WorkersProviderBinding,
   gatewayId: string,
   options: WorkersProviderOptions,
 ): StructuredFactory & { models: Record<Tier, string>; supportsMaxOutputTokens: true } {
-  const { timeoutMs, maxOutputTokens } = options;
+  const { timeoutMs, maxOutputTokens, decide } = options;
+  if (decide !== undefined && typeof decide !== 'function') throw new TypeError('Expected a decision callback');
   if ('deadline' in options || 'deadlineMs' in options) throw new RangeError('Use limits.timeoutMs on each run');
   if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000))
     throw new RangeError('Invalid request timeout');
@@ -117,12 +79,16 @@ export function workersProvider(
             ? { effort: 'low', maxOutputTokens: Math.ceil(max / 2) }
             : { effort: 'medium', maxOutputTokens: max }),
     });
+    const transport: StructuredTransport = async (query, selected) => {
+      const { responsesTransport } = await import('../responses.js');
+      return responsesTransport((model, body) => request(model, body, query.signal))(query, selected);
+    };
     return {
-      decide: workersJev(ai, gatewayId),
-      async transport(query, selected) {
-        const { responsesTransport } = await import('../responses.js');
-        return responsesTransport((model, body) => request(model, body, query.signal))(query, selected);
-      },
+      [automaticClassification]: decide === undefined,
+      decide: decide
+        ? (input, signal) => decide(input, signal, requestTimeout(signal, timeoutMs ?? 30_000, 1000))
+        : modelDecisions(transport, models.routine),
+      transport,
     };
   };
   return Object.assign(connect, {

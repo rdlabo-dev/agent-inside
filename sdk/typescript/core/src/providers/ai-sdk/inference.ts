@@ -1,7 +1,7 @@
 import policy from '../../loop/policy.js';
 import { modelUsage } from '../inference.js';
 import { unsupported } from './media.js';
-import { ToolChoiceViolationError, generateText, type LanguageModel, type ModelMessage, type ToolSet } from 'ai';
+import type { LanguageModel, ModelMessage, ToolSet } from 'ai';
 import { aiSdkUsage, fromAiSdkResult } from './messages.js';
 import { requestFailed } from '../failure.js';
 import type { usageLedger } from '../../usage/accounting.js';
@@ -9,16 +9,19 @@ import type { turnGeneration } from '../../loop/generation.js';
 import type { liveHistory } from '../../context/live-history.js';
 
 // Meter SDK calls before interpreting the output, including discarded drafts.
-export function sdkInference(options: {
-  ledger: ReturnType<typeof usageLedger>;
-  generation: ReturnType<typeof turnGeneration>;
-  live: ReturnType<typeof liveHistory>;
-  limits: ReadonlyMap<string, number>;
-  routine: LanguageModel;
-  hasAttachments: boolean;
-  maxOutputTokens?: number;
-  signal?: AbortSignal;
-}) {
+export function sdkInference(
+  { generateText, ToolChoiceViolationError }: typeof import('ai'),
+  options: {
+    ledger: ReturnType<typeof usageLedger>;
+    generation: ReturnType<typeof turnGeneration>;
+    live: ReturnType<typeof liveHistory>;
+    limits: ReadonlyMap<string, number>;
+    routine: LanguageModel;
+    hasAttachments: boolean;
+    maxOutputTokens?: number;
+    signal?: AbortSignal;
+  },
+) {
   const { ledger, generation, live, limits, signal } = options;
   function failed(stage: 'generate' | 'compact', model: string) {
     return (error: unknown) => {

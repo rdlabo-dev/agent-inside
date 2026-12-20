@@ -12,6 +12,24 @@ Request overrides and the default generation output limit.
 
 #### Properties
 
+##### decide?
+
+```ts
+decide?: (...args: [input: DecisionInput, signal?: AbortSignal, requestTimeoutMs?: number]) => Promise<ModelUsage & object | undefined>;
+```
+
+Defaults to the routine Responses model.
+
+###### Parameters
+
+| Parameter | Type                                                                                  |
+| --------- | ------------------------------------------------------------------------------------- |
+| ...`args` | \[`input`: `DecisionInput`, `signal?`: `AbortSignal`, `requestTimeoutMs?`: `number`\] |
+
+###### Returns
+
+`Promise`\<`ModelUsage` & `object` \| `undefined`\>
+
 ##### maxOutputTokens?
 
 ```ts
@@ -71,33 +89,12 @@ maxOutputTokens: number;
 ### WorkersProviderBinding
 
 ```ts
-type WorkersProviderBinding = Binding<typeof jevModel> & Binding<ResponsesModel>;
+type WorkersProviderBinding = Binding<ResponsesModel>;
 ```
 
-Workers AI binding supporting both decisions and generation.
+Workers AI binding for Responses requests.
 
 ## Functions
-
-### workersJev()
-
-```ts
-function workersJev(ai: Binding<'typesafe/jev-1.14.0'>, gatewayId: string): DecisionProvider;
-```
-
-Jev decision function backed by the Workers AI gateway.
-
-#### Parameters
-
-| Parameter   | Type                                 |
-| ----------- | ------------------------------------ |
-| `ai`        | `Binding`\<`"typesafe/jev-1.14.0"`\> |
-| `gatewayId` | `string`                             |
-
-#### Returns
-
-[`DecisionProvider`](@agent-inside.core.provider.md#decisionprovider)
-
----
 
 ### workersProvider()
 
@@ -109,7 +106,7 @@ function workersProvider(
 ): StructuredFactory & object;
 ```
 
-Structured provider (Jev + Responses transport) backed by Workers bindings.
+Run a Responses transport through an existing Workers binding.
 
 #### Parameters
 

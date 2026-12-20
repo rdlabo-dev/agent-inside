@@ -2,7 +2,7 @@ import { openAiModels } from '../examples/typescript/support/models.mjs';
 // Synthetic generation and charges for local replay and capturing review inputs.
 import assert from 'node:assert/strict';
 import { MockLanguageModelV4 } from 'ai/test';
-import { workersProvider } from '@agent-inside/core/cloudflare';
+import { workersWithJev } from '../examples/typescript/support/workers.mjs';
 
 export const ids = { routine: 'routine', reasoning: 'reasoning', advanced: 'advanced' };
 function choice(choice) {
@@ -37,7 +37,7 @@ export function replay(
       : { review: choice(review(state.proposal, input)) };
   }
   if (workers)
-    return workersProvider(
+    return workersWithJev(
       {
         async run(_, body) {
           if (body.questions) {

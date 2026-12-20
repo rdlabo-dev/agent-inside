@@ -5,7 +5,7 @@ from enum import IntEnum
 from pathlib import Path
 from typing import Literal, NotRequired, TypedDict
 
-from agent_inside import Agent, Metered, ProviderFailure, Result, ToolKind, Usage, tool
+from agent_inside import Agent, Metered, ProviderFailure, Result, Usage, tool
 from thread_store import PendingJournal, action_thread, memory_store
 
 
@@ -200,7 +200,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     queue.append("cancel")
                     return Metered("accept", 1)
 
-            @tool(kind=ToolKind.ACTION)
+            @tool(kind="action")
             def reserve(*, expected_version):
                 self.fail("stale write")
 
@@ -286,7 +286,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
         written = []
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(lines: list[Line], *, expected_version):
             written.append(lines)
             return "Reserved."
@@ -320,7 +320,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_steering_prevents_stale_approval_and_reselects_history(self):
         pending, writes = Steering(), []
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(*, expected_version):
             writes.append(True)
             return "saved"
@@ -372,7 +372,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_write_seals_steering_before_approval(self):
         pending = Steering()
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(*, expected_version):
             pending.append("new input")
             return "saved"
@@ -446,7 +446,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 ).fetchone()
                 return {"status": "completed", "text": str(row[0])} if row else {"status": "unknown"}
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def updateReservation(reservationId: str, guests: int, *, expected_version: str):
             executions.append((reservationId, guests, expected_version))
             changed = db.execute(
@@ -540,7 +540,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_resume_authorizes_exact_saved_action_and_losing_claim_stops(self):
         writes = []
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(sku: str, *, expected_version):
             writes.append(sku)
             return "Reserved"
@@ -723,7 +723,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             def reconcile(self, proposal):
                 return {"status": "completed", "text": "saved"}
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(*, expected_version):
             raise ConnectionError()
 
@@ -743,7 +743,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_token_limit_stops_a_write_before_approval(self):
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def write(*, expected_version):
             self.fail("unexpected write")
 
@@ -773,7 +773,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         def stock(sku: str):
             self.fail("read dispatched")
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(sku: str, *, expected_version):
             self.fail("write dispatched")
 
@@ -802,7 +802,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_blank_receipt_never_completes_or_repeats_a_write(self):
         writes = []
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(*, expected_version):
             writes.append(True)
             return "  "
@@ -845,7 +845,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_history_review_and_execution_share_the_original_proposal(self):
         seen = []
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(sku: str, *, expected_version):
             seen.append(sku)
             return "Reserved"
@@ -919,7 +919,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         committed = asyncio.Event()
         writes = []
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         async def reserve(sku: str, *, expected_version):
             writes.append(sku)
             committed.set()
@@ -946,7 +946,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_cancelled_approval_cannot_claim_or_dispatch(self):
         events = []
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(*, expected_version):
             events.append("write")
             return "Reserved"
@@ -1068,7 +1068,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_budget_stops_new_work_and_counts_the_whole_response(self):
         for cap, total in [(0, 0), (1, 2), (3, 69), (70, 71), (71, 71)]:
 
-            @tool(kind=ToolKind.ACTION)
+            @tool(kind="action")
             def reserve(*, expected_version):
                 self.fail("over-budget write")
 
@@ -1119,7 +1119,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(provider.reviews, [])
 
     async def test_no_write_without_explicit_approval(self):
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(sku: str, *, expected_version):
             self.fail("unapproved action")
 
@@ -1137,7 +1137,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_mutating_a_public_preview_cannot_change_the_approved_write(self):
         writes = []
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         async def reserve(sku: str, *, expected_version):
             writes.append(sku)
             return "Reserved " + sku
@@ -1211,7 +1211,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         stopped = await Agent(Script(failure)).run("red", limits={"token_budget": 4})
         self.assertEqual(stopped.finish_reason, "budget_exceeded")
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(*, expected_version):
             self.fail("unexpected write")
 
@@ -1223,7 +1223,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
     async def test_no_retry_on_uncertain_write(self):
         writes = []
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(*, expected_version):
             writes.append(1)
             raise OSError("receipt unavailable")
@@ -1236,7 +1236,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(writes, [1])
 
     async def test_journal_never_redispatches_a_claimed_write(self):
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(sku: str, *, expected_version):
             self.fail("unexpected dispatch")
 
@@ -1277,7 +1277,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         def stock(sku: str):
             self.fail("rejected read")
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(sku: str, *, expected_version):
             self.fail("unexpected write")
 
@@ -1308,7 +1308,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         def stock(sku: str):
             return 12
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind="action")
         def reserve(sku: str, *, expected_version):
             self.fail("unexpected write")
 

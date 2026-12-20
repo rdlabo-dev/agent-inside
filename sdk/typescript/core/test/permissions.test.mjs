@@ -3,7 +3,6 @@ import { bindOperation } from '../dist/tools/define.js';
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ToolKind } from '@agent-inside/core';
 import { fixtureAgent as createAgent } from './runtime-fixture.mjs';
 import { createAgent as createPublicAgent, tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
@@ -14,7 +13,7 @@ const principal = { userId: 'alice', tenantId: 'org', scopeId: 'A' };
 const { stock } = {
   stock: tool({
     enabled: ctx => ctx.canRead && ctx.canSeeCost,
-    kind: ToolKind.Read,
+    kind: 'read',
     description: 'stock',
     inputSchema: z.object({ sku: z.string() }),
     execute: ({ sku }, { context }) => ({ sku, count: context.count }),
@@ -118,11 +117,11 @@ test('low-level builders never discard permission declarations', () => {
     inputSchema: z.object({}),
     execute: () => 5,
   };
-  assert.throws(() => bindOperation({ ...restricted, kind: ToolKind.Read }), /permissions/);
+  assert.throws(() => bindOperation({ ...restricted, kind: 'read' }), /permissions/);
   const { name, ...definition } = restricted;
-  assert.throws(() => tool({ ...definition, kind: ToolKind.Read }), /permissions/);
+  assert.throws(() => tool({ ...definition, kind: 'read' }), /permissions/);
   const action = { ...restricted, approval: 'not_required' };
-  assert.throws(() => bindOperation({ ...action, kind: ToolKind.Action }), /permissions/);
+  assert.throws(() => bindOperation({ ...action, kind: 'action' }), /permissions/);
 });
 
 test('reject misplaced auth, including inherited configuration', async () => {
@@ -236,7 +235,7 @@ for (const when of ['generation', 'approval', 'resume']) {
 }
 
 test('a Workers read cannot use the membership that offered it after revocation', async () => {
-  const { workersProvider } = await import('@agent-inside/core/cloudflare');
+  const { workersWithJev } = await import('../../../../examples/typescript/support/workers.mjs');
   let active = true,
     reads = 0;
   const context = async () => (active ? policy.context : null);
@@ -249,7 +248,7 @@ test('a Workers read cannot use the membership that offered it after revocation'
       execute: () => ++reads,
     }),
   };
-  const provider = workersProvider(
+  const provider = workersWithJev(
     {
       async run(_, body) {
         if (body.questions) {
@@ -422,7 +421,7 @@ test('standalone tools reject disabled or asynchronous predicates before dispatc
 
 test('a misspelled enabled policy cannot silently expose a tool', () => {
   assert.throws(
-    () => tool({ kind: ToolKind.Read, description: 'Check', enable: false, execute: assert.fail }),
+    () => tool({ kind: 'read', description: 'Check', enable: false, execute: assert.fail }),
     /Unsupported tool setting: enable/,
   );
 });

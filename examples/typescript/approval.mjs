@@ -5,8 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
-import { ToolKind, tool } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { tool, createAgent } from '@agent-inside/core';
 
 import { createAgentClient } from '@agent-inside/core/client';
 import { agentError, readAgentRequest } from '@agent-inside/core';
@@ -21,7 +20,6 @@ function total(guests) {
 const inputSchema = z.strictObject({ guests: z.int().min(1).max(6) });
 const update = tool({
   enabled: ctx => ctx.canChange,
-  kind: ToolKind.Action,
   description: 'Change the party size of the selected booking',
   inputSchema,
   preview({ guests }, { context }) {
@@ -42,7 +40,6 @@ const update = tool({
 });
 const tools = {
   quote: tool({
-    kind: ToolKind.Read,
     description: 'Estimate the booking total',
     enabled: ctx => ctx.canView,
     inputSchema,

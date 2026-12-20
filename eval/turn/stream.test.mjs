@@ -1,5 +1,5 @@
 import { openAiModels } from '../../examples/typescript/support/models.mjs';
-import { workersProvider } from '@agent-inside/core/cloudflare';
+import { workersWithJev } from '../../examples/typescript/support/workers.mjs';
 import { direct } from './direct.mjs';
 import { fixture, instructions, tasks } from '../../eval/cases.mjs';
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ test('stream announces an offered tool only, then cancellation prevents review a
     calls = [],
     requests = [],
     progress = [];
-  const provider = workersProvider(
+  const provider = workersWithJev(
     {
       async run(_, body) {
         requests.push(body);
@@ -116,7 +116,7 @@ test('a running Workers read receives the signal and cancellation prevents anoth
 
 test('non-finite limits cannot become absent during JSON encoding', async () => {
   let calls = 0;
-  const provider = workersProvider(
+  const provider = workersWithJev(
     {
       async run() {
         calls++;
@@ -240,7 +240,7 @@ test('invalid limits prevent even a metered classifier from starting', async () 
   ]) {
     await assert.rejects(
       direct({
-        provider: workersProvider(
+        provider: workersWithJev(
           {
             async run() {
               throw Error('unexpected generation');
@@ -263,7 +263,7 @@ test('invalid limits prevent even a metered classifier from starting', async () 
 
 test('zero generations skip classification and model calls', async () => {
   const result = await direct({
-    provider: workersProvider({ run: assert.fail }, 'qa', { models: openAiModels('') }),
+    provider: workersWithJev({ run: assert.fail }, 'qa', { models: openAiModels('') }),
     tools: {},
     instructions,
     question: 'Ready?',

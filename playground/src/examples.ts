@@ -26,7 +26,7 @@ app = create_mcp_server(
 
   const shared = demo === 'shared';
   if (file === 'agent')
-    return `import { createAgent } from '@agent-inside/core/ai-sdk';
+    return `import { createAgent } from '@agent-inside/core';
 import type { LanguageModel } from 'ai';
 import { ${shared ? 'context, ' : ''}tools } from './tools';
 

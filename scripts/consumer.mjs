@@ -51,7 +51,7 @@ function checkToolContract(cwd, sdk) {
     : `
     let writes = 0;
     export const catalog = {reserve: tool({
-          kind: ToolKind.Action, description: 'Reserve', inputSchema,
+          description: 'Reserve', inputSchema,
           approval: 'not_required',
           preview: ({ sku }) => ({ revision: 'v1', summary: 'Reserve ' + sku, changes: { sku: { after: sku } } }),
           execute({ sku }, { expectedVersion }) {
@@ -68,7 +68,7 @@ function checkToolContract(cwd, sdk) {
     join(cwd, 'contract.mts'),
     checks +
       `
-    import { ToolKind, tool } from '@agent-inside/core';
+    import { tool } from '@agent-inside/core';
     import { bindTools } from '@agent-inside/core/tools';
     import { z } from 'zod';
     const inputSchema = z.object({ sku: z.string() });
@@ -104,7 +104,7 @@ const consumers = {
   client: {
     packages: ['core'],
     peers: [],
-    entries: ['', '/client', '/provider', '/tools', '/openrouter', '/vercel'],
+    entries: ['', '/client', '/provider', '/tools'],
   },
   tools: { packages: ['core'], peers: ['zod'], entries: ['/cloudflare'] },
   runtime: { packages: ['core'], peers: ['ai', 'zod', '@types/node'], entries: ['', '/ai-sdk'] },
@@ -218,7 +218,7 @@ try {
         import assert from 'node:assert/strict';
         import { readFileSync } from 'node:fs';
         const core = JSON.parse(readFileSync('node_modules/@agent-inside/core/package.json', 'utf8'));
-        for (const path of ['access', 'portable', 'testing', 'context', 'context/schema', 'http', 'errors', 'presentation', 'structured', 'experimental/agent', 'experimental/structured'])
+        for (const path of ['openrouter', 'vercel', 'access', 'portable', 'testing', 'context', 'context/schema', 'http', 'errors', 'presentation', 'structured', 'experimental/agent', 'experimental/structured'])
           assert.throws(() => import.meta.resolve('@agent-inside/core/' + path), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
         for (const peer of [...Object.keys(core.peerDependencies), '@nestjs/common', '@agent-inside/mcp', '@agent-inside/auth', '@agent-inside/otel'])
           assert.throws(() => import.meta.resolve(peer), {code:'ERR_MODULE_NOT_FOUND'});

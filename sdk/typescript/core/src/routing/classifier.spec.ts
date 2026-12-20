@@ -1,6 +1,5 @@
 import { expect, it, vi } from 'vitest';
 import { createClassifier } from './classifier.js';
-import { openRouterJev } from '../providers/openrouter/decisions.js';
 import { runtime } from '../wasm.js';
 import { routeForTurn } from './route-model.js';
 
@@ -11,15 +10,17 @@ const intent = {
   criteria: { stock: 'inventory', other: 'other' },
 } as const;
 
-it('sends one OpenRouter Decisions request and accounts for both token counters', async () => {
+it('sends one decision request and accounts for both token counters', async () => {
   const create = vi.fn(async () => ({
     answers: {
       difficulty: { type: 'choice', choice: 'routine', confidence: 0.9 },
       intent: { type: 'choice', choice: 'stock' },
     },
-    usage: { inputTokens: 6, outputTokens: 3 },
+    tokens: 9,
+    inputTokens: 6,
+    outputTokens: 3,
   }));
-  const classify = createClassifier(openRouterJev({ create }), {
+  const classify = createClassifier(create, {
     context: { sku: 'red' },
     questions: { intent },
     criteria: { routine: 'Inventory lookup' },
@@ -28,15 +29,12 @@ it('sends one OpenRouter Decisions request and accounts for both token counters'
   expect(route).toMatchObject({ tier: 'routine', tokens: 9, metadata: { intent: 'stock' } });
   expect(create).toHaveBeenCalledTimes(1);
   expect(create).toHaveBeenCalledWith({
-    decisionsRequest: {
-      model: 'typesafe/jev-1.14',
-      state: { question: 'stock?', hasPriorContext: true, sku: 'red' },
-      questions: {
-        intent,
-        difficulty: expect.objectContaining({
-          criteria: expect.objectContaining({ routine: 'Inventory lookup', advanced: expect.any(String) }),
-        }),
-      },
+    state: { question: 'stock?', hasPriorContext: true, sku: 'red' },
+    questions: {
+      intent,
+      difficulty: expect.objectContaining({
+        criteria: expect.objectContaining({ routine: 'Inventory lookup', advanced: expect.any(String) }),
+      }),
     },
   });
 });

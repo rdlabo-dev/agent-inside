@@ -4,10 +4,9 @@ import { bindOperation } from '../dist/tools/define.js';
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ToolKind } from '@agent-inside/core';
 import { fixtureAgent as createAgent } from './runtime-fixture.mjs';
 import { tool } from '@agent-inside/core';
-import { workersProvider } from '@agent-inside/core/cloudflare';
+import { workersWithJev } from '../../../../examples/typescript/support/workers.mjs';
 import { createAgentClient } from '@agent-inside/core/client';
 import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
 import { tools } from '../../../../examples/typescript/support/inventory.mjs';
@@ -18,7 +17,7 @@ function choice(choice) {
 }
 function workers() {
   let first = true;
-  return workersProvider(
+  return workersWithJev(
     {
       async run(model, body) {
         if (body.questions)
@@ -65,7 +64,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
     test(name + ' ' + mode + ' reads inherited and non-enumerable options', async () => {
       let calls = 0;
       const stock = tool({
-        kind: ToolKind.Read,
+        kind: 'read',
         description: 'Stock',
         inputSchema: z.strictObject({ sku: z.string() }),
         execute() {
@@ -104,7 +103,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
           },
         };
         const stock = tool({
-          kind: ToolKind.Read,
+          kind: 'read',
           description: 'Stock',
           inputSchema: z.strictObject({ sku: z.string() }),
           execute({ sku }) {
@@ -150,7 +149,7 @@ import { tool as portable } from '@agent-inside/core';
 
 function actionWorkers(log) {
   let first = true;
-  return workersProvider(
+  return workersWithJev(
     {
       async run(model, body) {
         log.push(body);
@@ -191,7 +190,7 @@ function testAgentContract(name, connect) {
         let approvals = 0,
           writes = 0;
         const reserve = portable({
-          kind: ToolKind.Action,
+          kind: 'action',
           description: 'Reserve',
           inputSchema: z.strictObject({ sku: z.string() }),
           ...(!resume && { approval: 'not_required' }),
@@ -278,7 +277,7 @@ function testAgentContract(name, connect) {
       let writes = 0,
         projects = 0;
       const reserve = portable({
-        kind: ToolKind.Action,
+        kind: 'action',
         description: 'Reserve',
         inputSchema: z.strictObject({ sku: z.string() }),
         ...(mode !== 'denied' && { approval: 'not_required' }),
@@ -373,7 +372,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
     let transformed = 0,
       observed;
     const stock = tool({
-      kind: ToolKind.Read,
+      kind: 'read',
       description: 'Stock',
       inputSchema: z.strictObject({
         sku: z.string().transform(value => {
@@ -438,7 +437,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
     const { stock } = {
       stock: portable({
         enabled: ctx => ctx.canRead,
-        kind: ToolKind.Read,
+        kind: 'read',
         description: 'Stock',
         inputSchema: z.strictObject({ sku: z.string() }),
         execute({ sku }, { context }) {
@@ -471,7 +470,7 @@ for (const [transport, connect] of Object.entries({ direct: workers, sdk: () => 
         stock: portable({
           enabled: true,
           description: 'Stock',
-          kind: ToolKind.Read,
+          kind: 'read',
           inputSchema: z.object({}),
           execute: () => effects.push('tool'),
         }),
@@ -521,7 +520,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
       const events = [],
         effects = [];
       const stock = tool({
-        kind: ToolKind.Read,
+        kind: 'read',
         description: 'Stock',
         inputSchema: z.object({ sku: z.string() }),
         execute({ sku }) {
@@ -713,7 +712,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
   test(name + ' binds the action schema once even with resume enabled', () => {
     let defaults = 0;
     const reserve = portable({
-      kind: ToolKind.Action,
+      kind: 'action',
       description: 'Reserve',
       inputSchema: z.object({ sku: z.string().default(() => String(++defaults)) }),
       preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
@@ -735,7 +734,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       conversations = lockedStore();
     let current = 'v1';
     const reserve = portable({
-      kind: ToolKind.Action,
+      kind: 'action',
       description: 'reserve',
       inputSchema: z.object({ sku: z.string() }),
       preview: ({ sku }) => ({ summary: 'Reserve ' + sku, revision: current, changes: {} }),
@@ -862,7 +861,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
         model: workers(),
         tools: {
           reserve: tool({
-            kind: ToolKind.Read,
+            kind: 'read',
             description: 'Reserve',
             inputSchema: z.object({}),
             execute: assert.fail,
@@ -910,7 +909,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
     const log = [];
     let writes = 0;
     const reserve = portable({
-      kind: ToolKind.Action,
+      kind: 'action',
       description: 'Reserve',
       inputSchema: z.object({ sku: z.string() }),
       approval: 'not_required',
@@ -972,7 +971,7 @@ for (const [name, connect] of Object.entries({ sdk: actionSdk, direct: actionWor
       const { reserve } = {
         reserve: portable({
           enabled: true,
-          kind: ToolKind.Action,
+          kind: 'action',
           description: 'Reserve',
           inputSchema: z.object({ sku: z.string().transform(value => value + '!') }),
           preview: args => ({ summary: args.sku, revision: 'stock1', changes: {} }),
@@ -1026,7 +1025,7 @@ for (const [name, connect] of Object.entries({ sdk: actionSdk, direct: actionWor
 test('direct approval needs no model output capability', async () => {
   let writes = 0;
   const reserve = portable({
-    kind: ToolKind.Action,
+    kind: 'action',
     description: 'Reserve',
     inputSchema: z.object({ sku: z.string() }),
     preview: () => ({ summary: 'red', revision: '1', changes: {} }),
@@ -1050,7 +1049,7 @@ test('direct approval needs no model output capability', async () => {
 test('direct applies steering before dispatch exactly once', async () => {
   const log = [];
   const reserve = portable({
-    kind: ToolKind.Action,
+    kind: 'action',
     description: 'Reserve',
     inputSchema: z.object({ sku: z.string() }),
     approval: 'not_required',

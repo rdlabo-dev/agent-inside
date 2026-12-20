@@ -4,8 +4,7 @@ import { printEvent } from './support/trace.mjs';
 import assert from 'node:assert/strict';
 import { scriptedProvider } from './support/scripted-provider.mjs';
 import { z } from 'zod';
-import { ToolKind, tool } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { tool, createAgent } from '@agent-inside/core';
 
 const reads = [];
 const script = scriptedProvider();
@@ -14,7 +13,6 @@ let writes = 0;
 const inputSchema = z.strictObject({ sku: z.string() });
 const tools = {
   stock: tool({
-    kind: ToolKind.Read,
     description: 'Check stock',
     inputSchema,
     execute({ sku }) {
@@ -23,7 +21,6 @@ const tools = {
     },
   }),
   reserve: tool({
-    kind: ToolKind.Action,
     description: 'Reserve a bottle',
     inputSchema,
     preview: ({ sku }) => ({

@@ -1,6 +1,6 @@
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { OpenRouter } from '@openrouter/sdk';
-import { openRouterJev } from '@agent-inside/core/openrouter';
+import { openRouterJev } from './decisions.mjs';
 import { openAiModels } from './models.mjs';
 
 /** Preset connection for the managed assistant: Jev and three generation tiers. */

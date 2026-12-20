@@ -1,5 +1,5 @@
 // Compile the examples against the installed packages in strict and exact-optional mode.
-import { createAgent, ToolKind, tool, type Provider, type ToolContext, type ThreadStore } from '@agent-inside/core';
+import { createAgent, tool, type Provider, type ToolContext, type ThreadStore } from '@agent-inside/core';
 import { z } from 'zod';
 
 declare const model: Provider;
@@ -8,7 +8,7 @@ declare function requestApproval(interrupt: import('@agent-inside/core').Interru
 declare function reserveStock(quantity: number, key: string, expectedVersion: string): Promise<void>;
 
 const reserve = tool({
-  kind: ToolKind.Action,
+  kind: 'action',
   description: 'Reserve bottles',
   inputSchema: z.object({ quantity: z.number().int().positive() }),
   preview({ quantity }, { context }: ToolContext<{ inventory: number; revision: string }>) {

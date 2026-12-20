@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from agent_inside import Metered, ToolKind, tool
+from agent_inside import Metered, tool
 
 # Share the offline host fixtures. The SDK itself comes from the installed wheel.
 sys.path.append(str(Path(__file__).resolve().parents[2] / "sdk/python/tests"))
@@ -22,7 +22,7 @@ async def replay(case):
         calls.append("stock:" + sku)
         return 12 if sku == "red" else 4
 
-    @tool(kind=ToolKind.ACTION)
+    @tool(kind="action")
     async def reserve(sku: str, *, expected_version) -> str:
         assert expected_version == "v1"
         calls.append("reserve:" + sku)

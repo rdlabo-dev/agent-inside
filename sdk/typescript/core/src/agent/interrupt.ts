@@ -41,7 +41,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
     if (handler) handlers.set(operation.name, handler);
   }
   const interrupts = handlers.size > 0;
-  const { version, ttlMs = writePolicy.approvalTtlMs, checkpoints: enabled = false } = settings;
+  const { version, ttlMs = writePolicy.approvalTtlMs, checkpoints: enabled = !interrupts } = settings;
   if (typeof enabled !== 'boolean' || !(interrupts || enabled))
     throw new TypeError('Enable checkpoints for a read-only thread');
   if (

@@ -2,8 +2,7 @@
 import { bindTools } from '@agent-inside/core/tools';
 import assert from 'node:assert/strict';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { createAgent } from '@agent-inside/core/ai-sdk';
-import { ToolKind, tool } from '@agent-inside/core';
+import { createAgent, tool } from '@agent-inside/core';
 import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
 import { offlineProvider } from './support/local-provider.mjs';
@@ -11,7 +10,6 @@ import { offlineProvider } from './support/local-provider.mjs';
 const tools = bindTools({
   tables: tool({
     enabled: true,
-    kind: ToolKind.Read,
     description: 'Find tables tonight',
     inputSchema: z.object({ guests: z.int().min(1) }),
     outputSchema: z.array(z.string()),

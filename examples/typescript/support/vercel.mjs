@@ -1,5 +1,5 @@
 import { createGateway } from 'ai';
-import { vercelDecisions } from '@agent-inside/core/vercel';
+import { vercelDecisions } from './decisions.mjs';
 import { openAiModels } from './models.mjs';
 
 /** Vercel AI Gateway with Jev decisions and three tool-calling model tiers. */

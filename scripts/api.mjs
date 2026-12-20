@@ -196,12 +196,8 @@ for (const name of packages) {
       const declaration = reflection.getTargetReflectionDeep?.() ?? reflection;
       const comments = [declaration.comment, ...(declaration.signatures ?? []).map(signature => signature.comment)];
       list.push('- `' + name + '` ' + description(comments, name));
-      if (specifier === '@agent-inside/core' && value && ['createAgent', 'tool', 'ToolKind'].includes(name)) {
+      if (specifier === '@agent-inside/core' && value && ['createAgent', 'tool'].includes(name)) {
         operations.add(name === 'createAgent' ? 'Agent' : name);
-        if (name === 'ToolKind') {
-          for (const member of target.valueDeclaration.members)
-            operations.add('ToolKind.' + member.name.text.toUpperCase() + '=' + checker.getConstantValue(member));
-        }
       }
       const members = new Map();
       const visited = new Set();

@@ -1,4 +1,4 @@
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runOfflineExample } from '../../../../test/offline-example.mjs';
@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { tool } from '@agent-inside/core';
 
 test('Node: the public AI SDK agent reviews reads and restores only retained evidence', async () => {
-  const { openRouterJev } = await import('@agent-inside/core/openrouter');
+  const { openRouterJev } = await import('../../../../examples/typescript/support/decisions.mjs');
   const tools = {
     stock: {
       tool: tool({

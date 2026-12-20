@@ -10,7 +10,7 @@ npm install @agent-inside/core @agent-inside/otel '@opentelemetry/api@^1.10.0'
 ```
 
 Keep your existing [provider and tools](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/api.md#create-an-agent) and pass `onEvent` to each run you want to trace.
-For AI SDK providers, import `createAgent` from `@agent-inside/core/ai-sdk` and pass the model directly.
+For AI SDK providers, import `createAgent` from `@agent-inside/core` and pass the model directly.
 
 ```ts
 import { createAgent } from '@agent-inside/core';

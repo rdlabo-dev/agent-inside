@@ -1,4 +1,4 @@
-import { createAgent as createSdkAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent as createSdkAgent } from '@agent-inside/core';
 import { openAiModels } from '../../../../examples/typescript/support/models.mjs';
 import { bindOperation } from '../dist/tools/define.js';
 import { handleAgent } from '../../../../examples/typescript/server.mjs';
@@ -7,7 +7,8 @@ import test from 'node:test';
 import { fixtureAgent as createAgent } from './runtime-fixture.mjs';
 import { openRouter } from '../../../../examples/typescript/support/openrouter.mjs';
 import { vercelGateway } from '../../../../examples/typescript/support/vercel.mjs';
-import { workersJev, workersProvider } from '@agent-inside/core/cloudflare';
+import { workersJev } from '../../../../examples/typescript/support/decisions.mjs';
+import { workersProvider } from '@agent-inside/core/cloudflare';
 import { tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 import { tool as sdkTool } from 'ai';
@@ -474,8 +475,8 @@ test('Workers keeps the response charge for partial and rejected decisions', asy
     };
     const result = await workersJev(ai, 'gateway')({ state: {}, questions: {} });
     assert.equal(result.answers, undefined);
-    assert.equal(result.usage.tokens, success ? 22 : 23);
-    assert.equal(result.usage.cost, 0.01);
+    assert.equal(result.tokens, success ? 22 : 23);
+    assert.equal(result.cost, 0.01);
   }
 });
 

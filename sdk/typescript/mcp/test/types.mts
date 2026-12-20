@@ -1,4 +1,4 @@
-import { createAgent, type Provider, type Tools, tool, ToolKind, type ToolContext } from '@agent-inside/core';
+import { createAgent, type Provider, type Tools, tool, type ToolContext } from '@agent-inside/core';
 import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
 
@@ -8,14 +8,14 @@ const Permission = { InventoryRead: 'inventory.read' } as const;
 
 const stock = tool({
   enabled: true,
-  kind: ToolKind.Read,
+  kind: 'read',
   title: 'Stock',
   description: 'Count bottles',
   inputSchema,
   execute: ({ wine }, { context }: ToolContext<Services>) => context.inventory.count(wine),
 });
 const { inventory } = { inventory: stock };
-const propose = tool({ enabled: true, kind: ToolKind.Proposal, description: 'Propose', inputSchema });
+const propose = tool({ enabled: true, kind: 'proposal', description: 'Propose', inputSchema });
 const mcp = createMcpServer({
   name: 'inventory',
   version: '1',
@@ -64,7 +64,7 @@ createMcpServer({ name: 'inventory', version: '1', tools: { raw: { inputSchema, 
 import { bindTools } from '@agent-inside/core/tools';
 const price = tool({
   enabled: true,
-  kind: ToolKind.Read,
+  kind: 'read',
   description: 'Price',
   inputSchema,
   execute: ({ wine }, { context }: ToolContext<{ prices: Record<string, number> }>) => context.prices[wine],
@@ -140,7 +140,7 @@ personal.tokens.list({ userId: 'alice', tenantId: 'org', scopeId: 'shop' });
 type Staff = { member: { canRead: boolean }; shop: string };
 const shared = {
   wines: tool({
-    kind: ToolKind.Read,
+    kind: 'read',
     description: 'Count bottles',
     enabled: ({ member }) => member.canRead,
     inputSchema: z.object({ qty: z.string().transform(Number) }),
@@ -164,7 +164,7 @@ createMcpServer({ name: 'shop', version: '1', tools: shared, toolMetadata: new M
 // @ts-expect-error A different host cannot supply this tool's required services.
 shared satisfies Tools<Services>;
 // @ts-expect-error Availability must be synchronous.
-tool({ kind: ToolKind.Read, description: 'Invalid', inputSchema, enabled: async () => true, execute: () => 1 });
+tool({ kind: 'read', description: 'Invalid', inputSchema, enabled: async () => true, execute: () => 1 });
 
 const directTools = bindTools(tools, { preview: true });
 directTools.inventory({ wine: 'red' }, { context }) satisfies Promise<number>;

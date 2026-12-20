@@ -49,14 +49,6 @@
     "./ai-sdk": {
       "types": "./dist/ai-sdk.d.ts",
       "default": "./dist/ai-sdk.js"
-    },
-    "./openrouter": {
-      "types": "./dist/providers/openrouter/decisions.d.ts",
-      "default": "./dist/providers/openrouter/decisions.js"
-    },
-    "./vercel": {
-      "types": "./dist/providers/vercel/decisions.d.ts",
-      "default": "./dist/providers/vercel/decisions.js"
     }
   },
   "types": "./dist/index.d.ts",

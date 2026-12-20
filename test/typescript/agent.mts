@@ -1,12 +1,12 @@
 import * as v from 'valibot';
-import { createAgent, tool, ToolKind, type Provider, type ToolContext } from '@agent-inside/core';
+import { createAgent, tool, type Provider, type ToolContext } from '@agent-inside/core';
 import { z } from 'zod';
 
 declare const provider: Provider;
 
 export const tools = {
   inventory: tool({
-    kind: ToolKind.Read,
+    kind: 'read',
     description: 'Look up stock',
     inputSchema: z.object({ sku: z.string() }),
     execute: ({ sku }, { context }: ToolContext<{ count(sku: string): number }>) => context.count(sku),
@@ -131,7 +131,6 @@ ordinary.resume(decision);
 // @ts-expect-error No recovery without checkpoints.
 ordinary.recover('r');
 const action = {
-  kind: ToolKind.Action,
   description: 'reserve',
   inputSchema: z.object({}),
   preview: () => ({ summary: 'reserve?', revision: 'v1', changes: {} }),
@@ -180,7 +179,7 @@ combined.discard('r', { context });
 combined.runStreamed('red', shape);
 const plain = {
   model: provider,
-  tools: { stock: tool({ kind: ToolKind.Read, description: 'stock', inputSchema: z.object({}), execute: () => 1 }) },
+  tools: { stock: tool({ kind: 'read', description: 'stock', inputSchema: z.object({}), execute: () => 1 }) },
 };
 const owner = { scope: ['shop'] as const };
 // @ts-expect-error No approval configured.
@@ -189,7 +188,7 @@ createAgent(plain).thread().resume(decision);
 createAgent({ model: provider }).threads(storage, checkpoints);
 // @ts-expect-error Approval belongs to the tool, even for a catalog with actions.
 createAgent(plain).threads(storage, { ...checkpoints, requireApproval: true });
-const manual = createAgent(plain).threads(storage, checkpoints).thread(owner);
+const manual = createAgent(plain).threads(storage, { version: '1' }).thread(owner);
 manual.recover('r');
 manual.discard('r');
 // @ts-expect-error Checkpoints only support text.
@@ -237,9 +236,8 @@ const misplacedBudget = { limits: { tokenBudget: 100 }, maxTokens: 0 };
 createAgent({ model: provider, budget: misplacedBudget });
 // @ts-expect-error A run accepts only the remaining token count.
 agent.run('red', { ...settings, budget: misplacedBudget });
-import { createAgent as createSdkAgent } from '@agent-inside/core/ai-sdk';
 export const sdkModel = 'example/model';
-const retained = createSdkAgent({
+const retained = createAgent({
   model: sdkModel,
   tools: { stock: { tool: plain.tools.stock, retain: () => undefined }, reserve: tool(action) },
 });
@@ -247,17 +245,15 @@ retained.threads(storage, interrupts).thread(owner).resume(decision);
 // @ts-expect-error Retained SDK reads are not checkpointable.
 retained.threads(storage, checkpoints);
 declare const useSdk: boolean;
-const scopedSdk = useSdk
-  ? createSdkAgent({ ...options, model: sdkModel })
-  : createAgent({ ...options, model: provider });
+const scopedSdk = useSdk ? createAgent({ ...options, model: sdkModel }) : createAgent({ ...options, model: provider });
 await scopedSdk.run('stock?', { ...settings });
 // @ts-expect-error Switching models must preserve the service context.
 scopedSdk.run('stock?');
 // @ts-expect-error A single SDK model supplies its own tiers.
-createSdkAgent({ model: sdkModel, models: { routine: 'another' } });
+createAgent({ model: sdkModel, models: { routine: 'another' } });
 // @ts-expect-error A direct reviewer cannot be silently discarded.
-createSdkAgent({ model: sdkModel, reviewer: provider });
-createSdkAgent({ model: 'example/model' }).run('hi', {
+createAgent({ model: sdkModel, reviewer: provider });
+createAgent({ model: 'example/model' }).run('hi', {
   limits: { tokenBudget: 100 },
 });
 const preset = {
@@ -384,7 +380,7 @@ const converted = toStandardJsonSchema(
   ),
 );
 const valibotStock = tool({
-  kind: ToolKind.Read,
+  kind: 'read',
   description: 'stock',
   inputSchema: converted,
   execute(input) {
@@ -398,27 +394,27 @@ createAgent({
   tools: { valibotStock },
 });
 
-const arrayTool = { kind: ToolKind.Read, description: 'list', execute: () => 0 } as const;
+const arrayTool = { kind: 'read', description: 'list', execute: () => 0 } as const;
 // @ts-expect-error Tool inputs must be objects.
 tool({ ...arrayTool, inputSchema: z.array(z.number()) });
 // @ts-expect-error Handlers also require object-shaped results after validation.
 tool({ ...arrayTool, inputSchema: z.object({ n: z.number() }).transform(({ n }) => [n]) });
 
 const tiered = { ...preset.models, routine: 'example/small' };
-createSdkAgent({ model: tiered }).run('hi', { limits: { tokenBudget: 100 } });
-const tieredProtected = createSdkAgent({ ...options, model: tiered });
+createAgent({ model: tiered }).run('hi', { limits: { tokenBudget: 100 } });
+const tieredProtected = createAgent({ ...options, model: tiered });
 await tieredProtected.run('stock?', { ...settings });
 // @ts-expect-error Adapter selection must not make the service context optional.
 tieredProtected.run('stock?');
 // @ts-expect-error A connected model already owns its tiers.
-createSdkAgent({ model: tiered, models: { advanced: 'other' } });
+createAgent({ model: tiered, models: { advanced: 'other' } });
 
 const stockChoices = createAgent({
   model: provider,
 
   tools: {
     stock: tool({
-      kind: ToolKind.Read,
+      kind: 'read',
       description: 'Read stock',
       inputSchema: z.object({}),
       execute: (_, { context }: ToolContext<{ shop: string }>) => context.shop,
@@ -441,7 +437,7 @@ agent.run('stock', { context: async () => ({}) });
 
 const widened: import('@agent-inside/core').Tools<object> = { reserve: tool(action) };
 const dynamic = createAgent({ model: provider, tools: widened });
-dynamic.threads(storage, interrupts).thread(owner).resume(decision);
+dynamic.threads(storage, interrupts).thread(owner).resume?.(decision);
 const maybeAction = dynamic.threads(storage, checkpoints).thread(owner);
 maybeAction.resume?.(decision);
 // @ts-expect-error A widened catalog with checkpoints can contain just reads.
@@ -459,7 +455,7 @@ const conditionalThread = conditional.threads(storage, checkpoints).thread(owner
 conditionalThread.resume?.(decision);
 // @ts-expect-error The selected tool could be a read at runtime.
 conditionalThread.resume(decision);
-conditional.threads(storage, interrupts).thread(owner).resume(decision);
+conditional.threads(storage, interrupts).thread(owner).resume?.(decision);
 createAgent({ model: provider, tools: { selected, reserve: tool(action) } })
   .threads(storage, checkpoints)
   .thread(owner)

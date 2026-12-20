@@ -136,10 +136,6 @@ run_streamed(question, **options)
 
 Yield progress for this turn and save the conversation before yielding the final Result event.
 
-### `ToolKind`
-
-Choose a read, an approved write, or a draft returned without execution.
-
 ### `Usage`
 
 ```python
@@ -151,10 +147,10 @@ Token counts and cost in USD for a turn, with per-call details. Unknown totals a
 ### `tool`
 
 ```python
-tool(*, kind: ToolKind, enabled=_UNSET, title=None, preview=None, preview_in_chat=False, to_model_output=None, paginate=False)
+tool(*, kind: Literal['read', 'action', 'proposal'] | None = None, enabled=_UNSET, title=None, preview=None, preview_in_chat=False, to_model_output=None, paginate=False)
 ```
 
-Declare a tool role and access policy. Set preview_in_chat=True to offer quotes under the same access check.
+Preview implies an action. Other handlers default to reads. Set preview_in_chat=True to offer quotes under the same access check.
 
 Chat allows omitted enabled. MCP requires an explicit boolean or predicate. None is invalid.
 

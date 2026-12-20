@@ -9,14 +9,22 @@ test('direct Worker example accepts omitted IDs but never executes calls with in
     const AI = {
       async run(model, input, options) {
         calls.push([model, options.gateway.id]);
-        if (model.startsWith('typesafe/')) {
-          const key = input.questions.difficulty ? 'difficulty' : 'review';
-          const answer = {
-            type: 'choice',
-            choice: key === 'difficulty' ? 'routine' : 'accept',
-            confidence: 1,
+        if (input.tool_choice?.name === 'decide') {
+          const { questions } = JSON.parse(input.input.at(-1).content);
+          const answers = Object.fromEntries(
+            Object.keys(questions).map(key => [
+              key,
+              {
+                choice: key === 'difficulty' ? 'routine' : key === 'read' ? 'other' : 'accept',
+                confidence: 1,
+              },
+            ]),
+          );
+          return {
+            status: 'completed',
+            usage: { total_tokens: 2 },
+            output: [{ type: 'function_call', name: 'decide', arguments: JSON.stringify(answers) }],
           };
-          return { result: { usage: { input_tokens: 1, output_tokens: 1 }, answers: { [key]: answer } } };
         }
         return {
           status: 'completed',

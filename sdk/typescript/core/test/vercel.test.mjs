@@ -1,4 +1,4 @@
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -135,10 +135,10 @@ test('total-only decision usage preserves charges without fabricating a price or
 test('a refused review cannot authorize an action even with a valid classification', async t => {
   let approved = 0;
   let writes = 0;
-  const { tool, ToolKind } = await import('@agent-inside/core');
+  const { tool } = await import('@agent-inside/core');
   const { z } = await import('zod');
   const reserve = tool({
-    kind: ToolKind.Action,
+    kind: 'action',
     description: 'Reserve',
     inputSchema: z.object({}),
     approval: 'not_required',
@@ -188,8 +188,8 @@ test('failed decisions keep partial counts and gateway charges without accepting
     );
     const result = await decide(decision);
     assert.equal(result.answers, undefined);
-    assert.equal(result.usage.tokens, tokens);
-    assert.equal(result.usage.cost, 0.01);
+    assert.equal(result.tokens, tokens);
+    assert.equal(result.cost, 0.01);
     mock.mock.restore();
   }
 });

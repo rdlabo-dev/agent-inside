@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { McpServer, ResourceTemplate, completable, createMcpHandler } from '@modelcontextprotocol/server';
 import { Client, InMemoryTransport, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { tool, ToolKind } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
@@ -26,7 +26,7 @@ function preview({ wine }) {
 }
 function estimate(enabled = true) {
   return tool({
-    kind: ToolKind.Read,
+    kind: 'read',
     enabled,
     description: 'Estimate the reservation',
     inputSchema,
@@ -38,7 +38,7 @@ function estimate(enabled = true) {
   });
 }
 function read(execute, enabled = true) {
-  return tool({ enabled, kind: ToolKind.Read, description: 'Stock', inputSchema, execute });
+  return tool({ enabled, kind: 'read', description: 'Stock', inputSchema, execute });
 }
 function call(client, name, args = { wine: 'red' }) {
   return client.callTool({ name, arguments: args });
@@ -59,7 +59,7 @@ test('modern HTTP preserves explicit null in structured results', async t => {
   const value = z.number().int().nullable();
   const price = tool({
     enabled: true,
-    kind: ToolKind.Read,
+    kind: 'read',
     description: 'Price',
     inputSchema: z.object({ value }),
     outputSchema: value,
@@ -178,7 +178,7 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
       stock: read(() => ({ big })),
       reserve: tool({
         enabled: true,
-        kind: ToolKind.Action,
+        kind: 'action',
         inputSchema,
         description: 'Reserve',
         approval: 'not_required',
@@ -211,7 +211,7 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
         ctx => !ctx.disabled,
       ),
       reserve: tool({
-        kind: ToolKind.Action,
+        kind: 'action',
         enabled: ctx => !ctx.readOnly,
         title: 'Reserve wine',
         description: 'Reserve',
@@ -221,7 +221,7 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
         execute: () => ({ secret: 'private id', count: ++writes }),
         toModelOutput: ({ count }) => ({ count, status: 'wrong' }),
       }),
-      propose: tool({ enabled: ctx => !ctx.readOnly, kind: ToolKind.Proposal, description: 'Propose', inputSchema }),
+      propose: tool({ enabled: ctx => !ctx.readOnly, kind: 'proposal', description: 'Propose', inputSchema }),
     };
     const serverInfo = {
       name: 'shop',
@@ -708,7 +708,7 @@ test('errors stay private and failed projections never replay a write', async t 
     invalidNumber: read(() => ({ amount: NaN })),
     reserve: tool({
       enabled: true,
-      kind: ToolKind.Action,
+      kind: 'action',
       description: 'Reserve',
       inputSchema,
       approval: 'not_required',
@@ -765,7 +765,7 @@ test('cancellation during preview prevents an otherwise automatic write', async 
   const tools = {
     reserve: tool({
       enabled: true,
-      kind: ToolKind.Action,
+      kind: 'action',
       description: 'Reserve',
       inputSchema,
       approval: 'not_required',
@@ -808,7 +808,7 @@ test('list describes input before defaults and transforms, call parses it once',
   let parses = 0;
   const stock = tool({
     enabled: true,
-    kind: ToolKind.Read,
+    kind: 'read',
     description: 'Stock',
     inputSchema: z.strictObject({
       wine: z.string().transform(value => {
@@ -942,7 +942,7 @@ test('authenticated MCP rechecks grants and revocation on every list and call', 
     tools: {
       stock: tool({
         enabled: ctx => ctx.canRead,
-        kind: ToolKind.Read,
+        kind: 'read',
         inputSchema,
         description: 'Stock',
         execute(_, { context }) {
@@ -952,7 +952,7 @@ test('authenticated MCP rechecks grants and revocation on every list and call', 
       }),
       hidden: tool({
         enabled: ctx => ctx.canWrite,
-        kind: ToolKind.Read,
+        kind: 'read',
         inputSchema,
         description: 'Hidden',
         execute() {
@@ -1084,7 +1084,7 @@ test('lost action responses are distinct from failed approvals', async t => {
   let writes = 0;
   const reserve = tool({
     enabled: true,
-    kind: ToolKind.Action,
+    kind: 'action',
     inputSchema,
     description: 'Reserve',
     approval({ wine }) {
@@ -1163,7 +1163,7 @@ test('Valibot publishes the input contract and validates before approval on MCP'
   );
   const reserve = tool({
     enabled: true,
-    kind: ToolKind.Action,
+    kind: 'action',
     description: 'Reserve',
     inputSchema: toStandardJsonSchema(schema),
     approval(args) {
@@ -1248,7 +1248,7 @@ test('validation runs once before paging and failed projections keep writes fina
   const tools = {
     stock: tool({
       enabled: true,
-      kind: ToolKind.Read,
+      kind: 'read',
       description: 'Stock',
       inputSchema,
       paginate: true,
@@ -1260,7 +1260,7 @@ test('validation runs once before paging and failed projections keep writes fina
     }),
     reserve: tool({
       enabled: true,
-      kind: ToolKind.Action,
+      kind: 'action',
       description: 'Reserve',
       inputSchema,
       approval: 'not_required',
@@ -1914,7 +1914,7 @@ test('a venue change during validation stops a call even when the tool list is u
   let venue = 'north';
   let reads = 0;
   const stock = tool({
-    kind: ToolKind.Read,
+    kind: 'read',
     enabled: ctx => ctx.staff,
     description: 'Read stock',
     inputSchema: z.object({ wine: z.string() }).transform(args => {
@@ -1950,7 +1950,7 @@ test('a venue change during validation stops a call even when the tool list is u
 test('a viewer can use a published preview without discovering or dispatching the action', async t => {
   let writes = 0;
   const reserve = tool({
-    kind: ToolKind.Action,
+    kind: 'action',
     enabled: ctx => ctx.canWrite,
     description: 'Reserve',
     inputSchema,
@@ -2030,7 +2030,7 @@ test('shared MCP pagination and UTF-8 result limits', async t => {
 test('only explicitly projected receipt fields cross MCP', async t => {
   const action = toModelOutput =>
     tool({
-      kind: ToolKind.Action,
+      kind: 'action',
       enabled: true,
       description: 'Save',
       approval: 'not_required',
@@ -2048,7 +2048,7 @@ test('only explicitly projected receipt fields cross MCP', async t => {
         completed: action(),
         projected: action(() => ({ text: 'Saved' })),
         pending: tool({
-          kind: ToolKind.Action,
+          kind: 'action',
           enabled: true,
           description: 'Save',
           preview,
@@ -2071,9 +2071,9 @@ test('host cursors survive tool pagination and hidden writes cannot be called', 
     pageSize: transport.pageSize,
     tools: {
       tables: read(() => ({ count: 2 })),
-      edit: tool({ kind: ToolKind.Proposal, description: 'Draft', enabled: true, inputSchema }),
+      edit: tool({ kind: 'proposal', description: 'Draft', enabled: true, inputSchema }),
       reserve: tool({
-        kind: ToolKind.Action,
+        kind: 'action',
         enabled: true,
         description: 'Reserve',
         inputSchema,
@@ -2234,7 +2234,7 @@ test('manual HTTP rejects an obsolete grant added while consuming approval', asy
 test('a preview-enabled direct map preserves MCP access, approval and disclosure', async t => {
   let writes = 0;
   const reserve = tool({
-    kind: ToolKind.Action,
+    kind: 'action',
     description: 'Reserve',
     enabled: true,
     inputSchema,

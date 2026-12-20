@@ -68,17 +68,35 @@ it('preserves zero and never guesses an unreported charge', async () => {
 it('consumes cross-realm Workers binding responses for both classification and generation', async () => {
   const provider = workersProvider(
     {
-      async run(model: string) {
-        const result = model.startsWith('typesafe/')
-          ? { answers: {}, usage: { input_tokens: 4, output_tokens: 2 } }
-          : { usage: { total_tokens: 7 } };
+      async run(model: string, body) {
+        expect(model).toBe('openai/small');
+        const result =
+          (body.tool_choice as { name?: string })?.name === 'decide'
+            ? {
+                status: 'completed',
+                output: [
+                  {
+                    type: 'function_call',
+                    name: 'decide',
+                    arguments: JSON.stringify({ review: { choice: 'accept' } }),
+                  },
+                ],
+                usage: { total_tokens: 6 },
+              }
+            : { usage: { total_tokens: 7 } };
         return { ok: true, headers: { get: () => null }, json: async () => ({ result }) };
       },
     },
     'gw',
     { models },
   )(models);
-  expect(await provider.decide({ state: { question: '?', hasPriorContext: false }, questions: {} })).toMatchObject({
+  expect(
+    await provider.decide({
+      state: { question: '?', hasPriorContext: false },
+      questions: { review: { type: 'choice', instructions: 'Review this call', criteria: { accept: 'Allowed' } } },
+    }),
+  ).toMatchObject({
+    answers: { review: { type: 'choice', choice: 'accept' } },
     tokens: 6,
   });
   expect(await provider.transport(query)).toMatchObject({ tokens: 7 });

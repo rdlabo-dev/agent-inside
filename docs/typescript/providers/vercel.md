@@ -1,7 +1,9 @@
 # Vercel AI Gateway
 
+For a dedicated decision service, copy the relevant callback from [the application example](../../../examples/typescript/support/decisions.mjs) into `decisions.mjs`.
+
 Keep the `tools` from the [table lookup](../README.md#ask-about-a-table).
-Use the AI SDK entry point to send the conversation through your gateway.
+Pass the AI SDK model to `createAgent` to send the conversation through your gateway.
 
 Install core with `ai@^7.1.15` and `zod@^4.5.4`. Set `AI_GATEWAY_API_KEY` on
 the server. This example takes an explicit Gateway API key, including on
@@ -12,9 +14,9 @@ The provider can be shared across
 requests. Create the tools and thread for the authorized conversation.
 
 ```js
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { createGateway } from 'ai';
-import { vercelDecisions } from '@agent-inside/core/vercel';
+import { vercelDecisions } from './decisions.mjs';
 
 const key = process.env.AI_GATEWAY_API_KEY;
 if (!key) throw new Error('Set AI_GATEWAY_API_KEY');

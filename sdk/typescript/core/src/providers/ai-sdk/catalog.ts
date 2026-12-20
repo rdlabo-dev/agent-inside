@@ -43,12 +43,12 @@ export function recordedTools(
   };
 }
 
-export function normalizeTools(tools: readonly AssistantTool[], hosted: ToolSet) {
+export function normalizeTools(sdk: typeof import('ai'), tools: readonly AssistantTool[], hosted: ToolSet) {
   const sdkTools: ToolSet = Object.assign(Object.create(null), hosted);
   const turnTools: TurnTool<ModelContext>[] = [];
   const projections = new Map<string, Pick<AssistantTool, 'retain' | 'references'>>();
   for (const definition of tools) {
-    sdkTools[definition.name] = offerOnly(definition);
+    sdkTools[definition.name] = offerOnly(sdk, definition);
     if (definition.retain || definition.references) {
       projections.set(definition.name, { retain: definition.retain, references: definition.references });
     }

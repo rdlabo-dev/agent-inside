@@ -132,7 +132,7 @@ export function bindAgent(
       const artifacts = options.storage?.artifacts;
       let tiers: NonNullable<ThreadExecution['media']>['tiers'] | undefined;
       try {
-        tiers = attachments && runtime.mediaTiers?.(attachments);
+        tiers = attachments && (await runtime.mediaTiers?.(attachments));
         if (attachments && !tiers) throw new UnsupportedMedia('Attachments require a media-capable provider');
         if (attachments && execution && (!execution.checkpoints || !artifacts))
           throw new UnsupportedMedia('Durable attachments require checkpoints and storage.artifacts');
@@ -169,7 +169,7 @@ export function bindAgent(
           if (!artifacts || !runtime.mediaTiers) return false;
           const input = await restoreInput(artifacts, session.history, row.attachment, row.message);
           if (!input) return false;
-          media = { ...input, tiers: runtime.mediaTiers(input) };
+          media = { ...input, tiers: await runtime.mediaTiers(input) };
           return true;
         });
         if ('finishReason' in ready) return ready;

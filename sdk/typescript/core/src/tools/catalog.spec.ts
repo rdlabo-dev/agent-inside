@@ -5,7 +5,7 @@ import { bindTools } from './binding.js';
 import { tool, type PortableRead } from './registry.js';
 const context = { shop: 'east', allowed: true };
 const inputSchema = z.strictObject({});
-const base = { kind: ToolKind.Read as const, description: 'stock', inputSchema };
+const base = { kind: ToolKind.Read, description: 'stock', inputSchema };
 it('types stream consumers against the last yield and validates it before formatting', async () => {
   async function* execute(): AsyncGenerator<number> {
     yield 1;

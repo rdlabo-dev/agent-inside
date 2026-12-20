@@ -1,8 +1,8 @@
 import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FinishReason, tool, ToolKind } from '@agent-inside/core';
-import { createAgent, decisions } from '@agent-inside/core/ai-sdk';
+import { FinishReason, tool, createAgent } from '@agent-inside/core';
+import { decisions } from '@agent-inside/core/ai-sdk';
 import { z } from 'zod';
 import {
   localProvider as provider,
@@ -84,7 +84,7 @@ test('new and reopened handles serialize through the same scoped history', async
 
 test('a handle binds identity only, never permissions, services or a balance', async () => {
   const stock = tool({
-    kind: ToolKind.Read,
+    kind: 'read',
     description: 'stock',
     inputSchema: z.strictObject({ sku: z.string() }),
     execute: ({ sku }, { context }) => ({ sku, count: context.count }),
@@ -105,7 +105,7 @@ test('a handle binds identity only, never permissions, services or a balance', a
 test('cancellation during a read preserves billed work and never saves', async () => {
   const controller = new AbortController();
   const stock = tool({
-    kind: ToolKind.Read,
+    kind: 'read',
     description: 'stock',
     inputSchema: z.strictObject({ sku: z.string() }),
     execute() {
@@ -277,7 +277,7 @@ test('an explicit conversation store requires ownership before any read or write
 
 test('a manual context change hides earlier results before the next generation', async () => {
   const stock = tool({
-    kind: ToolKind.Read,
+    kind: 'read',
     description: 'Stock',
     enabled: ctx => ctx.canRead,
     inputSchema: z.object({ sku: z.string() }),
@@ -297,7 +297,7 @@ test('a fixed catalog change also isolates history without any enabled predicate
   const storage = { conversations: { load: async k => rows.get(k), save: async (k, v) => rows.set(k, v) } };
   const scope = ['shop', 'user'];
   const stock = tool({
-    kind: ToolKind.Read,
+    kind: 'read',
     description: 'Stock',
     inputSchema: z.object({ sku: z.string() }),
     execute: () => ({ count: 17 }),
@@ -352,7 +352,7 @@ test('a single AI SDK model skips difficulty-only inference and returns the answ
 test('a portable read named other runs once and supplies the answer', async () => {
   const reads = [];
   const other = tool({
-    kind: ToolKind.Read,
+    kind: 'read',
     description: 'Other items',
     inputSchema: z.strictObject({ sku: z.string() }),
     execute({ sku }) {
@@ -373,7 +373,7 @@ test('locked threads expose resume only for catalogs with actions', async () => 
   const owner = { scope: ['owner'] };
   const options = sdkOptions(provider);
   const reserve = tool({
-    kind: ToolKind.Action,
+    kind: 'action',
     description: 'Book',
     preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
     execute: assert.fail,
@@ -383,10 +383,10 @@ test('locked threads expose resume only for catalogs with actions', async () => 
     assert.equal(typeof agent.threads(storage, settings).thread(owner).resume, 'function');
   const read = createAgent({
     ...options,
-    tools: { stock: tool({ kind: ToolKind.Read, description: 'Stock', execute: () => 1 }) },
+    tools: { stock: tool({ description: 'Stock', execute: () => 1 }) },
   });
   assert.equal(read.threads(storage, { version: 'v1', checkpoints: true }).thread(owner).resume, undefined);
-  assert.throws(() => read.threads(storage, { version: 'v1' }), /checkpoints/);
+  assert.equal(typeof read.threads(storage, { version: 'v1' }).thread(owner).recover, 'function');
 });
 
 test('one agent accepts a new run budget and refuses a misplaced allowance', async () => {

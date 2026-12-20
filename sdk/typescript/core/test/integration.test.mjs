@@ -3,7 +3,7 @@ import { bindTools } from '@agent-inside/core/tools';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { createAgent, memoryThreadStore, tool, ToolKind } from '@agent-inside/core';
+import { createAgent, memoryThreadStore, tool } from '@agent-inside/core';
 import { ReplyTool } from '../dist/tools/replies.js';
 import { createAgentClient, createReplyDecoder, AgentClientError } from '@agent-inside/core/client';
 
@@ -41,7 +41,7 @@ test('input refinements reject invalid reads before execution', async () => {
   const calls = [];
   const { read } = bindTools({
     read: tool({
-      kind: ToolKind.Read,
+      kind: 'read',
       description: 'Read',
       inputSchema: z.strictObject({
         id: z.number().refine(async id => {
@@ -185,7 +185,7 @@ test('cancelling during validation stops execution and skips validation on a ret
   const calls = [];
   const { read } = bindTools({
     read: tool({
-      kind: ToolKind.Read,
+      kind: 'read',
       description: 'Read',
       inputSchema: z.strictObject({}).refine(async () => {
         calls.push('check');
@@ -388,7 +388,7 @@ test('structured clients validate controls before application schemas over JSON 
 
 test('read visibility does not change the default generation budget', async () => {
   const stock = tool({
-    kind: ToolKind.Read,
+    kind: 'read',
     description: 'Stock',
     enabled: context => context.visible,
     execute: assert.fail,

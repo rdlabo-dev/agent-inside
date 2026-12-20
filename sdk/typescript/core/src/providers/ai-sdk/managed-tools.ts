@@ -11,6 +11,7 @@ import { isRead } from '../../tools/reads.js';
 // Each turn owns its own selection. Review may narrow the offered catalog,
 // but an action that has run can never be offered again through a repair.
 export function managedTools(
+  sdk: typeof import('ai'),
   catalog: readonly AssistantTool[],
   progress: ReturnType<typeof decisions>['progress'],
   review: ReturnType<typeof decisions>['review'],
@@ -45,7 +46,7 @@ export function managedTools(
         const describe = descriptionOf(tool);
         if (!describe || !visible.has(tool.name)) continue;
         if (advertised === tools) advertised = { ...tools };
-        advertised[tool.name] = offerOnly({ ...tool, description: describe(visible) });
+        advertised[tool.name] = offerOnly(sdk, { ...tool, description: describe(visible) });
       }
       const required = !selection.replies;
       return {

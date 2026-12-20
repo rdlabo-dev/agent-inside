@@ -4,32 +4,6 @@
 
 # @agent-inside/core
 
-## Enumerations
-
-### ToolKind
-
-Identifies a read, an action that can change application state, or a proposal for the host to handle.
-
-#### Enumeration Members
-
-##### Action
-
-```ts
-Action: 'action';
-```
-
-##### Proposal
-
-```ts
-Proposal: 'proposal';
-```
-
-##### Read
-
-```ts
-Read: 'read';
-```
-
 ## Interfaces
 
 ### ActionContext
@@ -409,7 +383,7 @@ Attach a conversation store and require an owner scope for each thread.
 ###### Call Signature
 
 ```ts
-threads<E extends ExecutionConfig>(storage: LockedStorage, execution: E & ExactKeys<E, ExecutionConfig> & (keyof Entries<O> extends never ? never : unknown) & (E extends object ? Entries<O> extends Record<string, ToolOperation<never>> ? unknown : never : unknown) & (HasAction<Entries<O>> extends false ? object : unknown)): ScopedAgent<Services<Entries<O>>, Capabilities<O, E>>;
+threads<E extends ExecutionConfig>(storage: LockedStorage, execution: E & ExactKeys<E, ExecutionConfig> & (keyof Entries<O> extends never ? never : unknown) & (Entries<O> extends Record<string, ToolOperation<never>> ? unknown : E extends object ? never : HasAction<Entries<O>> extends false ? never : unknown)): ScopedAgent<Services<Entries<O>>, Capabilities<O, E>>;
 ```
 
 Use a store with exclusive locking to support action approvals or checkpoint recovery.
@@ -422,10 +396,10 @@ Use a store with exclusive locking to support action approvals or checkpoint rec
 
 ###### Parameters
 
-| Parameter   | Type                                                                                                                                                                                                                                                                                                                                                                         | Description                                                       |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `storage`   | `LockedStorage`                                                                                                                                                                                                                                                                                                                                                              | A store that locks the conversation during each turn.             |
-| `execution` | `E` & `ExactKeys`\<`E`, [`ExecutionConfig`](#executionconfig)\> & (keyof `Entries`\<`O`\> _extends_ `never` ? `never` : `unknown`) & (`E` _extends_ `object` ? `Entries`\<`O`\> _extends_ `Record`\<`string`, [`ToolOperation`](#tooloperation)\<`never`\>\> ? `unknown` : `never` : `unknown`) & (`HasAction`\<`Entries`\<`O`\>\> _extends_ `false` ? `object` : `unknown`) | Versioning, approval and checkpoint settings for durable actions. |
+| Parameter   | Type                                                                                                                                                                                                                                                                                                                                                          | Description                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `storage`   | `LockedStorage`                                                                                                                                                                                                                                                                                                                                               | A store that locks the conversation during each turn.             |
+| `execution` | `E` & `ExactKeys`\<`E`, [`ExecutionConfig`](#executionconfig)\> & (keyof `Entries`\<`O`\> _extends_ `never` ? `never` : `unknown`) & (`Entries`\<`O`\> _extends_ `Record`\<`string`, [`ToolOperation`](#tooloperation)\<`never`\>\> ? `unknown` : `E` _extends_ `object` ? `never` : `HasAction`\<`Entries`\<`O`\>\> _extends_ `false` ? `never` : `unknown`) | Versioning, approval and checkpoint settings for durable actions. |
 
 ###### Returns
 
@@ -595,7 +569,7 @@ readonly title?: string;
   kind?: undefined;
   name: string;
   needsApproval?: undefined;
-  operationKind: Proposal;
+  operationKind: "proposal";
   paginate?: undefined;
   parameters: object;
   preview?: undefined;
@@ -609,7 +583,7 @@ readonly title?: string;
   kind?: undefined;
   name: string;
   needsApproval?: undefined;
-  operationKind: Action;
+  operationKind: "action";
   paginate?: undefined;
   parameters: object;
   preview?: undefined;
@@ -659,7 +633,7 @@ readonly title?: string;
   kind?: undefined;
   name: string;
   needsApproval?: undefined;
-  operationKind: Proposal;
+  operationKind: "proposal";
   paginate?: undefined;
   parameters: object;
   preview?: undefined;
@@ -736,7 +710,7 @@ needsApproval?: undefined;
 ###### operationKind
 
 ```ts
-operationKind: Proposal;
+operationKind: 'proposal' = ToolKind.Proposal;
 ```
 
 ###### paginate?
@@ -794,7 +768,7 @@ Validate the proposed call and optionally report invalid fields.
   kind?: undefined;
   name: string;
   needsApproval?: undefined;
-  operationKind: Action;
+  operationKind: "action";
   paginate?: undefined;
   parameters: object;
   preview?: undefined;
@@ -855,7 +829,7 @@ needsApproval?: undefined;
 ###### operationKind
 
 ```ts
-operationKind: Action;
+operationKind: 'action' = ToolKind.Action;
 ```
 
 ###### paginate?
@@ -1340,7 +1314,7 @@ readonly title?: string;
   kind?: undefined;
   name: string;
   needsApproval?: undefined;
-  operationKind: Proposal;
+  operationKind: "proposal";
   paginate?: undefined;
   parameters: object;
   preview?: undefined;
@@ -1354,7 +1328,7 @@ readonly title?: string;
   kind?: undefined;
   name: string;
   needsApproval?: undefined;
-  operationKind: Action;
+  operationKind: "action";
   paginate?: undefined;
   parameters: object;
   preview?: undefined;
@@ -1404,7 +1378,7 @@ readonly title?: string;
   kind?: undefined;
   name: string;
   needsApproval?: undefined;
-  operationKind: Proposal;
+  operationKind: "proposal";
   paginate?: undefined;
   parameters: object;
   preview?: undefined;
@@ -1481,7 +1455,7 @@ needsApproval?: undefined;
 ###### operationKind
 
 ```ts
-operationKind: Proposal;
+operationKind: 'proposal' = ToolKind.Proposal;
 ```
 
 ###### paginate?
@@ -1539,7 +1513,7 @@ Validate the proposed call and optionally report invalid fields.
   kind?: undefined;
   name: string;
   needsApproval?: undefined;
-  operationKind: Action;
+  operationKind: "action";
   paginate?: undefined;
   parameters: object;
   preview?: undefined;
@@ -1600,7 +1574,7 @@ needsApproval?: undefined;
 ###### operationKind
 
 ```ts
-operationKind: Action;
+operationKind: 'action' = ToolKind.Action;
 ```
 
 ###### paginate?
@@ -1762,10 +1736,10 @@ A user message supplied as plain text or an ordered sequence of text and media p
 ### AgentOptions
 
 ```ts
-type AgentOptions<C extends object = object, N extends string = string> = object & (object extends C ? object : object);
+type AgentOptions<C extends object = object, N extends string = string> = DirectOptions<C, N> | SdkOptions<C, N>;
 ```
 
-Direct model and named tools shared across runs.
+Configure an AI SDK model or a direct transport with the same application tools.
 
 #### Type Parameters
 
@@ -1773,14 +1747,6 @@ Direct model and named tools shared across runs.
 | ------------------------------------------------------ | ------------ |
 | <a id="type-parameter-c-7"></a> `C` _extends_ `object` | `object`     |
 | <a id="type-parameter-n"></a> `N` _extends_ `string`   | `string`     |
-
-#### Type Declaration
-
-##### model
-
-```ts
-model: Provider & ModelFacts;
-```
 
 ---
 
@@ -1849,7 +1815,7 @@ Configure versioned action approvals and optional recovery checkpoints on a lock
 readonly checkpoints?: true;
 ```
 
-Persist intermediate results for recovery.
+Persist intermediate results for recovery. Automatic for versioned read-only catalogs.
 
 ##### ttlMs?
 
@@ -2187,39 +2153,99 @@ Create a JSON error response with the HTTP status for the code and an optional p
 
 ### createAgent()
 
+#### Call Signature
+
 ```ts
 function createAgent<O extends object>(
   input: O &
-    (object extends O['tools'] ? unknown : O extends AnyDefinition ? unknown : never) &
-    ExactKeys<
-      O,
-      {
-        model: unknown;
-        tools?: unknown;
-      }
-    >,
-): AgentOf<O>;
+    (object extends O['tools']
+      ? unknown
+      : O extends PortableOptions<object> | PortableOptions<never>
+        ? unknown
+        : never) &
+    ExactKeys<O, DirectOptions<object, string>> &
+    (O['model'] extends Readonly<Record<Tier, Model>> ? object : unknown),
+): AgentOf<ToolOptions<O>>;
 ```
 
 Connect a model to optional tools once, then reuse the agent with each caller's context.
 
-#### Type Parameters
+##### Type Parameters
 
 | Type Parameter                                         |
 | ------------------------------------------------------ |
 | <a id="type-parameter-o-1"></a> `O` _extends_ `object` |
 
-#### Parameters
+##### Parameters
 
-| Parameter | Type                                                                                                                                                                               | Description                                           |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `AnyDefinition` ? `unknown` : `never`) & `ExactKeys`\<`O`, \{ `model`: `unknown`; `tools?`: `unknown`; \}\> | The model and the named tools available to the agent. |
+| Parameter | Type                                                                                                                                                                                                                                                                                                                    | Description                                           |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `PortableOptions`\<`object`\> \| `PortableOptions`\<`never`\> ? `unknown` : `never`) & `ExactKeys`\<`O`, `DirectOptions`\<`object`, `string`\>\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) | The model and the named tools available to the agent. |
 
-#### Returns
+##### Returns
 
-[`AgentOf`](#agentof)\<`O`\>
+[`AgentOf`](#agentof)\<`ToolOptions`\<`O`\>\>
 
-#### Since
+##### Since
+
+0.1.0
+
+#### Call Signature
+
+```ts
+function createAgent<O extends ModelFacts & object & object>(
+  input: O &
+    (object extends O['tools'] ? unknown : O extends SdkOptions | SdkOptions<never> ? unknown : never) &
+    ExactKeys<O, SdkOptions> &
+    (O['model'] extends Readonly<Record<Tier, Model>> ? object : unknown),
+): AgentOf<ToolOptions<O>>;
+```
+
+Connect an AI SDK model or three tiers. Omit decide to use the routine model for judgments.
+
+##### Type Parameters
+
+| Type Parameter                                                                   |
+| -------------------------------------------------------------------------------- |
+| <a id="type-parameter-o-2"></a> `O` _extends_ `ModelFacts` & `object` & `object` |
+
+##### Parameters
+
+| Parameter | Type                                                                                                                                                                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `SdkOptions` \| `SdkOptions`\<`never`\> ? `unknown` : `never`) & `ExactKeys`\<`O`, `SdkOptions`\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) |
+
+##### Returns
+
+[`AgentOf`](#agentof)\<`ToolOptions`\<`O`\>\>
+
+#### Call Signature
+
+```ts
+function createAgent<O extends AgentOptions<object, string>>(
+  input: O & ExactKeys<O, AgentOptions<object, string>> & (AgentOptions<object, string> extends O ? unknown : never),
+): AgentOf<ToolOptions<O>>;
+```
+
+Connect a model to optional tools once, then reuse the agent with each caller's context.
+
+##### Type Parameters
+
+| Type Parameter                                                                                      |
+| --------------------------------------------------------------------------------------------------- |
+| <a id="type-parameter-o-3"></a> `O` _extends_ [`AgentOptions`](#agentoptions)\<`object`, `string`\> |
+
+##### Parameters
+
+| Parameter | Type                                                                                                                                                                          | Description                                           |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `input`   | `O` & `ExactKeys`\<`O`, [`AgentOptions`](#agentoptions)\<`object`, `string`\>\> & ([`AgentOptions`](#agentoptions)\<`object`, `string`\> _extends_ `O` ? `unknown` : `never`) | The model and the named tools available to the agent. |
+
+##### Returns
+
+[`AgentOf`](#agentof)\<`ToolOptions`\<`O`\>\>
+
+##### Since
 
 0.1.0
 
@@ -2306,7 +2332,7 @@ function tool<
 >(
   options: T &
     ToolKeys<T> &
-    Explicit<S, Result, C, Output, Raw, ToolKind.Read> & { outputSchema: StandardSchemaV1<Raw, Output> },
+    Explicit<S, Result, C, Output, Raw, 'read'> & { outputSchema: StandardSchemaV1<Raw, Output> },
 ): PortableRead<C extends object ? C : object, Output, InputOf<S>, Paging<T>>;
 ```
 
@@ -2325,9 +2351,9 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                  | Description                                                                                   |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `options` | `T` & `ToolKeys`\<`T`\> & Explicit\<S, Result, C, Output, Raw, ToolKind.Read\> & \{ outputSchema: StandardSchemaV1\<Raw, Output\>; \} | Tool kind, input schema and handlers. Actions can also supply an approval policy and preview. |
+| Parameter | Type                                                                                                                           | Description                                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `options` | `T` & `ToolKeys`\<`T`\> & Explicit\<S, Result, C, Output, Raw, "read"\> & \{ outputSchema: StandardSchemaV1\<Raw, Output\>; \} | An execute handler declares a read. Preview or approval declares an action. Use kind 'proposal' for drafts. |
 
 ##### Returns
 
@@ -2348,7 +2374,7 @@ function tool<
   Raw = unknown,
   T extends object = object,
 >(
-  options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read>,
+  options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, 'read'>,
 ): PortableRead<C extends object ? C : object, NoInfer<Output>, InputOf<S>, Paging<T>>;
 ```
 
@@ -2367,9 +2393,9 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 ##### Parameters
 
-| Parameter | Type                                                                       | Description                                                                                   |
-| --------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `options` | `T` & ToolKeys\<T\> & Explicit\<S, Result, C, Output, Raw, ToolKind.Read\> | Tool kind, input schema and handlers. Actions can also supply an approval policy and preview. |
+| Parameter | Type                                                                | Description                                                                                                 |
+| --------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `options` | `T` & ToolKeys\<T\> & Explicit\<S, Result, C, Output, Raw, "read"\> | An execute handler declares a read. Preview or approval declares an action. Use kind 'proposal' for drafts. |
 
 ##### Returns
 
@@ -2389,7 +2415,7 @@ function tool<
   Raw = Fields,
   T extends object = object,
 >(
-  options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action>,
+  options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, 'action'>,
 ): PortableAction<
   C extends object ? C : object,
   InputOf<S>,
@@ -2412,9 +2438,9 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 ##### Parameters
 
-| Parameter | Type                                                                          | Description                                                                                   |
-| --------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `options` | `T` & ToolKeys\<T\> & Explicit\<S, Result, C, unknown, Raw, ToolKind.Action\> | Tool kind, input schema and handlers. Actions can also supply an approval policy and preview. |
+| Parameter | Type                                                                   | Description                                                                                                 |
+| --------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `options` | `T` & ToolKeys\<T\> & Explicit\<S, Result, C, unknown, Raw, "action"\> | An execute handler declares a read. Preview or approval declares an action. Use kind 'proposal' for drafts. |
 
 ##### Returns
 
@@ -2427,7 +2453,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 #### Call Signature
 
 ```ts
-function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, T extends object = object>(options: T & ToolKeys<T> & (({ kind: ToolKind.Proposal; execute?: undefined; approval?: undefined; preview?: undefined; reconcile?: undefined; toModelOutput?: undefined; reply?: undefined; } & { ...; } & { ...; } & { ...; }) | ... 8 more ... | ({ ...; } & ... 4 more ... & ([...] extends [...] ? { ...; } : never)))): ToolOperation<C extends object ? C : object>;
+function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, T extends object = object>(options: T & ToolKeys<T> & (({ kind: "proposal"; execute?: undefined; approval?: undefined; preview?: undefined; reconcile?: undefined; toModelOutput?: undefined; reply?: undefined; } & { kind: "proposal"; paginate?: undefined; outputSchema?: undefined; } & { ...; } & { ...; }) | ... 8 more ... | ({ ...; } & ... 4 more ... & ([....): ToolOperation<C extends object ? C : object>;
 ```
 
 Declare a portable read, proposal or confirmed action. The map key supplies its name.
@@ -2444,9 +2470,9 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                                                                                                     | Description                                                                                   |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `options` | `T` & ToolKeys\<T\> & ((\{ kind: ToolKind.Proposal; execute?: undefined; approval?: undefined; preview?: undefined; reconcile?: undefined; toModelOutput?: undefined; reply?: undefined; \} & \{ ...; \} & \{ ...; \} & \{ ...; \}) \| ... 8 more ... \| (\{ ...; \} & ... 4 more ... & (\[...\] extends \[...\] ? \{ ...; \} : never))) | Tool kind, input schema and handlers. Actions can also supply an approval policy and preview. |
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                                  | Description                                                                                                 |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `options` | `T` & ToolKeys\<T\> & ((\{ kind: "proposal"; execute?: undefined; approval?: undefined; preview?: undefined; reconcile?: undefined; toModelOutput?: undefined; reply?: undefined; \} & \{ kind: "proposal"; paginate?: undefined; outputSchema?: undefined; \} & \{ ...; \} & \{ ...; \}) \| ... 8 more ... \| (\{ ...; \} & ... 4 more ... & (\[.... | An execute handler declares a read. Preview or approval declares an action. Use kind 'proposal' for drafts. |
 
 ##### Returns
 

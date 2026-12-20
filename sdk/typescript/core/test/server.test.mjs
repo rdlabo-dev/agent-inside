@@ -1,11 +1,10 @@
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import { lookup } from '../../../../examples/typescript/support/inventory.mjs';
 import { handleAgent, handleInventory, inventoryAgent } from '../../../../examples/typescript/server.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { ToolKind } from '@agent-inside/core';
 
 import { tool } from '@agent-inside/core';
 import { createAgentClient } from '@agent-inside/core/client';
@@ -182,14 +181,14 @@ test('denied reads and raw SDK tools stay out of routing, generation and dispatc
   const assistant = createAgent({
     ...sdkOptions(provider),
     tools: {
-      secretRead: tool({ ...options, enabled: false, kind: ToolKind.Read }),
+      secretRead: tool({ ...options, enabled: false, kind: 'read' }),
       secretAction: tool({
         ...options,
         enabled: false,
-        kind: ToolKind.Action,
+        kind: 'action',
         preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
       }),
-      stock: tool({ ...options, kind: ToolKind.Read, description: 'Available stock' }),
+      stock: tool({ ...options, kind: 'read', description: 'Available stock' }),
     },
   });
   const response = await handleAgent(assistant, post(), { ...session('a', 12) });

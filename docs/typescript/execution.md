@@ -8,7 +8,7 @@ For the [AI SDK model](README.md) and [booking tools](tools.md#ask-what-would-ch
 checkpoints on a trusted thread with a persistent, locking conversation store.
 
 ```ts
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 
 const agent = createAgent({ model, tools: bookingTools })
   .threads({ conversations }, { version: 'booking-v1', checkpoints: true });
@@ -76,8 +76,8 @@ Recovery from a read starts a new, separately metered inference segment. Pass th
 ## Continue after confirmation
 
 Versioned threads with portable actions support `resume` automatically.
-Opt into saving intermediate results with `checkpoints: true` for `recover`
-and `discard`. Read-only threads need this flag for durable execution.
+For portable reads alone, a version enables `recover` and `discard`.
+With actions, add `checkpoints: true` to save intermediate results alongside approval records.
 To use both, pass `{ version: "inventory-v1", checkpoints: true }` as the second argument to `threads`.
 Approval rechecks the command,
 executes it once and returns the [Action reply](confirmation.md). Approval,

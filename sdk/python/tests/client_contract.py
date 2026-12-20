@@ -3,13 +3,13 @@
 import asyncio
 import json
 
-from agent_inside import Agent, ProviderFailure, ToolKind, tool
+from agent_inside import Agent, ProviderFailure, tool
 from test_http import ChatHTTP
 from test_journeys import Model, Stock, update
 from thread_store import memory_store
 
 
-@tool(kind=ToolKind.PROPOSAL)
+@tool(kind="proposal")
 def edit(count: int):
     raise AssertionError("A proposal cannot execute")
 
@@ -24,7 +24,7 @@ def revoked_read():
 
     model = Reviewer({"calls": [{"name": "tables", "args": {"guests": 4}}]})
 
-    @tool(kind=ToolKind.READ, enabled=lambda _: model.allowed)
+    @tool(kind="read", enabled=lambda _: model.allowed)
     def tables(guests: int):
         raise AssertionError("Revoked read dispatched")
 
