@@ -1,5 +1,6 @@
 import { fromJsonSchema, type JsonSchemaType, type Tool } from '@modelcontextprotocol/server';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/server/validators/cf-worker';
+import { actionErrors } from './result.js';
 
 // Use the SDK's interpreter so validation also works where runtime code generation is disabled.
 const validator = new CfWorkerJsonSchemaValidator();
@@ -40,7 +41,7 @@ function publicSchema(shape: Tool['outputSchema'], action: boolean): Tool['outpu
       },
       {
         properties: {
-          status: { enum: ['confirmation_required', 'completed', 'outcome_unknown'] },
+          status: { enum: ['confirmation_required', 'completed', ...Object.keys(actionErrors)] },
           outputOmitted: { const: true },
         },
         required: ['status'],

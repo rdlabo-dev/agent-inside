@@ -66,6 +66,9 @@ Both SDKs require explicit `enabled` on MCP tools and hide writes without a
 host approval path. TypeScript requires a preview and `consumeApproval`,
 even for actions that run immediately in chat. Python uses `operation`
 and `version` to bind a journal that can supply the preview and claim approval.
+Check `structuredContent.status` even on an MCP tool error. After a lost
+reply, `not_executed` confirms no change. A new request can proceed.
+For `outcome_unknown`, verify the receipt first. Never replay either write automatically.
 Both SDKs leave resource and prompt pagination to the host.
 
 ## Interpret a run
@@ -150,6 +153,7 @@ The host chooses the owner and conversation. The
 - A standalone turn has `meta.threadId` set to `null`. Unknown token usage is `null`.
 - Structured data goes in `data`. Use the public schema of the serialized value on the client.
 - For approval, display `meta.interrupt.summary`, changes and warnings. Send the decision and `meta.interrupt.interruptId` to the host before `expiresAt` (Unix milliseconds). Never submit approvals as model input.
+- Both adapters default to JSON. Request `text/event-stream` explicitly with a positive quality. Higher quality wins, then header order. A wildcard alone keeps JSON.
 - With SSE, consume `progress` events with a string `stage`, then one `reply` carrying the same envelope or an `error` with `status`, `code` and `message`. Check for a JSON response before decoding a stream.
 
 ## Platform-specific guides

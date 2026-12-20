@@ -9,6 +9,8 @@
   "invalidParams": -32602,
   "proposal": { "status": "proposed" },
   "pending": { "status": "confirmation_required" },
+  "not_executed": { "status": "not_executed" },
+  "outcome_unknown": { "status": "outcome_unknown" },
   "completed": { "status": "completed" },
   "projected": { "status": "completed", "text": "Saved" },
   "oversized": { "status": "completed", "outputOmitted": true },
