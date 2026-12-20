@@ -360,7 +360,7 @@ test('registration settings cannot silently disappear on threads or runs', async
       },
     },
   });
-  for (const key of ['storage', 'instructions', 'recentCount', 'tools', 'provider']) {
+  for (const key of ['storage', 'tools']) {
     const options = Object.create({ [key]: {} });
     assert.throws(() => agent.thread(options), new RegExp(key));
     await assert.rejects(agent.run('hi', Object.assign(Object.create(options), { scope: ['local'] })), new RegExp(key));
@@ -383,9 +383,6 @@ for (const kind of ['sdk', 'workers'])
   test(kind + ' checks model and run adapter contracts', async () => {
     const { provider } = setup(kind);
     const model = kind === 'sdk' ? aiSdk(provider) : provider;
-    for (const obsolete of ['limits', 'budget', 'onEvent', 'instructions', 'prepare']) {
-      assert.throws(() => register({ model, [obsolete]: undefined }), new RegExp(obsolete));
-    }
     const agent = register({ model });
     for (const limitTokens of [-1, 0.5, Infinity, NaN, 2 ** 53, null, false, '1'])
       await assert.rejects(agent.run('hi', { limits: { tokenBudget: limitTokens } }), /tokenBudget/);

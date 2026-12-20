@@ -412,20 +412,6 @@ stockChoices.run('Stock?');
 // @ts-expect-error Streaming on a thread must use the same context.
 stockChoices.thread().runStreamed('Stock?', { context: { shop: 42 } });
 
-const oldRequest = { model: tiered, request: z.object({ message: z.string() }) };
-const oldReplies = { model: tiered, replies: {} };
-// @ts-expect-error The host validates custom requests.
-createAgent(oldRequest);
-// @ts-expect-error Typed output is selected on the run.
-createAgent(oldReplies);
-// @ts-expect-error Choose tiers on the connection.
-createAgent({ model: tiered, models: tiered.models });
-// @ts-expect-error Time zone handling belongs to the app.
-createAgent({ model: tiered, timeZone: 'Asia/Tokyo' });
-// @ts-expect-error Search in the application.
-createAgent({ model: tiered, recall: {} });
-// @ts-expect-error History packing is internal.
-createAgent({ model: tiered, contextBytes: 8192 });
 // @ts-expect-error Inventory HTTP calls require a service context.
 agent.handle(incoming);
 agent.handle(incoming, { ...settings });

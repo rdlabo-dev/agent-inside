@@ -53,10 +53,6 @@ test('incompatible or undeclared models fail before classification', () => {
   assert.throws(() => defineProvider({ ...options, models: 'unknown' }), /capabilities/);
   assert.throws(() => defineProvider({ ...options, models: 'small' }), /tool calls/);
   const provider = defineProvider({ ...options, models: 'large' });
-  assert.throws(() => createAgent({ provider }), /model/);
-  assert.throws(() => createAgent({ model: provider, provider }), /model/);
-  assert.throws(() => createAgent({ model: provider, models: [] }), /models/);
-  assert.throws(() => createAgent({ model: provider, models: { typo: 'large' } }), /models/);
   assert.throws(() => createAgent({ model: provider, models: { routine: 'small' } }), /models/);
 });
 

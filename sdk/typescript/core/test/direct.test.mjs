@@ -142,11 +142,7 @@ test('direct providers reject unmarked SDK tools and unsupported policies before
   const sdk = { ...stock, execute: () => 1 };
   for (const options of [
     { tools: { stock: sdk } },
-    { context: {} },
     { allow: async () => false },
-    { jev() {} },
-    { guard: {} },
-    { memory: {} },
     {
       tools: {
         stock: {

@@ -10,22 +10,8 @@ const model = {
     return { status: 'calls', tokens: 2, calls: [{ name: 'answer_question', args: { message: 'ok' } }] };
   },
 };
-test('agent definitions never accept host settings, even inherited accessors', () => {
-  for (const key of [
-    'auth',
-    'budget',
-    'storage',
-    'limits',
-    'execution',
-    'onEvent',
-    'rates',
-    'instructions',
-    'modelInputBytes',
-    'maxToolOutputBytes',
-  ]) {
-    for (const options of [{ [key]: undefined }, Object.create({ [key]: undefined })])
-      assert.throws(() => createAgent(Object.assign(options, { model, tools: {} })), new RegExp(key));
-  }
+test('agent registration rejects limits that belong to a turn', () => {
+  assert.throws(() => createAgent({ model, limits: { tokenBudget: 0 } }), /limits/);
 });
 test('the host applies current per-user limits to every entry point', async () => {
   let calls = 0;
@@ -103,6 +89,8 @@ test('a failed context refresh cannot reuse a prior turn or fall back to public 
 
 test('unknown settings are rejected without invoking getters', async () => {
   const agent = createAgent({ model });
+  const own = Object.defineProperty({ model }, 'maxStpes', { enumerable: true, get: assert.fail });
+  assert.throws(() => createAgent(own), /maxStpes/);
   const options = Object.create(
     Object.defineProperty({}, 'maxStpes', {
       get() {

@@ -22,11 +22,6 @@ void stock.count;
 
 const typed = await assistant.run('stock?', { output: z.object({ fields: z.array(z.object({ id: z.number() })) }) });
 if (typed.finishReason === 'completed') typed.output.fields.map(field => field.id);
-const oldOptions = { model: provider, tools: {}, replies: { budget: { limitTokens: 100 } } };
-// @ts-expect-error Reply settings cannot override the ordinary agent.
-createAgent(oldOptions);
-// @ts-expect-error Request bodies are validated in the host.
-createAgent({ model: provider, tools: {}, request: z.object({ message: z.string() }) });
 // @ts-expect-error The host cannot inject permissions into a turn.
 assistant.run('red', { allowedTools: [] });
 

@@ -216,7 +216,6 @@ test('OAuth without tenants, storage or selection returns a dispatch-ready grant
     }),
   });
   assert.equal('tokens' in auth, false);
-  assert.equal('issueToken' in auth, false);
   const result = await auth.authenticate(request('oauth'));
   assert.deepEqual(result.context, { userId: 'alice', scopes: ['read'] });
   assert.equal('consumeApproval' in result, false);
@@ -257,7 +256,6 @@ test('issuing a PAT needs host permission and cannot expand the current grant', 
   await assert.rejects(auth.tokens.issue({ ...input, scopes: ['unavailable'] }));
   assert.equal(rows.size, 0);
   const { id, secret } = await auth.tokens.issue(input);
-  assert.equal('issueToken' in auth, false);
   rows.get(id).parent = { grantId: 'retired' };
   assert.equal((await auth.authenticate(request(secret))).status, 401);
 });

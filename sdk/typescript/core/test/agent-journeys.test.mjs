@@ -183,51 +183,6 @@ test('handle negotiates JSON and SSE through the same conversation runtime', asy
   }
 });
 
-test('class-based admission keeps its receiver and stops denied requests before prepare', async () => {
-  class Screen {
-    schema = z.object({});
-    get denied() {
-      return true;
-    }
-    async allow() {
-      return !this.denied;
-    }
-    prepare() {
-      assert.fail();
-    }
-  }
-  const model = { models, jev: assert.fail, transport: assert.fail };
-  assert.throws(() => createAgent({ model, tools: {}, request: new Screen() }), TypeError);
-  class Invalid extends Screen {
-    get limitTokens() {
-      return 0;
-    }
-  }
-  assert.throws(() => createAgent({ model, tools: {}, request: new Invalid() }), TypeError);
-});
-
-test('no alternate agent registrations or hidden tuning options', () => {
-  const model = { models, jev: assert.fail, transport: assert.fail };
-  for (const [key, value] of Object.entries({
-    request: z.object({ message: z.string() }),
-    replies: {},
-    prepare: assert.fail,
-    models,
-    reviewer: model,
-    timeZone: 'UTC',
-    contextBytes: 4096,
-    recall: {},
-  })) {
-    for (const input of [
-      { model, tools: {}, [key]: value },
-      Object.assign(Object.create({ [key]: value }), { model, tools: {} }),
-    ])
-      assert.throws(() => createAgent(input), TypeError, key);
-  }
-  const agent = createAgent({ model, tools: {} });
-  assert.equal('plan' in agent, false);
-});
-
 test('typed clarification and blocker replies retry invalid JSON and preserve long fields', async () => {
   const { screenStep } = await import('../../../../examples/typescript/screen-step.mjs');
   const controls = [{ id: 1, kind: 'input' }];

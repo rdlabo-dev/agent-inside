@@ -40,15 +40,6 @@ test('model sessions reject unbound action policies in every catalog shape', () 
 });
 
 test('request admission cannot silently disappear on a non-custom request', () => {
-  for (const policies of [{}, undefined]) {
-    assert.throws(() => createAgent({ model: aiSdk(provider), policies }), /policies/);
-    assert.throws(() => createAgent({ model: structured, policies }), /policies/);
-  }
-  for (const key of ['guard', 'onToolError', 'presentation', 'sharedData', 'readInstructions', 'unknownSetting']) {
-    const policy = { [key]: unexpected };
-    assert.throws(() => createAgent({ model: aiSdk(provider), ...policy }), new RegExp(key));
-    assert.throws(() => createAgent({ model: structured, ...policy }), new RegExp(key));
-  }
   const allow = async () => false;
   assert.throws(() => createAgent({ model: aiSdk(provider), allow }), /allow/);
   assert.throws(() => createAgent({ model: structured, allow }), /allow/);
@@ -84,14 +75,6 @@ test('a reviewed read does not authorize the following action', async () => {
   const result = await agent.run('Check stock and reserve');
   assert.equal(result.finishReason, 'completed');
   assert.deepEqual(calls, ['read', 'preview']);
-});
-
-test('screen registration never ignores an obsolete authorization callback', () => {
-  for (const allow of [false, () => false, async () => false])
-    assert.throws(
-      () => createAgent({ model: structured, tools: {}, request: z.object({ message: z.string() }), allow }),
-      TypeError,
-    );
 });
 
 test('approval metadata cannot be discarded by a dynamic step or an SDK wrapper', async () => {

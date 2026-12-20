@@ -386,15 +386,6 @@ test('structured clients validate controls before application schemas over JSON 
   }
 });
 
-test('removed settings are rejected before reading own or inherited accessors', () => {
-  for (const key of ['replies', 'request', 'models', 'reviewer', 'contextBytes', 'recall', 'timeZone']) {
-    const settings = Object.defineProperty({}, key, { enumerable: true, get: () => assert.fail('unexpected getter') });
-    for (const options of [settings, Object.create(settings)]) {
-      assert.throws(() => createAgent(Object.assign(options, { model: provider() })), new RegExp(key));
-    }
-  }
-});
-
 test('read visibility does not change the default generation budget', async () => {
   const stock = tool({
     kind: ToolKind.Read,

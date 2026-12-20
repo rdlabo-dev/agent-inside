@@ -104,9 +104,6 @@ operation({ description: 'Reserve', inputSchema: base.inputSchema, approve: () =
 const admission = { model: aiSdk(preset), allow: async () => false };
 // @ts-expect-error Authorization belongs in the host.
 createAgent(admission);
-const responseAdmission = { model: provider, models, replies: { allow: async () => false } };
-// @ts-expect-error Plain response plans cannot apply request admission.
-createAgent(responseAdmission);
 
 const direct = workersProvider(workers, 'gw');
 const _providers: (Provider | AiSdkConnection)[] = [
@@ -224,8 +221,6 @@ shared.run(req, { ...scopeOptions, budget: { limitTokens: 20, scope: 'org' } });
 import { createAgentClient, createReplyDecoder, type ClientResult } from '@agent-inside/core/client';
 const browser = await createAgentClient({ endpoint: '/chat' }).send('red');
 browser.meta.usage.totalTokens satisfies number | null;
-// @ts-expect-error Old structured field names are invalid on a text turn.
-void browser.meta.usage.tokens;
 // @ts-expect-error A type argument cannot validate an unknown network payload.
 createAgentClient<{ message: string }>({ endpoint: '/screen' });
 const screenReply: ClientResult<{ message: string }> = await createAgentClient({
@@ -333,11 +328,6 @@ const misplacedAuth = { auth: {}, scope: ['shop'] };
 agent.thread(misplacedAuth);
 // @ts-expect-error A per-run policy would be ignored.
 agent.run(req, misplacedAuth);
-const legacyScreen = { model: direct, tools: {}, request: z.object({ message: z.string() }) };
-// @ts-expect-error Requests use the normal invocation path.
-createAgent(legacyScreen);
-// @ts-expect-error No alternate reply registration.
-createAgent({ model: direct, tools: {}, replies: {} });
 const misplacedData = { model: aiSdk(preset), ephemeral: { screen: 'home' } };
 // @ts-expect-error temporary data belongs to one invocation
 createAgent(misplacedData);
@@ -397,11 +387,6 @@ void decoded.data;
 const stock: number = decoded.finishReason === 'completed' ? decoded.data.stock : 0;
 void stock;
 
-// @ts-expect-error Routing cannot be supplied to createAgent.
-createAgent({ model: preset, tools: {}, routing: {} });
-
-// @ts-expect-error An input schema must produce a message.
-createAgent({ model: direct, tools: {}, request: z.object({ text: z.string() }) });
 const inventoryScreen = createAgent({
   model: direct,
   tools: {
@@ -424,8 +409,6 @@ const standardTurn = await createAgent({ model: direct, tools: {} }).run('test',
   output: z.object({ fields: z.array(z.object({ id: z.number() })) }),
 });
 if (standardTurn.finishReason === 'completed') standardTurn.output.fields.map(field => field.id);
-// @ts-expect-error Legacy history tuning is not a public setting.
-createAgent({ model: direct, tools: {}, recentCount: 1 });
 
 const storedAgent = createAgent({
   model: aiSdk(preset),

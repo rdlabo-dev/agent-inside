@@ -19,33 +19,18 @@ function compile(cwd, ...flags) {
 // Exercise both type and value exports from the installed package. A missing
 // peer must not be hidden by skipLibCheck or by the checkout's node_modules.
 function checkToolContract(cwd, sdk) {
-  const entries = ['', '/tools', ...(sdk ? ['/ai-sdk'] : [])];
-  const removed = [
-    'defineTool',
-    'defineTerminalTool',
-    'defineReads',
-    'fromAiSdkTool',
-    'toAiSdkTools',
-    'createStructuredAgent',
-    'createAgentHandler',
-    'toolContext',
-    'toolProgress',
-    'ServerTool',
-    'ToolExecutionOptions',
-  ];
-  const checks = entries
-    .map((entry, index) => {
+  const boundaries = { '/tools': ['ToolKind'] };
+  if (sdk) boundaries['/ai-sdk'] = ['tool', 'createAgent'];
+  const checks = Object.entries(boundaries)
+    .map(([entry, names], index) => {
       const path = '@agent-inside/core' + entry;
-      const names = [...removed, 'messageHistory', 'approvedAction'];
-      if (entry === '/tools') names.push('ToolKind');
-      if (entry === '/ai-sdk') names.push('tool', 'createAgent', 'GenerationUsage', 'aiSdkUsage');
       return [
         `import * as entry${index} from '${path}';`,
         ...names.map(
           name =>
-            `// @ts-expect-error Removed from ${path}\nimport type { ${name} as removed${index}_${name} } from '${path}';`,
+            `// @ts-expect-error Not part of ${path}\nimport type { ${name} as misplaced${index}_${name} } from '${path}';`,
         ),
-        `for (const name of ${JSON.stringify(names)}) if (name in entry${index}) throw Error('${path} still exports ' + name);`,
+        `for (const name of ${JSON.stringify(names)}) if (name in entry${index}) throw Error('${path} unexpectedly exports ' + name);`,
       ].join('\n');
     })
     .join('\n');

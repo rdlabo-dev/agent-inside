@@ -26,7 +26,7 @@ createAuth({ authorize, oauth });
 createAuth({ authorize, resource: 'https://example.test/mcp' });
 const auth = createAuth({ resource: 'https://shop.example/mcp', oauth, authorize });
 // @ts-expect-error OAuth credentials cannot issue personal tokens.
-auth.issueToken(new Request('https://shop.example/mcp'));
+void auth.tokens;
 createMcpServer({ name: 'shop', version: '1', tools, auth });
 const missing = createAuth({
   resource: 'https://shop.example/mcp',

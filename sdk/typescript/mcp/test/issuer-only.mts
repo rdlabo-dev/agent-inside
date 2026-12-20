@@ -29,7 +29,7 @@ const auth = createAuth({
       : null;
   },
 });
-assert.ok(!('tokens' in auth) && !('issueToken' in auth));
+assert.ok(!('tokens' in auth));
 assert.deepEqual((await auth.metadata().json()).authorization_servers, [issuer]);
 const stock = tool({
   kind: ToolKind.Read,

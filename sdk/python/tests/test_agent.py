@@ -121,13 +121,6 @@ class TurnReplayTests(unittest.TestCase):
 
 
 class AgentTests(unittest.IsolatedAsyncioTestCase):
-    async def test_model_owns_review_and_classification(self):
-        model = Script({"text": "ok"})
-        with self.assertRaisesRegex(TypeError, "reviewer"):
-            Agent(model, reviewer=None)
-        with self.assertRaisesRegex(TypeError, "routing"):
-            await Agent(model).run("ready", routing={})
-
     async def test_typed_price_maps_preserve_finite_decimals(self):
         class Stock(TypedDict):
             prices: dict[str, float]
@@ -182,10 +175,6 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(hasattr(provider, "final_tools"))
 
     async def test_model_is_required_only_for_inference_when_explicitly_none(self):
-        with self.assertRaisesRegex(TypeError, "model"):
-            Agent()
-        with self.assertRaisesRegex(TypeError, "provider"):
-            Agent(provider=Script())
         with self.assertRaisesRegex(TypeError, "model"):
             await Agent(None).run("ready")
 

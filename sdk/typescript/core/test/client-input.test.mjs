@@ -101,7 +101,7 @@ test('invalid inputs never reach fetch', async () => {
   }
 });
 
-test('obsolete history configuration fails before unprojected fields can be sent', () => {
+test('client rejects untrusted history without reading it', () => {
   const options = { endpoint, fetch: assert.fail };
   Object.defineProperty(options, 'history', { get: assert.fail });
   assert.throws(() => createAgentClient(options), /Unsupported agent client setting: history/);

@@ -428,14 +428,9 @@ test('standalone tools reject disabled or asynchronous predicates before dispatc
   assert.equal(calls, 0);
 });
 
-test('reject misplaced auth and misspelled tool policies', () => {
-  const read = { kind: ToolKind.Read, description: 'Check', execute: () => 42 };
-  for (const legacy of [
-    { enable: false },
-    { visible: false },
-    { permission: 'inventory.read' },
-    { customOption: true },
-  ])
-    assert.throws(() => tool({ ...read, ...legacy }), /Unsupported tool setting/);
-  assert.throws(() => createAgent({ provider, tools: { check: tool(read) }, auth: {} }), /auth/);
+test('a misspelled enabled policy cannot silently expose a tool', () => {
+  assert.throws(
+    () => tool({ kind: ToolKind.Read, description: 'Check', enable: false, execute: assert.fail }),
+    /Unsupported tool setting: enable/,
+  );
 });

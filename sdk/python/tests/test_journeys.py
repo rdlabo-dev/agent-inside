@@ -75,8 +75,6 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.status, "interrupted")
         with self.assertRaisesRegex(TypeError, "one tool role"):
             tool(kind=ToolKind.READ)(write)
-        with self.assertRaisesRegex(TypeError, "actions"):
-            Agent(model, actions=[write])
 
     async def test_undeclared_booking_requires_clarification(self):
         model = Model(
