@@ -24,10 +24,9 @@ createAuth({ authorize, storage });
 createAuth({ authorize, oauth });
 // @ts-expect-error A resource alone cannot verify credentials.
 createAuth({ authorize, resource: 'https://example.test/mcp' });
-// @ts-expect-error Delegation requires a token store.
-createAuth({ authorize, resource: 'https://example.test/mcp', oauth, activeScopes: async () => [] });
-
 const auth = createAuth({ resource: 'https://shop.example/mcp', oauth, authorize });
+// @ts-expect-error OAuth credentials cannot issue personal tokens.
+auth.issueToken(new Request('https://shop.example/mcp'));
 createMcpServer({ name: 'shop', version: '1', tools, auth });
 const missing = createAuth({
   resource: 'https://shop.example/mcp',

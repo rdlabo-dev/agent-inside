@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Breaking changes.** Both SDKs route by capability and report actual
+  charges only. Remove model rates and OpenRouter pricing options. A missing
+  charge leaves the total unknown. Use `openRouter` or connect your own
+  [OpenRouter clients](docs/typescript/providers/openrouter.md) with `aiSdk`.
+  Read usage on the turn. The AI SDK usage adapter is internal.
+- MCP page size applies to tools alone. Host resource and prompt cursors
+  pass through unchanged. Connect a [host approval callback](sdk/typescript/mcp/README.md#host-approval)
+  to expose required or conditional TypeScript actions.
+- PAT issuance requires `canIssueTokens: true` from the host. Retire the
+  delegation endpoint and [reissue delegated tokens](sdk/typescript/auth/README.md#moving-an-existing-deployment).
+  Auth checks scopes internally. Remove imports of `scopeGrant` and `tokenIssueScope`.
+
 - **Breaking change.** Pass the remaining tokens for one run as `limitTokens`
   in TypeScript or `limit_tokens` in Python. This replaces `limits.maxTokens`,
   `max_tokens`, `limits["max_tokens"]` and the SDK budget APIs. Applications own balances, reservations,
@@ -18,15 +30,13 @@
 - Preserve explicit JSON nulls in modern Python MCP tool results.
 - Provide tool attributes when starting OpenTelemetry spans so samplers can use them.
 
-- Import `scopeGrant` and `tokenIssueScope` from `@agent-inside/auth`.
-  Define selection and history reads with `tool` and screen proposals with
+- Define selection and history reads with `tool` and screen proposals with
   your own schema. Built-in terminal names are internal. Validate client
   dialogue at the application boundary and keep checkpoints on the server.
 - **Breaking change.** Replace `/context`, `/context/schema` and browser
   `history.prepare` with [threads or app-owned dialogue](docs/typescript/context.md).
   Use the app's reader or `pageToolResult` for long documents. Import types
-  from Core instead of `/portable` and `scopeGrant` from Auth instead of
-  Core's `/access`. The [store tests](test/thread-store.ts) replace `/testing`.
+  from Core instead of `/portable`. The [store tests](test/thread-store.ts) replace `/testing`.
   Replace Auth's `/cloudflare`, `/client` and `/mysql` with an external issuer
   and app-owned account management. [Drain pending approvals and reconcile
   uncertain writes](sdk/typescript/auth/README.md#moving-an-existing-deployment).

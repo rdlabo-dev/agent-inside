@@ -1,5 +1,3 @@
-import { scopeGrant } from './scope.js';
-import { tokenIssueScope } from './token-scope.js';
 import type { PortableTools, ToolPreview } from '@agent-inside/core';
 
 /** The verified user. Supply tenant and scope only when they are part of the app's identity. */
@@ -19,9 +17,7 @@ export interface Grant {
 export interface Identity extends Grant {
   credentialVersion: string;
   principal: Principal;
-  clientId?: string;
-  grantId?: string;
-  /** Unix milliseconds. Required to delegate a token. */
+  /** Unix milliseconds when supplied by the verifier. */
   expiresAt?: number;
 }
 
@@ -34,6 +30,8 @@ export interface Access<C extends object> extends Grant {
   accessVersion: string;
   /** Stable across role changes, unique per membership. Defaults to accessVersion. */
   credentialVersion?: string;
+  /** Permit the signed-in owner to issue personal tokens within their current scopes. */
+  canIssueTokens?: boolean;
   /** Only identify operations this member may discover and obtain through additional OAuth consent. */
   stepUp?(context: C, tool: Tool): readonly string[] | undefined;
   /** Use an existing approval journal. Core still requires confirmation when no approval is available. */
@@ -118,10 +116,7 @@ export function bearerChallenge(
 export async function grant<C extends object>(
   policy: Policy<C>,
   identity: Identity,
-  source: 'oauth' | 'personal',
-  metadataUrl: string | undefined,
-  required: readonly string[] = [],
-  supported?: readonly string[],
+  metadataUrl?: string,
 ): Promise<Dispatch<C> | Response> {
   if (
     !validScopes(identity.scopes) ||
@@ -142,19 +137,17 @@ export async function grant<C extends object>(
       !validSelection(current.resourceIds, resourceIds)
     )
       return forbidden();
-    const { scopes } = scopeGrant({ current: current.scopes, scopes: identity.scopes });
     const available = current.scopes;
+    const scopes = available.filter(scope => identity.scopes.includes(scope));
     function requestScopes(needed: readonly string[] | undefined) {
       if (
-        source !== 'oauth' ||
         !metadataUrl ||
         !validScopes(needed) ||
         !needed.some(scope => !identity.scopes.includes(scope)) ||
-        needed.includes(tokenIssueScope) ||
-        !scopeGrant({ current: available, scopes: supported ?? available, requested: needed }).allowsRequested
+        !needed.every(scope => available.includes(scope))
       )
         return;
-      const requested = [...new Set([...required, ...needed])].join(' ');
+      const requested = [...new Set(needed)].join(' ');
       return new Response('Forbidden', {
         status: 403,
         headers: {
@@ -163,14 +156,13 @@ export async function grant<C extends object>(
         },
       });
     }
-    if (!required.every(scope => scopes.includes(scope))) return requestScopes(required) ?? forbidden();
     const access = current.access;
     const context = await access.context({
       scopes: Object.freeze(scopes),
       resourceIds: resourceIds && Object.freeze([...resourceIds]),
     });
     if (!context || typeof context !== 'object') return forbidden();
-    const stepUp = source === 'oauth' && metadataUrl ? access.stepUp : undefined;
+    const stepUp = metadataUrl ? access.stepUp : undefined;
     return {
       context,
       ...(access.consumeApproval && { consumeApproval: access.consumeApproval.bind(access) }),

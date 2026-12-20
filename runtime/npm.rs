@@ -85,7 +85,7 @@ binding! {
     fn token_sum(total: f64, next: f64) -> f64;
     fn token_stop(known: f64, limit: f64) -> bool;
     fn route_begin(classified: bool, routine: bool, advanced: bool, confidence: f64, threshold: f64, reasoning: bool) -> u32;
-    fn route_offer(tier: usize, input: f64, output: f64, cached: f64, success: f64) -> ();
+    fn route_offer(tier: usize) -> ();
     fn route_next() -> u32;
     fn start(limit: f64) -> ();
     fn budget(limit: f64, retries: f64) -> ();

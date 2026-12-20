@@ -21,14 +21,14 @@ ownership across the runtime and its hosts.
 | Tools | Portable schema constraints, eligible batches, dispatch order and disclosure rules | Native type hints, Standard Schema transforms, validated inputs, actual functions and app-specific projections |
 | Approval | What requires approval, what it must match and how a receipt affects the turn | Authenticated identity, user decision, atomic consumption, idempotent commit and reconciliation |
 | Context | Selection, compression policy, ordering and snapshot invariants | History pages, token measurements, summary calls, storage and locking |
-| Usage | Charge arithmetic and token checks | Provider receipts, rates and the remaining token count for this run |
-| Auth | Scope intersection and delegation rules | Login, OAuth protocol, credential verification, revocation and current membership |
+| Usage | Charge arithmetic and token checks | Provider receipts and the remaining token count for this run |
+| Auth | Scope intersection and PAT issuance checks | Login, OAuth protocol, credential verification, revocation and current membership |
 | MCP | Shared tool contract, allowed operations and result mapping | Protocol SDK, session and transport. Direct calls stay usable without a model or a chat loop |
 | Events | Ordering, public failure categories and retry safety | Native exceptions, cancellation, delivery, OpenTelemetry export and framework integration |
 
 ## What the bindings share
 
-- [Billing](src/billing.rs) prices each receipt with decimal arithmetic.
+- [Billing](src/billing.rs) sums reported charges with decimal arithmetic.
   [Limits](src/limits.rs) checks token totals and exhaustion. Applications
   own accounts, periods and concurrent reservations. A missing count
   leaves the total unknown and stops further inference on a limited run.
@@ -67,7 +67,7 @@ ownership across the runtime and its hosts.
 | Published routing, history, approval and event handling | The probes cover a subset. Require compatible provider streaming, persistent history, usage reporting, permission rechecks, write recovery and event order on each supported target before replacing the corresponding policy. |
 | Workers call normalization and Python signature handling | Workers retains provider IDs, native validation and transformations. Python expands function defaults and checks native types. Share any further policy once equivalent typed receipts can preserve these details. Keep native adapters for types and I/O. |
 | Private host catalog and receipt handling | Workers direct execution and Python writes require versioned journals. Python chat binds the journal to a [stored run](../docs/python/store-recipes.md#bind-the-operation-journal). [MCP](../docs/python/mcp.md#offer-a-change) resolves it per operation. Native probes can replay fixed proposals without a journal. Keep permission checks and atomic claims with the host. |
-| Published auth and MCP | Auth owns scope intersection and delegation. The TypeScript SDK evaluates `enabled` at discovery and dispatch. The host verifies credentials, refreshes membership and parent grants, checks app-defined resource containment and handles HTTP challenges. |
+| Published auth and MCP | Auth owns scope intersection and PAT issuance checks. The TypeScript SDK evaluates `enabled` at discovery and dispatch. The host verifies credentials, refreshes membership, checks app-defined resource containment and handles HTTP challenges. |
 
 Keep the TypeScript runtime available until supported package formats load the
 replacement without a new installation requirement. Run the [conformance

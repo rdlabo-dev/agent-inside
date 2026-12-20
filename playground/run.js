@@ -4,8 +4,7 @@ import { demoSession, demos } from './demos.js';
 
 export async function connect(kind, key) {
   if (!key.trim()) throw Error('Missing key');
-  if (kind === 'OpenRouter')
-    return (await import('@agent-inside/core/openrouter')).openRouter(key.trim(), { pricing: false });
+  if (kind === 'OpenRouter') return (await import('@agent-inside/core/openrouter')).openRouter(key.trim());
   if (kind === 'Vercel') return (await import('@agent-inside/core/vercel')).vercelGateway(key.trim());
   throw Error('Unknown provider');
 }

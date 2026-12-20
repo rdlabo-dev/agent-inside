@@ -19,7 +19,7 @@ export class Meter {
     this.recorded?.(record);
   }
 
-  model(sample: Sample, exact?: string) {
+  model(sample: Sample) {
     const status = sample.usageStatus ?? 'reported';
     this.append({
       source: sample.model ?? 'model',
@@ -32,9 +32,8 @@ export class Meter {
       status,
       ...(sample.cost !== undefined && {
         cost: Object.freeze({
-          amount: exact ?? amount([[sample.cost, 1]]),
+          amount: amount([sample.cost]),
           currency: 'USD' as const,
-          status: sample.costStatus === 'estimated' ? ('estimated' as const) : ('reported' as const),
         }),
       }),
     });

@@ -92,9 +92,9 @@ For hosted tools, custom tiers or the OpenRouter and Vercel presets, use
 `createAgent({ model: aiSdk(provider), tools })`.
 For example, the provider can supply
 `{ models: { routine, reasoning, advanced }, jev: aiSdkDecisions(reviewer) }`.
-Choose models by capability and your actual rates. Place the cheapest
-suitable model in `routine`. OpenRouter reads the model catalog by default. Pass `openRouter(key, { pricing: false })` to skip the catalog request.
-If the catalog is unavailable or takes longer than one second, the runtime uses any manual rates and otherwise keeps the configured order.
+Choose models in order of capability. The runtime starts at the first
+eligible tier that meets the requested difficulty and moves up on retry.
+Provider charges never change the selected model.
 
 The AI SDK adapter
 asks for confidence on routing decisions. A missing score cannot select

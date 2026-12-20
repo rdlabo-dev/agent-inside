@@ -126,8 +126,11 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             return {"public": 12, "cost": "private"}
 
         async def resources(ctx, params):
+            first = params.cursor is None
+            name = "stock" if first else "help"
             return types.ListResourcesResult(
-                resources=[types.Resource(uri="shop://" + name, name=name) for name in ("stock", "help")]
+                resources=[types.Resource(uri="shop://" + name, name=name)],
+                next_cursor=TRANSPORT["hostCursor"] if first else None,
             )
 
         async def resource(ctx, params):
@@ -169,6 +172,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("private", str(await self.call("stock", {})))
             first = await fetch("resources/list")
             self.assertEqual([r["name"] for r in first["resources"]], ["stock"])
+            self.assertEqual(first["nextCursor"], TRANSPORT["hostCursor"])
             last = await fetch("resources/list", cursor=first["nextCursor"])
             self.assertEqual([r["name"] for r in last["resources"]], ["help"])
             self.assertNotIn("nextCursor", last)
@@ -239,7 +243,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
     async def test_mixed_catalog_keeps_drafts_inert_and_hides_unversioned_writes(self):
         from agent_inside import ToolKind, tool
 
-        @tool(kind=ToolKind.ACTION)
+        @tool(kind=ToolKind.ACTION, preview=lambda: self.fail("hidden approval"))
         def reserve(*, expected_version):
             self.fail("unversioned write")
 
@@ -257,7 +261,7 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as client,
             Client(streamable_http_client("https://test/mcp", http_client=client)) as mcp,
         ):
-            self.assertEqual([t.name for t in (await mcp.list_tools()).tools], ["tables", "edit"])
+            self.assertEqual([t.name for t in (await mcp.list_tools()).tools], TRANSPORT["withoutApprovalHost"])
             result = await mcp.call_tool("edit", {"guests": 4})
             self.assertEqual(result.structured_content, TRANSPORT["proposal"])
             with self.assertRaises(MCPError):

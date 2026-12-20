@@ -13,8 +13,6 @@ export interface AdapterModel<R = unknown> {
 }
 
 export interface ModelFacts {
-  /** Per-model prices for cost-aware routing. */
-  rates?: import('./usage.js').Rates;
   /** Optional UTF-8 JSON message limits keyed by model id, excluding tool schemas. */
   modelInputBytes?: import('../context/live-history.js').ModelInputBytes;
 }

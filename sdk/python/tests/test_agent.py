@@ -639,40 +639,37 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             return Metered(ProviderFailure("transient"), 7, {"cost": 0.03})
 
         provider = classifier(classify)
-        provider.rates = {"classify": {"input": 1, "output": 2}}
         result = await Agent(provider).run("ready", limit_tokens=100)
         self.assertEqual(result.finish_reason, "unavailable")
         self.assertEqual(result.usage.total_tokens, 7)
         self.assertEqual(result.usage.cost, 0.03)
         self.assertEqual([a["stage"] for a in result.usage.calls], ["classify"])
 
-    async def test_cancel_during_generation_preserves_billing_tier(self):
+    async def test_cancel_during_generation_preserves_reported_charge(self):
 
         class Provider(Script):
             async def generate(self, *args, **kwargs):
                 asyncio.current_task().cancel()
-                return Metered({"text": "done"}, 5, {"inputTokens": 3, "outputTokens": 2})
+                return Metered({"text": "done"}, 5, {"inputTokens": 3, "outputTokens": 2, "cost": 0.000007})
 
-        rates = {"routine": {"input": 1, "output": 2}, "review": {"input": 10, "output": 20}}
         with self.assertRaises(asyncio.CancelledError) as cancelled:
             provider = Provider()
-            provider.rates = rates
             await asyncio.create_task(Agent(provider).run("ready", limit_tokens=100))
         self.assertEqual(cancelled.exception.usage.cost, 0.000007)
         self.assertEqual(cancelled.exception.usage.calls[0]["stage"], "routine")
 
-    async def test_prices_classification_failed_generation_retry_without_answer_review(self):
+    async def test_reported_cost_of_classification_failed_generation_retry_without_answer_review(self):
 
         def classify():
             return Metered(
-                {"classification": {"choice": "advanced"}, "rates": {"advanced": {"input": 1, "output": 2}}},
+                {"classification": {"choice": "advanced"}},
                 1,
                 {"cost": 0.01},
             )
 
         provider = Script(
             Metered(ProviderFailure("transient", 0, True), 2, {"cost": 0.02}),
-            Metered({"text": "done"}, 5, {"inputTokens": 3, "outputTokens": 2}),
+            Metered({"text": "done"}, 5, {"inputTokens": 3, "outputTokens": 2, "cost": 0.000007}),
             verdict=Metered("accept", 3, {"cost": 0.03}),
         )
         provider.classify = lambda question: classify()
@@ -1093,18 +1090,12 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         result = await Agent(provider).run("count", limit_tokens=11)
         self.assertEqual((result.text, result.usage.total_tokens), ("12", 9))
 
-    async def test_cost_uses_reports_then_cached_rates_and_never_a_partial_sum(self):
-        rate = {"input": 3, "cachedInput": 1, "output": 5, "successRate": 0.25}
-        estimate = {"inputTokens": 4, "cachedInputTokens": 3, "outputTokens": 1, "rate": rate}
+    async def test_cost_uses_only_reports_and_never_a_partial_sum(self):
+        counts = {"inputTokens": 4, "cachedInputTokens": 3, "outputTokens": 1}
         for charge, expected in [
-            (estimate, 0.000011),
-            ({**estimate, "inputTokens": 4.0, "outputTokens": 1.0}, 0.000011),
-            ({**estimate, "cachedInputTokens": 3.0}, 0.000011),
-            ({**estimate, "cachedInputTokens": 3.5}, 0.000017),
-            ({**estimate, "inputTokens": 4.5}, None),
-            ({**estimate, "cost": "0.2"}, 0.2),
-            ({**estimate, "cost": 0}, 0.0),
-            ({**estimate, "cachedInputTokens": 10}, 0.000017),
+            (counts, None),
+            ({**counts, "cost": "0.2"}, 0.2),
+            ({**counts, "cost": 0}, 0.0),
             ({"cost": -1}, None),
             ({}, None),
         ]:

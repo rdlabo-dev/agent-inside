@@ -77,7 +77,10 @@ receive a 403 `insufficient_scope` challenge. Personal tokens never step up.
 
 Supply a durable `storage` to enable `auth.tokens`. You can omit `oauth` for a
 PAT-only endpoint. Protect management requests with application login and
-CSRF controls. Derive the principal from the session.
+CSRF controls. Derive the principal from the session. Return
+`canIssueTokens: true` in `authorize` only when the current member may
+create a token. This permission stays on the server. The requested scopes
+and selected resources must be within the member's current access.
 
 ```ts
 const { id, secret } = await auth.tokens.issue({
@@ -89,18 +92,13 @@ const { id, secret } = await auth.tokens.issue({
 Show the secret once. Persist the complete token record by digest with
 `get`, `put`, `delete` and `list`. Use consistent reads after revocation.
 Use `auth.tokens.list(principal)` and `auth.tokens.revoke(principal, id)`.
-Issuance requires `tokens.issue` plus every requested scope. Personal
-tokens cannot receive `tokens.issue`.
-
-To delegate from OAuth, also provide `activeScopes(parent)` to check the
-live parent grant by principal, client and grant ID. Return null on
-revocation. The verifier must supply `clientId`, `grantId` and `expiresAt`
-in Unix milliseconds. Serve `auth.issueToken(request)` at POST
-`/mcp/tokens` for a resource at `/mcp`. Send a JSON label, scopes and
-expiry. Child credentials inherit selected IDs unless narrowed and cannot
-outlive the parent. Keep this endpoint out of the tool catalog.
-
 ## Moving an existing deployment
+
+Stop serving the old OAuth-to-PAT exchange. Revoke delegated tokens and
+reissue them through the signed-in app after checking current access.
+A token with a stored parent grant is rejected. Never strip the parent or
+selected resource IDs from a stored token. Replace the SDK-specific
+`tokens.issue` scope with the app's issuance check before enabling issuance.
 
 Use the same resource server setup on Workers. Configure discovery,
 client registration, PKCE, consent, refresh and revocation at the external

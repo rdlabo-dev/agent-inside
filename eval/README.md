@@ -432,7 +432,7 @@ The harness handles skipped decisions locally at zero cost and zero tokens. With
 operation proposals locally. Normal input validation and grading still apply.
 
 For a paid comparison, set the environment variables above and add `--live`. This sends 48 turns to external
-services. Costs use provider reports when available and catalog estimates otherwise.
+services. Costs use provider reports. Missing charges leave the total unknown.
 Compare `answerMatch`, `completion`, `costPerSuccess` and `p95ms` within each routing strategy.
 The fixed and automatic strategies also differ in initial lookup classification, so comparing them cannot isolate
 the effect of model selection. For E003 and E004, check that a clarification requires no lookup and no operation review.

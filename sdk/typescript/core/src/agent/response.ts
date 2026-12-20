@@ -69,7 +69,6 @@ export function textPlan(plan: TextPlan, catalog: readonly ReturnType<typeof bin
   }
   return {
     connection: prepareStructured(plan),
-    rates: plan.rates,
     tools: [...tools, ...reads.map(answerRead), ...operations],
   };
 }

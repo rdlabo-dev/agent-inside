@@ -2,7 +2,7 @@ use bigdecimal::BigDecimal;
 use serde_json::Value;
 
 use crate::{
-    billing::{count, price},
+    billing::{count, reported_cost},
     limits::{self, MAX, sum},
 };
 
@@ -15,7 +15,6 @@ pub struct Usage {
     known_cost: BigDecimal,
     unpriced: bool,
     pub attempts: Vec<Value>,
-    pub rates: Value,
     limit: Option<u64>,
 }
 
@@ -52,7 +51,7 @@ impl Usage {
         // A missing breakdown never invalidates a separately reported total or price.
         self.input = sum(self.input, input);
         self.output = sum(self.output, output);
-        let cost = price(charge, &self.rates[stage], input, output);
+        let cost = reported_cost(charge);
         if let Some(n) = &cost {
             self.known_cost += n;
         } else {

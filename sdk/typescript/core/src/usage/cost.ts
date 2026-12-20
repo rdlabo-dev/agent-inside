@@ -21,26 +21,6 @@ function validRate(rate: unknown): rate is number {
   return typeof rate === 'number' && Number.isFinite(rate) && rate >= 0;
 }
 
-// Price lookups may be shared across turns. Cancel only this caller's wait.
-export function optionalPrice<T>(
-  load: () => Promise<T>,
-  timeoutMs: number,
-  signal?: AbortSignal,
-): Promise<T | undefined> {
-  if (timeoutMs <= 0 || signal?.aborted) return Promise.resolve(undefined);
-  return new Promise(resolve => {
-    function finish(value?: T) {
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', stop);
-      resolve(value);
-    }
-    const stop = () => finish();
-    const timer = setTimeout(stop, timeoutMs);
-    signal?.addEventListener('abort', stop, { once: true });
-    Promise.resolve().then(load).then(finish, stop);
-  });
-}
-
 // The usage ledger keeps a lower bound. Only complete totals may leave the turn.
 // An exception can leave just the meter records, without a returned call list.
 export function usageSummary({

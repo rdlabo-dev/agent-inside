@@ -10,9 +10,9 @@ import { Observation } from '../dist/conversation/observation.js';
 import { usageLedger } from '../dist/usage/accounting.js';
 
 test('usage records distinguish unknown from zero and survive repeated snapshots', () => {
-  const ledger = usageLedger(new Observation(), { m: { input: 0.01, output: 0.2 } });
+  const ledger = usageLedger(new Observation());
   ledger.add({ stage: 'generate', model: 'm', tokens: 0, usageStatus: 'unknown' }, 'failed');
-  ledger.add({ stage: 'generate', model: 'm', tokens: 1, inputTokens: 1, outputTokens: 0 });
+  ledger.add({ stage: 'generate', model: 'm', tokens: 1, inputTokens: 1, outputTokens: 0, cost: 1e-8 });
   ledger.add({ stage: 'review', tokens: 0, cost: 0 });
   const { entries, cost } = ledger.total();
   assert.equal(cost, null);
@@ -21,9 +21,8 @@ test('usage records distinguish unknown from zero and survive repeated snapshots
     [null, 1, 0],
   );
   assert.equal(entries[0].cost, undefined);
-  assert.deepEqual(entries[1].cost, { amount: '0.00000001', currency: 'USD', status: 'estimated' });
+  assert.deepEqual(entries[1].cost, { amount: '0.00000001', currency: 'USD' });
   assert.equal(entries[2].cost.amount, '0');
-  assert.equal(entries[2].cost.status, 'reported');
   assert.throws(() => (entries[1].cost.amount = '0'));
   assert.deepEqual(entries, ledger.total().entries);
 });
@@ -60,9 +59,9 @@ test('resume retains logical run ID and never reuses a charge ID', async () => {
   assert.deepEqual((await thread.resume(decision)).usage.entries, []);
 });
 
-test('decimal estimates and snapshots do not drift as work continues', () => {
-  const ledger = usageLedger(new Observation(), { m: { input: 0.1, output: 0.2 } });
-  ledger.add({ stage: 'generate', model: 'm', tokens: 2, inputTokens: 1, outputTokens: 1 });
+test('reported decimals and snapshots do not drift as work continues', () => {
+  const ledger = usageLedger(new Observation());
+  ledger.add({ stage: 'generate', model: 'm', tokens: 2, inputTokens: 1, outputTokens: 1, cost: 3e-7 });
   const before = ledger.total();
   ledger.add({ stage: 'review', tokens: 2, cost: 0.1 });
   assert.equal(before.entries[0].cost.amount, '0.0000003');

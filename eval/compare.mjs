@@ -84,9 +84,7 @@ async function compare(samples, recordedModel) {
   const comparing = compareReview || compareSdk;
   const tiers = Object.keys(replayIds);
 
-  const connection = live
-    ? openRouter(process.env.OPENROUTER_API_KEY, compareSdk ? { pricing: false } : undefined)
-    : undefined;
+  const connection = live ? openRouter(process.env.OPENROUTER_API_KEY) : undefined;
   const ids = live
     ? Object.fromEntries(
         tiers.map(t => [
@@ -165,13 +163,7 @@ async function compare(samples, recordedModel) {
     JSON.stringify(
       {
         source: live ? 'openrouter' : 'scripted-replay',
-        pricing: compareSdk
-          ? live
-            ? 'USD (reported only)'
-            : 'unpriced'
-          : live
-            ? 'USD (reported or estimated)'
-            : 'synthetic',
+        pricing: live ? 'USD (reported only)' : 'unpriced',
         ids,
         ...(!comparing && { calibration: Object.fromEntries(stats) }),
         summary,

@@ -92,11 +92,9 @@ Public
 - AgentTools
 - AiSdkConnection
 - AiSdkModel
-- GenerationUsage
 - ModelProvider
 - aiSdk
 - aiSdkDecisions
-- aiSdkUsage
 
 ## @agent-inside/core/openrouter
 
@@ -104,7 +102,6 @@ Public
 
 - openRouter
 - openRouterJev
-- openRouterProvider
 
 ## @agent-inside/core/vercel
 
@@ -245,7 +242,6 @@ export type Provider = Transport & {
 };
 
 // ai-sdk.d.ts
-export { aiSdkUsage, type GenerationUsage } from './providers/ai-sdk/messages.js';
 export type { AssistantTools as AgentTools } from './providers/ai-sdk/registry.js';
 export { aiSdkDecisions } from './providers/ai-sdk/decisions.js';
 export { aiSdk, type AiSdkModel, type AiSdkConnection } from './providers/ai-sdk/agent.js';
@@ -427,11 +423,9 @@ export declare function aiSdkDecisions(model: LanguageModel): JevDecision;
 import { type MediaReviewer, type MediaSupport } from './media.js';
 import type { LanguageModel } from 'ai';
 import type { JevDecision, Tier } from '../../types/provider.js';
-import type { Rates } from '../../types/usage.js';
 export interface AssistantProvider {
     media?: MediaSupport;
     reviewMedia?: MediaReviewer;
-    prices?(): Promise<Rates>;
     model(id: string): LanguageModel;
     jev: JevDecision;
 }
@@ -457,18 +451,6 @@ export type MediaSupport = Readonly<Record<string, MediaRule>>;
 export interface MediaReviewer extends MediaRule {
     readonly decide: JevDecision;
 }
-
-// providers/ai-sdk/messages.d.ts
-import type { LanguageModel, ModelMessage, generateText } from 'ai';
-import type { Inference, ModelUsage } from '../../types/provider.js';
-export type GenerationUsage = ModelUsage & {
-    model: string;
-};
-export declare function aiSdkUsage(model: LanguageModel, result: Pick<Awaited<ReturnType<typeof generateText>>, 'totalUsage' | 'providerMetadata'> & {
-    usage?: {
-        raw?: unknown;
-    };
-}): GenerationUsage;
 
 // providers/ai-sdk/registry.d.ts
 import type { Tool, ToolSet } from 'ai';
@@ -555,22 +537,11 @@ export declare function openRouterJev(decisions: {
         };
     }>;
 }, model?: string): JevDecision;
-export declare function openRouterProvider(model: (id: string) => import('ai').LanguageModel, decisions: Parameters<typeof openRouterJev>[0], jevModel?: string): {
-    model: (id: string) => import('ai').LanguageModel;
-    jev: import("../../types/provider.js").DecisionProvider;
-    models: {
-        routine: string;
-        reasoning: string;
-        advanced: string;
-    };
-};
 
 // providers/openrouter/preset.d.ts
 import type { PresetProvider } from '../ai-sdk/managed.js';
-export declare function openRouter(apiKey: string, options?: {
-    pricing?: 'catalog' | false;
-}): PresetProvider;
-export { openRouterProvider, openRouterJev } from './decisions.js';
+export declare function openRouter(apiKey: string): PresetProvider;
+export { openRouterJev } from './decisions.js';
 
 // providers/vercel/preset.d.ts
 import type { PresetProvider } from '../ai-sdk/managed.js';
@@ -607,7 +578,7 @@ declare function bindCatalog<C extends object>(tools: Record<string, ToolOperati
     title: string | undefined;
     description: string;
     parameters: object;
-    enabled: (context: C) => boolean;
+    enabled: (context: C, consume?: CallOptions<C>['consumeApproval']) => boolean;
     outputSchema: Record<string, unknown> | undefined;
     execute<O extends CallOptions<C>>(args: unknown, options: O & ExactKeys<O, CallOptions<C>>): Promise<unknown>;
 }[];
@@ -681,6 +652,7 @@ export declare function bindOperation<S extends ToolInput, Name extends string, 
     strict: boolean;
     validate: (call: import("../types/tool.js").ToolCall, invalid?: (fields: string[]) => void) => boolean | Promise<boolean>;
     operationKind: ToolKind.Action;
+    canDispatch?: ((hasApprovalHost: boolean) => boolean) | undefined;
     execute(call: import("../types/tool.js").ToolCall, ctx: unknown): Promise<{
         status: 'confirmation_required';
         proposal: {
@@ -1329,7 +1301,6 @@ export interface AdapterModel<R = unknown> {
     [connectModel](settings: AdapterSettings): R;
 }
 export interface ModelFacts {
-    rates?: import('./usage.js').Rates;
     modelInputBytes?: import('../context/live-history.js').ModelInputBytes;
 }
 
@@ -1391,7 +1362,6 @@ export interface Sample extends ModelUsage {
     failure?: FailureReason;
     retryAfterMs?: number;
     verdict?: 'accept' | Repair;
-    costStatus?: UsageStatus;
 }
 export interface UsageRecord {
     readonly id: string;
@@ -1404,7 +1374,6 @@ export interface UsageRecord {
     readonly cost?: {
         readonly currency: 'USD';
         readonly amount: string;
-        readonly status: 'reported' | 'estimated';
     };
 }
 export interface TurnUsage {
@@ -1414,12 +1383,6 @@ export interface TurnUsage {
     entries?: readonly UsageRecord[];
     budgetStopped?: true;
 }
-export type Rates = Record<string, {
-    input: number;
-    cachedInput?: number;
-    output: number;
-    successRate?: number;
-}>;
 
 // types/wire.d.ts
 export interface Interrupt {

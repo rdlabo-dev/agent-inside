@@ -1203,7 +1203,7 @@ for (const [usage, expected, status] of [
     const entry = result.usage.calls.find(c => c.stage === 'generate');
     assert.equal(entry.tokens, expected);
     assert.equal(entry.usageStatus, status);
-    assert.equal(entry.costStatus, 'unknown');
+    assert.equal(entry.cost, undefined);
   });
 
 test('threads expose only configured execution methods and reject incompatible output before storage', async () => {

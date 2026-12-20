@@ -29,7 +29,7 @@ export interface ServerOptions<T extends PortableTools> extends ServerInfo {
       context: ToolServices<NoInfer<T>>;
     },
   ): SdkServer;
-  /** Maximum entries per page of tools, resources, templates or prompts. */
+  /** Maximum visible tools per tools/list page. Host callbacks own all other cursors. */
   pageSize?: number;
   /** UTF-8 bytes of a single serialized CallToolResult. Minimum 256. */
   maxResultBytes?: number;

@@ -68,7 +68,7 @@ Keep them separate from user messages.
 
 For tier selection, a provider can implement `classify(question)`. The runtime
 skips classification during recovery and when the turn has no remaining tokens.
-Set static tier prices on `provider.rates`.
+Retries advance through eligible tiers in capability order. Supply actual charges in `Metered`.
 
 For a token limit, wrap each classification, generation and review in
 `Metered(value, tokens)` from `agent_inside`. Without complete counts,

@@ -1,4 +1,4 @@
-import { optionalPrice, reportedCost } from '../../usage/cost.js';
+import { reportedCost } from '../../usage/cost.js';
 
 export interface GatewayBinding {
   /** Access the named AI gateway. */
@@ -62,8 +62,25 @@ export function gatewayUsage(ai: GatewayBinding, gatewayId: string, deadline = I
       if (amount !== undefined || !logId || !ai.gateway || timeout <= 0) return amount;
       const id = logId;
       logId = null; // Failure decoding and usage reporting share one lookup.
-      const log = await optionalPrice(() => ai.gateway!(gatewayId).getLog(id), timeout);
+      const log = await lookup(() => ai.gateway!(gatewayId).getLog(id), timeout);
       return log?.id === id ? reportedCost(log.cost) : undefined;
     },
   };
+}
+
+// Usage reporting must not hold a completed response open indefinitely.
+async function lookup<T>(load: () => Promise<T>, timeout: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      load(),
+      new Promise<undefined>(resolve => {
+        timer = setTimeout(() => resolve(undefined), timeout);
+      }),
+    ]);
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
 }

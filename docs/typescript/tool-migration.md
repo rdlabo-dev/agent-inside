@@ -50,7 +50,7 @@ Import `createAgent`, `tool`, `ToolKind` and shared types from
 `@agent-inside/core`. Keep `bindTools` in `@agent-inside/core/tools`.
 Handle `null` when the provider omits token counts.
 
-Import `scopeGrant` and `tokenIssueScope` from `@agent-inside/auth` for standalone authorization checks.
+Check token issuance permission in the app and return `canIssueTokens` in `authorize`.
 
 The root also exports `readAgentRequest`,
 `AgentErrorCode`, `agentError` and `errorMessage`. Remove imports from
@@ -95,7 +95,7 @@ and [controller](../../examples/typescript/serverless-nestjs/src/assistant/inven
    Follow [the cutover](#cut-over-persisted-operations) before changing tools.
 3. Upgrade the npm packages together. Auth now needs the matching Core peer.
    OpenTelemetry keeps its existing API. Check any custom
-   auth store and delegation code. Preserve resource restrictions, validate
+   auth store before retiring delegated credentials. Preserve resource restrictions, validate
    them against current membership and reject grants you cannot enforce.
    See [Auth](../../sdk/typescript/auth/README.md) for consent and OAuth step-up.
 4. Check every MCP key against `^[A-Za-z0-9._-]{1,128}$`. Names are
@@ -137,7 +137,7 @@ Keep only `model` and `tools` on `createAgent`. Old keys are rejected even when 
 | `storage`, `execution` | Use the handle returned by `agent.threads({ conversations, artifacts }, execution)`. |
 | `budget`, `limits.maxTokens` | Move balances to the app. Pass [remaining tokens](usage.md#per-user-allowances) as `limitTokens` on each invocation. |
 | `instructions`, `onEvent` | Pass them on each invocation, including continuations. |
-| `rates`, `modelInputBytes` | Set them on the model connection. Collect model statistics from `usage.calls`. |
+| `rates`, `modelInputBytes` | Keep price estimates in the app. Set `modelInputBytes` on the model connection. |
 | `maxToolOutputBytes` | Set `limits.maxToolOutputBytes` per run. |
 
 Direct `agent.run` and `agent.runStreamed` calls no longer save history.
@@ -252,7 +252,7 @@ Keep existing MCP names as map keys if clients already depend on them.
 Pass `tools` directly to chat and MCP. Replace catalog access with
 [request context and owner scope](tools.md#share-tools-across-requests).
 Move target checks to the service, including before a preview and at dispatch.
-Resolve delegated credentials in [Auth](../../sdk/typescript/auth/README.md).
+Check migration steps for retired tokens in [Auth](../../sdk/typescript/auth/README.md).
 A host-managed MCP decision uses [consumeApproval](../../sdk/typescript/mcp/README.md#host-approval).
 
 Keep `paginate` on reads. For streamed results the final yield becomes the result, and an empty stream produces `undefined`. Validate the final read value with `outputSchema`. For actions, use `toModelOutput` to project public fields before output validation and `reply` for a public chat receipt.

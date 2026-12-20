@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { ToolKind, tool } from '@agent-inside/core';
-import { tokenIssueScope } from '@agent-inside/auth';
 import { createAgent } from '@agent-inside/core';
 import { aiSdk } from '@agent-inside/core/ai-sdk';
 
@@ -88,7 +87,8 @@ const auth = localAuth(async ({ tenantId, userId, scopeId }) => {
       canChange: context.canChange && scopes.includes(Scope.Change),
       canView: context.canView && scopes.includes(Scope.View),
     }),
-    scopes: [Scope.View, Scope.Change, tokenIssueScope],
+    scopes: [Scope.View, Scope.Change],
+    canIssueTokens: true,
     accessVersion: '1',
   };
 });

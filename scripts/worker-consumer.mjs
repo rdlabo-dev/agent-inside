@@ -7,7 +7,7 @@ import { Miniflare } from 'miniflare';
 export async function checkAuthBundle(cwd) {
   // Grant checks run in Auth without loading Core or WebAssembly.
   const { metafile } = await build({
-    stdin: { resolveDir: cwd, contents: "export { scopeGrant } from '@agent-inside/auth';" },
+    stdin: { resolveDir: cwd, contents: "export { createAuth } from '@agent-inside/auth';" },
     bundle: true,
     conditions: ['workerd'],
     external: ['*.wasm'],
@@ -18,7 +18,7 @@ export async function checkAuthBundle(cwd) {
   const inputs = Object.keys(Object.values(metafile.outputs)[0].inputs);
   assert.ok(
     inputs.every(path => !path.includes('/core/dist/') && !path.endsWith('.wasm')),
-    'scopeGrant bundled the agent runtime',
+    'createAuth bundled the agent runtime',
   );
 }
 

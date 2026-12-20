@@ -17,17 +17,13 @@ Public
 - TokenInput
 - TokenStore
 - createAuth
-- scopeGrant
-- tokenIssueScope
 
 ## Reachable declarations
 
 ```ts
 
 // index.d.ts
-import { personalTokens, type TokenOptions } from './tokens.js';
-export { scopeGrant } from './scope.js';
-export { tokenIssueScope } from './token-scope.js';
+import { personalTokens, type TokenStore } from './tokens.js';
 import { type Identity, type Policy, type Dispatch } from './policy.js';
 export type { PersonalToken, TokenStore, TokenInput } from './tokens.js';
 export type { Identity, Access, Principal, Grant } from './policy.js';
@@ -35,20 +31,15 @@ export interface OAuthVerifier {
     issuer: string;
     verify(token: string, resource: string): Promise<Identity | null>;
 }
-export type AuthOptions<C extends object> = Policy<C> & ({
+export type AuthOptions<C extends object> = Policy<C> & {
     resource: string;
-    storage: TokenOptions['storage'];
-    oauth?: never;
-    activeScopes?: never;
+} & ({
+    storage: TokenStore;
+    oauth?: OAuthVerifier;
 } | {
-    resource: string;
     oauth: OAuthVerifier;
-    storage?: never;
-    activeScopes?: never;
-} | ({
-    resource: string;
-    oauth: OAuthVerifier;
-} & TokenOptions));
+    storage?: TokenStore;
+});
 type PersonalTokens = Pick<ReturnType<typeof personalTokens>, 'issue' | 'list' | 'revoke'>;
 export interface ResourceAuth<C extends object> {
     authenticate(request: Request): Promise<Dispatch<C> | Response>;
@@ -57,14 +48,13 @@ interface Metadata {
     metadataUrl: string;
     metadata(): Response;
 }
-interface Issuer {
-    issueToken(request: Request): Promise<Response>;
-}
 type Capabilities<O> = (O extends {
     oauth: OAuthVerifier;
-} ? Metadata : unknown) & (O extends TokenOptions ? {
+} ? Metadata : unknown) & (O extends {
+    storage: TokenStore;
+} ? {
     tokens: PersonalTokens;
-} : unknown) & (O extends Required<TokenOptions> ? Issuer : unknown);
+} : unknown);
 export declare function createAuth<C extends object, O extends AuthOptions<C>>(options: O & Policy<C>): ResourceAuth<C> & Capabilities<O>;
 
 // policy.d.ts
@@ -81,8 +71,6 @@ export interface Grant {
 export interface Identity extends Grant {
     credentialVersion: string;
     principal: Principal;
-    clientId?: string;
-    grantId?: string;
     expiresAt?: number;
 }
 type Tool = PortableTools[string];
@@ -90,6 +78,7 @@ export interface Access<C extends object> extends Grant {
     context(grant: Grant): C | null | Promise<C | null>;
     accessVersion: string;
     credentialVersion?: string;
+    canIssueTokens?: boolean;
     stepUp?(context: C, tool: Tool): readonly string[] | undefined;
     consumeApproval?(name: string, input: unknown, preview: ToolPreview): Promise<string | undefined>;
 }
@@ -103,49 +92,17 @@ export interface Dispatch<C extends object> {
     consumeApproval?: Access<C>['consumeApproval'];
 }
 
-// scope.d.ts
-export declare function scopeGrant({ current, scopes: granted, requested, delegation, }: {
-    current: readonly string[];
-    scopes: readonly string[];
-    requested?: readonly string[];
-    delegation?: {
-        active: readonly string[];
-        required: readonly string[];
-        expiresAt: number;
-        parentExpiresAt: number;
-    };
-}): {
-    scopes: string[];
-    allowsRequested: boolean;
-    canIssue: boolean;
-    canDelegate: boolean;
-};
-
-// token-scope.d.ts
-export declare const tokenIssueScope = "tokens.issue";
-
 // tokens.d.ts
-import { type Policy, type Grant, type Principal, type Identity } from './policy.js';
-interface Delegation {
-    readonly grantId: string;
-    readonly clientId: string;
-    readonly principal: Principal;
-}
-export interface TokenOptions {
-    storage: TokenStore;
-    activeScopes?(parent: Delegation): Promise<readonly string[] | null>;
-}
+import { type Policy, type Grant, type Principal } from './policy.js';
 export interface TokenInput extends Grant {
     principal: Principal;
     label: string;
     expiresAt: number | null;
 }
 export interface PersonalToken extends TokenInput {
-    lastUsedAt?: number;
     credentialVersion: string;
     id: string;
     resource: string;
-    parent?: Delegation;
 }
 export interface TokenStore {
     get(id: string): Promise<PersonalToken | undefined>;
@@ -153,7 +110,7 @@ export interface TokenStore {
     delete(id: string): Promise<void>;
     list(principal: Principal): Promise<readonly PersonalToken[]>;
 }
-export declare function personalTokens<C extends object>(options: TokenOptions, resource: string, policy: Policy<C>): {
+export declare function personalTokens<C extends object>(storage: TokenStore, resource: string, policy: Policy<C>): {
     issue({ principal, scopes, label, expiresAt, resourceIds }: TokenInput): Promise<{
         id: string;
         secret: string;
@@ -165,13 +122,10 @@ export declare function personalTokens<C extends object>(options: TokenOptions, 
         resourceIds?: readonly string[];
         principal: Principal;
         label: string;
-        lastUsedAt?: number;
         credentialVersion: string;
         id: string;
         resource: string;
-        parent?: Delegation;
         expiresAt: number | undefined;
     } | undefined>;
-    delegate(request: Request, identity: Identity, required?: readonly string[]): Promise<Response>;
 };
 ```

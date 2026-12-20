@@ -41,11 +41,6 @@ function withTurn(steps, tools, check) {
 
 // Compare the full retry sequence against Core, including the saturated last tier.
 const models = { routine: 'routine', reasoning: 'reasoning', advanced: 'advanced' };
-const rates = {
-  routine: { input: 1, output: 3, successRate: 0.25 },
-  reasoning: { input: 2, output: 6 },
-  advanced: { input: 1, output: 9 },
-};
 for (const policy of [
   {},
   { classification: {} },
@@ -55,18 +50,8 @@ for (const policy of [
   { classification: { choice: 'routine', confidence: 0.8 }, minConfidence: 0.9 },
   { classification: { choice: 'advanced' } },
   { needsReasoning: true },
-  {
-    rates: {
-      routine: { input: 15 * 1e-6, output: 15 * 3e-6, successRate: 0.5 },
-      reasoning: { input: 30 * 1e-6, output: 30 * 3e-6 },
-    },
-  },
-  { rates },
-  { rates, eligible: ['advanced', 'routine'] },
-  { rates: { reasoning: rates.reasoning } },
-  { rates: { ...rates, routine: { input: 5, output: 8, successRate: null } } },
-  { rates: { ...rates, routine: { ...rates.routine, cachedInput: -1 } } },
-  { rates: { ...rates, routine: { ...rates.routine, successRate: 0 } } },
+  { eligible: ['advanced', 'routine'] },
+  { eligible: ['reasoning', 'advanced'] },
 ]) {
   const classify = 'classification' in policy ? async () => policy.classification : undefined;
   const route = await routeForTurn(turnRuntime().core, { models, classify, ...policy }, 'stock', policy);

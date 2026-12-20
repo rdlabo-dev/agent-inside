@@ -115,8 +115,8 @@ export function createAgent<const O extends { model: AgentOptions['model']; tool
   const { model, tools } = input;
 
   const entries = tools === undefined ? undefined : chatTools(tools as Record<string, ToolOperation<object>>);
-  const { rates, modelInputBytes } = model as ModelFacts;
-  const settings = { tools: entries, rates, modelInputBytes } as AdapterSettings;
+  const { modelInputBytes } = model as ModelFacts;
+  const settings = { tools: entries, modelInputBytes } as AdapterSettings;
   const availableTools = toolAvailability(entries ?? {});
   const runtime = connect(model, settings);
   function threads(storage: ThreadStorage, execution?: ExecutionConfig) {

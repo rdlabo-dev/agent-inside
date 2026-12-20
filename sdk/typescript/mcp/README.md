@@ -86,8 +86,8 @@ app.all('/mcp', requireMcpAuth, (c) => {
   content plus JSON text. See [wire behavior](#wire-behavior) for other values and compatibility.
 - A `ToolKind.Action` with only a read-only `preview` requires approval.
   Chat can offer the preview automatically. MCP requires an explicit
-  read tool to publish a read. Without a matching [host approval](#host-approval),
-  required actions return `confirmation_required`.
+  read tool to publish a read. Provide a [host approval callback](#host-approval) to publish the action.
+  An outstanding decision returns `confirmation_required`.
   Successful writes return `completed`
   and only fields selected by `toModelOutput`.
   `ToolKind.Proposal` returns `proposed` without executing a write.
@@ -181,10 +181,8 @@ requests. Use its request context for cancellation and client capabilities.
 Validate URIs and enforce file access in the host. Encode binary data as
 base64. Resource and prompt handlers own their disclosure and size limits.
 
-Set `pageSize` to paginate the lists of tools, resources, resource templates
-and prompts. This slices the current authorized list. Leave it unset for
-an unpaged catalog or when supplying your own cursor logic through the SDK.
-Treat response cursors as opaque.
+Set `pageSize` to paginate visible tools. The official SDK and your
+callbacks own resource, template and prompt cursors. Treat all cursors as opaque.
 
 ## SDK transports and subscriptions
 
@@ -253,9 +251,11 @@ return mcp.handle(request, {
 Only HTTP `handle(request, access)` uses `access.challenge` to request
 additional OAuth consent. With `register()`, your transport owns HTTP responses.
 
-Omit `consumeApproval` to follow each action's approval requirement. Set `readOnly: true`
-to hide actions for this request. A callback requires a matching approval for every action,
-even one marked `not_required`. An action without a preview cannot run in this mode.
+Without `consumeApproval`, only actions explicitly marked `approval: 'not_required'`
+are callable. Required and conditional actions stay hidden because the server
+cannot complete a confirmation. When the callback is present, every action
+needs a preview and a matching approval, including immediate actions.
+Use `readOnly: true` to exclude all actions before evaluating their predicates.
 
 The host receives the tool name, normalized arguments and full validated preview.
 Without a decision, save the target for the trusted approval UI and return

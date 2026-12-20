@@ -8,7 +8,7 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `createAuth` OAuth discovery, personal tokens and delegation are exposed only when configured.
+- `createAuth` OAuth discovery and personal tokens are exposed only when configured.
   - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
   - `authenticate().challenge` Return a challenge only for a disclosable scope denial.
   - `authenticate().consumeApproval` Consume the current caller's exact approval once.
@@ -16,9 +16,6 @@ Generated from source comments by `npm run api:update`.
   - `tokens.issue` Issue a personal token within the current grant and selected resources.
   - `tokens.list` List personal tokens for this principal and resource.
   - `tokens.revoke` Remove a token only when it belongs to this principal and resource.
-  - `issueToken` Handle a delegated personal token request.
-- `scopeGrant` Check current membership, requested scopes and delegation against the verified credential.
-- `tokenIssueScope` Scope required to issue a personal token through delegation.
 
 ### Types
 
@@ -36,18 +33,17 @@ Generated from source comments by `npm run api:update`.
   - `storage.delete` Revoke a personal token by ID.
   - `storage.list` List the personal tokens belonging to this principal.
   - `oauth.verify` Use the issuer SDK to validate signature, issuer, expiration and resource.
-  - `activeScopes` Return null on revocation. Resolve against the issuer's current grant for this exact principal and client.
 - `Grant` Access shared by the current membership and this credential.
 - `Identity` Snapshot taken by the issuer at consent.
 - `OAuthVerifier` Verifies OAuth bearer tokens for the requested resource and returns the identity recorded at consent.
   - `verify` Use the issuer SDK to validate signature, issuer, expiration and resource.
-- `PersonalToken` Stored credential metadata, including the owning resource and any parent OAuth grant.
+- `PersonalToken` Stored credential metadata, including the owning resource.
 - `Principal` The verified user. Supply tenant and scope only when they are part of the app's identity.
 - `ResourceAuth` Pass this verifier directly to createMcpServer.
   - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
   - `authenticate().challenge` Return a challenge only for a disclosable scope denial.
   - `authenticate().consumeApproval` Consume the current caller's exact approval once.
-- `TokenInput` Requests a personal token for one principal with a nonempty scope set that excludes token issuance.
+- `TokenInput` Requests a personal token for one principal with a nonempty scope set.
 - `TokenStore` Persists personal tokens by digest and lists credentials for the specified principal.
   - `get` Look up a personal token by ID.
   - `put` Persist the personal token record.
@@ -214,7 +210,6 @@ Generated from source comments by `npm run api:update`.
 
 - `aiSdk` Connect a single model, a tier map with its classifier, or a provider resolving model ids.
 - `aiSdkDecisions` Use an existing structured-output model for routing and review without a separate Decisions API.
-- `aiSdkUsage` Normalize AI SDK usage fields into a metered `Sample` shape.
 
 ### Types
 
@@ -223,7 +218,6 @@ Generated from source comments by `npm run api:update`.
 - `AiSdkModel` A single AI SDK model connected to the agent.
   - `reviewMedia.decide` Review the attached media before accepting the response.
   - `jev` Classify requests and review proposals using the configured decision model.
-- `GenerationUsage` Token usage attributed to the model that generated a reply.
 - `ModelProvider` AI SDK models already instantiated by the application.
   - `reviewMedia.decide` Review the attached media before accepting the response.
   - `jev` Classify requests and review proposals using the configured decision model.
@@ -232,15 +226,11 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `openRouter` Preset connection for the managed assistant: Jev, three tiers and optional catalog pricing.
+- `openRouter` Preset connection for the managed assistant: Jev and three generation tiers.
   - `reviewMedia.decide` Review the attached media before accepting the response.
-  - `prices` Current prices per model for cost-aware routing.
   - `model` Resolve a model id to a LanguageModel.
   - `jev` The classification and review function.
 - `openRouterJev` Use OpenRouter for Jev decisions.
-- `openRouterProvider` Connect OpenRouter models to the AI SDK adapter. See the [default tiers](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/providers/openrouter.md).
-  - `model` Resolve an OpenRouter model ID to an AI SDK language model.
-  - `jev` Classify requests and review proposals using OpenRouter Decisions.
 
 ## @agent-inside/core/vercel
 
@@ -248,7 +238,6 @@ Generated from source comments by `npm run api:update`.
 
 - `vercelGateway` Vercel AI Gateway with Jev decisions and three tool-calling model tiers.
   - `reviewMedia.decide` Review the attached media before accepting the response.
-  - `prices` Current prices per model for cost-aware routing.
   - `model` Resolve a model id to a LanguageModel.
   - `jev` The classification and review function.
 

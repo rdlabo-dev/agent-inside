@@ -93,38 +93,6 @@ function mapSchema<T extends object>(source: T, apply: (node: Record<string, unk
   return schema;
 }
 
-function paginate(sdk: SdkServer, size: number) {
-  for (const [method, field] of [
-    ['tools/list', 'tools'],
-    ['resources/list', 'resources'],
-    ['resources/templates/list', 'resourceTemplates'],
-    ['prompts/list', 'prompts'],
-  ] as const) {
-    sdk.server.use(method, async (request, ctx, next) => {
-      const result = await next(request, ctx);
-      const items = result[field];
-      if (!Array.isArray(items)) return result;
-      const cursor = request.params?.cursor;
-      const offset = typeof cursor === 'string' ? Number(cursor) : 0;
-      if (
-        cursor !== undefined &&
-        (!Number.isSafeInteger(offset) ||
-          offset <= 0 ||
-          offset >= items.length ||
-          offset % size ||
-          String(offset) !== cursor)
-      )
-        throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Invalid cursor');
-      const end = offset + size;
-      return {
-        ...result,
-        [field]: items.slice(offset, end),
-        nextCursor: end < items.length ? String(end) : undefined,
-      };
-    });
-  }
-}
-
 function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth?: McpAuth<ToolServices<T>> }) {
   const { auth, pageSize, sdk: factory } = options;
   if (pageSize !== undefined && (!Number.isSafeInteger(pageSize) || pageSize < 1))
@@ -216,7 +184,9 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
     const { context, consumeApproval } = access;
 
     const version = 'accessVersion' in access ? access.accessVersion : undefined;
-    const visible = catalog.filter(entry => (!entry.action || !access.readOnly) && entry.enabled(context));
+    const visible = catalog.filter(
+      entry => (!entry.action || !access.readOnly) && entry.enabled(context, consumeApproval),
+    );
     const sdk =
       target ??
       (factory
@@ -280,7 +250,7 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
                 !validAccess(current, true) ||
                 current.accessVersion !== version ||
                 (operation.action && (current.readOnly || !!current.consumeApproval !== !!consumeApproval)) ||
-                !operation.enabled(current.context)
+                !operation.enabled(current.context, current.consumeApproval)
               )
                 throw new Error('Tool permission revoked');
             }),
@@ -368,11 +338,27 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
     server.setRequestHandler('tools/call', ({ params }, ctx) =>
       invoke(lookup(params.name), params.arguments ?? {}, ctx),
     );
-    server.setRequestHandler('tools/list', () => {
+    server.setRequestHandler('tools/list', ({ params }) => {
       if (batch) batch.operations++;
-      return { tools: visible.map(({ tool }) => tool) };
+      const cursor = params?.cursor;
+      const offset = cursor === undefined ? 0 : Number(cursor);
+      if (
+        pageSize &&
+        cursor !== undefined &&
+        (!Number.isSafeInteger(offset) ||
+          offset <= 0 ||
+          offset >= visible.length ||
+          offset % pageSize ||
+          String(offset) !== cursor)
+      )
+        throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Invalid cursor');
+      const start = pageSize ? offset : 0;
+      const end = pageSize ? start + pageSize : visible.length;
+      return {
+        tools: visible.slice(start, end).map(({ tool }) => tool),
+        ...(end < visible.length && { nextCursor: String(end) }),
+      };
     });
-    if (pageSize) paginate(sdk, pageSize);
     return sdk;
   }
 

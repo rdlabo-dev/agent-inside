@@ -283,6 +283,11 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
   const action = {
     ...tool,
     operationKind: ToolKind.Action as const,
+    ...(io === 'input' && {
+      canDispatch(hasApprovalHost: boolean) {
+        return hasApprovalHost ? !!options.preview : options.approval === 'not_required';
+      },
+    }),
     async execute(call: ToolCall, ctx: unknown) {
       const input = agentInput(call);
       const journal = writeBoundary.get(call);

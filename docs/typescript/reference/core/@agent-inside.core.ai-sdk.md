@@ -197,24 +197,6 @@ type AgentTools = Record<string, ManagedEntry<object>>;
 
 Tools accepted by the AI SDK adapter.
 
----
-
-### GenerationUsage
-
-```ts
-type GenerationUsage = ModelUsage & object;
-```
-
-Token usage attributed to the model that generated a reply.
-
-#### Type Declaration
-
-##### model
-
-```ts
-model: string;
-```
-
 ## Functions
 
 ### aiSdk()
@@ -312,27 +294,3 @@ Use an existing structured-output model for routing and review without a separat
 #### Returns
 
 [`DecisionProvider`](@agent-inside.core.provider.md#decisionprovider)
-
----
-
-### aiSdkUsage()
-
-```ts
-function aiSdkUsage(
-  model: LanguageModel,
-  result: Pick<GenerateTextResult<ToolSet, Output<any, any, any>>, 'providerMetadata' | 'totalUsage'> & object,
-): GenerationUsage;
-```
-
-Normalize AI SDK usage fields into a metered `Sample` shape.
-
-#### Parameters
-
-| Parameter | Type                                                                                                                            |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `model`   | `LanguageModel`                                                                                                                 |
-| `result`  | `Pick`\<`GenerateTextResult`\<`ToolSet`, `Output`\<`any`, `any`, `any`\>\>, `"providerMetadata"` \| `"totalUsage"`\> & `object` |
-
-#### Returns
-
-[`GenerationUsage`](#generationusage)

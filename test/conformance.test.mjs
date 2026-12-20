@@ -34,7 +34,8 @@ for (const channel of ['workers', 'openrouter', 'sdk', 'mcp'])
   test(channel + ' stock v1 input and execution contract', async t => {
     const auth = localAuth(async () => ({
       context: ({ scopes }) => ({ canRead: scopes.includes('inventory.read') }),
-      scopes: ['inventory.read', 'tokens.issue'],
+      canIssueTokens: true,
+      scopes: ['inventory.read'],
       accessVersion: '1',
     }));
     const calls = [];

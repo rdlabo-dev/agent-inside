@@ -19,10 +19,8 @@ import type { LanguageModel } from 'ai';
 import { runModelTurn } from './model-session.js';
 import { jevMessage } from '../../routing/jev.js';
 import type { JevDecision, Tier } from '../../types/provider.js';
-import { optionalPrice } from '../../usage/cost.js';
 import { decisions } from '../../loop/decisions.js';
 import { withUsage } from '../../usage/with-usage.js';
-import type { Rates } from '../../types/usage.js';
 
 /** Options for an assistant bound to explicit models and a Jev decision function. */
 interface ManagedOptions extends ModelFacts {
@@ -33,13 +31,11 @@ interface ManagedOptions extends ModelFacts {
   jev: JevDecision;
 }
 
-/** A connection supplying models, the Jev decision function and optional pricing. */
+/** A connection supplying models and the Jev decision function. */
 export interface AssistantProvider {
   media?: MediaSupport;
   /** Opt in to review of the original image and audio input. */
   reviewMedia?: MediaReviewer;
-  /** Current prices per model for cost-aware routing. */
-  prices?(): Promise<Rates>;
   /** Resolve a model id to a LanguageModel. */
   model(id: string): LanguageModel;
   /** The classification and review function. */
@@ -76,7 +72,6 @@ export type ConnectedOptions = Connection &
 
 function managedAssistant(
   options: ManagedOptions,
-  prices?: () => Promise<Rates>,
   media?: MediaSupport,
   reviewer?: MediaReviewer,
   automatic = false,
@@ -109,7 +104,6 @@ function managedAssistant(
       .join(' ');
     const maxSteps = stepLimit(invocation?.maxSteps);
     const limitTokens = thread.limitTokens;
-    const rates = prices ? Object.assign(Object.create(null) as Rates, options.rates) : options.rates;
     const {
       ledger,
       classify,
@@ -122,7 +116,6 @@ function managedAssistant(
       {
         jev: options.jev.bind(options),
         mediaReview: decide && thread.media ? { decide, parts: thread.media.parts } : undefined,
-        rates,
         limitTokens,
       },
       observation,
@@ -143,12 +136,6 @@ function managedAssistant(
       ledger,
       async () => {
         signal.throwIfAborted();
-        if (prices && rates && limitTokens !== 0) {
-          // Catalog outages must not prevent a turn. Fall back to configured tiers.
-          const catalog = (await optionalPrice(prices, 1000, signal)) ?? {};
-          for (const [id, price] of Object.entries(catalog)) rates[id] = { ...rates[id], ...price };
-          signal.throwIfAborted();
-        }
         let checkpoint = memory.checkpoint;
         const selection = managedTools(active, progress, review, invocation?.maxParallelReads);
         const decide = turnClassifier(classify, models, automatic, {
@@ -200,7 +187,6 @@ function managedAssistant(
           routing: {
             models,
             eligible: thread.media?.tiers,
-            rates,
             onRoute: ledger.route,
 
             classify:
@@ -258,7 +244,7 @@ function managedAssistant(
   return { catalog, names, run, mediaTiers: mediaRouter(models, media, reviewer) };
 }
 
-const modelKeys = ['tools', 'models', 'rates', 'modelInputBytes'];
+const modelKeys = ['tools', 'models', 'modelInputBytes'];
 export function managedRuntime(options: ConnectedOptions, automatic = false): Runtime {
   checkKeys(options, [...modelKeys, 'provider'], 'AI SDK');
   if (
@@ -280,7 +266,6 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
         jev: provider.jev.bind(provider),
         models: provider.models,
       },
-      undefined,
       provider.media,
       provider.reviewMedia,
       automatic,
@@ -302,7 +287,6 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
         advanced: select('advanced'),
       },
     },
-    provider.prices?.bind(provider),
     provider.media,
     provider.reviewMedia,
   );

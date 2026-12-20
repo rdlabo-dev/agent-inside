@@ -1,6 +1,7 @@
 import { readChoice } from '../sdk/typescript/core/dist/routing/jev.js';
 import { createAgent } from '@agent-inside/core';
-import { aiSdk, aiSdkUsage } from '@agent-inside/core/ai-sdk';
+import { aiSdkUsage } from '../sdk/typescript/core/dist/providers/ai-sdk/messages.js';
+import { aiSdk } from '@agent-inside/core/ai-sdk';
 import { generateText, stepCountIs, tool, wrapLanguageModel } from 'ai';
 import { handoff } from './experiments.mjs';
 import { fixture, grade, instructions, validProposal } from './cases.mjs';
@@ -155,7 +156,7 @@ export async function measure(
     },
   };
   const tools = fixture(task, calls, native ? tool : undefined);
-  const model = native ? null : Object.assign(aiSdk(provider, models), { rates: offline?.rates });
+  const model = native ? null : aiSdk(provider, models);
   const assistant = native ? null : createAgent({ model, tools });
   const before = performance.now();
   let reply, usage, error, finishReason;

@@ -30,6 +30,14 @@ accessVersion: string;
 
 Change on visibility changes. Never reuse within a credential lifetime.
 
+##### canIssueTokens?
+
+```ts
+canIssueTokens?: boolean;
+```
+
+Permit the signed-in owner to issue personal tokens within their current scopes.
+
 ##### credentialVersion?
 
 ```ts
@@ -159,12 +167,6 @@ Snapshot taken by the issuer at consent.
 
 #### Properties
 
-##### clientId?
-
-```ts
-clientId?: string;
-```
-
 ##### credentialVersion
 
 ```ts
@@ -177,13 +179,7 @@ credentialVersion: string;
 expiresAt?: number;
 ```
 
-Unix milliseconds. Required to delegate a token.
-
-##### grantId?
-
-```ts
-grantId?: string;
-```
+Unix milliseconds when supplied by the verifier.
 
 ##### principal
 
@@ -250,7 +246,7 @@ Use the issuer SDK to validate signature, issuer, expiration and resource.
 
 ### PersonalToken
 
-Stored credential metadata, including the owning resource and any parent OAuth grant.
+Stored credential metadata, including the owning resource.
 
 #### Extends
 
@@ -293,18 +289,6 @@ label: string;
 ###### Inherited from
 
 [`TokenInput`](#tokeninput).[`label`](#label-1)
-
-##### lastUsedAt?
-
-```ts
-lastUsedAt?: number;
-```
-
-##### parent?
-
-```ts
-parent?: Delegation;
-```
 
 ##### principal
 
@@ -385,7 +369,7 @@ Pass this verifier directly to createMcpServer.
 ##### authenticate()
 
 ```ts
-authenticate(request: Request): Promise<Response | Dispatch<C>>;
+authenticate(request: Request): Promise<Dispatch<C> | Response>;
 ```
 
 Verify credentials and resolve a fresh tool context or return an HTTP denial.
@@ -398,13 +382,13 @@ Verify credentials and resolve a fresh tool context or return an HTTP denial.
 
 ###### Returns
 
-`Promise`\<`Response` \| `Dispatch`\<`C`\>\>
+`Promise`\<`Dispatch`\<`C`\> \| `Response`\>
 
 ---
 
 ### TokenInput
 
-Requests a personal token for one principal with a nonempty scope set that excludes token issuance.
+Requests a personal token for one principal with a nonempty scope set.
 
 #### Extends
 
@@ -542,20 +526,16 @@ Persist the personal token record.
 
 ```ts
 type AuthOptions<C extends object> = Policy<C> &
+  object &
   (
     | {
-        activeScopes?: never;
-        oauth?: never;
-        resource: string;
-        storage: TokenOptions['storage'];
+        oauth?: OAuthVerifier;
+        storage: TokenStore;
       }
     | {
-        activeScopes?: never;
         oauth: OAuthVerifier;
-        resource: string;
-        storage?: never;
+        storage?: TokenStore;
       }
-    | (object & TokenOptions)
   );
 ```
 
@@ -567,15 +547,13 @@ Configures an HTTPS resource with a personal token store, an OAuth verifier, or 
 | ------------------------------------------------------ |
 | <a id="type-parameter-c-2"></a> `C` _extends_ `object` |
 
-## Variables
+#### Type Declaration
 
-### tokenIssueScope
+##### resource
 
 ```ts
-const tokenIssueScope: 'tokens.issue' = 'tokens.issue';
+resource: string;
 ```
-
-Scope required to issue a personal token through delegation.
 
 ## Functions
 
@@ -584,13 +562,10 @@ Scope required to issue a personal token through delegation.
 ```ts
 function createAuth<C extends object, O extends AuthOptions<C>>(
   options: O & Policy<C>,
-): ResourceAuth<C> &
-  (O extends object ? Metadata : unknown) &
-  (O extends TokenOptions ? object : unknown) &
-  (O extends Required<TokenOptions> ? Issuer : unknown);
+): ResourceAuth<C> & (O extends object ? Metadata : unknown) & (O extends object ? object : unknown);
 ```
 
-OAuth discovery, personal tokens and delegation are exposed only when configured.
+OAuth discovery and personal tokens are exposed only when configured.
 
 #### Type Parameters
 
@@ -607,56 +582,4 @@ OAuth discovery, personal tokens and delegation are exposed only when configured
 
 #### Returns
 
-[`ResourceAuth`](#resourceauth)\<`C`\> & (`O` _extends_ `object` ? `Metadata` : `unknown`) & (`O` _extends_ `TokenOptions` ? `object` : `unknown`) & (`O` _extends_ `Required`\<`TokenOptions`\> ? `Issuer` : `unknown`)
-
----
-
-### scopeGrant()
-
-```ts
-function scopeGrant(__namedParameters: object): object;
-```
-
-Check current membership, requested scopes and delegation against the verified credential.
-
-#### Parameters
-
-| Parameter                                      | Type                                                                                                                                                                                                                                              |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `__namedParameters`                            | \{ `current`: readonly `string`[]; `delegation?`: \{ `active`: readonly `string`[]; `expiresAt`: `number`; `parentExpiresAt`: `number`; `required`: readonly `string`[]; \}; `requested?`: readonly `string`[]; `scopes`: readonly `string`[]; \} |
-| `__namedParameters.current`                    | readonly `string`[]                                                                                                                                                                                                                               |
-| `__namedParameters.delegation?`                | \{ `active`: readonly `string`[]; `expiresAt`: `number`; `parentExpiresAt`: `number`; `required`: readonly `string`[]; \}                                                                                                                         |
-| `__namedParameters.delegation.active`          | readonly `string`[]                                                                                                                                                                                                                               |
-| `__namedParameters.delegation.expiresAt`       | `number`                                                                                                                                                                                                                                          |
-| `__namedParameters.delegation.parentExpiresAt` | `number`                                                                                                                                                                                                                                          |
-| `__namedParameters.delegation.required`        | readonly `string`[]                                                                                                                                                                                                                               |
-| `__namedParameters.requested?`                 | readonly `string`[]                                                                                                                                                                                                                               |
-| `__namedParameters.scopes`                     | readonly `string`[]                                                                                                                                                                                                                               |
-
-#### Returns
-
-`object`
-
-##### allowsRequested
-
-```ts
-allowsRequested: boolean;
-```
-
-##### canDelegate
-
-```ts
-canDelegate: boolean;
-```
-
-##### canIssue
-
-```ts
-canIssue: boolean;
-```
-
-##### scopes
-
-```ts
-scopes: string[];
-```
+[`ResourceAuth`](#resourceauth)\<`C`\> & (`O` _extends_ `object` ? `Metadata` : `unknown`) & (`O` _extends_ `object` ? `object` : `unknown`)

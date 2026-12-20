@@ -163,59 +163,6 @@ test('a missing fact can trigger a second read without offering actions or repea
   );
 });
 
-test('the price catalog caches pages and excludes non-tool tariffs and unknown prices', async () => {
-  const { catalogRates } = await import('../dist/providers/openrouter/catalog.js');
-  let calls = 0;
-  const prices = catalogRates({
-    async *list() {
-      calls++;
-      const pricing = { prompt: '0.000001', completion: '0.000002', inputCacheRead: '0' };
-      yield {
-        result: {
-          data: [
-            { id: 'small', pricing, supportedParameters: ['tools'] },
-            { id: 'chat', pricing, supportedParameters: [] },
-          ],
-        },
-      };
-      yield {
-        result: {
-          data: [{ id: 'middle', pricing: { ...pricing, completion: '-1' }, supportedParameters: ['tools'] }],
-        },
-      };
-    },
-  });
-  const [a, b] = await Promise.all([prices(), prices()]);
-  assert.equal(calls, 1);
-  assert.deepEqual({ ...a }, { small: { input: 1, output: 2, cachedInput: 0 } });
-  assert.deepEqual(a, b);
-});
-
-test('a stalled OpenRouter catalog cannot poison subsequent price lookups', async () => {
-  const { catalogRates } = await import('../dist/providers/openrouter/catalog.js');
-  let calls = 0;
-  const prices = catalogRates({
-    async *list(_input, { timeoutMs }) {
-      assert.equal(timeoutMs, 1000);
-      if (++calls === 1) await new Promise(() => {});
-      yield {
-        result: {
-          data: [
-            {
-              id: 'small',
-              pricing: { prompt: '0.000001', completion: '0.000002' },
-              supportedParameters: ['tools'],
-            },
-          ],
-        },
-      };
-    },
-  });
-  assert.deepEqual(await prices(), {});
-  assert.deepEqual((await prices()).small, { input: 1, output: 2 });
-  assert.equal(calls, 2);
-});
-
 test('a successful replacement read ends the read-only repair', async () => {
   const { provider, queries } = fixture(
     [['stock', { day: 0 }], ['sales', { day: 0 }], answer('Seven sold')],

@@ -3,6 +3,8 @@
   "pageSize": 1,
   "maxResultBytes": 256,
   "pages": [["stock"], ["report"]],
+  "hostCursor": "more",
+  "withoutApprovalHost": ["tables", "edit"],
   "invalidCursor": "01",
   "invalidParams": -32602,
   "proposal": { "status": "proposed" },

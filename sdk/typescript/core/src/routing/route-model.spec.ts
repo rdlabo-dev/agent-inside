@@ -57,46 +57,8 @@ it('allows an explicit escalation policy while preserving explicit escalation an
   expect((await routeForTurn(runtime().core, { models }, 'Yield', context)).tier).toBe('routine');
 });
 
-it('uses prices per successful attempt without guessing an input/output mix or lowering capability', async () => {
-  const rates = {
-    small: { input: 1, output: 3, successRate: 0.25 },
-    medium: { input: 2, output: 6 },
-    large: { input: 1, output: 9 },
-  };
-  const policy = { models, rates };
-  const route = await routeForTurn(runtime().core, policy, 'stock?', context);
-  expect([0, 1, 2].map(route.modelForAttempt)).toEqual(['medium', 'large', 'large']);
-  expect(
-    (
-      await routeForTurn(
-        runtime().core,
-        { ...policy, classify: async () => ({ choice: 'advanced', tokens: 1 }) },
-        'stock?',
-        context,
-      )
-    ).tier,
-  ).toBe('advanced');
-  expect(
-    (await routeForTurn(runtime().core, { ...policy, rates: { medium: rates.medium } }, 'stock?', context)).tier,
-  ).toBe('routine');
-  expect(
-    (
-      await routeForTurn(runtime().core, { ...policy, rates: { ...rates, small: { input: 1, output: 3 } } }, 'stock?', {
-        ...context,
-        needsReasoning: true,
-      })
-    ).tier,
-  ).toBe('reasoning');
-});
-
-it('keeps ineligible tiers out of pricing and retries', async () => {
-  const rates = { small: { input: 1, output: 2 }, medium: { input: 0, output: 0 } };
-  const route = await routeForTurn(
-    runtime().core,
-    { models, rates, eligible: ['routine', 'advanced'] },
-    'stock',
-    context,
-  );
+it('keeps ineligible tiers out of retries', async () => {
+  const route = await routeForTurn(runtime().core, { models, eligible: ['routine', 'advanced'] }, 'stock', context);
   expect([0, 1, 2].map(route.modelForAttempt)).toEqual(['small', 'large', 'large']);
 });
 
@@ -111,20 +73,16 @@ it('does not coerce untrusted classifier scores to authorize the routine tier', 
   expect((await routeForTurn(runtime().core, { models, classify }, 'stock', context)).tier).toBe('reasoning');
 });
 
-it('keeps the requested floor distinct from price selection and freezes retry order', async () => {
+it('observes the floor separately from availability and freezes retry order', async () => {
   const observed: string[] = [];
-  const rates = {
-    small: { input: 5, output: 5 },
-    medium: { input: 2, output: 3 },
-    large: { input: 1, output: 4 },
-  };
+  const eligible: ('reasoning' | 'advanced')[] = ['reasoning', 'advanced'];
   const route = await routeForTurn(
     runtime().core,
-    { models, rates, onRoute: (floor, tier) => observed.push(floor, tier) },
+    { models, eligible, onRoute: (floor, tier) => observed.push(floor, tier) },
     'stock',
     context,
   );
-  rates.large.output = 0;
+  eligible.pop();
   expect(observed).toEqual(['routine', 'reasoning']);
   expect([0, 1, Number.MAX_SAFE_INTEGER].map(route.modelForAttempt)).toEqual(['medium', 'large', 'large']);
   await expect(

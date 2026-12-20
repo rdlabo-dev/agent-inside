@@ -139,9 +139,8 @@ test('the current request scopes resources, prompts, completions and tools', asy
   const resources = await client.request({ method: 'resources/list', params: {} });
   assert.deepEqual(
     resources.resources.map(r => r.uri),
-    [uri],
+    [uri, 'shop://local/help'],
   );
-  assert.equal((await client.listResources({ cursor: resources.nextCursor })).resources[0].uri, 'shop://local/help');
   await assert.rejects(client.readResource({ uri: 'shop://local/absent/item' }), { code: -32602 });
   const first = await client.request({ method: 'tools/list', params: {} });
   assert.deepEqual(
@@ -241,7 +240,10 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
         ],
       ]),
     });
-    const scope = { context: { count: 4, requiresApproval: true } };
+    const scope = {
+      context: { count: 4, requiresApproval: true },
+      consumeApproval: async () => (scope.context.requiresApproval ? undefined : 'approved'),
+    };
     const client = await connect(t, server, scope, mode);
     const { tools: list } = await client.listTools();
     assert.deepEqual(client.getServerVersion(), serverInfo);
@@ -868,7 +870,7 @@ test('a read grant tracks membership on every list and call, with step-up only f
 test('authenticated MCP rechecks grants and revocation on every list and call', async t => {
   const { createAuth } = await import('@agent-inside/auth');
   let record;
-  let scopes = ['inventory.read', 'tokens.issue'];
+  let scopes = ['inventory.read'];
   const principal = { userId: 'alice', tenantId: 'shop', scopeId: 'A' };
   let calls = 0;
   const auth = createAuth({
@@ -888,6 +890,7 @@ test('authenticated MCP rechecks grants and revocation on every list and call', 
       },
     },
     authorize: async ({ tenantId, userId, scopeId }) => ({
+      canIssueTokens: true,
       context: ({ scopes }) => ({
         subject: tenantId + '/' + userId,
         scopeId,
@@ -1075,6 +1078,7 @@ test('lost action responses are distinct from failed approvals', async t => {
   });
   const client = await connect(t, createMcpServer({ name: 'shop', version: '1', tools: { reserve } }), {
     context: {},
+    consumeApproval: async () => 'lost',
   });
   const blocked = await call(client, 'reserve', { wine: 'blue' });
   assert.equal(blocked.content[0].text, 'Tool execution failed.');
@@ -1158,6 +1162,7 @@ test('Valibot publishes the input contract and validates before approval on MCP'
   });
   const client = await connect(t, createMcpServer({ name: 'shop', version: '1', tools: { reserve } }), {
     context: {},
+    consumeApproval: async (_, input) => (input.quantity === 2 ? 'approved' : undefined),
   });
   const [offered] = (await client.listTools()).tools;
   assert.equal(offered.inputSchema.properties.bottles.minimum, 1);
@@ -1169,7 +1174,7 @@ test('Valibot publishes the input contract and validates before approval on MCP'
     status: 'confirmation_required',
   });
   const result = await call(client, 'reserve', { bottles: 2 });
-  assert.deepEqual(checked, [{ quantity: 1 }, { quantity: 2 }, { quantity: 2 }]);
+  assert.deepEqual(checked, [{ quantity: 1 }, { quantity: 2 }, { quantity: 2 }, { quantity: 2 }]);
   assert.deepEqual(result.structuredContent, { status: 'completed' });
 });
 
@@ -1307,7 +1312,7 @@ test('a denied operation never replaces completed results in a legacy batch', as
 for (const [mode, revoked] of Object.entries({
   denied: new Response(null, { status: 403 }),
   readOnly: { context: {}, accessVersion: '1', readOnly: true },
-  approvalRequired: { context: {}, accessVersion: '1', consumeApproval: assert.fail },
+  approvalRemoved: { context: {}, accessVersion: '1' },
   rawScopes: { context: {}, accessVersion: '1', scopes: ['read'] },
 })) {
   test('a bearer grant revoked during action approval cannot dispatch a write ' + mode, async t => {
@@ -1318,7 +1323,7 @@ for (const [mode, revoked] of Object.entries({
       version: '1',
       auth: {
         async authenticate() {
-          return !granted ? revoked : { context: {}, accessVersion: '1' };
+          return !granted ? revoked : { context: {}, accessVersion: '1', consumeApproval: assert.fail };
         },
       },
       tools: {
@@ -1502,7 +1507,7 @@ test('only the bearer authenticator can supply an MCP receipt and grants are che
     },
   });
   const client = await connect(t, server, { consumeApproval: async () => 'injected' });
-  assert.deepEqual((await call(client, 'reserve')).structuredContent, { status: 'confirmation_required' });
+  await assert.rejects(call(client, 'reserve'), { code: transport.invalidParams });
   consumeApproval = async () => 'trusted';
   assert.deepEqual((await call(client, 'reserve')).structuredContent, { status: 'completed' });
   consumeApproval = async () => {
@@ -1784,7 +1789,7 @@ test('independent estimates have their own grants even for immediate writes', as
   for (const name of ['reserve', 'preview_internal'])
     await assert.rejects(call(viewer, name), err => err.code === -32602);
   const writer = await connect(t, server, { context: { write: true, view: false } });
-  assert.deepEqual((await writer.listTools()).tools.map(x => x.name).sort(), ['internal', 'reserve']);
+  assert.deepEqual((await writer.listTools()).tools.map(x => x.name).sort(), ['reserve']);
   await assert.rejects(call(writer, 'preview_reserve'), err => err.code === -32602);
   const both = await connect(t, server, { context: { write: true, view: true } });
   const descriptions = Object.fromEntries((await both.listTools()).tools.map(x => [x.name, x.description]));
@@ -1988,6 +1993,49 @@ test('only explicitly projected receipt fields cross MCP', async t => {
     }),
     { context: {} },
   );
-  for (const name of ['completed', 'projected', 'pending'])
+  for (const name of ['completed', 'projected'])
     assert.deepEqual((await call(client, name)).structuredContent, transport[name]);
+  await assert.rejects(call(client, 'pending'), { code: transport.invalidParams });
+});
+
+test('host cursors survive tool pagination and hidden writes cannot be called', async t => {
+  const server = createMcpServer({
+    name: 'restaurant',
+    version: '1',
+    pageSize: transport.pageSize,
+    tools: {
+      tables: read(() => ({ count: 2 })),
+      edit: tool({ kind: ToolKind.Proposal, description: 'Draft', enabled: true, inputSchema }),
+      reserve: tool({
+        kind: ToolKind.Action,
+        enabled: true,
+        description: 'Reserve',
+        inputSchema,
+        preview: assert.fail,
+        execute: assert.fail,
+      }),
+    },
+    sdk(info) {
+      const sdk = new McpServer(info, { capabilities: { resources: {} } });
+      sdk.server.setRequestHandler('resources/list', async ({ params }) => {
+        if (params?.cursor === transport.hostCursor) return { resources: [{ name: 'help', uri: 'shop://help' }] };
+        return { resources: [{ name: 'stock', uri: 'shop://stock' }], nextCursor: transport.hostCursor };
+      });
+      return sdk;
+    },
+  });
+  const client = await connect(t, server, { context: {} });
+  const page = await client.request({ method: 'resources/list', params: {} });
+  assert.equal(page.nextCursor, transport.hostCursor);
+  const last = await client.request({ method: 'resources/list', params: { cursor: page.nextCursor } });
+  assert.deepEqual(
+    last.resources.map(resource => resource.name),
+    ['help'],
+  );
+  assert.equal(last.nextCursor, undefined);
+  assert.deepEqual(
+    (await client.listTools()).tools.map(t => t.name),
+    transport.withoutApprovalHost,
+  );
+  await assert.rejects(call(client, 'reserve'), { code: transport.invalidParams });
 });

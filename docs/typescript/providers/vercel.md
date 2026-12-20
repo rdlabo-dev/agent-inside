@@ -37,5 +37,4 @@ AI SDK 6 handles generation and tool calls. The default tiers are
 tier with `aiSdk(provider, { routine: 'openai/gpt-6.1-terra' })`.
 
 Reported Gateway charges include decisions and generations. If any charge
-is unavailable and no matching [rates](../usage.md#usage-and-cost)
-were supplied, the whole turn's cost is `null`.
+is unavailable, the whole turn's cost is `null`.

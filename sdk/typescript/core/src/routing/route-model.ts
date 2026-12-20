@@ -1,5 +1,4 @@
 import type { Runtime } from '../loop/abi.js';
-import type { Rates } from '../types/usage.js';
 import type { Tier } from '../types/provider.js';
 
 /** How each generation picks its model: a tier catalog plus optional classification. */
@@ -7,15 +6,13 @@ export interface RoutingPolicy<Model, Metadata = unknown> {
   /** One model per tier. */
   models: Record<Tier, Model>;
   eligible?: readonly Tier[];
-  /** Per-model prices for comparing eligible tiers. */
-  rates?: Rates;
   /** Observe the classified tier vs the model actually selected. */
   onRoute?(tier: Tier, selected: Tier, confidence?: number): void;
   /** Minimum confidence to accept a routine classification. @default 0.8 */
   minConfidence?: number;
   /** Raise the minimum tier to reasoning when this returns true. */
   reasoningSignal?(question: string, hasPriorContext: boolean): boolean;
-  /** Estimate difficulty for a request; default picks the cheapest safe tier. */
+  /** Estimate difficulty for a request; default picks the first eligible tier. */
   classify?(
     question: string,
     hasPriorContext: boolean,
@@ -32,23 +29,13 @@ export interface RoutingPolicy<Model, Metadata = unknown> {
 
 const allTiers: Tier[] = ['routine', 'reasoning', 'advanced'];
 
-function modelId(model: unknown) {
-  const id =
-    typeof model === 'string'
-      ? model
-      : model && typeof model === 'object' && 'modelId' in model
-        ? model.modelId
-        : undefined;
-  return typeof id === 'string' ? id : undefined;
-}
-
 // WebAssembly coerces strings and null to numbers. Preserve invalid inputs
 // as missing data so both Rust entry points see the same facts.
 function number(value: unknown) {
   return typeof value === 'number' ? value : NaN;
 }
 
-/** Pick a model from the tier catalog using classification and configured prices. */
+/** Pick a model from the tier catalog using classification and availability. */
 export async function routeForTurn<Model, Metadata>(
   core: Runtime,
   policy: RoutingPolicy<Model, Metadata>,
@@ -69,15 +56,7 @@ export async function routeForTurn<Model, Metadata>(
   );
   for (const [index, name] of allTiers.entries()) {
     if (index < minimum || (policy.eligible && !policy.eligible.includes(name))) continue;
-    const id = policy.rates && modelId(policy.models[name]);
-    const rate = id && policy.rates && Object.hasOwn(policy.rates, id) ? policy.rates[id] : undefined;
-    core.route_offer(
-      index,
-      number(rate?.input),
-      number(rate?.output),
-      rate?.cachedInput === undefined ? 0 : number(rate.cachedInput),
-      number(rate?.successRate ?? 1),
-    );
+    core.route_offer(index);
   }
   const attempts: Tier[] = [];
   for (let tier = allTiers[core.route_next()]; tier; tier = allTiers[core.route_next()]) attempts.push(tier);

@@ -130,6 +130,5 @@ It disables gateway logs and caching for these decisions and sets a
 1,800 ms request timeout. An unavailable classification selects reasoning.
 An unavailable operation review blocks dispatch. The runtime first reads the response cost. If absent, it waits up to 150 ms
 for a matching gateway log when the response includes a log ID and the binding
-supports lookup. It never enables logging. If no amount is available, optional
-[rates](../usage.md#usage-and-cost) can supply estimates for Jev and each answer model.
+supports lookup. It never enables logging.
 Without a full breakdown, `usage.cost` is `null`.

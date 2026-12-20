@@ -597,6 +597,7 @@ readonly title?: string;
 }
   | {
   approval?: undefined;
+  canDispatch?: (hasApprovalHost: boolean) => boolean;
   description: string;
   kind?: undefined;
   name: string;
@@ -781,6 +782,7 @@ Validate the proposed call and optionally report invalid fields.
 ```ts
 {
   approval?: undefined;
+  canDispatch?: (hasApprovalHost: boolean) => boolean;
   description: string;
   kind?: undefined;
   name: string;
@@ -812,6 +814,22 @@ Validate the proposed call and optionally report invalid fields.
 ```ts
 approval?: undefined;
 ```
+
+###### canDispatch?
+
+```ts
+canDispatch?: (hasApprovalHost: boolean) => boolean;
+```
+
+###### Parameters
+
+| Parameter         | Type      |
+| ----------------- | --------- |
+| `hasApprovalHost` | `boolean` |
+
+###### Returns
+
+`boolean`
 
 ###### description
 
@@ -1322,6 +1340,7 @@ readonly title?: string;
 }
   | {
   approval?: undefined;
+  canDispatch?: (hasApprovalHost: boolean) => boolean;
   description: string;
   kind?: undefined;
   name: string;
@@ -1506,6 +1525,7 @@ Validate the proposed call and optionally report invalid fields.
 ```ts
 {
   approval?: undefined;
+  canDispatch?: (hasApprovalHost: boolean) => boolean;
   description: string;
   kind?: undefined;
   name: string;
@@ -1537,6 +1557,22 @@ Validate the proposed call and optionally report invalid fields.
 ```ts
 approval?: undefined;
 ```
+
+###### canDispatch?
+
+```ts
+canDispatch?: (hasApprovalHost: boolean) => boolean;
+```
+
+###### Parameters
+
+| Parameter         | Type      |
+| ----------------- | --------- |
+| `hasApprovalHost` | `boolean` |
+
+###### Returns
+
+`boolean`
 
 ###### description
 

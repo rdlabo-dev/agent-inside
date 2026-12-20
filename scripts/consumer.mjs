@@ -38,7 +38,7 @@ function checkToolContract(cwd, sdk) {
       const path = '@agent-inside/core' + entry;
       const names = [...removed, 'messageHistory', 'approvedAction'];
       if (entry === '/tools') names.push('ToolKind');
-      if (entry === '/ai-sdk') names.push('tool', 'createAgent');
+      if (entry === '/ai-sdk') names.push('tool', 'createAgent', 'GenerationUsage', 'aiSdkUsage');
       return [
         `import * as entry${index} from '${path}';`,
         ...names.map(

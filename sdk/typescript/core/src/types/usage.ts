@@ -14,8 +14,6 @@ export interface Sample extends ModelUsage {
   retryAfterMs?: number;
   /** Review outcome for proposed work. */
   verdict?: 'accept' | Repair;
-  /** Prices derived from rates are estimates, even with exact counts. */
-  costStatus?: UsageStatus;
 }
 
 /** One metered quantity for a run, with its source, unit, reporting status and optional USD cost. */
@@ -30,7 +28,6 @@ export interface UsageRecord {
   readonly cost?: {
     readonly currency: 'USD';
     readonly amount: string;
-    readonly status: 'reported' | 'estimated';
   };
 }
 
@@ -45,6 +42,3 @@ export interface TurnUsage {
   /** The turn stopped on its token budget. */
   budgetStopped?: true;
 }
-
-/** USD prices per million tokens by model. Optional success rates affect selection only. */
-export type Rates = Record<string, { input: number; cachedInput?: number; output: number; successRate?: number }>;

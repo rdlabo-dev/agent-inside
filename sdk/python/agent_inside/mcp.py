@@ -186,30 +186,6 @@ def create_mcp_server(
     if fixed and metadata and metadata.keys() - {fixed.handler(name).fn for name in fixed.specs}:
         raise ValueError("Expected metadata for a registered tool")
 
-    def pages(handler, field):
-        if handler is None or page_size is None:
-            return handler
-
-        async def page(ctx, params):
-            result = await handler(ctx, params)
-            items = getattr(result, field)
-            cursor = getattr(params, "cursor", None)
-            start = 0
-            if cursor is not None:
-                if (
-                    not re.fullmatch(r"[1-9][0-9]{0,15}", cursor)
-                    or int(cursor) >= len(items)
-                    or int(cursor) % page_size
-                ):
-                    raise MCPError(types.INVALID_PARAMS, "Invalid cursor")
-                start = int(cursor)
-            end = start + page_size
-            return result.model_copy(
-                update={field: items[start:end], "next_cursor": str(end) if end < len(items) else None}
-            )
-
-        return page
-
     async def catalog(ctx, selected=None):
         # A list response never grants access. Resolve the host context on each call.
         entries = {}
@@ -241,7 +217,16 @@ def create_mcp_server(
                     annotations=types.ToolAnnotations(**fields["annotations"], **annotations),
                 )
             )
-        return types.ListToolsResult(tools=offered)
+        if page_size is None:
+            return types.ListToolsResult(tools=offered)
+        start = 0
+        cursor = params.cursor
+        if cursor is not None:
+            if not re.fullmatch(r"[1-9][0-9]{0,15}", cursor) or int(cursor) >= len(offered) or int(cursor) % page_size:
+                raise MCPError(types.INVALID_PARAMS, "Invalid cursor")
+            start = int(cursor)
+        end = start + page_size
+        return types.ListToolsResult(tools=offered[start:end], next_cursor=str(end) if end < len(offered) else None)
 
     async def call_tool(ctx, params):
         entry = (await catalog(ctx, params.name)).get(params.name)
@@ -300,20 +285,12 @@ def create_mcp_server(
         except Exception:
             return _error("Tool failed")
 
-    # The SDK owns server metadata and extensions. Only wrap complete lists
-    # when the host requests the same page size across capabilities.
-    if page_size is not None:
-        for field in ("resources", "resource_templates", "prompts"):
-            key = "on_list_" + field
-            if key in sdk_options:
-                sdk_options[key] = pages(sdk_options[key], field)
-
     # Explicit keywords prevent extensions from replacing authorized tool dispatch.
     # No Python parameter maps to a transport header.
     server = Server(
         name,
         version=version,
-        on_list_tools=pages(list_tools, "tools"),
+        on_list_tools=list_tools,
         on_call_tool=call_tool,
         get_tool_input_schema=lambda name: {},
         **sdk_options,

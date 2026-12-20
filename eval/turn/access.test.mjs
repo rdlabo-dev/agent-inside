@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tool, ToolKind } from '@agent-inside/core';
-import { tokenIssueScope } from '@agent-inside/auth';
 import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
 import { connect, localAuth } from '../../examples/typescript/support/local-auth.mjs';
 
 test('a scoped MCP token never gains extra operations or retains revoked access', async t => {
-  let current = ['read', 'detail', tokenIssueScope];
+  let current = ['read', 'detail'];
   const auth = localAuth(async () => ({
     context: ({ scopes }) => ({ read: scopes.includes('read'), details: scopes.includes('detail') }),
     scopes: current,
     credentialVersion: 'login',
+    canIssueTokens: true,
     accessVersion: current.join(','),
   }));
   let dispatched = 0;
@@ -32,7 +32,7 @@ test('a scoped MCP token never gains extra operations or retains revoked access'
     const client = await connect(server, auth, scopes);
     t.after(() => client.close());
     for (const grants of [['read', 'detail'], ['read'], ['detail'], ['unrelated']]) {
-      current = [...grants, tokenIssueScope];
+      current = [...grants];
       const granted = scope => scopes.includes(scope) && current.includes(scope);
       const names = granted('read') ? (granted('detail') ? ['stock', 'details'] : ['stock']) : [];
       assert.deepEqual(
@@ -51,69 +51,6 @@ test('a scoped MCP token never gains extra operations or retains revoked access'
         }
       }
     }
-    current = ['read', 'detail', tokenIssueScope];
-  }
-});
-
-test('delegation stays within the parent lifetime, token, membership and current parent scopes', async () => {
-  const { personalTokens } = await import('../../sdk/typescript/auth/dist/tokens.js');
-  const now = Date.now(),
-    full = ['read', 'detail', tokenIssueScope];
-  const base = {
-    expiresAt: now + 60000,
-    parentExpiresAt: now + 60000,
-    requested: ['read'],
-    required: ['read'],
-    scopes: full,
-    current: full,
-    active: full,
-  };
-  for (const [changes, expected] of [
-    [{}, 201],
-    [{ requested: full }, 403],
-    [{ requested: [] }, 403],
-    [{ scopes: ['read'] }, 403],
-    [{ active: null }, 403],
-    [{ active: [tokenIssueScope] }, 403],
-    [{ current: ['read'] }, 403],
-    [{ current: [tokenIssueScope] }, 403],
-    [{ parentExpiresAt: now + 10000 }, 403],
-    [{ expiresAt: now }, 403],
-    [{ required: ['detail'] }, 403],
-    [{ requested: ['other'] }, 403],
-  ]) {
-    let writes = 0;
-    const data = { ...base, ...changes };
-    const tokens = personalTokens(
-      {
-        activeScopes: async () => data.active,
-        storage: {
-          async put() {
-            writes++;
-          },
-        },
-      },
-      'local',
-      {
-        authorize: async () => ({ context: () => ({}), accessVersion: 'v', scopes: data.current }),
-      },
-    );
-    const response = await tokens.delegate(
-      new Request('https://example.invalid', {
-        method: 'POST',
-        body: JSON.stringify({ label: 'local', scopes: data.requested, expiresAt: data.expiresAt }),
-      }),
-      {
-        principal: { userId: 'u', tenantId: 't', scopeId: null },
-        credentialVersion: 'v',
-        scopes: data.scopes,
-        expiresAt: data.parentExpiresAt,
-        clientId: 'c',
-        grantId: 'g',
-      },
-      data.required,
-    );
-    assert.equal(response.status, expected, JSON.stringify(changes));
-    assert.equal(writes, expected === 201 ? 1 : 0);
+    current = ['read', 'detail'];
   }
 });

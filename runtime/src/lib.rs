@@ -389,7 +389,7 @@ impl Turn {
         let phase = std::mem::replace(&mut self.phase, Phase::End);
         Ok(match phase {
             Phase::Start => {
-                self.tiers = routing::attempts(input, &self.usage.rates)?;
+                self.tiers = routing::attempts(input)?;
                 self.generate(Value::Null)
             }
             Phase::Generate => {
@@ -558,7 +558,7 @@ impl Turn {
         }
     }
 
-    fn receive(&mut self, mut receipt: Receipt) -> Result<Value, &'static str> {
+    fn receive(&mut self, receipt: Receipt) -> Result<Value, &'static str> {
         if matches!(self.phase, Phase::End) {
             return Err("closed turn");
         }
@@ -571,20 +571,9 @@ impl Turn {
                 || receipt.tokens.is_some()
                 || !receipt.failure.is_null()
                 || !receipt.charge.is_null());
-        if matches!(self.phase, Phase::Start) {
-            // Host rates are accounting metadata, even when classification failed.
-            if let Some(start) = receipt.value.as_object_mut()
-                && let Some(rates) = start.remove("rates")
-            {
-                self.usage.rates = rates;
-                if start.is_empty() {
-                    receipt.value = Value::Null;
-                }
-            }
-            if classified {
-                self.usage
-                    .record("classify", receipt.tokens, &receipt.charge)?;
-            }
+        if classified {
+            self.usage
+                .record("classify", receipt.tokens, &receipt.charge)?;
         }
         if receipt.dialogue.is_some() && !matches!(self.phase, Phase::Start) {
             return Err("unexpected dialogue");

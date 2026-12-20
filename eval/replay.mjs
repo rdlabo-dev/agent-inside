@@ -4,9 +4,6 @@ import { MockLanguageModelV3 } from 'ai/test';
 import { workersProvider } from '@agent-inside/core/cloudflare';
 
 export const ids = { routine: 'routine', reasoning: 'reasoning', advanced: 'advanced' };
-export const rates = Object.fromEntries(
-  Object.keys(ids).map((tier, i) => [tier, { input: 2 ** i, output: 2 ** (i + 1) }]),
-);
 function choice(choice) {
   return { type: 'choice', choice, confidence: 1 };
 }

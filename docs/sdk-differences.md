@@ -54,6 +54,16 @@ with an async context manager. For actions, the Python host provides a journal
 and checks authorization at claim time. Both services must verify a write
 against the approved revision and handle duplicate delivery.
 
+## Publish actions over MCP
+
+Both SDKs hide actions requiring approval and reject direct calls when no
+approval handler is connected. TypeScript uses `consumeApproval` to claim a
+host decision. Python uses `operation` and `version` to bind an operation ID
+to its journal. TypeScript also supports explicitly immediate actions with
+`approval: 'not_required'` when no host approval policy applies. Python
+requires a journal for every write, including actions without a preview.
+Both SDKs leave resource and prompt pagination to the host.
+
 ## Interpret a run
 
 Use TypeScript `finishReason` or Python `status` to branch on the outcome.

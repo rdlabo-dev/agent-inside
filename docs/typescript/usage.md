@@ -36,17 +36,13 @@ Count each attempt once, even if both sources report the same work.
 Inspect each server-side entry in `turn.usage.calls`. A token count and
 its dollar price have independent sources.
 
-| Field | reported | estimated | unknown |
-| --- | --- | --- | --- |
-| `usageStatus` | Provider count | Explicit adapter estimate | Incomplete or absent count |
-| `costStatus` | Supplied charge | Rate calculation | No usable price |
+A call's `usageStatus` identifies reported, estimated or unknown token counts.
+An incomplete token report makes `usage.totalTokens` null, including in HTTP
+replies and completion events. An explicit zero is valid.
 
-An explicit zero is valid. An incomplete token report makes the public
-`usage.totalTokens` null, including in HTTP replies and completion events.
-
-A reported price and a token count are independent. If a provider omits a
-price, supply per-million rates on the model connection to estimate cost.
-An unpriced call makes the total cost unknown.
+When every call reports its charge, `usage.cost` sums those USD amounts.
+A single missing charge leaves the total null. The app can estimate costs
+separately using the counts in `usage.calls`.
 
 ## Per-attempt usage records
 
@@ -60,7 +56,6 @@ share the run ID and add new work. A repeated receipt adds no work.
 - A `tool.dispatch` counts one attempt to invoke the tool handler, including
   requests that pause for approval. Replaying a cached read adds no dispatch.
   A dispatch count alone cannot establish a successful write or billable action.
-- A model cost, when available, includes a decimal USD amount and its own
-  status. Missing cost means unpriced. An explicit amount of `"0"` means zero.
+- A model cost, when available, includes a decimal USD amount. Missing cost means unpriced. An explicit amount of `"0"` means zero.
 
 Public HTTP responses omit these records.

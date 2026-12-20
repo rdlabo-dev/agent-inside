@@ -4,7 +4,7 @@ use serde_json::Value;
 
 const TIERS: [&str; 3] = ["routine", "reasoning", "advanced"];
 
-// The host supplies classification results and rates keyed by tier. An
+// The host supplies classification results. An
 // inconclusive classification must not silently opt into the cheapest model.
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
@@ -15,7 +15,7 @@ struct Routing {
     eligible: Option<Vec<String>>,
 }
 
-pub fn attempts(input: Value, rates: &Value) -> Result<Vec<&'static str>, &'static str> {
+pub fn attempts(input: Value) -> Result<Vec<&'static str>, &'static str> {
     if !input.is_null() && !input.is_object() {
         return Err("invalid routing input");
     }
@@ -41,19 +41,7 @@ pub fn attempts(input: Value, rates: &Value) -> Result<Vec<&'static str>, &'stat
         {
             continue;
         }
-        let rate = &rates[*tier];
-        let number = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
-        route.offer(
-            index,
-            number(&rate["input"]),
-            number(&rate["output"]),
-            rate.get("cachedInput").map_or(0.0, number),
-            if rate["successRate"].is_null() {
-                1.0
-            } else {
-                number(&rate["successRate"])
-            },
-        );
+        route.offer(index);
     }
     let attempts: Vec<_> = route.map(|i| TIERS[i]).collect();
     if attempts.is_empty() {

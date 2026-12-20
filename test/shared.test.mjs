@@ -41,7 +41,9 @@ async function setup(t, confirmation = false, skuSchema = z.string()) {
     assert.deepEqual(owner, principal);
     return {
       context: ({ scopes }) => ({ shop: owner.tenantId, active: scopes.includes('stock.write') }),
-      scopes: active ? ['stock.write', 'tokens.issue'] : [],
+      canIssueTokens: true,
+      scopes: active ? ['stock.write'] : [],
+      ...(confirmation && { consumeApproval: async () => undefined }),
       credentialVersion: 'membership',
       accessVersion: active ? '1' : '2',
     };
@@ -307,7 +309,8 @@ test('screen and MCP share the same read and honor permission removal on the nex
   function access() {
     return {
       context: ({ scopes }) => ({ inventory, canReadInventory: scopes.includes(Scope.Read) }),
-      scopes: allowed ? [Scope.Read, Scope.Issue] : [Scope.Issue],
+      canIssueTokens: true,
+      scopes: allowed ? [Scope.Read] : [],
       accessVersion: allowed ? '1' : '2',
       credentialVersion: 'member',
     };
@@ -342,7 +345,8 @@ test('screen and MCP share the same read and honor permission removal on the nex
 test('authenticated MCP advertises the application ISO date schema', async t => {
   const auth = localAuth(async () => ({
     context: ({ scopes }) => ({ canRead: scopes.includes(Scope.Read) }),
-    scopes: [Scope.Read, Scope.Issue],
+    canIssueTokens: true,
+    scopes: [Scope.Read],
     accessVersion: '1',
   }));
   const stock = tool({

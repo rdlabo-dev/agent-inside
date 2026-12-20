@@ -987,13 +987,11 @@ fn an_interruption_records_a_pending_response_once() {
 #[test]
 fn a_missing_count_blocks_new_model_work_but_keeps_observed_charges() {
     let mut turn = Turn::configured(r#"{"maxTokens":9}"#, "[]").unwrap();
-    // One ordinary and one cached input cost exactly 0.1 together.
-    let rate = json!({"input":75000,"cachedInput":25000,"output":1});
     let selection = step(
         &mut turn,
         json!({
             "value":null, "tokens":2,
-            "charge":{"inputTokens":2,"cachedInputTokens":1,"outputTokens":0,"rate":rate}
+            "charge":{"inputTokens":2,"cachedInputTokens":1,"outputTokens":0,"cost":0.1}
         }),
     );
     assert!(selection.get("generate").is_some());
@@ -1001,7 +999,7 @@ fn a_missing_count_blocks_new_model_work_but_keeps_observed_charges() {
         &mut turn,
         json!({
             "value":{"text":"unverified"},
-            "charge":{"inputTokens":1,"outputTokens":0,"rate":rate,"cost":"0.1"}
+            "charge":{"inputTokens":1,"outputTokens":0,"cost":"0.1"}
         }),
     );
     assert_eq!(result["stop"], "budget_exceeded");

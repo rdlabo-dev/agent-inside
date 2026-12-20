@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createAuth, scopeGrant, tokenIssueScope } from '@agent-inside/auth';
+import { createAuth } from '@agent-inside/auth';
 
 const principal = { userId: 'alice', tenantId: 'shop', scopeId: 'paris' };
 const resource = 'https://example.com/mcp';
@@ -24,7 +24,8 @@ function fixture() {
   async function authorize(owner) {
     return {
       context: ({ scopes }) => ({ owner, scopes }),
-      scopes: ['inventory.read', 'inventory.write', 'tokens.issue'],
+      canIssueTokens: true,
+      scopes: ['inventory.read', 'inventory.write'],
       accessVersion: '1',
     };
   }
@@ -118,79 +119,6 @@ test('OAuth discovery and verifier delegation fail closed on unknown or revoked 
   assert.equal((await auth.authenticate(request('error'))).status, 503);
 });
 
-test('delegation requires live consent and current access, and cannot escape the parent grant', async () => {
-  const { storage, rows } = fixture();
-  const all = ['tokens.issue', 'inventory.read', 'inventory.write'];
-  let accessVersion = '1';
-  let current = all,
-    scopes = all.slice(0, 2),
-    active = scopes;
-  const expiresAt = Date.now() + 300000;
-  const auth = createAuth({
-    resource,
-    storage,
-    oauth: {
-      issuer: 'https://issuer.example',
-      verify: async bearer =>
-        bearer === 'valid'
-          ? { principal, credentialVersion: '1', expiresAt, clientId: 'client', grantId: 'grant', scopes }
-          : null,
-    },
-    authorize: async owner => ({ context: ({ scopes }) => ({ owner, scopes }), scopes: current, accessVersion }),
-    async activeScopes(parent) {
-      assert.deepEqual(parent, { principal, clientId: 'client', grantId: 'grant' });
-      return active;
-    },
-  });
-  function issue(change = {}, bearer = 'valid') {
-    return auth.issueToken(
-      new Request(resource + '/tokens', {
-        method: 'POST',
-        headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
-        body: JSON.stringify({
-          label: 'read only',
-          scopes: ['inventory.read'],
-          expiresAt: expiresAt - 1,
-          ...change,
-        }),
-      }),
-    );
-  }
-  assert.equal((await issue({}, 'invalid')).status, 401);
-  assert.equal((await issue({ principal: { ...principal, scopeId: 'london' } })).status, 400);
-  assert.equal((await issue({ expiresAt: expiresAt + 1 })).status, 403);
-  assert.equal((await issue({ scopes: ['tokens.issue'] })).status, 403);
-  assert.equal((await issue({ scopes: ['inventory.write'] })).status, 403);
-  current = ['inventory.read'];
-  assert.equal((await issue()).status, 403);
-  current = all;
-  scopes = ['inventory.read'];
-  assert.equal((await issue()).status, 403);
-  scopes = all.slice(0, 2);
-  assert.equal(rows.size, 0);
-  const result = await issue();
-  assert.equal(result.status, 201);
-  assert.equal(result.headers.get('cache-control'), 'no-store');
-  const { secret } = await result.json();
-  assert.equal((await issue({}, secret)).status, 403);
-  const verified = await auth.authenticate(request(secret));
-  assert.ok(verified.accessVersion);
-  assert.deepEqual(verified.context, {
-    owner: principal,
-    scopes: ['inventory.read'],
-  });
-  accessVersion = '2';
-  assert.equal((await issue()).status, 403);
-  assert.equal((await auth.authenticate(request(secret))).status, 403);
-  assert.equal((await auth.authenticate(request('valid'))).status, 403);
-  accessVersion = '1';
-  current = [];
-  assert.deepEqual((await auth.authenticate(request(secret))).context.scopes, []);
-  active = null;
-  assert.equal((await auth.authenticate(request(secret))).status, 401);
-  assert.equal((await issue()).status, 403);
-});
-
 test('personal tokens cannot cross membership lifetimes or omit their issuance version', async () => {
   const { storage, rows, authorize } = fixture();
   let member = await authorize(principal);
@@ -236,13 +164,11 @@ test('invalid adapters fail at registration, unavailable adapters fail at reques
   assert.equal((await auth.authenticate(request(secret))).status, 503);
 });
 
-test('selection is mandatory for current memberships and may only narrow on delegation', async () => {
+test('selections must remain within current membership', async () => {
   const { storage } = fixture();
-  const scopes = ['tokens.issue', 'inventory.read'];
+  const scopes = ['inventory.read'];
   const identity = {
     principal,
-    clientId: 'client',
-    grantId: 'grant',
     credentialVersion: '1',
     scopes,
     expiresAt: Date.now() + 120000,
@@ -255,34 +181,19 @@ test('selection is mandatory for current memberships and may only narrow on dele
     authorize: async () => ({
       scopes,
       accessVersion: '1',
+      canIssueTokens: true,
       resourceIds: ids,
       context: ({ resourceIds }) => ({ ids: resourceIds }),
     }),
-    activeScopes: async () => scopes,
   });
-  const delegate = resourceIds =>
-    auth.issueToken(
-      new Request(resource + '/tokens', {
-        method: 'POST',
-        headers: { authorization: 'Bearer oauth' },
-        body: JSON.stringify({ label: 'child', expiresAt: Date.now() + 30000, scopes: input.scopes, resourceIds }),
-      }),
-    );
   assert.equal((await auth.authenticate(request('oauth'))).status, 403);
-  assert.equal((await delegate(['A'])).status, 403);
   for (const resourceIds of [undefined, [], ['A', 'A'], ['unknown'], 'A'])
     await assert.rejects(auth.tokens.issue({ ...input, resourceIds }));
   identity.resourceIds = ['A', 'B'];
   const pat = await auth.tokens.issue({ ...input, resourceIds: ['A'] });
   assert.deepEqual((await auth.authenticate(request(pat.secret))).context.ids, ['A']);
-  assert.equal((await delegate(['C'])).status, 403);
-  const child = await (await delegate(['A'])).json();
-  assert.deepEqual((await auth.authenticate(request(child.secret))).context.ids, ['A']);
-  const inherited = await (await delegate()).json();
-  assert.deepEqual((await auth.authenticate(request(inherited.secret))).context.ids, ['A', 'B']);
   ids = ['B'];
-  for (const key of [pat.secret, child.secret, 'oauth'])
-    assert.equal((await auth.authenticate(request(key))).status, 403);
+  for (const key of [pat.secret, 'oauth']) assert.equal((await auth.authenticate(request(key))).status, 403);
   ids = undefined;
   assert.equal((await auth.authenticate(request(pat.secret))).status, 403);
 });
@@ -314,65 +225,39 @@ test('OAuth without tenants, storage or selection returns a dispatch-ready grant
 });
 
 test('only challenge for missing OAuth scopes the current member may obtain', async () => {
-  const { grant } = await import('../dist/policy.js');
-  const metadata = 'https://example.com/.well-known/oauth-protected-resource/mcp';
-  const identity = { principal, credentialVersion: '1', scopes: [] };
-  const policy = { authorize: fixture().authorize };
-  const check = (source, required) => grant(policy, identity, source, metadata, required);
-  const missing = await check('oauth', ['inventory.read']);
+  const { authorize, storage } = fixture();
+  const auth = createAuth({
+    resource,
+    storage,
+    oauth: {
+      issuer: 'https://issuer.example',
+      verify: async () => ({ principal, credentialVersion: '1', scopes: [] }),
+    },
+    authorize: async user => ({ ...(await authorize(user)), stepUp: (_, tool) => tool.scopes }),
+  });
+  const grant = await auth.authenticate(request('oauth'));
+  const missing = await grant.challenge({ scopes: ['inventory.read'] });
   assert.equal(missing.status, 403);
   assert.equal(
     missing.headers.get('www-authenticate'),
-    'Bearer resource_metadata="' + metadata + '", error="insufficient_scope", scope="inventory.read"',
+    'Bearer resource_metadata="' + auth.metadataUrl + '", error="insufficient_scope", scope="inventory.read"',
   );
-  for (const denied of [await check('personal', ['inventory.read']), await check('oauth', ['other'])]) {
-    assert.equal(denied.status, 403);
-    assert.equal(denied.headers.has('www-authenticate'), false);
-  }
+  assert.equal(await grant.challenge({ scopes: ['other'] }), undefined);
+  const { secret } = await auth.tokens.issue(input);
+  assert.equal((await auth.authenticate(request(secret))).challenge, undefined);
 });
 
-test('nested grant checks cannot change the outer permission snapshot', () => {
-  const grant = scopeGrant({
-    current: ['inventory.read'],
-    scopes: ['inventory.read'],
-    get requested() {
-      scopeGrant({ current: [], scopes: [] });
-      return ['inventory.read'];
-    },
-  });
-  assert.deepEqual(grant.scopes, ['inventory.read']);
-  assert.equal(grant.allowsRequested, true);
-});
-
-test('grants intersect the credential and current membership', () => {
-  const grant = scopeGrant({
-    current: ['stock.read', 'stock.write'],
-    scopes: ['stock.read', 'tokens.issue'],
-    requested: ['stock.write'],
-  });
-  if (grant.scopes.join() !== 'stock.read' || grant.allowsRequested || grant.canIssue)
-    throw Error('Scope grant exceeded the intersection of current permissions and token scopes');
-});
-
-test('issuance is never transferable and delegation ends with the parent grant', t => {
-  t.mock.method(Date, 'now', () => 10);
-  const current = [tokenIssueScope, 'read', 'write'];
-  const scopes = [tokenIssueScope, 'read', 'private'];
-  const delegation = { active: [tokenIssueScope, 'read'], required: ['read'], expiresAt: 20, parentExpiresAt: 20 };
-  const check = (requested, changes = {}) =>
-    scopeGrant({ current, scopes, requested, delegation: { ...delegation, ...changes } });
-  for (const requested of [[], [tokenIssueScope], ['write'], ['private'], ['read', tokenIssueScope]]) {
-    assert.equal(check(requested).canIssue, false);
-    assert.equal(check(requested).canDelegate, false);
-  }
-  assert.equal(check(['read']).canDelegate, true);
-  for (const change of [
-    { active: ['read'] },
-    { active: [tokenIssueScope] },
-    { required: ['write'] },
-    { expiresAt: 10 },
-    { expiresAt: 21 },
-    { parentExpiresAt: NaN },
-  ])
-    assert.equal(check(['read'], change).canDelegate, false);
+test('issuing a PAT needs host permission and cannot expand the current grant', async () => {
+  const { authorize, storage, rows } = fixture();
+  const member = await authorize(principal);
+  const auth = createAuth({ resource, storage, authorize: async () => member });
+  delete member.canIssueTokens;
+  await assert.rejects(auth.tokens.issue(input));
+  member.canIssueTokens = true;
+  await assert.rejects(auth.tokens.issue({ ...input, scopes: ['unavailable'] }));
+  assert.equal(rows.size, 0);
+  const { id, secret } = await auth.tokens.issue(input);
+  assert.equal('issueToken' in auth, false);
+  rows.get(id).parent = { grantId: 'retired' };
+  assert.equal((await auth.authenticate(request(secret))).status, 401);
 });

@@ -41,7 +41,10 @@ function bindCatalog<C extends object>(tools: Record<string, ToolOperation<C>>, 
     if (!operation) throw new TypeError('Use a portable tool with an explicit ToolKind');
     const { name, description, parameters } = operation;
 
-    const enabled = (context: C) => available(availabilityOf(entry), context);
+    const enabled = (context: C, consume?: CallOptions<C>['consumeApproval']) => {
+      if (authenticated && 'canDispatch' in operation && operation.canDispatch?.(!!consume) === false) return false;
+      return available(availabilityOf(entry), context);
+    };
     if (authenticated && availabilityOf(entry) === undefined)
       throw new TypeError('Declare enabled on authenticated tool: ' + name);
     const kind = 'read' in operation ? ToolKind.Read : operation.operationKind;
@@ -68,7 +71,7 @@ function bindCatalog<C extends object>(tools: Record<string, ToolOperation<C>>, 
           ],
           'tool invocation',
         );
-        if (!enabled(options.context)) throw new AccessRevoked();
+        if (!enabled(options.context, options.consumeApproval)) throw new AccessRevoked();
         const call = dispatchCall({ name, args });
         let dispatchedKey: string | undefined;
         const context = {

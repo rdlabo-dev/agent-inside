@@ -1,9 +1,9 @@
 import { policy } from '../wasm.js';
-import { amount, price } from './decimal.js';
+import { amount } from './decimal.js';
 import type { Observation } from '../conversation/observation.js';
 import { usageSummary, reportedCost, tokenCount } from './cost.js';
 import type { Tier } from '../types/provider.js';
-import type { Sample, Rates, TurnUsage } from '../types/usage.js';
+import type { Sample, TurnUsage } from '../types/usage.js';
 
 export function tokenTotal(
   calls: readonly { inputTokens?: number | null; outputTokens?: number | null }[],
@@ -20,9 +20,8 @@ export function tokenTotal(
 
 export class InvalidUsage extends RangeError {}
 
-// Rates are per million tokens. Provider-reported cost takes precedence.
 // Unknown costs must not turn into a misleading zero or partial total.
-export function usageLedger(observation: Observation, rates?: Rates, limitTokens?: number) {
+export function usageLedger(observation: Observation, limitTokens?: number) {
   let tokens = 0;
 
   // Admission only. Always account for the complete response that crossed
@@ -37,7 +36,7 @@ export function usageLedger(observation: Observation, rates?: Rates, limitTokens
   let difficulty: Tier | undefined;
   const samples: Sample[] = [];
   function add(sample: Sample, status?: 'failed' | 'cancelled') {
-    // Normalize provider metadata before pricing, tracing or publishing it.
+    // Normalize provider metadata before tracing or publishing it.
     sample = { ...sample };
     for (const field of ['inputTokens', 'outputTokens', 'cachedInputTokens'] as const)
       if (tokenCount(sample[field]) === undefined) delete sample[field];
@@ -55,7 +54,6 @@ export function usageLedger(observation: Observation, rates?: Rates, limitTokens
         tokens: 0,
         usageStatus: 'unknown' as const,
         cost: reportedCost(sample.cost),
-        costStatus: reportedCost(sample.cost) === undefined ? ('unknown' as const) : ('reported' as const),
       };
       samples.push(invalid);
       observation.meter.model(invalid);
@@ -63,13 +61,10 @@ export function usageLedger(observation: Observation, rates?: Rates, limitTokens
       throw new InvalidUsage('Invalid token count');
     }
     tokens = next;
-    const billed = reportedCost(sample.cost);
-    const exact = price(sample, sample.model ? rates?.[sample.model] : undefined, billed);
-    const cost = reportedCost(Number(exact));
+    const cost = reportedCost(sample.cost);
     const usageStatus = sample.usageStatus ?? 'reported';
-    const costStatus = cost === undefined ? 'unknown' : billed === undefined ? 'estimated' : 'reported';
-    samples.push({ ...sample, usageStatus, costStatus, cost });
-    observation.meter.model(samples.at(-1)!, exact);
+    samples.push({ ...sample, usageStatus, cost });
+    observation.meter.model(samples.at(-1)!);
     observation.record(samples.at(-1)!, status);
   }
   function total(): TurnUsage {
@@ -77,7 +72,7 @@ export function usageLedger(observation: Observation, rates?: Rates, limitTokens
     const charges = entries.filter(entry => entry.unit === 'token');
     const cost = charges.some(entry => !entry.cost)
       ? null
-      : (reportedCost(Number(amount(charges.map(entry => [entry.cost!.amount, 1])))) ?? null);
+      : (reportedCost(Number(amount(charges.map(entry => entry.cost!.amount)))) ?? null);
     return {
       calls: samples.map(sample => ({ ...sample })),
       entries,

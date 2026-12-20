@@ -306,9 +306,6 @@ class Agent:
                 response, usage = await infer(classify)
                 # A classifier that returned no route still ran.
                 usage.setdefault("charge", {})
-            rates = getattr(self._model, "rates", None)
-            if rates is not None:
-                response = {**(response or {}), "rates": rates}
         if prior:
             usage["dialogue"] = {"question": question, "prior": prior}
         if journal is not None:

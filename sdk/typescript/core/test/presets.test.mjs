@@ -336,35 +336,28 @@ test('Workers preserves Jev log charges and SDK generation costs with logging di
   );
 });
 
-test('catalog rates and manual fallbacks can coexist without changing the input rates', async () => {
+test('generation never requests a pricing catalog', async () => {
   const { provider } = fixture();
-  const id = provider.models.routine;
-  provider.prices = async () => ({ [id]: { input: 1, output: 2 } });
-  const rates = Object.freeze({
-    [id]: { input: 100, output: 100 },
-    'typesafe/jev-1.14.0': { input: 0, output: 0 },
-  });
-  const { usage } = await createAgent({ provider, tools, rates }).run('stock red?');
-  assert.equal(usage.cost, 0.00002);
-  assert.equal(rates[id].input, 100);
+  let calls = 0;
+  provider.prices = () => {
+    calls++;
+    return {};
+  };
+  await createAgent({ provider, tools }).run('stock red?');
+  assert.equal(calls, 0);
 });
 
-test('AI SDK estimates only reported counts and preserves a total without a breakdown', async () => {
+test('AI SDK keeps reported charges and preserves a total without a breakdown', async () => {
   for (const [counts, tokens, cost] of [
     [undefined, 0, null],
     [{ total_tokens: 9 }, 9, null],
     [{ total_tokens: 8, cost: 0.2 }, 8, 0.2],
-    [{ prompt_tokens: 0, completion_tokens: 0 }, 0, 0],
+    [{ prompt_tokens: 0, completion_tokens: 0 }, 0, null],
   ]) {
     const { provider } = fixture('routine', { textOnly: true, counts });
-    const rates = {
-      [provider.models.routine]: { input: 1, output: 1 },
-      'typesafe/jev-1.14.0': { input: 0, output: 0 },
-    };
     const observed = [];
     const { usage } = await createAgent({
       provider,
-      rates,
     }).run('hello', {
       onEvent(event) {
         if (event.type === 'run.completed') observed.push(event.totalTokens);
@@ -376,21 +369,9 @@ test('AI SDK estimates only reported counts and preserves a total without a brea
       tokens + 2,
     );
 
-    assert.equal(usage.cost, cost);
-    assert.deepEqual(observed, [usage.totalTokens]);
-  }
-});
-
-test('invalid estimates cannot offset each other or create a free generation', async () => {
-  for (const price of [
-    { input: -1, output: 2 },
-    { input: '0', output: '' },
-    { input: 1, output: 2, cachedInput: -1 },
-  ]) {
-    const { provider } = fixture();
-    const rates = { [provider.models.routine]: price, 'typesafe/jev-1.14.0': { input: 0, output: 0 } };
-    const { usage } = await createAgent({ provider, tools, rates }).run('stock red?');
+    assert.equal(usage.calls.at(-1).cost, cost ?? undefined);
     assert.equal(usage.cost, null);
+    assert.deepEqual(observed, [usage.totalTokens]);
   }
 });
 

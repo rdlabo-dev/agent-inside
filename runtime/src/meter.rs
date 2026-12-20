@@ -70,27 +70,20 @@ pub extern "C" fn measure() -> usize {
     })
 }
 
-fn calculate(facts: Value) -> Option<String> {
-    if let Some(terms) = facts["terms"].as_array() {
-        let sum = terms
+fn calculate(charges: Value) -> Option<String> {
+    let sum =
+        charges
+            .as_array()?
             .iter()
-            .try_fold(bigdecimal::BigDecimal::from(0), |sum, term| {
-                let value = match term[0].as_str() {
+            .try_fold(bigdecimal::BigDecimal::from(0), |sum, charge| {
+                let value = match charge.as_str() {
                     Some(s) if s.starts_with('.') => return None,
                     Some(s) => balance(s, 1024).ok()?,
-                    None => decimal(&term[0])?,
+                    None => decimal(charge)?,
                 };
-                Some(sum + value * count(&term[1])?)
+                Some(sum + value)
             })?;
-        return Some(sum.normalized().to_plain_string());
-    }
-    let cost = price(
-        &facts,
-        &facts["rate"],
-        count(&facts["inputTokens"]),
-        count(&facts["outputTokens"]),
-    )?;
-    Some(cost.normalized().to_plain_string())
+    Some(sum.normalized().to_plain_string())
 }
 
 #[unsafe(no_mangle)]

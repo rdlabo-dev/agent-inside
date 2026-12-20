@@ -4,7 +4,7 @@ import { aiSdk } from '@agent-inside/core/ai-sdk';
 import { tool, ToolKind } from '@agent-inside/core';
 import { z } from 'zod';
 import { repairs, reviewQuestion } from '../../sdk/typescript/core/dist/loop/repair.js';
-import { replay, rates } from '../../eval/replay.mjs';
+import { replay } from '../../eval/replay.mjs';
 import { inventory } from './fixture.ts';
 import cases from './cases.json' with { type: 'json' };
 
@@ -187,7 +187,7 @@ async function run(scenario, workers, direct) {
     };
   }
   const turn = await createAgent({
-    model: Object.assign(workers ? provider : aiSdk(provider), { rates: rates }),
+    model: workers ? provider : aiSdk(provider),
     tools,
   }).run(scenario.question, { scope: ['owner'], limits, limitTokens: scenario.maxTokens });
   checkEvidence();
@@ -233,19 +233,16 @@ async function run(scenario, workers, direct) {
     assert.equal(turn.usage.cost, null);
     return { trace, observed };
   }
-  // Give Rust the original counts and reported prices. Withhold estimates.
-  const charges = turn.usage.calls.map(
-    ({ tokens, inputTokens, outputTokens, cachedInputTokens, model, costStatus, cost }) => ({
-      tokens,
-      charge: {
-        inputTokens,
-        outputTokens,
-        cachedInputTokens,
-        rate: rates[model],
-        cost: costStatus === 'reported' ? cost : undefined,
-      },
-    }),
-  );
+  // Give Rust the original counts and reported prices.
+  const charges = turn.usage.calls.map(({ tokens, inputTokens, outputTokens, cachedInputTokens, cost }) => ({
+    tokens,
+    charge: {
+      inputTokens,
+      outputTokens,
+      cachedInputTokens,
+      cost,
+    },
+  }));
   return { trace, charges, observed, expected: { ...trace, prompts, rubrics, cost: turn.usage.cost } };
 }
 

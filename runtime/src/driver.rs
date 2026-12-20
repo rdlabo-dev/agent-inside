@@ -67,8 +67,8 @@ impl State {
             classified, routine, advanced, confidence, threshold, reasoning,
         ) as u32
     }
-    pub fn route_offer(&mut self, tier: usize, input: f64, output: f64, cached: f64, success: f64) {
-        self.route.offer(tier, input, output, cached, success)
+    pub fn route_offer(&mut self, tier: usize) {
+        self.route.offer(tier)
     }
     pub fn route_next(&mut self) -> u32 {
         self.route.next().map_or(u32::MAX, |index| index as u32)

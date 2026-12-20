@@ -13,7 +13,7 @@ import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { defineProvider } from '../../provider.js';
 import { createAgent } from '../../index.js';
-import { openRouterJev, openRouterProvider } from '../openrouter/decisions.js';
+import { openRouterJev } from '../openrouter/decisions.js';
 import type { JevDecision } from '../../types/provider.js';
 
 import { aiSdk } from './agent.js';
@@ -88,12 +88,9 @@ it('keeps the language default and app instructions without tools', async () => 
 it('blocks wrong arguments and promotes without repeating the read', async () => {
   const h = setup([[call('white')], [call('red', 'b')], '12'], ['retry', 'accept']);
 
-  const rate = { input: 1, output: 2 };
   const assistant = managedRuntime({
     provider: { models: h.models, jev: h.decide },
     tools: h.tools,
-
-    rates: { small: rate, medium: rate, large: rate },
   });
   const result = await assistant.run('red stock', execution());
   expect(result.reply).toBe('12');
@@ -103,7 +100,7 @@ it('blocks wrong arguments and promotes without repeating the read', async () =>
   expect(h.read).toHaveBeenCalledWith({ sku: 'red' }, expect.anything());
   expect(h.offered).toEqual([['stock'], ['stock'], ['stock']]);
   expect(result.usage.totalTokens).toBe(27);
-  expect(result.usage.cost).toBeCloseTo(0.00303, 9);
+  expect(result.usage.cost).toBeNull();
 
   expect(result.usage.calls.map(s => s.stage)).toEqual([
     'classify',
@@ -170,11 +167,12 @@ it('keeps concurrent turn totals independent and includes OpenRouter decision co
       usage: { inputTokens: 2, outputTokens: 1, cost: 0.01 },
     }),
   });
-  const assistant = managedRuntime({ provider: { models: h.models, jev }, rates: { small: { input: 0, output: 0 } } });
+  const assistant = managedRuntime({ provider: { models: h.models, jev } });
   const results = await Promise.all([assistant.run('one', execution()), assistant.run('two', execution())]);
   for (const result of results) {
     expect(result.usage.totalTokens).toBe(10);
-    expect(result.usage.cost).toBe(0.01);
+    expect(result.usage.cost).toBeNull();
+    expect(result.usage.calls[0]?.cost).toBe(0.01);
     expect(result.state.recent).toHaveLength(2);
   }
 });
@@ -380,7 +378,7 @@ it('uses the OpenRouter connection for Jev and model selection', async () => {
       usage: { inputTokens: 2, outputTokens: 1 },
     };
   });
-  const provider = openRouterProvider(id => h.models[id as keyof typeof h.models], { create });
+  const provider = { model: (id: string) => h.models[id as keyof typeof h.models], jev: openRouterJev({ create }) };
   const assistant = createAgent({
     model: aiSdk(provider, { routine: 'routine', reasoning: 'reasoning', advanced: 'advanced' }),
     tools: h.tools,
@@ -408,19 +406,6 @@ it('serializes a public thread', async () => {
   expect((await thread.run('final', settings)).text).toBe('three');
   expect(threadSnapshot.decode(saved!).recent).toEqual(['first', 'one', 'next', 'two', 'final', 'three']);
   expect(save).toHaveBeenCalledTimes(3);
-});
-
-it('selects the cheaper capable provider model and charges actual rates', async () => {
-  const h = setup(['hello']);
-  const rates = {
-    small: { input: 5, output: 8 },
-    medium: { input: 1, output: 2, successRate: 0.5 },
-    large: { input: 5, output: 9 },
-  };
-  const assistant = createAgent({ model: Object.assign(aiSdk({ models: h.models, jev: h.decide }), { rates }) });
-  const result = await assistant.run('hi');
-  expect(h.seen).toEqual(['medium']);
-  expect(result.usage.cost).toBeCloseTo(0.00101, 9);
 });
 
 it('loads before reserving and never charges a failed load', async () => {
@@ -680,39 +665,6 @@ it.each([false, true])(
     expect(vi.mocked(h.decide).mock.calls[0]![0].questions.read).toBeUndefined();
   },
 );
-
-it('releases the reservation on abort or catalog timeout and keeps manual prices', async () => {
-  vi.useFakeTimers();
-  try {
-    for (const abort of [true, false]) {
-      const h = setup(['ok']);
-      const controller = new AbortController();
-      const prices = vi.fn(() => new Promise<never>(() => {}));
-      const assistant = managedRuntime({
-        provider: {
-          prices,
-          model: () => h.models.routine,
-          jev: h.decide,
-          models: { routine: 'small', reasoning: 'middle', advanced: 'large' },
-        },
-        rates: { small: { input: 1, output: 1 } },
-      });
-      const turn = assistant.run('hello', execution({ signal: controller.signal }));
-      await vi.advanceTimersByTimeAsync(0);
-      expect(prices).toHaveBeenCalledOnce();
-      if (abort) {
-        controller.abort();
-        await expect(turn).rejects.toThrow('Assistant turn failed');
-        expect(h.seen).toEqual([]);
-      } else {
-        await vi.advanceTimersByTimeAsync(1000);
-        expect((await turn).usage.calls.find(s => s.stage === 'generate')?.cost).toBe(7 / 1_000_000);
-      }
-    }
-  } finally {
-    vi.useRealTimers();
-  }
-});
 
 it.each(['clarify', 'blocked'])('keeps operations closed after %s', async reason => {
   const h = setup([[call('red')], 'Please clarify'], [reason]);
@@ -1018,25 +970,22 @@ it.each([
   expect(sample?.usageStatus).toBe(status);
 });
 
-it('separates provider tokens, host estimates, and cost inferred from rates', async () => {
+it('keeps reported costs independent of token estimates', async () => {
   const h = setup(['done']);
   const result = await createAgent({
-    model: Object.assign(
-      aiSdk({
-        models: h.models,
-        jev: async input => ({
-          cost: 0.001,
-          tokens: 3,
-          answers: (await h.decide(input))?.answers,
-          usageStatus: 'estimated' as const,
-        }),
+    model: aiSdk({
+      models: h.models,
+      jev: async input => ({
+        cost: 0.001,
+        tokens: 3,
+        answers: (await h.decide(input))?.answers,
+        usageStatus: 'estimated' as const,
       }),
-      { rates: { small: { input: 1, output: 2 } } },
-    ),
+    }),
   }).run('test');
-  expect(result.usage.calls.map(s => [s.usageStatus, s.costStatus])).toEqual([
-    ['estimated', 'reported'],
-    ['reported', 'estimated'],
+  expect(result.usage.calls.map(s => [s.usageStatus, s.cost])).toEqual([
+    ['estimated', 0.001],
+    ['reported', undefined],
   ]);
   expect(result.usage.totalTokens).toBe(10);
 });

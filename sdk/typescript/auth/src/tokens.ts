@@ -1,5 +1,3 @@
-import { scopeGrant } from './scope.js';
-import { tokenIssueScope } from './token-scope.js';
 import {
   resolveAccess,
   validSelection,
@@ -9,23 +7,9 @@ import {
   type Policy,
   type Grant,
   type Principal,
-  type Identity,
 } from './policy.js';
 
-/** Identifies the parent OAuth grant to recheck when a delegated token is used. */
-interface Delegation {
-  readonly grantId: string;
-  readonly clientId: string;
-  readonly principal: Principal;
-}
-/** Configures personal token storage and optional checks against the current OAuth grant. */
-export interface TokenOptions {
-  storage: TokenStore;
-  /** Return null on revocation. Resolve against the issuer's current grant for this exact principal and client. */
-  activeScopes?(parent: Delegation): Promise<readonly string[] | null>;
-}
-
-/** Requests a personal token for one principal with a nonempty scope set that excludes token issuance. */
+/** Requests a personal token for one principal with a nonempty scope set. */
 export interface TokenInput extends Grant {
   principal: Principal;
   label: string;
@@ -33,14 +17,12 @@ export interface TokenInput extends Grant {
   expiresAt: number | null;
 }
 
-/** Stored credential metadata, including the owning resource and any parent OAuth grant. */
+/** Stored credential metadata, including the owning resource. */
 export interface PersonalToken extends TokenInput {
-  lastUsedAt?: number;
   credentialVersion: string;
   /** SHA-256 digest. The bearer secret is returned only at issuance. */
   id: string;
   resource: string;
-  parent?: Delegation;
 }
 
 /** Persists personal tokens by digest and lists credentials for the specified principal. */
@@ -65,8 +47,7 @@ function validRequest(input: TokenInput) {
     validId(input.label) &&
     (input.expiresAt === null || (Number.isSafeInteger(input.expiresAt) && input.expiresAt > Date.now())) &&
     validScopes(input.scopes) &&
-    input.scopes.length > 0 &&
-    !input.scopes.includes(tokenIssueScope)
+    input.scopes.length > 0
   );
 }
 
@@ -79,26 +60,7 @@ function ownsToken(token: PersonalToken, owner: Principal, resource: string) {
   );
 }
 
-export function personalTokens<C extends object>(options: TokenOptions, resource: string, policy: Policy<C>) {
-  const { storage } = options;
-  async function mint(input: TokenInput, credentialVersion: string, parent?: Delegation) {
-    const secret = 'ai_pat_' + crypto.randomUUID() + crypto.randomUUID();
-    const id = await digest(secret);
-    await storage.put({
-      ...input,
-      credentialVersion,
-      id,
-      resource,
-      parent,
-    });
-    return { id, secret };
-  }
-
-  async function active(parent: Delegation, scopes: readonly string[]) {
-    const current = await options.activeScopes?.(parent);
-    return validScopes(current) && scopeGrant({ current, scopes: current, requested: scopes }).canIssue;
-  }
-
+export function personalTokens<C extends object>(storage: TokenStore, resource: string, policy: Policy<C>) {
   return {
     /** Issue a personal token within the current grant and selected resources. */
     async issue({ principal, scopes, label, expiresAt, resourceIds }: TokenInput) {
@@ -113,10 +75,13 @@ export function personalTokens<C extends object>(options: TokenOptions, resource
       };
       if (!validRequest(input)) throw new TypeError('Invalid personal token');
       const access = await resolveAccess(policy, input.principal);
-      if (!access || !scopeGrant({ current: access.scopes, scopes: access.scopes, requested: input.scopes }).canIssue)
+      if (access?.access.canIssueTokens !== true || !input.scopes.every(scope => access.scopes.includes(scope)))
         throw new TypeError('Invalid token scopes');
       if (!validSelection(access.resourceIds, input.resourceIds)) throw new TypeError('Invalid token selection');
-      return mint(input, access.credentialVersion);
+      const secret = 'ai_pat_' + crypto.randomUUID() + crypto.randomUUID();
+      const id = await digest(secret);
+      await storage.put({ ...input, credentialVersion: access.credentialVersion, id, resource });
+      return { id, secret };
     },
     /** List personal tokens for this principal and resource. */
     async list(principal: Principal) {
@@ -135,81 +100,17 @@ export function personalTokens<C extends object>(options: TokenOptions, resource
       if (
         !token ||
         'restriction' in token ||
+        ('parent' in token && token.parent !== undefined) ||
         !validId(token.credentialVersion) ||
         token.id !== id ||
         token.resource !== resource ||
         !validRequest(token)
       )
         return;
-      if (
-        token.parent &&
-        (token.expiresAt === null ||
-          !ownsToken(token, token.parent.principal, resource) ||
-          !(await active(token.parent, token.scopes)))
-      )
-        return;
       return {
         ...token,
         expiresAt: token.expiresAt ?? undefined,
       };
-    },
-    /** A separate, opt-in credential management operation. Never registered as a model tool. */
-    async delegate(request: Request, identity: Identity, required: readonly string[] = []): Promise<Response> {
-      const denied = () => new Response('Forbidden', { status: 403 });
-      if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
-      const { clientId, grantId, expiresAt, scopes } = identity;
-      if (
-        !options.activeScopes ||
-        !validId(clientId) ||
-        !validId(grantId) ||
-        !expiresAt ||
-        !Number.isSafeInteger(expiresAt) ||
-        !validScopes(scopes) ||
-        !scopes.includes(tokenIssueScope)
-      )
-        return denied();
-      const principal = snapshot(identity.principal);
-      const parent = { principal, clientId, grantId };
-      const body = (await request.json().catch(() => null)) as Partial<TokenInput> | null;
-      if (
-        !body ||
-        Object.keys(body).some(k => !['label', 'scopes', 'expiresAt', 'resourceIds'].includes(k)) ||
-        !validScopes(body.scopes) ||
-        !validId(body.label) ||
-        typeof body.expiresAt !== 'number'
-      )
-        return new Response('Invalid token request', { status: 400 });
-      const resourceIds = body.resourceIds === undefined ? identity.resourceIds : body.resourceIds;
-      if (!validSelection(identity.resourceIds, resourceIds)) return denied();
-      const input = {
-        ...(resourceIds && { resourceIds: [...resourceIds] }),
-        principal,
-        label: body.label,
-        scopes: body.scopes,
-        expiresAt: body.expiresAt,
-      };
-      if (!validRequest(input)) return denied();
-      const access = await resolveAccess(policy, principal);
-      if (!access || access.credentialVersion !== identity.credentialVersion) return denied();
-      const activeScopes = await options.activeScopes(parent);
-      if (!validScopes(activeScopes)) return denied();
-      const grant = scopeGrant({
-        current: access.scopes,
-        scopes,
-        requested: input.scopes,
-        delegation: {
-          active: activeScopes,
-          required,
-          expiresAt: input.expiresAt,
-          parentExpiresAt: expiresAt,
-        },
-      });
-      if (!grant.canDelegate) return denied();
-      if (!validSelection(access.resourceIds, identity.resourceIds)) return denied();
-      return Response.json(await mint(input, access.credentialVersion, parent), {
-        status: 201,
-        headers: { 'Cache-Control': 'no-store' },
-      });
     },
   };
 }

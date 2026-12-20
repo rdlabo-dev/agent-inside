@@ -22,8 +22,8 @@ IDs, native values and cancellation signals. Page projections use local
 signature IDs.
 
 Synchronous calculations share a separate instance. The binding passes
-counts, decimal prices, balances and machine-readable provider signals.
-Rust applies the same cache pricing, budget and retry rules as the native
+counts, reported charges and machine-readable provider signals.
+Rust applies the same usage accounting, budget and retry rules as the native
 binding. Keep monetary values as decimal strings through cost calculation.
 Never pass credentials, provider messages or account identifiers to the
 calculation buffer.
@@ -237,8 +237,7 @@ values. Use async functions for nontrivial I/O as sync functions run inline.
   `classify(question)` to select a tier when tokens remain. Omit
   `classification` when no classifier ran and pass `None` for an inconclusive
   result. A classification can supply `choice` and `confidence`. Rust applies
-  `minConfidence`, `needsReasoning`, the `eligible` list and `rates` keyed by
-  tier. If no eligible tier meets the minimum, generation never starts.
+  `minConfidence`, `needsReasoning`, the `eligible` list in tier order. If no eligible tier meets the minimum, generation never starts.
 - `provider.review(question, proposal, *, tools, history, rubric)` reviews one call
   or answer. Both support `accept`, `retry`, `clarify`, `blocked` and `lookup`.
   Only calls support `arguments`. Clarifications and blockers allow only
@@ -257,9 +256,7 @@ values. Use async functions for nontrivial I/O as sync functions run inline.
   With `limit_tokens`, missing counts stop inference. Rust records the full
   reported usage even when a response exceeds the remaining allowance.
 - `Metered(value, tokens, charge)` accepts optional provider metadata.
-  Rust uses reported USD `cost` first, then estimates from `inputTokens`,
-  `cachedInputTokens`, `outputTokens` and the actual model's `rate` per
-  million tokens. Selection success rates never change the bill. One
+  Supply reported USD `cost` separately from input and output counts. One
   unpriced model call makes `result.usage.cost` unknown. Decimal arithmetic
   precedes conversion to a numeric total.
 - A transport adapter can return `ProviderFailure(reason, retry_after_ms,
@@ -289,9 +286,7 @@ A pending action can still be reviewed, approved or reconciled without inference
 See [token limit tests](../eval/turn/budget.test.mjs).
 
 Use `provider.classify(question)` in Python or a `routing` callback in Workers for paid classification. Return a Python `Metered` or Workers `{ value, tokens, cost }`
-where value is the routing policy including the classification. In Python, set static prices on `provider.rates` without a classifier. If no cost is reported, pass input,
-cached input and output counts with per-million rates keyed by the selected
-generation tier, `classify` or `review`. Use the actual billed model's rates.
+where value is the routing policy including the classification. Use `charge.cost` for a provider-reported amount.
 
 ## Recover a lost write response
 
@@ -369,7 +364,7 @@ a denied write as a completed explanation. The private hosts surface
 retry sequences directly with Core's `routeForTurn`.
 The Rust hosts replay the SDK's individual synthetic usage reports and compare
 token totals and USD cost with Core. The probe receives raw token counts,
-reported costs and rates, with estimates withheld. Workers has its own fixed reference
+and reported costs. Workers has its own fixed reference
 totals. These are accounting checks without live inference.
 
 ## What can be shared?
@@ -449,9 +444,8 @@ or [check a claimed write](#recover-a-lost-write-response) using its original ru
 
 [access.test.mjs](../eval/turn/access.test.mjs) uses the existing MCP server and an
 in-process client. It checks that listings and direct calls agree as membership changes.
-The host verifies credentials and resolves the application context. [Auth](../sdk/typescript/auth/src/scope.ts)
-intersects the verified scopes with current membership. A child token
-cannot outlive its parent or inherit the power to mint tokens. The SDK
+The host verifies credentials and resolves the application context. [Auth](../sdk/typescript/auth/src/policy.ts)
+intersects the verified scopes with current membership. The SDK
 checks tool availability at discovery and dispatch. A prior listing grants
 nothing.
 

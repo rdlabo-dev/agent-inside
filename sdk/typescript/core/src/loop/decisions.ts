@@ -14,21 +14,20 @@ import { measureHandoff, summaryInstructions, summaryParts, maxSummaryLength } f
 import { readChoice } from '../routing/jev.js';
 import type { JevDecision } from '../types/provider.js';
 import { usageLedger } from '../usage/accounting.js';
-import type { Rates, Sample } from '../types/usage.js';
+import type { Sample } from '../types/usage.js';
 
 export function decisions(
   question: string,
   options: {
     mediaReview?: { decide: JevDecision; parts: readonly import('../types/input.js').InputPart[] };
     jev: JevDecision;
-    rates?: Rates;
     limitTokens?: number;
   },
   observation: Observation,
   turnSignal?: AbortSignal,
   output?: import('./output.js').OutputContract,
 ) {
-  const ledger = usageLedger(observation, options.rates, options.limitTokens);
+  const ledger = usageLedger(observation, options.limitTokens);
   function decision(stage: 'classify' | 'review', decide = options.jev): JevDecision {
     return async input => {
       if (!ledger.canStart()) return undefined;

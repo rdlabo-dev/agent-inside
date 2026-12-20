@@ -86,8 +86,8 @@ call the read and cannot invoke the action.
   List trusted browser origins in `allowed_origins` when needed. The default
   limit is 100 tool calls per second per server instance. Configure
   `max_calls_per_second` locally and enforce distributed quotas at your gateway.
-- Set `page_size` to paginate complete lists of visible tools, resources,
-  templates and prompts. Omit it if your callbacks handle their own cursors.
+- Set `page_size` to paginate visible tools. Your resource, template and
+  prompt callbacks keep control of their own cursors.
 
 To [limit booking changes across chat and MCP](../architecture.md#account-for-usage-across-requests),
 check the allowance in the booking service. MCP clients run their own models.

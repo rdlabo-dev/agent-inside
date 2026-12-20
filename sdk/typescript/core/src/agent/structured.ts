@@ -16,7 +16,6 @@ import { decisions } from '../loop/decisions.js';
 import type { JevDecision, Tier, StructuredTransport } from '../types/provider.js';
 import { routeForTurn } from '../routing/route-model.js';
 import { runTurn } from '../loop/turn.js';
-import type { Rates } from '../types/usage.js';
 
 import { structuredInference } from '../loop/structured-inference.js';
 import { turnQuestions, turnClassifier } from '../routing/questions.js';
@@ -26,8 +25,6 @@ export type ConnectedPlan<Reply, Context extends object> = StructuredPlan<Contex
     connection: ReturnType<typeof prepareStructured>;
     invocationLimits?: InvocationLimits;
     outputContract?: OutputContract;
-    /** Per-model prices for cost-aware routing. */
-    rates?: Rates;
     /** Packed conversation memory carried into each prompt. */
     memory?: Memory;
     limitTokens?: number;
@@ -94,7 +91,7 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
         review,
         generation: createGeneration,
         checkpoint: advance,
-      } = decisions(question, { jev, rates: config.rates, limitTokens }, observation, signal, output);
+      } = decisions(question, { jev, limitTokens }, observation, signal, output);
       const plan = preparePlan(config, question);
       const classification = turnQuestions(plan.readQuestion, config.dialogue);
       let checkpoint = config.memory?.checkpoint;
@@ -125,7 +122,6 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
           progress.core,
           {
             models,
-            rates: config.rates,
             onRoute: ledger.route,
             classify: turnClassifier(classify, models, automatic, classification.options),
           },

@@ -68,7 +68,7 @@ export interface Runtime {
   token_sum(total: number, next: number): number;
   token_stop(known: number, limit: number): 0 | 1;
   route_begin(classified: boolean, routine: boolean, advanced: boolean, confidence: number, threshold: number, reasoning: boolean): number;
-  route_offer(tier: number, input: number, output: number, cached: number, success: number): void;
+  route_offer(tier: number): void;
   route_next(): number;
   start(limit: number): void;
   budget(limit: number, retries: number): void;

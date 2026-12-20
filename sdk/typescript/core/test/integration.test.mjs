@@ -155,7 +155,7 @@ test('the client projects only public metadata and rejects duplicate or incomple
   await assert.rejects(decoder.finish(), AgentClientError);
 });
 
-test('cached input affects the estimate while reported charges take precedence', async () => {
+test('cached input counts never imply a charge', async () => {
   const sample = { inputTokens: 4, cachedInputTokens: 3, outputTokens: 1 };
   for (const cost of [undefined, 0, 0.4]) {
     const p = provider();
@@ -164,7 +164,6 @@ test('cached input affects the estimate while reported charges take precedence',
         transport: async () => ({ ...sample, ...(await p.transport()), cost }),
         jev: async input => ({ ...(await p.jev(input)), ...sample, tokens: 5, model: 'small', cost }),
         models,
-        rates: { small: { input: 10, cachedInput: 1, output: 20 } },
       },
     }).run('example');
     assert.deepEqual(
@@ -173,7 +172,7 @@ test('cached input affects the estimate while reported charges take precedence',
     );
     for (const call of turn.usage.calls) {
       assert.equal(call.cachedInputTokens, 3, call.stage);
-      assert.equal(call.cost, cost ?? 33 / 1_000_000, call.stage);
+      assert.equal(call.cost, cost, call.stage);
     }
   }
 });
