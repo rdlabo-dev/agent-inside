@@ -140,6 +140,15 @@ The deadline binds the whole record. Missing or expired records return
 undefined. Corruption rejects the load. This fixed conversation adapter
 does not manage action claims. Never expire unresolved writes.
 
+## Keep a long turn within the model window
+
+Before dropping earlier pending dialogue, the runtime can compact large
+read results in the active turn, oldest first. The projection marks omitted
+data and keeps small scalar fields when they fit. It never slices a list
+into an apparently complete result. A provider overflow can use the same
+projection for a bounded retry. Calls, arguments, action receipts and the
+original checkpoint remain intact. Review sees the reduced prompt too.
+
 ## Measure persisted history
 
 Run `npm run eval:history` at the repository root. The offline fixture restarts the agent between samples and checks the oldest stock observation, message count and checkpoint. With a fixed 1,000-byte field per read, the encoded snapshot measured 46,162 bytes at 40 turns and 115,093 bytes at 100. At 100 turns, 95 bytes of serialized message content appeared again in the recent and pending arrays. This measures duplicate dialogue text only. Repeated tool results are separate observations. Decode timings depend on the machine.

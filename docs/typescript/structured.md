@@ -1,11 +1,12 @@
 # Get a typed answer
 
-Reuse `model` and `tools` from the [table lookup](README.md).
+Use your [AI SDK model](providers/README.md#ai-sdk) with the tools from the [table lookup](README.md).
 Pass a schema on the run that needs data for a screen.
 
 ```ts
 import { createAgent } from '@agent-inside/core/ai-sdk';
 import { z } from 'zod';
+import { tools } from './first.mjs';
 
 const agent = createAgent({ model, tools });
 

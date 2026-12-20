@@ -1,13 +1,17 @@
 # Choose a connection
 
-Keep the [same tools](../tools.md) when you switch models. Use the Chat
-Completions adapter for a compatible endpoint or implement `generate` and
-`review` for your own transport.
+Keep the [table lookup](../README.md#ask-about-a-table) and pass the provider
+as the first argument to `Agent`.
 
 ## Connect a Chat Completions model
 
-[Connect a compatible endpoint](chat-completions.md) or
-[use OpenRouter](openrouter.md) with the table lookup.
+| I have… | Pass to `chat` |
+| --- | --- |
+| An OpenAI or compatible endpoint | [The async client’s `chat.completions.create`](chat-completions.md) |
+| An OpenRouter account | [An async client configured for OpenRouter](openrouter.md) with `chat.completions.create` |
+| LiteLLM | [`acompletion`](chat-completions.md#litellm) |
+
+For your own transport, [implement the provider](#implement-the-provider).
 
 ## Progress and independent review
 

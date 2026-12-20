@@ -17,8 +17,12 @@ if (first.finishReason === 'completed') {
 }
 ```
 
-Expect 7 or 8 pm for four and only 8 pm for six. For separate requests,
-save `thread.id` in the authenticated session after a successful turn.
+Expect 7 or 8 pm for four and only 8 pm for six. Use
+[explicit history](context.md) if your app already stores the transcript.
+
+## Persist a conversation
+
+For separate requests, save `thread.id` in the authenticated session after a successful turn.
 Omit `id` for a new conversation and supply it to continue.
 
 ```ts
@@ -34,7 +38,7 @@ current services, `limits.tokenBudget` and cancellation on each call. An unknown
 mismatched scope returns `thread_not_found` before inference.
 See the [HTTP example](http.md#share-one-agent) for session locking.
 
-## Persist a conversation
+### Choose a store
 
 By default the agent keeps the 100 most recently saved chats in memory.
 To change the capacity, import `memoryThreadStore` from the root package
@@ -77,40 +81,8 @@ Never let a database retry the callback after a conflict. It may already
 have written to another service. Without a shared lock, distinct workers
 can overwrite each other's updates. Enforce retention in the store.
 
-To test a restart, save this as `resume.mjs` in the repository root.
-Run `npm ci`, then `node resume.mjs`.
-It creates a private temporary directory and removes it after the demo.
-
-```js
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createAgent } from '@agent-inside/core/ai-sdk';
-import { fileThreads } from './examples/typescript/file-threads.mjs';
-import { tools } from './examples/typescript/support/inventory.mjs';
-import { localProvider as provider } from './examples/typescript/support/local-provider.mjs';
-
-const dir = await mkdtemp(join(tmpdir(), 'stock-'));
-async function connect() {
-  return createAgent({ model: provider.models, decide: provider.decide, tools }).threads({ conversations: await fileThreads(dir) });
-}
-try {
-  const scope = ['local'];
-  const thread = (await connect()).thread({ scope });
-  const first = await thread.run('red');
-  if (first.finishReason !== 'completed') throw new Error(first.finishReason);
-  const restarted = await connect();
-  const next = await restarted.thread({ id: thread.id, scope }).run('blue');
-  console.log(next.finishReason, next.threadId === first.threadId);
-} finally {
-  await rm(dir, { recursive: true, force: true });
-}
-```
-
-Expect `completed true`. The [Node file store](../../examples/typescript/file-threads.mjs)
-uses atomic file replacement with one writer and a versioned snapshot string.
-It stores plaintext. For production, control retention, protect stored data
-and coordinate writers across processes. Persist [usage](usage.md) separately.
+[Test a restart](store-recipes.md#test-a-restart) with two agents sharing the
+same store. Verify that the thread ID survives. Persist [usage](usage.md) separately.
 
 ## Continue after a proposed change
 

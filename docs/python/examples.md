@@ -1,49 +1,31 @@
 # Examples
 
-Open the [Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
-and choose **Python** with **Mock model**. No API key is needed.
-
-**Restaurant** checks availability for four guests automatically. Select
-**5 guests** and compare the two calls in **Inspector → Model**. The
-`guests` argument changes from 4 to 5. Only 8 pm remains available.
-
-## Compare two reads
-
-In **Shared**, compare **Stock red** (12 bottles) and **Shortage red**
-(8 more needed to reach 20). Both reads use the same simulated staff
-permission. Switch from **Chat** to **MCP** to compare the same tools
-with their public inputs and outputs. Select **Server setup** to see how the server
-receives them. Python previews read definitions without making an MCP request. Return to **Chat** before continuing.
-
-## Inspect a correction
-
-Choose **Walkthrough**. The first question asks for red bottles.
-**Reviewer** shows the rejected proposal for blue and the correction to red.
-**Events** shows that the inventory tool ran only once.
-Select **Reserve** to see the request stop before any change is saved.
-
-## Inspect a lookup
-
-In **Inventory**, compare **Red** (12), **Blue** (8) and **Rosé** (0).
-The Python function reads a fixed set of counts. In your app, the same
-typed function can query your inventory database.
-
-## Inspect a recovery
-
-[Run the offline demo](../README.md#run-the-booking-demo-offline).
-The [SQLite example](../../examples/python/recovery.py) quotes four in chat
-and asks for approval for three. It simulates a lost response after saving.
-After restart, look up the original operation ID in the journal. Reject
-a different request with the same ID. For the original request, return
-the saved receipt without calling the model. Replay the approval and check
-that only one change was saved.
-
-See [confirmation and recovery](confirmation.md) for the approval and journal flow.
+[Try the Playground](../README.md#try-the-playground) to inspect tool calls
+without a setup. To send requests through the installed SDK, use the examples below.
 
 ## Run locally
 
-Run these commands from the repository root with the SDK installed.
+Run these commands from the repository root with the [SDK installed](README.md#ask-about-a-table).
+The examples use local data and need no API key. Install the [MCP extra](mcp.md)
+for the shared lookup and `starlette httpx2` for the HTTP example.
 
-- [Share one function between chat and an MCP client](../../examples/python/shared.py) with `python -I examples/python/shared.py` after installing the [MCP extra](mcp.md).
-- [Reopen a durable thread](../../examples/python/thread.py) with `python -I examples/python/thread.py`.
-- [Compare JSON and SSE](../../examples/python/screen.py) with `python -I examples/python/screen.py` after `python -m pip install starlette httpx2`.
+| Try | Command | Expected result |
+| --- | --- | --- |
+| [Share a read between chat and MCP](../../examples/python/shared.py) | `python -I examples/python/shared.py` | Both report `7 pm or 8 pm`. |
+| [Restore a conversation](../../examples/python/thread.py) | `python -I examples/python/thread.py` | `Four seats.` followed by `Yes, four.` |
+| [Compare JSON and SSE](../../examples/python/screen.py) | `python -I examples/python/screen.py` | Both return a card with 12 red bottles. |
+
+## Inspect a booking change
+
+[Run the booking demo](../README.md#run-the-booking-demo-offline).
+The [SQLite example](../../examples/python/recovery.py) quotes four in chat
+and asks for approval for three. It simulates a lost response after saving.
+After restart, a different request with the same operation ID fails. The
+original request recovers its receipt without inference. Replaying approval
+leaves one change in the database.
+
+## Use it in your app
+
+Follow the [restaurant integration](restaurant.md) from chat to MCP.
+For a web app, [handle messages and decisions with Starlette](http.md).
+To inspect a correction, [observe a run](api.md#agentrun_streamed).

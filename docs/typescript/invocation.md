@@ -39,10 +39,27 @@ Parallel reads can execute concurrently after individual reviews. Those
 reviews run sequentially and also consume tokens.
 
 Output caps and timeouts are positive safe integers. Timeouts must
-fit a signed 32-bit timer. See [parallel reads](execution.md) for the positive integer `maxParallelReads`. `maxToolOutputBytes` requires at least 128 bytes. Use `limits.maxSteps` and `limits.tokenBudget` per request. Misplaced limits are rejected before inference. Cancellation cannot roll back a write.
+fit a signed 32-bit timer. `maxToolOutputBytes` requires at least 128 bytes. Use `limits.maxSteps` and `limits.tokenBudget` per request. Misplaced limits are rejected before inference. Cancellation cannot roll back a write.
 The runtime waits for outstanding work, even when a handler
 ignores the signal. Pass the signal to downstream operations. Unrelated
 model requests inside application tools are outside the runtime meter.
+
+## Parallel reads
+
+Set `limits: { maxParallelReads: 3 }` to allow up to three independent
+read calls in a single model step. The default is one. Only opt in when
+the services in your context support concurrent access. The model chooses
+whether to batch. Validation and review cover every proposed read before
+dispatch. A duplicate, denied or mixed batch cannot start a write or even
+a partial read. I/O may finish out of order. The next model input and the
+checkpoint retain proposal order. A failing read does not cancel siblings
+already in flight. The turn waits for them to settle.
+
+With one read per step, the OpenAI Chat and Responses SDK adapters request
+one call at a time for local tools. The runtime still checks every proposal.
+A read may supply just one piece of evidence. Its reviewer receives the
+descriptions of supplied top-level arguments whose JSON values survive
+validation unchanged. Describe units, offsets and exclusions on those fields.
 
 ## Get a typed result
 
@@ -115,3 +132,23 @@ No names or inputs are exposed to clients. A failure after dispatch uses
 `tool.completed` instead. A failed attempt with no reliable count has
 `usageStatus: 'unknown'` in `turn.usage.calls`. A partial count is a lower bound. A missing count makes
 the public total `null`. Totals include retries and explicit adapter estimates. See [usage and cost sources](usage.md#read-the-provenance-of-a-charge).
+
+
+## Correct a running task
+
+```ts
+const execution = thread.runStreamed('Analyze wine sales');
+const accepted = execution.steer('Only French wines');
+const turn = await execution.result;
+```
+
+The handle belongs to one in-process invocation. A correction becomes user
+input at the next inference boundary. It invalidates a stale proposed write
+or answer, including any pending review. Earlier reads remain evidence. After a correction
+the model can repeat a read with the same arguments. Recovery only reuses
+results obtained since the latest applied correction. All attempts consume the same
+limits. A successful `steer` queues the instruction. Once a write
+or final reply is being dispatched, steering returns false. A later request
+can use a new turn. Use `execution.cancel()` for cooperative cancellation.
+A cancellation cannot roll back an operation already dispatched. Authenticate
+the owner before forwarding any live controls. Never share a handle between users.

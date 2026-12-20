@@ -179,7 +179,7 @@ async def ask_stock(db, model, question):
 Use async handlers for network I/O. Synchronous handlers run inline.
 Return JSON-compatible values and copy mutable buffers before returning.
 
-Compare [inventory lookups](examples.md#inspect-a-lookup) in the Playground.
+Compare [inventory lookups](../README.md#try-the-playground) in the Playground.
 
 ## Select public fields
 

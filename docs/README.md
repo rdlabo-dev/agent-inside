@@ -1,32 +1,67 @@
 # Developer guide
 
-[Run the booking demo offline](#run-the-booking-demo-offline) or jump to the step you need.
-[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) with **Mock model** to explore without credentials.
+[Try the Playground](#try-the-playground) without credentials or [run the booking demo offline](#run-the-booking-demo-offline).
+Choose a task and follow the column for your SDK.
+
+## Start with a lookup
 
 | Task | TypeScript | Python |
 | --- | --- | --- |
-| Ask for a table for four, then ask “For six?” | [Run the lookup](typescript/README.md) | [Run the lookup](python/README.md) |
-| Offer the same lookup to an external assistant | [Serve it over MCP](typescript/mcp.md) | [Serve it over MCP](python/mcp.md) |
-| Limit results to the caller’s venue | [Check membership](typescript/tools.md#offer-a-tool-only-when-it-is-available) | [Check membership](python/tools.md#offer-a-tool-only-when-it-is-available) |
-| Quote four guests without changing the booking | [Build a preview](typescript/tools.md#ask-what-would-change) | [Build a preview](python/tools.md#preview-a-change) |
-| Ask before changing the booking to three | [Approve or decline](typescript/confirmation.md) | [Approve or decline](python/confirmation.md) |
-| Send messages and decisions to one URL | [Fetch handler](typescript/http.md) | [Starlette handler](python/http.md) |
-| Check what happened after a disconnect | [Recover a turn](typescript/execution.md) | [Recover a turn](python/execution.md) |
+| Ask for a table for four, then “For six?” | [First conversation](typescript/README.md) | [First conversation](python/README.md) |
+| Connect an existing model | [Providers](typescript/providers/README.md) | [Providers](python/providers/README.md) |
+| Wrap an existing function | [Define a tool](typescript/tools.md#look-up-tables) | [Define a tool](python/tools.md#look-up-tables) |
+| Limit access to the caller’s venue | [Check membership](typescript/tools.md#offer-a-tool-only-when-it-is-available) | [Check membership](python/tools.md#offer-a-tool-only-when-it-is-available) |
+| Offer the same tool to external assistants | [Serve over MCP](typescript/mcp.md) | [Serve over MCP](python/mcp.md) |
 
 ## Integrate with your app
 
 | Task | TypeScript | Python |
 | --- | --- | --- |
-| Use an existing model | [Connections](typescript/providers/README.md) | [Connections](python/providers/README.md) |
-| Continue after a restart | [Store a thread](typescript/conversations.md#persist-a-conversation) | [Store a thread](python/conversations.md#persist-a-conversation) |
-| Render validated data | [Typed results](typescript/structured.md) | [Typed results](python/structured.md) |
-| Limit model spending | [Track usage](typescript/usage.md) | [Track usage](python/usage.md) |
-| Run local examples | [Examples](typescript/examples.md#run-locally) | [Examples](python/examples.md#run-locally) |
-| Look up methods and options | [Agent API](typescript/api.md) | [Agent API](python/api.md) |
-| Check exact signatures | [Reference](typescript/reference.md) | [Reference](python/reference.md) |
+| Serve chat on one endpoint | [Fetch handler](typescript/http.md) | [Starlette handler](python/http.md) |
+| Continue a chat across requests | [Save the thread](typescript/conversations.md#persist-a-conversation) | [Save the thread](python/conversations.md#persist-a-conversation) |
+| Use a transcript you already store | [Supply history](typescript/context.md) | [Supply history](python/context.md) |
+| Return validated data | [Typed answers](typescript/structured.md) | [Typed answers](python/structured.md) |
+| Let the user review a suggested edit | [Screen controls](typescript/screen.md) | [Screen controls](python/screen.md) |
+| Set a deadline or limit model steps | [Run options](typescript/invocation.md#set-limits-for-one-run) | [Run options](python/invocation.md#set-limits-for-one-run) |
+| Account for model calls per user | [Token budgets](typescript/usage.md#per-user-allowances) | [Token budgets](python/usage.md#per-user-allowances) |
 
-Compare [SDK behavior](sdk-differences.md), inspect the [tool contract](tool-contract.md)
-or follow [one turn](architecture.md#the-turn-loop).
+## Approve and recover a change
+
+| Task | TypeScript | Python |
+| --- | --- | --- |
+| Get a price for four without saving | [Preview a change](typescript/tools.md#ask-what-would-change) | [Preview a change](python/tools.md#preview-a-change) |
+| Keep concurrent changes from overwriting each other | [Storage](typescript/store-recipes.md) | [Storage and journal](python/store-recipes.md) |
+| Approve or decline a change to three guests | [Confirm a change](typescript/confirmation.md) | [Confirm a change](python/confirmation.md) |
+| Accept decisions on the chat endpoint | [Handle decisions](typescript/http.md#share-one-agent) | [Handle decisions](python/http.md#confirm-a-change) |
+| Check the outcome after a disconnect | [Recover the run](typescript/execution.md) | [Recover the run](python/execution.md) |
+
+## Examples and reference
+
+| Task | TypeScript | Python |
+| --- | --- | --- |
+| Run local examples | [Examples](typescript/examples.md#run-locally) | [Examples](python/examples.md#run-locally) |
+| Trace an integration from the app to MCP | [Restaurant app](typescript/restaurant.md) | [Restaurant app](python/restaurant.md) |
+| Choose an agent or thread method | [Agent API](typescript/api.md) | [Agent API](python/api.md) |
+| Check exact signatures | [Generated reference](typescript/reference.md) | [Generated reference](python/reference.md) |
+
+[How a turn works](architecture.md#the-turn-loop) · [Tool contract](tool-contract.md) · [SDK differences](sdk-differences.md) · [Platform-specific guides](sdk-differences.md#platform-specific-guides)
+
+## Try the Playground
+
+[Open the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/).
+Choose **TypeScript** or **Python** and **Mock model**. Changing languages starts a new thread.
+
+| Demo | Try | Check |
+| --- | --- | --- |
+| Restaurant | Select **5 guests** after the first lookup. | In **Inspector → Model**, `guests` changes from 4 to 5. Only 8 pm remains. |
+| Inventory | Select **Red**, **Blue** and **Rosé**. | The counts are 12, 8 and 0. |
+| Shared | Compare **Stock red** with **Shortage red**. Switch to **MCP** and select **Server setup**. | Both reads use the same staff permission. With 12 bottles in stock, 8 more are needed to reach 20. |
+| Walkthrough | Return to **Chat**. Watch the first question about red bottles, then select **Reserve**. | **Reviewer** corrects blue to red. **Events** shows one lookup. The reservation stops before saving. |
+
+The MCP view shows definitions. TypeScript displays a build-time `tools/list`
+response. Python describes the registered reads locally. To send real MCP
+requests, use the [TypeScript](typescript/examples.md#run-locally) or
+[Python](python/examples.md#run-locally) examples.
 
 ## Run the booking demo offline
 
@@ -48,7 +83,7 @@ python -m pip install ./sdk/python
 python -I examples/python/recovery.py
 ```
 
-Check three results as the demo runs.
+Check the same three results in either SDK.
 
 1. A quote for four shows ¥19,500. The booking stays at two guests.
 2. A change to three shows the total going from ¥11,500 to ¥15,500 before approval.
@@ -56,3 +91,13 @@ Check three results as the demo runs.
 
 [Add approval in TypeScript](typescript/confirmation.md) or
 [Python](python/confirmation.md).
+
+## Before accepting real changes
+
+- **Access.** Switch users or venues. The previous booking must be unavailable. A view-only caller cannot discover or invoke the update.
+- **Approval.** Change the price before the guest confirms. Show the new terms and require another decision.
+- **Storage.** Restart a worker and resend the decision. Verify the booking version and a single receipt.
+- **Recovery.** Drop the response after saving. Reconcile the original operation against its receipt before offering another change.
+
+Keep the quote read-only over MCP. An MCP write needs its own host approval.
+A chat decision belongs to its original thread. See [how each SDK handles MCP actions](sdk-differences.md#publish-actions-over-mcp).

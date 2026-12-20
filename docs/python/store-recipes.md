@@ -1,4 +1,4 @@
-# Persist a conversation
+# Implement a conversation store
 
 [Run the SQLite example](../../examples/python/thread.py) with
 `python -I examples/python/thread.py`. It reopens the database after a lost

@@ -50,8 +50,7 @@ async def reply(session, question, shop):
 Use a nonempty sequence of strings or a stable owner string. Never accept a client-supplied scope.
 Change the scope when the same tools expose different records. Start a new
 thread when the tool set changes. Keep a retention policy for saved answers.
-If you already manage history, `agent.run(question, prior=pairs)` accepts
-ordered question and answer pairs.
+If your app already owns the transcript, [supply completed pairs](context.md).
 
 ## Resume an action
 

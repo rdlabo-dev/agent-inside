@@ -74,7 +74,16 @@ test('importing tools skips chat and running with failed authentication stops be
   assert.ok(requests.every(body => !body.includes('For six?')));
 });
 
-test('each shared documentation topic has its own page in both SDKs', () => {
+function sharedGuides(language) {
+  const platform = prose('docs/sdk-differences.md').split('## Platform-specific guides')[1] ?? '';
+  return Array.from(globSync('docs/' + language + '/**/*.md'))
+    .map(file => file.split('/').slice(2).join('/'))
+    .filter(page => !page.startsWith('reference/'))
+    .filter(page => !platform.includes('](' + language + '/' + page + ')'))
+    .sort();
+}
+
+test('the task index links to both SDKs for every shared guide and provider index', () => {
   const rows = prose('docs/README.md')
     .split(/\r?\n/)
     .filter(row => row.startsWith('|') && row.includes(']('));
@@ -87,8 +96,10 @@ test('each shared documentation topic has its own page in both SDKs', () => {
     assert.deepEqual(links, ['typescript/' + page, 'python/' + page], row);
     pages.add(page);
   }
-  for (const page of ['README', 'mcp', 'tools', 'confirmation', 'http', 'execution'])
-    assert.ok(pages.has(page + '.md'), page);
+  for (const page of sharedGuides('python')) {
+    if (!page.includes('/') || page === 'providers/README.md')
+      assert.ok(pages.has(page), 'Missing from docs/README.md: ' + page);
+  }
 });
 
 test('published package links follow the release tag and resolve in that checkout', () => {
@@ -104,16 +115,7 @@ test('published package links follow the release tag and resolve in that checkou
 });
 
 test('every SDK guide has a counterpart or an explicit platform-specific entry', () => {
-  const topics = language =>
-    Array.from(globSync('docs/' + language + '/**/*.md'))
-      .map(file => file.split('/').slice(2).join('/'))
-      .filter(page => !page.startsWith('reference/'));
-  const platform = prose('docs/sdk-differences.md').split('## Platform-specific guides')[1] ?? '';
-  const shared = language =>
-    topics(language)
-      .filter(page => !platform.includes('](' + language + '/' + page + ')'))
-      .sort();
-  assert.deepEqual(shared('python'), shared('typescript'));
+  assert.deepEqual(sharedGuides('python'), sharedGuides('typescript'));
 });
 
 test('both API guides explain every Agent and Thread method in the generated contract', () => {

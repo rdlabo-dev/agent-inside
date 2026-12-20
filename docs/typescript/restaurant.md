@@ -56,5 +56,5 @@ count as orders.
 
 For a selected booking, see [screen proposals](screen.md#custom-requests).
 
-This example describes the code paths. The [Playground walkthrough](examples.md#inspect-a-correction)
+This example describes the code paths. The [Playground walkthrough](../README.md#try-the-playground)
 shows a scripted correction and cannot predict live review accuracy.

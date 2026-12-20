@@ -9,8 +9,8 @@ that no action was taken and asks for clarification. This also applies
 when the model misread a question as a request to change the booking.
 Use the booking service’s receipt to show a confirmed change.
 
-[Run the offline demo](../README.md#run-the-booking-demo-offline) to see
-the preview and a retried approval with one saved change.
+[Inspect the booking demo](examples.md#inspect-a-booking-change) or
+[check your integration before launch](../README.md#before-accepting-real-changes).
 
 ## Define the action
 
@@ -70,7 +70,7 @@ through the journal because the external client cannot authorize a write.
   response is lost, `journal.load()` must return the saved claim so
   `journal.reconcile(call)` can look up the receipt without another write.
 
-The [recovery example](examples.md#inspect-a-recovery) shows how a lost response is reconciled.
+After a lost response, [recover the original run](execution.md#after-a-disconnect).
 See the [SQLite reservation tests](../../sdk/python/tests/test_agent.py) for versioned writes.
 
 ## Cancel before dispatch

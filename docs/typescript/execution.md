@@ -4,8 +4,10 @@ The connection drops after the service accepts a reservation. Before trying
 again, check whether the write took effect. A checkpoint records where to
 resume. Your service must still recognize a repeated write.
 
+## Save both IDs before starting
+
 For the [AI SDK model](README.md) and [booking tools](tools.md#ask-what-would-change), enable
-checkpoints on a trusted thread with a persistent, locking conversation store.
+checkpoints on a trusted thread with a persistent, [locking conversation store](store-recipes.md).
 
 ```ts
 import { createAgent } from '@agent-inside/core/ai-sdk';
@@ -21,15 +23,20 @@ for await (const event of execution.events) {
 const turn = await execution.result;
 ```
 
+## After a disconnect
+
 Keep the IDs on the server. To restore the last saved checkpoint in another
 worker, rebuild the [scope](http.md#per-user-tool-permissions) and context from
 current access. Load the original IDs only under that scope. If the venue,
 booking or membership changed, keep the old chat private. Resolve any uncertain write through the
 booking service before offering another change.
 
+Recovering a read starts a separately metered inference segment. Pass the
+[current allowance](usage.md#per-user-allowances) on each segment.
+
 ```ts
 const thread = agent.thread({ id: threadId, scope });
-const turn = await thread.recover(runId, { context });
+const turn = await thread.recover(runId, { context, limits: { tokenBudget: remaining } });
 ```
 
 For relative dates, keep the original business date and week boundary with
@@ -51,7 +58,7 @@ true only when the matching checkpoint was removed.
 It preserves conversation history and recorded usage. A stale ID, different
 owner, claim or write receipt prevents removal. Store failures reject.
 
-Recovery from a read starts a new, separately metered inference segment. Pass the current `limits.tokenBudget` on each segment.
+### What a checkpoint can restore
 
 - Only portable reads and actions support checkpoints. Use text turns.
 - Each successful read records JSON arguments and results. Keep these
@@ -78,105 +85,12 @@ Recovery from a read starts a new, separately metered inference segment. Pass th
 Versioned threads with portable actions support `resume` automatically.
 Opt into saving intermediate results with `checkpoints: true` for `recover`
 and `discard`. Read-only threads need this flag for durable execution.
-To use both, pass `{ version: "inventory-v1", checkpoints: true }` as the second argument to `threads`.
-Approval rechecks the command,
-executes it once and returns the [Action reply](confirmation.md). Approval,
+Approval rechecks the command and the preview. A change requires another
+decision. A successful write returns the [action reply](confirmation.md#action-replies). Approval,
 decline and receipt replay use no model calls.
 
-After steering, a checkpoint can contain `execution.replayFrom`, the first
-index in `facts` eligible for replay (default zero). Older preview readers
-reject this field. Upgrade all readers before steering checkpointed runs.
-Finish affected runs before rolling back.
-
-## Keep a long turn within the model window
-
-Before dropping earlier pending dialogue, the runtime can compact large
-read results in the active turn, oldest first. The projection marks omitted
-data and keeps small scalar fields when they fit. It never slices a list
-into an apparently complete result. A provider overflow can use the same
-projection for a bounded retry. Calls, arguments, action receipts and the
-original checkpoint remain intact. Review sees the reduced prompt too.
-
-## Correct a running task
-
-```ts
-const execution = thread.runStreamed('Analyze wine sales');
-const accepted = execution.steer('Only French wines');
-const turn = await execution.result;
-```
-
-The handle belongs to one in-process invocation. A correction becomes user
-input at the next inference boundary. It invalidates a stale proposed write
-or answer, including any pending review. Earlier reads remain evidence. After a correction
-the model can repeat a read with the same arguments. Recovery only reuses
-results obtained since the latest applied correction. All attempts consume the same
-limits. A successful `steer` queues the instruction. Once a write
-or final reply is being dispatched, steering returns false. A later request
-can use a new turn. Use `execution.cancel()` for cooperative cancellation.
-A cancellation cannot roll back an operation already dispatched. Authenticate
-the owner before forwarding any live controls. Never share a handle between users.
-
-## Parallel reads
-
-Set `limits: { maxParallelReads: 3 }` to allow up to three independent
-read calls in a single model step. The default is one. Only opt in when
-the services in your context support concurrent access. The model chooses
-whether to batch. Validation and review cover every proposed read before
-dispatch. A duplicate, denied or mixed batch cannot start a write or even
-a partial read. I/O may finish out of order. The next model input and the
-checkpoint retain proposal order. A failing read does not cancel siblings
-already in flight. The turn waits for them to settle.
-
-With one read per step, the OpenAI Chat and Responses SDK adapters request
-one call at a time for local tools. The runtime still checks every proposal.
-A read may supply just one piece of evidence. Its reviewer receives the
-descriptions of supplied top-level arguments whose JSON values survive
-validation unchanged. Describe units, offsets and exclusions on those fields.
-
-## JSON storage
-
-Store the exact string passed to `save(key, snapshot)` and return it unchanged
-from `load(key)`. Return `undefined` only for a missing key. Core validates
-the version and cross-record links before execution. Authenticate and
-encrypt stored data separately. Keep lock and save atomic across workers.
-
-Version 1 uses camelCase JSON, finite numbers, safe integer counters and
-Unix milliseconds for deadlines. Treat generated UUIDs as opaque,
-case-sensitive strings. The summary boundary is a zero-based decimal
-assistant message index. Preserve ordering and each entire tool exchange.
-Use
-[the portable fixture](../../sdk/typescript/core/test/snapshot.v1.json) for other runtimes.
-Reject unknown versions. Migrate a copy under lock using an explicit reader
-for its original version before replacing the record. Never reset a claim.
-
-Checkpoints bind the available tool names and access version to the stored
-snapshot. Only the original owner can discard a matching unfinished request after
-access changes. Discard never restores prior messages or retries an operation.
-Older readers reject the optional `access` field. Upgrade readers together and
-start fresh conversations when moving to the new storage keys.
-
-The [versioned schema](../../test/fixtures/thread-snapshot.v1.schema.json) describes
-the wire shape. The [acceptance cases](../../sdk/typescript/core/test/snapshot-cases.v1.json)
-also exercise invariants across fields. A reader must reject incomplete
-exchanges, duplicate observation offsets, mismatched history suffixes and
-inconsistent write receipts. A pending command stores its original input
-and validated arguments as JSON object strings. Preserve those strings
-exactly. An absent optional field means no record of that kind. Do not
-substitute null. Treat the complete snapshot as private, including any
-verbatim user statements in the checkpoint. On deletion, remove derived
-memory as well as source rows.
-
-## Rolling upgrades
-
-Keep the original runtime and tool contract with each unfinished operation.
-Record their versions alongside the private snapshot under the same lock.
-Route a resume, claim lookup or cancellation to that worker, even during
-rollback. If it is unavailable, leave the record intact and reconcile with
-the business service. Never turn a routing failure into an empty thread.
-
-Pending approvals store the full preview in `previewJson`. The access key
-stores the enabled tool names. Drain older operations on their original
-worker before switching formats.
+See [rolling upgrades](store-recipes.md#rolling-upgrades) before changing
+the runtime while operations are pending.
 
 ## Durable attachments
 

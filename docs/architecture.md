@@ -153,7 +153,7 @@ flowchart TD
   (up to six messages and 512 UTF-16 code units per message). Wording alone never forces a
   tier.
 - **Check before executing.** The default is one local call. With
-  [parallel reads](typescript/execution.md#parallel-reads), the runtime validates the
+  parallel reads in [TypeScript](typescript/invocation.md#parallel-reads) or [Python](python/api.md#parallel-reads), the runtime validates the
   entire batch and reviews each read separately before starting any.
   Mixed read/write batches are rejected. The provider
   may already have run server-side tools. Their results are replayed.

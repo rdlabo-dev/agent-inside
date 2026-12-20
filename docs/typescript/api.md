@@ -147,7 +147,7 @@ The client receives progress and a final reply. For typed output,
 
 ### Observe events on the server
 
-Use `events` for custom delivery or [steer and cancel](execution.md).
+Use `events` for custom delivery or [steer and cancel](invocation.md#correct-a-running-task).
 Choose one consumer per run, either `events` or `toResponse()`. Both
 leave `result` available without starting a second execution.
 
@@ -221,7 +221,7 @@ To try the local build in a separate application, [pack the core workspace](../.
 The [context guide](context.md) explains how to supply message pairs and store checkpoints.
 Internal files are excluded from package exports.
 Detailed routing decisions in `turn.trace` are experimental. Use `onEvent` for lifecycle notifications. The versioned
-thread format has a separate [storage contract](execution.md).
+thread format has a separate [storage contract](store-recipes.md#json-storage).
 
 The [API reports](../../test/api/) list the status of every entry point.
 
