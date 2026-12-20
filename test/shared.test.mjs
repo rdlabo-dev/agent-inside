@@ -48,7 +48,7 @@ async function setup(t, confirmation = false, skuSchema = z.string()) {
       accessVersion: active ? '1' : '2',
     };
   });
-  const tools = {
+  const tools = bindTools({
     reserve: tool({
       enabled: ctx => ctx.active,
       kind: ToolKind.Action,
@@ -63,7 +63,7 @@ async function setup(t, confirmation = false, skuSchema = z.string()) {
       reply: ({ count }) => `Reserved. ${count} remain.`,
       toModelOutput: ({ count }) => ({ remainingStock: count }),
     }),
-  };
+  });
   const agent = createAgent({ model: aiSdk(actionSdk(log)), tools }).threads(
     { conversations: lockedStore() },
     { version: '1' },
@@ -75,7 +75,7 @@ async function setup(t, confirmation = false, skuSchema = z.string()) {
   return {
     agent,
     settings: { context: async () => ({ shop: principal.tenantId, active }) },
-    operation: bindTools(tools)[0],
+    operation: tools.reserve,
     client,
     call,
     writes,
@@ -187,8 +187,8 @@ test('MCP requires explicit availability even for an otherwise public chat tool'
       execute: () => 12,
     }),
   };
-  assert.equal([tools, tools].map(bindTools).length, 2);
-  assert.equal(bindTools(tools)[0].enabled, undefined);
+  assert.notEqual(bindTools(tools).stock, bindTools(tools).stock);
+  assert.equal(bindTools(tools).stock.enabled, undefined);
   assert.doesNotThrow(() => createAgent({ model: aiSdk(actionSdk([])), tools }));
   assert.throws(() => createMcpServer({ name: 'inventory', version: '1', tools, auth }), /enabled/);
 });

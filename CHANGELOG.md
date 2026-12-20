@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Breaking TypeScript change.** `bindTools()` returns a named map. Replace
+  array destructuring with `const tools = bindTools({ stock })` and call
+  `tools.stock(input, { context })`. Adapters can iterate `Object.values(tools)`
+  and retain `.execute()`. Enable [preview matching](docs/typescript/tools.md#preview-a-direct-action)
+  with `{ preview: true }` for direct writes.
+
 - **Breaking TypeScript changes.** Remove `readOnly` from MCP access and
   omit `consumeApproval` on read-only requests. Use `enabled` with the current
   context for per-tool access. Move any `execution.reviewPreview` checks to

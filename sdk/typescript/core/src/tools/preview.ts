@@ -1,5 +1,5 @@
 import { policy } from '../wasm.js';
-import { encode } from '../utils/json.js';
+import { canonicalJson, encode } from '../utils/json.js';
 import { AccessRevoked, available, type Availability } from './contract.js';
 import type { ToolContext } from '../types/tool.js';
 
@@ -95,4 +95,14 @@ export async function inspectAction<I, C>(
   const preview = options.preview && validatePreview(await options.preview(structuredClone(args), { ...request }));
   request.abortSignal?.throwIfAborted();
   return { requirement, preview };
+}
+
+// A stateless equality check for direct callers. Never use it as approval evidence.
+export const expectedHash = Symbol('expected preview hash');
+export class PreviewMismatch extends Error {}
+
+export async function previewHash(name: string, input: unknown, inspection: Awaited<ReturnType<typeof inspectAction>>) {
+  const bytes = new TextEncoder().encode(canonicalJson([name, input, inspection.requirement, inspection.preview]));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }

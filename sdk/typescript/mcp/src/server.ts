@@ -1,6 +1,6 @@
 import { knownKeys } from './options.generated.js';
 import type { PortableTools, ToolServices } from '@agent-inside/core';
-import { bindTools } from '@agent-inside/core/tools';
+import { bindMcpTools } from '@agent-inside/core/tools';
 import type {
   AuthenticatedMcpServer,
   AuthenticatedMcpServerOptions,
@@ -125,7 +125,7 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
         throw new TypeError('Expected MCP metadata for a registered tool');
     }
   }
-  const catalog = bindTools(tools).map(
+  const catalog = bindMcpTools(tools).map(
     ({ name, title, description, kind, parameters, outputSchema, execute, enabled, hasPreview }) => {
       if (!enabled) throw new TypeError('Declare enabled on MCP tool: ' + name);
       if (!/^[A-Za-z0-9._-]{1,128}$/.test(name)) throw new TypeError('Invalid MCP tool name: ' + name);

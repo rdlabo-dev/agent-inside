@@ -84,7 +84,7 @@ test('registered actions enforce confirmation', async () => {
       execute: () => ++executions,
     };
     const { bindTools } = await import('@agent-inside/core/tools');
-    const [action] = bindTools({ reserve: root.tool(options) });
+    const { reserve: action } = bindTools({ reserve: root.tool(options) });
     const result = await action.execute({}, { context: {} });
     assert.equal(result.status, 'confirmation_required');
     assert.equal(approvals, 1);
@@ -98,7 +98,7 @@ test('a portable adapter validates and projects the same operations without an a
   const { z } = await import('zod');
   let writes = 0;
   const inputSchema = z.strictObject({ sku: z.string() });
-  const [stock, reserve] = bindTools({
+  const { stock, reserve } = bindTools({
     stock: tool({
       kind: ToolKind.Read,
       description: 'Read',
@@ -145,7 +145,7 @@ test('portable input defaults do not relax the strict model declaration', async 
   };
   const model = bindOperation({ name: 'reserve', ...definition });
   assert.deepEqual(model.parameters.required, ['quantity']);
-  const [portable] = bindTools({ reserve: tool(definition) });
+  const { reserve: portable } = bindTools({ reserve: tool(definition) });
   assert.deepEqual(portable.parameters.required ?? [], []);
   assert.deepEqual(await portable.execute({}, { context: {} }), { status: 'completed', quantity: 1 });
 });

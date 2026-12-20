@@ -23,6 +23,7 @@ Run `node first.mjs`. **This makes paid requests**, including review calls.
 
 ```js
 import { ToolKind, createAgent, tool } from '@agent-inside/core';
+import { bindTools } from '@agent-inside/core/tools';
 import { openAICompatible } from '@agent-inside/core/provider';
 import { z } from 'zod';
 
@@ -42,7 +43,7 @@ const venue = {
   },
 };
 
-const tools = {
+const tools = bindTools({
   tables: tool({
     kind: ToolKind.Read,
     enabled: true,
@@ -51,8 +52,9 @@ const tools = {
     outputSchema: z.array(z.string()),
     execute: ({ guests }) => venue.findTables(guests),
   }),
-};
+});
 
+console.log(await tools.tables({ guests: 4 }, { context: {} }));
 const chat = createAgent({ model, tools }).thread();
 for (const question of ['A table for four tonight?', 'For six?']) {
   const turn = await chat.run(question);

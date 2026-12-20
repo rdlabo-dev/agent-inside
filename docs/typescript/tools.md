@@ -137,8 +137,8 @@ a fresh quote and follows the action's approval policy.
 
 Opt in only if every display field is safe for the model and caller.
 Omitting `approval` has the same effect as `approval: 'required'`.
-Both keep the preview private unless you opt in. MCP and `bindTools` only
-expose the entries you register.
+Neither exposes a quote to chat by default. MCP requires an explicit read.
+The host can call the bound action’s `preview()` directly.
 
 For a separate estimate, register a read with its own access check and
 share the pricing logic with the action. This also lets MCP clients ask for
@@ -210,11 +210,8 @@ Use `enabled` to restrict availability.
 
 ## Portable tools
 
-Define shared operations with `tool` from `@agent-inside/core`. Import
-`bindTools` from `@agent-inside/core/tools` only when an adapter needs to
-invoke them directly.
-Use the same tools map with `createAgent`. The map key supplies the name.
-Both use the same schema and confirmation checks.
+Define each operation once. Use `bindTools` for typed calls from your app.
+You can also pass the original definitions directly to chat and MCP.
 
 ```ts
 import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
@@ -231,8 +228,11 @@ const inventory = tool({
   execute: ({ sku }, { context }: ToolContext<Services>) => context.inventory.count(sku),
 });
 
-export const tools = { inventory };
-export const operations = bindTools(tools);
+export const tools = bindTools({ inventory });
+
+export function count(context: Services) {
+  return tools.inventory({ sku: 'red' }, { context }); // Promise<number>
+}
 ```
 
 Set `enabled` explicitly on every MCP tool, including when the host supplies
@@ -245,9 +245,9 @@ Pass `tools` directly to `createAgent({ model, tools })` or `createMcpServer({ n
 A shared map must avoid the agent's reserved names `ask_user`, `answer_question`
 and `explain_blocker`. MCP-only maps do not reserve these names.
 
-Use `ToolContext<Services>` to declare each handler's dependencies. For a map with
-inventory and pricing handlers, TypeScript requires both services on the execution
-context. Both paths describe the
+A direct call needs only its own services. Chat and MCP need the combined context
+of the tools they can dispatch. Direct calls reject invalid inputs with a
+`TypeError` and return the validated read result. Both paths describe the
 input before Zod transforms and validate it once per invocation. Strict model
 schemas can require explicit values where MCP clients may rely on defaults.
 
@@ -269,8 +269,7 @@ for clarification. It cannot retry the operation by dropping that field
 until the user provides new input. A lookup or an incorrect value for a
 declared field can still be corrected within the turn.
 
-Adapter authors
-can instead use `operations` to access each operation's name, `kind`, description,
+Adapter authors can use `Object.values(tools)` to access each operation's name, `kind`, description,
 JSON Schema in `parameters`, and `execute(args, { context, abortSignal })`.
 Invalid arguments return `undefined` without invoking the handler. Pass an optional
 `onInvalidArguments(fields)` in the execution options to distinguish this case from
@@ -293,6 +292,45 @@ because the app cannot enforce that check before remote execution.
 
 The root `tool` accepts Standard Schema validators that also expose a JSON
 input schema. It works without Zod or the AI SDK.
+
+## Preview a direct action
+
+Set `preview: true` on the binding to require a matching hash on every direct
+action call. All actions in that map must define a preview. Reads are unchanged.
+Pass the bound map straight to chat or MCP, keeping the same tool names.
+To change the policy, bind the original definitions again. Binding an already
+bound tool is rejected.
+
+```ts
+const tools = bindTools({ updateStock }, { preview: true });
+
+// In the review request
+const { preview, hash } = await tools.updateStock.preview(input, { context });
+
+// In the save request, after the user reviews the change
+const result = await tools.updateStock(input, { context, hash });
+if (result.status === 'preview_mismatch') {
+  // Fetch a fresh preview and let the user review it again.
+}
+```
+
+This example assumes `approval: 'not_required'`. By default an action with a
+preview still requires [host approval](confirmation.md). Pass `consumeApproval`
+alongside `hash` when the host handles that decision. A mismatch detected
+before approval leaves it untouched. A change during approval can require a new decision.
+
+The unsigned hash compares the tool name, parsed input, approval requirement
+and complete preview across requests. The display omits the private revision.
+Keep summaries and warning order stable. Object key order does not matter.
+The hash has no expiry or caller identity and proves neither consent nor a
+previous call. Authorize each request and check `expectedVersion` in the write
+transaction. Keep idempotency in the business service.
+
+Without the flag, a direct call may omit the hash. A supplied hash is always
+checked. Chat and MCP keep their own confirmation flows. A completed direct
+action carries `output` only for a successful public projection. If projection
+fails, `outputOmitted: true` still means the write completed. Check an
+`outcome_unknown` against business records before retrying.
 
 ## Dates in portable tools
 
@@ -338,8 +376,8 @@ await thread.run(message, { context: services });
 For a direct call, import `bindTools` from `@agent-inside/core/tools`.
 
 ```ts
-const [lookup] = bindTools({ stock });
-const result = await lookup.execute({ sku: 'red' }, { context: services });
+const app = bindTools({ stock });
+const result = await app.stock({ sku: 'red' }, { context: services });
 ```
 
 Keep record checks in the service. A read with pagination rechecks access

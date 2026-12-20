@@ -19,9 +19,10 @@ Both examples use your app’s `model` and a `venue` the caller can access.
 
 ```js
 import { ToolKind, createAgent, tool } from '@agent-inside/core';
+import { bindTools } from '@agent-inside/core/tools';
 import { z } from 'zod';
 
-const tools = {
+const tools = bindTools({
   tables: tool({
     kind: ToolKind.Read,
     enabled: true,
@@ -30,8 +31,9 @@ const tools = {
     outputSchema: z.array(z.string()),
     execute: ({ guests }) => venue.findTables(guests),
   }),
-};
+});
 
+const tables = await tools.tables({ guests: 4 }, { context: {} });
 const agent = createAgent({ model, tools });
 const result = await agent.run('A table for four tonight?');
 if (result.finishReason !== 'completed') throw new Error(result.finishReason);

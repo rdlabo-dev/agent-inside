@@ -73,7 +73,7 @@ const services = { ...context, prices: { red: 2 } };
 combined.handle(request, { context: services });
 // @ts-expect-error The price service is required as well.
 combined.handle(request, { context });
-const [first] = bindTools(tools);
+const [first] = Object.values(bindTools(tools));
 first.execute({}, { context: services });
 // @ts-expect-error The adapter also needs both services.
 first.execute({}, { context });
@@ -167,3 +167,14 @@ createMcpServer({ name: 'shop', version: '1', tools: shared, toolMetadata: new M
 shared satisfies Tools<Services>;
 // @ts-expect-error Availability must be synchronous.
 tool({ kind: ToolKind.Read, description: 'Invalid', inputSchema, enabled: async () => true, execute: () => 1 });
+
+const directTools = bindTools(tools, { preview: true });
+directTools.inventory({ wine: 'red' }, { context }) satisfies Promise<number>;
+const boundServer = createMcpServer({ name: 'shop', version: '1', tools: directTools });
+boundServer.handle(request, { context: services });
+// @ts-expect-error Bound servers still need every service.
+boundServer.handle(request, { context });
+const boundAgent = createAgent({ model, tools: directTools });
+boundAgent.run('stock', { context: services });
+// @ts-expect-error Bound agents still need every service.
+boundAgent.run('stock', { context });

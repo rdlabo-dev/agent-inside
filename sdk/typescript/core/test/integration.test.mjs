@@ -39,7 +39,7 @@ test('a classifier label cannot bypass generation', async () => {
 
 test('input refinements reject invalid reads before execution', async () => {
   const calls = [];
-  const [read] = bindTools({
+  const { read } = bindTools({
     read: tool({
       kind: ToolKind.Read,
       description: 'Read',
@@ -183,7 +183,7 @@ test('cached input counts never imply a charge', async () => {
 test('cancelling during validation stops execution and skips validation on a retry with the same signal', async () => {
   const controller = new AbortController();
   const calls = [];
-  const [read] = bindTools({
+  const { read } = bindTools({
     read: tool({
       kind: ToolKind.Read,
       description: 'Read',

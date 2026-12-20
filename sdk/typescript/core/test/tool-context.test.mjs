@@ -16,7 +16,7 @@ test('standalone reads get a distinct call ID and only public invocation fields'
     inputSchema,
     execute: (_, request) => request,
   });
-  const [read] = bindTools({ stock });
+  const { stock: read } = bindTools({ stock });
   const options = { context: {}, abortSignal: new AbortController().signal, async progress() {} };
   const invoke = () => read.execute({ sku: 'red' }, options);
   const { toolCallId, ...request } = await invoke();
@@ -123,7 +123,7 @@ test('an automatic chat preview is a scoped read', async () => {
       writes++;
     },
   });
-  const [read] = bindTools(chatTools({ change }));
+  const [read] = Object.values(bindTools(chatTools({ change })));
   const access = {
     context: {},
 
@@ -157,7 +157,7 @@ test('authorization and preview use the same normalized target even when a schem
       assert.fail('Unexpected write');
     },
   });
-  const [read] = bindTools(chatTools({ change }));
+  const [read] = Object.values(bindTools(chatTools({ change })));
   const result = await read.execute(
     { sku: 'red' },
     {

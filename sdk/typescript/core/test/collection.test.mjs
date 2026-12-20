@@ -189,7 +189,7 @@ test('legacy receipt hooks cannot turn into unapproved writes', () => {
 test('only a matching host grant can dispatch, and reconciliation uses that exact key', async () => {
   const writes = [],
     lookups = [];
-  const [order] = bindTools({
+  const { order } = bindTools({
     order: tool({
       kind: 'action',
       description: 'Order',
@@ -234,7 +234,7 @@ test('paged reads authorize each request and trusted composition keeps the origi
       return value;
     },
   };
-  const [operation] = bindTools({ report: tool({ ...definition, enabled: () => allowed }) });
+  const { report: operation } = bindTools({ report: tool({ ...definition, enabled: () => allowed }) });
   const fetch = cursor => operation.execute({ id: 1, cursor }, { context: {} });
   const first = await fetch(null);
   assert.ok(first.nextCursor);
@@ -285,7 +285,7 @@ test('permissioned portable reads page after validation and recheck access', asy
       return { data: 'x'.repeat(10000) };
     },
   });
-  const [read] = bindTools({ stock });
+  const { stock: read } = bindTools({ stock });
   const input = { sku: ' red ' };
   const access = { context: { allowed: true } };
   const first = await read.execute(input, access);
@@ -318,7 +318,7 @@ test('paging preserves ISO date validation', async () => {
     inputSchema: z.strictObject({ date: z.iso.date() }),
   };
   for (const tools of [{ schedule: tool(read) }, { schedule: tool({ ...read, paginate: true }) }]) {
-    const [bound] = bindTools(tools);
+    const { schedule: bound } = bindTools(tools);
     const input = {};
     assert.equal(await bound.execute({ ...input, date: 'today' }, { context: {} }), undefined);
     assert.deepEqual(await bound.execute({ ...input, date: '2026-12-14' }, { context: {} }), {
@@ -334,10 +334,10 @@ test('SDK-shaped definitions cannot silently lose paging', () => {
 test('throwing and rejecting observers cannot consume an approval without dispatch', async () => {
   const writes = [];
   const action = { kind: 'action', inputSchema: z.object({}), description: 'Order' };
-  const [direct] = bindTools({
+  const { order: direct } = bindTools({
     order: tool({ enabled: true, ...action, approval: 'not_required', execute: () => writes.push('direct') }),
   });
-  const [operation] = bindTools({
+  const { order: operation } = bindTools({
     order: tool({
       ...action,
       approval: 'required',
@@ -384,7 +384,7 @@ test('a transformed class cannot lose its identity and spend a receipt during cl
     inputSchema: z.strictObject({ count: z.number().transform(() => new Quantity()) }),
   };
   const consume = async () => String(++consumed);
-  const [direct] = bindTools({
+  const { order: direct } = bindTools({
     order: tool({ enabled: true, ...config, approval: 'required', preview, execute: assert.fail }),
   });
   await assert.rejects(direct.execute({ count: 1 }, { context: {}, consumeApproval: consume }), /JSON/);
@@ -402,7 +402,7 @@ test('disabling automatic paging leaves native cursors intact', async () => {
   };
   {
     const stock = tool(read);
-    const [bound] = bindTools({ stock });
+    const { stock: bound } = bindTools({ stock });
     const result = await bound.execute({ cursor: 2 }, { context: {} });
     assert.deepEqual(result, { cursor: 2 });
   }
@@ -431,7 +431,7 @@ test('strict Valibot reads isolate paging fields', async () => {
       return { data: 'x'.repeat(10000) };
     },
   });
-  const [read] = bindTools({ stock });
+  const { stock: read } = bindTools({ stock });
   const args = { sku: ' red ' };
   const access = { context: {} };
   const first = await read.execute(args, access);
@@ -442,7 +442,7 @@ test('strict Valibot reads isolate paging fields', async () => {
 });
 
 test('ISO dates validate before an object-level transform', async () => {
-  const [day] = bindTools({
+  const { day } = bindTools({
     day: tool({
       kind: 'read',
       description: 'Day',
@@ -454,7 +454,7 @@ test('ISO dates validate before an object-level transform', async () => {
 });
 
 test('fallback validators cannot turn a non-object request into an approved action', async () => {
-  const [operation] = bindTools({
+  const { reserve: operation } = bindTools({
     reserve: tool({
       kind: 'action',
       description: 'Reserve',
@@ -484,7 +484,7 @@ test('host and model reads share validated results, including asynchronous trans
     outputSchema: z.string().transform(async value => ({ quantity: Number(value) })),
     execute: async ({ sku }) => (sku === 'red' ? '12' : { private: 'secret' }),
   });
-  const [operation] = bindTools({ stock: read });
+  const { stock: operation } = bindTools({ stock: read });
   assert.deepEqual(await operation.execute({ sku: 'red' }, { context: {} }), { quantity: 12 });
   await assert.rejects(operation.execute({ sku: 'blue' }, { context: {} }), { message: 'Invalid tool output' });
 });
@@ -503,7 +503,7 @@ test('output schemas require a supported execution path', async () => {
 });
 
 test('a rounded negative delta does not discard the completed action projection', async () => {
-  const [operation] = bindTools({
+  const { adjust: operation } = bindTools({
     adjust: tool({
       kind: 'action',
       description: 'Adjust stock',
@@ -542,7 +542,7 @@ test('action projections cannot flatten private nested objects or evaluate gette
       },
     },
   ]) {
-    const [operation] = bindTools({
+    const { adjust: operation } = bindTools({
       adjust: tool({
         kind: 'action',
         description: 'Adjust stock',

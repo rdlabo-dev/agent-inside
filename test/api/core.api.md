@@ -82,6 +82,8 @@ Public
 Public
 
 - ActionProjection
+- BoundTools
+- bindMcpTools
 - bindTools
 - pageToolResult
 
@@ -533,7 +535,7 @@ import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/sp
 export type ModelSchema = StandardSchemaV1 & StandardJSONSchemaV1;
 
 // tools.d.ts
-export { bindTools } from './tools/binding.js';
+export { bindMcpTools, bindTools, type BoundTools } from './tools/binding.js';
 export type { ActionProjection } from './types/tool.js';
 export { pageToolResult } from './tools/result-page.js';
 
@@ -541,26 +543,79 @@ export { pageToolResult } from './tools/result-page.js';
 import { type ExactKeys } from '../utils/options.js';
 import type { ToolContext } from '../types/tool.js';
 import { ToolKind } from './define.js';
-import { type PortableTools, type ToolOperation, type ToolServices } from './registry.js';
+import type { StandardSchemaV1 } from '@standard-schema/spec';
+import type { pageToolResult } from './result-page.js';
+import type { ToolInput } from './input.js';
+import { type ToolPreview } from './preview.js';
+import { type bind, type PortableRead, type PortableAction, type PortableTools, type ToolOperation, type ToolServices } from './registry.js';
 type CallOptions<C> = Omit<ToolContext<C>, 'toolCallId'> & {
     reauthorize?: () => Promise<void>;
     consumeApproval?: import('./preview.js').HostApproval;
     onInvalidArguments?: (fields: string[]) => void;
     onActionStart?: () => void;
 };
-export declare function bindTools<T extends PortableTools>(tools: T): ReturnType<typeof bindCatalog<ToolServices<T>>>;
-export declare function bindTools<C extends object>(tools: Record<string, ToolOperation<C>>): ReturnType<typeof bindCatalog<C>>;
-declare function bindCatalog<C extends object>(tools: Record<string, ToolOperation<C>>): {
+type DirectOptions<C> = Omit<CallOptions<C>, 'onInvalidArguments' | 'onActionStart'>;
+type Match<P extends boolean> = true extends P ? {
+    hash: string;
+} : {
+    hash?: string;
+};
+type Receipt<V> = {
+    status: 'confirmation_required' | 'not_executed' | 'outcome_unknown' | 'preview_mismatch';
+} | {
+    status: 'completed';
+    outputOmitted: true;
+} | ([
+    V
+] extends [
+    never
+] ? {
+    status: 'completed';
+} : {
+    status: 'completed';
+    output: V;
+});
+type Input<S extends ToolInput> = StandardSchemaV1.InferInput<S>;
+type PageInput<S extends ToolInput> = (Input<S> extends Record<string, never> ? object : Input<S>) & {
+    cursor?: string | null;
+};
+type Direct<T, P extends boolean> = T extends PortableRead<infer C, infer V, infer S, infer Paged> ? (input: Paged extends true ? PageInput<S> : Input<S>, options: Omit<DirectOptions<C>, 'consumeApproval'>) => true extends Paged ? ReturnType<typeof pageToolResult<V>> : Promise<V> : T extends PortableAction<infer C, infer S, infer V, infer HasPreview> ? ((input: Input<S>, options: DirectOptions<C> & Match<P>) => Promise<Receipt<V>>) & (HasPreview extends true ? {
+    preview(input: Input<S>, options: Omit<DirectOptions<C>, 'consumeApproval'>): Promise<{
+        preview: Omit<ToolPreview, 'revision'>;
+        hash: string;
+    }>;
+} : object) : object;
+type WithoutPreview<T> = {
+    [K in keyof T]: T[K] extends PortableAction<never, ToolInput, unknown, false> ? K : never;
+}[keyof T];
+export type BoundTools<T extends PortableTools, P extends boolean = false> = {
+    readonly [K in keyof T]: T[K] & Direct<T[K], P> & Omit<ReturnType<typeof bindCatalog<ToolServices<T>>>[number], 'preview' | 'execute'> & {
+        execute<O extends CallOptions<ToolServices<T>> & (T[K] extends PortableAction<never> ? Match<P> : object)>(args: unknown, options: O & ExactKeys<O, CallOptions<ToolServices<T>> & {
+            hash?: string;
+        }>): Promise<unknown>;
+    };
+};
+export declare function bindTools<T extends Record<string, Pick<ToolOperation, typeof bind> & {
+    execute?: never;
+}>, const P extends boolean = false>(tools: T, options?: {
+    preview?: P & ([
+        WithoutPreview<T>
+    ] extends [
+        never
+    ] ? boolean : false);
+}): BoundTools<T, P>;
+export declare function bindMcpTools<T extends PortableTools>(tools: T): Omit<ReturnType<typeof bindCatalog<ToolServices<T>>>[number], 'preview'>[];
+declare function bindCatalog<C extends object>(tools: Record<string, ToolOperation<C>>, policy: 'direct' | 'preview' | 'mcp'): Readonly<{
     name: string;
     kind: ToolKind;
-    title: string | undefined;
+    title?: string | undefined;
     description: string;
     parameters: object;
     enabled: ((context: C) => boolean) | undefined;
-    hasPreview: boolean | undefined;
+    hasPreview: boolean;
     outputSchema: Record<string, unknown> | undefined;
     execute<O extends CallOptions<C>>(args: unknown, options: O & ExactKeys<O, CallOptions<C>>): Promise<unknown>;
-}[];
+}>[];
 
 // tools/confirmation.d.ts
 import writePolicy from './write-policy.js';
@@ -740,16 +795,21 @@ export declare const publicOutput: unique symbol;
 export declare const bind: unique symbol;
 export declare const actionDefinition: unique symbol;
 declare const actionInput: unique symbol;
-export type PortableAction<C extends object, S extends ToolInput = ToolInput> = ToolOperation<C> & {
-    readonly [actionInput]?: S;
+export type PortableAction<C extends object, S extends ToolInput = ToolInput, Output = unknown, Preview extends boolean = boolean> = ToolOperation<C> & {
+    readonly [actionInput]?: {
+        schema: S;
+        output: Output;
+        preview: Preview;
+    };
     readonly [actionDefinition]: true;
 };
 declare const readInput: unique symbol;
 declare const readDefinition: unique symbol;
-export interface PortableRead<C extends object, Value, S extends ToolInput = ToolInput> extends ToolOperation<C> {
+export interface PortableRead<C extends object, Value, S extends ToolInput = ToolInput, Paged extends boolean = boolean> extends ToolOperation<C> {
     readonly [readInput]?: {
         schema: S;
         value: Value;
+        paged: Paged;
     };
     readonly [readDefinition]: true;
 }
@@ -815,12 +875,19 @@ type Explicit<S extends ToolInput | undefined, Result, C = unknown, Output = Fin
 ] ? {
     inputSchema?: never;
 } : never));
-export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Output = FinalOutput<Result>, Raw = unknown, T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read> & {
+type Paging<T> = 'paginate' extends keyof T ? Extract<T['paginate'], boolean> : false;
+export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Output = FinalOutput<Result>, Raw = unknown, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read> & {
     outputSchema: StandardSchemaV1<Raw, Output>;
-}): PortableRead<C extends object ? C : object, Output, InputOf<S>>;
-export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Output = FinalOutput<Result>, Raw = unknown, T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read>): PortableRead<C extends object ? C : object, NoInfer<Output>, InputOf<S>>;
-export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action>): PortableAction<C extends object ? C : object, InputOf<S>>;
-export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action | ToolKind.Proposal>): ToolOperation<C extends object ? C : object>;
+}): PortableRead<C extends object ? C : object, Output, InputOf<S>, Paging<T>>;
+export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Output = FinalOutput<Result>, Raw = unknown, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read>): PortableRead<C extends object ? C : object, NoInfer<Output>, InputOf<S>, Paging<T>>;
+export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action>): PortableAction<C extends object ? C : object, InputOf<S>, T extends {
+    outputSchema: StandardSchemaV1<unknown, infer V>;
+} ? V : T extends {
+    toModelOutput: (...args: never[]) => infer V;
+} ? Awaited<V> : never, T extends {
+    preview: unknown;
+} ? true : false>;
+export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action | ToolKind.Proposal>): ToolOperation<C extends object ? C : object>;
 
 // tools/result-page.d.ts
 export declare function pageToolResult<T>(value: T, cursor?: string | null): Promise<T | {

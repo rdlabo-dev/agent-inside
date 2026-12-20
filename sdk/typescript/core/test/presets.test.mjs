@@ -643,7 +643,7 @@ test('empty and interrupted inventory streams never commit an intermediate value
       abortSignal.throwIfAborted();
     },
   });
-  const [lookup] = bindTools({ stock });
+  const { stock: lookup } = bindTools({ stock });
   const request = { context: {}, abortSignal: controller.signal };
   const run = sku => lookup.execute({ sku }, request);
   assert.equal(await run('empty'), undefined);

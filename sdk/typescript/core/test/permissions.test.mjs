@@ -25,7 +25,7 @@ const policy = {
 };
 
 test('enabled requires all business conditions before an operation runs', async () => {
-  const [operation] = bindTools(tools);
+  const { stock: operation } = bindTools(tools);
   const args = { sku: 'red' };
   await assert.rejects(operation.execute(args, { context: { canRead: false, canSeeCost: true } }), /disabled/);
   await assert.rejects(operation.execute(args, { context: { canRead: true, canSeeCost: false } }), /disabled/);
@@ -400,7 +400,7 @@ test('standalone tools reject disabled or asynchronous predicates before dispatc
       throw new Error('unavailable');
     },
   ]) {
-    const [op] = bindTools({
+    const { read: op } = bindTools({
       read: tool({
         kind: 'read',
         description: 'stock',
@@ -419,4 +419,14 @@ test('a misspelled enabled policy cannot silently expose a tool', () => {
     () => tool({ kind: ToolKind.Read, description: 'Check', enable: false, execute: assert.fail }),
     /Unsupported tool setting: enable/,
   );
+});
+
+test('one named map preserves app and chat availability with the current context', async () => {
+  const bound = bindTools(tools, { preview: true });
+  const agent = createAgent({ provider, tools: bound });
+  assert.equal((await bound.stock({ sku: 'red' }, policy)).count, 92);
+  assert.match((await agent.run('red', policy)).text, /92/);
+  const context = { ...policy.context, canRead: false };
+  await assert.rejects(bound.stock({ sku: 'red' }, { context }), /disabled/);
+  assert.doesNotMatch((await agent.run('red', { context })).text, /92/);
 });
