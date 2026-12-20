@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { tool, ToolKind } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 
-function fixture() {
+function fixture(onPreview) {
   const calls = [];
   const context = { allowed: true, revision: 'internal-1', warnings: [], needsApproval: false };
   const change = tool({
@@ -15,6 +15,7 @@ function fixture() {
     approval: (_, { context }) => (context.needsApproval ? 'required' : 'not_required'),
     preview({ count }, { context }) {
       calls.push('preview');
+      onPreview?.(context);
       return {
         revision: context.revision,
         summary: 'Stock',
@@ -186,4 +187,35 @@ test('a shared adapter call needs a valid host approval when it has no preview h
   const result = await change.execute(input, { context, consumeApproval: async () => undefined });
   assert.equal(result.status, 'confirmation_required');
   assert.deepEqual(calls, ['preview']);
+});
+
+test('a direct preview cannot disclose a result after access is revoked', async () => {
+  const { tools, input, context, calls } = fixture(ctx => {
+    ctx.allowed = false;
+  });
+  await assert.rejects(tools.change.preview(input, { context }), /disabled/);
+  assert.deepEqual(calls, ['preview']);
+});
+
+test('the host can withdraw access while the direct preview is running', async () => {
+  const { tools, input, context, calls } = fixture();
+  const reauthorize = async () => {
+    if (calls.length) throw new Error('Access withdrawn');
+  };
+  await assert.rejects(tools.change.preview(input, { context, reauthorize }), /Access withdrawn/);
+  assert.deepEqual(calls, ['preview']);
+});
+
+test('direct reads withhold results if access changes during lookup', async () => {
+  const context = { allowed: true };
+  const stock = tool({
+    kind: ToolKind.Read,
+    description: 'Stock',
+    enabled: ctx => ctx.allowed,
+    execute() {
+      context.allowed = false;
+      return 42;
+    },
+  });
+  await assert.rejects(bindTools({ stock }).stock({}, { context }), /disabled/);
 });

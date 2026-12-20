@@ -300,7 +300,8 @@ input schema. It works without Zod or the AI SDK.
 
 Set `preview: true` on the binding to require a matching hash on every direct
 action call. All actions in that map must define a preview. Reads are unchanged.
-Pass the bound map straight to chat or MCP, keeping the same tool names.
+Direct reads and previews recheck `enabled` and any host `reauthorize` callback
+before returning data. Pass the bound map straight to chat or MCP, keeping the same tool names.
 Calling `bindTools(tools)` reuses existing entries and keeps their preview settings.
 To change a setting, bind the original definitions again.
 
