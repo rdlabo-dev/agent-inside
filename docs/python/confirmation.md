@@ -51,6 +51,8 @@ lose its response, use `@tool(preview=quote, reconcile=lookup)`. The SDK
 calls `lookup(*, idempotency_key, context)` after an exact retry of a claimed
 write. Return `{"status": "completed", "text": receipt}` from the business
 ledger, `{"status": "not_executed"}` only when certain, or `{"status": "unknown"}`.
+A confirmed non-execution returns `meta.actionStatus: "not_executed"` over HTTP.
+The Python result retains `finish_reason="not_executed"` and sets `action_status` to the same value.
 An unknown receipt keeps the checkpoint and returns `thread_conflict` in chat. Retry the same approval after the business service is available.
 The SDK cannot infer success from a missing receipt.
 

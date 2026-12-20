@@ -6,7 +6,7 @@ HTTP_ERRORS = {
     "method_not_allowed": (405, "Use POST for assistant requests."),
     "unsupported_media_type": (415, "Unsupported request or attachment media type."),
     "thread_not_found": (404, "Thread not found."),
-    "thread_conflict": (409, "Thread already exists."),
+    "thread_conflict": (409, "The conversation state conflicts with this request. Check its current status before continuing."),
     "exhausted": (422, "Could not complete this request. Please clarify your question."),
     "budget_exceeded": (429, "The token budget has been exhausted."),
     "rate_limited": (429, "Too many requests. Please try again shortly."),

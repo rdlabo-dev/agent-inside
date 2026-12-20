@@ -304,6 +304,8 @@ class Thread:
             result = await run_turn(
                 self._agent._model, self._agent._operations, messages[0], self._prior, journal, bind_catalog, **options
             )
+        if result.finish_reason == "not_executed":
+            return replace(result, action_status="not_executed"), messages
         if result.finish_reason == "completed" and self._checkpoint and self._checkpoint.get("pending"):
             self._receipt = dict(
                 id=self._checkpoint["interrupt_id"],

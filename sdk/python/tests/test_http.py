@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 import httpx2
-from agent_inside import Agent
+from agent_inside import Agent, tool
 from starlette.applications import Starlette
 from starlette.routing import Route
 from test_journeys import Model, update
@@ -19,6 +19,35 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
 
         app = Starlette(routes=[Route("/chat", chat, methods=["POST"])])
         return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="https://test")
+
+    async def test_confirmation_retry_distinguishes_unknown_from_not_executed(self):
+        writes = []
+        receipts = iter(["unknown", "not_executed"])
+
+        @tool(
+            preview=lambda guests: dict(summary="Change?", revision="v1", changes={}),
+            reconcile=lambda *, idempotency_key: dict(status=next(receipts)),
+        )
+        def change(guests: int, *, expected_version, idempotency_key):
+            """Change a reservation."""
+            writes.append(idempotency_key)
+            raise ConnectionError
+
+        model = Model({"calls": [{"name": "change", "args": {"guests": 4}}]})
+        agent = Agent(model, tools=[change]).threads(memory_store(), version="1")
+        async with self.client(agent, {"session": {}}) as client:
+            offer = await client.post("/chat", json={"message": "Change to four"})
+            choice = {"interruptId": offer.json()["meta"]["interrupt"]["interruptId"], "approved": True}
+            failed = await client.post("/chat", json=choice)
+            self.assertEqual(failed.status_code, 500)
+            unknown = await client.post("/chat", json=choice)
+            self.assertEqual(unknown.status_code, 409)
+            self.assertEqual(unknown.json()["code"], "thread_conflict")
+            confirmed = await client.post("/chat", json=choice)
+            self.assertEqual(confirmed.status_code, 200)
+            self.assertEqual(confirmed.json()["meta"]["actionStatus"], "not_executed")
+            self.assertEqual(confirmed.json()["data"]["finishReason"], "completed")
+            self.assertEqual(len(writes), 1)
 
     async def test_negotiate_response(self):
         cases = Path(__file__).resolve().parents[3] / "test/fixtures/http-accept.json"
