@@ -93,8 +93,9 @@ another trusted layer enforces confirmation.
 
 Use `enabled` with the caller's current context to control access. A guest may
 still need to see a quote even when a purchase exceeds their allowance.
-Keep the quote side-effect free. If the app requires an additional review,
-check the displayed change before accepting the person's decision.
+Keep the quote side-effect free. If the app reviews a change before showing
+it, apply that check to each new or renewed preview. When `approval` returns
+`'not_required'`, there is no confirmation step to run that check.
 
 Check the current allowance, access and expected revision in the same
 transaction as the write. A spending limit can fall while the guest is
