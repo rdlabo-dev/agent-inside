@@ -679,7 +679,7 @@ test('cancelled approval checks count toward quota without consuming approval or
     },
     { pin: '2026-07-28' },
   );
-  let now = performance.now();
+  let now = 0;
   t.mock.method(performance, 'now', () => now);
   assert.equal((await call(client, 'reserve')).structuredContent.status, 'completed');
   const cancelled = await client.callTool({
