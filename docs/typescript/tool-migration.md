@@ -46,12 +46,11 @@ deprecation period, compatibility adapter or intermediate package release.
 
 ## Core imports
 
-Import `tool`, `ToolKind` and shared types
-from `@agent-inside/core`. Keep `bindTools` in
-`@agent-inside/core/tools`. Import `createAgent` and the shared event, thread and usage types from the root. Handle `null` when the provider omits token counts.
+Import `createAgent`, `tool`, `ToolKind` and shared types from
+`@agent-inside/core`. Keep `bindTools` in `@agent-inside/core/tools`.
+Handle `null` when the provider omits token counts.
 
 Import `scopeGrant` and `tokenIssueScope` from `@agent-inside/auth` for standalone authorization checks.
-Import `scopeGrant` from `@agent-inside/auth` for scope checks.
 
 The root also exports `readAgentRequest`,
 `AgentErrorCode`, `agentError` and `errorMessage`. Remove imports from

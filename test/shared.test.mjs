@@ -269,6 +269,7 @@ test('public dialogue follows question order and explicit reply IDs', () => {
     ['white', '3'],
   ]);
   assert.throws(() => publicHistory([...rows, rows.at(-1)]), /Ambiguous/);
+  assert.throws(() => publicHistory([...rows, { ...rows[0], text: 'another question' }]), /Ambiguous/);
 });
 
 test('screen and MCP share the same read and honor permission removal on the next request', async t => {
