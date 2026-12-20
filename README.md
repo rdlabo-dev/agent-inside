@@ -144,6 +144,18 @@ flowchart TD
 
 ## Documentation
 
+| Topic | TypeScript | Python |
+| --- | --- | --- |
+| Getting started | [Install and run](docs/typescript/README.md) | [Install and run](docs/python/README.md) |
+| Tools | [Define tools](docs/typescript/tools.md) | [Define tools](docs/python/tools.md) |
+| Model providers | [Choose a connection](docs/typescript/providers/README.md) | [Choose a connection](docs/python/providers/README.md) |
+| MCP server | [Share tools](docs/typescript/mcp.md) | [Share tools](docs/python/mcp.md) |
+| Conversations | [Continue a conversation](docs/typescript/conversations.md) | [Continue a conversation](docs/python/conversations.md) |
+| Usage and cost | [Limit token use](docs/typescript/usage.md) | [Limit token use](docs/python/usage.md) |
+| Approval and recovery | [Pause and resume an action](docs/typescript/confirmation.md) | [Pause and resume an action](docs/python/confirmation.md) |
+| Examples | [Browse examples](docs/typescript/examples.md) | [Browse examples](docs/python/examples.md) |
+| API reference | [Agent API](docs/typescript/api.md) | [Agent API](docs/python/api.md) |
+
 - [Developer guide](docs/README.md) · Set up tools, permissions, HTTP and recovery.
 - [Preview a change in TypeScript](docs/typescript/tools.md#ask-what-would-change) or [Python](docs/python/tools.md#preview-a-change) · Reuse your pricing logic for quotes and approvals.
 - [Run the booking demo](docs/README.md#run-the-booking-demo-offline) · Verify that retrying an approval saves one change.
