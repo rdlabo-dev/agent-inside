@@ -1,6 +1,12 @@
 export default {
   forbidden: [
     {
+      name: 'core-contracts-without-transport',
+      severity: 'error',
+      from: { path: '^sdk/typescript/core/src/types/' },
+      to: { path: '^sdk/typescript/core/src/transport/' },
+    },
+    {
       name: 'no-adapters-in-core',
       severity: 'error',
       from: { path: '^sdk/typescript/core/src/' },

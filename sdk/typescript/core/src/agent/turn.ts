@@ -3,7 +3,8 @@ import type { RunResult, TurnAccounting, Usage } from '../types/result.js';
 import { usageSummary } from '../usage/cost.js';
 import { projectedResponse } from '../transport/projection.js';
 import type { Interrupt } from '../types/wire.js';
-import { agentError, errorMessage, type AgentErrorCode } from '../transport/errors.js';
+import { agentError } from '../transport/errors.js';
+import { errorMessage, type AgentErrorCode } from '../types/errors.js';
 import { tokenTotal } from '../usage/accounting.js';
 import type { TurnUsage } from '../types/usage.js';
 

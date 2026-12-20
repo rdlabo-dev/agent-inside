@@ -1,5 +1,6 @@
 import type { Conversation } from '../context/conversation.js';
-import type { ConversationResult } from '../transport/http.js';
+import type { AgentErrorCode } from './errors.js';
+import type { TurnAccounting } from './result.js';
 import type { MediaInput } from './input.js';
 import type { ResolvedRequest } from '../agent/request.js';
 import type { Observation } from '../conversation/observation.js';
@@ -14,6 +15,16 @@ export interface ThreadExecution extends ResolvedRequest {
   observation: Observation;
   signal: AbortSignal;
 }
+export interface ConversationResult extends TurnAccounting {
+  maxStepsReached?: boolean;
+  /** Stable machine-readable failure; check before displaying `reply`. */
+  errorCode?: AgentErrorCode;
+  /** The reply text — on failure a fallback, not a generated answer. */
+  reply: string;
+  /** The conversation state to persist for the next turn. */
+  state: Conversation;
+}
+
 export interface Runtime {
   supportsMaxOutputTokens?: boolean;
   mediaTiers?(media: MediaInput): Promise<import('./provider.js').Tier[]>;

@@ -3,7 +3,7 @@ import { operationReceipt } from '../tools/receipt.js';
 import type { bindOperation } from '../tools/define.js';
 import { snapshot } from '../context/conversation.js';
 import type { ModelFacts, Runtime } from '../types/runtime.js';
-import { errorMessage, type AgentErrorCode } from '../transport/errors.js';
+import { errorMessage, type AgentErrorCode } from '../types/errors.js';
 import { observations } from '../tools/reads.js';
 import type { Fact, Observer } from '../tools/reads.js';
 import { prepareDialogue } from '../conversation/store.js';

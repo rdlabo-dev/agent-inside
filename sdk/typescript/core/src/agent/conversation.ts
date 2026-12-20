@@ -1,4 +1,4 @@
-import type { Runtime, ThreadExecution } from '../types/runtime.js';
+import type { ConversationResult, Runtime, ThreadExecution } from '../types/runtime.js';
 import type { StreamSignal } from '../types/events.js';
 import { acceptsEvents } from '../transport/delivery.js';
 import { readTurn } from '../transport/input.js';
@@ -29,7 +29,6 @@ import {
 
 import { Control, controlled } from '../conversation/control.js';
 import type { AssistantStorage } from '../conversation/store.js';
-import { type ConversationResult } from '../transport/http.js';
 import {
   resolve,
   owner,
