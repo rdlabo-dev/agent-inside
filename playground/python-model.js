@@ -7,7 +7,7 @@ export async function infer(provider, input) {
   const { state, rubric, tools, tier, question, history, system } = JSON.parse(input);
   const signal = AbortSignal.timeout(limits.timeoutMs);
   if (rubric) {
-    const result = await provider.jev({ state: { ...state, tools }, questions: { review: rubric } }, signal);
+    const result = await provider.decide({ state: { ...state, tools }, questions: { review: rubric } }, signal);
     const answer = result?.answers?.review;
     if (answer?.type !== 'choice' || !Object.hasOwn(rubric.criteria, answer.choice)) throw Error('Review unavailable');
     return JSON.stringify({ value: answer.choice, tokens: result.tokens ?? null });

@@ -1,16 +1,16 @@
-import { openAiModels } from '../models.js';
 import { isNonArrayObject } from '../../utils/json.js';
 import { cachedTokens, FailedDecision } from '../failure.js';
-import { createGateway } from 'ai';
-import type { PresetProvider } from '../ai-sdk/managed.js';
 import type { DecisionProvider } from '../../types/provider.js';
 import { reportedCost, tokenCount } from '../../usage/cost.js';
 
 const model = 'typesafe-ai/jev';
 
-// AI SDK 6 handles generation. Gateway's Decisions API accepts named choices
+// AI SDK 7 handles generation. Gateway's Decisions API accepts named choices
 // in one batch and bills even refused answers.
-function decisions(apiKey: string): DecisionProvider {
+/** Classify and review through the Vercel Gateway Decisions API. */
+export function vercelDecisions(key: string): DecisionProvider {
+  if (!key?.trim()) throw new TypeError('A Vercel AI Gateway API key is required');
+  const apiKey = key.trim();
   return async ({ state, questions }, signal) => {
     signal?.throwIfAborted();
     const response = await fetch('https://ai-gateway.vercel.sh/v1/decisions', {
@@ -59,16 +59,5 @@ function decisions(apiKey: string): DecisionProvider {
       outputTokens,
       cost,
     };
-  };
-}
-
-/** Vercel AI Gateway with Jev decisions and three tool-calling model tiers. */
-export function vercelGateway(apiKey: string): PresetProvider {
-  if (!apiKey?.trim()) throw new TypeError('A Vercel AI Gateway API key is required');
-  const key = apiKey.trim();
-  return {
-    model: createGateway({ apiKey: key }),
-    jev: decisions(key),
-    models: openAiModels(),
   };
 }

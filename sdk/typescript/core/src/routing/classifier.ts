@@ -3,13 +3,13 @@ import type { ChoiceQuestion, DecisionProvider, Tier } from '../types/provider.j
 
 // Recent text reaches the classifier only as bounded follow-up cues: at most
 // this many UTF-16 code units per message, on both turn drivers.
-const maxJevMessageLength = 512;
+const maxClassifierMessageLength = 512;
 
-export function jevMessage(text: string) {
-  if (text.length <= maxJevMessageLength) return text;
+export function classifierMessage(text: string) {
+  if (text.length <= maxClassifierMessageLength) return text;
   // Keep a supplementary character intact if it straddles the boundary.
-  const last = text.charCodeAt(maxJevMessageLength - 1);
-  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? maxJevMessageLength - 1 : maxJevMessageLength);
+  const last = text.charCodeAt(maxClassifierMessageLength - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? maxClassifierMessageLength - 1 : maxClassifierMessageLength);
 }
 
 const difficulty: ChoiceQuestion<Tier> = {
@@ -48,7 +48,7 @@ export function readChoice<K extends string>(
 
 // Batch application questions with difficulty. Parse each independently:
 // malformed answers must neither erase usage nor authorize a cheaper tier.
-export function createJevClassifier(
+export function createClassifier(
   decide: DecisionProvider,
   options: {
     context?: object;

@@ -4,10 +4,10 @@ declare const provider: Provider;
 const models = { routine: 'r', reasoning: 'm', advanced: 'l' };
 import { type Agent } from '@agent-inside/core';
 import { createAgent, type AgentOptions, type Provider } from '@agent-inside/core';
-import { aiSdk, type AiSdkConnection } from '@agent-inside/core/ai-sdk';
+import { createAgent as createSdkAgent, type AgentOptions as SdkOptions } from '@agent-inside/core/ai-sdk';
 import { ToolKind, tool } from '@agent-inside/core';
-import { vercelGateway } from '@agent-inside/core/vercel';
-import { openRouter } from '@agent-inside/core/openrouter';
+import { createGateway } from 'ai';
+const preset = { model: createGateway({ apiKey: 'test' }), models, decide: async () => undefined };
 const base = { description: 'Reserve one bottle', inputSchema: z.strictObject({ sku: z.string() }) };
 const action = tool({
   ...base,
@@ -17,8 +17,8 @@ const action = tool({
   execute: ({ sku }) => sku.toUpperCase(),
 });
 const proposal = tool({ ...base, kind: ToolKind.Proposal });
-const config = { model: aiSdk(openRouter('test')), tools: { reserve: action, draft: proposal } } satisfies AgentOptions;
-const agent: Agent<object> = createAgent(config);
+const config = { model: preset.models, tools: { reserve: action, draft: proposal } } satisfies SdkOptions;
+const agent: Agent<object> = createSdkAgent(config);
 (await agent.thread().run('reserve one')).text satisfies string;
 // @ts-expect-error A write cannot run without a confirmation policy.
 tool({ ...base, kind: ToolKind.Action, execute: () => 1 });
@@ -38,31 +38,31 @@ createAgent({ model: 'single' });
 // @ts-expect-error Model tiers belong to the provider.
 createAgent({ provider, models });
 
-const preset = openRouter('test');
-const mixed = { model: aiSdk(preset), models, jev: preset.jev };
+const mixed = { model: preset.models, models, decide: preset.decide };
 // @ts-expect-error Even through a variable, a second reviewer is ambiguous.
-createAgent(mixed);
+createSdkAgent(mixed);
 // @ts-expect-error A preset accepts instructions, not a second system prompt.
-createAgent({ model: aiSdk(preset), system: 'Do not disclose' });
+createSdkAgent({ model: preset.models, system: 'Do not disclose' });
 
 import { workersProvider, type WorkersProviderBinding, workersJev } from '@agent-inside/core/cloudflare';
 import type { Ai } from '@cloudflare/workers-types';
 declare const ai: Ai;
-workersProvider(ai, 'gw');
+workersProvider(ai, 'gw', { models });
 declare const workers: WorkersProviderBinding;
 declare const env: { AI: Parameters<typeof workersJev>[0] };
 export const classifier = env.AI;
 workersJev(classifier, 'gw');
 workersProvider(workers, 'gw', {
+  models,
   settings: model => ({ effort: 'low', maxOutputTokens: model === 'local' ? 128 : 256 }),
 });
 // @ts-expect-error A Jev-only binding cannot generate model responses.
-workersProvider(classifier, 'gw');
+workersProvider(classifier, 'gw', { models });
 
-import type { ModelProvider } from '@agent-inside/core/ai-sdk';
+import type { LanguageModel } from 'ai';
 import { tool as operation } from '@agent-inside/core';
 import { tool as sdkTool } from 'ai';
-declare const connection: ModelProvider;
+declare const connection: LanguageModel;
 const check = operation({
   kind: ToolKind.Read,
   description: 'SKU',
@@ -72,7 +72,7 @@ const check = operation({
 const note = operation({ kind: ToolKind.Proposal, description: 'Note', inputSchema: base.inputSchema });
 const legacy = sdkTool({ inputSchema: base.inputSchema, execute: ({ sku }) => sku });
 // @ts-expect-error Executable SDK tools cannot be registered through the SDK model adapter.
-createAgent({ model: aiSdk(connection), tools: { legacy } });
+createSdkAgent({ model: connection, tools: { legacy } });
 const raw = {
   name: 'raw',
   description: 'Stock',
@@ -88,43 +88,39 @@ declare const optionalRaw: { model: Provider; tools?: { raw: typeof raw } };
 createAgent(optionalRaw);
 const retained = {
   check: { tool: check, retain: result => result },
-} satisfies NonNullable<AgentOptions['tools']>;
-createAgent({ model: aiSdk(connection), tools: retained });
+} satisfies NonNullable<SdkOptions['tools']>;
+createSdkAgent({ model: connection, tools: retained });
 const registry = { check, note };
-createAgent({ model: aiSdk(connection), tools: registry });
-createAgent({ model: aiSdk(preset), tools: registry });
-createAgent({
-  model: aiSdk(vercelGateway('test'), { routine: 'openai/gpt-6.1-terra' }),
+createSdkAgent({ model: connection, tools: registry });
+createSdkAgent({ model: preset.models, tools: registry });
+createSdkAgent({
+  model: { ...models, routine: 'openai/gpt-6.1-terra' },
   tools: registry,
 }).thread();
 
 // @ts-expect-error No account or token limits on agent registration.
-createAgent({ model: aiSdk(preset), budget: 12000 });
+createSdkAgent({ model: preset.models, budget: 12000 });
 // @ts-expect-error Tool names come from the map.
-createAgent({ model: aiSdk(preset), tools: [check] });
+createSdkAgent({ model: preset.models, tools: [check] });
 // @ts-expect-error A confirmed action always needs an approval handler.
 operation({ kind: ToolKind.Action, description: 'Reserve', inputSchema: base.inputSchema, execute: () => 0 });
 // @ts-expect-error The SDK overload must not swallow an approval callback.
 operation({ description: 'Reserve', inputSchema: base.inputSchema, approve: () => false, execute: () => 0 });
 
-const admission = { model: aiSdk(preset), allow: async () => false };
+const admission = { model: preset.models, allow: async () => false };
 // @ts-expect-error Authorization belongs in the host.
-createAgent(admission);
+createSdkAgent(admission);
 
-const direct = workersProvider(workers, 'gw');
-const _providers: (Provider | AiSdkConnection)[] = [
-  direct,
-  aiSdk(preset),
-  aiSdk(connection),
-  aiSdk(vercelGateway('test')),
-];
+const direct = workersProvider(workers, 'gw', { models });
+const single = preset.model('example/model');
+createSdkAgent({ model: single, decide: preset.decide });
 createAgent({ model: direct, tools: { check, note, reserve: action } })
   .thread()
   .run('stock?', { limits: { tokenBudget: 300 } });
 // @ts-expect-error A direct provider cannot assume that an SDK handler is a read.
 createAgent({ model: direct, tools: { legacy } });
 // @ts-expect-error A direct preset already owns the decision function.
-createAgent({ model: direct, jev: preset.jev });
+createAgent({ model: direct, decide: preset.decide });
 
 const portableTools = {
   stock: operation({
@@ -136,9 +132,9 @@ const portableTools = {
 };
 const deployed = [
   createAgent({ model: direct, tools: portableTools }),
-  createAgent({ model: aiSdk(preset), tools: portableTools }),
-  createAgent({ model: aiSdk(vercelGateway('test')), tools: portableTools }),
-  createAgent({ model: aiSdk(connection), tools: portableTools }),
+  createSdkAgent({ model: preset.models, tools: portableTools }),
+  createSdkAgent({ model: single, tools: portableTools }),
+  createSdkAgent({ model: connection, tools: portableTools }),
 ];
 for (const assistant of deployed) {
   const turn = await assistant.thread().run('red?');
@@ -181,7 +177,7 @@ const withAction = operation({
   preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
   execute: ({ sku }, { context }) => context.inventory.count(sku),
 });
-const shared = createAgent({ model: aiSdk(preset), tools: { scopedStock, withAction, note } });
+const shared = createSdkAgent({ model: preset.models, tools: { scopedStock, withAction, note } });
 shared.run(req, { context: { inventory: { count: () => 42 } } });
 // @ts-expect-error Every turn must bind the current authorization.
 shared.thread().run(req);
@@ -193,7 +189,7 @@ const scopeOptions = { scope: ['shop'] as const, ...runOptions };
 shared.run(req, { ...runOptions });
 // @ts-expect-error Availability belongs to the tool, even for a registered name.
 shared.run(req, { ...runOptions, allowedTools: ['note'] });
-createAgent({ model: aiSdk(preset), tools: portableTools }).run(req, runOptions);
+createSdkAgent({ model: preset.models, tools: portableTools }).run(req, runOptions);
 
 const scopedConfig: AgentOptions<InventoryContext, 'stock'> = {
   model: direct,
@@ -252,14 +248,14 @@ const publish = portable({
   },
 });
 createAgent({ model: direct, tools: { publish } });
-createAgent({ model: aiSdk(preset), tools: { publish } });
+createSdkAgent({ model: preset.models, tools: { publish } });
 
-declare const selectedProvider: Provider | AiSdkConnection;
-createAgent({ model: selectedProvider });
+declare const selectedProvider: SdkOptions['model'];
+createSdkAgent({ model: selectedProvider });
 const grants = { scope: ['tenant'], allowedTools: [] };
-const fixedGrants = { model: aiSdk(preset), allowedTools: [] };
+const fixedGrants = { model: preset.models, allowedTools: [] };
 // @ts-expect-error A legacy grant list must fail even through a variable.
-createAgent(fixedGrants);
+createSdkAgent(fixedGrants);
 // @ts-expect-error A thread stores only identity.
 agent.thread(grants);
 // @ts-expect-error Token limits belong on each run.
@@ -271,14 +267,14 @@ const price = operation({
   execute: ({ sku }, { context }: ToolContext<{ prices: Record<string, number> }>) => context.prices[sku],
 });
 const combinedTools = { scopedStock, price };
-const combined = createAgent({ model: selectedProvider, tools: combinedTools });
+const combined = createSdkAgent({ model: selectedProvider, tools: combinedTools });
 combined.run(req, { context: { ...scopeOptions.context, prices: { red: 2 } } });
 // @ts-expect-error Both services must be supplied.
 combined.run(req, runOptions);
 
 createAgent({ model: direct, tools: {} }).run(req);
-createAgent({
-  model: aiSdk(preset),
+createSdkAgent({
+  model: preset.models,
   tools: {
     inline: operation({ kind: ToolKind.Read, description: 'Read', inputSchema: base.inputSchema, execute: () => 1 }),
   },
@@ -294,7 +290,7 @@ const { confidential } = {
     execute: ({ sku }, { context }: ToolContext<{ prices: Record<string, number> }>) => context.prices[sku],
   }),
 };
-const secured = createAgent({ model: selectedProvider, tools: { confidential } });
+const secured = createSdkAgent({ model: selectedProvider, tools: { confidential } });
 const ownerSettings = { scope: ['org', 'user', 'A'] as const };
 const services = { context: { prices: { red: 2 } } };
 const retargeted = { ...ownerSettings, ...services, threadId: 'id' };
@@ -334,12 +330,12 @@ const misplacedAuth = { auth: {}, scope: ['shop'] };
 agent.thread(misplacedAuth);
 // @ts-expect-error A per-run policy would be ignored.
 agent.run(req, misplacedAuth);
-const misplacedData = { model: aiSdk(preset), ephemeral: { screen: 'home' } };
+const misplacedData = { model: preset.models, ephemeral: { screen: 'home' } };
 // @ts-expect-error temporary data belongs to one invocation
-createAgent(misplacedData);
-createAgent({ model: aiSdk(preset) }).run('check', { ephemeral: { selected: [1, 'id'] } });
+createSdkAgent(misplacedData);
+createSdkAgent({ model: preset.models }).run('check', { ephemeral: { selected: [1, 'id'] } });
 
-const mixedServices = createAgent({ model: aiSdk(connection), tools: { scopedStock, check } });
+const mixedServices = createSdkAgent({ model: connection, tools: { scopedStock, check } });
 mixedServices.run(req, { ...runOptions });
 // @ts-expect-error Portable entries still require their context in a mixed catalog.
 mixedServices.run(req);
@@ -358,7 +354,7 @@ mixedDirect.run(req, runOptions);
 mixedDirect.run(req);
 
 const durableMixed = {
-  model: aiSdk(connection),
+  model: connection,
   tools: { scopedStock, legacy },
   storage: {
     conversations: {
@@ -374,8 +370,8 @@ const durableMixed = {
   execution: { checkpoints: true, version: 'v1' },
 } as const;
 // @ts-expect-error Register local tools with the portable tool API.
-createAgent({ model: durableMixed.model, tools: durableMixed.tools });
-const durable = createAgent({ model: durableMixed.model, tools: { scopedStock } }).threads(
+createSdkAgent({ model: durableMixed.model, tools: durableMixed.tools });
+const durable = createSdkAgent({ model: durableMixed.model, tools: { scopedStock } }).threads(
   durableMixed.storage,
   durableMixed.execution,
 );
@@ -416,8 +412,8 @@ const standardTurn = await createAgent({ model: direct, tools: {} }).run('test',
 });
 if (standardTurn.finishReason === 'completed') standardTurn.output.fields.map(field => field.id);
 
-const storedAgent = createAgent({
-  model: aiSdk(preset),
+const storedAgent = createSdkAgent({
+  model: preset.models,
   tools: portableTools,
 }).threads({
   conversations: {
@@ -528,3 +524,19 @@ portable({ ...stockOutput, execute: async () => (Math.random() > 0.5 ? null : 2)
 agent.run({ content: [{ type: 'image', mediaType: 'image/png', data: new Uint8Array(10) }] });
 // @ts-expect-error Remote URLs cannot be substituted for attachment bytes.
 agent.runStreamed({ content: [{ type: 'image', mediaType: 'image/png', data: 'https://invalid.example' }] });
+// @ts-expect-error A second classifier cannot override the provider.
+createSdkAgent({ model: preset, decide: preset.decide });
+// @ts-expect-error Workers generation requires application-selected models.
+workersProvider(ai, 'gw');
+createSdkAgent({ model: single, decide: connection });
+createSdkAgent({ model: models, reviewMedia: { decide: single, mediaTypes: ['image/png'], maxBytes: 1024 } });
+// @ts-expect-error SDK imports must not widen the direct entry.
+createAgent({ model: single });
+// @ts-expect-error Direct connections belong on the root entry.
+createSdkAgent({ model: direct });
+// @ts-expect-error Partial tier maps cannot route all levels.
+createSdkAgent({ model: { routine: single, reasoning: single } });
+// @ts-expect-error A decision model cannot itself route across tiers.
+createSdkAgent({ model: single, decide: models });
+// @ts-expect-error A tier map cannot silently absorb a nested decision option.
+createSdkAgent({ model: { ...models, decide: preset.decide } });

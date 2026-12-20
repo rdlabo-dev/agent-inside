@@ -1,10 +1,10 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import signatures from '../../test/fixtures/tool-contract/read-signatures.json' with { type: 'json' };
 import test from 'node:test';
 import { replay } from '../replay.mjs';
 import { candidates, compareStart, journey } from './dependencies.mjs';
-import { createAgent, tool } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 
 test('the available entry point follows the selected record without any tool calls', async () => {
@@ -39,7 +39,7 @@ test('an offered read still rejects a foreign ID with the same name and type', a
     {
       next({ prompt }) {
         if (tried) {
-          assert.equal(prompt.at(-1).content[0].output.value, 'Unverified target');
+          assert.equal(prompt.at(-1).content[0].output.value, 'Error: Unverified target');
           return { text: 'Which store?' };
         }
         tried = true;
@@ -104,7 +104,7 @@ for (const workers of [true, false])
         bottles: read('Wines', { storeId: z.string() }, { bottleId: z.string() }, { bottleId: 'B' }),
         detail: read('Detail', { bottleId: z.string() }, { vintage: z.number() }, { vintage: 2021 }),
       };
-      const thread = createAgent({ model: workers ? provider : aiSdk(provider), tools }).thread();
+      const thread = createAgent({ model: workers ? provider : sdkOptions(provider), tools }).thread();
       const context = { storeId: 'private' };
       assert.equal((await thread.run('List wines', { context })).text, '2021');
       assert.equal((await thread.run('List groups instead', { context })).text, '青空');
@@ -146,7 +146,7 @@ for (const direct of [true, false])
       stores: read({ groupId: z.string() }, { storeId: z.string() }),
       groups: read({}, { groupId: z.string() }),
     };
-    const agent = createAgent({ model: direct ? provider : aiSdk(provider), tools: reads });
+    const agent = createAgent({ model: direct ? provider : sdkOptions(provider), tools: reads });
     for (const ephemeral of [{}, { groupId: 'G' }, { storeId: 'S' }, { bottleId: 'B' }, { storeId: 1 }])
       await agent.run('Which wine?', { ephemeral, context: { bottleId: 'private' } });
     assert.deepEqual(offers, Array(5).fill(Object.keys(reads)));
@@ -217,9 +217,14 @@ for (const direct of [true, false])
         },
       }),
     };
-    const result = await createAgent({ model: direct ? provider : aiSdk(provider), tools }).run(
+    const result = await createAgent({ model: direct ? provider : sdkOptions(provider), tools }).run(
       'Look up the product ID and report sales.',
     );
+    if (!direct) {
+      const generations = result.usage.calls.filter(call => call.stage === 'generate');
+      assert.equal(generations.length, 4);
+      assert.equal(generations[0].tokens, 67);
+    }
     assert.equal(result.text, 'seven');
     assert.deepEqual(calls, ['product', 'sales']);
     assert.equal(steps.length, 0);
@@ -267,7 +272,7 @@ for (const direct of [true, false])
         },
       }),
     };
-    await createAgent({ model: direct ? provider : aiSdk(provider), tools }).run(
+    await createAgent({ model: direct ? provider : sdkOptions(provider), tools }).run(
       'List groups. Do not remove anything.',
     );
     assert.deepEqual({ writes, reads }, { writes: 0, reads: 1 });
@@ -295,7 +300,7 @@ test('a hidden producer cannot increase the SDK generation budget', async () => 
       execute: ({ value }) => ({ value }),
     }),
   };
-  await createAgent({ model: aiSdk(provider), tools }).run('Read records');
+  await createAgent({ model: sdkOptions(provider), tools }).run('Read records');
   assert.equal(count, 5);
 });
 
@@ -344,7 +349,7 @@ for (const direct of [true, false])
       search: read({ name: field }),
       lookup: read({ id: field }),
     };
-    await createAgent({ model: direct ? provider : aiSdk(provider), tools }).run('Search for a wine');
+    await createAgent({ model: direct ? provider : sdkOptions(provider), tools }).run('Search for a wine');
     assert.deepEqual(summaries[0], [...signatures, 'wines(keyword, storeId, limit)', 'search(name)', 'lookup(id)']);
     assert.deepEqual(offers[1].filter(t => Object.hasOwn(tools, t)).sort(), Object.keys(tools).sort());
   });
@@ -382,6 +387,6 @@ for (const direct of [true, false])
         execute: () => assert.fail(),
       }),
     };
-    await createAgent({ model: direct ? provider : aiSdk(provider), tools }).run('Compare first and second');
+    await createAgent({ model: direct ? provider : sdkOptions(provider), tools }).run('Compare first and second');
     assert.deepEqual(calls, ['first', 'second']);
   });

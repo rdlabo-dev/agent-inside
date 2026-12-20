@@ -1,7 +1,8 @@
+import { scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
 // Fictional wine detail page. The host owns the selection and the order book.
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { createAgent, tool } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 import { lockedStore } from '../../sdk/typescript/core/test/action-fixture.mjs';
 import { observe } from './observe.mjs';
 import { replay } from '../replay.mjs';

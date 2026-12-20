@@ -1,3 +1,4 @@
+import { openAiModels } from '../../examples/typescript/support/models.mjs';
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -81,7 +82,7 @@ function fixed(base, model, events, wire) {
           });
           return result;
         },
-        async jev(input, signal) {
+        async decide(input, signal) {
           if (input.questions.difficulty)
             return {
               answers: { difficulty: { type: 'choice', choice: 'routine', confidence: 1 } },
@@ -89,7 +90,7 @@ function fixed(base, model, events, wire) {
               cost: 0,
             };
           wire?.push(structuredClone(input));
-          const result = await client.jev(input, signal);
+          const result = await client.decide(input, signal);
           events.push({
             stage: 'review',
             ...reported(result),
@@ -124,7 +125,7 @@ async function runCase(task, engine, { binding, gateway, model, limits }, wire) 
   const calls = [],
     events = [];
   const base = binding
-    ? workersProvider(binding, gateway)
+    ? workersProvider(binding, gateway, { models: openAiModels('') })
     : replay(
         task.expected.ask
           ? {

@@ -1,6 +1,6 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
 import { isDeepStrictEqual } from 'node:util';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
-import { createAgent } from '@agent-inside/core';
+
 import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { lockedStore } from '../../sdk/typescript/core/test/action-fixture.mjs';
@@ -164,7 +164,7 @@ export async function run(id, channel, live) {
       ),
     };
     const thread = createAgent({
-      model: connection.model ?? aiSdk(connection.provider),
+      model: connection.model ?? sdkOptions(connection.provider),
       tools: { reserve },
     })
       .threads({ conversations: lockedStore() }, { version: '1' })

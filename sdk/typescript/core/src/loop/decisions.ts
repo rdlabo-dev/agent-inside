@@ -11,7 +11,7 @@ import type { ToolCall } from '../types/tool.js';
 import type { Memory } from '../context/compaction.js';
 import { retention } from '../context/retention.js';
 import { measureHandoff, summaryInstructions, summaryParts, maxSummaryLength } from '../context/compaction.js';
-import { readChoice } from '../routing/jev.js';
+import { readChoice } from '../routing/classifier.js';
 import type { DecisionProvider } from '../types/provider.js';
 import { usageLedger } from '../usage/accounting.js';
 import type { Sample } from '../types/usage.js';
@@ -20,7 +20,7 @@ export function decisions(
   question: string,
   options: {
     mediaReview?: { decide: DecisionProvider; parts: readonly import('../types/input.js').InputPart[] };
-    jev: DecisionProvider;
+    decide: DecisionProvider;
     limitTokens?: number;
   },
   observation: Observation,
@@ -28,7 +28,7 @@ export function decisions(
   output?: import('./output.js').OutputContract,
 ) {
   const ledger = usageLedger(observation, options.limitTokens);
-  function decision(stage: 'classify' | 'review', decide = options.jev): DecisionProvider {
+  function decision(stage: 'classify' | 'review', decide = options.decide): DecisionProvider {
     return async input => {
       if (!ledger.canStart()) return undefined;
       return observation.stage(stage, turnSignal, async () => {

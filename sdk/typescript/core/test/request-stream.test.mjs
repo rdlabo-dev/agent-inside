@@ -1,3 +1,4 @@
+import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import { lockedStore } from './action-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -19,7 +20,7 @@ function options(count) {
 }
 
 test('the client receives progress before the read finishes and the same public reply as JSON', async () => {
-  const agent = inventoryAgent(localProvider);
+  const agent = inventoryAgent(sdkOptions(localProvider));
   const ready = Promise.withResolvers();
   let reads = 0;
   let run;
@@ -56,7 +57,7 @@ test('the client receives progress before the read finishes and the same public 
 });
 
 test('streaming keeps early errors as HTTP and does not publish server diagnostics', async () => {
-  const agent = inventoryAgent(localProvider);
+  const agent = inventoryAgent(sdkOptions(localProvider));
   const settings = options(() => 12);
   const unknown = agent.thread({ id: crypto.randomUUID() }).runStreamed(post(), settings);
   assert.equal((await unknown.toResponse()).status, 404);
@@ -72,7 +73,7 @@ test('streaming keeps early errors as HTTP and does not publish server diagnosti
 });
 
 test('disconnect cancels the same invocation', async () => {
-  const agent = inventoryAgent(localProvider);
+  const agent = inventoryAgent(sdkOptions(localProvider));
   const wait = Promise.withResolvers();
   const run = agent.runStreamed(
     post(),
@@ -95,7 +96,7 @@ for (const source of ['request', 'options', 'control']) {
       body: body.readable,
       signal: source === 'request' ? controller.signal : undefined,
     });
-    const agent = inventoryAgent(localProvider);
+    const agent = inventoryAgent(sdkOptions(localProvider));
     let reads = 0;
     const run = agent.runStreamed(request, {
       ...options(() => ++reads),
@@ -114,7 +115,7 @@ for (const source of ['request', 'options', 'control']) {
 
 for (const source of ['request', 'options', 'control']) {
   test(source + ' cancels a queued POST without releasing the preceding turn', async () => {
-    const thread = inventoryAgent(localProvider).thread();
+    const thread = inventoryAgent(sdkOptions(localProvider)).thread();
     const reads = [];
     const { context } = options(sku => {
       reads.push(sku);
@@ -157,7 +158,7 @@ for (const source of ['request', 'options', 'control']) {
 }
 
 test('an error after progress produces a single sanitized terminal event', async () => {
-  const agent = inventoryAgent(localProvider, {
+  const agent = inventoryAgent(sdkOptions(localProvider), {
     conversations: {
       async load() {},
       async save() {
@@ -184,7 +185,7 @@ test('opening SSE keeps the thread locked until storage commits', async () => {
     await release.promise;
     await originalSave(key, value);
   };
-  const thread = inventoryAgent(localProvider, { conversations: store }).thread({ scope: ['venue'] });
+  const thread = inventoryAgent(sdkOptions(localProvider), { conversations: store }).thread({ scope: ['venue'] });
   const settings = { context: options(() => 12).context };
   const first = thread.runStreamed(post(), settings);
   const response = await first.toResponse();
@@ -201,7 +202,7 @@ test('opening SSE keeps the thread locked until storage commits', async () => {
 });
 
 test('budget refusal before progress retains its HTTP status', async () => {
-  const agent = inventoryAgent(localProvider);
+  const agent = inventoryAgent(sdkOptions(localProvider));
   const run = agent.runStreamed(post(), {
     ...options(() => assert.fail('over budget')),
     limits: { tokenBudget: 0 },
@@ -214,7 +215,7 @@ test('budget refusal before progress retains its HTTP status', async () => {
 for (const mode of ['valid', 'invalid', 'cancelled']) {
   test('a slow ' + mode + ' POST keeps its place before the next text turn', async () => {
     const reads = [];
-    const thread = inventoryAgent(localProvider).thread();
+    const thread = inventoryAgent(sdkOptions(localProvider)).thread();
     const { context } = options(sku => {
       reads.push(sku);
       return 12;

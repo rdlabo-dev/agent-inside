@@ -1,8 +1,8 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { createAgent, tool } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { tool } from '@agent-inside/core';
 import { replay } from '../replay.mjs';
 import { confirmedOperation, run, scenarios } from './reservation.mjs';
 
@@ -30,7 +30,7 @@ for (const channel of ['sdk', 'workers']) {
 
   function connect(next) {
     const provider = replay({ next }, channel === 'workers');
-    return { model: channel === 'workers' ? provider : aiSdk(provider) };
+    return { model: channel === 'workers' ? provider : sdkOptions(provider) };
   }
   test(channel + ' respects private previews and explicit visibility before filtering', async () => {
     const options = {

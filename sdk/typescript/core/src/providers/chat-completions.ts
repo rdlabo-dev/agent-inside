@@ -12,17 +12,7 @@ function argumentsOf(value: unknown) {
 }
 
 // The direct runtime uses terminal functions even for text replies.
-export function chatCompletions({
-  baseURL,
-  apiKey,
-  model,
-  reviewer = model,
-}: {
-  baseURL: string;
-  apiKey: string;
-  model: string;
-  reviewer?: string;
-}) {
+export function chatCompletions({ baseURL, apiKey, model }: { baseURL: string; apiKey: string; model: string }) {
   const url = new URL(baseURL);
   if (
     !['http:', 'https:'].includes(url.protocol) ||
@@ -31,8 +21,7 @@ export function chatCompletions({
     url.search ||
     url.hash ||
     !apiKey.trim() ||
-    !model.trim() ||
-    !reviewer.trim()
+    !model.trim()
   )
     throw new TypeError('Expected a Chat Completions base URL, API key and model');
   url.pathname = url.pathname.replace(/\/+$/, '') + '/chat/completions';

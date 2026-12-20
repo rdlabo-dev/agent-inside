@@ -1,3 +1,4 @@
+import { openAiModels } from '../../../../examples/typescript/support/models.mjs';
 import { createAgentClient } from '@agent-inside/core/client';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -15,8 +16,8 @@ for (const kind of ['direct', 'sdk'])
       log = [],
       events = [];
     const sdk = actionSdk(log);
-    sdk.jev = async q => {
-      const r = await localProvider.jev(q);
+    sdk.decide = async q => {
+      const r = await localProvider.decide(q);
       if (r.answers.read) r.answers.read.choice = 'other';
       return r;
     };
@@ -113,6 +114,7 @@ function direct(log, hint = 'other', reviews) {
       },
     },
     'gw',
+    { models: openAiModels('') },
   );
 }
 for (const kind of ['direct', 'sdk'])
@@ -202,8 +204,8 @@ for (const reason of ['arguments', 'lookup'])
     const calls = [],
       choices = [];
     let recovering = false;
-    provider.jev = async input => {
-      const result = await localProvider.jev(input);
+    provider.decide = async input => {
+      const result = await localProvider.decide(input);
       if (recovering && choices.length === 1 && result.answers.review) result.answers.review.choice = reason;
       return result;
     };
@@ -415,9 +417,9 @@ function evidenceProvider(kind, log, reviews) {
     log.push(input.prompt);
     return localProvider.models.routine.doGenerate(input);
   };
-  provider.jev = input => {
+  provider.decide = input => {
     if (input.questions.review) reviews.push(input.state);
-    return localProvider.jev(input);
+    return localProvider.decide(input);
   };
   return provider;
 }
@@ -470,8 +472,8 @@ test('a confirmed action does not resubmit large reads for generation', async ()
   const store = lockedStore(),
     log = [];
   const provider = actionSdk(log);
-  provider.jev = async input => {
-    const reply = await localProvider.jev(input);
+  provider.decide = async input => {
+    const reply = await localProvider.decide(input);
     if (reply.answers.read) reply.answers.read.choice = 'other';
     return reply;
   };
@@ -713,7 +715,7 @@ for (const kind of ['sdk', 'direct']) {
         return { review: choice('accept') };
       }
       const sdk = actionSdk([]);
-      sdk.jev = async ({ questions }) => ({
+      sdk.decide = async ({ questions }) => ({
         tokens: 1,
         answers: questions.difficulty ? { difficulty: choice('routine'), read: choice('other') } : reviewAnswers(),
       });
@@ -764,6 +766,7 @@ for (const kind of ['sdk', 'direct']) {
           },
         },
         'gw',
+        { models: openAiModels('') },
       );
       const result = await register(kind === 'sdk' ? sdk : workers, tools, lockedStore())
         .thread({ scope })
@@ -837,8 +840,8 @@ for (const kind of ['sdk', 'direct'])
 test('parallel calls sharing a frozen result keep their own IDs and one continuation', async () => {
   const shared = Object.freeze({ count: 12 });
   const sdk = actionSdk([]);
-  sdk.jev = async q => {
-    const result = await localProvider.jev(q);
+  sdk.decide = async q => {
+    const result = await localProvider.decide(q);
     if (result.answers.read) result.answers.read.choice = 'other';
     return result;
   };
@@ -946,7 +949,7 @@ for (const kind of ['sdk', 'direct'])
           ? { difficulty: choice('routine'), read: choice('other') }
           : { review: choice(reason === 'review_rejected' ? 'arguments' : 'accept') };
       const sdk = actionSdk([]);
-      sdk.jev = async ({ questions }) => ({ tokens: 1, answers: answers(questions) });
+      sdk.decide = async ({ questions }) => ({ tokens: 1, answers: answers(questions) });
       sdk.models.routine.doGenerate = async () => ({
         content: proposals.map(p => ({
           type: 'tool-call',
@@ -978,6 +981,7 @@ for (const kind of ['sdk', 'direct'])
           },
         },
         'gw',
+        { models: openAiModels('') },
       );
       let calls = 0;
       const stock = tool({ kind: ToolKind.Read, inputSchema, description: 'stock', execute: () => ++calls });
@@ -1031,6 +1035,7 @@ test('failed usage and retry success are each counted once', async () => {
       },
     },
     'gw',
+    { models: openAiModels('') },
   );
   const result = await createAgent({ provider }).run('test', { limits: { tokenBudget: 5000 } });
   assert.equal(result.finishReason, 'completed');
@@ -1053,8 +1058,9 @@ for (const target of ['generation', 'decision', 'workers'])
     }
     const sdk = actionSdk([]);
     if (target === 'generation') sdk.models.routine.doGenerate = fail;
-    else sdk.jev = fail;
-    const provider = target === 'workers' ? workersProvider({ run: fail }, 'gateway') : sdk;
+    else sdk.decide = fail;
+    const provider =
+      target === 'workers' ? workersProvider({ run: fail }, 'gateway', { models: openAiModels('') }) : sdk;
     const result = await createAgent({
       provider,
 
@@ -1301,7 +1307,13 @@ test('an SDK provider tool prevents replay of a transient generation failure', a
       responseHeaders: { 'retry-after': '0' },
     });
   };
-  const search = sdkTool({ type: 'provider', id: 'sample.search', args: {}, inputSchema: z.object({}) });
+  const search = sdkTool({
+    type: 'provider',
+    isProviderExecuted: true,
+    id: 'sample.search',
+    args: {},
+    inputSchema: z.object({}),
+  });
   const result = await createAgent({ provider, tools: { search } }).run('search');
   assert.equal(result.errorCode, 'unavailable');
   assert.deepEqual(attempts, [['provider']]);

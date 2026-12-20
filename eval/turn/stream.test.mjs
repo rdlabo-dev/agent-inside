@@ -1,3 +1,4 @@
+import { openAiModels } from '../../examples/typescript/support/models.mjs';
 import { workersProvider } from '@agent-inside/core/cloudflare';
 import { direct } from './direct.mjs';
 import { fixture, instructions, tasks } from '../../eval/cases.mjs';
@@ -27,6 +28,7 @@ test('stream announces an offered tool only, then cancellation prevents review a
       },
     },
     'qa',
+    { models: openAiModels('') },
   );
   await assert.rejects(
     direct({
@@ -122,6 +124,7 @@ test('non-finite limits cannot become absent during JSON encoding', async () => 
       },
     },
     'qa',
+    { models: openAiModels('') },
   );
   for (const key of ['maxParallelReads', 'maxTokens', 'maxSteps']) {
     for (const value of [NaN, Infinity, -Infinity]) {
@@ -157,7 +160,7 @@ test('a late selection cannot announce a read from an earlier generation', async
         await stale('cancelled');
         return { status: 'calls', calls: [{ name: 'answer_question', args: { message: '3' } }], tokens: 1 };
       },
-      async jev() {
+      async decide() {
         return { answers: { review: { type: 'choice', choice: 'accept', confidence: 1 } }, tokens: 1 };
       },
     };
@@ -244,6 +247,7 @@ test('invalid limits prevent even a metered classifier from starting', async () 
             },
           },
           'qa',
+          { models: openAiModels('') },
         ),
         tools: {},
         question: 'Ready?',
@@ -259,7 +263,7 @@ test('invalid limits prevent even a metered classifier from starting', async () 
 
 test('zero generations skip classification and model calls', async () => {
   const result = await direct({
-    provider: workersProvider({ run: assert.fail }, 'qa'),
+    provider: workersProvider({ run: assert.fail }, 'qa', { models: openAiModels('') }),
     tools: {},
     instructions,
     question: 'Ready?',

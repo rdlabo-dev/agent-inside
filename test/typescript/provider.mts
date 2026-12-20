@@ -27,4 +27,9 @@ connected.transport satisfies import('@agent-inside/core/provider').StructuredTr
 
 // A consumer can re-export inferred capabilities in its own declarations.
 declare const options: ProviderOptions<'local'>;
-export const capabilities = options.capabilities.local;
+export const capabilities = options.capabilities?.local;
+
+defineProvider({ models: 'small', generate: options.generate, decide: 'judge' });
+defineProvider({ models: 'small', generate: options.generate });
+// @ts-expect-error An explicit capability map must cover every configured model.
+defineProvider({ models: 'small', generate: options.generate, capabilities: {} });

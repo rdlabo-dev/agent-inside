@@ -20,7 +20,7 @@ import { inventoryScreen } from './examples/typescript/screen.mjs';
 
 // Called after authentication. Bind inventory to the authorized tenant.
 export function handleScreen(request, env, session) {
-  const provider = workersProvider(env.AI, env.GATEWAY_ID);
+  const provider = workersProvider(env.AI, env.GATEWAY_ID, { models: 'gpt-6-luna' });
   const screen = inventoryScreen(provider);
   return screen.handle(request, {
     context: { inventory: session.inventory, canReadInventory: session.canReadStock },

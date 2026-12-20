@@ -51,10 +51,9 @@ Register the model and tools once per worker and bind the conversation store. At
 resolve their permissions. Use a thread to inspect the result before saving the session.
 
 ```ts
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 import { tool, ToolKind, type ToolContext, type AgentStorage } from '@agent-inside/core';
-import { openRouter } from '@agent-inside/core/openrouter';
+import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { z } from 'zod';
 
 type Services = { canReadStock: boolean; inventory: { count(sku: string): Promise<number> } };
@@ -69,7 +68,7 @@ const stock = tool({
 
 // Server startup
 declare const key: string, storage: AgentStorage;
-const agent = createAgent({ model: aiSdk(openRouter(key)), tools: { stock } }).threads(storage);
+const agent = createAgent({ model: createOpenRouter({ apiKey: key })('openai/gpt-6-luna'), tools: { stock } }).threads(storage);
 
 // Called for each authenticated POST
 type Session = { canReadStock: boolean; tenantId: string; userId: string; threadId?: string };

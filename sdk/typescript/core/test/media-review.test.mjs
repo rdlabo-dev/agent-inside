@@ -1,9 +1,9 @@
+import { createAgent } from '@agent-inside/core/ai-sdk';
+import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MockLanguageModelV3 } from 'ai/test';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
-import { aiSdkDecisions } from '@agent-inside/core/ai-sdk';
+import { MockLanguageModelV4 } from 'ai/test';
+
 import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { actionSdk } from './action-fixture.mjs';
@@ -38,7 +38,7 @@ function setup(reviewMedia) {
     },
   });
   const agent = createAgent({
-    model: aiSdk(provider),
+    ...sdkOptions(provider),
     tools: { reserve },
   });
   return { agent, actions, log, events };
@@ -98,7 +98,7 @@ test('media review refuses MIME mismatches, files and oversized inputs before an
 for (const unsupported of [true, false]) {
   test('SDK reviewer ' + (unsupported ? 'cannot approve ignored files' : 'sees ordered file parts'), async () => {
     const prompts = [];
-    const model = new MockLanguageModelV3({
+    const model = new MockLanguageModelV4({
       modelId: 'review',
       async doGenerate({ prompt }) {
         prompts.push(prompt);
@@ -110,7 +110,7 @@ for (const unsupported of [true, false]) {
         };
       },
     });
-    const { agent, actions } = setup({ ...rule, decide: aiSdkDecisions(model) });
+    const { agent, actions } = setup({ ...rule, decide: model });
     const result = await agent.run({ content });
     const parts = prompts[0].at(-1).content;
     assert.doesNotMatch(parts[0].text, /image\/png|audio\/wav|V1hZWg/);
@@ -126,7 +126,7 @@ for (const unsupported of [true, false]) {
 
 for (const tokens of [496, 700, undefined]) {
   test('final media review stops at the limit or on missing usage: ' + tokens, async () => {
-    const model = new MockLanguageModelV3({
+    const model = new MockLanguageModelV4({
       modelId: 'stock',
       async doGenerate() {
         return {
@@ -138,7 +138,7 @@ for (const tokens of [496, 700, undefined]) {
       },
     });
     const agent = createAgent({
-      model: aiSdk({
+      ...sdkOptions({
         ...actionSdk([]),
         models: { routine: model, reasoning: model, advanced: model },
         media: { stock: rule },

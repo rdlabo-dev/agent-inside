@@ -1,14 +1,14 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 import { threadSnapshot } from '../sdk/typescript/core/dist/context/snapshot.js';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { tool } from '@agent-inside/core';
 import { localProvider } from '../examples/typescript/support/local-provider.mjs';
 import { lookup } from '../examples/typescript/support/inventory.mjs';
 
 // Hold the result size and summary constant to isolate storage growth.
-const model = new MockLanguageModelV3({
+const model = new MockLanguageModelV4({
   modelId: 'local',
   async doGenerate(request) {
     const result = await localProvider.models.routine.doGenerate(request);
@@ -33,7 +33,7 @@ const conversations = {
   },
 };
 function build() {
-  return createAgent({ model: aiSdk(provider), tools }).threads({ conversations });
+  return createAgent({ model: sdkOptions(provider), tools }).threads({ conversations });
 }
 let thread = build().thread({ scope: ['local'] });
 const rows = [];

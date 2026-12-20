@@ -4,7 +4,7 @@ import type { DecisionProvider, StructuredTransport } from '@agent-inside/core/p
 
 export function stockAssistant(
   models: Record<'routine' | 'reasoning' | 'advanced', string>,
-  jev: DecisionProvider,
+  decide: DecisionProvider,
   transport: StructuredTransport,
   readStock: (sku: string) => Promise<number>,
 ) {
@@ -16,5 +16,5 @@ export function stockAssistant(
     execute: async ({ sku }) => ({ sku, count: await readStock(sku) }),
   });
 
-  return createAgent({ model: { models, jev, transport }, tools: { lookup } });
+  return createAgent({ model: { models, decide, transport }, tools: { lookup } });
 }

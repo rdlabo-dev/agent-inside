@@ -8,6 +8,7 @@ on:
       - 'sdk/typescript/core/**'
       - 'test/python-client.mjs'
       - 'test/sdk-contract.mjs'
+      - 'test/model-fixture.mjs'
       - 'test/packed-contract.sh'
       - 'test/conformance.test.mjs'
       - 'sdk/typescript/auth/**'

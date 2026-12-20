@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { agentError, readAgentRequest } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 import { createAgentClient } from '@agent-inside/core/client';
 import { createMcpServer } from '@agent-inside/mcp';
 import { connect } from '../support/local-auth.mjs';
@@ -10,7 +9,7 @@ import { auth, offlineRead, Scope, context, tools } from '../support/staff.mjs';
 
 // The offline model calls the shortage read with the SKU supplied by the user.
 const { provider } = offlineRead('shortage');
-const agent = createAgent({ model: aiSdk(provider), tools });
+const agent = createAgent({ model: provider.models, decide: provider.decide, tools });
 const mcp = createMcpServer({ name: 'restaurant', version: '1', tools, auth });
 const shortage = z.strictObject({ sku: z.string(), missing: z.int().nonnegative() });
 const estimate = shortage.extend({ budget: z.int().nonnegative() });

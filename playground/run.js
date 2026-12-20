@@ -1,11 +1,12 @@
-import { createAgent, memoryThreadStore } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { memoryThreadStore } from '@agent-inside/core';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 import { demoSession, demos } from './demos.js';
 
 export async function connect(kind, key) {
   if (!key.trim()) throw Error('Missing key');
-  if (kind === 'OpenRouter') return (await import('@agent-inside/core/openrouter')).openRouter(key.trim());
-  if (kind === 'Vercel') return (await import('@agent-inside/core/vercel')).vercelGateway(key.trim());
+  if (kind === 'OpenRouter')
+    return (await import('../examples/typescript/support/openrouter.mjs')).openRouter(key.trim());
+  if (kind === 'Vercel') return (await import('../examples/typescript/support/vercel.mjs')).vercelGateway(key.trim());
   throw Error('Unknown provider');
 }
 
@@ -29,7 +30,7 @@ function scripted(demo, current) {
   const choice = choice => ({ type: 'choice', choice, confidence: 1 });
   return {
     models: { routine: 'routine', reasoning: 'reasoning', advanced: 'advanced' },
-    async jev({ questions, state }) {
+    async decide({ questions, state }) {
       const turn = current();
       if (questions.difficulty)
         return {
@@ -44,7 +45,7 @@ function scripted(demo, current) {
     },
     model(modelId) {
       return {
-        specificationVersion: 'v3',
+        specificationVersion: 'v4',
         provider: 'local',
         modelId,
         supportedUrls: {},
@@ -80,9 +81,9 @@ function scripted(demo, current) {
 function observe(provider, current) {
   return {
     models: provider.models,
-    async jev(input, signal) {
+    async decide(input, signal) {
       const trace = current().trace;
-      const result = await provider.jev(input, signal);
+      const result = await provider.decide(input, signal);
       if (input.questions.review)
         trace.reviews.push({
           state: input.state,
@@ -141,7 +142,8 @@ export function createSession(id, provider) {
   const demo = demos[id];
   let turn;
   const current = () => turn;
-  const model = aiSdk(observe(provider ?? scripted(demo, current), current));
+  const observed = observe(provider ?? scripted(demo, current), current);
+  const model = Object.fromEntries(Object.entries(observed.models).map(([tier, id]) => [tier, observed.model(id)]));
   function onEvent(event) {
     if (
       event.type.endsWith('.completed') ||
@@ -149,7 +151,7 @@ export function createSession(id, provider) {
     )
       turn.trace.events.push(event);
   }
-  const options = { model, tools: demo.tools };
+  const options = { model, decide: observed.decide, tools: demo.tools };
   const thread = createAgent(options).thread(demo.context ? { scope: ['shop', 'alice'] } : {});
   return demoSession(demo, provider, async (question, call) => {
     const trace = { model: [], reviews: [], events: [] };

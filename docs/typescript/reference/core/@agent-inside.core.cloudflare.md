@@ -18,6 +18,14 @@ Request overrides and the default generation output limit.
 maxOutputTokens?: number;
 ```
 
+##### models
+
+```ts
+models: string | (Readonly<Record<Tier, string>>);
+```
+
+OpenAI model IDs without the gateway prefix.
+
 ##### timeoutMs?
 
 ```ts
@@ -97,7 +105,7 @@ Jev decision function backed by the Workers AI gateway.
 function workersProvider(
   ai: WorkersProviderBinding,
   gatewayId: string,
-  options?: WorkersProviderOptions,
+  options: WorkersProviderOptions,
 ): StructuredFactory & object;
 ```
 
@@ -109,7 +117,7 @@ Structured provider (Jev + Responses transport) backed by Workers bindings.
 | ----------- | --------------------------------------------------- |
 | `ai`        | [`WorkersProviderBinding`](#workersproviderbinding) |
 | `gatewayId` | `string`                                            |
-| `options?`  | [`WorkersProviderOptions`](#workersprovideroptions) |
+| `options`   | [`WorkersProviderOptions`](#workersprovideroptions) |
 
 #### Returns
 

@@ -1,3 +1,4 @@
+import { openAiModels } from '../../../../examples/typescript/support/models.mjs';
 import { historyKey, threadKey } from '../dist/conversation/thread-store.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -277,7 +278,7 @@ for (const route of ['sdk', 'workers'])
       };
     }
     const sdk = actionSdk([]);
-    sdk.jev = async input => decide(input);
+    sdk.decide = async input => decide(input);
     sdk.models.routine.doGenerate = async ({ prompt }) => {
       seen.push(prompt);
       return {
@@ -311,6 +312,7 @@ for (const route of ['sdk', 'workers'])
         },
       },
       'gw',
+      { models: openAiModels('') },
     );
     for (let i = 0; i < 2; i++) {
       const agent = createAgent({

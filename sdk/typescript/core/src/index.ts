@@ -5,7 +5,8 @@ export type { ExecutionConfig } from './types/approval.js';
 export type { ToolPreview } from './tools/preview.js';
 export { FinishReason, type AgentEvent } from './types/events.js';
 export { createAgent } from './agent/create.js';
-export type { AgentOf, AgentOptions, Provider } from './agent/create.js';
+export type { AgentOptions, Provider } from './agent/create.js';
+export type { AgentOf } from './agent/assemble.js';
 
 export type { Agent, ScopedAgent, Thread, StreamedRun, RunEvent } from './types/agent.js';
 export type { RunOptions, ThreadRunOptions } from './agent/request.js';
@@ -23,4 +24,4 @@ export type { ThreadStore } from './conversation/thread-store.js';
 export { AgentErrorCode, agentError, errorMessage } from './transport/errors.js';
 export { readAgentRequest } from './transport/input.js';
 
-export type { ThreadStorage as AgentStorage } from './agent/create.js';
+export type { ThreadStorage as AgentStorage } from './agent/assemble.js';

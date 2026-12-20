@@ -11,15 +11,10 @@ uses Jev for routing and review. Configure both on the server.
 The direct example uses `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` on the server and sends
 paid requests. Log `turn.usage` inside the loop to inspect each turn.
 
-For the AI SDK preset, the default tiers are `openai/gpt-6-luna`, `openai/gpt-6.1-terra` and
-`openai/gpt-6.3-astra`. Jev considers the question and recent turns. Each call
-returns its own usage, including checks before tool dispatch.
-
-For custom credentials, deadlines or a different endpoint, build the
-connection with your own clients and model IDs.
+Choose the generation model in your application. Install `@openrouter/ai-sdk-provider` for generation and `@openrouter/sdk` for optional Jev decisions.
 
 ```js
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 import { openRouterJev } from '@agent-inside/core/openrouter';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { OpenRouter } from '@openrouter/sdk';
@@ -28,13 +23,12 @@ const apiKey = process.env.OPENROUTER_API_KEY;
 if (!apiKey) throw new Error('Set OPENROUTER_API_KEY');
 const chat = createOpenRouter({ apiKey });
 const client = new OpenRouter({ apiKey });
-const model = aiSdk({
-  models: {
-    routine: chat('openai/gpt-6-luna'),
-    reasoning: chat('openai/gpt-6.1-terra'),
-    advanced: chat('openai/gpt-6.3-astra'),
-  },
-  jev: openRouterJev(client.alpha.decisions),
+const id = process.env.OPENROUTER_MODEL;
+if (!id) throw new Error('Set OPENROUTER_MODEL');
+const agent = createAgent({
+  model: chat(id),
+  tools,
+  decide: openRouterJev(client.alpha.decisions),
 });
 ```
 

@@ -13,18 +13,14 @@ type GenerationUsage = ModelUsage & { model: string };
 /** Normalize AI SDK usage fields into a metered `Sample` shape. */
 export function aiSdkUsage(
   model: LanguageModel,
-  result: Pick<Awaited<ReturnType<typeof generateText>>, 'totalUsage' | 'providerMetadata'> & {
-    usage?: { raw?: unknown };
-  },
+  result: Pick<Awaited<ReturnType<typeof generateText>>['finalStep'], 'usage' | 'providerMetadata'>,
 ): GenerationUsage {
-  const usage = result.totalUsage;
-  const metadata = result.providerMetadata;
-  // The runtime calls generateText once per step. The SDK may strip raw
-  // provider fields from totalUsage while retaining them on the step.
-  const cost = [metadata?.gateway, metadata?.openrouter?.usage, metadata?.cloudflare, usage.raw, result.usage?.raw]
+  // Charge exactly one SDK step, preserving its raw usage and gateway metadata.
+  const { usage, providerMetadata: metadata } = result;
+  const cost = [metadata?.gateway, metadata?.openrouter?.usage, metadata?.cloudflare, usage.raw]
     .map(source => (source && typeof source === 'object' && 'cost' in source ? reportedCost(source.cost) : undefined))
     .find(value => value !== undefined);
-  const raw = result.usage?.raw ?? usage.raw;
+  const raw = usage.raw;
   const total = raw && typeof raw === 'object' && 'total_tokens' in raw ? tokenCount(raw.total_tokens) : undefined;
   // OpenRouter's SDK synthesizes zero counts even when usage is absent.
   const missing = metadata?.openrouter && !raw && usage.totalTokens === 0;
@@ -59,8 +55,8 @@ type Awaitable<T> = T | PromiseLike<T>;
 // Map a generateText/streamText result onto the runtime contract. Every
 // emitted call is returned — the loop marks unoffered or invalid ones in the
 // trajectory rather than dropping them silently. Fields may be PromiseLike
-// (streamText) and are awaited before the mapping; totalUsage (all steps)
-// wins over usage (the last step only). A truncated or failed completion
+// (streamText) and are awaited before the mapping; totalUsage (legacy aggregate)
+// wins over usage if both are supplied. A truncated or failed completion
 // never yields executable calls: 'length' marks every call invalid so the
 // loop retries, while 'error'/'content-filter' report unavailable.
 export async function fromAiSdkResult(result: {

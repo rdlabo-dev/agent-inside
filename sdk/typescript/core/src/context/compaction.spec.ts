@@ -53,7 +53,7 @@ it('retains the original user correction when only a later fragment is selected'
   const driver = decisions(
     'continue',
     {
-      jev: async () => ({
+      decide: async () => ({
         tokens: 1,
         answers: {
           review: { type: 'choice', choice: 'accept' },
@@ -83,7 +83,7 @@ it('sizes a short handoff against the actual escaped history before generation',
   const driver = decisions(
     'next',
     {
-      jev: async () => ({ answers: { review: { type: 'choice', choice: 'accept' } }, tokens: 1 }),
+      decide: async () => ({ answers: { review: { type: 'choice', choice: 'accept' } }, tokens: 1 }),
     },
     new Observation(),
   );
@@ -98,7 +98,7 @@ it('sizes a short handoff against the actual escaped history before generation',
 });
 
 it('keeps the transcript without buying a handoff when even its envelope cannot shrink', async () => {
-  const driver = decisions('next', { jev: async () => undefined }, new Observation());
+  const driver = decisions('next', { decide: async () => undefined }, new Observation());
   const memory = { batch: { through: '1', ids: ['1'], turns: ['x'] } };
   const result = await driver.checkpoint(memory, undefined, async () => {
     throw Error('impossible to shrink');

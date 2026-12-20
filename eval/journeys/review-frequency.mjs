@@ -1,9 +1,9 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
 // Evaluation only. The model, five generations and review questions stay fixed.
 // Run A on the graph build, B–D on the isolated build described in README.
 import { bindTools } from '@agent-inside/core/tools';
 import assert from 'node:assert/strict';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { catalog, summaries } from './review-context.mjs';
 import { instruction } from './review-reads.mjs';
 import { reviewQuestion } from '../../sdk/typescript/core/dist/loop/repair.js';
@@ -35,7 +35,7 @@ export async function runFrequency(provider, variant, task) {
       .filter(t => t.kind === 'read')
       .map(t => t.name),
   );
-  const model = aiSdk({
+  const model = sdkOptions({
     models: provider.models,
     model(id) {
       const source = provider.model(id);
@@ -52,10 +52,10 @@ export async function runFrequency(provider, variant, task) {
       };
       return wrapped;
     },
-    async jev(input, signal) {
+    async decide(input, signal) {
       if (!input.questions.review) {
         assert.ok(!input.questions.read);
-        return provider.jev(input, signal);
+        return provider.decide(input, signal);
       }
       const { links, ...state } = input.state;
       if (variant !== 'A') assert.equal(links, undefined);
@@ -74,7 +74,7 @@ export async function runFrequency(provider, variant, task) {
       if (read) review.criteria.accept += ' ' + instruction;
       state.tools = summaries(tools, names).E;
       assert.doesNotMatch(JSON.stringify(state), /privateDirectory|confidential/);
-      const result = await provider.jev({ ...input, state, questions: { ...input.questions, review } }, signal);
+      const result = await provider.decide({ ...input, state, questions: { ...input.questions, review } }, signal);
       row.verdict = result.answers?.review?.choice ?? 'unavailable';
       return result;
     },

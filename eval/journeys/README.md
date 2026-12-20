@@ -699,7 +699,7 @@ context comparison. All variants send E signatures from the current
 offer to the reviewer, use the same read criterion and five generations,
 and leave the first tool open. Graph links never enter the review input.
 Use `runFrequency(provider, variant, task)` from `review-frequency.mjs`
-with a metered SDK provider exposing model IDs, model(id) and jev.
+with a metered SDK provider exposing model IDs, model(id) and decide.
 The skip is a synthetic zero-token verdict inside this read-only fixture.
 The usage numbers count actual provider requests. Responses still go
 through the reviewer. There is no product setting for this experiment.

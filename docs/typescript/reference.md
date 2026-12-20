@@ -93,7 +93,7 @@ Generated from source comments by `npm run api:update`.
   - `handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
   - `thread` Start a conversation or reopen one by ID. Stored conversations require a trusted scope.
   - `threads` Attach a conversation store and require an owner scope for each thread. Use a store with exclusive locking to support action approvals or checkpoint recovery.
-- `AgentOptions` Model and named tools shared across runs. Supply the caller's context and limits at run time.
+- `AgentOptions` Direct model and named tools shared across runs.
 - `AgentResponse` Successful JSON body or terminal SSE reply, before client validation.
 - `AgentStorage` Conversation storage and optional attachment storage for an agent's threads.
   - `artifacts.put` Store the input parts for later retrieval.
@@ -106,7 +106,7 @@ Generated from source comments by `npm run api:update`.
 - `PortableAction` An action registered with tool() that retains its input schema and required application context.
 - `PortableRead` A read registered with tool() that retains its input schema, result type and required context.
 - `Provider` A provider that also ships default model ids per tier.
-  - `jev` Classify requests and review proposed responses.
+  - `decide` Classify requests and review proposed responses.
   - `transport` Send a structured query to the selected model and return its response and usage.
 - `RunEvent` A streamed progress update or the final run.completed event carrying the result.
 - `RunOptions` Settings for one turn without stored history.
@@ -155,7 +155,6 @@ Generated from source comments by `npm run api:update`.
 - `DirectProvider` Bind a transport to the provider's configured model tiers.
 - `ProviderOptions` Model identifiers, capabilities and callbacks for a direct provider.
   - `generate` Send a structured query to the selected model and return its response and usage.
-  - `decide` Classify requests and review proposals. By default the agent uses the generation transport.
 - `StructuredTransport` Send one model request and report its answer, tool calls or unavailability along with token usage.
 
 ## @agent-inside/core/client
@@ -205,34 +204,54 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `aiSdk` Connect a single model, a tier map with its classifier, or a provider resolving model ids.
-- `aiSdkDecisions` Use an existing structured-output model for routing and review without a separate Decisions API.
+- `createAgent` Create an agent with an AI SDK model and optional independent decisions.
+- `decisions` Use an existing structured-output model for routing and review without a separate Decisions API.
 
 ### Types
 
-- `AiSdkConnection` A configured AI SDK connection for model selection and generation.
-- `ModelProvider` AI SDK models already instantiated by the application.
-  - `jev` The classification and review function.
-  - `reviewMedia.decide` Review the attached media before accepting the response.
+- `AgentOf` Agent with the context requirements and thread capabilities inferred from its tool definitions.
+  - `run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
+  - `run().toResponse` Convert the turn result to an HTTP response. Project structured output before returning it in an HTTP response.
+  - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
+  - `runStreamed().toResponse` Consume the events as an HTTP stream. For structured output, serialize only fields the client may see.
+  - `runStreamed().steer` Queue a correction for this turn. Returns false if the run can no longer accept changes.
+  - `runStreamed().cancel` Request cancellation of pending work. Completed writes remain in effect.
+  - `handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
+  - `thread` Start a conversation or reopen one by ID. Stored conversations require a trusted scope.
+  - `thread().run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
+  - `thread().runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
+  - `thread().runStreamed().toResponse` Consume the events as an HTTP stream. For structured output, serialize only fields the client may see.
+  - `thread().runStreamed().steer` Queue a correction for this turn. Returns false if the run can no longer accept changes.
+  - `thread().runStreamed().cancel` Request cancellation of pending work. Completed writes remain in effect.
+  - `threads` Attach a conversation store and require an owner scope for each thread. Use a store with exclusive locking to support action approvals or checkpoint recovery.
+  - `threads().handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
+  - `threads().thread` Start a conversation or reopen one by ID. Stored conversations require a trusted scope.
+  - `threads().run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
+  - `threads().runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
+  - `threads().runStreamed().toResponse` Consume the events as an HTTP stream. For structured output, serialize only fields the client may see.
+  - `threads().runStreamed().steer` Queue a correction for this turn. Returns false if the run can no longer accept changes.
+  - `threads().runStreamed().cancel` Request cancellation of pending work. Completed writes remain in effect.
+  - `threads().thread().run` Run one turn and inspect finishReason before displaying the reply or requesting approval. Run a turn with an output schema. Read output only when finishReason is completed.
+  - `threads().thread().runStreamed` Start a turn immediately and return controls for progress, corrections and cancellation. Start a turn and follow progress while waiting for the validated output or a stop reason.
+  - `threads().thread().runStreamed().toResponse` Consume the events as an HTTP stream. For structured output, serialize only fields the client may see.
+  - `threads().thread().runStreamed().steer` Queue a correction for this turn. Returns false if the run can no longer accept changes.
+  - `threads().thread().runStreamed().cancel` Request cancellation of pending work. Completed writes remain in effect.
+  - `threads().thread().resume` With interrupts enabled, submit the user's decision for a pending action.
+  - `threads().thread().recover` With checkpoints enabled, continue a run by ID or check the outcome of a claimed write.
+  - `threads().thread().discard` With checkpoints enabled, discard a read or pending approval checkpoint. Returns false if removal is unsafe.
+- `AgentOptions` AI SDK generation, review and named tools for one agent.
 
 ## @agent-inside/core/openrouter
 
 ### Values
 
-- `openRouter` Preset connection for the managed assistant: Jev and three generation tiers.
-  - `reviewMedia.decide` Review the attached media before accepting the response.
-  - `model` Resolve a model id to a LanguageModel.
-  - `jev` The classification and review function.
 - `openRouterJev` Use OpenRouter for Jev decisions.
 
 ## @agent-inside/core/vercel
 
 ### Values
 
-- `vercelGateway` Vercel AI Gateway with Jev decisions and three tool-calling model tiers.
-  - `reviewMedia.decide` Review the attached media before accepting the response.
-  - `model` Resolve a model id to a LanguageModel.
-  - `jev` The classification and review function.
+- `vercelDecisions` Classify and review through the Vercel Gateway Decisions API.
 
 [Full @agent-inside/mcp reference](reference/mcp/README.md)
 

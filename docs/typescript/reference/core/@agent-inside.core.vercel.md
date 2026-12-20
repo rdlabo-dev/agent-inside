@@ -6,20 +6,20 @@
 
 ## Functions
 
-### vercelGateway()
+### vercelDecisions()
 
 ```ts
-function vercelGateway(apiKey: string): PresetProvider;
+function vercelDecisions(key: string): DecisionProvider;
 ```
 
-Vercel AI Gateway with Jev decisions and three tool-calling model tiers.
+Classify and review through the Vercel Gateway Decisions API.
 
 #### Parameters
 
 | Parameter | Type     |
 | --------- | -------- |
-| `apiKey`  | `string` |
+| `key`     | `string` |
 
 #### Returns
 
-`PresetProvider`
+[`DecisionProvider`](@agent-inside.core.provider.md#decisionprovider)

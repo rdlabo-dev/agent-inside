@@ -2,7 +2,7 @@ import { Observation } from '../dist/conversation/observation.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 import { createAgent, tool } from '@agent-inside/core';
 import { fixtureAgent as createAiSdkAgent } from './runtime-fixture.mjs';
 import { defineProvider } from '@agent-inside/core/provider';
@@ -42,12 +42,12 @@ test('agent registration rejects attempts to change the review policy', () => {
   const model = makeDirectProvider({
     onGenerate: async () => ({ status: 'calls', calls: [], tokens: 1 }),
   });
-  const sdk = new MockLanguageModelV3();
+  const sdk = new MockLanguageModelV4();
   assert.throws(() => createAgent({ model, review: 'off' }), /review/);
   assert.throws(
     () =>
       createAiSdkAgent({
-        provider: { models: { routine: sdk, reasoning: sdk, advanced: sdk }, jev: async () => undefined },
+        provider: { models: { routine: sdk, reasoning: sdk, advanced: sdk }, decide: async () => undefined },
         review: null,
       }),
     /review/,
@@ -126,7 +126,7 @@ for (const choice of ['accept', 'retry']) {
     const driver = decisions(
       'next',
       {
-        async jev({ state, questions }) {
+        async decide({ state, questions }) {
           assert.ok(questions.review);
           assert.equal(state.summary, 'Stock was 12 bottles.');
           reviews++;
@@ -149,7 +149,7 @@ for (const choice of ['accept', 'retry']) {
 test('AI SDK reviews the write proposal before dispatch', async () => {
   let reviewCalls = 0;
   let step = 0;
-  const model = new MockLanguageModelV3({
+  const model = new MockLanguageModelV4({
     async doGenerate() {
       step++;
       return {
@@ -176,7 +176,7 @@ test('AI SDK reviews the write proposal before dispatch', async () => {
   const agent = createAiSdkAgent({
     provider: {
       models: { routine: model, reasoning: model, advanced: model },
-      async jev({ questions }) {
+      async decide({ questions }) {
         if ('review' in questions) reviewCalls++;
         const answers = {};
         for (const [key, q] of Object.entries(questions)) {

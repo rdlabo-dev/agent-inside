@@ -1762,10 +1762,10 @@ A user message supplied as plain text or an ordered sequence of text and media p
 ### AgentOptions
 
 ```ts
-type AgentOptions<C extends object = object, N extends string = string> = ModelOptions<C, N>[keyof ModelOptions<C, N>];
+type AgentOptions<C extends object = object, N extends string = string> = object & (object extends C ? object : object);
 ```
 
-Model and named tools shared across runs. Supply the caller's context and limits at run time.
+Direct model and named tools shared across runs.
 
 #### Type Parameters
 
@@ -1773,6 +1773,14 @@ Model and named tools shared across runs. Supply the caller's context and limits
 | ------------------------------------------------------ | ------------ |
 | <a id="type-parameter-c-7"></a> `C` _extends_ `object` | `object`     |
 | <a id="type-parameter-n"></a> `N` _extends_ `string`   | `string`     |
+
+#### Type Declaration
+
+##### model
+
+```ts
+model: Provider & ModelFacts;
+```
 
 ---
 

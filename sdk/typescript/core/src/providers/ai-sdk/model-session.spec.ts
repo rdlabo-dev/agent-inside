@@ -1,12 +1,12 @@
 import { managedRuntime } from './managed.js';
 import { Observation } from '../../conversation/observation.js';
 import { APICallError } from 'ai';
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { createAgent, tool, ToolKind } from '../../index.js';
+import { tool, ToolKind } from '../../index.js';
 import type { DecisionProvider } from '../../types/provider.js';
-import { aiSdk } from './agent.js';
+import { createAgent } from './agent.js';
 
 function call(toolName: string, args: object, toolCallId = 'same') {
   return { type: 'tool-call' as const, toolCallId, toolName, input: JSON.stringify(args) };
@@ -44,7 +44,7 @@ it('resolves the second item after restoring a thread with reused call IDs and o
   let retained: unknown;
   let restored = '';
   let step = 0;
-  const model = new MockLanguageModelV3({
+  const model = new MockLanguageModelV4({
     async doGenerate({ prompt }) {
       step++;
       if (step <= 2) return generation([call('searchWines', { q: step === 1 ? 'first' : 'second' })]);
@@ -63,7 +63,8 @@ it('resolves the second item after restoring a thread with reused call IDs and o
     },
   });
   const agent = createAgent({
-    model: aiSdk({ models: { routine: model, reasoning: model, advanced: model }, jev: accept }),
+    model,
+    decide: accept,
     tools: {
       searchWines: {
         tool: tool({
@@ -104,9 +105,10 @@ it.each(
   ].map(calls => ({ calls })),
 )('does not execute invalid or unrequested batches $calls', async ({ calls }) => {
   const execute = vi.fn(async () => 'unexpected');
-  const model = new MockLanguageModelV3({ doGenerate: async () => generation(calls) });
+  const model = new MockLanguageModelV4({ doGenerate: async () => generation(calls) });
   const agent = createAgent({
-    model: aiSdk({ models: { routine: model, reasoning: model, advanced: model }, jev: accept }),
+    model,
+    decide: accept,
     tools: {
       search: tool({
         kind: ToolKind.Read,
@@ -133,9 +135,10 @@ it('prevents hidden SDK retries after a retryable model failure', async () => {
     responseHeaders: { 'retry-after': '0' },
   });
   const doGenerate = vi.fn().mockRejectedValue(failure);
-  const model = new MockLanguageModelV3({ doGenerate });
+  const model = new MockLanguageModelV4({ doGenerate });
   const agent = createAgent({
-    model: aiSdk({ models: { routine: model, reasoning: model, advanced: model }, jev: accept }),
+    model,
+    decide: accept,
   });
   const result = await agent.run('Find a wine', { limits: { maxRetries: 0 } });
   expect(result.errorCode).toBe('unavailable');
@@ -143,17 +146,17 @@ it('prevents hidden SDK retries after a retryable model failure', async () => {
 });
 
 it('records a direct reply without inventing a review verdict', async () => {
-  const model = new MockLanguageModelV3({
+  const model = new MockLanguageModelV4({
     async doGenerate() {
       return generation('Current booking: 3');
     },
   });
-  const jev: DecisionProvider = async input => {
+  const decide: DecisionProvider = async input => {
     expect(input.questions.review).toBeUndefined();
     return accept(input);
   };
   const result = await managedRuntime({
-    provider: { models: { routine: model, reasoning: model, advanced: model }, jev },
+    provider: { models: { routine: model, reasoning: model, advanced: model }, decide },
   }).run('Wait', { observation: new Observation(), signal: new AbortController().signal });
   expect(result.reply).toBe('Current booking: 3');
   expect(result.trace.flatMap(row => (row.stage === 'generate' ? [row.verdict] : []))).toEqual([undefined]);

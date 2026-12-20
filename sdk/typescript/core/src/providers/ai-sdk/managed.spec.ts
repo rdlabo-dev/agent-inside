@@ -8,15 +8,15 @@ import { managedRuntime } from './managed.js';
 import { tool } from '../../index.js';
 import { tool as sdkTool } from 'ai';
 
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { defineProvider } from '../../provider.js';
-import { createAgent } from '../../index.js';
+import { createAgent as directAgent } from '../../index.js';
 import { openRouterJev } from '../openrouter/decisions.js';
 import type { DecisionProvider } from '../../types/provider.js';
 
-import { aiSdk } from './agent.js';
+import { createAgent } from './agent.js';
 
 function execution(options: Partial<ThreadExecution> = {}): ThreadExecution {
   return {
@@ -39,7 +39,7 @@ function setup(outputs: (string | ReturnType<typeof call>[])[], verdicts: string
   const prompts: unknown[] = [];
   const offered: string[][] = [];
   function model(modelId: string) {
-    return new MockLanguageModelV3({
+    return new MockLanguageModelV4({
       modelId,
       async doGenerate({ prompt, tools }) {
         seen.push(modelId);
@@ -79,7 +79,7 @@ function setup(outputs: (string | ReturnType<typeof call>[])[], verdicts: string
 
 it('keeps the language default and app instructions without tools', async () => {
   const h = setup(['Bonjour']);
-  const assistant = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) });
+  const assistant = createAgent({ model: h.models, decide: h.decide });
   await assistant.run('Greet me in French', { instructions: 'Keep it brief.' });
   expect(JSON.stringify(h.prompts[0])).toContain('Use the requested language');
   expect(JSON.stringify(h.prompts[0])).toContain('Keep it brief.');
@@ -89,7 +89,7 @@ it('blocks wrong arguments and promotes without repeating the read', async () =>
   const h = setup([[call('white')], [call('red', 'b')], '12'], ['retry', 'accept']);
 
   const assistant = managedRuntime({
-    provider: { models: h.models, jev: h.decide },
+    provider: { models: h.models, decide: h.decide },
     tools: h.tools,
   });
   const result = await assistant.run('red stock', execution());
@@ -116,7 +116,7 @@ it('blocks wrong arguments and promotes without repeating the read', async () =>
 
 it('rejects duplicate proposals before spending on review and reports unknown cost', async () => {
   const h = setup([[call('red'), call('red', 'b')], 'clarify']);
-  const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools }).run('red');
+  const result = await createAgent({ model: h.models, decide: h.decide, tools: h.tools }).run('red');
   expect(h.read).not.toHaveBeenCalled();
   expect(h.decide).toHaveBeenCalledTimes(1);
   expect(result.usage.cost).toBeNull();
@@ -126,7 +126,7 @@ it('rejects duplicate proposals before spending on review and reports unknown co
 it('fails closed on a missing review and does not send a rejected reply', async () => {
   const h = setup([[call('red')], 'invented']);
   const result = await managedRuntime({
-    provider: { models: h.models, jev: async () => undefined },
+    provider: { models: h.models, decide: async () => undefined },
     tools: h.tools,
   }).run('red', execution({ limits: { maxSteps: 2 } }));
   expect(h.read).not.toHaveBeenCalled();
@@ -140,7 +140,7 @@ it('keeps compact all-turn history separate from verbatim recent messages and re
   const long = 'stock ' + 'x'.repeat(800);
   const h = setup([[call('red')], long, 'shipping', 'again', '12']);
   const assistant = managedRuntime({
-    provider: { models: h.models, jev: h.decide },
+    provider: { models: h.models, decide: h.decide },
     tools: h.tools,
   });
   let result = await assistant.run('red stock', execution());
@@ -159,7 +159,7 @@ it('keeps compact all-turn history separate from verbatim recent messages and re
 
 it('keeps concurrent turn totals independent and includes OpenRouter decision costs', async () => {
   const h = setup(['one', 'two']);
-  const jev = openRouterJev({
+  const decide = openRouterJev({
     create: async ({ decisionsRequest: { questions } }) => ({
       answers: questions.difficulty
         ? { difficulty: { type: 'choice', choice: 'routine', confidence: 1 } }
@@ -167,7 +167,7 @@ it('keeps concurrent turn totals independent and includes OpenRouter decision co
       usage: { inputTokens: 2, outputTokens: 1, cost: 0.01 },
     }),
   });
-  const assistant = managedRuntime({ provider: { models: h.models, jev } });
+  const assistant = managedRuntime({ provider: { models: h.models, decide } });
   const results = await Promise.all([assistant.run('one', execution()), assistant.run('two', execution())]);
   for (const result of results) {
     expect(result.usage.totalTokens).toBe(10);
@@ -183,7 +183,7 @@ it('retains metered work on errors and never dispatches after cancellation durin
   const agent = managedRuntime({
     provider: {
       models: h.models,
-      async jev(input) {
+      async decide(input) {
         const result = await h.decide(input);
         if (input.questions.review) controller.abort();
         return result;
@@ -199,7 +199,7 @@ it('retains metered work on errors and never dispatches after cancellation durin
   const agent2 = managedRuntime({
     provider: {
       models: failed.models,
-      async jev(input) {
+      async decide(input) {
         if (input.questions.review) throw Error('offline');
         return failed.decide(input);
       },
@@ -217,7 +217,7 @@ it('retains metered work on errors and never dispatches after cancellation durin
 it('does not expose application references in restored prompts or review', async () => {
   const h = setup([[call('red')], '12', '12']);
   const assistant = managedRuntime({
-    provider: { models: h.models, jev: h.decide },
+    provider: { models: h.models, decide: h.decide },
     tools: {
       stock: {
         tool: h.tools.stock,
@@ -234,7 +234,7 @@ it('does not expose application references in restored prompts or review', async
 
 it('reviews and reuses the checkpoint separately from the verbatim tail', async () => {
   const h = setup(['Corrected delivery: Monday', 'Monday', 'still Monday']);
-  const assistant = managedRuntime({ provider: { models: h.models, jev: h.decide }, tools: h.tools });
+  const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide }, tools: h.tools });
   const messages = Array.from({ length: 18 }, (_, i) => 'turn ' + i);
   const first = await assistant.run('when?', execution(), { history: { messages }, recent: messages.slice(-6) });
   expect(first.state.checkpoint).toEqual({ through: '11', summary: 'Corrected delivery: Monday' });
@@ -249,7 +249,7 @@ it('reviews and reuses the checkpoint separately from the verbatim tail', async 
 it('retains the middle of long text until compaction is accepted, including across reload and rejection', async () => {
   const correction = '■'.repeat(350) + 'Correction: Thursday' + '□'.repeat(350);
   const h = setup([...Array(9).fill('ok'), 'wrong', 'retry reply', 'Thursday', 'done'], ['retry', 'accept']);
-  const assistant = managedRuntime({ provider: { models: h.models, jev: h.decide } });
+  const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide } });
   let result = await assistant.run(correction, execution());
   for (let i = 1; i < 9; i++)
     result = await assistant.run('Continue ' + i, execution(), JSON.parse(JSON.stringify(result.state)));
@@ -268,7 +268,7 @@ it('retains the middle of long text until compaction is accepted, including acro
 
 it('feeds the unsummarized middle to generation even after a rejected checkpoint', async () => {
   const h = setup(['incorrect', 'ok'], ['retry', 'accept']);
-  const assistant = managedRuntime({ provider: { models: h.models, jev: h.decide } });
+  const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide } });
   const messages = Array.from({ length: 9 }, (_, i) => [
     'request-' + i + '€'.repeat(1400),
     'reply-' + i + '●'.repeat(500),
@@ -283,14 +283,14 @@ it('feeds the unsummarized middle to generation even after a rejected checkpoint
 
 it('never generates from background alone if the current question cannot fit', async () => {
   const h = setup(['unexpected']);
-  const assistant = managedRuntime({ provider: { models: h.models, jev: h.decide } });
+  const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide } });
   await expect(assistant.run('◆'.repeat(6000), execution())).rejects.toMatchObject({ cause: expect.any(RangeError) });
   expect(h.seen).toEqual([]);
 });
 
 it('includes a pending exchange exactly once in generation and review', async () => {
   const h = setup(['ok']);
-  const assistant = managedRuntime({ provider: { models: h.models, jev: h.decide } });
+  const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide } });
   const messages = ['parcel marker', 'yes', 'x'.repeat(8500), 'y'.repeat(8500), 'last', 'ok'];
   await assistant.run('parcel?', execution(), { history: { messages }, recent: messages });
   expect(JSON.stringify(h.prompts[0]).split('parcel marker')).toHaveLength(2);
@@ -304,10 +304,9 @@ it.each([
   [11, 11],
 ])('refuses further work at %i tokens and charges completed calls', async (limitTokens, tokens) => {
   const h = setup([[call('red')], '12']);
-  const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools }).run(
-    'stock?',
-    { limits: { tokenBudget: limitTokens } },
-  );
+  const result = await createAgent({ model: h.models, decide: h.decide, tools: h.tools }).run('stock?', {
+    limits: { tokenBudget: limitTokens },
+  });
   expect(result.usage).toMatchObject({ totalTokens: tokens, budgetStopped: true });
   expect(h.read).not.toHaveBeenCalled();
   expect(result.errorCode).toBe('budget_exceeded');
@@ -315,10 +314,9 @@ it.each([
 });
 it('returns an accepted answer when no further work is needed', async () => {
   const h = setup(['12']);
-  const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools }).run(
-    'stock?',
-    { limits: { tokenBudget: 11 } },
-  );
+  const result = await createAgent({ model: h.models, decide: h.decide, tools: h.tools }).run('stock?', {
+    limits: { tokenBudget: 11 },
+  });
   expect(result.text).toBe('12');
   expect(result.usage.budgetStopped).toBeUndefined();
 });
@@ -326,7 +324,7 @@ it('bounds live evidence for generation without repeating the read', async () =>
   const h = setup([[call('red')], 'too large']);
   const sku = '♥'.repeat(6000);
   h.read.mockResolvedValue({ sku, count: 12 });
-  await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools }).run('stock?');
+  await createAgent({ model: h.models, decide: h.decide, tools: h.tools }).run('stock?');
   expect(JSON.stringify(h.prompts)).toContain('outputOmitted');
   expect(JSON.stringify(h.prompts)).not.toContain(sku);
   expect(h.read).toHaveBeenCalledOnce();
@@ -335,7 +333,7 @@ it('bounds live evidence for generation without repeating the read', async () =>
 it('does not advance an unreviewed checkpoint when summarization consumes the budget', async () => {
   const h = setup(['unapproved']);
   const messages = Array.from({ length: 18 }, (_, i) => 'turn ' + i);
-  const result = await managedRuntime({ provider: { models: h.models, jev: h.decide }, tools: h.tools }).run(
+  const result = await managedRuntime({ provider: { models: h.models, decide: h.decide }, tools: h.tools }).run(
     'when?',
     execution({ limits: { tokenBudget: 7 } }),
     { history: { messages }, recent: messages.slice(-6) },
@@ -347,10 +345,9 @@ it('does not advance an unreviewed checkpoint when summarization consumes the bu
 
 it('connects named tiers and instructions with one provider across restored turns', async () => {
   const h = setup([[call('red')], '12', 'still 12']);
-  const provider = { model: (id: string) => h.models[id as keyof typeof h.models], jev: h.decide };
+  const provider = { models: h.models, decide: h.decide };
   const assistant = managedRuntime({
     provider,
-    models: { routine: 'routine', reasoning: 'reasoning', advanced: 'advanced' },
     tools: h.tools,
   });
   const first = await assistant.run('stock?', execution({ instructions: 'Read inventory' }));
@@ -378,9 +375,10 @@ it('uses the OpenRouter connection for Jev and model selection', async () => {
       usage: { inputTokens: 2, outputTokens: 1 },
     };
   });
-  const provider = { model: (id: string) => h.models[id as keyof typeof h.models], jev: openRouterJev({ create }) };
+
   const assistant = createAgent({
-    model: aiSdk(provider, { routine: 'routine', reasoning: 'reasoning', advanced: 'advanced' }),
+    model: h.models,
+    decide: openRouterJev({ create }),
     tools: h.tools,
   });
   const result = await assistant.run('stock?');
@@ -396,7 +394,7 @@ it('serializes a public thread', async () => {
   const save = vi.fn(async (_key: string, state: NonNullable<typeof saved>) => {
     saved = state;
   });
-  const thread = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools })
+  const thread = createAgent({ model: h.models, decide: h.decide, tools: h.tools })
     .threads({ conversations: { load: async () => saved, save } })
     .thread({ scope: ['local'] });
   const settings = { limits: { tokenBudget: 100 } };
@@ -410,7 +408,7 @@ it('serializes a public thread', async () => {
 
 it('loads before reserving and never charges a failed load', async () => {
   const h = setup([]);
-  const agent = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) }).threads({
+  const agent = createAgent({ model: h.models, decide: h.decide }).threads({
     conversations: {
       async load() {
         throw Error('store unavailable');
@@ -427,7 +425,7 @@ it('loads before reserving and never charges a failed load', async () => {
 it('keeps one-shot dialogue outside the conversation store, including streamed turns', async () => {
   const h = setup(['one', 'two']);
   const conversations = { load: vi.fn(async () => undefined), save: vi.fn(async () => {}) };
-  const agent = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) }).threads({ conversations });
+  const agent = createAgent({ model: h.models, decide: h.decide }).threads({ conversations });
   const prior: [string, string][] = [['first question', 'first answer']];
   const first = agent.runStreamed('follow up', { prior });
   prior[0]![0] = 'changed';
@@ -442,7 +440,7 @@ it('keeps one-shot dialogue outside the conversation store, including streamed t
 
 it('rejects incomplete prior turns and cannot merge caller history into a thread', async () => {
   const h = setup([]);
-  const agent = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) });
+  const agent = createAgent({ model: h.models, decide: h.decide });
   for (const prior of [[['user']], [['user', 2]], [['user', 'answer', 'extra']]]) {
     // @ts-expect-error Invalid host input must also be rejected at runtime.
     await expect(agent.run('hi', { prior })).rejects.toThrow(TypeError);
@@ -454,7 +452,7 @@ it('rejects incomplete prior turns and cannot merge caller history into a thread
 
 it('queues a streamed turn before a subsequent run on the same thread', async () => {
   const h = setup(['one', 'two']);
-  const agent = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) });
+  const agent = createAgent({ model: h.models, decide: h.decide });
   const thread = agent.thread();
   const [first, second] = await Promise.all([
     thread.runStreamed('first').result,
@@ -473,9 +471,8 @@ it('routes a catalog read, reconsiders only reads without repeating the lookup',
   const write = vi.fn(() => 1);
   const assistant = managedRuntime({
     provider: {
-      models: { routine: 'routine', reasoning: 'reasoning', advanced: 'advanced' },
-      model: id => h.models[id as keyof typeof h.models],
-      async jev(input) {
+      models: h.models,
+      async decide(input) {
         if (!input.questions.difficulty) return h.decide(input);
         expect(input.questions.read?.criteria).toEqual({
           wrong: 'Wrong',
@@ -517,7 +514,7 @@ it('mixes hosted tools and portable reads while restricting an evidence retry to
   const h = setup([[call('white')], [call('red')], 'verified'], ['lookup', 'accept']);
   const other = vi.fn(async () => 1);
   const assistant = managedRuntime({
-    provider: { models: h.models, jev: h.decide },
+    provider: { models: h.models, decide: h.decide },
     tools: {
       stock: portable({
         kind: ToolKind.Read,
@@ -527,6 +524,7 @@ it('mixes hosted tools and portable reads while restricting an evidence retry to
       }),
       other: {
         type: 'provider',
+        isProviderExecuted: true,
         id: 'sample.other',
         args: {},
         inputSchema: z.strictObject({}),
@@ -544,7 +542,7 @@ it('mixes hosted tools and portable reads while restricting an evidence retry to
 
 it('threads keep the approved conversation and hide the server-side state over HTTP', async () => {
   const h = setup([[call('red')], '12', 'again']);
-  const assistant = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools });
+  const assistant = createAgent({ model: h.models, decide: h.decide, tools: h.tools });
   const thread = assistant.thread();
   const settings = { limits: { tokenBudget: 98 } };
   const stream = thread.runStreamed('red?', settings);
@@ -578,8 +576,7 @@ it('threads persist a reviewed checkpoint independently of the six recent messag
       rows.set(id, state);
     },
   };
-  const create = () =>
-    createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) }).threads({ conversations: threads });
+  const create = () => createAgent({ model: h.models, decide: h.decide }).threads({ conversations: threads });
   const thread = create().thread({ scope: ['local'] });
   for (let i = 0; i < 9; i++) await thread.run('turn-' + i);
   const turn = await thread.run('summarize');
@@ -604,7 +601,7 @@ it('threads persist a reviewed checkpoint independently of the six recent messag
 
 it('threads do not execute a rejected read or save the exhausted fallback', async () => {
   const h = setup([[call('red')], 'fixed'], ['retry', 'accept']);
-  const assistant = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools });
+  const assistant = createAgent({ model: h.models, decide: h.decide, tools: h.tools });
   const thread = assistant.thread();
   expect((await thread.run('failed', { limits: { maxSteps: 1 } })).toResponse().status).toBe(422);
   const turn = await thread.run('new question');
@@ -617,7 +614,8 @@ it('can discuss the effect of a change in a single turn without claiming or writ
   const h = setup([[{ ...call('red'), toolName: 'preview_reserve' }], 'One left']);
   const execute = vi.fn();
   const agent = createAgent({
-    model: aiSdk({ models: h.models, jev: h.decide }),
+    model: h.models,
+    decide: h.decide,
     tools: {
       reserve: tool({
         description: 'Reserve',
@@ -644,7 +642,8 @@ it.each([false, true])(
     const preview = vi.fn(() => ({ revision: '1', summary: 'Reserve', changes: {} }));
     const write = vi.fn(() => ({ changed: true }));
     const agent = createAgent({
-      model: aiSdk({ models: h.models, jev: h.decide }),
+      model: h.models,
+      decide: h.decide,
       tools: {
         reserve: tool({
           description: 'Reserve',
@@ -670,7 +669,7 @@ it.each([false, true])(
 
 it.each(['clarify', 'blocked'])('keeps operations closed after %s', async reason => {
   const h = setup([[call('red')], 'Please clarify'], [reason]);
-  const result = await managedRuntime({ provider: { models: h.models, jev: h.decide }, tools: h.tools }).run(
+  const result = await managedRuntime({ provider: { models: h.models, decide: h.decide }, tools: h.tools }).run(
     'stock?',
     execution(),
   );
@@ -688,7 +687,7 @@ it.each(['direct', 'sdk'])('%s completes a reply without asking a reviewer to in
   }));
   const agent =
     path === 'direct'
-      ? createAgent({
+      ? directAgent({
           model: defineProvider({
             models: 'local',
             capabilities: { local: { tools: true, maxOutputTokens: true } },
@@ -696,7 +695,7 @@ it.each(['direct', 'sdk'])('%s completes a reply without asking a reviewer to in
             generate,
           }),
         })
-      : createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) });
+      : createAgent({ model: h.models, decide: h.decide });
   const result = await agent.run('stock?');
   expect(result.finishReason).toBe('completed');
   expect(h.seen.length + generate.mock.calls.length).toBe(1);
@@ -707,14 +706,14 @@ it('rejects a raw SDK tool before any classification or billing', () => {
   const h = setup([]);
   const stock = sdkTool({ inputSchema: z.strictObject({ sku: z.string() }), execute: h.read });
   // @ts-expect-error Application tools must be defined by Core.
-  expect(() => createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: { stock } })).toThrow(/tool/i);
+  expect(() => createAgent({ model: h.models, decide: h.decide, tools: { stock } })).toThrow(/tool/i);
   expect(h.decide).not.toHaveBeenCalled();
   expect(h.read).not.toHaveBeenCalled();
 });
 
 it.each(['clarify', 'blocked'])('keeps the tier for a %s correction', async reason => {
   const h = setup([[call('red')], 'Which item?'], [reason, 'accept']);
-  const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools }).run('stock?');
+  const result = await createAgent({ model: h.models, decide: h.decide, tools: h.tools }).run('stock?');
   expect(h.seen).toEqual(['small', 'small']);
   expect(h.read).not.toHaveBeenCalled();
   expect(result.text).toBe('Which item?');
@@ -726,7 +725,8 @@ it.each(['clarify', 'blocked'])('reports an unexecuted action after %s without a
   const preview = vi.fn(() => ({ revision: '1', summary: 'Reserve', changes: {} }));
   const write = vi.fn(() => ({ changed: true }));
   const agent = createAgent({
-    model: aiSdk({ models: h.models, jev: h.decide }),
+    model: h.models,
+    decide: h.decide,
     tools: {
       reserve: tool({
         kind: ToolKind.Action,
@@ -747,9 +747,7 @@ it.each(['clarify', 'blocked'])('reports an unexecuted action after %s without a
 
 it('repairs one portable read without promoting or replaying it after success', async () => {
   const h = setup([[call('white')], [call('red', 'b')], '12'], ['arguments', 'accept', 'accept']);
-  const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools }).run(
-    'red stock',
-  );
+  const result = await createAgent({ model: h.models, decide: h.decide, tools: h.tools }).run('red stock');
   expect(result.text).toBe('12');
   expect(h.read).toHaveBeenCalledOnce();
   expect(h.read).toHaveBeenCalledWith({ sku: 'red' }, expect.anything());
@@ -760,9 +758,7 @@ it('repairs one portable read without promoting or replaying it after success', 
 
 it('stops when rejected arguments repeat even with steps to spare', async () => {
   const h = setup([[call('white')], [call('white', 'b')], 'invented'], ['arguments', 'accept']);
-  const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools }).run(
-    'red stock',
-  );
+  const result = await createAgent({ model: h.models, decide: h.decide, tools: h.tools }).run('red stock');
   expect(result.errorCode).toBe('exhausted');
   expect(h.read).not.toHaveBeenCalled();
   expect(h.decide).toHaveBeenCalledTimes(2);
@@ -772,9 +768,9 @@ it('stops when rejected arguments repeat even with steps to spare', async () => 
 it('reports missing reviews without saving fallback text across HTTP and threads', async () => {
   const h = setup([[call('red')], [call('red')]]);
   const save = vi.fn(async () => {});
-  const jev: DecisionProvider = input =>
+  const decide: DecisionProvider = input =>
     input.questions.review ? Promise.resolve({ answers: {}, tokens: 0 }) : h.decide(input);
-  const options = { tools: h.tools, model: aiSdk({ models: h.models, jev }) };
+  const options = { tools: h.tools, model: h.models, decide };
   const assistant = createAgent({ ...options }).threads({ conversations: { load: async () => undefined, save } });
   const response = (await assistant.run('hello', { limits: { tokenBudget: 100 } })).toResponse();
   expect(response.status).toBe(503);
@@ -795,7 +791,7 @@ it.each(['wrapped', 'read'])('reviews the advertised %s tool description only on
     execute: h.read,
   });
   const registry = { tools: { stock: form === 'wrapped' ? { tool: stock } : stock } };
-  const assistant = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), ...registry });
+  const assistant = createAgent({ model: h.models, decide: h.decide, ...registry });
   expect((await assistant.run('red stock')).text).toBe('12');
   const reviews = vi.mocked(h.decide).mock.calls.filter(([input]) => input.questions.review);
   expect(reviews[0]?.[0].state.description).toBe(description);
@@ -807,7 +803,7 @@ it('retains usage when the conversation store rejects the save', async () => {
   const save = vi.fn(async () => {
     throw Error('save failed');
   });
-  const assistant = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) }).threads({
+  const assistant = createAgent({ model: h.models, decide: h.decide }).threads({
     conversations: { load: async () => undefined, save },
   });
   expect(
@@ -822,7 +818,7 @@ it('retains usage when the conversation store rejects the save', async () => {
 
 it('caps the managed classifier cues without truncating the verbatim tail', async () => {
   const h = setup(['OK', 'again']);
-  const assistant = managedRuntime({ provider: { models: h.models, jev: h.decide } });
+  const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide } });
   const text = 'a'.repeat(511) + '🍎' + 'b'.repeat(300);
   const first = await assistant.run(text, execution());
   await assistant.run('now?', execution(), first.state);
@@ -839,9 +835,7 @@ it('rejects equivalent portable calls before a second review', async () => {
     inputSchema: z.strictObject({ sku: z.string().trim() }),
     execute: h.read,
   });
-  const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: { stock } }).run(
-    'red stock',
-  );
+  const result = await createAgent({ model: h.models, decide: h.decide, tools: { stock } }).run('red stock');
   expect(result.errorCode).toBe('exhausted');
   expect(h.read).not.toHaveBeenCalled();
   expect(h.decide).toHaveBeenCalledTimes(2);
@@ -850,7 +844,7 @@ it('rejects equivalent portable calls before a second review', async () => {
 it('never dispatches a tool proposal from a summary request', async () => {
   const h = setup([[call('red')], 'done']);
   const agent = managedRuntime({
-    provider: { models: h.models, jev: h.decide },
+    provider: { models: h.models, decide: h.decide },
     tools: h.tools,
   });
   const messages = Array.from({ length: 18 }, (_, i) => String(i));
@@ -873,12 +867,9 @@ it('recovers an SDK generation without repeating the completed read', async () =
     return original(opts);
   });
   const events: import('../../index.js').AgentEvent[] = [];
-  const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools }).run(
-    'stock?',
-    {
-      onEvent: event => events.push(event),
-    },
-  );
+  const result = await createAgent({ model: h.models, decide: h.decide, tools: h.tools }).run('stock?', {
+    onEvent: event => events.push(event),
+  });
   expect(result.text).toBe('12');
   expect(h.read).toHaveBeenCalledOnce();
   expect(attempts).toBe(3);
@@ -897,7 +888,9 @@ it('checks the managed model message size before every generation', async () => 
   // Read results may be compacted. The original call arguments must still fit.
   const h = setup([[call('♥'.repeat(2000))], 'unexpected']);
   const result = await createAgent({
-    model: Object.assign(aiSdk({ models: h.models, jev: h.decide }), { modelInputBytes: { small: 2048 } }),
+    model: h.models,
+    decide: h.decide,
+    modelInputBytes: { small: 2048 },
     tools: h.tools,
   }).run('stock?');
   expect(result.errorCode).toBe('unavailable');
@@ -909,7 +902,7 @@ it('checks the managed model message size before every generation', async () => 
 it('retains corrections and protected observations across repeated handoffs, rejecting an expanding replacement', async () => {
   const h = setup(['French only', 'ok', 'French only, red', 'ok', '★'.repeat(500), 'ok']);
   const agent = managedRuntime({
-    provider: { models: h.models, jev: h.decide },
+    provider: { models: h.models, decide: h.decide },
     tools: h.tools,
   });
   // Two full batches of eight exchanges, then a short batch that cannot shrink.
@@ -942,7 +935,7 @@ it('retains reported SDK charges when a failed generation is retried', async () 
       }),
     )
     .mockImplementation(original);
-  const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) }).run('hello');
+  const result = await createAgent({ model: h.models, decide: h.decide }).run('hello');
   expect(result.usage.calls.filter(c => c.stage === 'generate')).toMatchObject([
     { tokens: 500, cost: 0.02, failure: 'transient' },
     { tokens: 7 },
@@ -963,7 +956,7 @@ it.each([
       responseHeaders: { 'retry-after': '0' },
     }),
   );
-  const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) }).run('test', {
+  const result = await createAgent({ model: h.models, decide: h.decide }).run('test', {
     limits: { tokenBudget: 100 },
   });
   expect(generate).toHaveBeenCalledOnce();
@@ -975,14 +968,12 @@ it.each([
 it('keeps reported costs independent of token estimates', async () => {
   const h = setup(['done']);
   const result = await createAgent({
-    model: aiSdk({
-      models: h.models,
-      jev: async input => ({
-        cost: 0.001,
-        tokens: 3,
-        answers: (await h.decide(input))?.answers,
-        usageStatus: 'estimated' as const,
-      }),
+    model: h.models,
+    decide: async input => ({
+      cost: 0.001,
+      tokens: 3,
+      answers: (await h.decide(input))?.answers,
+      usageStatus: 'estimated' as const,
     }),
   }).run('test');
   expect(result.usage.calls.map(s => [s.usageStatus, s.cost])).toEqual([
@@ -999,7 +990,7 @@ it('keeps the ninth correction verbatim and advances after reviewing the previou
   const agent = managedRuntime({
     provider: {
       models: h.models,
-      async jev(input) {
+      async decide(input) {
         const result = await h.decide(input);
         return {
           ...result!,
@@ -1034,16 +1025,22 @@ it('rejects raw validators and handlers that bypass portable registration', () =
   }
   expect(() =>
     // @ts-expect-error A hand-written validation method is not a registered read.
-    createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: { stock: new Stock() } }),
+    createAgent({ model: h.models, decide: h.decide, tools: { stock: new Stock() } }),
   ).toThrow(/tool/i);
   expect(h.decide).not.toHaveBeenCalled();
 });
 
 it('allows a missing read after a duplicate proposal without repeating the first lookup', async () => {
   const h = setup([[call('red')], [call('red', 'b')], [call('blue', 'c')], '24']);
-  const assistant = managedRuntime({ provider: { models: h.models, jev: h.decide }, tools: h.tools });
+  const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide }, tools: h.tools });
   const result = await assistant.run('total red and blue stock', execution({ limits: { maxSteps: 7 } }));
   expect(result.reply).toBe('24');
   expect(h.read.mock.calls.map(([args]) => args.sku)).toEqual(['red', 'blue']);
   expect(h.offered).toEqual([['stock'], ['stock'], ['stock'], ['stock']]);
+});
+
+it('honors an explicit classifier with one model even without reads', async () => {
+  const { models, decide } = setup(['hello']);
+  expect((await createAgent({ model: models.routine, decide }).run('hello')).text).toBe('hello');
+  expect(decide).toHaveBeenCalledTimes(1);
 });

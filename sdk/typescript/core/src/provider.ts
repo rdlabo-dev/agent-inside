@@ -1,3 +1,4 @@
+import { modelTiers } from './providers/models.js';
 import { automaticClassification, modelDecisions } from './routing/model-decisions.js';
 import { chatCompletions } from './providers/chat-completions.js';
 import type { DecisionProvider, StructuredTransport, Tier } from './types/provider.js';
@@ -12,11 +13,12 @@ type ModelCapabilities = {
 /** Model identifiers, capabilities and callbacks for a direct provider. */
 export interface ProviderOptions<Id extends string> {
   readonly models: Id | Readonly<Record<Tier, Id>>;
-  readonly capabilities: Readonly<Record<NoInfer<Id>, ModelCapabilities>>;
+  /** Defaults to tool support without a guaranteed output cap. */
+  readonly capabilities?: Readonly<Record<NoInfer<Id>, ModelCapabilities>>;
   /** Send a structured query to the selected model and return its response and usage. */
   readonly generate: StructuredTransport;
   /** Classify requests and review proposals. By default the agent uses the generation transport. */
-  readonly decide?: DecisionProvider;
+  readonly decide?: DecisionProvider | string;
 }
 
 /** Bind a transport to the provider's configured model tiers. */
@@ -24,7 +26,7 @@ export interface DirectProvider<Id extends string> {
   readonly models: Readonly<Record<Tier, Id>>;
   (selected: Record<Tier, string>): {
     /** Classify requests and review proposed responses. */
-    jev: DecisionProvider;
+    decide: DecisionProvider;
     /** Send a structured query to the selected model and return its response and usage. */
     transport: StructuredTransport;
   };
@@ -32,21 +34,21 @@ export interface DirectProvider<Id extends string> {
 
 /** Connect a model service to the built-in reviewed tool loop. */
 export function defineProvider<const Id extends string>(options: ProviderOptions<Id>): DirectProvider<Id> {
-  return connect(options);
-}
-
-function connect<Id extends string>(options: ProviderOptions<Id>, decisionModel?: string): DirectProvider<Id> {
   const { models, capabilities, decide, generate } = options;
-  if ((decide !== undefined && typeof decide !== 'function') || typeof generate !== 'function')
+  if (
+    (decide !== undefined && typeof decide !== 'function' && (typeof decide !== 'string' || !decide.trim())) ||
+    typeof generate !== 'function'
+  )
     throw new TypeError('Expected provider functions');
-  const configured = typeof models === 'string' ? { routine: models, reasoning: models, advanced: models } : models;
+  if ('jev' in options || 'reviewer' in options) throw new TypeError('Use decide for review');
+  const configured = modelTiers(models);
   const eligible = new Map<string, boolean>();
   // Even a text-only answer uses a terminal tool. Promote unsupported tiers
   // before routing so price, retries and summaries see the same candidates.
   function select(id: Id, higher?: Id): Id {
-    if (typeof id !== 'string' || !id.trim() || !Object.hasOwn(capabilities, id))
+    if (capabilities !== undefined && !Object.hasOwn(capabilities, id))
       throw new TypeError('Missing model capabilities');
-    const model = capabilities[id];
+    const model = capabilities === undefined ? { tools: true, maxOutputTokens: false } : capabilities[id];
     if (typeof model?.tools !== 'boolean' || typeof model.maxOutputTokens !== 'boolean')
       throw new TypeError('Invalid model capabilities');
     if (model.tools) {
@@ -70,8 +72,8 @@ function connect<Id extends string>(options: ProviderOptions<Id>, decisionModel?
       const low = limited(selected.routine, mid);
       const limitedModels = top && mid && low ? { routine: low, reasoning: mid, advanced: top } : undefined;
       return {
-        [automaticClassification]: decide === undefined,
-        jev: decide ?? modelDecisions(generate, decisionModel ?? selected.routine),
+        [automaticClassification]: typeof decide !== 'function',
+        decide: typeof decide === 'function' ? decide : modelDecisions(generate, decide ?? selected.routine),
         transport: generate,
         ...(limitedModels && { limitedModels }),
       };
@@ -87,15 +89,14 @@ export function openAICompatible<const Id extends string>(options: {
   baseURL: string;
   apiKey: string;
   model: Id;
-  reviewer?: string;
+  decide?: DecisionProvider | string;
 }): DirectProvider<Id> {
   const { model } = options;
-  return connect<Id>(
-    {
-      models: model,
-      capabilities: { [model]: { tools: true, maxOutputTokens: true } } as Record<Id, ModelCapabilities>,
-      generate: chatCompletions(options),
-    },
-    options.reviewer,
-  );
+  if ('jev' in options || 'reviewer' in options) throw new TypeError('Use decide for review');
+  return defineProvider<Id>({
+    models: model,
+    capabilities: { [model]: { tools: true, maxOutputTokens: true } } as Record<Id, ModelCapabilities>,
+    generate: chatCompletions(options),
+    ...(options.decide !== undefined && { decide: options.decide }),
+  });
 }

@@ -1,6 +1,6 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../test/model-fixture.mjs';
 import { challenges } from './challenges.mjs';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { tasks } from './cases.mjs';
 import { replay } from './replay.mjs';
 
@@ -58,7 +58,7 @@ export async function seed(task) {
     },
   };
   const replies = task.history.map(([, text]) => text);
-  const model = aiSdk(replay({ next: () => ({ text: replies.shift() }) }));
+  const model = sdkOptions(replay({ next: () => ({ text: replies.shift() }) }));
   const scope = ['ledger'];
   const thread = createAgent({ model }).threads({ conversations }).thread({ scope });
   for (const [prompt, answer] of task.history) {

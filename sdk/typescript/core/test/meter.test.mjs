@@ -1,8 +1,9 @@
+import { createAgent } from '@agent-inside/core/ai-sdk';
+import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ToolKind } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { actionSdk, lockedStore } from './action-fixture.mjs';
@@ -35,7 +36,7 @@ test('resume retains logical run ID and never reuses a charge ID', async () => {
     preview: () => ({ summary: 'Reserve', revision: 'v1', changes: {} }),
     execute: () => ({ secret: true }),
   });
-  const thread = createAgent({ model: aiSdk(actionSdk([])), tools: { reserve } })
+  const thread = createAgent({ ...sdkOptions(actionSdk([])), tools: { reserve } })
     .threads({ conversations: lockedStore() }, { checkpoints: true, version: 'v1' })
     .thread({ scope: ['owner'] });
   const first = await thread.run('Reserve', {

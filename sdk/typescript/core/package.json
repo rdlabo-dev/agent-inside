@@ -51,12 +51,12 @@
       "default": "./dist/ai-sdk.js"
     },
     "./openrouter": {
-      "types": "./dist/providers/openrouter/preset.d.ts",
-      "default": "./dist/providers/openrouter/preset.js"
+      "types": "./dist/providers/openrouter/decisions.d.ts",
+      "default": "./dist/providers/openrouter/decisions.js"
     },
     "./vercel": {
-      "types": "./dist/providers/vercel/preset.d.ts",
-      "default": "./dist/providers/vercel/preset.js"
+      "types": "./dist/providers/vercel/decisions.d.ts",
+      "default": "./dist/providers/vercel/decisions.js"
     }
   },
   "types": "./dist/index.d.ts",
@@ -78,38 +78,35 @@
     "eventsource-parser": "^3.1.0"
   },
   "devDependencies": {
-    "@ai-sdk/anthropic": "3.0.94",
-    "@ai-sdk/google": "3.0.89",
-    "@ai-sdk/google-vertex": "4.0.157",
-    "@ai-sdk/openai": "3.0.81",
+    "@ai-sdk/anthropic": "4.0.125",
+    "@ai-sdk/google": "4.0.146",
+    "@ai-sdk/google-vertex": "5.0.169",
+    "@ai-sdk/openai": "4.0.141",
+    "@ai-sdk/provider-utils": "5.0.96",
     "@cloudflare/workers-types": "4.20260702.1",
-    "@openrouter/ai-sdk-provider": "2.9.1",
+    "@openrouter/ai-sdk-provider": "3.1.0",
     "@openrouter/sdk": "1.4.25",
     "@types/node": "^22.19.0",
     "@valibot/to-json-schema": "^1.8.1",
-    "ai": "6.0.220",
+    "ai": "7.1.15",
     "typescript": "7.1.2",
     "valibot": "^1.6.0",
     "vitest": "4.1.12",
     "zod": "4.6.7"
   },
   "peerDependencies": {
-    "@openrouter/ai-sdk-provider": "^2.9.1",
-    "@openrouter/sdk": "^1.4.25",
-    "ai": "^6.0.191",
+    "@ai-sdk/provider-utils": "^5.0.96",
+    "ai": "^7.1.15",
     "zod": "^4.5.4"
   },
   "peerDependenciesMeta": {
+    "@ai-sdk/provider-utils": {
+      "optional": true
+    },
     "ai": {
       "optional": true
     },
     "zod": {
-      "optional": true
-    },
-    "@openrouter/ai-sdk-provider": {
-      "optional": true
-    },
-    "@openrouter/sdk": {
       "optional": true
     }
   },

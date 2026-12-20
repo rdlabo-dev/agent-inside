@@ -384,7 +384,7 @@ on each page. For changes, use [approval and recovery](confirmation.md).
 
 ### Use an existing AI SDK model and message table
 
-Use `aiSdkDecisions(model)` from `@agent-inside/core/ai-sdk` when the provider supports structured output. Classification and review call this model and contribute to the turn usage.
+Use `decide: model` with `createAgent` from `@agent-inside/core/ai-sdk` when the provider supports structured output. Classification and review call this model and contribute to the turn usage.
 
 Load authorized question and answer pairs in question order. Match each
 reply by ID, as in the [screen example](../../examples/typescript/screen.mjs).
@@ -505,7 +505,7 @@ type CurrentAccess = () => Promise<{ shop: Shop } | null>;
 
 export function inventory(ai: WorkersProviderBinding, gateway: string, currentAccess: CurrentAccess) {
   const agent = createAgent({
-    model: workersProvider(ai, gateway),
+    model: workersProvider(ai, gateway, { models: 'gpt-6-luna' }),
     tools: { stock },
   });
   return async (request: Request) => {

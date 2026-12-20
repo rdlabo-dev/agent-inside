@@ -1,11 +1,12 @@
+import { createAgent } from '@agent-inside/core/ai-sdk';
+import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import { adapterFor } from '../dist/tools/adapter.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
 import { tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { actionSdk, lockedStore } from './action-fixture.mjs';
 
 const inputSchema = z.object({ sku: z.string() });
@@ -47,7 +48,7 @@ for (const interrupt of [false, true]) {
         return { count: 1 };
       },
     });
-    const thread = createAgent({ model: aiSdk(actionSdk([])), tools: { reserve } })
+    const thread = createAgent({ ...sdkOptions(actionSdk([])), tools: { reserve } })
       .threads({ conversations: lockedStore() }, { checkpoints: true, version: '1' })
       .thread({ scope: ['tenant', 'user'] });
     const first = await thread.run('reserve');
@@ -87,7 +88,7 @@ for (const approval of ['required', 'not_required']) {
         return { status: 'version_conflict' };
       },
     });
-    const thread = createAgent({ model: aiSdk(actionSdk([])), tools: { reserve } })
+    const thread = createAgent({ ...sdkOptions(actionSdk([])), tools: { reserve } })
       .threads({ conversations: lockedStore() }, { checkpoints: true, version: '1' })
       .thread({ scope: ['tenant', 'user'] });
     const first = await thread.run('reserve');
