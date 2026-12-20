@@ -13,6 +13,26 @@ your app saves them.
 
 ## Why Agent Inside?
 
+| TypeScript feature | [AI SDK 7.1](https://vercel.com/blog/ai-sdk-7-1) | [MCP SDK 2.6](https://github.com/modelcontextprotocol/typescript-sdk/releases/tag/v2.6.0) | **Agent Inside** |
+| --- | :---: | :---: | :---: |
+| Agent loop | ✅ | — | ✅ |
+| MCP server | — | ✅ | ✅ |
+| Human approval in chat | ✅ | — | ✅ |
+| Model review before tool calls | — | — | ✅ |
+| Shared chat and MCP permissions | — | — | ✅ |
+| Read-only tools from action previews | — | — | ✅ |
+| Reapproval on preview changes | — | — | ✅ |
+| MCP client | ✅ | ✅ | — |
+| Live text streaming | ✅ | — | — |
+
+✅ SDK or official package · — App or third-party library
+
+Agent Inside streams progress and then the final reply. MCP
+[elicitation](https://ts.sdk.modelcontextprotocol.io/v2/servers/elicitation)
+can collect user input. The host decides which actions require approval.
+
+### A price question or a booking change?
+
 A guest asks **“What would it cost to change my booking to four?”**
 They have permission to change it. Four is a valid party size. Calling
 `updateBooking(4)` would still be a mistake.
@@ -27,15 +47,6 @@ before they confirm, Agent Inside asks again. Your service checks access
 and the approved version when it saves.
 
 [TypeScript approval flow](docs/typescript/confirmation.md) · [Python approval flow](docs/python/confirmation.md) · [Run the booking demo](docs/README.md#run-the-booking-demo-offline)
-
-### How it fits your stack
-
-| What you need | [Vercel AI SDK](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling) | [Official MCP SDKs](https://modelcontextprotocol.io/docs/sdk) | Agent Inside |
-| --- | --- | --- | --- |
-| Run a chat agent | Tool loop and approval policies | The host runs the agent | Tool loop with model review before calls |
-| Connect tools over MCP | [Consume tools as a client](https://ai-sdk.dev/docs/ai-sdk-core/mcp-tools) | Build clients and servers | Serve the same tools you use in chat |
-| Control who can call a tool | Set policy in your agent | Enforce access on the server | Share one `enabled` rule across chat, MCP discovery and calls |
-| Confirm a change | Request approval for a tool call | The host manages approval | In chat, recheck the preview and ask again if it changed |
 
 Keep your AI SDK model in TypeScript. Chat review adds model calls, so
 [measure the cost and latency](eval/README.md#compare-with-ai-sdk) for your workload.
