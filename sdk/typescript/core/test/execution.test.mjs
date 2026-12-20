@@ -1101,7 +1101,7 @@ test('discard only the exact authorized read checkpoint after cancellation', asy
   assert.equal((await thread.run('red')).finishReason, 'completed');
 });
 
-test('an explicit interrupt override cannot disable required approval', async () => {
+test('invalid budget and execution settings fail before writes or persistence', async () => {
   const store = lockedStore();
   let calls = 0;
   const options = {
