@@ -38,6 +38,8 @@ mcp.handle(request, { context }) satisfies Promise<Response>;
 // @ts-expect-error OAuth grants must be resolved before calling the server.
 mcp.handle(request, { context, scopes: [Permission.InventoryRead] });
 
+// @ts-expect-error Server registration requires a tool map.
+createMcpServer({ name: 'shop', version: '1' });
 // @ts-expect-error Omit optional metadata instead of sending null.
 createMcpServer({ name: 'shop', version: '1', tools: { inventory }, title: null });
 const inventoryOnly = createMcpServer({ name: 'inventory', version: '1', tools: { inventory } });
@@ -134,9 +136,6 @@ const personal = createAuth({
   }),
 });
 personal.tokens.list({ userId: 'alice', tenantId: 'org', scopeId: 'shop' });
-
-// @ts-expect-error The server accepts the original tools directly.
-createMcpServer({ name: 'shop', version: '1', catalog: {} });
 
 // One context for chat and MCP, preserving the map keys and transformed input.
 type Staff = { member: { canRead: boolean }; shop: string };
