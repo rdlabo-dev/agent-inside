@@ -8,7 +8,27 @@ Let users preview changes and approve exactly what gets saved.
 
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) · [TypeScript quickstart](docs/typescript/README.md) · [Python quickstart](docs/python/README.md)
 
+> This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
+
 ## Why Agent Inside?
+
+| TypeScript feature | [AI SDK 7.1](https://vercel.com/blog/ai-sdk-7-1) | [MCP SDK 2.6](https://github.com/modelcontextprotocol/typescript-sdk/releases/tag/v2.6.0) | **Agent Inside** |
+| --- | :---: | :---: | :---: |
+| Agent loop | ✅ | — | ✅ |
+| MCP server | — | ✅ | ✅ |
+| Human approval in chat | ✅ | — | ✅ |
+| Model review before tool calls | — | — | ✅ |
+| Shared chat and MCP permissions | — | — | ✅ |
+| Read-only tools from action previews | — | — | ✅ |
+| Reapproval on preview changes | — | — | ✅ |
+| MCP client | ✅ | ✅ | — |
+| Live text streaming | ✅ | — | — |
+
+✅ SDK or official package · — App or third-party library
+
+Agent Inside streams progress and then the final reply. MCP
+[elicitation](https://ts.sdk.modelcontextprotocol.io/v2/servers/elicitation)
+can collect user input. The host decides which actions require approval.
 
 **“What would four guests cost?”** and **“Change my booking to four.”** both
 give you a valid guest count. Only one asks you to change the booking.
@@ -19,11 +39,6 @@ and the assistant can quote a price for four while the reservation stays
 at two. When the guest requests a change, the same pricing function supplies
 the preview they approve. If the price changes before they confirm, Agent
 Inside asks them to approve the new quote.
-
-| If you already use… | What Agent Inside adds |
-| --- | --- |
-| [Vercel AI SDK](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling) for model calls and tool approvals | Keep your AI SDK model. Agent Inside runs the chat loop, checks proposed calls against user intent and ties approval to the exact preview shown. |
-| [MCP SDK](https://modelcontextprotocol.io/docs/sdk) to serve tools | Share one tool definition and access rule across in-app chat, MCP discovery and MCP calls. External assistants run their own model loop. |
 
 Your service still checks permissions and the approved version when it saves.
 [See how the integrations fit together](docs/architecture.md#sharing-a-booking-action).
@@ -104,11 +119,44 @@ app = create_mcp_server(
 )
 ```
 
+## How the harness runs a turn
+
+The model proposes a step. The reviewer checks proposed tool calls against the request
+before dispatch. Ordinary replies skip model review. The [shared Rust runtime](runtime/BOUNDARIES.md)
+decides whether to execute, retry, pause or stop.
+
+```mermaid
+flowchart TD
+    Request[Request and history] --> Context[Select context and enabled tools]
+    Context --> Model[Model proposes a step]
+    Model -->|Tool call| Call[Validate inputs and review intent]
+    Model -->|Answer| Answer[Validate output when configured]
+    Call -->|Rejected| Model
+    Answer -->|Revise| Model
+    Answer -->|Accepted| Reply[Reply to the guest]
+    Call -->|Read or preview| Read[App looks up the booking or quote]
+    Read -->|New evidence| Model
+    Call -->|Approval required| Preview[Show the proposed change]
+    Preview -->|Guest confirms| Check{Same terms?}
+    Check -->|No| Preview
+    Check -->|Yes| Save[App saves the change and issues a receipt]
+```
+
 ## Documentation
+
+| Topic | TypeScript | Python |
+| --- | --- | --- |
+| Getting started | [Install and run](docs/typescript/README.md) | [Install and run](docs/python/README.md) |
+| Tools | [Define tools](docs/typescript/tools.md) | [Define tools](docs/python/tools.md) |
+| Model providers | [Choose a connection](docs/typescript/providers/README.md) | [Choose a connection](docs/python/providers/README.md) |
+| MCP server | [Share tools](docs/typescript/mcp.md) | [Share tools](docs/python/mcp.md) |
+| Conversations | [Continue a conversation](docs/typescript/conversations.md) | [Continue a conversation](docs/python/conversations.md) |
+| Usage and cost | [Limit token use](docs/typescript/usage.md) | [Limit token use](docs/python/usage.md) |
+| Approval and recovery | [Pause and resume an action](docs/typescript/confirmation.md) | [Pause and resume an action](docs/python/confirmation.md) |
+| Examples | [Browse examples](docs/typescript/examples.md) | [Browse examples](docs/python/examples.md) |
+| API reference | [Agent API](docs/typescript/api.md) | [Agent API](docs/python/api.md) |
 
 - [Developer guide](docs/README.md) · Set up tools, permissions, HTTP and recovery.
 - [Preview a change in TypeScript](docs/typescript/tools.md#ask-what-would-change) or [Python](docs/python/tools.md#preview-a-change) · Reuse your pricing logic for quotes and approvals.
 - [Run the booking demo](docs/README.md#run-the-booking-demo-offline) · Verify that retrying an approval saves one change.
 - [How a turn works](docs/architecture.md#the-turn-loop) · See when review adds a model call.
-
-> This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
