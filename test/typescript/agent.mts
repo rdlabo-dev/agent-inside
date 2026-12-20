@@ -31,7 +31,7 @@ function onEvent(event: import('@agent-inside/core').AgentEvent) {
 export const agent = createAgent(options);
 const identity = { scope: ['shop', 'alice'] as const };
 const context = { count: (_sku: string) => 12 };
-const settings = { ...identity, context };
+const settings = { context };
 const turn = await agent.run('stock?', { ...settings, onEvent });
 turn.text.toUpperCase();
 turn.usage.totalTokens?.toFixed();
@@ -48,7 +48,9 @@ const replySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ask'), question: z.string() }),
 ]);
 export const screenClient = createAgentClient({ endpoint, replySchema });
-const screen = await screenClient.send('stock?');
+const screen = await screenClient.send('stock?', { body: { store: 'central' } });
+// @ts-expect-error Private context is never a send option.
+screenClient.send('stock?', { context: { store: 'central' } });
 // @ts-expect-error A Date cannot represent a top-level JSON object.
 createAgentClient({ endpoint, replySchema: z.object({}).transform(() => new Date()) });
 if (screen.finishReason === 'interrupted') screen.interrupt.summary.toUpperCase();
@@ -132,7 +134,6 @@ const action = {
   kind: ToolKind.Action,
   description: 'reserve',
   inputSchema: z.object({}),
-  approval: 'required',
   preview: () => ({ summary: 'reserve?', revision: 'v1', changes: {} }),
   execute: () => 1,
 } as const;
@@ -248,8 +249,7 @@ const preset = (await import('@agent-inside/core/vercel')).vercelGateway('test')
 
 export function forwarded(options: import('@agent-inside/core').AgentOptions) {
   const agent = createAgent(options);
-  agent.run('red');
-  return agent.run('red', { scope: ['shop'] });
+  return agent.run('red');
 }
 
 const staleSettings = { model: provider, onUsage() {} };
@@ -339,7 +339,7 @@ const maybeTemporary: { threadId?: null } = {};
 // @ts-expect-error A thread always owns its ID.
 ordinary.run<null>('red');
 // @ts-expect-error Checkpoints need persistent state.
-durable.handle(new Request('https://app.test'), { ...settings, threadId: null });
+durable.handle(new Request('https://app.test'), { ...settings, ...identity, threadId: null });
 
 import { toStandardJsonSchema } from '@valibot/to-json-schema';
 const inventorySchema = v.pipe(
@@ -416,9 +416,9 @@ stockChoices.thread().runStreamed('Stock?', { context: { shop: 42 } });
 agent.handle(incoming);
 agent.handle(incoming, { ...settings });
 
-agent.run('stock', { ...identity, context: async () => context, limits: { tokenBudget: context.count('credits') } });
+agent.run('stock', { context: async () => context, limits: { tokenBudget: context.count('credits') } });
 // @ts-expect-error A refreshed context must provide the same services.
-agent.run('stock', { ...identity, context: async () => ({}) });
+agent.run('stock', { context: async () => ({}) });
 
 const widened: import('@agent-inside/core').Tools<object> = { reserve: tool(action) };
 const dynamic = createAgent({ model: provider, tools: widened });

@@ -194,7 +194,6 @@ test('only a matching host grant can dispatch, and reconciliation uses that exac
       kind: 'action',
       description: 'Order',
       inputSchema: z.object({ qty: z.number() }),
-      approval: 'required',
       preview,
       execute({ qty }, { idempotencyKey }) {
         writes.push([qty, idempotencyKey]);
@@ -340,7 +339,6 @@ test('throwing and rejecting observers cannot consume an approval without dispat
   const { order: operation } = bindTools({
     order: tool({
       ...action,
-      approval: 'required',
       preview,
       execute(_, { idempotencyKey }) {
         assert.equal(idempotencyKey, 'key');
@@ -385,7 +383,7 @@ test('a transformed class cannot lose its identity and spend a receipt during cl
   };
   const consume = async () => String(++consumed);
   const { order: direct } = bindTools({
-    order: tool({ enabled: true, ...config, approval: 'required', preview, execute: assert.fail }),
+    order: tool({ enabled: true, ...config, preview, execute: assert.fail }),
   });
   await assert.rejects(direct.execute({ count: 1 }, { context: {}, consumeApproval: consume }), /JSON/);
 
@@ -459,7 +457,6 @@ test('fallback validators cannot turn a non-object request into an approved acti
       kind: 'action',
       description: 'Reserve',
       inputSchema: z.object({ n: z.number() }).catch({ n: 42 }),
-      approval: 'required',
       preview: assert.fail,
       execute: assert.fail,
     }),

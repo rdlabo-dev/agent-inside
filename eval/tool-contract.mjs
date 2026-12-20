@@ -42,7 +42,7 @@ async function measure(workers, size, policy, target, restricted = false) {
         : tool({
             kind: 'action',
             ...common,
-            approval: policy === 'required' ? 'required' : 'not_required',
+            ...(policy !== 'required' && { approval: 'not_required' }),
             ...(policy === 'plain' ? {} : { preview }),
           });
   }
@@ -89,7 +89,7 @@ async function measure(workers, size, policy, target, restricted = false) {
     model: workers ? provider : aiSdk(provider),
     tools: entries,
   });
-  const turn = await agent.run('Check inventory', { scope: ['shop', 'alice'], context: { restricted } });
+  const turn = await agent.run('Check inventory', { context: { restricted } });
   assert.equal(turn.finishReason, 'completed');
   const read = target === 'stock_0';
   const blocked = !read && policy === 'required';

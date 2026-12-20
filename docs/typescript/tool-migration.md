@@ -40,9 +40,9 @@ fields explicitly and keep app-owned identifiers in context.
 ## Breaking changes from 0.1.0
 
 Chat, typed replies and MCP now share one [tool contract](../tool-contract.md).
-Keep existing approval policies. With a preview, omitting `approval` has
-the same effect as `approval: 'required'`. Both keep the preview private
-to confirmation by default.
+Remove `approval: 'required'` and keep the preview. Actions require
+confirmation by default. Dynamic approval functions can still return
+`'required'` or `'not_required'`.
 
 For direct registration, change `createAgent({ provider, tools })` to
 `createAgent({ model: provider, tools })`. The existing provider instance
@@ -122,7 +122,7 @@ and [controller](../../examples/typescript/serverless-nestjs/src/assistant/inven
 | AI SDK `tool()`, `@agent-inside/core/ai-sdk`'s `tool()`, raw SDK tools and `fromAiSdkTool()` | Define the handler again with `tool` from `@agent-inside/core`. Do not spread an SDK object into the definition. |
 | Handwritten `ReadTool` objects passed to direct models | Register `tool({ kind: ToolKind.Read, description, inputSchema, execute })` from `@agent-inside/core`. Use the map key for the name. Move validation into `inputSchema`. The handler receives parsed arguments directly. |
 | `defineTool()`, `defineTerminalTool()` | Pass a named map of Core tools to `createAgent`. Move the name to the map key. Keep presentation and structured reply controls in the host. |
-| `approvedAction` and tool-level `consume` | Set `approval: 'required'` and define `preview`. Resume the thread after a user decision. For direct calls, supply `consumeApproval` at the host boundary and atomically consume the decision for that preview. |
+| `approvedAction` and tool-level `consume` | Define `preview`. Resume the thread after a user decision. For direct calls, supply `consumeApproval` at the host boundary and atomically consume the decision for that preview. |
 | Implicit kind or handler-free write | Use `ToolKind.Read`, `ToolKind.Action` or `ToolKind.Proposal` from `@agent-inside/core`. Proposals have no handler and never execute. |
 | `ServerTool`, SDK `ToolExecutionOptions` | Infer the registered tool type. Use `ToolContext<Services>` for reads, policy and preview, and `ActionContext<Services>` for writes. |
 | `toolContext(options)`, `experimental_context`, `toolProgress(options)` | Use `options.context`, forward `options.abortSignal` and trace `options.toolCallId`. Use `runStreamed()` for stage and tool events. Only a custom `bindTools()` caller can supply `options.progress`. |
@@ -229,7 +229,6 @@ const updateStock = tool({
     z.object({ quantity: z.int().nonnegative() }),
     z.object({ status: z.literal('version_conflict') }),
   ]),
-  approval: 'required',
   async preview({ sku, quantity }, { context }: ToolContext<Services>) {
     const current = await context.inventory.get(sku);
     return {
@@ -269,7 +268,7 @@ Keep `paginate` on reads. For streamed results the final yield becomes the resul
 ## Review every old approval callback
 
 - Review what `approve: () => true` actually meant. Choose `'not_required'` only when immediate execution is safe or a trusted layer enforces the decision. Preserve denial rules in authorization. Returning `'required'` requests confirmation and does not deny access.
-- Both `'required'` and a function such as `approval: ({ quantity }) => quantity > 100 ? 'required' : 'not_required'` require a preview.
+- Dynamic policies such as `approval: ({ quantity }) => quantity > 100 ? 'required' : 'not_required'` require a preview.
 - Remove `execution.reviewPreview`. Check each new or renewed preview before returning it to the caller if it needs review. For actions that can run without confirmation, enforce mandatory checks in the service before writing. See [current limits](confirmation.md#check-current-limits-before-saving).
 - Keep previews side-effect free. Return at most 16 KiB of plain JSON with nonblank `revision` and `summary`, a `changes` object and optional string `warnings`. Each change contains `before`, `after` or both. Include fees, targets and other material facts. Never put secrets in display fields.
 - Use the normalized arguments in `execute`. Enforce authorization and `expectedVersion` in the write transaction. Return `{ status: 'version_conflict' }` only when the operation had **no effect**. Persist the idempotency key and result in the business service. The runtime alone cannot guarantee exactly-once delivery to another system.

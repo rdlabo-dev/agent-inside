@@ -4,7 +4,7 @@ A staff member can photograph a wine label and ask the assistant to read it.
 Send the photo and question together to [your endpoint](http.md).
 
 Use `createAgentClient` for a JSON reply or a progress stream. A string keeps
-the JSON request shape `{ message, ...context }`. Text-only parts become a
+the JSON request shape `{ ...body, message }`. Text-only parts become a
 single string joined with newlines. An image, audio clip or file switches the
 request to multipart. Fetch sets the boundary.
 
@@ -34,6 +34,8 @@ parts with binary data omitted. Each binary part has a corresponding file
 field `part-N`, where N is its zero-based index among all parts, including text.
 
 The client sends the original parts in `message`. Supply additional
-application fields through the per-send `context` option.
+application fields through `client.send(message, { body: { storeId } })`.
+The first argument takes precedence over `body.message`. The server reads
+these extra fields as untrusted `context` from `readAgentRequest`.
 Keep bytes out of application context and history. A later inspection needs
 the file again. For interrupted runs see [durable attachments](execution.md#durable-attachments).

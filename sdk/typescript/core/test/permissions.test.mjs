@@ -134,7 +134,7 @@ test('reject misplaced auth, including inherited configuration', async () => {
   const agent = createPublicAgent({ model });
   const misplaced = { scope: ['tenant'], auth };
   assert.throws(() => agent.thread(misplaced), /auth/);
-  await assert.rejects(agent.run('red', misplaced), /auth/);
+  await assert.rejects(agent.run('red', { auth }), /auth/);
   await assert.rejects(agent.thread().runStreamed('red', { auth }).result, /auth/);
 });
 
@@ -201,7 +201,7 @@ for (const when of ['generation', 'approval', 'resume']) {
       kind: 'action',
       description: 'Reserve',
       inputSchema: z.object({ sku: z.string() }),
-      approval: when === 'resume' ? 'required' : 'not_required',
+      ...(when !== 'resume' && { approval: 'not_required' }),
       preview() {
         approvals++;
         if (when === 'approval' || approvals === 2) granted = false;
@@ -265,7 +265,7 @@ test('a Workers read cannot use the membership that offered it after revocation'
     },
     'offline',
   );
-  const result = await createAgent({ provider, tools }).run('Stock?', { scope: ['alice'], context });
+  const result = await createAgent({ provider, tools }).run('Stock?', { context });
   assert.equal(active, false);
   assert.equal(reads, 0);
   assert.equal(result.errorCode, 'forbidden');
@@ -287,7 +287,7 @@ test('a grant revoked during async input validation stops the underlying read', 
     }),
     execute: () => ++reads,
   });
-  const result = await createAgent({ provider, tools: { stock } }).run('red', { scope: ['alice'], context });
+  const result = await createAgent({ provider, tools: { stock } }).run('red', { context });
   assert.equal(granted, false);
   assert.equal(reads, 0);
   assert.equal(result.errorCode, 'forbidden');

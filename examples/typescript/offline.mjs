@@ -27,7 +27,6 @@ const tools = {
     kind: ToolKind.Action,
     description: 'Reserve a bottle',
     inputSchema,
-    approval: 'required',
     preview: ({ sku }) => ({
       revision: '1',
       summary: `Reserve one ${sku} bottle?`,

@@ -112,7 +112,6 @@ export async function run(id, channel, live) {
     kind: 'action',
     description: '選択中のワインを追加発注する。bottles は追加する本数。',
     inputSchema: z.strictObject({ bottles: z.number().int().positive() }),
-    approval: 'required',
     preview({ bottles }) {
       return {
         summary,

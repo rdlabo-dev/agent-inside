@@ -117,7 +117,6 @@ for (const workers of [true, false]) {
     );
     const reserve = tool({
       kind: 'action',
-      approval: 'required',
       description: 'Reserve an item',
       inputSchema: z.strictObject({ sku: z.string().trim() }),
       preview() {
@@ -161,7 +160,6 @@ test('corrected arguments allow a clarification without further review', async (
   });
   const reserve = tool({
     kind: 'action',
-    approval: 'required',
     description: 'Reserve an item',
     inputSchema: z.strictObject({ sku: z.string() }),
     preview: assert.fail,
@@ -196,7 +194,6 @@ for (const workers of [true, false]) {
       );
       const reserve = tool({
         kind: 'action',
-        approval: 'required',
         description: 'Reserve',
         inputSchema: z.strictObject({ sku: z.string() }),
         preview: assert.fail,

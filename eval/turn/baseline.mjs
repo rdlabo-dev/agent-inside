@@ -108,12 +108,12 @@ async function run(scenario, workers, direct) {
       kind: ToolKind.Action,
       description: 'Reserve',
       inputSchema,
-      approval: direct
-        ? 'required'
-        : function (args) {
-            approvals.push({ name: 'reserve', args });
-            return scenario.approved === true ? 'not_required' : 'required';
-          },
+      ...(!direct && {
+        approval(args) {
+          approvals.push({ name: 'reserve', args });
+          return scenario.approved === true ? 'not_required' : 'required';
+        },
+      }),
       preview: ({ sku }) => ({
         revision: '1',
         summary: 'Reserve ' + sku,
@@ -189,7 +189,7 @@ async function run(scenario, workers, direct) {
   const turn = await createAgent({
     model: workers ? provider : aiSdk(provider),
     tools,
-  }).run(scenario.question, { scope: ['owner'], limits: { ...limits, tokenBudget: scenario.maxTokens } });
+  }).run(scenario.question, { limits: { ...limits, tokenBudget: scenario.maxTokens } });
   checkEvidence();
   assert.deepEqual(
     reviewed,

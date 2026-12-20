@@ -502,7 +502,6 @@ test('elicitation only requests a fresh check of an independent host approval', 
     kind: 'action',
     title: 'Wine reservation',
     description: 'Reserve',
-    approval: 'required',
     preview,
     inputSchema,
     execute: () => ++writes,
@@ -666,7 +665,6 @@ test('cancelled approval checks count toward quota without consuming approval or
     kind: 'action',
     description: 'Reserve',
     inputSchema,
-    approval: 'required',
     preview,
     execute: () => ++writes,
   });
@@ -1042,7 +1040,6 @@ test('one tool map isolates read-only and write connections', async t => {
     kind: 'action',
     description: 'Reserve',
     inputSchema,
-    approval: 'required',
     preview,
     execute(input, { context, idempotencyKey }) {
       writes.push([context.user, idempotencyKey]);
@@ -1122,7 +1119,6 @@ test('losing access while an approval is consumed stops before dispatch', async 
     kind: 'action',
     description: 'Reserve',
     inputSchema,
-    approval: 'required',
     preview,
     execute: assert.fail,
   });
@@ -1289,7 +1285,6 @@ test('a read-only workspace never evaluates write predicates', async t => {
     enabled: assert.fail,
     kind: 'action',
     description: 'Change',
-    approval: 'required',
     preview,
     inputSchema,
     execute: assert.fail,
@@ -1305,7 +1300,6 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
       update: tool({
         kind: 'action',
         enabled: false,
-        approval: 'required',
         preview,
         inputSchema,
         description: 'Write',
@@ -1491,7 +1485,6 @@ test('manual MCP grants consume a single receipt for the normalized input and fu
     kind: 'action',
     description: 'Reserve',
     inputSchema: z.strictObject({ wine: z.string().trim() }),
-    approval: 'required',
     preview: input => ({
       ...preview(input),
       changes: { fee: { after: fee } },
@@ -1561,7 +1554,6 @@ test('only the bearer authenticator can supply an MCP receipt and grants are che
     kind: 'action',
     description: 'Reserve',
     inputSchema,
-    approval: 'required',
     preview,
     execute(_, { idempotencyKey }) {
       writes.push(idempotencyKey);
@@ -1652,7 +1644,6 @@ test('direct reservation writes recheck bearer access and survive a lost respons
     kind: 'action',
     description: 'Update reservation',
     inputSchema: z.strictObject({ reservationId: z.string(), guests: z.number().int() }),
-    approval: 'required',
     preview() {
       // The second preview follows consumption, just before the last authorization check.
       if (!receipt) finalCheck = true;
@@ -1787,7 +1778,6 @@ test('after dispatch MCP reconciles the consumed key without resending the write
     kind: 'action',
     description: 'Reserve wine',
     inputSchema,
-    approval: 'required',
     preview,
     execute(_, { idempotencyKey }) {
       writes.push(idempotencyKey);
@@ -1841,7 +1831,6 @@ test('independent estimates have their own grants even for immediate writes', as
   const internal = tool({
     ...action,
     enabled: ctx => ctx.staff === true,
-    approval: 'required',
     preview: () => ({ ...preview({ wine: 'red' }), summary: 'Staff only' }),
   });
   const tools = { reserve, internal, preview_reserve: estimate(ctx => ctx.view) };
@@ -1906,7 +1895,6 @@ test('an unavailable action and its derived preview stay hidden despite matching
     description: 'Reserve',
     inputSchema,
     enabled: false,
-    approval: 'required',
     preview,
     execute: () => assert.fail('disabled'),
   });
@@ -1962,7 +1950,6 @@ test('a viewer can use a published preview without discovering or dispatching th
     enabled: ctx => ctx.canWrite,
     description: 'Reserve',
     inputSchema,
-    approval: 'required',
     preview,
     execute() {
       writes++;

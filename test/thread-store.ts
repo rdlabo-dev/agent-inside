@@ -170,7 +170,6 @@ export async function testThreadStore(
         kind: ToolKind.Action,
         description: 'Update target for store conformance check',
         inputSchema: targetSchema,
-        approval: 'required',
         preview: ({ target }) => ({
           revision: 'rev-1',
           summary: `Update ${target}`,

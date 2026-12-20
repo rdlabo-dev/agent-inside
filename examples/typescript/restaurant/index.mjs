@@ -6,7 +6,7 @@ import { aiSdk } from '@agent-inside/core/ai-sdk';
 import { createAgentClient } from '@agent-inside/core/client';
 import { createMcpServer } from '@agent-inside/mcp';
 import { connect } from '../support/local-auth.mjs';
-import { auth, offlineRead, Scope, scope, context, tools } from '../support/staff.mjs';
+import { auth, offlineRead, Scope, context, tools } from '../support/staff.mjs';
 
 // The offline model calls the shortage read with the SKU supplied by the user.
 const { provider } = offlineRead('shortage');
@@ -24,7 +24,6 @@ async function estimateOrder(request) {
   if (!body || Object.keys(body.context).length || typeof body.message !== 'string')
     return agentError('invalid_request');
   const turn = await agent.run(body.message, {
-    scope,
     context,
     signal: request.signal,
     output: shortage,

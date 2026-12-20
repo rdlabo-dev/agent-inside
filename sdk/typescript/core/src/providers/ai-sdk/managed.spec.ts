@@ -429,12 +429,12 @@ it('keeps one-shot dialogue outside the conversation store, including streamed t
   const conversations = { load: vi.fn(async () => undefined), save: vi.fn(async () => {}) };
   const agent = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) }).threads({ conversations });
   const prior: [string, string][] = [['first question', 'first answer']];
-  const first = agent.runStreamed('follow up', { prior, scope: ['owner'] });
+  const first = agent.runStreamed('follow up', { prior });
   prior[0]![0] = 'changed';
   expect(await first.result).toMatchObject({ threadId: null, text: 'one' });
   expect(JSON.stringify(h.prompts[0])).toContain('first question');
   expect(JSON.stringify(h.prompts[0])).toContain('first answer');
-  expect(await agent.run('new', { scope: ['owner'] })).toMatchObject({ threadId: null, text: 'two' });
+  expect(await agent.run('new')).toMatchObject({ threadId: null, text: 'two' });
   expect(JSON.stringify(h.prompts[1])).not.toContain('first question');
   expect(conversations.load).not.toHaveBeenCalled();
   expect(conversations.save).not.toHaveBeenCalled();
@@ -498,7 +498,6 @@ it('routes a catalog read, reconsiders only reads without repeating the lookup',
         kind: ToolKind.Action,
         description: 'Write',
         inputSchema: schema,
-        approval: 'required',
         preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
         execute: write,
       }),
@@ -777,7 +776,7 @@ it('reports missing reviews without saving fallback text across HTTP and threads
     input.questions.review ? Promise.resolve({ answers: {}, tokens: 0 }) : h.decide(input);
   const options = { tools: h.tools, model: aiSdk({ models: h.models, jev }) };
   const assistant = createAgent({ ...options }).threads({ conversations: { load: async () => undefined, save } });
-  const response = (await assistant.run('hello', { limits: { tokenBudget: 100 }, scope: ['local'] })).toResponse();
+  const response = (await assistant.run('hello', { limits: { tokenBudget: 100 } })).toResponse();
   expect(response.status).toBe(503);
   expect(await response.json()).toMatchObject({ code: 'unavailable' });
   expect((await assistant.thread({ scope: ['local'] }).run('hello', { limits: { tokenBudget: 100 } })).errorCode).toBe(

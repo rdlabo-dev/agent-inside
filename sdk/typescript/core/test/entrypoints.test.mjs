@@ -76,7 +76,6 @@ test('registered actions enforce confirmation', async () => {
       description: 'Reserve',
       inputSchema: z.object({}),
       kind: root.ToolKind.Action,
-      approval: 'required',
       preview() {
         approvals++;
         return { revision: '1', summary: 'Reserve', changes: {} };
@@ -157,7 +156,6 @@ test('all model operation kinds distinguish optional input from explicit default
     { kind: ToolKind.Read, execute: () => 1 },
     {
       kind: ToolKind.Action,
-      approval: 'required',
       preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
       execute: () => 1,
     },

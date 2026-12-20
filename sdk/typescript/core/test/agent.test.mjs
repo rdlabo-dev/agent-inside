@@ -264,8 +264,13 @@ test('an explicit conversation store requires ownership before any read or write
   const agent = createAgent({ model: aiSdk(provider), tools }).threads({ conversations });
   assert.throws(() => agent.thread(), /scope/);
   assert.throws(() => agent.thread({ id: crypto.randomUUID() }), /scope/);
-  await assert.rejects(agent.run('red'), /scope/);
-  await assert.rejects(agent.runStreamed('red').result, /scope/);
+  await assert.rejects(agent.handle(new Request('https://example.com')), /scope/);
+  for (const turn of [await agent.run('red'), await consume(agent.runStreamed('blue'))]) {
+    assert.equal(turn.finishReason, FinishReason.Completed);
+    assert.equal(turn.threadId, null);
+  }
+  await assert.rejects(agent.run('red', { scope: ['tenant'] }), /scope/);
+  await assert.rejects(agent.runStreamed('red', { scope: ['tenant'] }).result, /scope/);
   assert.equal(touched, 0);
 });
 

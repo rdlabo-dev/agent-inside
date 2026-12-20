@@ -111,7 +111,7 @@ test('a proposal cannot self-confirm and an approved change gets only validated 
     return bindOperation({
       ...base,
       kind: 'action',
-      approval: approval ? 'not_required' : 'required',
+      ...(approval && { approval: 'not_required' }),
       async preview(args) {
         args.day = 99;
         return { revision: '1', summary: 'Change', changes: {} };

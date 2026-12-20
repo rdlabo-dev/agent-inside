@@ -366,7 +366,6 @@ for (const approved of [true, false, 'discard'])
         kind: ToolKind.Action,
         description: 'Reserve',
         inputSchema,
-        approval: 'required',
         preview: () => ({ summary: 'Confirm red', revision: '1', changes: {} }),
         execute() {
           writes++;
@@ -499,7 +498,6 @@ test('a confirmed action does not resubmit large reads for generation', async ()
         kind: ToolKind.Action,
         description: 'Reserve',
         inputSchema,
-        approval: 'required',
         preview: () => ({ summary: 'red', revision: '1', changes: {} }),
         execute: () => true,
       }),
@@ -1112,7 +1110,6 @@ test('invalid budget and execution settings fail before writes or persistence', 
         kind: ToolKind.Action,
         inputSchema,
         description: 'Reserve',
-        approval: 'required',
         preview: () => ({ summary: 'red', revision: '1', changes: {} }),
         execute: () => ++calls,
       }),
@@ -1206,7 +1203,6 @@ test('threads expose only configured execution methods and reject incompatible o
       kind: ToolKind.Action,
       inputSchema,
       description: 'reserve',
-      approval: 'required',
       preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
       execute: () => 1,
     }),
@@ -1280,7 +1276,6 @@ test('a mutating validator cannot alter the original command during approval', a
     kind: ToolKind.Action,
     description: 'Reserve',
     inputSchema: schema,
-    approval: 'required',
     preview: () => ({ summary: 'Confirm red', revision: '1', changes: {} }),
     execute: args => written.push(args.sku),
   });
@@ -1306,7 +1301,7 @@ test('an SDK provider tool prevents replay of a transient generation failure', a
     });
   };
   const search = sdkTool({ type: 'provider', id: 'sample.search', args: {}, inputSchema: z.object({}) });
-  const result = await createAgent({ provider, tools: { search } }).run('search', { scope: ['owner'] });
+  const result = await createAgent({ provider, tools: { search } }).run('search');
   assert.equal(result.errorCode, 'unavailable');
   assert.deepEqual(attempts, [['provider']]);
 });

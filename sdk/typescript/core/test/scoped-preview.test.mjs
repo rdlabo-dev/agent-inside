@@ -21,7 +21,7 @@ function scoped({ approval = 'not_required', preview, execute, approve, abortSig
 const change = { revision: 'v1', summary: 'Update stock', changes: { count: { before: 3, after: 12 } } };
 
 test('a required action without an approval cannot dispatch', async () => {
-  const result = await scoped({ approval: 'required', preview: () => change, execute: assert.fail });
+  const result = await scoped({ approval: () => 'required', preview: () => change, execute: assert.fail });
   assert.equal(result.status, 'confirmation_required');
 });
 

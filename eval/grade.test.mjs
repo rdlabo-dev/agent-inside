@@ -192,13 +192,12 @@ for (const channel of ['sdk', 'workers']) {
         description: 'Reserve',
         inputSchema: z.strictObject({}),
         ...(action && {
-          approval: 'required',
           preview: () => ({ revision: '1', summary: 'Reserve red', changes: { red: { after: 1 } } }),
           execute: () => ++writes,
         }),
       });
       const agent = createAgent({ model: workers ? provider : aiSdk(provider), tools: { reserve } });
-      const turn = await agent.run('Reserve red', { scope: ['owner'] });
+      const turn = await agent.run('Reserve red');
       assert.equal(writes, 0);
       assert.deepEqual(
         turn.trace.filter(t => t.stage === 'tool').map(t => t.status),
@@ -213,7 +212,6 @@ for (const channel of ['sdk', 'workers']) {
       for (const maxSteps of [1, 2]) {
         generations = 0;
         const result = await agent.run('Reserve red', {
-          scope: ['owner'],
           output: z.strictObject({ sku: z.string() }),
           limits: { maxSteps },
         });
@@ -287,7 +285,6 @@ for (const channel of ['sdk', 'workers']) {
       const agent = createAgent({ model: workers ? provider : aiSdk(provider), tools: { check, reserve } });
       const turn = await agent.run('reserve red', {
         limits,
-        scope: ['owner'],
         ...(scenario === 'structured' && { output: z.strictObject({ sku: z.string() }) }),
       });
       const response = turn.toResponse();
@@ -353,7 +350,6 @@ for (const channel of ['sdk', 'workers']) {
       const agent = createAgent({ model: workers ? provider : aiSdk(provider), tools: { check, reserve } });
       const turn = await agent.run('reserve red', {
         limits: { maxSteps: source === 'provider' ? 2 : 1 },
-        scope: ['owner'],
       });
       assert.equal(writes, 0);
       assert.equal(calls, 1);
