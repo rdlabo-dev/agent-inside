@@ -17,7 +17,7 @@ Let users preview changes and approve exactly what gets saved.
 | Agent loop | ✅ | — | ✅ |
 | MCP server | — | ✅ | ✅ |
 | Human approval in chat | ✅ | — | ✅ |
-| Model review before tool calls | — | — | ✅ |
+| Model review before local tool calls in chat | — | — | ✅ |
 | Shared chat and MCP permissions | — | — | ✅ |
 | Read-only tools from action previews | — | — | ✅ |
 | Reapproval on preview changes | — | — | ✅ |
