@@ -1,3 +1,4 @@
+import { createAgentClient } from '@agent-inside/core/client';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tool as sdkTool } from 'ai';
@@ -1339,4 +1340,104 @@ test('after revocation only the owner may discard a read checkpoint, without res
   assert.equal(await thread.discard(turn.runId, denied), false);
   assert.equal((await thread.run('repeat', denied)).errorCode, 'thread_not_found');
   assert.equal(log.length, before);
+});
+
+for (const approved of [true, false])
+  test('one endpoint resumes only the scoped session with an explicit decision: ' + approved, async () => {
+    const log = [],
+      writes = [];
+    let revision = '1';
+    const reserve = tool({
+      kind: ToolKind.Action,
+      description: 'Reserve',
+      inputSchema,
+      preview: () => ({ summary: 'Pay ' + revision, revision, changes: {} }),
+      execute(_, { context }) {
+        writes.push(context.user);
+      },
+    });
+    const agent = register(actionSdk(log), { reserve }, lockedStore());
+    const endpoint = 'https://example.test/chat';
+    const settings = { scope, context: { user: 'first' } };
+    const client = createAgentClient({
+      endpoint,
+      async fetch(url, init) {
+        assert.equal(url, endpoint);
+        if (!settings.threadId) init.headers.set('Accept', 'application/json');
+        const response = await agent.handle(new Request(url, init), settings);
+        if (!settings.threadId && response.ok) settings.threadId = response.headers.get('X-Thread-Id');
+        return response;
+      },
+    });
+    const first = await client.send('reserve');
+    assert.equal(settings.threadId, first.meta.threadId);
+    settings.context = { user: 'current' };
+    const choice = { interruptId: first.interrupt.interruptId, approved: true };
+    const post = async (body, options = settings) =>
+      (
+        await agent.handle(
+          new Request(endpoint, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          }),
+          options,
+        )
+      ).json();
+    log.length = 0;
+    for (const extra of [
+      { threadId: settings.threadId },
+      { message: 'yes' },
+      { approved: 'yes' },
+      { approved: undefined },
+    ])
+      assert.equal((await post({ ...choice, ...extra })).code, 'invalid_request');
+    const messageOnly = await agent.thread({ scope, id: settings.threadId }).run(
+      new Request(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(choice),
+      }),
+      { context: settings.context },
+    );
+    assert.equal(messageOnly.errorCode, 'invalid_request');
+    assert.equal((await post(choice, { ...settings, threadId: undefined })).code, 'invalid_request');
+    assert.equal((await post(choice, { ...settings, scope: ['other'] })).code, 'thread_not_found');
+    revision = '2';
+    const renewed = await client.send(choice);
+    assert.equal(renewed.interrupt.summary, 'Pay 2');
+    assert.notEqual(renewed.interrupt.interruptId, choice.interruptId);
+    await assert.rejects(client.send(choice));
+    assert.deepEqual(writes, []);
+    const current = { interruptId: renewed.interrupt.interruptId, approved };
+    for (let i = 0; i < 2; i++) {
+      const reply = await client.send(current);
+      assert.equal(reply.finishReason, 'completed');
+      assert.equal(reply.meta.usage.totalTokens, 0);
+    }
+    assert.deepEqual(writes, approved ? ['current'] : []);
+    assert.deepEqual(log, []);
+  });
+
+test('HTTP decisions require a resumable action even with a thread ID', async () => {
+  const log = [];
+  for (const agent of [
+    createAgent({ provider: actionSdk(log) }),
+    register(
+      actionSdk(log),
+      { stock: tool({ kind: ToolKind.Read, description: 'Stock', inputSchema, execute: () => 1 }) },
+      lockedStore(),
+    ),
+  ]) {
+    const response = await agent.handle(
+      new Request('https://example.test/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ interruptId: 'first', approved: true }),
+      }),
+      { scope, threadId: crypto.randomUUID() },
+    );
+    assert.equal((await response.json()).code, 'invalid_request');
+  }
+  assert.deepEqual(log, []);
 });

@@ -21,8 +21,8 @@ const reply = await client.send({
 ```
 
 Use `readAgentRequest` from `@agent-inside/core` for a custom endpoint.
-It reads a Fetch `Request` once and returns `{ message, context }`. Pass
-`message` to `agent.run` after validating the attachments. Treat `context`
+It reads a Fetch `Request` once and returns `{ message, body }`. Pass
+`message` to `agent.run` after validating the attachments. Treat `body`
 as untrusted application input and select only expected fields. Obtain
 identity, permissions and token limits from the authenticated server session.
 
@@ -36,6 +36,6 @@ field `part-N`, where N is its zero-based index among all parts, including text.
 The client sends the original parts in `message`. Supply additional
 application fields through `client.send(message, { body: { storeId } })`.
 The first argument takes precedence over `body.message`. The server reads
-these extra fields as untrusted `context` from `readAgentRequest`.
+these extra fields as untrusted `body` from `readAgentRequest`.
 Keep bytes out of application context and history. A later inspection needs
 the file again. For interrupted runs see [durable attachments](execution.md#durable-attachments).

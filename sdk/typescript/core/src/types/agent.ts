@@ -151,7 +151,7 @@ export type Thread<C extends object = object, E extends Mode = undefined> = RunM
 type Http<C, O> = {
   /**
    * Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
-   * @param request - A POST with a JSON message. Request text/event-stream for progress events.
+   * @param request - A message or an explicit decision for a pending action on an existing thread. Request text/event-stream for progress events.
    * @param args - Turn options. Supply context when required by your tools.
    * @since 0.3.0
    */
@@ -182,5 +182,5 @@ export type Agent<C extends object = object> = SingleTurn<C> &
 export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined
   ? SingleTurn<C>
   : unknown) &
-  Http<C & Scoped, HttpOptions<C> & Scoped & (E extends undefined ? unknown : { threadId?: string })> &
+  Http<C & Scoped, HttpOptions<C> & Scoped & (E extends undefined ? unknown : { threadId?: string | undefined })> &
   Conversations<C, E, ThreadOptions & Scoped>;

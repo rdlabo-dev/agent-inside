@@ -1,5 +1,7 @@
 import { checkKeys } from './utils/options.js';
 import { withSignal } from './transport/abort.js';
+import type { InterruptDecision } from './types/approval.js';
+import { decision } from './utils/decision.js';
 import { start } from './utils/input.js';
 import type { AgentInput } from './types/input.js';
 import { requestBody } from './transport/input.js';
@@ -150,6 +152,17 @@ interface ClientOptions {
   /** Extra headers on every request (authentication belongs here). */
   headers?: HeadersInit;
 }
+
+function encodeRequest(headers: Headers, input: AgentInput | InterruptDecision, fields?: object) {
+  if (typeof input === 'object' && input && 'interruptId' in input) {
+    if (fields !== undefined) throw new TypeError('Expected a decision without extra fields');
+    return requestBody(headers, decision(input));
+  }
+  const { input: message, media } = start(input);
+  if (typeof input !== 'string' && !message) throw new TypeError('Invalid agent input');
+  return requestBody(headers, { ...fields, message }, media);
+}
+
 type SendOptions = {
   /** Extra untrusted request fields. The first argument supplies the message. */
   body?: object;
@@ -158,8 +171,11 @@ type SendOptions = {
 };
 /** Send requests to an agent endpoint and receive its replies. */
 export interface AgentClient<R = ClientResult> {
-  /** Send one message and resolve the decoded reply. */
-  send(message: AgentInput, options?: SendOptions): Promise<R>;
+  /** Send a message or an explicit decision for the displayed preview. */
+  send(
+    ...args:
+      [message: AgentInput, options?: SendOptions] | [decision: InterruptDecision, options?: Omit<SendOptions, 'body'>]
+  ): Promise<R>;
 }
 /** Create an HTTP client for an agent endpoint. */
 export function createAgentClient(options: ClientOptions & { replySchema?: never }): AgentClient<ClientResult>;
@@ -169,18 +185,15 @@ export function createAgentClient<R>(
 export function createAgentClient(options: ClientOptions & { replySchema?: StandardSchemaV1<unknown, unknown> }) {
   checkKeys(options, ['endpoint', 'headers', 'fetch', 'replySchema'], 'agent client');
   return {
-    async send(input: AgentInput, settings: SendOptions = {}): Promise<ClientResult<unknown>> {
+    async send(input: AgentInput | InterruptDecision, settings: SendOptions = {}): Promise<ClientResult<unknown>> {
       checkKeys(settings, ['body', 'onProgress', 'signal'], 'send');
       const { body: fields, onProgress, signal } = settings;
       const headers = new Headers(options.headers);
       headers.set('Accept', agentAccept);
-      const { input: message, media } = start(input);
-      if (typeof input !== 'string' && !message) throw new TypeError('Invalid agent input');
-      const body = { ...fields, message };
       const response = await (options.fetch ?? fetch)(options.endpoint, {
         method: 'POST',
         headers,
-        body: requestBody(headers, body, media),
+        body: encodeRequest(headers, input, fields),
         signal,
       });
       if (!response.ok) throw failure(response.status, await response.json().catch(() => undefined));

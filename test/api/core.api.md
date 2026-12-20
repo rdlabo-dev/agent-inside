@@ -238,6 +238,7 @@ export { aiSdk, type AiSdkConnection } from './providers/ai-sdk/agent.js';
 export type { ModelProvider } from './providers/ai-sdk/managed.js';
 
 // client.d.ts
+import type { InterruptDecision } from './types/approval.js';
 import type { AgentInput } from './types/input.js';
 import type { ClientResult } from './types/wire.js';
 export type { ClientResult } from './types/wire.js';
@@ -273,7 +274,13 @@ type SendOptions = {
     signal?: AbortSignal;
 };
 export interface AgentClient<R = ClientResult> {
-    send(message: AgentInput, options?: SendOptions): Promise<R>;
+    send(...args: [
+        message: AgentInput,
+        options?: SendOptions
+    ] | [
+        decision: InterruptDecision,
+        options?: Omit<SendOptions, 'body'>
+    ]): Promise<R>;
 }
 export declare function createAgentClient(options: ClientOptions & {
     replySchema?: never;
@@ -934,7 +941,7 @@ export declare function agentError(code: AgentErrorCode, message?: string): Resp
 import type { AgentInput, MediaInput } from '../types/input.js';
 export declare function readAgentRequest(request: Request): Promise<{
     message: AgentInput;
-    context: Record<string, unknown>;
+    body: Record<string, unknown>;
 }>;
 
 // transport/projection.d.ts
@@ -1043,7 +1050,7 @@ type Conversations<C extends object, E extends Mode, Owner extends ThreadOptions
 };
 export type Agent<C extends object = object> = SingleTurn<C> & Http<C, HttpOptions<C>> & Conversations<C, undefined, ThreadOptions>;
 export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined ? SingleTurn<C> : unknown) & Http<C & Scoped, HttpOptions<C> & Scoped & (E extends undefined ? unknown : {
-    threadId?: string;
+    threadId?: string | undefined;
 })> & Conversations<C, E, ThreadOptions & Scoped>;
 
 // types/ai-sdk.d.ts

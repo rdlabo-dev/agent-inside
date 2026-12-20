@@ -8,7 +8,8 @@ import { checkKeys } from '../utils/options.js';
 import { checkLimitPlacement } from '../usage/invocation.js';
 import { Pause } from '../tools/confirmation.js';
 import type { InterruptDecision } from '../types/approval.js';
-import { decision, type ExecutionServices } from './interrupt.js';
+import { decision } from '../utils/decision.js';
+import type { ExecutionServices } from './interrupt.js';
 import { observeRun, RunContext } from './run-context.js';
 import { openCheckpoint, discardCheckpoint, prepareTurn, type RunCommand } from './transition.js';
 import { start } from '../utils/input.js';
@@ -49,7 +50,7 @@ function isRequest(message: AgentInput | Request): message is Request {
   return typeof Request !== 'undefined' && message instanceof Request;
 }
 
-type Submission = RunCommand | { kind: 'http'; request: Request };
+type Submission = RunCommand | { kind: 'http'; request: Request; canResume?: boolean };
 
 function commandFor(message: AgentInput | Request): Submission {
   return isRequest(message) ? { kind: 'http', request: message } : start(message);
@@ -110,20 +111,20 @@ export function bindAgent(
       control?: Control,
     ): Promise<RunResult> {
       const { execution } = options;
-      if (
-        request.limits?.maxOutputTokens !== undefined &&
-        runtime.supportsMaxOutputTokens === false &&
-        input.kind !== 'resume'
-      )
-        throw new InvalidAdmission('This provider does not support maxOutputTokens');
       let command: RunCommand;
       if (input.kind === 'http') {
-        const parsed = await readTurn(input.request, request.signal ?? input.request.signal);
+        const parsed = await readTurn(input.request, request.signal ?? input.request.signal, input.canResume === true);
         if (typeof parsed === 'string') return finishTurn(id, undefined, { errorCode: parsed });
         command = parsed;
       } else {
         command = input;
       }
+      if (
+        request.limits?.maxOutputTokens !== undefined &&
+        runtime.supportsMaxOutputTokens === false &&
+        command.kind !== 'resume'
+      )
+        throw new InvalidAdmission('This provider does not support maxOutputTokens');
       const { signal } = request;
       if (command.kind === 'start' && !command.input.trim())
         return finishTurn(id, undefined, { errorCode: 'invalid_request' });
@@ -358,7 +359,8 @@ export function bindAgent(
       if (threadId != null && !validThreadId(threadId))
         return finishTurn(crypto.randomUUID(), undefined, { errorCode: 'thread_not_found' });
       const { submit } = open(threadId === undefined ? crypto.randomUUID() : threadId, threadId == null, settings);
-      return submit({ kind: 'http', request }, settings, emit, control);
+      const canResume = threadId != null && !!options.execution?.interrupts;
+      return submit({ kind: 'http', request, canResume }, settings, emit, control);
     }
     if (acceptsEvents(request)) return controlled(deliver).toResponse();
     return (await deliver()).toResponse();

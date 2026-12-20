@@ -1,8 +1,8 @@
-import { createAgentClient, createReplyDecoder } from '@agent-inside/core/client';
+import { createAgentClient } from '@agent-inside/core/client';
 
 // One controller per authenticated conversation. The server owns the thread.
-export function createApprovalChat({ chatEndpoint, resumeEndpoint, fetch = globalThis.fetch }) {
-  const client = createAgentClient({ endpoint: chatEndpoint, fetch });
+export function createApprovalChat({ endpoint, fetch = globalThis.fetch }) {
+  const client = createAgentClient({ endpoint, fetch });
   const listeners = new Set();
   let state = { phase: 'idle', messages: [] };
   function update(patch) {
@@ -36,7 +36,7 @@ export function createApprovalChat({ chatEndpoint, resumeEndpoint, fetch = globa
       };
     },
     async send(message) {
-      if (state.phase !== 'idle') return;
+      if (state.phase !== 'idle' || typeof message !== 'string') return;
       update({ phase: 'streaming', messages: [...state.messages, { role: 'user', text: message }] });
       await receive(() => client.send(message, { onProgress: stage => update({ stage }) }));
     },
@@ -47,17 +47,8 @@ export function createApprovalChat({ chatEndpoint, resumeEndpoint, fetch = globa
         typeof approved !== 'boolean'
       )
         return;
-      const { threadId } = state;
       update({ phase: 'resuming', interrupt: undefined });
-      await receive(async () => {
-        const response = await fetch(resumeEndpoint, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ threadId, interruptId, approved }),
-        });
-        if (!response.ok) throw Error('Resume failed');
-        return createReplyDecoder().finish(await response.text());
-      });
+      await receive(() => client.send({ interruptId, approved }));
     },
   };
 }
