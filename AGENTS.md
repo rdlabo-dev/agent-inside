@@ -56,6 +56,21 @@ operation may be available through its UI, an in-app agent or MCP.
 
 ## Simplify before extending
 
+**One responsibility, one owner.** Start with the user's task. Ask who
+should own each responsibility and what would cause it to change. Keep
+business decisions in the app, portable turn policy in the shared runtime
+and protocol details in the relevant SDK. Adapters translate at the boundary.
+Multiple entry points can share one owner. Merge duplicate decisions only
+when they have the same reason to change.
+
+**Prefer official implementations > maintained libraries > custom code.**
+Check the platform or official SDK first, then a library that simplifies
+the task. Before writing or keeping custom code, identify the concrete
+gap and implement only that part. Compare the same user journey, including
+failure paths, permissions, dependencies, work shifted to the app and
+ongoing maintenance. When delegating, remove the superseded path and test
+the guarantees at the boundary.
+
 Ask **How do we preserve quality after removing this setting?** Start with
 the operation the application already runs. Reuse its implementation and
 schemas. Prefer `enabled`, `inputSchema` and `outputSchema` for availability
