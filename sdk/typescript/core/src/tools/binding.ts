@@ -18,7 +18,8 @@ import {
   type PortableRead,
   type PortableAction,
   publicOutput,
-  toolEntries,
+  namedTools,
+  bindTool,
   type PortableTools,
   type ToolOperation,
   type ToolServices,
@@ -67,18 +68,26 @@ type WithoutPreview<T> = {
 }[keyof T];
 /** Named application calls that can also be passed to chat and MCP. */
 export type BoundTools<T extends PortableTools, P extends boolean = false> = {
-  readonly [K in keyof T]: T[K] &
-    Direct<T[K], P> &
-    Omit<ReturnType<typeof bindCatalog<ToolServices<T>>>[number], 'preview' | 'execute'> & {
-      execute<O extends CallOptions<ToolServices<T>> & (T[K] extends PortableAction<never> ? Match<P> : object)>(
-        args: unknown,
-        options: O & ExactKeys<O, CallOptions<ToolServices<T>> & { hash?: string }>,
-      ): Promise<unknown>;
-    };
+  readonly [K in keyof T]: T[K] extends { execute: unknown }
+    ? T[K]
+    : T[K] &
+        Direct<T[K], P> &
+        Omit<ReturnType<typeof bindEntry<ToolServices<T>>>, 'preview' | 'execute'> & {
+          execute<
+            O extends CallOptions<ToolServices<T>> &
+              (T[K] extends PortableAction<never>
+                ? Match<P> | { consumeApproval: NonNullable<CallOptions<ToolServices<T>>['consumeApproval']> }
+                : object),
+          >(
+            args: unknown,
+            options: O & ExactKeys<O, CallOptions<ToolServices<T>> & { hash?: string }>,
+          ): Promise<unknown>;
+        };
 };
 
 /** Call tools by name or pass the same map to an agent or MCP server.
  * Set preview to require a matching hash on direct action calls only. */
+export function bindTools<T extends Record<string, Pick<ToolOperation, typeof bind>>>(tools: T): BoundTools<T>;
 export function bindTools<
   T extends Record<string, Pick<ToolOperation, typeof bind> & { execute?: never }>,
   const P extends boolean = false,
@@ -87,157 +96,144 @@ export function bindTools(tools: PortableTools, options: { preview?: boolean } =
   checkKeys(options, ['preview'], 'binding');
   const { preview = false } = options;
   if (typeof preview !== 'boolean') throw new TypeError('Expected a boolean preview setting');
-  return Object.freeze(
-    Object.fromEntries(bindCatalog(tools, preview ? 'preview' : 'direct').map(entry => [entry.name, entry])),
-  );
-}
-
-/**
- * Build MCP adapter entries from either declarations or named bindings.
- * MCP actions always require the host's approval path, independently of direct preview matching.
- */
-export function bindMcpTools<T extends PortableTools>(
-  tools: T,
-): Omit<ReturnType<typeof bindCatalog<ToolServices<T>>>[number], 'preview'>[];
-export function bindMcpTools(tools: PortableTools) {
-  return bindCatalog(tools, 'mcp');
-}
-
-function bindCatalog<C extends object>(tools: Record<string, ToolOperation<C>>, policy: 'direct' | 'preview' | 'mcp') {
-  // Protocol clients supply input before defaults and transforms. Model catalogs also enforce provider constraints.
-  return toolEntries(tools, 'input', policy !== 'mcp').map(({ operation, entry }) => {
-    if (!operation) throw new TypeError('Use a portable tool with an explicit ToolKind');
-    const { name, description, parameters } = operation;
-
-    const availability = availabilityOf(entry);
-    if (policy === 'mcp' && availability === undefined) throw new TypeError('Declare enabled on MCP tool: ' + name);
-    const enabled = (context: C) => available(availability, context);
-    const kind = 'read' in operation ? ToolKind.Read : operation.operationKind;
-    const inspect = previewers.get(operation);
-    const hasPreview = !!inspect;
-    if (policy === 'preview' && kind === ToolKind.Action && !hasPreview)
-      throw new TypeError('Action requires a preview: ' + name);
-    const metadata = {
-      name,
-      kind,
-      ...(entry.title !== undefined ? { title: entry.title } : {}),
-      description,
-      parameters,
-      enabled: availability === undefined ? undefined : enabled,
-      hasPreview,
-      outputSchema: entry[publicOutput]?.(),
-
-      async execute<O extends CallOptions<C>>(args: unknown, options: O & ExactKeys<O, CallOptions<C>>) {
-        return invoke(args, options, 'adapter');
-      },
-    };
-    const invoke = async (
-      args: unknown,
-      options: CallOptions<C> & { hash?: string },
-      mode: 'direct' | 'adapter' | 'preview',
-    ) => {
-      checkKeys(
-        options,
-        [
-          'context',
-          'abortSignal',
-          'progress',
-          'reauthorize',
-          ...(mode === 'preview' ? [] : ['consumeApproval']),
-          ...(mode !== 'preview' && hasPreview ? ['hash'] : []),
-          'onInvalidArguments',
-          'onActionStart',
-        ],
-        'tool invocation',
-      );
-      if (!enabled(options.context)) throw new AccessRevoked();
-      const consume = options.consumeApproval;
-      if (policy === 'mcp' && kind === ToolKind.Action && (!hasPreview || typeof consume !== 'function'))
-        throw new AccessRevoked();
-      const hash = options.hash;
-      if (
-        kind === ToolKind.Action &&
-        mode !== 'preview' &&
-        (policy === 'preview' || hash !== undefined) &&
-        (typeof hash !== 'string' || !hash)
-      )
-        throw new TypeError('Expected a preview hash for ' + name);
-      const call = dispatchCall({ name, args });
-      let dispatchedKey: string | undefined;
-      let dispatched = false;
-      const context = {
-        context: options.context,
-        [consumeApproval]: consume,
-        [expectedHash]: hash,
-        [actionStart](key?: string) {
-          dispatched = true;
-          dispatchedKey = key;
-          observe(() => options.onActionStart?.());
-        },
-        abortSignal: options.abortSignal,
-        progress: options.progress,
-      };
-      options.abortSignal?.throwIfAborted();
-      if (!(await operation.validate(call, options.onInvalidArguments))) {
-        if (mode === 'adapter') return undefined;
-        throw new TypeError('Invalid arguments for ' + name);
-      }
-      if (options.reauthorize) {
-        await options.reauthorize();
-        toolOutcomes.set(call, { end() {}, reauthorize: options.reauthorize });
-      }
-      options.abortSignal?.throwIfAborted();
-      if (mode === 'preview') {
-        if (!inspect) throw new TypeError('Missing preview');
-        return inspect(call, context);
-      }
-      if ('read' in operation) return operation.read(call, context);
-      try {
-        return modelOutput(operation, await operation.execute(call, context), mode === 'direct');
-      } catch (error) {
-        if (error instanceof PreviewMismatch) return { status: 'preview_mismatch' };
-        // Standalone transports have no thread to resume. Query the exact
-        // dispatched claim once. Never manufacture a key or replay a write.
-        const reconcile = reconcilers.get(operation);
-        if (!reconcile || !dispatchedKey) {
-          if (mode === 'direct' && dispatched) return { status: 'outcome_unknown' };
-          throw error;
-        }
-        try {
-          const { abortSignal } = options;
-          abortSignal?.throwIfAborted();
-          await options.reauthorize?.();
-          abortSignal?.throwIfAborted();
-          const status = await reconcile({
-            idempotencyKey: dispatchedKey,
-            context: options.context,
-            abortSignal,
-          });
-          const resolution = resolveWrite(status);
-          if (resolution === 'conflict') throw error;
-          return resolution === 'completed' ? { status, outputOmitted: true } : { status };
-        } catch (lookupError) {
-          if (mode === 'direct') return { status: 'outcome_unknown' };
-          throw lookupError;
-        }
-      }
-    };
-    if (policy === 'mcp') return Object.freeze(metadata);
-    const direct = (args: unknown, options: CallOptions<C>) => invoke(args, options, 'direct');
-    const target =
-      kind === ToolKind.Proposal ? {} : Object.defineProperty(direct, 'name', { writable: true, enumerable: true });
-    const result = Object.freeze(
-      Object.assign(
-        target,
-        metadata,
-        hasPreview
-          ? {
-              preview: (args: unknown, options: CallOptions<C>) => invoke(args, options, 'preview'),
-            }
-          : {},
-      ),
-    );
-    boundSources.set(result, { name, source: entry });
-    return result;
+  const entries = namedTools(tools).map(({ name, entry, value }) => {
+    if (entry !== value && 'preview' in options) throw new TypeError('Tool already bound: ' + name);
+    return [name, entry === value ? bindEntry(name, entry, preview) : value];
   });
+  return Object.freeze(Object.fromEntries(entries));
+}
+
+function bindEntry<C extends object>(name: string, entry: ToolOperation<C>, requirePreview: boolean) {
+  const operation = bindTool(name, entry, 'input');
+  if (!operation) throw new TypeError('Use a portable tool with an explicit ToolKind');
+  const { description, parameters } = operation;
+
+  const availability = availabilityOf(entry);
+  const enabled = (context: C) => available(availability, context);
+  const kind = 'read' in operation ? ToolKind.Read : operation.operationKind;
+  const inspect = previewers.get(operation);
+  const hasPreview = !!inspect;
+  if (requirePreview && kind === ToolKind.Action && !hasPreview)
+    throw new TypeError('Action requires a preview: ' + name);
+  const metadata = {
+    name,
+    kind,
+    ...(entry.title !== undefined ? { title: entry.title } : {}),
+    description,
+    parameters,
+    enabled: availability === undefined ? undefined : enabled,
+    hasPreview,
+    outputSchema: entry[publicOutput]?.(),
+
+    async execute<O extends CallOptions<C>>(args: unknown, options: O & ExactKeys<O, CallOptions<C>>) {
+      return invoke(args, options, 'adapter');
+    },
+  };
+  const invoke = async (
+    args: unknown,
+    options: CallOptions<C> & { hash?: string },
+    mode: 'direct' | 'adapter' | 'preview',
+  ) => {
+    checkKeys(
+      options,
+      [
+        'context',
+        'abortSignal',
+        'progress',
+        'reauthorize',
+        ...(mode === 'preview' ? [] : ['consumeApproval']),
+        ...(mode !== 'preview' && hasPreview ? ['hash'] : []),
+        'onInvalidArguments',
+        'onActionStart',
+      ],
+      'tool invocation',
+    );
+    if (!enabled(options.context)) throw new AccessRevoked();
+    const consume = options.consumeApproval;
+    // Hosts consume an approval for the current preview. Direct calls still need the caller's hash.
+    const hostApproval = mode === 'adapter' && typeof consume === 'function';
+    const hash = options.hash;
+    if (
+      kind === ToolKind.Action &&
+      mode !== 'preview' &&
+      ((requirePreview && !hostApproval) || hash !== undefined) &&
+      (typeof hash !== 'string' || !hash)
+    )
+      throw new TypeError('Expected a preview hash for ' + name);
+    const call = dispatchCall({ name, args });
+    let dispatchedKey: string | undefined;
+    let dispatched = false;
+    const context = {
+      context: options.context,
+      [consumeApproval]: consume,
+      [expectedHash]: hash,
+      [actionStart](key?: string) {
+        dispatched = true;
+        dispatchedKey = key;
+        observe(() => options.onActionStart?.());
+      },
+      abortSignal: options.abortSignal,
+      progress: options.progress,
+    };
+    options.abortSignal?.throwIfAborted();
+    if (!(await operation.validate(call, options.onInvalidArguments))) {
+      if (mode === 'adapter') return undefined;
+      throw new TypeError('Invalid arguments for ' + name);
+    }
+    if (options.reauthorize) {
+      await options.reauthorize();
+      toolOutcomes.set(call, { end() {}, reauthorize: options.reauthorize });
+    }
+    options.abortSignal?.throwIfAborted();
+    if (mode === 'preview') {
+      if (!inspect) throw new TypeError('Missing preview');
+      return inspect(call, context);
+    }
+    if ('read' in operation) return operation.read(call, context);
+    try {
+      return modelOutput(operation, await operation.execute(call, context), mode === 'direct');
+    } catch (error) {
+      if (error instanceof PreviewMismatch) return { status: 'preview_mismatch' };
+      // Standalone transports have no thread to resume. Query the exact
+      // dispatched claim once. Never manufacture a key or replay a write.
+      const reconcile = reconcilers.get(operation);
+      if (!reconcile || !dispatchedKey) {
+        if (mode === 'direct' && dispatched) return { status: 'outcome_unknown' };
+        throw error;
+      }
+      try {
+        const { abortSignal } = options;
+        abortSignal?.throwIfAborted();
+        await options.reauthorize?.();
+        abortSignal?.throwIfAborted();
+        const status = await reconcile({
+          idempotencyKey: dispatchedKey,
+          context: options.context,
+          abortSignal,
+        });
+        const resolution = resolveWrite(status);
+        if (resolution === 'conflict') throw error;
+        return resolution === 'completed' ? { status, outputOmitted: true } : { status };
+      } catch (lookupError) {
+        if (mode === 'direct') return { status: 'outcome_unknown' };
+        throw lookupError;
+      }
+    }
+  };
+  const direct = (args: unknown, options: CallOptions<C>) => invoke(args, options, 'direct');
+  const target =
+    kind === ToolKind.Proposal ? {} : Object.defineProperty(direct, 'name', { writable: true, enumerable: true });
+  const result = Object.freeze(
+    Object.assign(
+      target,
+      metadata,
+      hasPreview
+        ? {
+            preview: (args: unknown, options: CallOptions<C>) => invoke(args, options, 'preview'),
+          }
+        : {},
+    ),
+  );
+  boundSources.set(result, { name, source: entry });
+  return result;
 }

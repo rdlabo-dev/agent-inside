@@ -37,9 +37,9 @@ Select the fields of a private action result that may be shared with the model.
 
 ```ts
 type BoundTools<T extends PortableTools, P extends boolean = false> = {
-  readonly [K in keyof T]: T[K] &
-    Direct<T[K], P> &
-    Omit<ReturnType<typeof bindCatalog>[number], 'preview' | 'execute'> & { execute: any };
+  readonly [K in keyof T]: T[K] extends { execute: unknown }
+    ? T[K]
+    : T[K] & Direct<T[K], P> & Omit<ReturnType<typeof bindEntry>, 'preview' | 'execute'> & { execute: any };
 };
 ```
 
@@ -54,60 +54,34 @@ Named application calls that can also be passed to chat and MCP.
 
 ## Functions
 
-### bindMcpTools()
+### bindTools()
+
+#### Call Signature
 
 ```ts
-function bindMcpTools<T extends PortableTools>(
-  tools: T,
-): Omit<
-  Readonly<{
-    description: string;
-    enabled: ((context: ToolServices) => boolean) | undefined;
-    hasPreview: boolean;
-    kind: ToolKind;
-    name: string;
-    outputSchema: Record<string, unknown> | undefined;
-    parameters: object;
-    title?: string;
-    execute<O>(args: unknown, options: O & ExactKeys<O, CallOptions<ToolServices<T>>>): Promise<unknown>;
-  }>,
-  'preview'
->[];
+function bindTools<T extends Record<string, Pick<ToolOperation<object>, typeof bind>>>(tools: T): BoundTools<T>;
 ```
 
-Build MCP adapter entries from either declarations or named bindings.
-MCP actions always require the host's approval path, independently of direct preview matching.
+Call tools by name or pass the same map to an agent or MCP server.
+Set preview to require a matching hash on direct action calls only.
 
-#### Type Parameters
+##### Type Parameters
 
-| Type Parameter                                                                                       |
-| ---------------------------------------------------------------------------------------------------- |
-| <a id="type-parameter-t-2"></a> `T` _extends_ [`PortableTools`](@agent-inside.core.md#portabletools) |
+| Type Parameter                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="type-parameter-t-2"></a> `T` _extends_ `Record`\<`string`, `Pick`\<[`ToolOperation`](@agent-inside.core.md#tooloperation)\<`object`\>, _typeof_ `bind`\>\> |
 
-#### Parameters
+##### Parameters
 
 | Parameter | Type |
 | --------- | ---- |
 | `tools`   | `T`  |
 
-#### Returns
+##### Returns
 
-`Omit`\<`Readonly`\<\{
-`description`: `string`;
-`enabled`: \| ((`context`: [`ToolServices`](@agent-inside.core.md#toolservices)) => `boolean`)
-\| `undefined`;
-`hasPreview`: `boolean`;
-`kind`: [`ToolKind`](@agent-inside.core.md#toolkind);
-`name`: `string`;
-`outputSchema`: `Record`\<`string`, `unknown`\> \| `undefined`;
-`parameters`: `object`;
-`title?`: `string`;
-`execute`\<`O`\>(`args`: `unknown`, `options`: `O` & `ExactKeys`\<`O`, `CallOptions`\<[`ToolServices`](@agent-inside.core.md#toolservices)\<`T`\>\>\>): `Promise`\<`unknown`\>;
-\}\>, `"preview"`\>[]
+[`BoundTools`](#boundtools)\<`T`\>
 
----
-
-### bindTools()
+#### Call Signature
 
 ```ts
 function bindTools<
@@ -119,14 +93,14 @@ function bindTools<
 Call tools by name or pass the same map to an agent or MCP server.
 Set preview to require a matching hash on direct action calls only.
 
-#### Type Parameters
+##### Type Parameters
 
 | Type Parameter                                                                                                                                                               | Default type |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | <a id="type-parameter-t-3"></a> `T` _extends_ `Record`\<`string`, `Pick`\<[`ToolOperation`](@agent-inside.core.md#tooloperation)\<`object`\>, _typeof_ `bind`\> & `object`\> | -            |
 | <a id="type-parameter-p-1"></a> `P` _extends_ `boolean`                                                                                                                      | `false`      |
 
-#### Parameters
+##### Parameters
 
 | Parameter          | Type                                                                                               |
 | ------------------ | -------------------------------------------------------------------------------------------------- |
@@ -134,7 +108,7 @@ Set preview to require a matching hash on direct action calls only.
 | `options?`         | \{ `preview?`: `P` & (\[`WithoutPreview`\<`T`\>\] _extends_ \[`never`\] ? `boolean` : `false`); \} |
 | `options.preview?` | `P` & (\[`WithoutPreview`\<`T`\>\] _extends_ \[`never`\] ? `boolean` : `false`)                    |
 
-#### Returns
+##### Returns
 
 [`BoundTools`](#boundtools)\<`T`, `P`\>
 

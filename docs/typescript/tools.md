@@ -277,6 +277,9 @@ a handler returning `undefined`. The callback receives only declared top-level f
 names and can receive an empty array for an object-level error. Actions
 enforce approval and the [same output policy](conversations.md#actions-and-existing-tools).
 Adapters must authenticate callers and select authorized tools themselves.
+For preview-enabled actions, `execute` requires a matching hash or a trusted
+`consumeApproval` callback that approves the current preview. MCP always
+requires the callback. Direct calls still require the hash.
 For Streamable HTTP, pass the same map to [createMcpServer](../../sdk/typescript/mcp/README.md).
 The MCP adapter leaves model execution and accounting to the external client.
 
@@ -298,8 +301,8 @@ input schema. It works without Zod or the AI SDK.
 Set `preview: true` on the binding to require a matching hash on every direct
 action call. All actions in that map must define a preview. Reads are unchanged.
 Pass the bound map straight to chat or MCP, keeping the same tool names.
-To change the policy, bind the original definitions again. Binding an already
-bound tool is rejected.
+Calling `bindTools(tools)` reuses existing entries and keeps their preview settings.
+To change a setting, bind the original definitions again.
 
 ```ts
 const tools = bindTools({ updateStock }, { preview: true });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
 import { tool, ToolKind } from '@agent-inside/core';
-import { bindTools, bindMcpTools } from '@agent-inside/core/tools';
+import { bindTools } from '@agent-inside/core/tools';
 
 function fixture() {
   const calls = [];
@@ -59,6 +59,7 @@ test('missing, stale or unrelated hashes cannot consume approval or dispatch', a
     },
   };
   await assert.rejects(tools.change(input, { context }), /hash/i);
+  await assert.rejects(tools.change(input, { context, consumeApproval: options.consumeApproval }), /hash/i);
   for (const run of [
     () => tools.other(input, options),
     () => tools.change({ ...input, sku: 'b' }, options),
@@ -146,7 +147,7 @@ test('a version conflict at commit requires a new preview and never repeats the 
 
 test('a second direct binding cannot replace the hash policy', () => {
   const { tools, definitions, calls } = fixture();
-  assert.throws(() => bindTools(tools), /already bound/);
+  assert.equal(bindTools(tools).change, tools.change);
   assert.throws(() => bindTools({ change: tools.change }, { preview: false }), /already bound/);
   assert.throws(() => bindTools(bindTools(definitions), { preview: true }), /already bound/);
   assert.deepEqual(calls, []);
@@ -177,10 +178,12 @@ test('a failed lookup after dispatch leaves the outcome unknown', async () => {
   assert.deepEqual([writes, lookups], [1, 1]);
 });
 
-test('the MCP adapter never turns a bound action into a callable without host approval', async () => {
+test('a shared adapter call needs a valid host approval when it has no preview hash', async () => {
   const { tools, context, calls, input } = fixture();
-  const [change] = bindMcpTools(tools);
-  assert.equal(change.preview, undefined);
-  await assert.rejects(change.execute(input, { context }), /disabled/);
+  const { change } = bindTools(tools);
+  await assert.rejects(change.execute(input, { context }), /hash/);
   assert.deepEqual(calls, []);
+  const result = await change.execute(input, { context, consumeApproval: async () => undefined });
+  assert.equal(result.status, 'confirmation_required');
+  assert.deepEqual(calls, ['preview']);
 });

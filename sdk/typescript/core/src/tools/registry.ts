@@ -213,11 +213,7 @@ function original<T extends object>(name: string, entry: T): T {
 }
 // Derive reads only in the chat snapshot, never for direct binding or MCP.
 export function chatTools(tools: Tools<object>): Tools<object> {
-  if (!tools || typeof tools !== 'object' || Array.isArray(tools)) throw new TypeError('Expected a tools map');
-  const entries = Object.entries(tools).map(([name, value]) => {
-    const entry = original(name, value);
-    return { name, entry, source: consultations.get(entry?.[bind]) };
-  });
+  const entries = namedTools(tools).map(({ name, entry }) => ({ name, entry, source: consultations.get(entry[bind]) }));
   const result: Tools<object> = Object.create(null);
   if (!entries.some(({ source }) => source)) {
     for (const { name, entry } of entries) result[name] = entry;
@@ -316,7 +312,7 @@ function outputShape(schema: StandardSchemaV1) {
   }
 }
 
-function bindTool(name: string, entry: object, io: SchemaView) {
+export function bindTool(name: string, entry: object, io: SchemaView) {
   if (!(bind in entry)) return undefined;
   checkKeys(entry, ['title'], 'registered tool');
   if (typeof entry[bind] !== 'function') throw new TypeError('Cannot override a registered operation');
@@ -342,16 +338,21 @@ function linkDescriptions(operation: { name: string; description: string }, pair
 }
 
 // Preserve the map's order for declaration and classify names consistently across providers.
-export function toolEntries<T extends object>(tools: Record<string, T>, io: SchemaView = 'model', direct = false) {
+export function namedTools<T extends object>(tools: Record<string, T>) {
   if (!tools || typeof tools !== 'object' || Array.isArray(tools))
     throw new TypeError('Use a tools map keyed by name with tool()');
-  const pairs = chatPairs.get(tools);
   return Object.entries(tools).map(([name, value]) => {
     const entry = original(name, value);
-    if (direct && entry !== value) throw new TypeError('Tool already bound: ' + name);
     if (!name.trim() || name === '__proto__' || !entry || typeof entry !== 'object')
       throw new TypeError('Invalid tool name or definition: ' + name);
-    const operation = bindTool(name, entry, io);
+    return { name, entry, value };
+  });
+}
+
+export function toolEntries<T extends object>(tools: Record<string, T>) {
+  const pairs = chatPairs.get(tools);
+  return namedTools(tools).map(({ name, entry }) => {
+    const operation = bindTool(name, entry, 'model');
     const pair = pairs?.get(name);
     if (operation && pair) linkDescriptions(operation, pair);
     return { name, entry, operation };

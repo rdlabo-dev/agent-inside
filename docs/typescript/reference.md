@@ -200,7 +200,6 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `bindMcpTools` Build MCP adapter entries from either declarations or named bindings. MCP actions always require the host's approval path, independently of direct preview matching.
 - `bindTools` Call tools by name or pass the same map to an agent or MCP server. Set preview to require a matching hash on direct action calls only.
 - `pageToolResult` Call with a freshly authorized JSON result. A cursor identifies content, never access.
 

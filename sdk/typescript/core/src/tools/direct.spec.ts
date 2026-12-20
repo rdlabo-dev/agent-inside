@@ -43,6 +43,8 @@ it('infers direct input before transforms and output after transforms', async ()
     await tools.read(input, { context: {} });
     // @ts-expect-error preview hash is required
     await tools.update(input, { context });
+    // @ts-expect-error sharing the binding preserves its required hash
+    await bindTools(tools).update(input, { context });
     // @ts-expect-error no preview on reads
     await tools.read.preview(input, { context });
   };

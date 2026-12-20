@@ -83,7 +83,6 @@ Public
 
 - ActionProjection
 - BoundTools
-- bindMcpTools
 - bindTools
 - pageToolResult
 
@@ -535,7 +534,7 @@ import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/sp
 export type ModelSchema = StandardSchemaV1 & StandardJSONSchemaV1;
 
 // tools.d.ts
-export { bindMcpTools, bindTools, type BoundTools } from './tools/binding.js';
+export { bindTools, type BoundTools } from './tools/binding.js';
 export type { ActionProjection } from './types/tool.js';
 export { pageToolResult } from './tools/result-page.js';
 
@@ -589,12 +588,17 @@ type WithoutPreview<T> = {
     [K in keyof T]: T[K] extends PortableAction<never, ToolInput, unknown, false> ? K : never;
 }[keyof T];
 export type BoundTools<T extends PortableTools, P extends boolean = false> = {
-    readonly [K in keyof T]: T[K] & Direct<T[K], P> & Omit<ReturnType<typeof bindCatalog<ToolServices<T>>>[number], 'preview' | 'execute'> & {
-        execute<O extends CallOptions<ToolServices<T>> & (T[K] extends PortableAction<never> ? Match<P> : object)>(args: unknown, options: O & ExactKeys<O, CallOptions<ToolServices<T>> & {
+    readonly [K in keyof T]: T[K] extends {
+        execute: unknown;
+    } ? T[K] : T[K] & Direct<T[K], P> & Omit<ReturnType<typeof bindEntry<ToolServices<T>>>, 'preview' | 'execute'> & {
+        execute<O extends CallOptions<ToolServices<T>> & (T[K] extends PortableAction<never> ? Match<P> | {
+            consumeApproval: NonNullable<CallOptions<ToolServices<T>>['consumeApproval']>;
+        } : object)>(args: unknown, options: O & ExactKeys<O, CallOptions<ToolServices<T>> & {
             hash?: string;
         }>): Promise<unknown>;
     };
 };
+export declare function bindTools<T extends Record<string, Pick<ToolOperation, typeof bind>>>(tools: T): BoundTools<T>;
 export declare function bindTools<T extends Record<string, Pick<ToolOperation, typeof bind> & {
     execute?: never;
 }>, const P extends boolean = false>(tools: T, options?: {
@@ -604,8 +608,7 @@ export declare function bindTools<T extends Record<string, Pick<ToolOperation, t
         never
     ] ? boolean : false);
 }): BoundTools<T, P>;
-export declare function bindMcpTools<T extends PortableTools>(tools: T): Omit<ReturnType<typeof bindCatalog<ToolServices<T>>>[number], 'preview'>[];
-declare function bindCatalog<C extends object>(tools: Record<string, ToolOperation<C>>, policy: 'direct' | 'preview' | 'mcp'): Readonly<{
+declare function bindEntry<C extends object>(name: string, entry: ToolOperation<C>, requirePreview: boolean): Readonly<{
     name: string;
     kind: ToolKind;
     title?: string | undefined;
@@ -615,7 +618,11 @@ declare function bindCatalog<C extends object>(tools: Record<string, ToolOperati
     hasPreview: boolean;
     outputSchema: Record<string, unknown> | undefined;
     execute<O extends CallOptions<C>>(args: unknown, options: O & ExactKeys<O, CallOptions<C>>): Promise<unknown>;
-}>[];
+} & ({
+    preview: (args: unknown, options: CallOptions<C>) => Promise<unknown>;
+} | {
+    preview?: undefined;
+})>;
 
 // tools/confirmation.d.ts
 import writePolicy from './write-policy.js';
