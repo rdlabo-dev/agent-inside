@@ -30,7 +30,7 @@ function connectJev(ai: JevBinding, gatewayId: string, deadline = Infinity): Jev
     signal?.throwIfAborted();
     const requestTimeoutMs = Math.min(1800, deadline - Date.now());
     if (requestTimeoutMs < 1000) return new FailedDecision(new Error('Deadline exceeded'), model);
-    const response = await ai
+    const result = await ai
       .run(
         model,
         { state, questions },
@@ -40,8 +40,7 @@ function connectJev(ai: JevBinding, gatewayId: string, deadline = Infinity): Jev
       )
       .then(raw => gatewayResult(raw))
       .catch(error => new FailedDecision(error, model));
-    if (response instanceof FailedDecision) return response;
-    const result = record(response) && 'result' in response ? response.result : response;
+    if (result instanceof FailedDecision) return result;
     const report = record(result) && record(result.usage) ? result.usage : {};
     const cost = reportedCost(report.cost);
     const { input_tokens: inputTokens, output_tokens: outputTokens } = report;
@@ -76,11 +75,9 @@ export interface ResponsesBinding {
   ): Promise<unknown>;
 }
 
-// The application supplies model policy and its absolute deadline. Keep the
-// Workers wire format out of the generic Responses transport.
 /** Model policy and deadline for a Workers AI request. */
 interface WorkersRequestOptions {
-  deadline?: number;
+  deadline: number;
   timeoutMs?: number;
   /** Resolve the request settings for a model. */
   settings(model: string): { effort: 'low' | 'medium' | 'high'; maxOutputTokens: number };
@@ -99,7 +96,7 @@ export interface WorkersProviderOptions {
 
 function responsesRequest(ai: ResponsesBinding, gatewayId: string, options: WorkersRequestOptions) {
   return async (model: string, body: object) => {
-    const requestTimeoutMs = Math.min(options.timeoutMs ?? 30_000, (options.deadline ?? Infinity) - Date.now());
+    const requestTimeoutMs = Math.min(options.timeoutMs ?? 30_000, options.deadline - Date.now());
     if (requestTimeoutMs < 1000) return null;
     const { effort, maxOutputTokens } = options.settings(model);
     const cap =

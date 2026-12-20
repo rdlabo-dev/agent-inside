@@ -91,16 +91,21 @@ class ToolKind(StrEnum):
     PROPOSAL = "proposal"
 
 
+_UNSET = object()
+
+
 def tool(
     *,
     kind: ToolKind,
-    enabled=None,
+    enabled=_UNSET,
     title=None,
     preview=None,
     to_model_output=None,
     paginate=False,
 ):
-    """Declare a tool role and access policy. Chat can quote an action's preview under the same access check."""
+    """Declare a tool role and access policy. Chat can quote an action's preview under the same access check.
+
+    Chat allows omitted enabled. MCP requires an explicit boolean or predicate. None is invalid."""
     kind = ToolKind(kind)
     if title is not None and (not isinstance(title, str) or not title.strip()):
         raise ValueError("Expected a nonempty title")
@@ -113,7 +118,9 @@ def tool(
     if preview is not None and not callable(preview):
         raise TypeError("Invalid preview")
 
-    if enabled is not None and type(enabled) is not bool and not callable(enabled):
+    if enabled is _UNSET:
+        enabled = None
+    elif type(enabled) is not bool and not callable(enabled):
         raise TypeError("Expected enabled to be a boolean or predicate")
 
     def decorate(fn):

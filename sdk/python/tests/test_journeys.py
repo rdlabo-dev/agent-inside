@@ -783,6 +783,10 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(journal.record["previewResult"], quote(4, context=ctx))
         self.assertEqual(ctx["writes"], [])
 
+    def test_missing_policy_value_does_not_enable_a_tool(self):
+        with self.assertRaisesRegex(TypeError, "enabled"):
+            tool(kind=ToolKind.READ, enabled=None)
+
     async def test_retry_after_initial_access_error(self):
         def member(ctx):
             if ctx is None:

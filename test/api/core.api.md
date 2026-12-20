@@ -483,7 +483,7 @@ export interface ResponsesBinding {
     }): Promise<unknown>;
 }
 interface WorkersRequestOptions {
-    deadline?: number;
+    deadline: number;
     timeoutMs?: number;
     settings(model: string): {
         effort: 'low' | 'medium' | 'high';
