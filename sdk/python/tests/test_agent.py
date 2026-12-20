@@ -527,6 +527,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                             self.assertNotIn("checkpoint", store.records["owner", first.id])
                         else:
                             self.assertEqual(result.status, "interrupted" if renew else "completed")
+                        if renew:
+                            self.assertEqual((await confirm()).finish_reason, "invalid_request")
                 expected = case.get("expected", {})
                 self.assertEqual(executions, [("123", 4, "v1")] * expected.get("executionCount", int(mode == "lost")))
                 guests, receipt = db.execute("SELECT guests, receipt FROM reservations").fetchone()

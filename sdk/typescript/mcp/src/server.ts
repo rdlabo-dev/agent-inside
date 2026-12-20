@@ -219,6 +219,11 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
       return operation;
     }
     async function invoke(operation: (typeof catalog)[number], args: unknown, { mcpReq }: ServerContext) {
+      const now = performance.now();
+      if (admitted.length === maxCallsPerSecond && now - admitted[oldest]! < 1000)
+        return failure('Tool call rate limit reached. Try again later.');
+      admitted[oldest] = now;
+      oldest = (oldest + 1) % maxCallsPerSecond;
       const { action } = operation;
       const { context, consumeApproval } = access;
       const responses = mcpReq.inputResponses;
@@ -228,11 +233,6 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
         acceptedContent(responses, 'approval')?.recheck !== true
       )
         return failure('Approval check cancelled. No action taken.');
-      const now = performance.now();
-      if (admitted.length === maxCallsPerSecond && now - admitted[oldest]! < 1000)
-        return failure('Tool call rate limit reached. Try again later.');
-      admitted[oldest] = now;
-      oldest = (oldest + 1) % maxCallsPerSecond;
       const abortSignal = request ? AbortSignal.any([request.signal, mcpReq.signal]) : mcpReq.signal;
       const label = operation.tool.title ?? operation.tool.name;
       const progressToken = mcpReq._meta?.progressToken;

@@ -657,7 +657,7 @@ test('reject invalid MCP names and header declarations before clients discover t
     assert.throws(() => register('app.echo', fields), /x-mcp-header.*app.echo/);
 });
 
-test('a call over quota never consumes approval or dispatches', async t => {
+test('cancelled approval checks count toward quota without consuming approval or dispatching', async t => {
   let approvals = 0,
     writes = 0;
   const reserve = tool({
@@ -669,7 +669,7 @@ test('a call over quota never consumes approval or dispatches', async t => {
     preview,
     execute: () => ++writes,
   });
-  const server = createMcpServer({ name: 'shop', version: '1', tools: { reserve }, maxCallsPerSecond: 1 });
+  const server = createMcpServer({ name: 'shop', version: '1', tools: { reserve }, maxCallsPerSecond: 2 });
   const client = await connect(
     t,
     server,
@@ -679,11 +679,23 @@ test('a call over quota never consumes approval or dispatches', async t => {
     },
     { pin: '2026-07-28' },
   );
+  let now = performance.now();
+  t.mock.method(performance, 'now', () => now);
   assert.equal((await call(client, 'reserve')).structuredContent.status, 'completed');
+  const cancelled = await client.callTool({
+    name: 'reserve',
+    arguments: { wine: 'red' },
+    inputResponses: { approval: { action: 'cancel' } },
+  });
+  assert.equal(cancelled.isError, true);
+  assert.match(cancelled.content[0].text, /cancelled/i);
   const denied = await call(client, 'reserve');
   assert.equal(denied.isError, true);
   assert.match(denied.content[0].text, /rate limit/i);
   assert.deepEqual([approvals, writes], [1, 1]);
+  now += 1000;
+  assert.equal((await call(client, 'reserve')).structuredContent.status, 'completed');
+  assert.deepEqual([approvals, writes], [2, 2]);
 });
 
 test('errors stay private and failed projections never replay a write', async t => {
