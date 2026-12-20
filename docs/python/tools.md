@@ -1,14 +1,16 @@
 # Register typed functions
 
+Plain functions are reads. A preview identifies an action. Import `ToolKind` from `agent_inside`. Use `kind=ToolKind.ACTION` for other writes and `kind=ToolKind.PROPOSAL` for drafts.
+
 ## Look up tables
 
 Start with the [public lookup](README.md#ask-about-a-table). Replace the sample
 times with a call to your public venue’s availability service.
 
 ```python
-from agent_inside import ToolKind, tool
+from agent_inside import tool
 
-@tool(kind=ToolKind.READ, enabled=True)
+@tool(enabled=True)
 def tables(guests: int) -> list[str]:
     """Find tables tonight"""
     if guests < 1:
@@ -27,7 +29,7 @@ remove `print(tables(4))` and pass `context=user` to `thread.run` on both turns.
 Load the user and venue from the authenticated request.
 
 ```python
-@tool(kind=ToolKind.READ, enabled=lambda user: user.can_view_tables)
+@tool(enabled=lambda user: user.can_view_tables)
 def tables(guests: int, *, context) -> list[str]:
     """Find tables tonight"""
     if guests < 1:
@@ -67,7 +69,7 @@ without saving. Pass that service as `ctx.booking`. The revision must cover
 the booking and the quoted terms.
 
 ```python
-from agent_inside import Agent, ToolKind, tool
+from agent_inside import Agent, tool
 
 def quote(guests: int, *, context):
     if guests < 1:
@@ -82,7 +84,7 @@ def quote(guests: int, *, context):
         },
     }
 
-@tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx.can_edit, preview=quote, preview_in_chat=True)
+@tool(enabled=lambda ctx: ctx.can_edit, preview=quote, preview_in_chat=True)
 def update(guests: int, *, context, expected_version):
     """Change the party size of the selected booking"""
     return context.booking.commit(guests, expected_version, context.operation_id)
@@ -188,12 +190,12 @@ validation, paging or disclosure to chat and MCP. The projection's return
 annotation describes the public result.
 
 ```python
-from agent_inside import ToolKind, tool
+from agent_inside import tool
 
 def public_names(rows) -> list[str]:
     return [row["name"] for row in rows]
 
-@tool(kind=ToolKind.READ, enabled=True, to_model_output=public_names, paginate=True)
+@tool(enabled=True, to_model_output=public_names, paginate=True)
 def inventory(*, context):
     """List wines in the current shop."""
     return context.shop.inventory()

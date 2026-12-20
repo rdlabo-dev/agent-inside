@@ -22,7 +22,7 @@ Build `scope` from the signed-in guest’s session. Your `showConfirmation`
 function displays the preview and returns the guest’s explicit yes or no.
 
 ```ts
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 
 const agent = createAgent({ model, tools: bookingTools })
   .threads({ conversations }, { version: 'booking-v1', ttlMs: 300_000 });

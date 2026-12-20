@@ -1,4 +1,4 @@
-import { tool, ToolKind } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 
 const inventory = new Map([
@@ -9,7 +9,6 @@ const inventory = new Map([
 export const tools = {
   stock: tool({
     enabled: true,
-    kind: ToolKind.Read,
     description: 'Check wine inventory by SKU',
     inputSchema: z.object({ sku: z.string() }),
     outputSchema: z.object({ count: z.int().min(0) }),

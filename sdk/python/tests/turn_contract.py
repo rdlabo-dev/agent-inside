@@ -183,6 +183,23 @@ async def observe(case):
         if writes or restored.interrupt != pending.interrupt:
             raise AssertionError("Recovery must return the same preview without executing it")
         recovery = dict(recovered=restored.status)
+    if name == "replace-expired":
+        reopened = Agent(model, tools=[update]).threads(store, version="1").thread(id=thread.id, scope="owner")
+        deadline = pending.interrupt.expires_at
+        with patch("agent_inside._journal._now_ms", return_value=deadline - 1) as clock:
+            before = await reopened.run("hello", context=context)
+            clock.return_value = deadline
+            following = await reopened.run("hello", context=context)
+            stale = await reopened.resume(interrupt_id=pending.interrupt.id, approved=True, context=context)
+        tokens.extend(turn.usage.total_tokens for turn in (before, following, stale))
+        return dict(
+            before=before.error_code,
+            status=following.status,
+            stale=stale.error_code,
+            writes=writes,
+            trace=trace,
+            tokens=tokens,
+        )
     if name == "changed-price":
         context["price"] = 1500
     if name == "discard" and not await thread.discard(pending.run_id):

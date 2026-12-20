@@ -9,7 +9,8 @@ type Options<F extends Agent['run'] | Thread['run']> = Omit<Text<F>, 'signal' | 
 type Portable<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 type Reply = First<Thread['run']>[1];
 
-export type Constructor = AgentOptions;
+// Compare the shared registration fields, excluding AI SDK connection settings.
+export type Constructor = Pick<AgentOptions, keyof AgentOptions>;
 export type Open = NonNullable<Parameters<Agent['thread']>[0]>;
 export type Run = Omit<Options<Agent['run']>, 'scope'>;
 export type Turn = Options<Thread['run']>;

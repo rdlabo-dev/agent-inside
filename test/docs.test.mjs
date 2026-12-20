@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { offlineProvider } from '../examples/typescript/support/local-provider.mjs';
 import { createMcpServer } from '@agent-inside/mcp';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';

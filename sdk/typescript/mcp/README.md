@@ -35,14 +35,13 @@ For private stock counts, the request supplies the inventory service for
 the authenticated tenant. Define the tool once for all tenants.
 
 ```ts
-import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
+import { tool, type ToolContext } from '@agent-inside/core';
 import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
 
 type Services = { canReadStock: boolean; inventory: { count(wine: string): Promise<number> } };
 const tools = {
   inventory: tool({
-    kind: ToolKind.Read,
     enabled: (ctx: Services) => ctx.canReadStock,
     title: 'Check stock',
     description: 'Count bottles by wine name.',
@@ -82,15 +81,15 @@ app.all('/mcp', requireMcpAuth, (c) => {
   server or reverse proxy. Browser requests with an Origin header require an exact
   `allowedOrigins` match, e.g. `allowedOrigins: ['https://app.example.com']`.
   Clients without that header still need authentication. Configure CORS in your app.
-- Use `ToolKind.Read` for queries. Return only public fields. Objects become structured
+- Queries default to reads. Return only public fields. Objects become structured
   content plus JSON text. See [wire behavior](#wire-behavior) for other values and compatibility.
-- A `ToolKind.Action` with only a read-only `preview` requires approval.
+- A tool with a `preview` requires approval by default.
   Chat can offer the preview with `previewInChat: true`. MCP requires an explicit
   read tool to publish a read. Provide a [host approval callback](#host-approval) to publish the action.
   An outstanding decision returns `confirmation_required`.
   Successful writes return `completed`
   and only fields selected by `toModelOutput`.
-  `ToolKind.Proposal` returns `proposed` without executing a write.
+  `'proposal'` returns `proposed` without executing a write.
 - The adapter sets `readOnlyHint` for reads and proposals and clears it for actions.
   Supply other hints only when known, e.g.
   `toolMetadata: new Map([[tools.inventory, { openWorldHint: false }]])`.

@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { snapshot } from '../dist/context/conversation.js';
 
-import { createAgent, decisions } from '@agent-inside/core/ai-sdk';
+import { ToolKind, createAgent } from '@agent-inside/core';
+import { decisions } from '@agent-inside/core/ai-sdk';
 import { MockLanguageModelV4 } from 'ai/test';
 
 test('model decisions keep usage for both valid and invalid choices', async () => {
@@ -32,8 +33,6 @@ test('model decisions keep usage for both valid and invalid choices', async () =
     assert.equal(result.answers?.review.choice, choice === 'accept' ? choice : undefined);
   }
 });
-
-import { ToolKind } from '@agent-inside/core';
 
 import { tool } from '@agent-inside/core';
 import { pageToolResult } from '@agent-inside/core/tools';

@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { tool, ToolKind } from '../../index.js';
 import type { DecisionProvider } from '../../types/provider.js';
-import { createAgent } from './agent.js';
+import { createAgent } from '../../agent/create.js';
 
 function call(toolName: string, args: object, toolCallId = 'same') {
   return { type: 'tool-call' as const, toolCallId, toolName, input: JSON.stringify(args) };

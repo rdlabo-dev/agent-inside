@@ -1,6 +1,5 @@
 import { lookup } from './support/inventory.mjs';
-import { createAgent } from '@agent-inside/core/ai-sdk';
-import { tool } from '@agent-inside/core';
+import { createAgent, tool } from '@agent-inside/core';
 
 // Define once. No user, credentials or inventory instance is captured.
 const stock = tool({ ...lookup, enabled: ctx => ctx.canReadStock });

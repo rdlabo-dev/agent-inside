@@ -1,4 +1,4 @@
-import { ToolKind, tool, type ActionContext, type ToolContext } from '@agent-inside/core';
+import { tool, type ActionContext, type ToolContext } from '@agent-inside/core';
 import { z } from 'zod';
 
 type Services = {
@@ -17,7 +17,6 @@ type Services = {
 
 const item = z.strictObject({ sku: z.string().trim().min(1) });
 const getStock = tool({
-  kind: ToolKind.Read,
   enabled: (ctx: Services) => ctx.canRead,
   description: 'Look up current stock.',
   inputSchema: item,
@@ -29,7 +28,6 @@ const getStock = tool({
 });
 
 const updateStock = tool({
-  kind: ToolKind.Action,
   enabled: (ctx: Services) => ctx.canWrite,
   description: 'Set stock for one item.',
   inputSchema: item.extend({ quantity: z.number().int().nonnegative() }),

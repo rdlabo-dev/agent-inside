@@ -50,12 +50,11 @@ Keep a map of observations for the authorized owner, shop and conversation.
 Pass it as `context.counts` for this turn. Use a separate read for current stock.
 
 ```ts
-import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
+import { tool, type ToolContext } from '@agent-inside/core';
 import { z } from 'zod';
 
 type Context = { counts: ReadonlyMap<number, { total: number }> };
 const explainCount = tool({
-  kind: ToolKind.Read,
   description: 'Read a count from a past reply. Use null if the turn is unknown.',
   inputSchema: z.strictObject({ readTurn: z.int().nonnegative().nullable() }),
   execute({ readTurn }, { context }: ToolContext<Context>) {

@@ -1,37 +1,47 @@
 import type { LanguageModel } from 'ai';
-import { checkKeys, type ExactKeys } from '../../utils/options.js';
-import { aiSdkDecisions } from './decisions.js';
-import { assembleAgent, type AgentOf } from '../../agent/assemble.js';
-import type { ModelFacts } from '../../types/runtime.js';
+import { checkKeys } from '../../utils/options.js';
+
+import type { ToolOperation } from '../../tools/registry.js';
+import type { MediaRule, ModelFacts } from '../../types/runtime.js';
 import type { DecisionProvider, Tier } from '../../types/provider.js';
 import { managedRuntime } from './managed.js';
-import type { ManagedEntry } from './registry.js';
-import type { MediaReviewer, MediaSupport } from './media.js';
+import type { AssistantToolSpec } from './projections.js';
 
-type ToolOptions<O> = O extends { tools: infer T } ? { tools: T } : object;
-type Judge = LanguageModel | DecisionProvider;
-type Models = Readonly<Record<Tier, LanguageModel>>;
-type Settings = ModelFacts & {
-  /** One tool-calling model or a complete set of model tiers. */
-  model: LanguageModel | Models;
+// Only the model boundary is structural. Direct clients can emit declarations
+// without installing the optional AI SDK, its provider packages or Node types.
+type Model =
+  | string
+  | {
+      readonly specificationVersion: 'v2' | 'v3' | 'v4';
+      readonly provider: string;
+      readonly modelId: string;
+      doGenerate: (...args: never[]) => unknown;
+      doStream: (...args: never[]) => unknown;
+    };
+type ManagedEntry<C extends object> =
+  ToolOperation<C> | AssistantToolSpec | { type: 'provider'; isProviderExecuted: true; id: string; args: object };
+type Judge = Model | DecisionProvider;
+export type Models = Readonly<Record<Tier, Model>>;
+export type SdkSettings = ModelFacts & {
+  /** One model or a complete set of routing tiers. */
+  model: Model | Models;
   /** Defaults to the routine model. A callback requests explicit classification. */
   decide?: Judge;
-  media?: MediaSupport;
+  media?: Readonly<Record<string, MediaRule>>;
   /** Only this opt-in reviewer receives original attachments. */
-  reviewMedia?: Omit<MediaReviewer, 'decide'> & { decide: Judge };
+  reviewMedia?: MediaRule & { decide: Judge };
 };
 
-/** AI SDK generation, review and named tools for one agent. */
-export type AgentOptions<C extends object = object, N extends string = string> = Settings &
+export type SdkOptions<C extends object = object, N extends string = string> = SdkSettings &
   (object extends C ? { tools?: Record<N, ManagedEntry<C>> } : { tools: Record<N, ManagedEntry<C>> });
 
-function languageModel(value: unknown): value is LanguageModel {
+function languageModel(value: unknown): value is Model {
   return typeof value === 'string'
     ? !!value.trim()
     : !!value && typeof value === 'object' && 'doGenerate' in value && typeof value.doGenerate === 'function';
 }
 
-function tiers(model: Settings['model']): Models {
+function tiers(model: SdkSettings['model']): Models {
   if (languageModel(model)) return { routine: model, reasoning: model, advanced: model };
   checkKeys(model, ['routine', 'reasoning', 'advanced'], 'model tiers');
   const { routine, reasoning, advanced } = model;
@@ -40,32 +50,31 @@ function tiers(model: Settings['model']): Models {
   return { routine, reasoning, advanced };
 }
 
-function decision(value: Judge): DecisionProvider {
+function decision(value: LanguageModel | DecisionProvider): DecisionProvider {
   if (typeof value === 'function' && !('models' in value)) return value;
   if (!languageModel(value)) throw new TypeError('Expected a decision model or function');
-  return aiSdkDecisions(value);
+  return async (input, signal) => {
+    const { aiSdkDecisions } = await import('./decisions.js');
+    return aiSdkDecisions(value)(input, signal);
+  };
 }
 
-/** Create an agent with an AI SDK model and optional independent decisions. */
-export function createAgent<const O extends Settings & { tools?: object }>(
-  input: O &
-    (object extends O['tools'] ? unknown : O extends AgentOptions | AgentOptions<never> ? unknown : never) &
-    ExactKeys<O, AgentOptions> &
-    (O['model'] extends Models ? { model: ExactKeys<O['model'], Models> } : unknown),
-): AgentOf<ToolOptions<O>> {
+export function sdkRuntime(input: SdkSettings, entries?: Record<string, ToolOperation<object>>) {
   checkKeys(input, ['model', 'decide', 'media', 'reviewMedia', 'modelInputBytes', 'tools'], 'AI SDK agent');
-  const { model, decide, media, reviewMedia, modelInputBytes, tools } = input;
-  const models = tiers(model);
+  const { model, decide, media, reviewMedia, modelInputBytes } = input;
+  const models = tiers(model) as Record<Tier, LanguageModel>;
   const provider = {
     models,
     media,
-    decide: decision(decide === undefined ? models.routine : decide),
+    decide: decision((decide === undefined ? models.routine : decide) as LanguageModel | DecisionProvider),
     reviewMedia:
       reviewMedia === undefined
         ? undefined
-        : { mediaTypes: reviewMedia.mediaTypes, maxBytes: reviewMedia.maxBytes, decide: decision(reviewMedia.decide) },
+        : {
+            mediaTypes: reviewMedia.mediaTypes,
+            maxBytes: reviewMedia.maxBytes,
+            decide: decision(reviewMedia.decide as LanguageModel | DecisionProvider),
+          },
   };
-  return assembleAgent<ToolOptions<O>>(tools, entries =>
-    managedRuntime({ tools: entries, provider, modelInputBytes }, typeof decide !== 'function'),
-  );
+  return managedRuntime({ tools: entries, provider, modelInputBytes }, typeof decide !== 'function');
 }

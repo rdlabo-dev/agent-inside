@@ -1,5 +1,4 @@
-import { ToolKind, tool } from '@agent-inside/core';
-import { createAgent, type Provider } from '@agent-inside/core';
+import { ToolKind, tool, createAgent, type Provider } from '@agent-inside/core';
 declare const provider: Provider;
 const assistant = createAgent({ model: provider, tools: {} });
 await assistant.run('Hello', { limits: { tokenBudget: 0 } });
@@ -25,5 +24,6 @@ if (typed.finishReason === 'completed') typed.output.fields.map(field => field.i
 // @ts-expect-error The host cannot inject permissions into a turn.
 assistant.run('red', { allowedTools: [] });
 
-// @ts-expect-error TypeScript callers must use ToolKind.Read.
+tool({ description: 'Count', inputSchema: z.object({}), execute: () => 1 });
+// @ts-expect-error Explicit roles use the public enum.
 tool({ kind: 'read', description: 'Count', inputSchema: z.object({}), execute: () => 1 });

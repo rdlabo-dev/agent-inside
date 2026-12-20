@@ -30,9 +30,9 @@ Running `python first.py` makes **paid requests** for generation and review.
 import asyncio
 import os
 from contextlib import asynccontextmanager
-from agent_inside import Agent, ToolKind, tool
+from agent_inside import Agent, tool
 
-@tool(kind=ToolKind.READ, enabled=True)
+@tool(enabled=True)
 def tables(guests: int) -> list[str]:
     """Find tables tonight"""
     if guests < 1:

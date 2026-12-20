@@ -60,6 +60,7 @@ macro_rules! binding {
             println!("  read_summaries(): number;");
             println!("  measure(): number;");
             println!("  valid_preview(withRevision: boolean): 0 | 1;");
+            println!("  can_expire(deadline: number, now: number): 0 | 1;");
             println!("  resume(approved: boolean, sameTarget: boolean, expired: boolean): number;");
             println!("  failure_index(status: number): number;");
             println!("  retry_after(): number;");

@@ -1,11 +1,10 @@
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { ToolKind, createAgent } from '@agent-inside/core';
 import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import { lookup } from '../../../../examples/typescript/support/inventory.mjs';
 import { handleAgent, handleInventory, inventoryAgent } from '../../../../examples/typescript/server.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { ToolKind } from '@agent-inside/core';
 
 import { tool } from '@agent-inside/core';
 import { createAgentClient } from '@agent-inside/core/client';

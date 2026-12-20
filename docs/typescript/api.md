@@ -6,8 +6,7 @@ For exact types, use the [API index](reference.md).
 ## Create an agent
 
 Call `createAgent({ model, tools })` once. Import `createAgent` and `AgentOptions`
-from `@agent-inside/core/ai-sdk` for AI SDK models or `@agent-inside/core` for
-[direct providers](providers/README.md). Import `tool` from the root in both cases.
+from `@agent-inside/core` for [all providers](providers/README.md).
 
 Core reviews proposed operations and conversation summaries. Ordinary text
 replies skip review. Confirm writes against business receipts.
@@ -188,9 +187,9 @@ Check the imports you use for additional dependencies.
 
 | Core import | Install alongside Core |
 | --- | --- |
-| Root, `/client`, `/provider`, `/tools` | Nothing |
+| Root with a direct provider, `/client`, `/provider`, `/tools` | Nothing |
 | `/cloudflare` | `zod@^4.5.4` |
-| `/ai-sdk`, `/vercel` | `ai@^7.1.15` and `zod@^4.5.4` |
+| Root with an AI SDK model, `/ai-sdk`, `/vercel` | `ai@^7.1.15` and `zod@^4.5.4` |
 | `/openrouter` | AI SDK 7, Zod 4 and [OpenRouter peers](providers/openrouter.md) |
 
 Tool schemas in the root API use Standard Schema and Standard JSON Schema. Install Zod 4 when your tools use Zod.

@@ -13,7 +13,7 @@ export { ToolKind } from './contract.js';
 type Handle<S extends ToolInput, T, C> = (args: ArgumentsOf<S>, options: ToolContext<C>) => T | Promise<T>;
 export type Operation<S extends ToolInput, T, C = unknown, Value = T> =
   | {
-      kind: typeof ToolKind.Read;
+      kind?: typeof ToolKind.Read;
       execute: Handle<S, T, C>;
       approval?: never;
       preview?: never;
@@ -31,7 +31,7 @@ export type Operation<S extends ToolInput, T, C = unknown, Value = T> =
       reply?: never;
     }
   | (ActionPolicy<ArgumentsOf<S>, C> & {
-      kind: typeof ToolKind.Action;
+      kind?: typeof ToolKind.Action;
       execute: (args: ArgumentsOf<S>, options: ActionContext<C>) => T | Promise<T>;
       reconcile?: import('./confirmation.js').Reconcile<C>;
       /** Public chat receipt after successful execution. */

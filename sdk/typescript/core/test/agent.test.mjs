@@ -1,8 +1,8 @@
 import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FinishReason, tool, ToolKind } from '@agent-inside/core';
-import { createAgent, decisions } from '@agent-inside/core/ai-sdk';
+import { ToolKind, FinishReason, tool, createAgent } from '@agent-inside/core';
+import { decisions } from '@agent-inside/core/ai-sdk';
 import { z } from 'zod';
 import {
   localProvider as provider,
@@ -383,7 +383,7 @@ test('locked threads expose resume only for catalogs with actions', async () => 
     assert.equal(typeof agent.threads(storage, settings).thread(owner).resume, 'function');
   const read = createAgent({
     ...options,
-    tools: { stock: tool({ kind: ToolKind.Read, description: 'Stock', execute: () => 1 }) },
+    tools: { stock: tool({ description: 'Stock', execute: () => 1 }) },
   });
   assert.equal(read.threads(storage, { version: 'v1', checkpoints: true }).thread(owner).resume, undefined);
   assert.throws(() => read.threads(storage, { version: 'v1' }), /checkpoints/);

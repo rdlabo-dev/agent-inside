@@ -35,7 +35,9 @@ while turn.interrupt is not None:
 print(turn.finish_reason, turn.text)
 ```
 
-The preview expires after five minutes. Check `turn.interrupt.expires_at` in Unix milliseconds. If `resume` returns `thread_conflict` after expiry, discard the pending run and request a fresh quote. A decision for a discarded preview returns `invalid_request`.
+The preview expires after five minutes. Check `turn.interrupt.expires_at` in Unix milliseconds. An expired approval returns `thread_conflict` on `resume`. Send a new message to request a fresh quote.
+The thread must first cancel the exact pending entry in the journal and save the conversation.
+If a write was claimed, use `recover` to check its outcome before continuing. A decision for a discarded preview returns `invalid_request`.
 
 Show the full summary, changes and any warnings. Collect an explicit decision
 in your app. Never interpret a message from the model as the guest’s approval.
@@ -79,9 +81,10 @@ saved but its acknowledgement was lost. The thread saves a comparison
 key before the journal write. This never authorizes execution.
 
 For an MCP operation, the host owns cancellation.
-Both `discard` and a negative `resume` require `journal.cancel(expected, replacement)` to atomically compare
-the entire pending record and persist the cancelled replacement only on a
-match. Return literal `True` on success. Recheck ownership in that transaction.
+Automatic expiry, `discard` and a negative `resume` require `journal.cancel(expected, replacement)` to atomically compare
+the entire pending record and persist the supplied replacement unchanged on a match.
+A human refusal records `declined` so the same decision can be acknowledged even after
+the deadline. Expiry and discard record `cancelled`. Return literal `True` on success. Recheck ownership in that transaction.
 
 If a thread stops before any journal entry exists, `discard` calls
 `journal.cancel(None, replacement)`. In the same transaction, verify the

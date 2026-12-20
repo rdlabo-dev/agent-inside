@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-- **Breaking TypeScript provider changes.** Replace `openAICompatible()` with an [AI SDK provider](docs/typescript/providers/chat-completions.md). Replace the `jev` callback with `decide`. For AI SDK models, import `createAgent` and `AgentOptions` from `@agent-inside/core/ai-sdk`. Replace `aiSdk(...)` with `createAgent({ model, decide, tools })`. Pass a model or a full tier map. Use `decisions(model)` in place of `aiSdkDecisions(model)` only when a callback is required. For custom transports, `defineProvider({ models, generate })` assumes tool support. Declare capabilities to support per-run output caps.
+- Python journals must persist the supplied cancellation state unchanged. A human refusal now records `declined` so a retry survives a failed thread save and the approval deadline. Existing `cancelled` records do not prove a human decision.
+
+- Python now accepts a new message after an approval expires when the journal can cancel the matching pending request. A claimed write still requires reconciliation.
+
+- Both SDKs infer reads and preview-backed actions when you omit `kind`. TypeScript also recognizes an explicit approval policy. Use `ToolKind` for drafts and to declare roles explicitly.
+
+- **Breaking TypeScript provider changes.** Replace `openAICompatible()` with an [AI SDK provider](docs/typescript/providers/chat-completions.md). Replace the `jev` callback with `decide`. For AI SDK models, import `createAgent` and `AgentOptions` from `@agent-inside/core`. Replace `aiSdk(...)` with `createAgent({ model, decide, tools })`. Pass a model or a full tier map. Use `decisions(model)` from `@agent-inside/core/ai-sdk` in place of `aiSdkDecisions(model)` only when a callback is required. For custom transports, `defineProvider({ models, generate })` assumes tool support. Declare capabilities to support per-run output caps.
   - Replace `openRouter(key)` and `vercelGateway(key)` with application-selected AI SDK models. For dedicated decisions see [OpenRouter](docs/typescript/providers/openrouter.md) and [Vercel](docs/typescript/providers/vercel.md).
   - Pass `workersProvider(ai, gatewayId, { models })` a model ID or tier map. To preserve the old tiers use `{ routine: 'gpt-6-luna', reasoning: 'gpt-6.1-terra', advanced: 'gpt-6.3-astra' }`. Prefix each ID with `openai/` for OpenRouter or Vercel.
 
@@ -12,7 +18,7 @@
 
 - **Breaking TypeScript type imports.** Six names have been removed. Runtime exports are unchanged by this cleanup.
   - Replace `PortableTools` with `Tools`. Use `const tools = { stock } satisfies Tools` to keep exact keys and per-tool service requirements. Use `Tools<Context>` to enforce a common context.
-  - For AI SDK hosted tools and retention callbacks, replace `const tools: AgentTools = …` with `const tools = { … } satisfies NonNullable<AgentOptions['tools']>`. Import the SDK `AgentOptions` from `@agent-inside/core/ai-sdk`. For a standalone callback, type its input explicitly, e.g. `retain(result: unknown)`.
+  - For AI SDK hosted tools and retention callbacks, replace `const tools: AgentTools = …` with `const tools = { … } satisfies NonNullable<AgentOptions['tools']>`. Import the SDK `AgentOptions` from `@agent-inside/core`. For a standalone callback, type its input explicitly, e.g. `retain(result: unknown)`.
   - Inline `ActionProjection` callbacks in `tool({ …, toModelOutput })` or annotate the callback's result parameter with the business result type.
   - Infer `ModelCapabilities` in `defineProvider` or use `NonNullable<ProviderOptions<Id>['capabilities']>[Id]`.
   - Replace `JevBinding` with `Parameters<typeof workersJev>[0]`. For `ResponsesBinding` alone, use the host's generation binding type. `workersProvider` requires a `WorkersProviderBinding` that supports both operations.
@@ -236,7 +242,7 @@
 
 - **Breaking TypeScript registration changes.** Import `createAgent` from
   `@agent-inside/core`. For AI SDK models, pass `model: aiSdk(languageModel)`
-  using `aiSdk` from `@agent-inside/core/ai-sdk`. Use `agent.handle` for HTTP
+  using `aiSdk` from `@agent-inside/core`. Use `agent.handle` for HTTP
   and `agent.run(message, { output })` for structured results. Use `ToolKind.Read`,
   `ToolKind.Action` or `ToolKind.Proposal` in typed definitions.
 

@@ -16,10 +16,6 @@ test('shared exports retain their identity across entry points', async () => {
     const specifier = pkg.name + path.slice(1);
     const exports = Object.entries(await import(specifier));
     for (const [name, value] of exports) {
-      if (path === './ai-sdk' && name === 'createAgent') {
-        assert.notEqual(value, values.get(name), 'Each factory must enforce its own model contract');
-        continue;
-      }
       if (values.has(name))
         assert.equal(value, values.get(name), specifier + ' must share the implementation of ' + name);
       values.set(name, value);
@@ -80,7 +76,6 @@ test('registered actions enforce confirmation', async () => {
     const options = {
       description: 'Reserve',
       inputSchema: z.object({}),
-      kind: root.ToolKind.Action,
       preview() {
         approvals++;
         return { revision: '1', summary: 'Reserve', changes: {} };
@@ -97,20 +92,19 @@ test('registered actions enforce confirmation', async () => {
 });
 
 test('a portable adapter validates and projects the same operations without an agent', async () => {
-  const { tool, ToolKind } = await import('@agent-inside/core');
+  const { tool } = await import('@agent-inside/core');
   const { bindTools } = await import('@agent-inside/core/tools');
   const { z } = await import('zod');
   let writes = 0;
   const inputSchema = z.strictObject({ sku: z.string() });
   const { stock, reserve } = bindTools({
     stock: tool({
-      kind: ToolKind.Read,
       description: 'Read',
       inputSchema,
       execute: ({ sku }, { context }) => context[sku],
     }),
     reserve: tool({
-      kind: ToolKind.Action,
+      kind: 'action',
       description: 'Reserve',
       inputSchema,
       approval: (_, { context }) => (context.allowed ? 'not_required' : 'required'),
@@ -120,8 +114,8 @@ test('a portable adapter validates and projects the same operations without an a
     }),
   });
   const options = { context: { red: 3, allowed: true } };
-  assert.equal(stock.kind, ToolKind.Read);
-  assert.equal(reserve.kind, ToolKind.Action);
+  assert.equal(stock.kind, 'read');
+  assert.equal(reserve.kind, 'action');
   assert.equal(stock.parameters.type, 'object');
   const invalid = [];
   await adapterFor(stock)({ sku: 1, private: 3 }, { ...options, onInvalidArguments: fields => invalid.push(fields) });
@@ -136,12 +130,12 @@ test('a portable adapter validates and projects the same operations without an a
 });
 
 test('portable input defaults do not relax the strict model declaration', async () => {
-  const { tool, ToolKind } = await import('@agent-inside/core');
+  const { tool } = await import('@agent-inside/core');
   const { bindTools } = await import('@agent-inside/core/tools');
   const { z } = await import('zod');
   const definition = {
     description: 'Reserve',
-    kind: ToolKind.Action,
+    kind: 'action',
     inputSchema: z.strictObject({ quantity: z.number().default(1) }),
     approval: 'not_required',
     execute: ({ quantity }) => quantity,
@@ -156,15 +150,14 @@ test('portable input defaults do not relax the strict model declaration', async 
 
 test('all model operation kinds distinguish optional input from explicit defaults', async () => {
   const { z } = await import('zod');
-  const { ToolKind } = await import('@agent-inside/core');
   for (const options of [
-    { kind: ToolKind.Read, execute: () => 1 },
+    { kind: 'read', execute: () => 1 },
     {
-      kind: ToolKind.Action,
+      kind: 'action',
       preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
       execute: () => 1,
     },
-    { kind: ToolKind.Proposal },
+    { kind: 'proposal' },
   ]) {
     for (const required of [true, false]) {
       const inputSchema = z.object({
@@ -179,8 +172,18 @@ test('all model operation kinds distinguish optional input from explicit default
   }
 });
 
-test('portable tools require a kind', async () => {
+test('portable tools infer reads and actions, while a missing handler never creates a proposal', async () => {
   const root = await import('@agent-inside/core');
   const { z } = await import('zod');
-  assert.throws(() => root.tool({ description: 'Stock', inputSchema: z.object({}), execute: () => 12 }), /kind/);
+  const { bindTools } = await import('@agent-inside/core/tools');
+  const stock = root.tool({ description: 'Stock', inputSchema: z.object({}), execute: () => 12 });
+  const reserve = root.tool({
+    description: 'Reserve',
+    preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
+    execute: assert.fail,
+  });
+  const bound = bindTools({ stock, reserve });
+  assert.equal(bound.stock.kind, 'read');
+  assert.equal(bound.reserve.kind, 'action');
+  assert.throws(() => bindTools({ missing: root.tool({ description: 'Missing' }) }), /execute|handler/);
 });

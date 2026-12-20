@@ -20,7 +20,7 @@ or a [custom provider](providers/README.md#implement-the-provider). The provider
 
 - `tools` registers [read functions](tools.md), writes and drafts together. Bind each to the caller’s authorized services.
 - Set `enabled` on `@tool`. The predicate receives the private context and can be sync or async. Return literal `True` to expose the tool and permit dispatch. Check access to the specific record in the handler.
-- Plain functions are reads. Mark writes with `@tool(kind=ToolKind.ACTION)` and [drafts](tools.md#draft-a-change) with `@tool(kind=ToolKind.PROPOSAL)`. Each name must be unique.
+- Plain functions are reads. A preview identifies an action automatically. Mark writes without a preview with `@tool(kind=ToolKind.ACTION)` and [drafts](tools.md#draft-a-change) with `@tool(kind=ToolKind.PROPOSAL)`. Each name must be unique.
 - `agent.threads(store)` returns a new agent for [durable threads](conversations.md#recover-after-a-restart) with host locking.
 - Every action takes a keyword-only `expected_version`. For writes, use
   `agent.threads(store, version="booking-v1")` with a [journal](confirmation.md).

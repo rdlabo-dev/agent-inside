@@ -1,3 +1,4 @@
+import { policy } from '../wasm.js';
 import writePolicy from '../tools/write-policy.js';
 import type { Conversation } from '../context/conversation.js';
 import type { Pending } from '../types/approval.js';
@@ -48,6 +49,10 @@ export function blocksNewRun(state?: ThreadState) {
   if (!state) return false;
   if (needsReconciliation(state)) return true;
   const { execution, interrupt } = state;
-  const active = (expiresAt: number) => !Number.isSafeInteger(expiresAt) || expiresAt > Date.now();
-  return (!!execution && active(execution.expiresAt)) || (pendingApproval(interrupt) && active(interrupt.expiresAt));
+  const now = Date.now();
+  if (execution && (!Number.isSafeInteger(execution.expiresAt) || execution.expiresAt > now)) return true;
+  return (
+    pendingApproval(interrupt) &&
+    (typeof interrupt.expiresAt !== 'number' || !policy(interrupt.state).can_expire(interrupt.expiresAt, now))
+  );
 }

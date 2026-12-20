@@ -6,6 +6,7 @@ chat_previews = wasm.chat_previews
 page_contract = wasm.page_contract
 page_result = wasm.page_result
 approval_ttl_ms = wasm.approval_ttl_ms
+can_expire = wasm.can_expire
 resume_decision = wasm.resume_decision
 
 

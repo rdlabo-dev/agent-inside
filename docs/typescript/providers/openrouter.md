@@ -7,7 +7,7 @@ Set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` on the server.
 Both services can incur charges.
 
 ```js
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { openRouterJev } from '@agent-inside/core/openrouter';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { OpenRouter } from '@openrouter/sdk';

@@ -1,4 +1,4 @@
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { createMcpServer } from '@agent-inside/mcp';
 import { auth, tools, Scope, context, offlineRead } from './support/staff.mjs';
 import { connect } from './support/local-auth.mjs';

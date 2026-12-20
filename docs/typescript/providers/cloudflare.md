@@ -1,6 +1,6 @@
 # Cloudflare AI
 
-Copy the `venue` and `tools` definitions and their `tool`, `ToolKind`, `bindTools` and Zod imports from the
+Copy the `venue` and `tools` definitions and their `tool`, `bindTools` and Zod imports from the
 [table lookup](../README.md#ask-about-a-table) into your Worker. Omit the Node.js demo and OpenRouter setup.
 
 ## Direct binding
@@ -79,7 +79,7 @@ If your model supports Chat Completions and structured outputs, use the same bin
 
 ```js
 import { createAI } from 'agents/models/ai-sdk';
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 
 const gateway = createAI({
   binding: env.AI,
@@ -134,7 +134,7 @@ storage and a trusted session. Keep the returned
 `threadId` in that session after a successful turn.
 
 ```js
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { workersJev } from '@agent-inside/core/cloudflare';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 

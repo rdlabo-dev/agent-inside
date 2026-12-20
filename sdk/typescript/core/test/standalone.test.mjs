@@ -1,4 +1,4 @@
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runOfflineExample } from '../../../../test/offline-example.mjs';

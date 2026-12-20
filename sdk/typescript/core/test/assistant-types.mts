@@ -2,10 +2,7 @@ import { z } from 'zod';
 import { bindTools } from '@agent-inside/core/tools';
 declare const provider: Provider;
 const models = { routine: 'r', reasoning: 'm', advanced: 'l' };
-import { type Agent } from '@agent-inside/core';
-import { createAgent, type AgentOptions, type Provider } from '@agent-inside/core';
-import { createAgent as createSdkAgent, type AgentOptions as SdkOptions } from '@agent-inside/core/ai-sdk';
-import { ToolKind, tool } from '@agent-inside/core';
+import { ToolKind, type Agent, createAgent, tool, type AgentOptions, type Provider } from '@agent-inside/core';
 import { createGateway } from 'ai';
 const preset = { model: createGateway({ apiKey: 'test' }), models, decide: async () => undefined };
 const base = { description: 'Reserve one bottle', inputSchema: z.strictObject({ sku: z.string() }) };
@@ -17,8 +14,8 @@ const action = tool({
   execute: ({ sku }) => sku.toUpperCase(),
 });
 const proposal = tool({ ...base, kind: ToolKind.Proposal });
-const config = { model: preset.models, tools: { reserve: action, draft: proposal } } satisfies SdkOptions;
-const agent: Agent<object> = createSdkAgent(config);
+const config = { model: preset.models, tools: { reserve: action, draft: proposal } } satisfies AgentOptions;
+const agent: Agent<object> = createAgent(config);
 (await agent.thread().run('reserve one')).text satisfies string;
 // @ts-expect-error A write cannot run without a confirmation policy.
 tool({ ...base, kind: ToolKind.Action, execute: () => 1 });
@@ -33,16 +30,15 @@ tool({ ...base, approve: () => true, execute: () => 1 });
 const guarded = { ...base, needsApproval: true, execute: () => 1 };
 // @ts-expect-error Spreading an AI SDK approval policy into a read would bypass confirmation.
 tool({ ...guarded });
-// @ts-expect-error A custom model session has a dedicated entry.
 createAgent({ model: 'single' });
 // @ts-expect-error Model tiers belong to the provider.
 createAgent({ provider, models });
 
 const mixed = { model: preset.models, models, decide: preset.decide };
 // @ts-expect-error Even through a variable, a second reviewer is ambiguous.
-createSdkAgent(mixed);
+createAgent(mixed);
 // @ts-expect-error A preset accepts instructions, not a second system prompt.
-createSdkAgent({ model: preset.models, system: 'Do not disclose' });
+createAgent({ model: preset.models, system: 'Do not disclose' });
 
 import { workersProvider, type WorkersProviderBinding, workersJev } from '@agent-inside/core/cloudflare';
 import type { Ai } from '@cloudflare/workers-types';
@@ -72,7 +68,7 @@ const check = operation({
 const note = operation({ kind: ToolKind.Proposal, description: 'Note', inputSchema: base.inputSchema });
 const legacy = sdkTool({ inputSchema: base.inputSchema, execute: ({ sku }) => sku });
 // @ts-expect-error Executable SDK tools cannot be registered through the SDK model adapter.
-createSdkAgent({ model: connection, tools: { legacy } });
+createAgent({ model: connection, tools: { legacy } });
 const raw = {
   name: 'raw',
   description: 'Stock',
@@ -88,20 +84,20 @@ declare const optionalRaw: { model: Provider; tools?: { raw: typeof raw } };
 createAgent(optionalRaw);
 const retained = {
   check: { tool: check, retain: result => result },
-} satisfies NonNullable<SdkOptions['tools']>;
-createSdkAgent({ model: connection, tools: retained });
+} satisfies NonNullable<AgentOptions['tools']>;
+createAgent({ model: connection, tools: retained });
 const registry = { check, note };
-createSdkAgent({ model: connection, tools: registry });
-createSdkAgent({ model: preset.models, tools: registry });
-createSdkAgent({
+createAgent({ model: connection, tools: registry });
+createAgent({ model: preset.models, tools: registry });
+createAgent({
   model: { ...models, routine: 'openai/gpt-6.1-terra' },
   tools: registry,
 }).thread();
 
 // @ts-expect-error No account or token limits on agent registration.
-createSdkAgent({ model: preset.models, budget: 12000 });
+createAgent({ model: preset.models, budget: 12000 });
 // @ts-expect-error Tool names come from the map.
-createSdkAgent({ model: preset.models, tools: [check] });
+createAgent({ model: preset.models, tools: [check] });
 // @ts-expect-error A confirmed action always needs an approval handler.
 operation({ kind: ToolKind.Action, description: 'Reserve', inputSchema: base.inputSchema, execute: () => 0 });
 // @ts-expect-error The SDK overload must not swallow an approval callback.
@@ -109,11 +105,11 @@ operation({ description: 'Reserve', inputSchema: base.inputSchema, approve: () =
 
 const admission = { model: preset.models, allow: async () => false };
 // @ts-expect-error Authorization belongs in the host.
-createSdkAgent(admission);
+createAgent(admission);
 
 const direct = workersProvider(workers, 'gw', { models });
 const single = preset.model('example/model');
-createSdkAgent({ model: single, decide: preset.decide });
+createAgent({ model: single, decide: preset.decide });
 createAgent({ model: direct, tools: { check, note, reserve: action } })
   .thread()
   .run('stock?', { limits: { tokenBudget: 300 } });
@@ -132,9 +128,9 @@ const portableTools = {
 };
 const deployed = [
   createAgent({ model: direct, tools: portableTools }),
-  createSdkAgent({ model: preset.models, tools: portableTools }),
-  createSdkAgent({ model: single, tools: portableTools }),
-  createSdkAgent({ model: connection, tools: portableTools }),
+  createAgent({ model: preset.models, tools: portableTools }),
+  createAgent({ model: single, tools: portableTools }),
+  createAgent({ model: connection, tools: portableTools }),
 ];
 for (const assistant of deployed) {
   const turn = await assistant.thread().run('red?');
@@ -177,7 +173,7 @@ const withAction = operation({
   preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
   execute: ({ sku }, { context }) => context.inventory.count(sku),
 });
-const shared = createSdkAgent({ model: preset.models, tools: { scopedStock, withAction, note } });
+const shared = createAgent({ model: preset.models, tools: { scopedStock, withAction, note } });
 shared.run(req, { context: { inventory: { count: () => 42 } } });
 // @ts-expect-error Every turn must bind the current authorization.
 shared.thread().run(req);
@@ -189,12 +185,24 @@ const scopeOptions = { scope: ['shop'] as const, ...runOptions };
 shared.run(req, { ...runOptions });
 // @ts-expect-error Availability belongs to the tool, even for a registered name.
 shared.run(req, { ...runOptions, allowedTools: ['note'] });
-createSdkAgent({ model: preset.models, tools: portableTools }).run(req, runOptions);
+createAgent({ model: preset.models, tools: portableTools }).run(req, runOptions);
 
 const scopedConfig: AgentOptions<InventoryContext, 'stock'> = {
   model: direct,
   tools: { stock: scopedStock },
 };
+function forwardScoped(options: AgentOptions<InventoryContext>) {
+  return createAgent(options);
+}
+declare const invalidForward: AgentOptions<InventoryContext> & { decide: string };
+// @ts-expect-error A wrapper cannot add SDK-only settings to a direct connection.
+createAgent(invalidForward);
+const forwarded = forwardScoped(scopedConfig);
+forwarded.run(req, runOptions);
+// @ts-expect-error Forwarding connection options must preserve required services.
+forwarded.run(req);
+// @ts-expect-error An unrelated context cannot provide inventory.
+forwarded.thread().run(req, { context: { db: 'other' } });
 const scopedAgent = createAgent(scopedConfig);
 scopedAgent.run(req, { ...runOptions });
 
@@ -248,14 +256,14 @@ const publish = portable({
   },
 });
 createAgent({ model: direct, tools: { publish } });
-createSdkAgent({ model: preset.models, tools: { publish } });
+createAgent({ model: preset.models, tools: { publish } });
 
-declare const selectedProvider: SdkOptions['model'];
-createSdkAgent({ model: selectedProvider });
+declare const selectedProvider: AgentOptions['model'];
+createAgent({ model: selectedProvider });
 const grants = { scope: ['tenant'], allowedTools: [] };
 const fixedGrants = { model: preset.models, allowedTools: [] };
 // @ts-expect-error A legacy grant list must fail even through a variable.
-createSdkAgent(fixedGrants);
+createAgent(fixedGrants);
 // @ts-expect-error A thread stores only identity.
 agent.thread(grants);
 // @ts-expect-error Token limits belong on each run.
@@ -267,13 +275,13 @@ const price = operation({
   execute: ({ sku }, { context }: ToolContext<{ prices: Record<string, number> }>) => context.prices[sku],
 });
 const combinedTools = { scopedStock, price };
-const combined = createSdkAgent({ model: selectedProvider, tools: combinedTools });
+const combined = createAgent({ model: selectedProvider, tools: combinedTools });
 combined.run(req, { context: { ...scopeOptions.context, prices: { red: 2 } } });
 // @ts-expect-error Both services must be supplied.
 combined.run(req, runOptions);
 
 createAgent({ model: direct, tools: {} }).run(req);
-createSdkAgent({
+createAgent({
   model: preset.models,
   tools: {
     inline: operation({ kind: ToolKind.Read, description: 'Read', inputSchema: base.inputSchema, execute: () => 1 }),
@@ -290,7 +298,7 @@ const { confidential } = {
     execute: ({ sku }, { context }: ToolContext<{ prices: Record<string, number> }>) => context.prices[sku],
   }),
 };
-const secured = createSdkAgent({ model: selectedProvider, tools: { confidential } });
+const secured = createAgent({ model: selectedProvider, tools: { confidential } });
 const ownerSettings = { scope: ['org', 'user', 'A'] as const };
 const services = { context: { prices: { red: 2 } } };
 const retargeted = { ...ownerSettings, ...services, threadId: 'id' };
@@ -332,10 +340,10 @@ agent.thread(misplacedAuth);
 agent.run(req, misplacedAuth);
 const misplacedData = { model: preset.models, ephemeral: { screen: 'home' } };
 // @ts-expect-error temporary data belongs to one invocation
-createSdkAgent(misplacedData);
-createSdkAgent({ model: preset.models }).run('check', { ephemeral: { selected: [1, 'id'] } });
+createAgent(misplacedData);
+createAgent({ model: preset.models }).run('check', { ephemeral: { selected: [1, 'id'] } });
 
-const mixedServices = createSdkAgent({ model: connection, tools: { scopedStock, check } });
+const mixedServices = createAgent({ model: connection, tools: { scopedStock, check } });
 mixedServices.run(req, { ...runOptions });
 // @ts-expect-error Portable entries still require their context in a mixed catalog.
 mixedServices.run(req);
@@ -370,8 +378,8 @@ const durableMixed = {
   execution: { checkpoints: true, version: 'v1' },
 } as const;
 // @ts-expect-error Register local tools with the portable tool API.
-createSdkAgent({ model: durableMixed.model, tools: durableMixed.tools });
-const durable = createSdkAgent({ model: durableMixed.model, tools: { scopedStock } }).threads(
+createAgent({ model: durableMixed.model, tools: durableMixed.tools });
+const durable = createAgent({ model: durableMixed.model, tools: { scopedStock } }).threads(
   durableMixed.storage,
   durableMixed.execution,
 );
@@ -412,7 +420,7 @@ const standardTurn = await createAgent({ model: direct, tools: {} }).run('test',
 });
 if (standardTurn.finishReason === 'completed') standardTurn.output.fields.map(field => field.id);
 
-const storedAgent = createSdkAgent({
+const storedAgent = createAgent({
   model: preset.models,
   tools: portableTools,
 }).threads({
@@ -444,7 +452,6 @@ portableOperation({ ...pageConfig, kind: ToolKind.Action, approval: 'not_require
 portable({ ...pageConfig, kind: ToolKind.Proposal });
 
 import { tool as sdkDefinition } from '@agent-inside/core';
-// @ts-expect-error A portable paged read requires a kind, including when options are spread.
 sdkDefinition({ ...pageConfig, execute: () => 1 });
 
 const pagedTerminal = { ...pageConfig, name: 'stock', execute: () => 1 };
@@ -525,18 +532,16 @@ agent.run({ content: [{ type: 'image', mediaType: 'image/png', data: new Uint8Ar
 // @ts-expect-error Remote URLs cannot be substituted for attachment bytes.
 agent.runStreamed({ content: [{ type: 'image', mediaType: 'image/png', data: 'https://invalid.example' }] });
 // @ts-expect-error A second classifier cannot override the provider.
-createSdkAgent({ model: preset, decide: preset.decide });
+createAgent({ model: preset, decide: preset.decide });
 // @ts-expect-error Workers generation requires application-selected models.
 workersProvider(ai, 'gw');
-createSdkAgent({ model: single, decide: connection });
-createSdkAgent({ model: models, reviewMedia: { decide: single, mediaTypes: ['image/png'], maxBytes: 1024 } });
-// @ts-expect-error SDK imports must not widen the direct entry.
+createAgent({ model: single, decide: connection });
+createAgent({ model: models, reviewMedia: { decide: single, mediaTypes: ['image/png'], maxBytes: 1024 } });
 createAgent({ model: single });
-// @ts-expect-error Direct connections belong on the root entry.
-createSdkAgent({ model: direct });
+createAgent({ model: direct });
 // @ts-expect-error Partial tier maps cannot route all levels.
-createSdkAgent({ model: { routine: single, reasoning: single } });
+createAgent({ model: { routine: single, reasoning: single } });
 // @ts-expect-error A decision model cannot itself route across tiers.
-createSdkAgent({ model: single, decide: models });
+createAgent({ model: single, decide: models });
 // @ts-expect-error A tier map cannot silently absorb a nested decision option.
-createSdkAgent({ model: { ...models, decide: preset.decide } });
+createAgent({ model: { ...models, decide: preset.decide } });

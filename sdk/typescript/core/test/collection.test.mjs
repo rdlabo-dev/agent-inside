@@ -352,8 +352,9 @@ test('paging preserves ISO date validation', async () => {
   }
 });
 
-test('SDK-shaped definitions cannot silently lose paging', () => {
-  assert.throws(() => tool({ inputSchema: z.object({}), paginate: true, execute() {} }), /kind/);
+test('inferred reads keep their paging contract', () => {
+  const stock = tool({ description: 'Stock', inputSchema: z.object({}), paginate: true, execute: () => [] });
+  assert.equal(bindTools({ stock }).stock.kind, 'read');
 });
 
 test('throwing and rejecting observers cannot consume an approval without dispatch', async () => {

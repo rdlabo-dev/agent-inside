@@ -4,9 +4,8 @@ import { bindOperation } from '../dist/tools/define.js';
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ToolKind } from '@agent-inside/core';
 import { fixtureAgent as createAgent } from './runtime-fixture.mjs';
-import { tool } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
 import { workersProvider } from '@agent-inside/core/cloudflare';
 import { createAgentClient } from '@agent-inside/core/client';
 import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
@@ -232,7 +231,7 @@ function testAgentContract(name, connect) {
         dispatchedKey;
       const reserve = portable({
         enabled: () => !inspected || phase === 'execution',
-        kind: 'action',
+        kind: ToolKind.Action,
         description: 'Reserve',
         inputSchema: z.strictObject({ sku: z.string() }),
         approval: 'not_required',
@@ -1069,7 +1068,7 @@ test('standalone reads preserve native return values for synchronous and asynchr
   for (const value of [{ date: new Date(0), missing: undefined }, { toJSON: () => ({ public: true }) }]) {
     for (const execute of [() => value, async () => value]) {
       const read = bindOperation({
-        kind: 'read',
+        kind: ToolKind.Read,
         name: 'stock',
         description: 'Read inventory',
         inputSchema: z.strictObject({}),

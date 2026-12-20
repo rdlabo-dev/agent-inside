@@ -94,7 +94,7 @@ _UNSET = object()
 
 def tool(
     *,
-    kind: ToolKind,
+    kind: ToolKind | None = None,
     enabled=_UNSET,
     title=None,
     preview=None,
@@ -102,10 +102,13 @@ def tool(
     to_model_output=None,
     paginate=False,
 ):
-    """Declare a tool role and access policy. Set preview_in_chat=True to offer quotes under the same access check.
+    """Infer an action from preview, otherwise a read. Declare other writes with ToolKind.ACTION. Set preview_in_chat=True to offer quotes under the same access check.
 
     Chat allows omitted enabled. MCP requires an explicit boolean or predicate. None is invalid."""
-    kind = ToolKind(kind)
+    if kind is None:
+        kind = ToolKind.ACTION if preview is not None else ToolKind.READ
+    else:
+        kind = ToolKind(kind)
     if title is not None and (not isinstance(title, str) or not title.strip()):
         raise ValueError("Expected a nonempty title")
     if kind != ToolKind.ACTION and preview is not None:

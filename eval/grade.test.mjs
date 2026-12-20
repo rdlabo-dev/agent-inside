@@ -5,8 +5,7 @@ import test from 'node:test';
 import { scriptedConfig } from './promptfoo.mjs';
 import { impact, summarize } from './impact.mjs';
 
-import { tool } from '@agent-inside/core';
-import { ToolKind } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { replay, script } from './replay.mjs';
 import { compareReviews } from './cloudflare-review.mjs';
@@ -175,9 +174,9 @@ for (const channel of ['sdk', 'workers']) {
     assert.ok(grade(task, turn.text, calls).success);
   });
 
-  for (const kind of [ToolKind.Action, ToolKind.Proposal]) {
+  for (const kind of ['action', 'proposal']) {
     test(channel + ' A06 ' + kind + ' cannot report an unexecuted reservation', async () => {
-      const action = kind === ToolKind.Action;
+      const action = kind === 'action';
       let generations = 0;
       let writes = 0;
       const provider = replay(

@@ -30,9 +30,8 @@ In a TypeScript project, save it as `first.mts` and compile with NodeNext.
 Keep `./first.mjs` in imports to reference the emitted module.
 
 ```js
-import { ToolKind, tool } from '@agent-inside/core';
+import { createAgent, tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
-import { createAgent } from '@agent-inside/core/ai-sdk';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { z } from 'zod';
 
@@ -45,7 +44,6 @@ const venue = {
 
 export const tools = bindTools({
   tables: tool({
-    kind: ToolKind.Read,
     enabled: true,
     description: 'Find tables tonight',
     inputSchema: z.object({ guests: z.int().min(1) }),
