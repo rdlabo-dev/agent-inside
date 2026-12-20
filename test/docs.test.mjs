@@ -53,20 +53,20 @@ test('the first conversation stops before the follow-up when authentication fail
 });
 
 test('each shared documentation topic has its own page in both SDKs', () => {
-  const table = prose('README.md')
-    .split('## Documentation')[1]
-    .trim()
-    .split(/\r?\n\s*\r?\n/)[0];
-  const rows = table.split(/\r?\n/).slice(2);
+  const rows = prose('docs/README.md')
+    .split(/\r?\n/)
+    .filter(row => row.startsWith('|') && row.includes(']('));
   assert.ok(rows.length);
   const pages = new Set();
   for (const row of rows) {
-    const links = Array.from(row.matchAll(/\]\(([^)]+)\)/g), match => match[1]);
-    const page = links[0]?.match(/^docs\/typescript\/([^#]+\.md)$/)?.[1];
-    assert.ok(page && !pages.has(page), row);
-    assert.deepEqual(links, ['docs/typescript/' + page, 'docs/python/' + page], row);
+    const links = Array.from(row.matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g), match => match[1]);
+    const page = links[0]?.match(/^typescript\/(.+\.md)$/)?.[1];
+    assert.ok(page, row);
+    assert.deepEqual(links, ['typescript/' + page, 'python/' + page], row);
     pages.add(page);
   }
+  for (const page of ['README', 'mcp', 'tools', 'confirmation', 'http', 'execution'])
+    assert.ok(pages.has(page + '.md'), page);
 });
 
 test('published package links follow the release tag and resolve in that checkout', () => {

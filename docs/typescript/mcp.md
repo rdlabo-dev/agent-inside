@@ -4,7 +4,7 @@ Let an external assistant check availability using the same tool as in-app
 chat. The assistant supplies the model. Use the [MCP package](../../sdk/typescript/mcp/README.md)
 to serve Streamable HTTP.
 
-## Share a permission rule
+## Share a lookup
 
 Keep the [first conversation’s tools](README.md) in scope. Add the MCP
 package at the same version as Core.
@@ -23,6 +23,11 @@ app.all('/mcp', requireMcpAuth, (c) => {
 });
 ```
 
+Call `tables` with `{"guests":4}` and expect 7 pm and 8 pm. With six guests,
+expect only 8 pm.
+
+## Share a permission rule
+
 The first lookup uses `enabled: true` for a single public venue. For private tables,
 set `enabled: (user: VenueUser) => user.canViewTables` on the shared tool and
 pass the authenticated user to both chat and MCP. Bind the lookup to the
@@ -35,8 +40,8 @@ when building the caller’s context.
 
 ## Check what the caller can see
 
-With the [table lookup](README.md), verify that `tools/list` includes `tables`.
-Call it with `{"guests":4}` and expect 7 pm and 8 pm. Revoke access, then
+With the [private lookup](tools.md#offer-a-tool-only-when-it-is-available),
+verify that `tools/list` includes `tables` and the call succeeds. Revoke access, then
 repeat both requests. The tool should disappear and the call should fail
 before reaching the venue.
 

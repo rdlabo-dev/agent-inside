@@ -11,12 +11,20 @@ Pass the session’s thread ID directly. Omit it or pass `None` to start a
 chat. Derive scope and permissions from the authenticated session on every
 request. Use one session entry per chat and serialize updates.
 
+Use the [versioned agent](confirmation.md#register-once-decide-per-request).
+Have middleware set `request.state.booking` to a fresh context with the
+authorized booking service and permissions. Generate and persist a unique
+`operation_id` on the server for each new message. For a decision, load the
+pending operation ID for that chat, including after a revised preview.
+
 ```python
 async def chat(request):
     session = request.state.session
+    ctx = request.state.booking
     response = await agent.handle(
         request, thread_id=session.thread_id,
-        scope=[session.tenant_id, session.user_id], context=request.state.shop,
+        scope=[session.tenant_id, session.user_id],
+        context=ctx, run_id=ctx.operation_id,
     )
     if response.status_code == 404:
         session.thread_id = None
@@ -49,9 +57,10 @@ A changed preview requires a fresh click. The decision returns JSON even
 when the client requests SSE. The [TypeScript client](../typescript/headless-ui.md#connect-one-endpoint)
 handles both formats.
 
-For the [booking action](tools.md#preview-a-change), pass `context=ctx`
-and `run_id=ctx.operation_id` on the initial message. Keep that operation ID
-in fresh server context for each decision. The runtime resumes the saved run.
+For the [booking action](tools.md#preview-a-change), `run_id` identifies
+the initial run. Decisions resume the saved run. The service uses the matching
+`ctx.operation_id` to prevent duplicate writes. For a public lookup alone,
+omit both `context` and `run_id`.
 If you need both IDs before dispatch, [start the thread explicitly](execution.md).
 
 Apply approval permissions to this route. If your app requires additional

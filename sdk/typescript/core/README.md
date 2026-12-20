@@ -49,7 +49,8 @@ const tools = bindTools({
 });
 
 console.log(await tools.tables({ guests: 4 }));
-const chat = createAgent({ model, tools }).thread();
+const agent = createAgent({ model, tools });
+const chat = agent.thread();
 for (const question of ['A table for four tonight?', 'For six?']) {
   const turn = await chat.run(question);
   if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);

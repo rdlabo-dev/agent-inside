@@ -12,11 +12,12 @@ for both the journal and the business write. Save it with the thread ID
 under the authenticated owner before dispatch.
 
 ```python
+owner = [tenant_id, user_id]
 run_id = ctx.operation_id
-saved = Agent(model, tools=[update]).threads(store, version="booking-v1")
+saved = Agent(model, tools=booking_tools).threads(conversations, version="booking-v1")
 thread = saved.thread(scope=owner)
 await remember(owner, thread.id, run_id)
-turn = await thread.run(question, run_id=run_id, context=ctx)
+turn = await thread.run("Change my booking to three", run_id=run_id, context=ctx)
 ```
 
 ## After a disconnect
