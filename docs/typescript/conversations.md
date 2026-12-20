@@ -23,7 +23,7 @@ Omit `id` for a new conversation and supply it to continue.
 
 ```ts
 const saved = agent.threads({ conversations });
-const scope = [session.tenantId, session.userId] as const;
+const scope = [session.tenantId, session.userId, session.venueId, session.membershipRevision] as const;
 const thread = saved.thread({ id: session.threadId, scope });
 const turn = await thread.run(question, { context });
 if (turn.finishReason === 'completed') session.threadId = thread.id;

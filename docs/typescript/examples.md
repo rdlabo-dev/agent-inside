@@ -28,6 +28,13 @@ To follow a correction in your app, [observe a run](api.md#observing-a-run).
 For a complete integration, see how the [restaurant app](restaurant.md) shares
 a stock lookup across chat, its own screen and MCP.
 
+## Inspect a booking change
+
+[Run the offline demo](../../README.md#run-the-booking-demo-offline).
+The [SQLite example](../../examples/typescript/approval.mjs) quotes four over
+MCP and asks for approval in chat for three. It reopens the database and
+retries the same decision. Check that only one receipt exists.
+
 ## Take the booking example to production
 
 For a booking change in your app, verify each boundary before allowing writes.

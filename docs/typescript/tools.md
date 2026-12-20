@@ -56,7 +56,7 @@ import { z } from 'zod';
 
 type Context = { canViewTables: boolean; venue: Venue };
 
-const tools = {
+export const tools = {
   tables: tool({
     kind: ToolKind.Read,
     description: 'Find tables tonight',
@@ -68,7 +68,8 @@ const tools = {
 } satisfies Tools<Context>;
 ```
 
-Use your application's `Venue` type. Pass `tools` to both constructors.
+Use your application's `Venue` type. Replace the public tools in a TypeScript
+module, omit the direct demo call and pass `{ context }` to `chat.run`. Pass `tools` to both constructors.
 For manual access use `agent.run(message, { context })` and
 `mcp.handle(request, { context })`. With authentication,
 supply context through the existing access policy.

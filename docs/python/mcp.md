@@ -28,7 +28,9 @@ app = create_mcp_server(
 ```
 
 Check that `tools/list` includes `tables`. Call it with `{"guests":4}` and
-expect 7 pm and 8 pm. With six guests, expect only 8 pm.
+expect 7 pm and 8 pm. With six guests, expect only 8 pm. Check the output
+schema in `tools/list`. Older clients receive the array under
+`structured_content["result"]` instead of directly in `structured_content`.
 
 ## Share a permission rule
 
@@ -68,9 +70,7 @@ call the read and cannot invoke the action.
 - The client sees docstrings, parameter schemas, declared output schemas and the
   [public result](tools.md#select-public-fields). Select public fields in the lookup. The adapter rejects invalid
   inputs before dispatch and keeps handler exception details private.
-- Responses include JSON text and structured content. Older protocol versions
-  keep records at the top level and wrap non-object values under `result`.
-  For a nullable record, a missing record becomes `{"result": null}`.
+- Responses include JSON text and structured content.
   Check [which fields are public](tools.md#validate-a-read-result) before enabling MCP. The default `max_result_bytes` is 1 MiB (minimum 256 bytes).
 - Set `allowed_hosts` to your HTTP hostnames including nonstandard ports.
   List trusted browser origins in `allowed_origins` when needed. The default

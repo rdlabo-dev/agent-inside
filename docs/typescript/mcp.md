@@ -6,8 +6,9 @@ to serve Streamable HTTP.
 
 ## Share a lookup
 
-Keep the [first conversation’s tools](README.md) in scope. Add the MCP
-package at the same version as Core.
+Import the tools from [first.mjs](README.md#ask-about-a-table) in your server.
+Importing the file skips the model setup and chat. Add the MCP package at
+the same version as Core.
 
 ```sh
 npm install @agent-inside/mcp
@@ -15,6 +16,7 @@ npm install @agent-inside/mcp
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp';
+import { tools } from './first.mjs';
 
 const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
 // In a Hono app with your authentication middleware
@@ -24,7 +26,9 @@ app.all('/mcp', requireMcpAuth, (c) => {
 ```
 
 Call `tables` with `{"guests":4}` and expect 7 pm and 8 pm. With six guests,
-expect only 8 pm.
+expect only 8 pm. Check the output schema in `tools/list`. Older clients
+receive the array under `structuredContent.result` instead of directly in
+`structuredContent`.
 
 ## Share a permission rule
 

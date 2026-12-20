@@ -1,14 +1,52 @@
 # Serve chat over HTTP
 
-Use one authenticated POST route for messages and explicit approval decisions.
-Start with the [table lookup](README.md) or the [versioned booking agent](confirmation.md#register-once-decide-per-request).
-Only a versioned agent with a resumable action and an existing thread accepts decisions.
+Use the [public table lookup](README.md) and a server-side model in an authenticated
+POST route. Reuse the agent across requests. Check the request size before dispatch.
+See the [shared JSON and SSE contract](../sdk-differences.md#shared-http-contract).
+
+## Ask once
+
+POST `{"message":"A table for four tonight?"}` as JSON. Expect 7 and 8 pm
+in `data.text` and `null` in `meta.threadId`. This lookup saves no history.
+
+```ts
+import { createAgent } from '@agent-inside/core/ai-sdk';
+import { tools } from './first.mjs';
+
+const agent = createAgent({ model, tools });
+export function chat(request: Request) {
+  return agent.handle(request, { threadId: null });
+}
+```
+
+## Continue a chat
+
+Replace the handler below your agent definition. Keep one server session entry
+per chat and serialize requests. Start with no ID. Send the first question
+again, then `{"message":"For six?"}`. Expect only 8 pm and the same thread ID.
+Use JSON for both requests.
+
+```ts
+export async function chat(request: Request, session: { threadId?: string }) {
+  const response = await agent.handle(request, { threadId: session.threadId });
+  if (response.status === 404) delete session.threadId;
+  const id = response.headers.get('X-Thread-Id');
+  if (response.ok && id) session.threadId = id;
+  return response;
+}
+```
+
+Start with an empty session object. A 404 clears a stale ID.
+Let the user start again. Do not replay the message. For persistence across
+restarts, [attach a store and bind the owner](conversations.md#persist-a-conversation).
 
 ## Share one agent
 
-Reuse the agent across requests. Authenticate the caller, check request size and
-apply the same permissions and CSRF protection you require for approval.
-Derive `scope` and fresh `context` on the server. Keep a session entry per chat.
+To accept messages and decisions on the same route, switch to the
+[versioned booking agent](confirmation.md#register-once-decide-per-request).
+Apply approval permissions and CSRF protection to both. Derive the
+[scope and context](#per-user-tool-permissions) on every request from the
+authenticated guest, selected venue, booking and current membership.
 
 For the booking example, run the following handler under a session lock.
 Hold the lock from reading the ID through saving it, even on the first request.
@@ -40,12 +78,6 @@ Send `{"message":"Change my booking to three guests."}`. Show the preview
 in `meta.interrupt`. After an explicit click, POST `{"interruptId":"…","approved":true}`
 or use `false` to decline. Use the displayed ID. A changed price requires
 a fresh click. See the [browser loop](headless-ui.md#connect-one-endpoint).
-
-| Goal | `threadId` |
-| --- | --- |
-| Start a conversation | Omit it or pass `undefined` |
-| Continue or decide | Pass the ID from the server session |
-| Ask once without history | Pass `null` on an unversioned agent |
 
 If approval needs a separate route, use `thread.run(request, { context })` for
 messages and call `thread.resume` after the additional checks on the other route.
@@ -82,11 +114,12 @@ would now operate on different records. The original services stay bound for
 the turn.
 
 ```ts
-const { tenantId, userId, shopId, revision } = session;
-const scope = [tenantId, userId, shopId, revision] as const;
+const { tenantId, userId, venueId, bookingId, membershipRevision } = session;
+const scope = [tenantId, userId, venueId, bookingId, membershipRevision] as const;
 const context = async () => {
-  const member = await membership(tenantId, userId, shopId);
-  return member?.revision === revision ? member.services : null;
+  const member = await membership(tenantId, userId, venueId);
+  if (!member || member.revision !== membershipRevision) return null;
+  return member.servicesForBooking(bookingId);
 };
 return agent.handle(request, { threadId: session.threadId, scope, context });
 ```

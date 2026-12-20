@@ -12,7 +12,7 @@ for both the journal and the business write. Save it with the thread ID
 under the authenticated owner before dispatch.
 
 ```python
-owner = [tenant_id, user_id]
+owner = [tenant_id, user_id, ctx.venue_id, ctx.booking_id, ctx.membership_revision]
 run_id = ctx.operation_id
 saved = Agent(model, tools=booking_tools).threads(conversations, version="booking-v1")
 thread = saved.thread(scope=owner)
@@ -22,7 +22,10 @@ turn = await thread.run("Change my booking to three", run_id=run_id, context=ctx
 
 ## After a disconnect
 
-Load both IDs for the same owner. Reopen the store with the same version.
+Rebuild [the owner scope](http.md#share-one-agent) from current access.
+Load both IDs only under that scope. If the venue, booking or membership
+changed, keep the old chat private. Resolve any uncertain write through the
+booking service before offering another change. Reopen the store with the same version.
 Build fresh `ctx` with the saved operation ID and current permissions.
 Pass the current [allowance](usage.md).
 

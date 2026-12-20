@@ -13,6 +13,9 @@ that no action was taken and asks for clarification. This also applies
 when the model misread a question as a request to change the booking.
 Use the booking service’s receipt to show a confirmed change.
 
+[Run the offline demo](../../README.md#run-the-booking-demo-offline) to see
+the preview and a retried approval with one saved change.
+
 ## Define the action
 
 Reuse [`bookingTools`](tools.md#ask-what-would-change) with the guest’s
@@ -30,6 +33,7 @@ import { createAgent } from '@agent-inside/core/ai-sdk';
 
 const agent = createAgent({ model, tools: bookingTools })
   .threads({ conversations }, { version: 'booking-v1', ttlMs: 300_000 });
+const scope = [tenantId, userId, venueId, bookingId, membershipRevision] as const;
 const thread = agent.thread({ scope });
 let turn = await thread.run('Change my booking to three', { context });
 while (turn.finishReason === 'interrupted') {

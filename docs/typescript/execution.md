@@ -12,16 +12,20 @@ import { createAgent } from '@agent-inside/core/ai-sdk';
 
 const agent = createAgent({ model, tools: bookingTools })
   .threads({ conversations }, { version: 'booking-v1', checkpoints: true });
+const scope = [tenantId, userId, venueId, bookingId, membershipRevision] as const;
 const thread = agent.thread({ scope });
 const execution = thread.runStreamed('Change my booking to three', { context });
 for await (const event of execution.events) {
-  if (event.type === 'run.started') await remember(thread.id, event.runId);
+  if (event.type === 'run.started') await remember(scope, thread.id, event.runId);
 }
 const turn = await execution.result;
 ```
 
 Keep the IDs on the server. To restore the last saved checkpoint in another
-worker, derive the current scope and use the original run ID.
+worker, rebuild the [scope](http.md#per-user-tool-permissions) and context from
+current access. Load the original IDs only under that scope. If the venue,
+booking or membership changed, keep the old chat private. Resolve any uncertain write through the
+booking service before offering another change.
 
 ```ts
 const thread = agent.thread({ id: threadId, scope });

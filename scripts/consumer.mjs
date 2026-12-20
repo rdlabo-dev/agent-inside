@@ -291,6 +291,12 @@ try {
           '\ndeclare const venue: { findTables(guests: number): string[] };\nexport { tables };',
       );
       copyFileSync('examples/typescript/inventory-tools.ts', join(cwd, 'inventory-tools.mts'));
+      const httpGuide = readFileSync('docs/typescript/http.md', 'utf8');
+      const once = toolExample('Ask once', httpGuide);
+      const chatSetup = once.slice(0, once.indexOf('export function chat'));
+      const modelSetup = "declare const model: import('ai').LanguageModel;\n";
+      writeFileSync(join(cwd, 'once.mts'), modelSetup + once);
+      writeFileSync(join(cwd, 'continue.mts'), modelSetup + chatSetup + toolExample('Continue a chat', httpGuide));
       const booking = toolExample('Ask what would change');
       writeFileSync(
         join(cwd, 'http.mts'),
@@ -305,11 +311,11 @@ try {
         import type { ThreadStore, Interrupt } from '@agent-inside/core';
         declare const model: import('ai').LanguageModel;
         declare const conversations: Required<ThreadStore>;
-        declare const scope: [string, string];
+        declare const tenantId: string, userId: string, venueId: string, bookingId: string, membershipRevision: string;
         declare const context: BookingContext['context'];
         declare function showConfirmation(preview: Omit<Interrupt, 'interruptId'>): Promise<boolean>;
         ${toolExample('Register once, decide per request', readFileSync('docs/typescript/confirmation.md', 'utf8'))}
-        ${toolExample('Share one agent', readFileSync('docs/typescript/http.md', 'utf8'))}
+        ${toolExample('Share one agent', httpGuide)}
         export { bookingTools };
       `,
       );
@@ -442,7 +448,16 @@ try {
       name === 'agent' ? [[], ['--exactOptionalPropertyTypes', '--skipLibCheck']] : [['--exactOptionalPropertyTypes']];
     const guides =
       name === 'agent'
-        ? ['provider.mts', 'invocation.mts', 'first.mts', 'lookup.mts', 'approval-client.mts', 'http.mts']
+        ? [
+            'provider.mts',
+            'invocation.mts',
+            'first.mts',
+            'lookup.mts',
+            'approval-client.mts',
+            'http.mts',
+            'once.mts',
+            'continue.mts',
+          ]
         : [];
     for (const flags of modes)
       compile(

@@ -1,6 +1,6 @@
 # Developer guide
 
-Follow one reservation from a question to a confirmed change, or jump to the step you need.
+[Run the booking demo offline](../README.md#run-the-booking-demo-offline) or jump to the step you need.
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) with **Mock model** to explore without credentials.
 
 | Task | TypeScript | Python |

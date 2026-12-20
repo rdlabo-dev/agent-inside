@@ -21,8 +21,30 @@ over MCP.
 | “Change my booking to three.” | Shows the new total of ¥15,500 and asks for approval. |
 | The guest confirms | Checks access and the quoted revision, then saves once. If the price changed, it asks again. |
 
-[Try the approval flow in TypeScript](docs/typescript/confirmation.md) or
-[Python](docs/python/confirmation.md). Start with a read below if you only need availability.
+### Run the booking demo offline
+
+From the repository root, choose one SDK. Both demos use a scripted model
+and a temporary SQLite database. Setup downloads dependencies. Running the
+demo needs no API key or network connection.
+
+**[TypeScript](examples/typescript/approval.mjs)** · Node.js 22.19+
+
+```sh
+npm ci
+node examples/typescript/approval.mjs
+```
+
+**[Python](examples/python/recovery.py)** · CPython 3.12+ in a virtual environment, Rust for the source build
+
+```sh
+python -m pip install ./sdk/python
+python -I examples/python/recovery.py
+```
+
+Check the quote and preview against the table above. Both demos simulate
+approval and retry it. Look for `One change saved for three guests.`
+[Add approval in TypeScript](docs/typescript/confirmation.md) or
+[Python](docs/python/confirmation.md).
 
 ## Examples
 

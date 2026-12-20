@@ -1,4 +1,4 @@
-"""Approve a reservation, lose the response, then recover the receipt offline."""
+"""Quote, approve and recover a booking change offline for a single guest."""
 
 import asyncio
 import json
@@ -42,13 +42,13 @@ class Journal:
         if not self.replace({**record, "state": "pending"}, record):
             return False
         # This fixture has one authorized owner and an unchanging catalog.
-        return dict(claimed=record, authorized=True, valid=True, revision="v1")
+        return dict(claimed=record, authorized=True, valid=True, revision=str(current(self.db)[0]))
 
     def reconcile(self, call):
-        row = self.db.execute("SELECT sku FROM reservations WHERE id=?", (self.key,)).fetchone()
-        if not row or row[0] != call["args"]["sku"]:
+        row = self.db.execute("SELECT guests FROM booking WHERE receipt=?", (self.key,)).fetchone()
+        if not row or row[0] != call["args"]["guests"]:
             return {"status": "unknown"}
-        return {"status": "completed", "text": f"Reserved {row[0]}."}
+        return {"status": "completed", "text": f"Booking updated for {row[0]} guests. Total ¥{total(row[0]):,}."}
 
 
 def sqlite_store(db):
@@ -56,17 +56,19 @@ def sqlite_store(db):
 
     @asynccontextmanager
     async def store(scope, key):
+        owner = json.dumps(scope)
+
         class Row:
             def journal(self, run_id):
                 return Journal(db, scope, key, run_id)
 
             async def load(self):
-                row = db.execute("SELECT body FROM chats WHERE owner=? AND id=?", (scope, key)).fetchone()
+                row = db.execute("SELECT body FROM chats WHERE owner=? AND id=?", (owner, key)).fetchone()
                 return json.loads(row[0]) if row else None
 
             async def save(self, snapshot):
                 with db:
-                    db.execute("INSERT OR REPLACE INTO chats VALUES (?,?,?)", (scope, key, json.dumps(snapshot)))
+                    db.execute("INSERT OR REPLACE INTO chats VALUES (?,?,?)", (owner, key, json.dumps(snapshot)))
 
         async with lock:
             yield Row()
@@ -74,39 +76,85 @@ def sqlite_store(db):
     return store
 
 
-def preview(sku: str):
-    return {"revision": "v1", "summary": "Reserve one bottle", "changes": {"sku": {"after": sku}}}
+def current(db):
+    return db.execute("SELECT version, guests FROM booking ORDER BY version DESC LIMIT 1").fetchone()
 
 
-@tool(kind=ToolKind.ACTION, preview=preview)
-def reserve(sku: str, *, context, expected_version):
-    if expected_version != "v1":
-        return {"status": "version_conflict"}
+def total(guests):
+    if not 1 <= guests <= 6:
+        raise ValueError("Expected one to six guests")
+    return 3500 + 4000 * guests
+
+
+def preview(guests: int, *, context):
+    version, before = current(context.db)
+    return {
+        "revision": str(version),
+        "summary": "Change booking A for December 24?",
+        "changes": {
+            "guests": {"before": before, "after": guests},
+            "totalJPY": {"before": total(before), "after": total(guests)},
+        },
+    }
+
+
+@tool(kind=ToolKind.ACTION, preview=preview, preview_in_chat=True)
+def update(guests: int, *, context, expected_version):
+    """Change the party size of the selected booking"""
     with context.db:
-        context.db.execute("INSERT INTO reservations VALUES (?, ?)", (context.key, sku))
+        result = context.db.execute(
+            """INSERT INTO booking SELECT version + 1, ?, ? FROM booking
+               WHERE version=? AND version=(SELECT MAX(version) FROM booking)
+               AND ? BETWEEN 1 AND 6 ON CONFLICT(receipt) DO NOTHING""",
+            (guests, context.key, expected_version, guests),
+        )
+        if result.rowcount != 1:
+            return {"status": "version_conflict"}
     raise OSError("response lost after commit")
 
 
 class Provider:
-    def generate(self, question, **context):
-        return {"calls": [{"name": "reserve", "args": {"sku": "red"}}]}
+    def generate(self, question, *, history, **kwargs):
+        if question == "What would four cost?":
+            if not history:
+                return {"calls": [{"name": "preview_update", "args": {"guests": 4}}]}
+            price = history[-1]["results"][0]["changes"]["totalJPY"]["after"]
+            return {"text": f"Quote for four: ¥{price:,}."}
+        assert question == "Change my booking to three"
+        return {"calls": [{"name": "update", "args": {"guests": 3}}]}
 
     def review(self, question, proposal, **context):
         return "accept"
 
 
 async def main(path):
-    owner = "shop/staff"
+    # Fixed tenant, guest, venue, booking and membership revision for this demo.
+    owner = ["tenant", "guest", "restaurant", "A", "member-1"]
     with closing(sqlite3.connect(path)) as db:
         db.execute("CREATE TABLE chats(owner TEXT, id TEXT, body TEXT, PRIMARY KEY(owner,id))")
         db.execute("CREATE TABLE requests(id TEXT PRIMARY KEY, body TEXT NOT NULL)")
-        db.execute("CREATE TABLE reservations(id TEXT PRIMARY KEY, sku TEXT NOT NULL)")
-        agent = Agent(Provider(), tools=[reserve]).threads(sqlite_store(db), version="1")
+        db.execute("CREATE TABLE booking(version INTEGER PRIMARY KEY, guests INTEGER, receipt TEXT UNIQUE)")
+        db.execute("INSERT INTO booking VALUES (1, 2, NULL)")
+        db.commit()
+        agent = Agent(Provider(), tools=[update]).threads(sqlite_store(db), version="booking-v1")
         thread = agent.thread(scope=owner)
-        turn = await thread.run("Reserve red", run_id="order-1")
-        # Simulate the owner's decision on this exact preview.
-        assert turn.interrupt.preview == {"summary": "Reserve one bottle", "changes": {"sku": {"after": "red"}}}
-        request = Journal(db, owner, thread.id, turn.run_id)
+        quote = await thread.run(
+            "What would four cost?", run_id="quote", context=Journal(db, owner, thread.id, "quote")
+        )
+        assert quote.text == "Quote for four: ¥19,500." and quote.interrupt is None
+        assert current(db) == (1, 2)
+        print(quote.text, "Booking still for two.")
+
+        run_id = "change-1"
+        request = Journal(db, owner, thread.id, run_id)
+        turn = await thread.run("Change my booking to three", run_id=run_id, context=request)
+        assert turn.interrupt.preview["changes"] == {
+            "guests": {"before": 2, "after": 3},
+            "totalJPY": {"before": 11500, "after": 15500},
+        }
+        assert current(db) == (1, 2)
+        print(turn.interrupt.preview["summary"], turn.interrupt.preview["changes"])
+        # Simulate the guest approving this exact preview.
         try:
             await thread.resume(interrupt_id=turn.interrupt.id, approved=True, context=request)
         except OSError:
@@ -115,14 +163,18 @@ async def main(path):
             raise AssertionError("expected a lost response")
 
     with closing(sqlite3.connect(path)) as db:
-        agent = Agent(None, tools=[reserve]).threads(sqlite_store(db), version="1")
+        agent = Agent(None, tools=[update]).threads(sqlite_store(db), version="booking-v1")
         restored = agent.thread(id=thread.id, scope=owner)
-        blocked = await restored.run("Reserve white", run_id=turn.run_id)
+        request = Journal(db, owner, thread.id, run_id)
+        blocked = await restored.run("Change to five", run_id=run_id, context=request)
         assert blocked.error_code == "thread_conflict"
-        result = await restored.recover(turn.run_id, limits={"token_budget": 0})
-        assert result.text == "Reserved red." and result.usage.total_tokens == 0
-        assert db.execute("SELECT count(*) FROM reservations").fetchone()[0] == 1
-        print(result.text)
+        result = await restored.recover(run_id, context=request, limits={"token_budget": 0})
+        assert result.text == "Booking updated for 3 guests. Total ¥15,500." and result.usage.total_tokens == 0
+        replay = await restored.resume(interrupt_id=turn.interrupt.id, approved=True, context=request)
+        assert replay.finish_reason == "completed" and replay.run_id == run_id and replay.usage.total_tokens == 0
+        assert current(db) == (2, 3)
+        assert db.execute("SELECT COUNT(receipt) FROM booking").fetchone()[0] == 1
+        print("Approval retried. One change saved for three guests.")
 
 
 if __name__ == "__main__":

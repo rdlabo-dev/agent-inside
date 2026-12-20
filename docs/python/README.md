@@ -5,6 +5,7 @@ Ask for a table for four, then change the party size without repeating the quest
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
 with **Python** and **Mock model**. Select **5 guests** to see the available times
 narrow to 8 pm. No installation or API key is needed.
+To try approval locally, [run the offline booking demo](../../README.md#run-the-booking-demo-offline).
 
 ## Ask about a table
 
