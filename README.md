@@ -13,6 +13,17 @@ over MCP.
 
 > This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
 
+## What happens before a booking changes?
+
+| The guest says | What the app does |
+| --- | --- |
+| “What would four cost?” | Shows ¥19,500 instead of the current ¥11,500. The booking stays at two guests. |
+| “Change my booking to three.” | Shows the new total of ¥15,500 and asks for approval. |
+| The guest confirms | Checks access and the quoted revision, then saves once. If the price changed, it asks again. |
+
+[Try the approval flow in TypeScript](docs/typescript/confirmation.md) or
+[Python](docs/python/confirmation.md). Start with a read below if you only need availability.
+
 ## Examples
 
 Start with an authorized `venue` and your app’s `model`. For a runnable example,
@@ -40,7 +51,7 @@ const tools = bindTools({
   }),
 });
 
-const tables = await tools.tables({ guests: 4 });
+console.log(await tools.tables({ guests: 4 }));
 const agent = createAgent({ model, tools });
 const result = await agent.run('A table for four tonight?');
 if (result.finishReason !== 'completed') throw new Error(result.finishReason);
@@ -59,6 +70,9 @@ const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
 
 ### Python
 
+Use a [connected model](docs/python/providers/README.md). Calling the function directly
+uses ordinary Python. Your service checks permissions on every path.
+
 ```python
 import asyncio
 from agent_inside import Agent, ToolKind, tool
@@ -71,6 +85,7 @@ def tables(guests: int) -> list[str]:
     return venue.find_tables(guests)
 
 tools = [tables]
+print(tables(4))
 agent = Agent(model, tools=tools)
 result = asyncio.run(agent.run("A table for four tonight?"))
 if result.finish_reason != "completed":
@@ -126,50 +141,7 @@ flowchart TD
 - **Recovery.** If a response is lost after saving, the harness can use
   your service’s receipt to recover the outcome without repeating the write.
 
-## Why Agent Inside?
-
-| Built-in TypeScript features | [AI SDK 7.1](https://vercel.com/blog/ai-sdk-7-1) | [MCP SDK 2.6](https://github.com/modelcontextprotocol/typescript-sdk/releases/tag/v2.6.0) | Agent Inside |
-| --- | :---: | :---: | :---: |
-| Agent execution loop | ✅ | — | ✅ |
-| Stream answer text as it’s generated | ✅ | — | — |
-| MCP client | ✅ | ✅ | — |
-| MCP server | — | ✅ | ✅ |
-| Human approval for tool calls in chat | ✅ | — | ✅ |
-| Model review of proposed tool calls before execution in chat | — | — | ✅ |
-| Shared tools and access rules for chat and MCP servers | — | — | ✅ |
-| Opt-in read-only chat tool from an action’s preview | — | — | ✅ |
-| Fresh approval when a preview changes in chat | — | — | ✅ |
-
-✅ means the SDK or an official package provides the feature. A dash means
-your app or another library supplies it. For example, the MCP SDK supports
-[elicitation](https://ts.sdk.modelcontextprotocol.io/v2/servers/elicitation)
-while the chat host decides when to require approval.
-
-Agent Inside streams progress, then sends the final reply. Its optional
-[AI SDK adapter](docs/typescript/providers/README.md#ai-sdk) currently targets
-[AI SDK 7](sdk/typescript/core/package.json). The table compares standalone SDKs.
-
-An [opt-in chat preview](docs/typescript/tools.md#ask-what-would-change)
-shares the action’s `enabled` check. To give a quote its own access rule or
-offer it over MCP, register a separate read that reuses the pricing logic.
-Your app checks access and saves the change against the approved version.
-
 ## Documentation
 
-| Topic | TypeScript | Python |
-| --- | --- | --- |
-| Getting started | [Install and run](docs/typescript/README.md) | [Install and run](docs/python/README.md) |
-| Tools | [Define tools](docs/typescript/tools.md) | [Define tools](docs/python/tools.md) |
-| Model providers | [Choose a connection](docs/typescript/providers/README.md) | [Choose a connection](docs/python/providers/README.md) |
-| MCP server | [Share tools](docs/typescript/mcp.md) | [Share tools](docs/python/mcp.md) |
-| Chat and approval over HTTP | [Fetch](docs/typescript/http.md) | [Starlette](docs/python/http.md) |
-| Conversations | [Continue a conversation](docs/typescript/conversations.md) | [Continue a conversation](docs/python/conversations.md) |
-| Usage and cost | [Limit token use](docs/typescript/usage.md) | [Limit token use](docs/python/usage.md) |
-| Approval and recovery | [Pause and resume an action](docs/typescript/confirmation.md) | [Pause and resume an action](docs/python/confirmation.md) |
-| Examples | [Browse examples](docs/typescript/examples.md) | [Browse examples](docs/python/examples.md) |
-| API reference | [Agent API](docs/typescript/api.md) | [Agent API](docs/python/api.md) |
-
-- [Browse by task](docs/README.md)
-- [How a turn works](docs/architecture.md)
-- [Shared tool contract](docs/tool-contract.md)
-- [SDK differences](docs/sdk-differences.md)
+[Follow the booking example or find a task](docs/README.md).
+See [how a turn works](docs/architecture.md) and [where the SDKs differ](docs/sdk-differences.md).

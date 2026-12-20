@@ -50,7 +50,8 @@ const tools = bindTools({
 });
 
 console.log(await tools.tables({ guests: 4 }));
-const chat = createAgent({ model, tools }).thread();
+const agent = createAgent({ model, tools });
+const chat = agent.thread();
 for (const question of ['A table for four tonight?', 'For six?']) {
   const turn = await chat.run(question);
   if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);
@@ -68,11 +69,9 @@ and makes no claim about tomorrow. See [how review works](../architecture.md#the
 
 ## Use it in your app
 
-Replace the sample venue with [a lookup scoped to the caller](http.md#pass-private-context-to-a-read).
-Keep [each guest’s conversation](conversations.md) private.
-You can [limit token use per guest](usage.md) and
-[share the lookup with external assistants over MCP](mcp.md).
+[Share the same `tools` over MCP](mcp.md) and check that four guests get the
+same times. For private availability, [bind the caller’s venue](tools.md#offer-a-tool-only-when-it-is-available)
+on each request.
 
-[Connect the browser](http.md) or [return typed data](structured.md) to your screen.
-
-A lookup never holds a table. To change a booking, [ask for approval](confirmation.md).
+A lookup leaves the booking untouched. Next, [quote a change](tools.md#ask-what-would-change)
+or [connect your frontend](http.md). See the [task index](../README.md) for storage and usage limits.

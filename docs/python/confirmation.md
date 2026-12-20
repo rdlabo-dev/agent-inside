@@ -25,7 +25,7 @@ with a journal for each run. Use a unique server-generated run ID as the
 booking service’s operation ID. Keep both the thread ID and run ID for recovery.
 
 ```python
-agent = Agent(model, tools=[update]).threads(conversations, version="booking-v1")
+agent = Agent(model, tools=booking_tools).threads(conversations, version="booking-v1")
 thread = agent.thread(scope=[tenant_id, user_id])
 turn = await thread.run("Change my booking to three", context=ctx, run_id=ctx.operation_id)
 while turn.interrupt is not None:
