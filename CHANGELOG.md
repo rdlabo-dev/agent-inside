@@ -37,8 +37,10 @@
   `history.prepare` with [threads or app-owned dialogue](docs/typescript/context.md).
   Use the app's reader or `pageToolResult` for long documents. Import types
   from Core instead of `/portable`. The [store tests](test/thread-store.ts) replace `/testing`.
-  Replace Auth's `/cloudflare`, `/client` and `/mysql` with an external issuer
-  and app-owned account management. [Drain pending approvals and reconcile
+  Move issuer and account management out of Auth. Replace the former
+  `/cloudflare` helpers with [`cloudflare()`](sdk/typescript/auth/README.md#cloudflare-workers)
+  for a private authorization Service Binding. Replace `/client` and `/mysql`
+  with app-owned UI and storage. [Drain pending approvals and reconcile
   uncertain writes](sdk/typescript/auth/README.md#moving-an-existing-deployment).
 - **Breaking TypeScript changes.** Import `ToolKind` from the Core root.
   Replace `approvedAction` with [preview and confirmation](docs/typescript/confirmation.md).

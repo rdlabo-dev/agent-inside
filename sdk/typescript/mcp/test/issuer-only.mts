@@ -73,3 +73,84 @@ for (const mode of ['legacy' as const, { pin: '2026-07-28' as const }]) {
     await client.close();
   }
 }
+
+// The resource Worker uses a private binding and needs no issuer SDK.
+const { cloudflare } = await import('@agent-inside/auth/cloudflare');
+let writes = 0;
+let canApprove = false;
+let revoked = false;
+let revokeOnApproval = false;
+const workers = cloudflare({
+  resource,
+  issuer,
+  binding: {
+    async validateToken(target, token) {
+      assert.equal(target, resource);
+      if (revoked) return null;
+      return {
+        userId: token,
+        scope: token === 'writer' ? ['write'] : ['read'],
+        audience: token === 'wrong' ? issuer : resource,
+        expiresAt: Math.floor(Date.now() / 1000) + (token === 'expired' ? -1 : 60),
+        props: { credentialVersion: '1', tenantId: 'north', resourceIds: ['a'] },
+      };
+    },
+  },
+  async authorize({ userId, tenantId }) {
+    assert.equal(tenantId, 'north');
+    return {
+      accessVersion: '1',
+      scopes: ['read', 'write'],
+      resourceIds: ['a', 'b'],
+      context: ({ scopes, resourceIds }) => ({ userId, scopes, resourceIds }),
+      ...(canApprove && {
+        async consumeApproval() {
+          revoked = revokeOnApproval;
+          return revokeOnApproval ? 'order-2' : 'order-1';
+        },
+      }),
+    };
+  },
+});
+function check(token: string) {
+  return workers.authenticate(new Request(resource, { headers: { authorization: 'Bearer ' + token } }));
+}
+await Promise.all(
+  ['alice', 'bob'].map(async userId => {
+    const access = await check(userId);
+    assert.ok(!(access instanceof Response));
+    assert.deepEqual(access.context, { userId, scopes: ['read'], resourceIds: ['a'] });
+  }),
+);
+for (const token of ['wrong', 'expired']) {
+  const denial = await check(token);
+  assert.ok(denial instanceof Response && denial.status === 401);
+}
+const book = tool({
+  kind: ToolKind.Action,
+  enabled: (ctx: { scopes: readonly string[] }) => ctx.scopes.includes('write'),
+  description: 'Book',
+  approval: 'required',
+  preview: () => ({ revision: '1', summary: 'Book', changes: {} }),
+  execute: () => ++writes,
+});
+const worker = createMcpServer({ name: 'shop', version: '1', tools: { book }, auth: workers });
+const client = new Client({ name: 'worker', version: '1' });
+try {
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(resource), {
+      requestInit: { headers: { authorization: 'Bearer writer' } },
+      fetch: (url, init) => worker.handle(new Request(url, init)),
+    }),
+  );
+  assert.deepEqual((await client.listTools()).tools, []);
+  canApprove = true;
+  await client.callTool({ name: 'book', arguments: {} });
+  assert.equal(writes, 1);
+  revokeOnApproval = true;
+  await client.callTool({ name: 'book', arguments: {} });
+  assert.equal(revoked, true);
+  assert.equal(writes, 1);
+} finally {
+  await client.close();
+}

@@ -61,7 +61,10 @@ test('MCP can show Walkthrough with a live provider without sending requests or 
   const demo = page.getByLabel('Demo', { exact: true });
   await demo.click();
   await page.getByRole('option', { name: /walkthrough/i }).click();
-  await page.getByRole('article').getByText('reserve', { exact: true }).waitFor();
+  // The MCP demo has no approval consumer. Only chat can present the reservation.
+  const definitions = page.getByRole('article');
+  await definitions.getByText('stock', { exact: true }).waitFor();
+  assert.equal(await definitions.getByText('reserve', { exact: true }).count(), 0);
   await page.getByText('Chat', { exact: true }).click();
   await page
     .getByRole('log')

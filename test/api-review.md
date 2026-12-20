@@ -1,7 +1,7 @@
 # Public API review, 2026-12-20
 
 The original inventory covered 160 named exports across 23 entry points.
-After the SDK ownership review, 97 remain across 14 entry points.
+After the SDK ownership review, 98 remain across 15 entry points.
 Counts include types and count each import path separately.
 The TypeScript API reports and Python module exports remain authoritative.
 This snapshot records why the public boundaries exist.
@@ -23,6 +23,7 @@ for its own users while remaining optional for a basic chat.
 | Entry | Named exports | Reason |
 | --- | --- | --- |
 | `auth` | `Access`, `AuthOptions`, `Grant`, `Identity`, `OAuthVerifier`, `PersonalToken`, `Principal`, `ResourceAuth`, `TokenInput`, `TokenStore`, `createAuth` | Validate a token for the resource and pass the verified identity and grant to the host. Personal tokens use the same revocation boundary. |
+| `auth/cloudflare` | `cloudflare` | Adapt a private authorization Service Binding to MCP without bundling the issuer. |
 | `core` | `ActionContext`, `Agent`, `AgentErrorCode`, `AgentEvent`, `AgentInput`, `AgentOf`, `AgentOptions`, `AgentResponse`, `AgentStorage`, `ExecutionConfig`, `FinishReason`, `Interrupt`, `PortableAction`, `PortableRead`, `PortableTools`, `Provider`, `RunEvent`, `RunOptions`, `RunResult`, `ScopedAgent`, `StreamedRun`, `Thread`, `ThreadRunOptions`, `ThreadStore`, `ToolContext`, `ToolKind`, `ToolOperation`, `ToolPreview`, `ToolServices`, `Tools`, `Usage`, `agentError`, `createAgent`, `errorMessage`, `memoryThreadStore`, `readAgentRequest`, `tool` | Define operations, run and observe a turn, carry the caller’s context, persist threads and resume a reviewed change. Storage and HTTP integration are optional. |
 | `core/provider` | `DecisionProvider`, `DirectProvider`, `ModelCapabilities`, `ProviderOptions`, `StructuredTransport`, `defineProvider`, `openAICompatible` | Connect a custom provider or compatible HTTP endpoint and report model capabilities. |
 | `core/client` | `AgentClient`, `AgentClientError`, `ClientResult`, `createAgentClient`, `createReplyDecoder` | Send messages and decode streams. The [host posts approval decisions](../examples/typescript/approval-chat.mjs) to its own endpoint. |

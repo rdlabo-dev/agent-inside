@@ -372,7 +372,7 @@ try {
           '-e',
           `
         import assert from 'node:assert/strict';
-        for (const path of ['client','mysql','cloudflare']) assert.throws(() => import.meta.resolve('@agent-inside/auth/'+path),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
+        for (const path of ['client','mysql']) assert.throws(() => import.meta.resolve('@agent-inside/auth/'+path),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
       `,
         ],
         { cwd },
