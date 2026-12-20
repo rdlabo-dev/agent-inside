@@ -198,7 +198,6 @@ export type ThreadOptions = OwnerOptions & {
 };
 type Context<C> = C | (() => C | null | Promise<C | null>);
 export type ExecutionOptions<C extends object = object> = NoTopLevelLimits & {
-    limitTokens?: number;
     instructions?: string;
     onEvent?: import('../types/events.js').Observer;
     limits?: InvocationLimits;
@@ -483,7 +482,7 @@ export interface ResponsesBinding {
     }): Promise<unknown>;
 }
 interface WorkersRequestOptions {
-    deadline: number;
+    maxOutputTokens?: number;
     timeoutMs?: number;
     settings(model: string): {
         effort: 'low' | 'medium' | 'high';
@@ -493,7 +492,6 @@ interface WorkersRequestOptions {
 export interface WorkersProviderOptions {
     timeoutMs?: number;
     settings?: WorkersRequestOptions['settings'];
-    deadlineMs?: number;
     maxOutputTokens?: number;
 }
 export type WorkersProviderBinding = JevBinding & ResponsesBinding;
@@ -726,6 +724,7 @@ export type ActionPolicy<I, C> = {
     preview?: Preview<I, C>;
 } | {
     approval?: 'required' | Requirement<I, C>;
+    previewInChat?: true;
     preview: Preview<I, C>;
 };
 type Display = Omit<ToolPreview, 'revision'>;
@@ -778,6 +777,7 @@ declare const toolKeys: readonly [
     "reconcile",
     "reply",
     "toModelOutput",
+    "previewInChat",
     "paginate",
     "outputSchema"
 ];
@@ -1414,6 +1414,7 @@ export type ClientResult<T = {
 // usage/invocation.d.ts
 export interface InvocationLimits {
     readonly maxParallelReads?: number;
+    readonly tokenBudget?: number;
     readonly maxSteps?: number;
     readonly maxToolOutputBytes?: number;
     readonly maxRetries?: number;

@@ -216,7 +216,7 @@ test('abandoning progress and a failing observer cannot discard a completed tool
     onEvent(e) {
       if (e.type === 'tool.completed') throw Error('observer offline');
     },
-    limitTokens: 10000,
+    limits: { tokenBudget: 10000 },
   });
   for await (const e of run.events) if (e.type === 'tool.started') break;
   const turn = await run.result;
@@ -379,11 +379,13 @@ test('recover looks up the business receipt after a committed action loses its r
       storage: { conversations: store },
     });
   }
-  const first = await connect().thread({ scope }).run('reserve', { limitTokens: 50000 });
+  const first = await connect()
+    .thread({ scope })
+    .run('reserve', { limits: { tokenBudget: 50000 } });
   const thread = connect().thread({ id: first.threadId, scope });
   assert.deepEqual(lookups, []);
   assert.equal(writes.length, 1);
-  const resumed = await thread.recover(first.runId, { limitTokens: 0 });
+  const resumed = await thread.recover(first.runId, { limits: { tokenBudget: 0 } });
   assert.equal(resumed.finishReason, 'completed');
   assert.equal(writes.length, 1);
   assert.ok(writes[0]);

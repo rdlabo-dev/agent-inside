@@ -106,7 +106,7 @@
     },
     {
       "id": "tokens",
-      "limitTokens": 0,
+      "limits": { "tokenBudget": 0 },
       "expected": {
         "status": "budget_exceeded",
         "code": "budget_exceeded",
@@ -117,7 +117,7 @@
     },
     {
       "id": "classification-overrun",
-      "limitTokens": 1,
+      "limits": { "tokenBudget": 1 },
       "expected": {
         "status": "budget_exceeded",
         "code": "budget_exceeded",
@@ -442,7 +442,7 @@
     },
     {
       "id": "unmetered",
-      "limitTokens": 100,
+      "limits": { "tokenBudget": 100 },
       "script": "booking",
       "expected": {
         "status": "budget_exceeded",

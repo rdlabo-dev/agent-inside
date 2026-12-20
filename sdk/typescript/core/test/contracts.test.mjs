@@ -81,11 +81,11 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
       }
       await assert.rejects(async () => run(agent, new Restricted()), /allowedTools/);
       assert.equal(calls, 0);
-      const capped = Object.defineProperty({}, 'limitTokens', { value: 0 });
+      const capped = Object.defineProperty({}, 'limits', { value: { tokenBudget: 0 } });
       assert.equal((await run(agent, capped)).finishReason, 'budget_exceeded');
       class Exhausted {
-        get limitTokens() {
-          return 0;
+        get limits() {
+          return { tokenBudget: 0 };
         }
       }
       assert.equal((await run(agent, new Exhausted())).finishReason, 'budget_exceeded');
@@ -119,7 +119,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
           tools: { stock },
           storage: { conversations },
         });
-        const turn = await run(agent, { limitTokens: 50000, signal: controller.signal });
+        const turn = await run(agent, { limits: { tokenBudget: 50000 }, signal: controller.signal });
         assert.equal(reads, 1);
         const persistent = mode.startsWith('thread');
         assert.equal(saves, Number(scenario === 'save' && persistent));
@@ -137,7 +137,7 @@ test('browser client receives the public turn report', async () => {
   const agent = createAgent({ provider: localProvider, tools });
   const chat = createAgentClient({
     endpoint: 'https://local.test',
-    fetch: async () => (await agent.run('red', { limitTokens: 50000 })).toResponse(),
+    fetch: async () => (await agent.run('red', { limits: { tokenBudget: 50000 } })).toResponse(),
   });
   const turn = await chat.send('red');
   assert.equal(turn.data.text, 'red: 12 bottles');
@@ -308,7 +308,7 @@ function testAgentContract(name, connect) {
         },
       });
       const thread = agent.thread({ scope: ['owner'] });
-      const options = { onEvent: e => observed.push(e), limitTokens: 1000 };
+      const options = { onEvent: e => observed.push(e), limits: { tokenBudget: 1000 } };
       const turn = await thread.run('Reserve one', options);
       assert.equal(turn.finishReason, 'completed');
       assert.deepEqual(
@@ -343,13 +343,13 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
     const admission = { allow: () => false };
     assert.throws(() => agent.thread(admission), TypeError);
     await assert.rejects(agent.run('red', admission), TypeError);
-    const inheritedCap = Object.create({ limitTokens: 0 });
+    const inheritedCap = Object.create({ limits: { tokenBudget: 0 } });
     const stopped = await agent.run('red', inheritedCap);
     assert.equal(stopped.finishReason, 'budget_exceeded');
     assert.equal(stopped.usage.totalTokens, 0);
     for (const bad of [
       { allowedTools: [] },
-      { limitTokens: 0 },
+      { limits: { tokenBudget: 0 } },
       { context: {} },
       { signal: AbortSignal.abort() },
       { threadId: id },
@@ -360,7 +360,10 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
       assert.throws(() => createAgent({ ...options, ...bad }), TypeError);
     }
     assert.throws(
-      () => createAgent(Object.defineProperty({ ...options, limitTokens: 10 }, 'allow', { value: () => false })),
+      () =>
+        createAgent(
+          Object.defineProperty({ ...options, limits: { tokenBudget: 10 } }, 'allow', { value: () => false }),
+        ),
       TypeError,
     );
   });
@@ -399,9 +402,9 @@ test('rejects retired screen admission on plain objects and prototypes', () => {
 test('direct threads honor inherited limits and reject misplaced settings', async () => {
   const assistant = createScreen({ model: workers() });
   const thread = assistant.thread();
-  const options = Object.create({ limitTokens: 0 });
+  const options = Object.create({ limits: { tokenBudget: 0 } });
   assert.equal((await thread.run('red', options)).toResponse().status, 429);
-  for (const option of [{ context: {} }, { limitTokens: 0 }, { allowedTools: [] }, { permissions: [] }])
+  for (const option of [{ context: {} }, { limits: { tokenBudget: 0 } }, { allowedTools: [] }, { permissions: [] }])
     assert.throws(() => assistant.thread({ scope: ['a'], ...option }), TypeError);
   for (const option of [{ allowedTools: [] }, { permissions: [] }]) {
     await assert.rejects(thread.run('red', option), TypeError);
@@ -414,7 +417,7 @@ test('HTTP configuration preserves non-enumerable token limits before inference'
     model: workers(),
     tools: {},
   };
-  const capped = Object.defineProperty({}, 'limitTokens', { value: 0 });
+  const capped = Object.defineProperty({}, 'limits', { value: { tokenBudget: 0 } });
   const response = await createScreen(config).handle(
     new Request('https://app.test', {
       method: 'POST',
@@ -486,7 +489,7 @@ for (const [transport, connect] of Object.entries({ direct: workers, sdk: () => 
         storage,
       });
       const settings = {
-        limitTokens: 50000,
+        limits: { tokenBudget: 50000 },
         context,
         onEvent: e => observed.push(e),
       };
@@ -541,7 +544,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
         },
       });
       const stream = agent.thread({ scope: ['sensitive-scope'] }).runStreamed('red', {
-        limitTokens: 1000,
+        limits: { tokenBudget: 1000 },
         onEvent: observe
           ? e => {
               events.push(e);
@@ -626,7 +629,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
     });
     const turns = [
       await agent.thread({ scope: ['local'] }).run('red', { onEvent: e => events.push(e) }),
-      await agent.run('red', { onEvent: e => events.push(e), scope: ['local'], limitTokens: 0 }),
+      await agent.run('red', { onEvent: e => events.push(e), scope: ['local'], limits: { tokenBudget: 0 } }),
       await agent.run('red', { onEvent: e => events.push(e), scope: ['local'], signal: AbortSignal.abort() }),
     ];
     const ends = events.filter(e => e.type === 'run.completed');
@@ -768,11 +771,11 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
   test(name + ' finishes a checkpointed approval without spending an answer budget', async () => {
     const { thread, writes, log } = interruptFixture(true);
     const limitTokens = 50000;
-    const first = await thread.run('reserve red', { limitTokens });
+    const first = await thread.run('reserve red', { limits: { tokenBudget: limitTokens } });
     assert.equal(first.finishReason, 'interrupted');
     const calls = log.length;
     const decision = { interruptId: first.interrupt.interruptId, approved: true };
-    const result = await thread.resume(decision, { limitTokens: 0 });
+    const result = await thread.resume(decision, { limits: { tokenBudget: 0 } });
     assert.equal(result.finishReason, 'completed');
     assert.equal(result.text, 'Action completed.');
     assert.equal(result.usage.totalTokens, 0);
@@ -786,7 +789,10 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       result.trace.map(e => [e.stage, e.name, e.status]),
       [['tool', 'reserve', 'completed']],
     );
-    assert.equal((await thread.recover(first.runId, { limitTokens })).errorCode, 'thread_conflict');
+    assert.equal(
+      (await thread.recover(first.runId, { limits: { tokenBudget: limitTokens } })).errorCode,
+      'thread_conflict',
+    );
     assert.equal(writes.length, 1);
   });
 
@@ -876,7 +882,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
     conversations.save = async () => {
       throw Error('offline');
     };
-    const turn = await thread.run('reserve', { onEvent: e => events.push(e), limitTokens: 10000 });
+    const turn = await thread.run('reserve', { onEvent: e => events.push(e), limits: { tokenBudget: 10000 } });
     assert.equal(turn.finishReason, 'error');
     assert.ok(turn.usage.totalTokens > 0);
     assert.equal(events.at(-1).totalTokens, turn.usage.totalTokens);

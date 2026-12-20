@@ -41,7 +41,7 @@ See the [Python guide](https://github.com/rdlabo-dev/agent-inside/blob/main/docs
 for model configuration and approval handling.
 
 For follow-ups and recovery after a restart, use [a thread](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/python/conversations.md).
-To [limit token use per guest](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/python/usage.md), pass the remaining count as `limit_tokens` on each run.
+To [limit token use per guest](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/python/usage.md), pass the remaining count as `limits["token_budget"]` on each run.
 For a screen, pass a [typed output](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/python/api.md#structured-answers)
 to `agent.run` and render `result.output` after completion. In a Starlette
 route, [agent.handle](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/python/api.md#agenthandle)

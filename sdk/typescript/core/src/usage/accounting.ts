@@ -68,14 +68,11 @@ export function usageLedger(observation: Observation, limitTokens?: number) {
     observation.record(samples.at(-1)!, status);
   }
   function total(): TurnUsage {
-    const entries = observation.meter.snapshot();
-    const charges = entries.filter(entry => entry.unit === 'token');
-    const cost = charges.some(entry => !entry.cost)
-      ? null
-      : (reportedCost(Number(amount(charges.map(entry => entry.cost!.amount)))) ?? null);
+    const charges = samples.map(sample => sample.cost);
+    const cost = charges.every(charge => charge !== undefined) ? (reportedCost(Number(amount(charges))) ?? null) : null;
     return {
       calls: samples.map(sample => ({ ...sample })),
-      entries,
+      entries: observation.meter.snapshot(),
       totalTokens: tokens,
       ...(observation.budgetStopped && { budgetStopped: true as const }),
       cost,

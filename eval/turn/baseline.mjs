@@ -189,7 +189,7 @@ async function run(scenario, workers, direct) {
   const turn = await createAgent({
     model: workers ? provider : aiSdk(provider),
     tools,
-  }).run(scenario.question, { scope: ['owner'], limits, limitTokens: scenario.maxTokens });
+  }).run(scenario.question, { scope: ['owner'], limits: { ...limits, tokenBudget: scenario.maxTokens } });
   checkEvidence();
   assert.deepEqual(
     reviewed,

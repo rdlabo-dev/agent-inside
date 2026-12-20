@@ -108,7 +108,7 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
       .filter(Boolean)
       .join(' ');
     const maxSteps = stepLimit(invocation?.maxSteps);
-    const limitTokens = thread.limitTokens;
+    const limitTokens = invocation?.tokenBudget;
     const {
       ledger,
       classify,

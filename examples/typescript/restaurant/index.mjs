@@ -28,7 +28,7 @@ async function estimateOrder(request) {
     context,
     signal: request.signal,
     output: shortage,
-    limitTokens,
+    limits: { tokenBudget: limitTokens },
   });
   if (turn.finishReason !== 'completed') return turn.toResponse();
   return turn.toResponse({

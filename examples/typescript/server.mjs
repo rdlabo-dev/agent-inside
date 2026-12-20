@@ -33,14 +33,13 @@ async function dispatch(agent, request, runOptions) {
 
 function requestOptions(options) {
   const optionsSnapshot = snapshot(options, 'request options');
-  const { threadId, limits, limitTokens } = optionsSnapshot;
+  const { threadId, limits } = optionsSnapshot;
   for (const key of Object.keys(optionsSnapshot)) {
-    if (!['threadId', 'scope', 'context', 'limitTokens', 'limits', 'state', 'save'].includes(key))
+    if (!['threadId', 'scope', 'context', 'limits', 'state', 'save'].includes(key))
       throw new TypeError('Unsupported request option: ' + key);
   }
   const runOptions = {
     threadId,
-    limitTokens,
     limits: limits === undefined ? undefined : snapshot(limits, 'limits'),
   };
   if ('context' in optionsSnapshot) runOptions.context = optionsSnapshot.context;
@@ -59,7 +58,6 @@ export async function handleInventory(agent, request, user, session) {
   const options = requestOptions({
     scope: [user.tenantId, user.userId],
     context: { inventory: user.inventory, canReadStock: user.canReadStock === true },
-    limitTokens: user.limitTokens,
     limits: user.limits,
   });
   async function work() {

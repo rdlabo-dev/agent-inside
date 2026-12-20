@@ -253,7 +253,7 @@ values. Use async functions for nontrivial I/O as sync functions run inline.
   Missing input counts leave `result.usage.input_tokens` unknown even when
   the provider reports a total. A run stopped before inference has
   zero usage. Without complete totals, `result.usage.total_tokens` is unknown.
-  With `limit_tokens`, missing counts stop inference. Rust records the full
+  With `limits["token_budget"]`, missing counts stop inference. Rust records the full
   reported usage even when a response exceeds the remaining allowance.
 - `Metered(value, tokens, charge)` accepts optional provider metadata.
   Supply reported USD `cost` separately from input and output counts. One
@@ -279,7 +279,7 @@ values. Use async functions for nontrivial I/O as sync functions run inline.
 
 ## Limit model work per run
 
-Pass the remaining token count as `limit_tokens` in Python. The private Workers
+Pass the remaining token count as `limits["token_budget"]` in Python. The private Workers
 probe uses the native `maxTokens` field. Zero skips inference. A response can
 exceed the limit. Count its full usage before computing the next allowance.
 A pending action can still be reviewed, approved or reconciled without inference.
@@ -317,7 +317,7 @@ write. See [recovery](../docs/python/execution.md) for read checkpoints.
 Recovery cannot supply consent. Show `turn.interrupt.preview` to the
 authenticated guest and bind the decision to `turn.interrupt.id`. On an
 explicit response, resume the same scoped thread. Supply the current
-`limit_tokens` on each run that can start model work.
+`limits["token_budget"]` on each run that can start model work.
 
 ```python
 turn = await thread.resume(

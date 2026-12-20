@@ -99,7 +99,7 @@ function eventName({ type, stage, name }) {
   if (type === 'run.started' || type === 'run.completed') return type;
 }
 
-async function observe({ id, limits, limitTokens, script, revokeOnReview, storage }, workers = false) {
+async function observe({ id, limits, script, revokeOnReview, storage }, workers = false) {
   const trace = [],
     prompts = [],
     events = [];
@@ -138,7 +138,7 @@ async function observe({ id, limits, limitTokens, script, revokeOnReview, storag
         ['alice', 100],
         ['alice', 0],
         ['bob', 100],
-      ].map(([user, limitTokens]) => agent.run('count', { context: { user }, limitTokens })),
+      ].map(([user, limitTokens]) => agent.run('count', { context: { user }, limits: { tokenBudget: limitTokens } })),
     );
     return {
       statuses: turns.map(t => t.finishReason),
@@ -146,7 +146,7 @@ async function observe({ id, limits, limitTokens, script, revokeOnReview, storag
       calls: prompts.length,
     };
   }
-  if (limits || limitTokens !== undefined) {
+  if (limits) {
     const tools =
       id === 'unmetered'
         ? {
@@ -160,7 +160,7 @@ async function observe({ id, limits, limitTokens, script, revokeOnReview, storag
             }),
           }
         : {};
-    const turn = await createAgent({ model, tools }).run('count', { limits, limitTokens });
+    const turn = await createAgent({ model, tools }).run('count', { limits });
     return { status: turn.finishReason, code: turn.errorCode, trace, tokens: turn.usage.totalTokens };
   }
   if (storage) {
@@ -168,7 +168,7 @@ async function observe({ id, limits, limitTokens, script, revokeOnReview, storag
     const agent = storage === 'local' ? base : base.threads({ conversations: lockedStore() });
     const thread = agent.thread({ scope });
     if (id.startsWith('lifecycle-')) {
-      const failed = await thread.run('count', { limitTokens: 0 });
+      const failed = await thread.run('count', { limits: { tokenBudget: 0 } });
       const reopen = await agent.thread({ scope, id: thread.id }).run('retry');
       const missing = await agent.thread({ scope, id: crypto.randomUUID() }).run('retry');
       const saved = await thread.run('count');
@@ -255,6 +255,7 @@ async function observe({ id, limits, limitTokens, script, revokeOnReview, storag
     enabled: () => allowed,
     description: 'Change seats',
     inputSchema,
+    previewInChat: true,
     preview({ guests }) {
       trace.push(['preview', guests]);
       return {
@@ -309,7 +310,7 @@ async function observe({ id, limits, limitTokens, script, revokeOnReview, storag
   const { interruptId, expiresAt } = pending.interrupt;
   const recovery = {};
   if (id === 'approve') {
-    const restored = await thread.recover(pending.runId, { limitTokens: 0 });
+    const restored = await thread.recover(pending.runId, { limits: { tokenBudget: 0 } });
     recovery.recovered = restored.finishReason;
     assert.deepEqual(restored.interrupt, pending.interrupt);
     assert.deepEqual(writes, []);
@@ -318,11 +319,13 @@ async function observe({ id, limits, limitTokens, script, revokeOnReview, storag
   if (id === 'discard') assert.equal(await thread.discard(pending.runId), true);
   try {
     if (id === 'expiry') Date.now = () => expiresAt;
-    const turn = await thread.resume({ interruptId, approved: id !== 'decline' }, { limitTokens: 0 });
+    const turn = await thread.resume({ interruptId, approved: id !== 'decline' }, { limits: { tokenBudget: 0 } });
     tokens.push(turn.usage.totalTokens);
     if (id === 'lost-response') {
       assert.equal(turn.errorCode, 'internal_error');
-      const recovered = await connect().thread({ scope, id: thread.id }).recover(pending.runId, { limitTokens: 0 });
+      const recovered = await connect()
+        .thread({ scope, id: thread.id })
+        .recover(pending.runId, { limits: { tokenBudget: 0 } });
       tokens.push(recovered.usage.totalTokens);
       return { status: recovered.finishReason, writes, trace, tokens };
     }
@@ -344,7 +347,7 @@ async function observe({ id, limits, limitTokens, script, revokeOnReview, storag
         tokens,
       };
     assert.ok(id === 'approve' || id === 'decline', id);
-    const replayed = await thread.resume({ interruptId, approved: id !== 'decline' }, { limitTokens: 0 });
+    const replayed = await thread.resume({ interruptId, approved: id !== 'decline' }, { limits: { tokenBudget: 0 } });
     tokens.push(replayed.usage.totalTokens);
     return { status: turn.finishReason, replay: replayed.finishReason, ...recovery, writes, trace, tokens };
   } finally {

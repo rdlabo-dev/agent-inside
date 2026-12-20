@@ -27,7 +27,6 @@ export type ConnectedPlan<Reply, Context extends object> = StructuredPlan<Contex
     outputContract?: OutputContract;
     /** Packed conversation memory carried into each prompt. */
     memory?: Memory;
-    limitTokens?: number;
     declined?(message: string): Reply;
     unavailable(): Reply;
     exhausted(reason?: 'budget'): Reply;
@@ -83,7 +82,7 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
   const outputBytes = outputLimit(invocation?.maxToolOutputBytes);
   return {
     async ask(question: string, observation: Observation, signal?: AbortSignal) {
-      const limitTokens = config.limitTokens;
+      const limitTokens = invocation?.tokenBudget;
       const {
         ledger,
         classify,

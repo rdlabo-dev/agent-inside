@@ -38,7 +38,7 @@ Use `createAgent({ model, tools })` at the root for direct connections and `aiSd
 `ToolKind.Action` or `ToolKind.Proposal` on every preset. Use
 `thread.run(message)` and read `turn.text`, `turn.usage` and
 `turn.trace` across providers. Use [scoped threads](../conversations.md#continue-a-thread) for persistence.
-Pass `limitTokens` on each run with any preset.
+Pass `limits.tokenBudget` on each run with any preset.
 
 The root API returns a string in `text` for both `agent.run` and `thread.run`.
 Both transports return [Action replies](../conversations.md#actions-and-existing-tools) directly.
@@ -107,11 +107,9 @@ and cost. See the linked provider examples for working configurations.
 
 ### Workers request deadlines
 
-For the structured Workers AI provider, `workersProvider(ai, gatewayId, { deadlineMs: 100_000 })`
-starts a fresh deadline per provider connection. Classification and generation
-share the remaining allowance. The per-call `timeoutMs` still caps each generation.
-Use either a relative duration or an absolute `deadline`. The gateway timeout
-does not cancel application tools.
+Use `agent.run(message, { limits: { timeoutMs: 100_000 } })` for a fresh
+deadline on each run. Classification, generation and retries share the
+remaining time. Workers `timeoutMs` caps each generation (minimum 1000 ms).
 
 ## Connect your own model service
 

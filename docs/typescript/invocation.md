@@ -12,18 +12,18 @@ const defaults = { instructions: 'Report exact counts.', onEvent: observe };
 
 const turn = await agent.run(message, {
   ...defaults,
-  limits: { maxSteps: 3, maxOutputTokens: 800 },
-  limitTokens,
+  limits: { maxSteps: 3, maxOutputTokens: 800, tokenBudget: 8000 },
   signal: request.signal,
 });
 ```
 
-`limitTokens` applies to the entire invocation. Your app owns cumulative usage.
+`limits.tokenBudget` applies to the entire invocation. Your app owns cumulative usage.
 `signal` allows external cancellation. Never copy untrusted JSON into
 these options. Derive the limits on the server.
 
 | Limit | What it counts |
 | --- | --- |
+| `tokenBudget` | [Remaining tokens](usage.md) for this run. Zero skips inference. A response may cross the threshold. |
 | `maxParallelReads` | Independent reads in one step. The default is one. Choose a positive value your services can handle. |
 | `maxToolOutputBytes` | Byte ceiling for a tool response before paging. |
 | `maxSteps` | Generation attempts including drafts, corrections and transport retries. |
@@ -39,7 +39,7 @@ Parallel reads can execute concurrently after individual reviews. Those
 reviews run sequentially and also consume tokens.
 
 Output caps and timeouts are positive safe integers. Timeouts must
-fit a signed 32-bit timer. See [parallel reads](execution.md) for the positive integer `maxParallelReads`. `maxToolOutputBytes` requires at least 128 bytes. Use `limits.maxSteps` and `limitTokens` per request. Misplaced limits are rejected before inference. Cancellation cannot roll back a write.
+fit a signed 32-bit timer. See [parallel reads](execution.md) for the positive integer `maxParallelReads`. `maxToolOutputBytes` requires at least 128 bytes. Use `limits.maxSteps` and `limits.tokenBudget` per request. Misplaced limits are rejected before inference. Cancellation cannot roll back a write.
 The runtime waits for outstanding work, even when a handler
 ignores the signal. Pass the signal to downstream operations. Unrelated
 model requests inside application tools are outside the runtime meter.

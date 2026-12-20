@@ -40,7 +40,7 @@ for (const channel of ['sdk', 'workers']) {
       preview: assert.fail,
       execute: assert.fail,
     };
-    const change = tool(options);
+    const change = tool({ ...options, previewInChat: true });
     const long = 'a'.repeat(64);
     const generated = 'preview_' + 'a'.repeat(56);
     const quote = tool({
@@ -55,6 +55,7 @@ for (const channel of ['sdk', 'workers']) {
       [{ change }, { edit: false }, []],
       [{ change: { ...change }, quote }, { edit: true, view: false }, ['preview_change', 'change']],
       [{ quote, change }, { edit: false, view: true }, ['quote']],
+      [{ change: tool(options) }, { edit: true }, ['change']],
       [{ change: tool({ ...options, approval: 'required' }) }, { edit: true }, ['change']],
       [{ change: tool({ ...options, approval: 'not_required' }) }, { edit: true }, ['change']],
       [{ change: tool({ ...options, approval: () => 'required' }) }, { edit: true }, ['change']],

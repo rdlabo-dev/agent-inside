@@ -170,8 +170,7 @@ export async function measure(
             if (event.type === 'stage.started') activeStage = event.stage;
             if (event.type === 'tool.rejected') rejections.push({ generation: proposals.length, reason: event.reason });
           },
-          limits: { maxSteps: limits.maxSteps },
-          limitTokens: limits.maxTokens,
+          limits: { maxSteps: limits.maxSteps, tokenBudget: limits.maxTokens },
           instructions: task.instructions ?? instructions,
         })
       : await runSdk(

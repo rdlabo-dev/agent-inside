@@ -65,7 +65,10 @@ test('shared storage restores threads and model counts separately from server-on
   const storage = { conversations: memoryThreadStore() };
   const scope = ['a'];
   const model = { ...provider(), models };
-  const first = await createAgent({ model }).threads(storage).thread({ scope }).run('secret', { limitTokens: 500 });
+  const first = await createAgent({ model })
+    .threads(storage)
+    .thread({ scope })
+    .run('secret', { limits: { tokenBudget: 500 } });
   assert.deepEqual(
     first.trace.map(row => row.stage),
     ['classify', 'route', 'generate', 'tool'],
@@ -82,7 +85,7 @@ test('shared storage restores threads and model counts separately from server-on
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: 'again' }),
       }),
-      { scope, limitTokens: 500, threadId: first.threadId },
+      { scope, limits: { tokenBudget: 500 }, threadId: first.threadId },
     );
   const wire = await response.json();
   assert.ok(!('trace' in wire));

@@ -248,13 +248,13 @@ for (const channel of ['sdk', 'workers'])
       const owner = { scope: ['restaurant', 'staff'] };
       const configured = agent();
       const thread = configured.thread(owner);
-      const first = await thread.run('Update reservation 123', { limitTokens: 50000 });
+      const first = await thread.run('Update reservation 123', { limits: { tokenBudget: 50000 } });
       assert.equal(first.finishReason, 'interrupted');
       const decision = { interruptId: first.interrupt.interruptId, approved: true };
       const resume = limitTokens =>
         agent()
           .thread({ id: thread.id, ...owner })
-          .resume(decision, { limitTokens });
+          .resume(decision, { limits: { tokenBudget: limitTokens } });
       const calls = log.length;
       assert.deepEqual(writes, []);
       await resume(100);

@@ -12,11 +12,11 @@ from the authenticated user's balance.
 
 ```ts
 const limitTokens = Math.max(0, user.tokenLimit - user.usedTokens);
-const turn = await agent.run(question, { limitTokens });
+const turn = await agent.run(question, { limits: { tokenBudget: limitTokens } });
 const used = turn.usage.totalTokens;
 ```
 
-Omit `limitTokens` for no per-run token limit. Zero skips inference.
+Omit `limits.tokenBudget` for no per-run token limit. Zero skips inference.
 A zero limit still allows an explicitly approved action to finish without inference.
 The count includes classification, generation, review and compaction.
 A response can cross the threshold. Record its full usage, even on a

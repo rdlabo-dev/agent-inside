@@ -17,7 +17,7 @@ from agent_inside._turn import Turn
 def quote(guests: int):
     return dict(revision="private", summary="Change seats", changes={"guests": {"after": guests}})
 
-@tool(kind=ToolKind.ACTION, preview=quote)
+@tool(kind=ToolKind.ACTION, preview=quote, preview_in_chat=True)
 def change(guests: int, *, expected_version):
     raise AssertionError("A quote cannot write")
 

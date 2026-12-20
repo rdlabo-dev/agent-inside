@@ -106,7 +106,6 @@ on the thread handle throws before any model or tool is called.
 | `prior` | None | On a direct run, pass authorized [question and answer pairs](context.md) in chronological order. |
 | `ephemeral` | None | Model-visible screen data for this turn. See [screen context](screen.md). |
 | `context`      | No services                                | Private object or function returning the current context or null. Required for tools typed with a required context.                        |
-| `limitTokens` | None | [Remaining tokens](usage.md) for one run. Zero skips inference. |
 | `limits` | Runtime defaults | [Narrow steps, retries, output or timeout](invocation.md) for this call. |
 | `output` | Text | Supply a Standard Schema with a JSON Schema input converter for a [typed result](invocation.md#get-a-typed-result). |
 | `instructions` | None | Trusted guidance for this invocation. |
@@ -261,7 +260,7 @@ See [usage and cost](usage.md) for per-attempt records and unknown counts.
 
 | Entry point               | Tool registration                                       | Admission                                                                         |
 | ------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `createAgent`             | Use the root `tool` builder with every model adapter. | `limitTokens` per run |
+| `createAgent`             | Use the root `tool` builder with every model adapter. | `limits.tokenBudget` per run |
 | [`run(request)` and `runStreamed(request)`](http.md) | Serve JSON or SSE | Authenticate and limit request size first |
 | [`run(message, { output })`](structured.md) | Use the same tools for typed responses | Validate custom requests in the application |
 

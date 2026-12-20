@@ -9,6 +9,20 @@ from thread_store import action_thread
 
 
 class Invocation(unittest.IsolatedAsyncioTestCase):
+    async def test_private_preview_is_not_a_chat_tool(self):
+        @tool(kind=ToolKind.ACTION, preview=lambda: self.fail("private"))
+        def change(*, expected_version):
+            self.fail("write")
+
+        class Model:
+            def generate(self, question, *, tools, **kw):
+                self.offered = list(tools)
+                return {"text": "done"}
+
+        model = Model()
+        await Agent(model, tools=[change]).run("quote")
+        self.assertNotIn("preview_change", model.offered)
+
     async def test_preview_access_controls_the_entire_action(self):
         calls = []
 
@@ -94,7 +108,7 @@ class Invocation(unittest.IsolatedAsyncioTestCase):
             await agent.run("bad", max_tokens=5)
         for invalid in [True, -1, 1.5, "1", 2**53]:
             with self.assertRaises(ValueError):
-                await agent.run("bad", limit_tokens=invalid)
+                await agent.run("bad", limits={"token_budget": invalid})
         with self.assertRaises(TypeError):
             await agent.run("bad", budget={})
         result = await agent.run("now", limits={"max_output_tokens": 10, "max_retries": 0})

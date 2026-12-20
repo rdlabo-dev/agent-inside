@@ -50,7 +50,7 @@ test('direct preset runs a declared read and resumes with its own history and ac
     tools,
   });
   const thread = assistant.thread();
-  const first = await thread.run('How many red bottles?', { limitTokens: 50000 });
+  const first = await thread.run('How many red bottles?', { limits: { tokenBudget: 50000 } });
   assert.equal(first.text, '12 bottles');
   assert.deepEqual(reads, ['red']);
   assert.equal(requests[1].model, 'openai/small');
@@ -98,7 +98,10 @@ test('direct review receives the current question once and retains identical his
 });
 test('empty tools still allow built-in answers and zero budget prevents all calls', async () => {
   const { provider, requests } = workers([answer]);
-  assert.equal((await createAgent({ model: provider }).run('hi', { limitTokens: 0 })).toResponse().status, 429);
+  assert.equal(
+    (await createAgent({ model: provider }).run('hi', { limits: { tokenBudget: 0 } })).toResponse().status,
+    429,
+  );
   assert.equal(requests.length, 0);
   assert.equal((await createAgent({ model: provider, tools: {} }).thread().run('hi')).text, '12 bottles');
 });
@@ -251,7 +254,7 @@ test('Workers binds approval, execution and metering to one scoped request', asy
   const session = {
     scope: ['venue', 'alice'],
     context: { allowed: true, secret: 'never-send' },
-    limitTokens: 992,
+    limits: { tokenBudget: 992 },
   };
   const response = await handleAgent(assistant, post(), session);
   assert.equal(response.status, 200);
@@ -259,7 +262,7 @@ test('Workers binds approval, execution and metering to one scoped request', asy
   assert.deepEqual(seen, [session.context, session.context]);
   assert.doesNotMatch(JSON.stringify(requests), /never-send/);
   const before = requests.length;
-  const denied = await handleAgent(assistant, post(), { ...session, limitTokens: 0 });
+  const denied = await handleAgent(assistant, post(), { ...session, limits: { tokenBudget: 0 } });
   assert.equal(denied.status, 429);
   assert.equal(requests.length, before);
 });
@@ -315,11 +318,11 @@ test('root direct preset uses text replies in run, HTTP, and streamed turns', as
 test('a direct mid-turn budget stop preserves billed usage and skips persistence', async () => {
   const { provider } = workers([answer]);
   const assistant = createAgent({ model: provider });
-  const result = await assistant.run('How many?', { limitTokens: 1 });
+  const result = await assistant.run('How many?', { limits: { tokenBudget: 1 } });
   assert.equal(result.errorCode, 'budget_exceeded');
   assert.equal(result.usage.totalTokens, 2);
   const thread = assistant.thread();
-  const stopped = await thread.run('How many?', { limitTokens: 1 });
+  const stopped = await thread.run('How many?', { limits: { tokenBudget: 1 } });
   assert.equal(stopped.toResponse().status, 429);
   assert.equal(stopped.usage.totalTokens, 2);
   assert.equal((await assistant.thread({ id: thread.id }).run('Again?')).toResponse().status, 404);

@@ -36,14 +36,15 @@ Your gateway must have access to the selected models. Choose tiers on the connec
 For custom request bodies, use the [screen example](../screen.md#use-a-custom-request-and-propose-screen-actions).
 The default output
 limits are 1,200 tokens for routine and 2,400 for the other tiers.
-Override `maxOutputTokens` or supply per-model `settings` if necessary.
+The lowest explicit output cap across the run, connection and model wins.
 
-Use `deadlineMs` for a time budget starting when the provider connects.
+Use `limits.timeoutMs` for a fresh time budget on each run.
+With under 1000 ms left, the adapter cancels the run before sending another request.
 Generation, decisions and retries share the remaining time. `timeoutMs`
-caps each generation request. The app resolves private tool context after
+caps each generation request and must be at least 1000 ms. The app resolves private tool context after
 checking membership. The core handles JSON, streaming and checkpoint
 delivery. The app selects its accepted HTTP format and maps application
-errors. Supply `limitTokens` once per run to cover classification, retries, review
+errors. Supply `limits.tokenBudget` once per run to cover classification, retries, review
 and any summary update.
 
 ## Use the handler with Hono

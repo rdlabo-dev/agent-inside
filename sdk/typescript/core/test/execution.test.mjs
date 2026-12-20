@@ -823,7 +823,7 @@ for (const kind of ['sdk', 'direct'])
       provider: kind === 'sdk' ? localProvider : direct([]),
       tools: { stock },
     });
-    const run = agent.runStreamed('red', { limitTokens: 100000, onEvent: e => events.push(e) });
+    const run = agent.runStreamed('red', { limits: { tokenBudget: 100000 }, onEvent: e => events.push(e) });
 
     const turn = await run.result;
     assert.equal(turn.finishReason, 'cancelled');
@@ -989,7 +989,7 @@ for (const kind of ['sdk', 'direct'])
       const stream = agent.runStreamed('red', {
         onEvent: e => events.push(e),
         limits: { maxSteps: 1 },
-        ...(reason === 'budget_exceeded' && { limitTokens: 4 }),
+        ...(reason === 'budget_exceeded' && { limits: { tokenBudget: 4 } }),
       });
       const observed = await Array.fromAsync(stream.events);
       const turn = await stream.result;
@@ -1033,7 +1033,7 @@ test('failed usage and retry success are each counted once', async () => {
     },
     'gw',
   );
-  const result = await createAgent({ provider }).run('test', { limitTokens: 5000 });
+  const result = await createAgent({ provider }).run('test', { limits: { tokenBudget: 5000 } });
   assert.equal(result.finishReason, 'completed');
   assert.deepEqual(
     result.usage.calls.filter(c => c.stage === 'generate').map(c => [c.tokens, c.cost]),
@@ -1060,7 +1060,7 @@ for (const target of ['generation', 'decision', 'workers'])
       provider,
 
       tools: { stock: tool({ kind: ToolKind.Read, inputSchema, description: 'Stock', execute: () => 1 }) },
-    }).run('red', { limitTokens: 100 });
+    }).run('red', { limits: { tokenBudget: 100 } });
     assert.equal(result.usage.calls.at(-1)?.tokens, target === 'generation' ? 130 : 510);
     if (target !== 'generation') assert.equal(result.usage.calls.length, 1);
   });
@@ -1173,7 +1173,7 @@ test('closed streams and rejected observers do not lose charges after final stor
     async onEvent() {
       throw Error('offline');
     },
-    limitTokens: 5000,
+    limits: { tokenBudget: 5000 },
   });
   for await (const event of stream.events) {
     if (event.type === 'tool.completed') break;

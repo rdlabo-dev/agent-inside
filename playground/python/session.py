@@ -119,8 +119,8 @@ class Session:
             target = self.agent.threads(demo_store, version="1").thread(scope=["demo"])
         reply = await target.run(
             question,
-            limit_tokens=0 if self.call.get("exhausted") else 12000,
             limits={
+                "token_budget": 0 if self.call.get("exhausted") else 12000,
                 "max_steps": 5,
                 "max_retries": 0,
                 "timeout_ms": 60000,

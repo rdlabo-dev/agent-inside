@@ -49,7 +49,9 @@ async def replay(case):
     limits = {"max_parallel_reads": 2}
     if "maxSteps" in case:
         limits["max_steps"] = case["maxSteps"]
-    result = await thread.run(case["question"], limits=limits, limit_tokens=case.get("maxTokens"))
+    if "maxTokens" in case:
+        limits["token_budget"] = case["maxTokens"]
+    result = await thread.run(case["question"], limits=limits)
     usage = result.usage
     if result.interrupt:
         approvals.append(

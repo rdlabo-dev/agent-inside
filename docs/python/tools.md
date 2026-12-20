@@ -52,7 +52,7 @@ from agent_inside import Agent, ToolKind, tool
 def quote(guests, *, context):
     return context.booking.preview(guests)
 
-@tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx.can_edit, preview=quote)
+@tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx.can_edit, preview=quote, preview_in_chat=True)
 def update(guests: int, *, context, expected_version):
     """Change the number of guests."""
     return context.booking.commit(guests, expected_version, context.operation_id)
@@ -62,7 +62,8 @@ agent = Agent(model, tools=tools)
 ```
 
 For “What would four cost?”, call `await agent.run(question, context=ctx)`.
-Chat offers `preview_update` under the action’s access check. It returns
+Without `preview_in_chat=True`, the preview stays private to confirmation.
+With it, chat offers `preview_update` under the action’s access check. It returns
 summary, changes and optional warnings. The revision stays private. A quote
 creates no pending approval. Keep the preview side-effect free and unpaged.
 Return the display directly. A public preview cannot use `to_model_output`

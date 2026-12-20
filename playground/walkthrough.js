@@ -19,6 +19,7 @@ export const tools = {
     kind: ToolKind.Action,
     description: 'Reserve a bottle',
     inputSchema: z.strictObject({ sku: z.literal('red') }),
+    previewInChat: true,
     preview: ({ sku }) => ({
       revision: '1',
       summary: 'Reserve one ' + sku + ' bottle?',

@@ -195,7 +195,7 @@ Generated from source comments by `npm run api:update`.
 - `WorkersProviderBinding` Workers AI binding supporting both decisions and generation.
   - `run` Run the selected model through the configured gateway.
 - `WorkersProviderOptions` Request overrides and the default generation output limit.
-  - `settings` Per-model overrides replace the default output cap and reasoning effort.
+  - `settings` Per-model settings cannot exceed an explicit shared output cap.
 
 ## @agent-inside/core/tools
 

@@ -437,13 +437,11 @@ class Thread:
         """Run a question with the conversation history and save the exchange on completion."""
         return await self._run(question, options)
 
-    async def resume(self, *, interrupt_id, approved: bool, context=None, limit_tokens=None):
+    async def resume(self, *, interrupt_id, approved: bool, context=None, limits=None):
         """Approve or decline the exact pending action in this stored conversation. The host rechecks approval."""
         if not isinstance(interrupt_id, str) or not interrupt_id.strip() or type(approved) is not bool:
             raise ValueError("Expected an interrupt ID and boolean decision")
-        return await self._run(
-            None, dict(context=context, limit_tokens=limit_tokens), decision=(interrupt_id, approved)
-        )
+        return await self._run(None, dict(context=context, limits=limits), decision=(interrupt_id, approved))
 
     async def recover(self, run_id, **options):
         """Recover a checkpoint by run ID with its original journal. Recovery never grants approval."""

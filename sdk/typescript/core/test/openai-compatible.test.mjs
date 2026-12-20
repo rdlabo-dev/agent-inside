@@ -167,7 +167,7 @@ test('a budgeted run stops on unknown usage and never reports a free completion'
     const { choices } = await response('answer_question', '{"message":"draft"}').json();
     return Response.json({ choices, usage: { prompt_tokens: 7 } });
   });
-  const result = await createAgent({ model }).run('Stock?', { limitTokens: 100 });
+  const result = await createAgent({ model }).run('Stock?', { limits: { tokenBudget: 100 } });
   assert.equal(send.mock.callCount(), 1);
   assert.equal(result.usage.totalTokens, null);
   assert.equal(result.usage.inputTokens, 7);

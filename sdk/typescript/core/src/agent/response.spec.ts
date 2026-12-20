@@ -110,7 +110,7 @@ it.each([-5, NaN, Infinity, 0.5])('stops on invalid classifier usage %s before i
   }));
   const decide = vi.fn(jev).mockResolvedValueOnce({ tokens, answers: {} });
   const assistant = createAgent({ model: { models, jev: decide, transport } });
-  const failed = await assistant.run('invalid', { limitTokens: 5 });
+  const failed = await assistant.run('invalid', { limits: { tokenBudget: 5 } });
   expect(failed.toResponse().status).toBe(503);
   expect(failed.usage.totalTokens).toBeNull();
   expect(failed.usage.calls[0]?.usageStatus).toBe('unknown');

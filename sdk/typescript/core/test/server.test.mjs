@@ -21,7 +21,7 @@ function session(user, count, usedTokens = 0) {
   return {
     scope: ['venue', user],
     context: { inventory: { count: async () => count }, secret: 'do-not-publish' },
-    limitTokens: 10000 - usedTokens,
+    limits: { tokenBudget: 10000 - usedTokens },
   };
 }
 function server(options = {}) {
@@ -135,7 +135,7 @@ test('a permission snapshot partitions history independently of the token limit'
       await handleAgent(assistant, post(), {
         ...user,
         context: { ...user.context, canReadStock: false },
-        limitTokens: 0,
+        limits: { tokenBudget: 0 },
       })
     ).status,
     429,
@@ -233,7 +233,7 @@ test('the HTTP example enforces per-request limits and clears an invalid stored 
     userId: 'alice',
     inventory: { count: () => 12 },
     canReadStock: true,
-    limitTokens: 0,
+    limits: { tokenBudget: 0 },
   };
   assert.equal((await handleInventory(agent, post(), user, session)).status, 404);
   assert.equal(session.threadId, undefined);
@@ -292,9 +292,9 @@ test('queued turns capture the ceiling at admission', async () => {
   const user = { tenantId: 'shop', userId: 'alice', inventory: { count: () => 12 }, canReadStock: true };
   const chat = {};
   const first = handleInventory(agent, post(), user, chat);
-  const limited = { ...user, limitTokens: 0 };
+  const limited = { ...user, limits: { tokenBudget: 0 } };
   const second = handleInventory(agent, post(), limited, chat);
-  limited.limitTokens = 100;
+  limited.limits.tokenBudget = 100;
   assert.equal((await first).status, 200);
   assert.equal((await second).status, 429);
 });

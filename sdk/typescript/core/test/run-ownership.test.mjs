@@ -32,8 +32,7 @@ test('the host applies current per-user limits to every entry point', async () =
   const budgets = { trial: 0, paid: 10000 };
   const settings = user => ({
     context: { user },
-    limitTokens: budgets[user],
-    limits: { maxSteps: 2 },
+    limits: { tokenBudget: budgets[user], maxSteps: 2 },
   });
   const agent = createAgent({
     model: {

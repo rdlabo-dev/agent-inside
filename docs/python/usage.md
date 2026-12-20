@@ -11,11 +11,11 @@ from the authenticated user's balance.
 
 ```python
 remaining = max(0, user.token_limit - user.used_tokens)
-result = await agent.run(question, limit_tokens=remaining)
+result = await agent.run(question, limits={"token_budget": remaining})
 used = result.usage.total_tokens
 ```
 
-Omit `limit_tokens` for no per-run token limit. Zero skips inference.
+Omit `limits["token_budget"]` for no per-run token limit. Zero skips inference.
 A zero limit still allows an explicitly approved action to finish without inference.
 The limit includes classification, generation and review. A response can
 cross the threshold. Record its full usage, even on a `budget_exceeded` stop.

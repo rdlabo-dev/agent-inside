@@ -59,8 +59,7 @@ if (turn.finishReason === 'interrupted') {
 
 const result = await thread.run('List low stock', {
   context,
-  limitTokens: 2000,
-  limits: { maxSteps: 3 },
+  limits: { tokenBudget: 2000, maxSteps: 3 },
   output: z.object({ wines: z.array(z.object({ name: z.string(), remaining: z.number() })) }),
 });
 // @ts-expect-error Pending and failed runs have no validated output.

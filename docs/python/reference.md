@@ -107,7 +107,7 @@ Run a question with the conversation history and save the exchange on completion
 #### `resume`
 
 ```python
-resume(*, interrupt_id, approved: bool, context=None, limit_tokens=None)
+resume(*, interrupt_id, approved: bool, context=None, limits=None)
 ```
 
 Approve or decline the exact pending action in this stored conversation. The host rechecks approval.
@@ -151,10 +151,10 @@ Token counts and cost in USD for a turn, with per-call details. Unknown totals a
 ### `tool`
 
 ```python
-tool(*, kind: ToolKind, enabled=_UNSET, title=None, preview=None, to_model_output=None, paginate=False)
+tool(*, kind: ToolKind, enabled=_UNSET, title=None, preview=None, preview_in_chat=False, to_model_output=None, paginate=False)
 ```
 
-Declare a tool role and access policy. Chat can quote an action's preview under the same access check.
+Declare a tool role and access policy. Set preview_in_chat=True to offer quotes under the same access check.
 
 Chat allows omitted enabled. MCP requires an explicit boolean or predicate. None is invalid.
 

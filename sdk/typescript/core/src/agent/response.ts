@@ -85,7 +85,6 @@ export function responseRunner(plan: BoundPlan) {
     const activeTools = allowed ? tools.filter(t => isBuiltinReply(t) || allowed.includes(t.name)) : tools;
     const active = {
       ...plan,
-      limitTokens: request.limitTokens,
       tools: activeTools,
       invocationLimits: request.limits,
       outputContract: request.output,

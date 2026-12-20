@@ -12,6 +12,8 @@ export function stepLimit(maxSteps: number = policy.defaultSteps) {
 export interface InvocationLimits {
   /** Maximum independent lookups per model step. Defaults to one. */
   readonly maxParallelReads?: number;
+  /** Stop starting inference at this token count. An in-flight response can exceed it. */
+  readonly tokenBudget?: number;
   readonly maxSteps?: number;
   readonly maxToolOutputBytes?: number;
   readonly maxRetries?: number;
@@ -22,6 +24,7 @@ export interface InvocationLimits {
 const minima = {
   maxParallelReads: 1,
   maxSteps: 0,
+  tokenBudget: 0,
   maxToolOutputBytes: minToolOutputBytes,
   maxRetries: 0,
   maxOutputTokens: 1,
@@ -32,6 +35,7 @@ const keys = Object.keys(minima) as (keyof InvocationLimits)[];
 // A misplaced ceiling must never silently allow a billable call.
 export type NoTopLevelLimits = { [K in keyof InvocationLimits]?: never };
 export function checkLimitPlacement(options: object) {
+  if ('limitTokens' in options) throw new TypeError('Use limits.tokenBudget instead of limitTokens');
   for (const key of keys) if (key in options) throw new TypeError('Use limits.' + key);
 }
 

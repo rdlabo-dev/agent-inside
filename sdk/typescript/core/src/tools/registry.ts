@@ -58,7 +58,7 @@ export type PortableTools = Tools<never>;
 /** The combined application context required by every tool in a map. */
 export type ToolServices<T extends PortableTools> = T[keyof T & string] extends ToolOperation<infer C> ? C : never;
 
-const toolKeys = [...operationKeys, 'paginate', 'outputSchema'] as const;
+const toolKeys = [...operationKeys, 'previewInChat', 'paginate', 'outputSchema'] as const;
 type ToolKeys<T> = Record<Exclude<keyof T, (typeof toolKeys)[number] | symbol>, never>;
 // Narrow both halves before contextual typing so reads and actions infer distinct execution contexts.
 type InputOf<S> = S extends ToolInput ? S : typeof emptyInput;
@@ -150,10 +150,15 @@ export function tool(options: object): unknown {
   if (definition.inputSchema === undefined) definition.inputSchema = emptyInput;
   if (definition.title !== undefined && (typeof definition.title !== 'string' || !definition.title.trim()))
     throw new TypeError('Expected a nonempty tool title');
-  const consultable =
-    definition.kind === ToolKind.Action && !('approval' in definition) && typeof definition.preview === 'function';
+  const immediate = definition.approval === 'not_required';
+  const consultable = 'previewInChat' in definition;
+  if (consultable) {
+    if (definition.kind !== ToolKind.Action || definition.previewInChat !== true || immediate)
+      throw new TypeError('previewInChat requires an action with an approval preview');
+    delete definition.previewInChat;
+  }
   if (definition.kind === ToolKind.Action) {
-    if (consultable) definition.approval = 'required';
+    if (!('approval' in definition) && typeof definition.preview === 'function') definition.approval = 'required';
     const { approval, preview } = definition;
     if (approval !== 'required' && approval !== 'not_required' && typeof approval !== 'function')
       throw new TypeError('Actions require approval');

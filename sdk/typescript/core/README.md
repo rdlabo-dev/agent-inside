@@ -67,7 +67,7 @@ Expect **7 or 8 pm** for four and **only 8 pm** for six. Change the times in
 
 - [Scope a lookup to the current user](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/http.md#pass-private-context-to-a-read) before replacing the sample times with real data.
 - [Continue the conversation](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/conversations.md#continue-a-thread) across requests.
-- [Limit token use per guest](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/usage.md) by passing the remaining count as `limitTokens` on each run.
+- [Limit token use per guest](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/usage.md) by passing the remaining count as `limits.tokenBudget` on each run.
 - [Choose a provider](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/providers/README.md). Custom providers can use the root entry with Core alone.
 - [Share tools and permissions](https://github.com/rdlabo-dev/agent-inside/blob/main/examples/typescript/shared.mjs) across chat and MCP.
 

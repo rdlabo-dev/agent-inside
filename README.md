@@ -140,7 +140,7 @@ Agent Inside streams progress, then sends the final reply. Its optional
 [AI SDK adapter](docs/typescript/providers/README.md#ai-sdk) currently targets
 [AI SDK 6](sdk/typescript/core/package.json). The table compares standalone SDKs.
 
-An [automatic chat preview](docs/typescript/tools.md#ask-what-would-change)
+An [opt-in chat preview](docs/typescript/tools.md#ask-what-would-change)
 shares the action’s `enabled` check. To give a quote its own access rule or
 offer it over MCP, register a separate read that reuses the pricing logic.
 Your app checks access and saves the change against the approved version.

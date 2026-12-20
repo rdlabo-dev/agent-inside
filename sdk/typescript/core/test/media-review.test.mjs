@@ -152,7 +152,7 @@ for (const tokens of [496, 700, undefined]) {
       }),
       tools: {},
     });
-    const result = await agent.run({ content }, { limitTokens: 500 });
+    const result = await agent.run({ content }, { limits: { tokenBudget: 500 } });
     assert.equal(result.finishReason, 'budget_exceeded');
     assert.equal(result.usage.totalTokens, tokens === undefined ? null : 4 + tokens);
   });

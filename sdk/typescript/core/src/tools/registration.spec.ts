@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { chatTools } from './registry.js';
 import * as core from '../index.js';
 import { bindTools } from '../tools.js';
 import { tool, ToolKind } from '../index.js';
@@ -13,7 +14,7 @@ test('tool maps need no string permissions or separate registration', () => {
   expect(() => tool(unexpected)).toThrow(/permission/);
   expect(bindTools({ read: tool(read) })[0]).not.toHaveProperty('scopes');
 });
-test('only omitted approval opts into chat consultation', async () => {
+test('only an explicit previewInChat shares a preview regardless of approval syntax', async () => {
   const options = {
     kind: ToolKind.Action,
     description: 'Book',
@@ -23,7 +24,14 @@ test('only omitted approval opts into chat consultation', async () => {
       throw Error('unexpected write');
     },
   } as const;
-  const book = tool(options);
+  for (const variant of [options, { ...options, approval: 'required' as const }]) {
+    expect(Object.keys(chatTools({ book: tool(variant) }))).toEqual(['book']);
+    expect(Object.keys(chatTools({ book: tool({ ...variant, previewInChat: true }) }))).toEqual([
+      'preview_book',
+      'book',
+    ]);
+  }
+  const book = tool({ ...options, previewInChat: true });
   const prefix = 'a'.repeat(56);
   expect(() => core.createAgent({ model: {} as never, tools: { [prefix + 'a']: book, [prefix + 'b']: book } })).toThrow(
     /Duplicate tool/,

@@ -85,7 +85,7 @@ app.all('/mcp', requireMcpAuth, (c) => {
 - Use `ToolKind.Read` for queries. Return only public fields. Objects become structured
   content plus JSON text. See [wire behavior](#wire-behavior) for other values and compatibility.
 - A `ToolKind.Action` with only a read-only `preview` requires approval.
-  Chat can offer the preview automatically. MCP requires an explicit
+  Chat can offer the preview with `previewInChat: true`. MCP requires an explicit
   read tool to publish a read. Provide a [host approval callback](#host-approval) to publish the action.
   An outstanding decision returns `confirmation_required`.
   Successful writes return `completed`

@@ -38,7 +38,8 @@ compact UTF-8 JSON per preview. Preview data never replaces execution input.
 
 Keep approval evidence and the internal revision out of model inputs and
 external tool results. Chat derives a read from an action with a preview
-in Python and when TypeScript omits `approval`. It inherits action access.
+only with `preview_in_chat=True` in Python or `previewInChat: true` in TypeScript.
+It inherits action access.
 For independent estimates or MCP, register a separate read.
 The read returns only summary, changes and
 warnings. The host must authorize disclosure of every nested field.

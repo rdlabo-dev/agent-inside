@@ -158,7 +158,7 @@ test('an HTTP run keeps server context private and bills the entire turn', async
     await assistant.run(request({ message: 'red stock?' }), {
       context,
       instructions: 'Help with inventory.',
-      limitTokens: 19900,
+      limits: { tokenBudget: 19900 },
     })
   ).toResponse();
   const body = await response.json();

@@ -42,6 +42,7 @@ def quote(guests: int, *, context):
     kind=ToolKind.ACTION,
     enabled=lambda ctx: ctx.get("edit", True),
     preview=quote,
+    preview_in_chat=True,
 )
 def update(guests: int, *, expected_version, context):
     assert expected_version == context["revision"]
@@ -338,7 +339,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                 },
             )
 
-        @tool(kind=ToolKind.ACTION, preview=preview)
+        @tool(kind=ToolKind.ACTION, preview=preview, preview_in_chat=True)
         def change(booking: str, guests: int, *, expected_version):
             current = bookings[booking]
             self.assertEqual(expected_version, f"{booking}-{current['version']}")
@@ -535,7 +536,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         denied = agent.thread(id=thread.id, scope="other")
         denied = await denied.recover(result.run_id, context=ctx)
         self.assertEqual(denied.error_code, "thread_not_found")
-        paused = await resumed.recover(result.run_id, limit_tokens=0, context=ctx)
+        paused = await resumed.recover(result.run_id, limits={"token_budget": 0}, context=ctx)
         self.assertEqual(paused.status, "interrupted")
         self.assertEqual(paused.interrupt, result.interrupt)
         self.assertEqual(paused.usage.total_tokens, 0)
@@ -575,7 +576,12 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(denied.error_code, "thread_conflict")
 
         # A separate operation loses its reply after the durable claim.
-        @tool(kind=ToolKind.ACTION, preview=quote, to_model_output=lambda receipt: receipt.split(":")[0])
+        @tool(
+            kind=ToolKind.ACTION,
+            preview=quote,
+            preview_in_chat=True,
+            to_model_output=lambda receipt: receipt.split(":")[0],
+        )
         def change(guests: int, *, expected_version, context):
             context["writes"].append(guests)
             raise ConnectionError()
@@ -615,7 +621,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
 
         thread._save = fail_after_generation
         with self.assertRaisesRegex(ConnectionError, "save failed") as failed:
-            await thread.run("stock", run_id="first", limit_tokens=20)
+            await thread.run("stock", run_id="first", limits={"token_budget": 20})
         self.assertEqual(failed.exception.usage.total_tokens, 5)
 
     async def test_commit_failure_keeps_model_usage(self):
@@ -630,7 +636,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         model = Model(Metered({"text": "done"}, 5))
         thread = Agent(model).threads(broken_commit).thread(scope="user")
         with self.assertRaisesRegex(ConnectionError, "commit failed") as failed:
-            await thread.run("stock", limit_tokens=20)
+            await thread.run("stock", limits={"token_budget": 20})
         self.assertEqual(failed.exception.usage.total_tokens, 5)
 
     async def test_read_checkpoint_can_be_discarded_after_a_limited_run(self):
@@ -641,7 +647,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         store = memory_store()
         thread = Agent(Offline()).threads(store, version="1").thread(scope="user")
         with self.assertRaises(ConnectionError):
-            await thread.run("stock", run_id="first", limit_tokens=10)
+            await thread.run("stock", run_id="first", limits={"token_budget": 10})
         resumed = Agent(Model({"text": "free"})).threads(store, version="1").thread(id=thread.id, scope="user")
 
         self.assertTrue(await resumed.discard("first"))
@@ -682,7 +688,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         def quote(cursor: str):
             self.fail("Registration must not call the preview")
 
-        @tool(kind=ToolKind.ACTION, preview=quote)
+        @tool(kind=ToolKind.ACTION, preview=quote, preview_in_chat=True)
         def change(cursor: str, *, expected_version):
             self.fail("Registration must not change anything")
 
@@ -694,7 +700,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         def quote(count: int):
             return {"revision": "1", "summary": "Add stock", "changes": {"stock": {"before": 1, "after": 1 + count}}}
 
-        @tool(kind=ToolKind.ACTION, preview=quote)
+        @tool(kind=ToolKind.ACTION, preview=quote, preview_in_chat=True)
         def add(count: int, *, expected_version):
             self.fail("Registration must not write")
 
@@ -702,7 +708,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             Agent(None, tools=[add])
 
     async def test_automatic_preview_inherits_access_and_requires_no_journal_to_quote(self):
-        @tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx["edit"], preview=quote)
+        @tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx["edit"], preview=quote, preview_in_chat=True)
         def change(guests: int, *, expected_version):
             self.fail("A quote must not write")
 
@@ -728,7 +734,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         agent = Agent(None, tools=[change])
         self.assertIn("preview_" + "x" * 56, agent._operations.specs)
 
-        @tool(kind=ToolKind.ACTION, preview=quote)
+        @tool(kind=ToolKind.ACTION, preview=quote, preview_in_chat=True)
         def another(guests: int, *, expected_version):
             self.fail("Duplicate registration")
 
@@ -741,7 +747,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         def price(guests: int):
             self.fail("Listing must not run a preview")
 
-        @tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx["edit"], preview=price)
+        @tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx["edit"], preview=price, preview_in_chat=True)
         def change(guests: int, *, expected_version):
             self.fail("Listing must not write")
 
@@ -1118,15 +1124,15 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
     async def test_per_run_limits_preserve_independent_usage(self):
         model = Model(Metered({"text": "yes"}, 3), Metered({"text": "too much"}, 2), Metered({"text": "ok"}, 3))
         agent = Agent(model)
-        first = await agent.run("stock", limit_tokens=4)
+        first = await agent.run("stock", limits={"token_budget": 4})
         self.assertEqual(first.text, "yes")
-        stopped = await agent.thread().run("again", limit_tokens=4 - first.usage.total_tokens)
+        stopped = await agent.thread().run("again", limits={"token_budget": 4 - first.usage.total_tokens})
         self.assertEqual(stopped.error_code, "budget_exceeded")
         self.assertEqual(stopped.usage.total_tokens, 2)
-        denied = await agent.run("blocked", limit_tokens=0)
+        denied = await agent.run("blocked", limits={"token_budget": 0})
         self.assertEqual(denied.error_code, "budget_exceeded")
         self.assertEqual(denied.usage.total_tokens, 0)
-        self.assertEqual((await agent.run("stock", limit_tokens=4)).text, "ok")
+        self.assertEqual((await agent.run("stock", limits={"token_budget": 4})).text, "ok")
         self.assertEqual(len(model.requests), 3)
 
     async def test_concurrent_users_have_independent_limits(self):
@@ -1139,15 +1145,15 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                 return Metered({"text": "ok"}, 2)
 
         agent = Agent(Slow())
-        task = asyncio.create_task(agent.thread(scope="alice").run("first", limit_tokens=10))
+        task = asyncio.create_task(agent.thread(scope="alice").run("first", limits={"token_budget": 10}))
         await asyncio.wait_for(started.wait(), 1)
         try:
-            denied = await asyncio.wait_for(agent.thread(scope="bob").run("second", limit_tokens=0), 1)
+            denied = await asyncio.wait_for(agent.thread(scope="bob").run("second", limits={"token_budget": 0}), 1)
             self.assertEqual(denied.error_code, "budget_exceeded")
         finally:
             release.set()
             self.assertEqual((await task).text, "ok")
-        self.assertEqual((await agent.thread(scope="bob").run("third", limit_tokens=10)).text, "ok")
+        self.assertEqual((await agent.thread(scope="bob").run("third", limits={"token_budget": 10})).text, "ok")
 
     async def test_structured_thread(self):
         model = Model({"text": '{"count":3}'}, {"text": '{"count":"wrong"}'}, {"text": "3"}, {"text": "still 3"})

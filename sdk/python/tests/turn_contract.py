@@ -45,22 +45,20 @@ async def observe(case):
         agent = Agent(model)
         turns = await asyncio.gather(
             *(
-                agent.run("count", context={"user": user}, limit_tokens=cap)
+                agent.run("count", context={"user": user}, limits={"token_budget": cap})
                 for user, cap in [("alice", 100), ("alice", 0), ("bob", 100)]
             )
         )
         return dict(
             statuses=[t.status for t in turns], tokens=[t.usage.total_tokens for t in turns], calls=len(prompts)
         )
-    if "limits" in case or "limitTokens" in case:
+    if "limits" in case:
         limits = {re.sub("[A-Z]", lambda m: "_" + m[0].lower(), k): v for k, v in case.get("limits", {}).items()}
 
         def update(guests: int):
             trace.append("executed")
 
-        turn = await Agent(model, tools=[update] if name == "unmetered" else []).run(
-            "count", limits=limits, limit_tokens=case.get("limitTokens")
-        )
+        turn = await Agent(model, tools=[update] if name == "unmetered" else []).run("count", limits=limits)
         return dict(status=turn.status, code=turn.error_code, trace=trace, tokens=turn.usage.total_tokens)
     if "storage" in case:
         agent = Agent(model)
@@ -68,7 +66,7 @@ async def observe(case):
             agent = agent.threads(memory_store())
         thread = agent.thread(scope="owner")
         if name.startswith("lifecycle-"):
-            failed = await thread.run("count", limit_tokens=0)
+            failed = await thread.run("count", limits={"token_budget": 0})
             reopen = await agent.thread(scope="owner", id=thread.id).run("retry")
             missing = await agent.thread(scope="owner", id=str(uuid.uuid4())).run("retry")
             saved = await thread.run("count")
@@ -135,7 +133,7 @@ async def observe(case):
         proposal["changes"]["totalJPY"] = {"after": context["price"]}
         return proposal
 
-    @tool(kind=ToolKind.ACTION, enabled=lambda _: allowed, preview=preview)
+    @tool(kind=ToolKind.ACTION, enabled=lambda _: allowed, preview=preview, preview_in_chat=True)
     def update(guests: int, *, expected_version):
         trace.append(["execute", guests, expected_version])
         writes.append(guests)
@@ -181,7 +179,7 @@ async def observe(case):
     trace.append("interrupted")
     recovery = {}
     if name == "approve":
-        restored = await thread.recover(pending.run_id, context=context, limit_tokens=0)
+        restored = await thread.recover(pending.run_id, context=context, limits={"token_budget": 0})
         if writes or restored.interrupt != pending.interrupt:
             raise AssertionError("Recovery must return the same preview without executing it")
         recovery = dict(recovered=restored.status)
@@ -204,16 +202,16 @@ async def observe(case):
 
             store.journals["owner", thread.id, pending.run_id].reconcile = reconcile
             try:
-                await thread.resume(**decision, limit_tokens=0)
+                await thread.resume(**decision, limits={"token_budget": 0})
             except ConnectionError as error:
                 tokens.append(error.usage.total_tokens)
             else:
                 raise AssertionError("Expected original application exception")
             restarted = Agent(model, tools=[update]).threads(store, version="1").thread(id=thread.id, scope="owner")
-            recovered = await restarted.recover(pending.run_id, limit_tokens=0, context=context)
+            recovered = await restarted.recover(pending.run_id, limits={"token_budget": 0}, context=context)
             tokens.append(recovered.usage.total_tokens)
             return dict(status=recovered.status, writes=writes, trace=trace, tokens=tokens)
-        turn = await thread.resume(**decision, limit_tokens=0)
+        turn = await thread.resume(**decision, limits={"token_budget": 0})
     tokens.append(turn.usage.total_tokens)
     if name == "changed-price":
         return dict(
@@ -228,7 +226,7 @@ async def observe(case):
         return dict(status=turn.status, code=turn.error_code, writes=writes, trace=trace, tokens=tokens)
     if name not in ("approve", "decline"):
         raise AssertionError(name)
-    replayed = await thread.resume(**decision, limit_tokens=0)
+    replayed = await thread.resume(**decision, limits={"token_budget": 0})
     tokens.append(replayed.usage.total_tokens)
     return dict(status=turn.status, replay=replayed.status, writes=writes, trace=trace, tokens=tokens, **recovery)
 

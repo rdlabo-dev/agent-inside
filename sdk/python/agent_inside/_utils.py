@@ -28,9 +28,8 @@ async def _invoke(fn, /, *args, **kwargs):
 
 def _deadline(options):
     """Capture the per-turn ceilings before waiting for the thread lock."""
-    limit_tokens = options.get("limit_tokens")
-    if limit_tokens is not None and (type(limit_tokens) is not int or not 0 <= limit_tokens < 2**53):
-        raise ValueError("invalid_limit")
+    if "limit_tokens" in options:
+        raise TypeError("Use limits['token_budget'] instead of limit_tokens")
     limits = options.get("limits")
     if limits is None:
         return nullcontext()

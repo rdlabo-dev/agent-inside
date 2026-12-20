@@ -43,6 +43,7 @@ export async function run(id, channel, live, reverse = false, warehouse = 'W001'
       kind: 'action',
       description: location + ' に追加発注する。',
       inputSchema: z.strictObject({ bottles: z.number().int().min(1).max(24) }),
+      previewInChat: true,
       preview({ bottles }) {
         effects.push({ location, bottles });
         return {

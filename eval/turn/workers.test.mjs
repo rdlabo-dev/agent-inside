@@ -491,8 +491,7 @@ for (const engine of ['core', 'rust'])
       function run() {
         return engine === 'core'
           ? createAgent({ model: provider, tools: options.tools }).run('Total?', {
-              limits: options.limits,
-              limitTokens: 12000,
+              limits: { ...options.limits, tokenBudget: 12000 },
               instructions: options.instructions,
             })
           : direct({ ...options, provider, question: 'Total?', signal: new AbortController().signal });
@@ -557,8 +556,7 @@ for (const engine of ['core', 'rust'])
       const result =
         engine === 'core'
           ? await createAgent({ model: provider, tools: options.tools }).run('Total?', {
-              limits: options.limits,
-              limitTokens: 12000,
+              limits: { ...options.limits, tokenBudget: 12000 },
               instructions: options.instructions,
             })
           : await direct({ ...options, provider, question: 'Total?', signal: new AbortController().signal });
@@ -629,8 +627,7 @@ test('terminal questions and blockers complete without another review', async ()
       const result =
         engine === 'core'
           ? await createAgent({ model: provider, tools: options.tools }).run('Total?', {
-              limits: options.limits,
-              limitTokens: 12000,
+              limits: { ...options.limits, tokenBudget: 12000 },
               instructions: options.instructions,
             })
           : await direct({ ...options, provider, question: 'Total?', signal: new AbortController().signal });
@@ -1094,8 +1091,7 @@ test('a rejected parallel buffer never reaches checkpoints or recovery evidence'
     (
       await thread.run('Total?', {
         instructions: 'Compare.',
-        limitTokens: 12000,
-        limits: { maxSteps: 4, maxParallelReads: 2 },
+        limits: { tokenBudget: 12000, maxSteps: 4, maxParallelReads: 2 },
       })
     ).finishReason,
     'error',

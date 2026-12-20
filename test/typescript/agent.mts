@@ -191,7 +191,7 @@ const billing = { context };
 const typedOptions = { ...billing, ...shape };
 const scopeOptions = { ...billing, ...identity };
 const threadOptions = { ...billing, threadId: 't' };
-const limited = { ...billing, limitTokens: 100, limits: { maxSteps: 2 } };
+const limited = { ...billing, limits: { tokenBudget: 100, maxSteps: 2 } };
 combined.resume(decision, limited);
 combined.recover('r', limited);
 combined.discard('r', billing);
@@ -218,7 +218,7 @@ combined.discard('r', limited);
 // @ts-expect-error Checkpoints only support text.
 all.run('red', shape);
 
-const misplacedBudget = { limitTokens: 100, maxTokens: 0 };
+const misplacedBudget = { limits: { tokenBudget: 100 }, maxTokens: 0 };
 // @ts-expect-error The app owns cumulative balances.
 createAgent({ model: provider, budget: misplacedBudget });
 // @ts-expect-error A run accepts only the remaining token count.
@@ -242,7 +242,7 @@ createAgent({ model: sdkModel, models: { routine: 'another' } });
 // @ts-expect-error A direct reviewer cannot be silently discarded.
 createAgent({ model: sdkModel, reviewer: provider });
 createAgent({ model: aiSdk((await import('@agent-inside/core/vercel')).vercelGateway('test')) }).run('hi', {
-  limitTokens: 100,
+  limits: { tokenBudget: 100 },
 });
 const preset = (await import('@agent-inside/core/vercel')).vercelGateway('test');
 
@@ -386,7 +386,7 @@ tool({ ...arrayTool, inputSchema: z.array(z.number()) });
 tool({ ...arrayTool, inputSchema: z.object({ n: z.number() }).transform(({ n }) => [n]) });
 
 const tiered = aiSdk(preset, { routine: 'example/small' });
-createAgent({ model: tiered }).run('hi', { limitTokens: 100 });
+createAgent({ model: tiered }).run('hi', { limits: { tokenBudget: 100 } });
 const tieredProtected = createAgent({ ...options, model: tiered });
 await tieredProtected.run('stock?', { ...settings });
 // @ts-expect-error Adapter selection must not make the service context optional.
@@ -430,7 +430,7 @@ createAgent({ model: tiered, contextBytes: 8192 });
 agent.handle(incoming);
 agent.handle(incoming, { ...settings });
 
-agent.run('stock', { ...identity, context: async () => context, limitTokens: context.count('credits') });
+agent.run('stock', { ...identity, context: async () => context, limits: { tokenBudget: context.count('credits') } });
 // @ts-expect-error A refreshed context must provide the same services.
 agent.run('stock', { ...identity, context: async () => ({}) });
 

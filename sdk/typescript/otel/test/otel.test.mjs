@@ -133,7 +133,7 @@ test('telemetry observes the full response that crossed a per-run limit', async 
   };
   let total;
   const agent = createAgent({ model: aiSdk(localProvider) });
-  const turn = await agent.run('stock?', { limitTokens: 2, onEvent: openTelemetry({ tracer }) });
+  const turn = await agent.run('stock?', { limits: { tokenBudget: 2 }, onEvent: openTelemetry({ tracer }) });
   assert.equal(turn.finishReason, 'budget_exceeded');
   assert.ok(turn.usage.totalTokens > 2);
   assert.equal(total, turn.usage.totalTokens);

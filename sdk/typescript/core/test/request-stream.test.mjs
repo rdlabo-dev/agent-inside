@@ -204,7 +204,7 @@ test('budget refusal before progress retains its HTTP status', async () => {
   const agent = inventoryAgent(localProvider);
   const run = agent.runStreamed(post(), {
     ...options(() => assert.fail('over budget')),
-    limitTokens: 0,
+    limits: { tokenBudget: 0 },
   });
   const response = await run.toResponse();
   assert.equal(response.status, 429);

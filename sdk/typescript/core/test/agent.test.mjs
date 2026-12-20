@@ -91,12 +91,12 @@ test('a handle binds identity only, never permissions, services or a balance', a
   const agent = createAgent({ model: aiSdk(provider), tools: { stock } });
   const thread = agent.thread();
   const limitTokens = 50000;
-  const first = await thread.run('red', { limitTokens, context: { count: 9 } });
-  const next = await thread.run('red', { limitTokens, context: { count: 7 } });
+  const first = await thread.run('red', { limits: { tokenBudget: limitTokens }, context: { count: 9 } });
+  const next = await thread.run('red', { limits: { tokenBudget: limitTokens }, context: { count: 7 } });
   assert.equal(first.text, 'red: 9 bottles');
   assert.equal(next.text, 'red: 7 bottles');
   assert.ok(first.usage.totalTokens > 0 && next.usage.totalTokens > 0);
-  const denied = await agent.run('red', { limitTokens: 0 });
+  const denied = await agent.run('red', { limits: { tokenBudget: 0 } });
   assert.equal(denied.finishReason, FinishReason.BudgetExceeded);
   assert.equal(denied.toResponse().status, 429);
 });
@@ -380,4 +380,10 @@ test('locked threads expose resume only for catalogs with actions', async () => 
   });
   assert.equal(read.threads(storage, { version: 'v1', checkpoints: true }).thread(owner).resume, undefined);
   assert.throws(() => read.threads(storage, { version: 'v1' }), /checkpoints/);
+});
+
+test('one agent accepts a new run budget and refuses a misplaced allowance', async () => {
+  const agent = createAgent({ model: aiSdk(provider), tools });
+  assert.equal((await agent.run('red', { limits: { tokenBudget: 0 } })).finishReason, 'budget_exceeded');
+  await assert.rejects(async () => agent.run('red', { limitTokens: 0 }), /limits.tokenBudget/);
 });

@@ -8,15 +8,16 @@ forward an arbitrary request body as keyword arguments.
 ```python
 result = await agent.run(
     message, context=shop, instructions="Report exact counts.",
-    limits={"max_steps": 3}, limit_tokens=8000, on_event=observe,
+    limits={"max_steps": 3, "token_budget": 8000}, on_event=observe,
 )
 ```
 
-Pass the [remaining tokens](usage.md) for the whole run as `limit_tokens`.
+Pass the [remaining tokens](usage.md) for the whole run as `limits["token_budget"]`.
 Pass a dictionary of integer limits under `limits` for the following controls.
 
 | Limit | What it controls |
 | --- | --- |
+| `token_budget` | [Remaining tokens](usage.md) for this run. Zero skips inference. A response may cross the threshold. |
 | `max_steps` | Generation attempts, including corrections and transport retries. The default is five. Zero skips generation. |
 | `max_parallel_reads` | Independent reads in one step. The default is one. Choose a positive value your services can handle. |
 | `max_tool_output_bytes` | Size of tool results sent to the model, in bytes. The minimum is 128. An omitted result cannot establish a total. |

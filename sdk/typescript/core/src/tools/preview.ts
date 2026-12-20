@@ -26,8 +26,8 @@ type Preview<I, C> = (input: I, context: ToolContext<C>) => ToolPreview | Promis
 /** A dynamic requirement may request approval, so it must always have a preview. */
 export type ActionPolicy<I, C> =
   | { approval: 'not_required'; preview?: Preview<I, C> }
-  /** Omitting approval makes the display public to chat and still requires human approval. */
-  | { approval?: 'required' | Requirement<I, C>; preview: Preview<I, C> };
+  /** Explicitly share the display as a read-only chat tool. */
+  | { approval?: 'required' | Requirement<I, C>; previewInChat?: true; preview: Preview<I, C> };
 
 type Display = Omit<ToolPreview, 'revision'>;
 export type PreviewReview = (display: Display) => Promise<'continue' | 'stop'>;

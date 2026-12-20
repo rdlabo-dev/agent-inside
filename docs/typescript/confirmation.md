@@ -61,9 +61,9 @@ such as `{ ok: false }` at this boundary. A thrown error after a claim can
 leave the outcome unknown. [Reconcile it](#reconcile-an-uncertain-write)
 before trying the operation again.
 
-With `preview` alone, an action requires approval and chat can show the
-[preview display](tools.md#ask-what-would-change) before a change request.
-To keep the preview for confirmation only, use `approval: 'required'`.
+With `preview` alone, an action requires approval. Set `previewInChat: true`
+to offer the [preview display](tools.md#ask-what-would-change) in chat.
+Omitting `approval` and specifying `'required'` have identical effects.
 
 For an explicit policy set `approval` to `'required'`, `'not_required'` or a function returning one
 of these values for the validated input and request context. Provide a

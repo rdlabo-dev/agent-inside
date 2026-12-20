@@ -102,6 +102,7 @@ const updateBooking = tool({
   description: 'Change the party size of the selected booking',
   inputSchema: z.strictObject({ guests: z.int().min(1) }),
   outputSchema: z.object({ guests: z.int(), totalJPY: z.int() }),
+  previewInChat: true,
   async preview({ guests }, { context }: BookingContext) {
     const { revision, date, current, totalJPY } = await context.booking.quote(guests);
     return {
@@ -130,13 +131,13 @@ and apply the change once per idempotency key in the same transaction.
 The service returns the confirmed guest count and total in yen. Only those
 two fields of the receipt are projected for output validation.
 
-With only `preview`, the chat agent offers a read under the same `enabled`
+With `previewInChat: true`, the chat agent offers a read under the same `enabled`
 check and requires approval for the change. A quote creates no pending
 approval. An explicit change request gets a fresh quote.
 
-Only omit `approval` if every display field is safe for the model and caller.
-Keep `approval: 'required'` for a confirmation-only preview. Any explicit
-approval policy disables automatic publication. MCP and `bindTools` only
+Opt in only if every display field is safe for the model and caller.
+Omitting `approval` has the same effect as `approval: 'required'`.
+Both keep the preview private unless you opt in. MCP and `bindTools` only
 expose the entries you register.
 
 For a separate estimate, register a read with its own access check and

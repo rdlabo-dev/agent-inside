@@ -42,7 +42,7 @@ async function probe([question, expected], session, gateway, scripted, mode = 'd
           },
         },
         gateway,
-        { deadlineMs: 45000, maxOutputTokens: 1200 },
+        { maxOutputTokens: 1200 },
       )
     : replay(
         {
@@ -64,8 +64,7 @@ async function probe([question, expected], session, gateway, scripted, mode = 'd
   const start = performance.now();
   const result = await agent.thread({ scope: ['shop', 'member', 'booking'] }).run(question, {
     instructions: '12月24日の2名の予約を扱います。日本語で応答してください。',
-    limitTokens: 12000,
-    limits: { maxSteps: 4 },
+    limits: { tokenBudget: 12000, maxSteps: 4, timeoutMs: 45000 },
     onEvent(event) {
       if (event.type === 'tool.started' && event.name !== 'answer_question') dispatched.push(event.name);
     },

@@ -26,7 +26,6 @@ const runKeys = [
   'onEvent',
   'limits',
   'output',
-  'limitTokens',
   'scope',
   'threadId',
   'prior',
@@ -35,8 +34,6 @@ const runKeys = [
 export type ThreadOptions = OwnerOptions & { id?: string | undefined };
 type Context<C> = C | (() => C | null | Promise<C | null>);
 export type ExecutionOptions<C extends object = object> = NoTopLevelLimits & {
-  /** Stop starting model calls once this run reaches the supplied token count. */
-  limitTokens?: number;
   instructions?: string;
   /** Observe events from this turn as they occur. */
   onEvent?: import('../types/events.js').Observer;
@@ -85,7 +82,6 @@ function temporary(value: ExecutionOptions['ephemeral']) {
   return { role: 'user' as const, content };
 }
 export interface ResolvedRequest {
-  limitTokens?: number;
   ephemeral?: ReturnType<typeof temporary>;
   limits?: InvocationLimits;
   output?: OutputContract;
@@ -128,18 +124,13 @@ export function resolve(session: ExecutionOptions): ResolvedRequest {
       : undefined;
   if ('context' in session && !refresh) checkContext(context);
 
-  const { limitTokens } = session;
-  if (limitTokens !== undefined && (!Number.isSafeInteger(limitTokens) || limitTokens < 0))
-    throw new RangeError('Invalid limitTokens');
   const limits = validateLimits(session.limits);
-  const timeout = limits?.timeoutMs === undefined ? undefined : AbortSignal.timeout(limits.timeoutMs);
   const output = session.output;
   return {
     context: refresh ? undefined : context,
     refresh,
     ephemeral: temporary(session.ephemeral),
-    signal: timeout && signal ? AbortSignal.any([signal, timeout]) : (timeout ?? signal),
-    limitTokens,
+    signal,
     instructions,
     onEvent,
     limits,

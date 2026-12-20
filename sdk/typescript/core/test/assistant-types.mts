@@ -117,7 +117,7 @@ const _providers: (Provider | AiSdkConnection)[] = [
 ];
 createAgent({ model: direct, tools: { check, note, reserve: action } })
   .thread()
-  .run('stock?', { limitTokens: 300 });
+  .run('stock?', { limits: { tokenBudget: 300 } });
 // @ts-expect-error A direct provider cannot assume that an SDK handler is a read.
 createAgent({ model: direct, tools: { legacy } });
 // @ts-expect-error A direct preset already owns the decision function.
@@ -162,7 +162,7 @@ const req = 'red';
 server.run(req, {
   scope: ['a'],
   context: { inventory: { count: () => 2 } },
-  limitTokens: 9,
+  limits: { tokenBudget: 9 },
 });
 // @ts-expect-error Context-bound tools require a request.
 server.run(req);
@@ -262,7 +262,7 @@ createAgent(fixedGrants);
 // @ts-expect-error A thread stores only identity.
 agent.thread(grants);
 // @ts-expect-error Token limits belong on each run.
-agent.thread({ id: 'id', ...grants, limitTokens: 0 });
+agent.thread({ id: 'id', ...grants, limits: { tokenBudget: 0 } });
 const price = operation({
   kind: ToolKind.Read,
   description: 'Price',

@@ -44,7 +44,7 @@ import {
 import { finishTurn } from './turn.js';
 import type { RunResult } from '../types/result.js';
 import { TurnError } from '../usage/with-usage.js';
-import { InvalidAdmission, UnsupportedMedia } from '../usage/limits.js';
+import { timedSignal, InvalidAdmission, UnsupportedMedia } from '../usage/limits.js';
 
 function isRequest(message: AgentInput | Request): message is Request {
   return typeof Request !== 'undefined' && message instanceof Request;
@@ -92,6 +92,7 @@ export function bindAgent(
         request.signal = request.signal ? AbortSignal.any([incoming, request.signal]) : incoming;
       }
       if (control) request.signal = control.bind(request.signal);
+      if (request.limits?.timeoutMs) request.signal = timedSignal(request.signal, request.limits.timeoutMs);
       // Reserve the local queue before reading a POST. Take the storage lock only after validation.
       const run = () => dispatch(input, request, emit, control);
       if (input.kind !== 'http' || !lock) return run();

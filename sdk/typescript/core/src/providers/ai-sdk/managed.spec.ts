@@ -306,7 +306,7 @@ it.each([
   const h = setup([[call('red')], '12']);
   const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools }).run(
     'stock?',
-    { limitTokens },
+    { limits: { tokenBudget: limitTokens } },
   );
   expect(result.usage).toMatchObject({ totalTokens: tokens, budgetStopped: true });
   expect(h.read).not.toHaveBeenCalled();
@@ -317,7 +317,7 @@ it('returns an accepted answer when no further work is needed', async () => {
   const h = setup(['12']);
   const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools }).run(
     'stock?',
-    { limitTokens: 11 },
+    { limits: { tokenBudget: 11 } },
   );
   expect(result.text).toBe('12');
   expect(result.usage.budgetStopped).toBeUndefined();
@@ -337,7 +337,7 @@ it('does not advance an unreviewed checkpoint when summarization consumes the bu
   const messages = Array.from({ length: 18 }, (_, i) => 'turn ' + i);
   const result = await managedRuntime({ provider: { models: h.models, jev: h.decide }, tools: h.tools }).run(
     'when?',
-    execution({ limitTokens: 7 }),
+    execution({ limits: { tokenBudget: 7 } }),
     { history: { messages }, recent: messages.slice(-6) },
   );
   expect(result.state.checkpoint).toBeUndefined();
@@ -399,7 +399,7 @@ it('serializes a public thread', async () => {
   const thread = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools })
     .threads({ conversations: { load: async () => saved, save } })
     .thread({ scope: ['local'] });
-  const settings = { limitTokens: 100 };
+  const settings = { limits: { tokenBudget: 100 } };
   const [first, second] = await Promise.all([thread.run('first', settings), thread.run('next', settings)]);
   expect([first.text, second.text]).toEqual(['one', 'two']);
   expect(threadSnapshot.decode(saved!).recent).toEqual(['first', 'one', 'next', 'two']);
@@ -418,7 +418,9 @@ it('loads before reserving and never charges a failed load', async () => {
       save: vi.fn(),
     },
   });
-  expect((await agent.thread({ scope: ['local'] }).run('hi', { limitTokens: 100 })).errorCode).toBe('internal_error');
+  expect((await agent.thread({ scope: ['local'] }).run('hi', { limits: { tokenBudget: 100 } })).errorCode).toBe(
+    'internal_error',
+  );
   expect(h.decide).not.toHaveBeenCalled();
 });
 
@@ -502,7 +504,7 @@ it('routes a catalog read, reconsiders only reads without repeating the lookup',
       }),
     },
   });
-  const result = await assistant.run('red stock', execution({ limitTokens: 100 }));
+  const result = await assistant.run('red stock', execution({ limits: { tokenBudget: 100 } }));
   expect(result.reply).toBe('12');
   expect(h.offered).toEqual([['wrong'], ['wrong', 'stock'], ['wrong', 'stock']]);
   expect(wrong).not.toHaveBeenCalled();
@@ -545,7 +547,7 @@ it('threads keep the approved conversation and hide the server-side state over H
   const h = setup([[call('red')], '12', 'again']);
   const assistant = createAgent({ model: aiSdk({ models: h.models, jev: h.decide }), tools: h.tools });
   const thread = assistant.thread();
-  const settings = { limitTokens: 98 };
+  const settings = { limits: { tokenBudget: 98 } };
   const stream = thread.runStreamed('red?', settings);
   const events = [];
   for await (const event of stream.events) events.push(event);
@@ -622,6 +624,7 @@ it('can discuss the effect of a change in a single turn without claiming or writ
         description: 'Reserve',
         kind: ToolKind.Action,
         inputSchema: z.strictObject({ sku: z.string() }),
+        previewInChat: true,
         preview: () => ({ revision: 'private-revision', summary: 'One left', changes: { stock: { after: 1 } } }),
         execute,
       }),
@@ -774,10 +777,10 @@ it('reports missing reviews without saving fallback text across HTTP and threads
     input.questions.review ? Promise.resolve({ answers: {}, tokens: 0 }) : h.decide(input);
   const options = { tools: h.tools, model: aiSdk({ models: h.models, jev }) };
   const assistant = createAgent({ ...options }).threads({ conversations: { load: async () => undefined, save } });
-  const response = (await assistant.run('hello', { limitTokens: 100, scope: ['local'] })).toResponse();
+  const response = (await assistant.run('hello', { limits: { tokenBudget: 100 }, scope: ['local'] })).toResponse();
   expect(response.status).toBe(503);
   expect(await response.json()).toMatchObject({ code: 'unavailable' });
-  expect((await assistant.thread({ scope: ['local'] }).run('hello', { limitTokens: 100 })).errorCode).toBe(
+  expect((await assistant.thread({ scope: ['local'] }).run('hello', { limits: { tokenBudget: 100 } })).errorCode).toBe(
     'unavailable',
   );
   expect(save).not.toHaveBeenCalled();
@@ -810,7 +813,7 @@ it('retains usage when the conversation store rejects the save', async () => {
   });
   expect(
     await assistant.thread({ scope: ['local'] }).run('first', {
-      limitTokens: 100,
+      limits: { tokenBudget: 100 },
     }),
   ).toMatchObject({
     errorCode: 'internal_error',
@@ -962,7 +965,7 @@ it.each([
     }),
   );
   const result = await createAgent({ model: aiSdk({ models: h.models, jev: h.decide }) }).run('test', {
-    limitTokens: 100,
+    limits: { tokenBudget: 100 },
   });
   expect(generate).toHaveBeenCalledOnce();
   const sample = result.usage.calls.find(c => c.stage === 'generate');

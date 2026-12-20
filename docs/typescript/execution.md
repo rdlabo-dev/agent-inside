@@ -47,7 +47,7 @@ true only when the matching checkpoint was removed.
 It preserves conversation history and recorded usage. A stale ID, different
 owner, claim or write receipt prevents removal. Store failures reject.
 
-Recovery from a read starts a new, separately metered inference segment. Pass the current `limitTokens` on each segment.
+Recovery from a read starts a new, separately metered inference segment. Pass the current `limits.tokenBudget` on each segment.
 
 - Only portable reads and actions support checkpoints. Use text turns.
 - Each successful read records JSON arguments and results. Keep these

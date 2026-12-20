@@ -97,7 +97,7 @@ test('rejoining with a new owner scope cannot read prior history or spend tokens
   const handle = id => agent.thread({ scope: ['alice', membership], id });
   const settings = () => ({
     context: policy.context,
-    limitTokens: 999,
+    limits: { tokenBudget: 999 },
   });
   const first = await handle().run('red', settings());
   assert.match(first.text, /92/);
@@ -155,7 +155,7 @@ test('direct models reject misplaced limits before inference', async () => {
     transport: assert.fail,
   };
   const agent = createPublicAgent({ model });
-  for (const settings of [{ limitTokens: 0 }, { maxTokens: 0 }]) {
+  for (const settings of [{ limits: { tokenBudget: 0 } }, { maxTokens: 0 }]) {
     assert.throws(() => createPublicAgent({ model, ...settings }), /Unsupported agent/);
     assert.throws(() => agent.thread({ scope: ['x'], ...settings }), /limit|tokens/i);
   }
@@ -346,6 +346,7 @@ test('AI SDK offers each automatic forecast with its action', async () => {
 
       description,
       inputSchema: z.object({ sku: z.string() }),
+      previewInChat: true,
       preview({ sku }) {
         seen.push(description);
         return { revision: 'private', summary: sku, changes: { count: { after: 2 } } };

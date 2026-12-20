@@ -44,7 +44,7 @@ async function prepare(engine, host) {
         : "import wasm from './turn.wasm';"
     }
     initSync({ module: wasm });
-    const run = ({limitTokens, limits, ...options}, question) => direct({ ...options, limits: {...limits, maxTokens:limitTokens}, question, signal: new AbortController().signal });
+    const run = ({limits: {tokenBudget, ...limits}, ...options}, question) => direct({ ...options, limits: {...limits, maxTokens:tokenBudget}, question, signal: new AbortController().signal });
   `
     : `
     import { createAgent } from '@agent-inside/core';

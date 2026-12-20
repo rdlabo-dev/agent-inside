@@ -2,7 +2,7 @@ import { ToolKind, tool } from '@agent-inside/core';
 import { createAgent, type Provider } from '@agent-inside/core';
 declare const provider: Provider;
 const assistant = createAgent({ model: provider, tools: {} });
-await assistant.run('Hello', { limitTokens: 0 });
+await assistant.run('Hello', { limits: { tokenBudget: 0 } });
 // @ts-expect-error Only a per-run token count is accepted.
 await assistant.run('Hello', { limitTokens: { usedTokens: 5 } });
 const resultTurn = await assistant.run('Hello');

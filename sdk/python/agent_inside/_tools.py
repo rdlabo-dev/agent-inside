@@ -24,6 +24,7 @@ class _Handler(NamedTuple):
     project: Callable | None = None
     paginate: bool = False
     preview: Callable | None = None
+    preview_in_chat: bool = False
 
 
 def _bind(fn):
@@ -100,10 +101,11 @@ def tool(
     enabled=_UNSET,
     title=None,
     preview=None,
+    preview_in_chat=False,
     to_model_output=None,
     paginate=False,
 ):
-    """Declare a tool role and access policy. Chat can quote an action's preview under the same access check.
+    """Declare a tool role and access policy. Set preview_in_chat=True to offer quotes under the same access check.
 
     Chat allows omitted enabled. MCP requires an explicit boolean or predicate. None is invalid."""
     kind = ToolKind(kind)
@@ -115,6 +117,8 @@ def tool(
         raise TypeError("Only reads support pagination")
     if to_model_output is not None and (not callable(to_model_output) or kind == ToolKind.PROPOSAL):
         raise TypeError("Invalid projection")
+    if type(preview_in_chat) is not bool or (preview_in_chat and preview is None):
+        raise TypeError("preview_in_chat requires an action preview")
     if preview is not None and not callable(preview):
         raise TypeError("Invalid preview")
 
@@ -127,7 +131,9 @@ def tool(
         previous = getattr(fn, "__agent_tool__", None)
         if previous and previous.kind != kind.value:
             raise TypeError("Choose one tool role per function")
-        fn.__agent_tool__ = _Handler(fn, kind.value, enabled, title, to_model_output, paginate, preview)
+        fn.__agent_tool__ = _Handler(
+            fn, kind.value, enabled, title, to_model_output, paginate, preview, preview_in_chat
+        )
         return fn
 
     return decorate
@@ -143,8 +149,8 @@ class Operations:
         catalog = []
         entries = [(_bind(fn), inspect.getdoc(fn) or "") for fn in tools]
         pairs = {}
-        if any(item.preview is not None for item, _ in entries):
-            facts = [[item.fn.__name__, text if item.preview is not None else None] for item, text in entries]
+        if any(item.preview_in_chat for item, _ in entries):
+            facts = [[item.fn.__name__, text if item.preview_in_chat else None] for item, text in entries]
             generated = json.loads(chat_previews(_wire(facts)))
             if isinstance(generated, str):
                 raise ValueError(f"Duplicate tool: {generated}")
@@ -163,10 +169,12 @@ class Operations:
                 # The action owns the input schema. The preview only needs
                 # to accept those same arguments, including explicit defaults.
                 inspect.signature(preview).bind(**tool["parameters"]["properties"], **_context_args(preview, None))
+                self._enabled[name] = (bound.enabled, bound_preview.enabled)
+            if bound.preview_in_chat:
                 pair = pairs[name]
                 key = pair["read"]
                 self._chat_previews[key] = pair
-                self._enabled[name] = self._enabled[key] = (bound.enabled, bound_preview.enabled)
+                self._enabled[key] = self._enabled[name]
                 if bound_preview.paginate:
                     raise TypeError("A public preview cannot use paginate")
                 if bound_preview.project is not None:

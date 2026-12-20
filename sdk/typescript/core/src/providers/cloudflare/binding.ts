@@ -2,7 +2,7 @@ import { openAiModels } from '../models.js';
 import { cachedTokens, FailedDecision } from '../failure.js';
 import { reportedCost } from '../../usage/cost.js';
 import { gatewayResult, record } from './usage.js';
-import { defaultMaxOutputTokens } from '../../usage/limits.js';
+import { defaultMaxOutputTokens, requestTimeout } from '../../usage/limits.js';
 import type { StructuredFactory } from '../../agent/structured.js';
 import type { Tier, JevDecision } from '../../types/provider.js';
 
@@ -21,15 +21,9 @@ export interface JevBinding {
 
 /** Jev decision function backed by the Workers AI gateway. */
 export function workersJev(ai: JevBinding, gatewayId: string): JevDecision {
-  return connectJev(ai, gatewayId);
-}
-
-function connectJev(ai: JevBinding, gatewayId: string, deadline = Infinity): JevDecision {
   const model = 'typesafe/jev-1.14.0';
   return async ({ state, questions }, signal) => {
-    signal?.throwIfAborted();
-    const requestTimeoutMs = Math.min(1800, deadline - Date.now());
-    if (requestTimeoutMs < 1000) return new FailedDecision(new Error('Deadline exceeded'), model);
+    const requestTimeoutMs = requestTimeout(signal, 1800, 1000);
     const result = await ai
       .run(
         model,
@@ -75,9 +69,9 @@ export interface ResponsesBinding {
   ): Promise<unknown>;
 }
 
-/** Model policy and deadline for a Workers AI request. */
+/** Model policy for a Workers AI request. */
 interface WorkersRequestOptions {
-  deadline: number;
+  maxOutputTokens?: number;
   timeoutMs?: number;
   /** Resolve the request settings for a model. */
   settings(model: string): { effort: 'low' | 'medium' | 'high'; maxOutputTokens: number };
@@ -85,24 +79,24 @@ interface WorkersRequestOptions {
 
 /** Request overrides and the default generation output limit. */
 export interface WorkersProviderOptions {
-  /** Per-generation timeout in milliseconds. */
+  /** Per-generation timeout in milliseconds, at least 1000. */
   timeoutMs?: number;
-  /** Per-model overrides replace the default output cap and reasoning effort. */
+  /** Per-model settings cannot exceed an explicit shared output cap. */
   settings?: WorkersRequestOptions['settings'];
-  /** Total time from provider connection, shared by decisions, generation and retries. */
-  deadlineMs?: number;
   maxOutputTokens?: number;
 }
 
 function responsesRequest(ai: ResponsesBinding, gatewayId: string, options: WorkersRequestOptions) {
-  return async (model: string, body: object) => {
-    const requestTimeoutMs = Math.min(options.timeoutMs ?? 30_000, options.deadline - Date.now());
-    if (requestTimeoutMs < 1000) return null;
+  return async (model: string, body: object, signal?: AbortSignal) => {
+    const requestTimeoutMs = requestTimeout(signal, options.timeoutMs ?? 30_000, 1000);
     const { effort, maxOutputTokens } = options.settings(model);
-    const cap =
+    if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1) throw new RangeError('Invalid output limit');
+    const cap = Math.min(
+      options.maxOutputTokens ?? Infinity,
       'max_output_tokens' in body && typeof body.max_output_tokens === 'number'
         ? Math.min(body.max_output_tokens, maxOutputTokens)
-        : maxOutputTokens;
+        : maxOutputTokens,
+    );
     if (!Number.isSafeInteger(cap) || cap < 1) throw new RangeError('Invalid output limit');
     const raw = await ai.run(
       `openai/${model}`,
@@ -122,18 +116,15 @@ export function workersProvider(
   gatewayId: string,
   options: WorkersProviderOptions = {},
 ): StructuredFactory & { models: Record<Tier, string>; supportsMaxOutputTokens: true } {
-  const { deadlineMs, timeoutMs } = options;
-  if ('deadline' in options) throw new RangeError('Use deadlineMs');
-  if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1))
+  const { timeoutMs, maxOutputTokens } = options;
+  if ('deadline' in options || 'deadlineMs' in options) throw new RangeError('Use limits.timeoutMs on each run');
+  if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000))
     throw new RangeError('Invalid request timeout');
-  if (deadlineMs !== undefined && (!Number.isSafeInteger(deadlineMs) || deadlineMs < 1))
-    throw new RangeError('Supply one positive provider deadline');
   const connect: StructuredFactory = models => {
-    const deadline = deadlineMs === undefined ? Infinity : Date.now() + deadlineMs;
-    const max = options.maxOutputTokens ?? defaultMaxOutputTokens;
+    const max = maxOutputTokens ?? defaultMaxOutputTokens;
     if (!Number.isSafeInteger(max) || max < 1) throw new RangeError('Invalid output limit');
     const request = responsesRequest(ai, gatewayId, {
-      deadline,
+      maxOutputTokens,
       timeoutMs,
       settings:
         options.settings ??
@@ -143,10 +134,10 @@ export function workersProvider(
             : { effort: 'medium', maxOutputTokens: max }),
     });
     return {
-      jev: connectJev(ai, gatewayId, deadline),
+      jev: workersJev(ai, gatewayId),
       async transport(query, selected) {
         const { responsesTransport } = await import('../responses.js');
-        return responsesTransport(request)(query, selected);
+        return responsesTransport((model, body) => request(model, body, query.signal))(query, selected);
       },
     };
   };

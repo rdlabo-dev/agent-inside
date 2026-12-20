@@ -135,7 +135,7 @@ Keep only `model` and `tools` on `createAgent`. Old keys are rejected even when 
 | --- | --- |
 | `auth` | Pass [scope and context](http.md#per-user-tool-permissions) on the server. Keep bearer authentication on MCP. |
 | `storage`, `execution` | Use the handle returned by `agent.threads({ conversations, artifacts }, execution)`. |
-| `budget`, `limits.maxTokens` | Move balances to the app. Pass [remaining tokens](usage.md#per-user-allowances) as `limitTokens` on each invocation. |
+| `budget`, `limits.maxTokens` | Move balances to the app. Pass [remaining tokens](usage.md#per-user-allowances) as `limits.tokenBudget` on each invocation. |
 | `instructions`, `onEvent` | Pass them on each invocation, including continuations. |
 | `rates`, `modelInputBytes` | Keep price estimates in the app. Set `modelInputBytes` on the model connection. |
 | `maxToolOutputBytes` | Set `limits.maxToolOutputBytes` per run. |

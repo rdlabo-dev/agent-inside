@@ -110,8 +110,7 @@ const engines = {
   ) =>
     createAgent({ model: provider, tools }).run(question, {
       signal,
-      limits,
-      limitTokens,
+      limits: { ...limits, tokenBudget: limitTokens, timeoutMs: 60000 },
       instructions,
       onEvent(event) {
         if (event.type === 'tool.rejected' && event.reason !== 'review_rejected' && event.reason !== 'budget_exceeded')
@@ -125,7 +124,7 @@ async function runCase(task, engine, { binding, gateway, model, limits }, wire) 
   const calls = [],
     events = [];
   const base = binding
-    ? workersProvider(binding, gateway, { deadlineMs: 60000 })
+    ? workersProvider(binding, gateway)
     : replay(
         task.expected.ask
           ? {

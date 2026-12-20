@@ -68,7 +68,7 @@ function checkFields(program, checker) {
       for (const field of part.getProperties()) {
         const value = checker.getNonNullableType(checker.getTypeOfSymbol(field));
         if (value.flags & ts.TypeFlags.Never) continue;
-        if ((group === 'Limits' || field.name === 'limitTokens') && !(value.flags & ts.TypeFlags.Number))
+        if (group === 'Limits' && !(value.flags & ts.TypeFlags.Number))
           throw new Error('Expected a numeric limit: ' + field.name);
         const key = field.name.replace(/[A-Z]/g, c => '_' + c.toLowerCase());
         const common = type.getProperty(field.name);

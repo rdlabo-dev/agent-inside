@@ -98,6 +98,7 @@ export async function run(id, channel, live) {
       date: z.union([z.iso.date(), z.enum(Object.keys(calendar.days))]),
       guests: z.number().int().positive(),
     }),
+    previewInChat: true,
     preview(input) {
       const { date, guests, totalJPY } = quote(input, true);
       return {
@@ -171,8 +172,7 @@ export async function run(id, channel, live) {
     const prompt = capture(
       await thread.run(request, {
         instructions: JSON.stringify({ store, calendar }),
-        limitTokens: 12000,
-        limits: { maxSteps: 4 },
+        limits: { tokenBudget: 12000, maxSteps: 4 },
       }),
     );
     if (

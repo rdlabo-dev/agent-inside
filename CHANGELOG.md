@@ -10,8 +10,14 @@
   rule leaves the binding's `enabled` undefined. MCP enforces explicit access.
   All `aiSdk` overloads now return `AiSdkConnection`. Keep your own model
   reference if you previously used the returned `AiSdkModel`.
-- Use a relative `deadlineMs` when connecting Workers AI. The adapter
+- **Breaking changes.** Move `limitTokens` and `limit_tokens` into the run limits
+  shown below. Replace Workers `deadlineMs` with `limits.timeoutMs` on each run.
+  The per-generation timeout must be at least 1000 ms. Model-specific settings
+  respect an explicit shared output cap. The adapter
   no longer fetches gateway logs for missing charges.
+- An action preview stays private to confirmation by default. To keep a
+  derived chat lookup, set `previewInChat: true` or `preview_in_chat=True`.
+  The approval policy alone never publishes a lookup.
 
 - **Breaking changes.** Both SDKs route by capability and report actual
   charges only. Remove model rates and OpenRouter pricing options. A missing
@@ -25,8 +31,8 @@
   delegation endpoint and [reissue delegated tokens](sdk/typescript/auth/README.md#moving-an-existing-deployment).
   Auth checks scopes internally. Remove imports of `scopeGrant` and `tokenIssueScope`.
 
-- **Breaking change.** Pass the remaining tokens for one run as `limitTokens`
-  in TypeScript or `limit_tokens` in Python. This replaces `limits.maxTokens`,
+- **Breaking change.** Pass the remaining tokens for one run as `limits.tokenBudget`
+  in TypeScript or `limits["token_budget"]` in Python. This replaces `limits.maxTokens`,
   `max_tokens`, `limits["max_tokens"]` and the SDK budget APIs. Applications own balances, reservations,
   periods and model statistics. Record actual usage after each run. Finish
   pending operations with the original runtime before upgrading.

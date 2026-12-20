@@ -19,6 +19,7 @@ __all__ = ["Agent", "Interrupt", "Metered", "ProviderFailure", "Result", "Thread
 
 # None marks a ceiling applied by the host before calling the runtime.
 _LIMITS = {
+    "token_budget": "maxTokens",
     "max_steps": "maxSteps",
     "max_parallel_reads": "maxParallelReads",
     "max_retries": "maxRetries",
@@ -152,7 +153,6 @@ class Agent:
         limits=None,
         ephemeral=None,
         steering=None,
-        limit_tokens=None,
         on_event=None,
         run_id=None,
     ) -> Result:
@@ -181,8 +181,6 @@ class Agent:
         schema = _schema(output, result="answer") if output is not None else None
         catalog = [entry async for entry in self._operations.available(context, writes=journal is not None)]
         native_limits = {v: limits[k] for k, v in _LIMITS.items() if v and k in limits}
-        if limit_tokens is not None:
-            native_limits["maxTokens"] = limit_tokens
         turn = Turn.configured(_wire(native_limits), _wire(catalog))
         reads = await bind_catalog(catalog) if bind_catalog is not None else None
         trace = []

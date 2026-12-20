@@ -33,7 +33,8 @@ function setup(kind, options = {}) {
       requests,
       provider: workersProvider(
         {
-          async run(model, body) {
+          async run(model, body, { gateway }) {
+            options.timeouts?.push(gateway.requestTimeoutMs);
             if (body.questions)
               return {
                 result: { answers: answers(body.questions), usage: { input_tokens: 1, output_tokens: 1 } },
@@ -111,7 +112,7 @@ for (const kind of ['workers', 'sdk']) {
       [1, 2],
       [3, 7],
     ]) {
-      const turn = await agent.run('hi', { limitTokens });
+      const turn = await agent.run('hi', { limits: { tokenBudget: limitTokens } });
       assert.equal(turn.finishReason, 'budget_exceeded');
       assert.equal(turn.usage.totalTokens, used);
     }
@@ -129,7 +130,7 @@ for (const kind of ['workers', 'sdk']) {
         body: JSON.stringify({ message: 'hi' }),
       }),
       {
-        limitTokens: 3,
+        limits: { tokenBudget: 3 },
         onEvent(event) {
           if (event.type === 'run.completed') totals.push(event.totalTokens);
         },
@@ -318,7 +319,7 @@ test('a failed generation and retry report one total after unsubscribe and obser
   assert.throws(() => createAgent({ provider, onUsage() {} }), /onUsage/);
   const agent = createAgent({ provider });
   const { events, result } = agent.runStreamed('hi', {
-    limitTokens: 100000,
+    limits: { tokenBudget: 100000 },
     onEvent(event) {
       if (event.type === 'run.completed') totals.push(event.totalTokens);
       throw Error('observer offline');
@@ -381,7 +382,7 @@ for (const kind of ['sdk', 'workers'])
     }
     const agent = register({ model });
     for (const limitTokens of [-1, 0.5, Infinity, NaN, 2 ** 53, null, false, '1'])
-      await assert.rejects(agent.run('hi', { limitTokens }), /Invalid limitTokens/);
+      await assert.rejects(agent.run('hi', { limits: { tokenBudget: limitTokens } }), /tokenBudget/);
     for (const limits of [
       { maxTokens: 1 },
       Object.create({ maxTokens: 0 }),
@@ -414,7 +415,7 @@ for (const kind of ['workers', 'sdk']) {
     assert.equal(progress[0].threadId, null);
     assert.equal(progress.at(-1).runId, result.runId);
     assert.equal(events.at(-1).runId, result.runId);
-    const blocked = await agent.run('hi', { ...config, limitTokens: 0 });
+    const blocked = await agent.run('hi', { ...config, limits: { tokenBudget: 0 } });
     assert.equal(blocked.finishReason, 'budget_exceeded');
     assert.equal(requests.length, 1);
   });
@@ -519,4 +520,25 @@ test('external history is validated before inference and cannot override stored 
   await assert.rejects(thread.runStreamed('hi', { prior }).result, TypeError);
   await assert.rejects(agent.handle(new Request('https://app.test'), { prior }), TypeError);
   assert.deepEqual(requests, []);
+});
+
+test('a shared Workers connection spends only the current run deadline', async t => {
+  let now = 0;
+  const timeouts = [];
+  const { provider } = setup('workers', { timeouts });
+  const agent = register({ model: provider });
+  t.mock.method(performance, 'now', () => now);
+  for (const start of [0, 6000]) {
+    now = start;
+    const result = await agent.run('hi', {
+      limits: { timeoutMs: 5000 },
+      onEvent(event) {
+        if (event.type === 'stage.completed' && event.stage === 'classify') now += 400;
+      },
+    });
+    assert.equal(result.finishReason, 'completed');
+  }
+  assert.deepEqual(timeouts, [1800, 4600, 1800, 4600]);
+  assert.equal((await agent.run('hi', { limits: { timeoutMs: 500 } })).finishReason, 'cancelled');
+  assert.equal(timeouts.length, 4);
 });

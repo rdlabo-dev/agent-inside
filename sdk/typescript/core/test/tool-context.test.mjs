@@ -112,6 +112,7 @@ test('an automatic chat preview is a scoped read', async () => {
   const change = tool({
     kind: 'action',
     description: 'Change stock',
+    previewInChat: true,
 
     inputSchema: z.object({ sku: z.string().trim().min(1) }),
     preview({ sku }, request) {
@@ -146,6 +147,7 @@ test('authorization and preview use the same normalized target even when a schem
     enabled: true,
     kind: 'action',
     description: 'Change stock',
+    previewInChat: true,
 
     inputSchema: inputSchema.transform(value => Object.assign(shared, value)),
     preview({ sku }) {

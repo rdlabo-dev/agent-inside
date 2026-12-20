@@ -157,12 +157,11 @@ export function createSession(id, provider) {
     const { exhausted } = call;
     const session = call.name === 'reserve' && id === 'walkthrough' ? reservationDemo(options) : thread;
     const reply = exhausted
-      ? await createAgent(options).run('Check stock.', { onEvent, limits, limitTokens: 0 })
+      ? await createAgent(options).run('Check stock.', { onEvent, limits: { ...limits, tokenBudget: 0 } })
       : await session.run(question, {
           ...(demo.context && { context: demo.context }),
           onEvent,
-          limits,
-          limitTokens: 12000,
+          limits: { ...limits, tokenBudget: 12000 },
         });
     if (reply.finishReason === 'interrupted')
       trace.result = { summary: reply.interrupt.summary, changes: reply.interrupt.changes };

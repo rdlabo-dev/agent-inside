@@ -30,7 +30,7 @@ if (turn.finishReason === 'completed') session.threadId = thread.id;
 ```
 
 A configured store requires a trusted scope. Keep handles private and bind
-current services, `limitTokens` and cancellation on each call. An unknown ID or
+current services, `limits.tokenBudget` and cancellation on each call. An unknown ID or
 mismatched scope returns `thread_not_found` before inference.
 See the [HTTP example](http.md#share-one-agent) for session locking.
 

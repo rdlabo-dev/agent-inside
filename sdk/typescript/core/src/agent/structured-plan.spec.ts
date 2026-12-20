@@ -385,7 +385,7 @@ it.each(Object.values(ReplyTool))('returns %s without spending the last token on
   const result = await structuredRuntime<string | { message: string }>({
     ...common,
     tools: [tool],
-    limitTokens: 4,
+    invocationLimits: { tokenBudget: 4 },
     connection: prepareStructured({
       models,
       provider: { jev, transport: async () => call(tool.name, { message: 'approved' }) },
@@ -402,7 +402,7 @@ it('never treats an operation with a reply name as budget-free', async () => {
   const result = await structuredRuntime<string>({
     ...common,
     tools: [tool],
-    limitTokens: 4,
+    invocationLimits: { tokenBudget: 4 },
     connection: prepareStructured({ models, provider: { jev, transport: async () => call(tool.name) } }),
   }).ask('stock?', new Observation());
   expect(result.usage.budgetStopped).toBe(true);
@@ -499,7 +499,7 @@ it('counts a charged transient failure without exceeding the limit', async () =>
   const result = await structuredRuntime({
     ...common,
     connection: prepareStructured({ models, provider: { jev, transport } }),
-    limitTokens: 4,
+    invocationLimits: { tokenBudget: 4 },
   }).ask('current', new Observation());
   expect(result.usage).toMatchObject({ budgetStopped: true, totalTokens: 4 });
   expect(transport).toHaveBeenCalledOnce();

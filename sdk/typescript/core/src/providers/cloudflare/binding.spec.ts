@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { workersProvider } from './binding.js';
 
-it('honors the host deadline and sends gateway settings only to Workers', async () => {
+it('honors the generation timeout and sends gateway settings only to Workers', async () => {
   const run = vi.fn(async () => ({ usage: { total_tokens: 5 } }));
   const settings = () => ({ effort: 'low' as const, maxOutputTokens: 1200 });
   const provider = workersProvider({ run }, 'gw', { settings, timeoutMs: 4000 })(models);
@@ -11,8 +11,8 @@ it('honors the host deadline and sends gateway settings only to Workers', async 
     expect.objectContaining({ reasoning: { effort: 'low' }, max_output_tokens: 1200 }),
     { gateway: { id: 'gw', skipCache: true, collectLog: false, requestTimeoutMs: 4000 } },
   );
-  const expired = workersProvider({ run }, 'gw', { settings, deadlineMs: 1 })(models);
-  expect(await expired.transport(query)).toMatchObject({ status: 'unavailable' });
+  expect(() => workersProvider({ run }, 'gw', { timeoutMs: 500 })).toThrow();
+  expect(() => workersProvider({ run }, 'gw', { ...settings, deadlineMs: 1 } as never)).toThrow(/limits.timeoutMs/);
   expect(run).toHaveBeenCalledTimes(1);
 });
 
@@ -126,20 +126,13 @@ it.each(['failed', 'incomplete', 'partial', 'stream', 'http', 'free'])(
   },
 );
 
-it('resets a relative deadline per connection, not per generation', async () => {
+it('combines the connection, model and run caps', async () => {
   const run = vi.fn().mockResolvedValue({ usage: { total_tokens: 1 } });
-  const connect = workersProvider({ run }, 'gw', { deadlineMs: 5000 });
-  expect(() => workersProvider({ run }, 'gw', { deadlineMs: -1 })).toThrow();
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(10000);
-  try {
-    const old = connect(models);
-    clock.mockReturnValue(16000);
-    await old.transport(query);
-    expect(run).not.toHaveBeenCalled();
-    await connect(models).transport(query);
-    expect(run).toHaveBeenCalledOnce();
-    expect(run.mock.calls[0]![2].gateway.requestTimeoutMs).toBe(5000);
-  } finally {
-    clock.mockRestore();
-  }
+  const client = workersProvider({ run }, 'gw', {
+    maxOutputTokens: 200,
+    settings: () => ({ effort: 'medium', maxOutputTokens: 300 }),
+  })(models);
+  await client.transport(query);
+  await client.transport({ ...query, maxOutputTokens: 100 });
+  expect(run.mock.calls.map(call => call[1].max_output_tokens)).toEqual([200, 100]);
 });

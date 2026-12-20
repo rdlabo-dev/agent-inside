@@ -30,7 +30,7 @@ a table lookup to a confirmed booking change. Use the
 | Start a conversation | `agent.thread()` | `agent.thread()` |
 | Reopen a conversation | `agent.thread({ id, scope })` | `agent.thread(id=key, scope=scope)` |
 | Ask a follow-up | `thread.run(message)` | `thread.run(message)` |
-| Pass the remaining tokens for one run | `{ limitTokens: remaining }` | `limit_tokens=remaining` |
+| Pass the remaining tokens for one run | `{ limits: { tokenBudget: remaining } }` | `limits={"token_budget": remaining}` |
 | Limit attempts | `{ limits: { maxSteps: 3 } }` | `limits={"max_steps": 3}` |
 | Start a chat over HTTP | `agent.handle(request)` | `agent.handle(request)` |
 | Continue over HTTP | `agent.handle(request, { threadId: id })` | `agent.handle(request, thread_id=key)` |

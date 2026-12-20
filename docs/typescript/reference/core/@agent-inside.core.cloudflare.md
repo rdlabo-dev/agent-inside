@@ -86,14 +86,6 @@ Request overrides and the default generation output limit.
 
 #### Properties
 
-##### deadlineMs?
-
-```ts
-deadlineMs?: number;
-```
-
-Total time from provider connection, shared by decisions, generation and retries.
-
 ##### maxOutputTokens?
 
 ```ts
@@ -106,7 +98,7 @@ maxOutputTokens?: number;
 settings?: (model: string) => object;
 ```
 
-Per-model overrides replace the default output cap and reasoning effort.
+Per-model settings cannot exceed an explicit shared output cap.
 
 Resolve the request settings for a model.
 
@@ -138,7 +130,7 @@ maxOutputTokens: number;
 timeoutMs?: number;
 ```
 
-Per-generation timeout in milliseconds.
+Per-generation timeout in milliseconds, at least 1000.
 
 ## Type Aliases
 
