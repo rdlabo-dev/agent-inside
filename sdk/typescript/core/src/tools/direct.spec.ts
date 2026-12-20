@@ -45,6 +45,8 @@ it('infers direct input before transforms and output after transforms', async ()
     await tools.update(input, { context });
     // @ts-expect-error sharing the binding preserves its required hash
     await bindTools(tools).update(input, { context });
+    // @ts-expect-error reads cannot match a preview
+    await tools.read.execute(input, { context, hash });
     // @ts-expect-error no preview on reads
     await tools.read.preview(input, { context });
   };
@@ -53,6 +55,15 @@ it('infers direct input before transforms and output after transforms', async ()
 
 it('requires a preview on all actions when the flag is set', () => {
   const fast = tool({ kind: ToolKind.Action, description: 'Fast', approval: 'not_required', execute: () => 1 });
+  const { fast: immediate } = bindTools({ fast });
+  const options = { context: {}, hash: 'stale' };
+  const invalid = async () => {
+    // @ts-expect-error immediate actions cannot match a preview
+    await immediate({}, options);
+    // @ts-expect-error adapter execution has the same restriction
+    await immediate.execute({}, options);
+  };
+  void invalid;
   // @ts-expect-error cannot bind an immediate action without a preview
   expect(() => bindTools({ fast }, { preview: true })).toThrow(/fast/);
 });

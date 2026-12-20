@@ -554,10 +554,15 @@ type CallOptions<C> = Omit<ToolContext<C>, 'toolCallId'> & {
     onActionStart?: () => void;
 };
 type DirectOptions<C> = Omit<CallOptions<C>, 'onInvalidArguments' | 'onActionStart'>;
-type Match<P extends boolean> = true extends P ? {
+type InspectOptions<C> = Omit<DirectOptions<C>, 'consumeApproval'> & {
+    hash?: never;
+};
+type Match<T, P extends boolean> = T extends PortableAction<never, ToolInput, unknown, true> ? true extends P ? {
     hash: string;
 } : {
     hash?: string;
+} : {
+    hash?: never;
 };
 type Receipt<V> = {
     status: 'confirmation_required' | 'not_executed' | 'outcome_unknown' | 'preview_mismatch';
@@ -578,8 +583,8 @@ type Input<S extends ToolInput> = StandardSchemaV1.InferInput<S>;
 type PageInput<S extends ToolInput> = (Input<S> extends Record<string, never> ? object : Input<S>) & {
     cursor?: string | null;
 };
-type Direct<T, P extends boolean> = T extends PortableRead<infer C, infer V, infer S, infer Paged> ? (input: Paged extends true ? PageInput<S> : Input<S>, options: Omit<DirectOptions<C>, 'consumeApproval'>) => true extends Paged ? ReturnType<typeof pageToolResult<V>> : Promise<V> : T extends PortableAction<infer C, infer S, infer V, infer HasPreview> ? ((input: Input<S>, options: DirectOptions<C> & Match<P>) => Promise<Receipt<V>>) & (HasPreview extends true ? {
-    preview(input: Input<S>, options: Omit<DirectOptions<C>, 'consumeApproval'>): Promise<{
+type Direct<T, P extends boolean> = T extends PortableRead<infer C, infer V, infer S, infer Paged> ? (input: Paged extends true ? PageInput<S> : Input<S>, options: InspectOptions<C>) => true extends Paged ? ReturnType<typeof pageToolResult<V>> : Promise<V> : T extends PortableAction<infer C, infer S, infer V, infer HasPreview> ? ((input: Input<S>, options: DirectOptions<C> & Match<T, P>) => Promise<Receipt<V>>) & (HasPreview extends true ? {
+    preview(input: Input<S>, options: InspectOptions<C>): Promise<{
         preview: Omit<ToolPreview, 'revision'>;
         hash: string;
     }>;
@@ -591,9 +596,9 @@ export type BoundTools<T extends PortableTools, P extends boolean = false> = {
     readonly [K in keyof T]: T[K] extends {
         execute: unknown;
     } ? T[K] : T[K] & Direct<T[K], P> & Omit<ReturnType<typeof bindEntry<ToolServices<T>>>, 'preview' | 'execute'> & {
-        execute<O extends CallOptions<ToolServices<T>> & (T[K] extends PortableAction<never> ? Match<P> | {
+        execute<O extends CallOptions<ToolServices<T>> & (Match<T[K], P> | (Match<T[K], false> & {
             consumeApproval: NonNullable<CallOptions<ToolServices<T>>['consumeApproval']>;
-        } : object)>(args: unknown, options: O & ExactKeys<O, CallOptions<ToolServices<T>> & {
+        }))>(args: unknown, options: O & ExactKeys<O, CallOptions<ToolServices<T>> & {
             hash?: string;
         }>): Promise<unknown>;
     };
