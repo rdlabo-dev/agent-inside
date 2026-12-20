@@ -1,29 +1,29 @@
 # How the restaurant app connects an assistant
 
-A guest checking availability should see the same times in chat and through
-an external assistant. Keep the lookup in the booking service. Register it
-once for [chat](README.md) and [MCP](mcp.md). Check the venue and membership
-for each request.
+A guest checks availability, asks about a different party size and changes
+an existing booking. Keep the venue and the selected booking in your app.
 
 ## Try the integration locally
 
-Run `python -I examples/python/shared.py` with the MCP extra installed.
-The [in-process client](../../examples/python/shared.py) checks the available
-times without contacting a provider. For four guests, look for
-`Chat: 7 pm or 8 pm` and `MCP: 7 pm or 8 pm`. The example checks that
-the two answers match.
+[Run the shared lookup](../README.md#compare-chat-and-mcp-offline).
+In [the example](../../examples/python/shared.py), follow `tables` from
+the decorated function to `Agent` and `create_mcp_server`.
+Both clients should offer 7 and 8 pm for four guests.
 
 ## A restaurant workflow
 
-Switch to a private venue and [revoke membership](mcp.md#check-what-the-caller-can-see).
-Check both chat and MCP. Neither should call the booking service for the
-previous venue. Start a new [conversation](conversations.md) when access changes.
+1. **Check availability.** In the [first conversation](README.md#ask-about-a-table),
+   ask “For six?” on the same thread. Only 8 pm remains. Over
+   [MCP](mcp.md#share-a-lookup), the client supplies `{"guests":6}`.
+2. **Check access.** [Bind the caller’s venue](tools.md#offer-a-tool-only-when-it-is-available).
+   Revoke membership. Verify the tool disappears and neither client can
+   call it. Start a new conversation when access changes.
+3. **Quote a change.** Select the guest’s existing booking for two.
+   [Quote four](tools.md#preview-a-change) without saving.
+   For MCP, expose a separate authorized read using the same pricing function.
+4. **Save once.** [Confirm three guests](confirmation.md) on the
+   [chat endpoint](http.md#share-one-agent). After a lost response,
+   [check the original operation](execution.md) before offering another change.
 
-Set [remaining tokens](usage.md) for each chat run. The MCP client supplies
-its own model. Charge booking changes once in the
-[shared booking service](../architecture.md#account-for-usage-across-requests).
-
-A lookup does not reserve a table. When a guest wants to change an existing
-booking, [show the new price](tools.md#preview-a-change), then
-[confirm the exact change](confirmation.md). If the connection drops after
-saving, [check the receipt](execution.md) before offering another attempt.
+Set [remaining tokens](usage.md) for each chat run. MCP clients supply their
+own model. Account for changes once in the [booking service](../architecture.md#account-for-usage-across-requests).

@@ -1,7 +1,6 @@
 # Get a typed answer
 
-Reuse the agent from the [table lookup](README.md). Set `output` on the run
-that needs a particular shape. For a complete HTTP route, see the
+In [first.py](README.md), add this definition above `main`. For a complete HTTP route, see the
 [inventory example](../../examples/python/screen.py).
 
 ```python
@@ -18,7 +17,8 @@ async def availability(agent):
     return result.output
 ```
 
-For four guests, expect `options` to contain 7 pm and 8 pm. Check availability
+Inside `async with connect() as model:`, replace the thread and question loop
+with `print((await availability(agent))["options"])`. For four guests, expect `options` to contain 7 pm and 8 pm. Check availability
 again before booking. The schema validates the shape of the answer.
 
 The model receives JSON instructions. Invalid JSON or a schema mismatch

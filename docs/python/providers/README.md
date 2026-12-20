@@ -1,7 +1,8 @@
 # Choose a connection
 
 Keep the [table lookup](../README.md#ask-about-a-table) and pass the provider
-as the first argument to `Agent`.
+as the first argument to `Agent`. In `first.py`, change only `connect()`.
+Yield the provider while the client is open. The same [connection works in Starlette](../http.md#ask-once).
 
 ## Connect a Chat Completions model
 
@@ -21,13 +22,14 @@ across runs and close them on shutdown.
 
 ```python
 from agent_inside import Agent
+from first import tools
 
 async def ask(model, reviewer, question):
     class Provider:
         generate = model.generate
         review = reviewer.review
 
-    agent = Agent(Provider())
+    agent = Agent(Provider(), tools=tools)
     async for event in agent.run_streamed(question):
         if event["type"] == "run.completed":
             result = event["result"]

@@ -6,12 +6,14 @@ uses the official OpenAI client. Install `openai` separately and set
 
 ```python
 import os
+from contextlib import asynccontextmanager
 from openai import AsyncOpenAI
 from agent_inside.providers import chat
 
-async with AsyncOpenAI(max_retries=0) as client:
-    model = chat(client.chat.completions.create, model=os.environ["OPENAI_MODEL"])
-    # Run your agent here while the client is open.
+@asynccontextmanager
+async def connect():
+    async with AsyncOpenAI(max_retries=0) as client:
+        yield chat(client.chat.completions.create, model=os.environ["OPENAI_MODEL"])
 ```
 
 Reuse the client across runs. Set `base_url` and `api_key` on the client for

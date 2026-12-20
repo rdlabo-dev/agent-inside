@@ -90,7 +90,7 @@ def update(guests: int, *, context, expected_version):
 booking_tools = [update]
 ```
 
-Use `Agent(model, tools=booking_tools)` for this example. Ask
+Inside `async with connect() as model:`, set `agent = Agent(model, tools=booking_tools)`. Ask
 `await agent.run("What would four cost?", context=ctx)`. Verify that the
 booking still has two guests and that no approval is pending. Use
 [confirmation](confirmation.md) for “Change my booking to three.”

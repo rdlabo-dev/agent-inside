@@ -1,7 +1,7 @@
 # Examples
 
-[Try the Playground](../README.md#try-the-playground) to inspect tool calls
-without a setup. To send requests through the installed SDK, use the examples below.
+[Compare chat and MCP offline](../README.md#compare-chat-and-mcp-offline)
+or [try the Playground](../README.md#try-the-playground) without installation.
 
 ## Run locally
 
@@ -10,7 +10,8 @@ These examples use local data and need no API key.
 
 | Try | Command | Expected result |
 | --- | --- | --- |
-| [Share a read between chat and MCP](../../examples/typescript/shared.mjs) | `npm run example:shared` | Both report `red: 12 bottles`. |
+| [Find tables in chat and MCP](../../examples/typescript/tables.mjs) | `node examples/typescript/tables.mjs` | Both report `7 pm or 8 pm`. |
+| [Check staff inventory access](../../examples/typescript/shared.mjs) | `npm run example:shared` | Both report `red: 12 bottles`. |
 | [Call an MCP server without a model](../../examples/typescript/mcp.mjs) | `npm run example:mcp` | `Red bottles: 12` |
 | [Check a count from an old transcript](../../examples/typescript/history.mjs) | `node examples/typescript/history.mjs` | A fresh lookup returns 12, even though the prior answer said 11. |
 | [Restore a conversation](../../examples/typescript/resume.mjs) | `node examples/typescript/resume.mjs` | `completed true` |

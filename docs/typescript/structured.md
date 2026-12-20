@@ -1,15 +1,9 @@
 # Get a typed answer
 
-Use your [AI SDK model](providers/README.md#ai-sdk) with the tools from the [table lookup](README.md).
-Pass a schema on the run that needs data for a screen.
+In [first.mjs](README.md), replace the lines from `const chat = agent.thread()`
+through the question loop with this code. Keep the existing agent and Zod import.
 
 ```ts
-import { createAgent } from '@agent-inside/core/ai-sdk';
-import { z } from 'zod';
-import { tools } from './first.mjs';
-
-const agent = createAgent({ model, tools });
-
 const output = z.strictObject({ message: z.string(), options: z.array(z.string()) });
 const turn = await agent.run('Which tables are available for four tonight?', { output });
 if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);

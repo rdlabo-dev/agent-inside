@@ -4,9 +4,24 @@ Use the [public table lookup](README.md) and a server-side model in an authentic
 POST route. Reuse the agent across requests. Check the request size before dispatch.
 See the [shared JSON and SSE contract](../sdk-differences.md#shared-http-contract).
 
+## Connect the model
+
+Keep `first.mjs` for the tools. In your server module, reuse your AI SDK
+model or copy the OpenRouter setup from the demo’s `if (import.meta.main)`
+block. Keep the demo itself unchanged.
+
+```ts
+import { createOpenRouter } from '@openrouter/ai-sdk-provider';
+
+const key = process.env.OPENROUTER_API_KEY;
+const id = process.env.OPENROUTER_MODEL;
+if (!key || !id) throw new Error('Set OPENROUTER_API_KEY and OPENROUTER_MODEL');
+const model = createOpenRouter({ apiKey: key })(id);
+```
+
 ## Ask once
 
-POST `{"message":"A table for four tonight?"}` as JSON. Expect 7 and 8 pm
+Add this handler to that module. POST `{"message":"A table for four tonight?"}` as JSON. Expect 7 and 8 pm
 in `data.text` and `null` in `meta.threadId`. This lookup saves no history.
 
 ```ts

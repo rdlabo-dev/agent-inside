@@ -1,10 +1,11 @@
 # Share tools between chat and MCP
 
-Let an external assistant check availability using the same Python function
-as in-app chat. The assistant supplies the model. The server uses the
-[official Python SDK](https://github.com/modelcontextprotocol/python-sdk)
-for stateless Streamable HTTP. For updates, [offer a versioned action](#offer-a-change). The app controls [approval and commit](confirmation.md).
+[Compare chat and MCP offline](../README.md#compare-chat-and-mcp-offline)
+before connecting a server. Both should return `7 pm or 8 pm` for four guests.
+The external assistant supplies its own model. Your app serves the same
+`tables` lookup over Streamable HTTP. The adapter uses the [Python MCP SDK](https://github.com/modelcontextprotocol/python-sdk).
 
+Install the MCP extra in the [same environment as the quickstart](README.md#ask-about-a-table).
 Use CPython 3.12+ on Linux (x86_64, arm64), macOS arm64 or Windows x86_64.
 
 ```sh

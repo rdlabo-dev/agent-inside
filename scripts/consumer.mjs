@@ -294,7 +294,7 @@ try {
       const httpGuide = readFileSync('docs/typescript/http.md', 'utf8');
       const once = toolExample('Ask once', httpGuide);
       const chatSetup = once.slice(0, once.indexOf('export function chat'));
-      const modelSetup = "declare const model: import('ai').LanguageModel;\n";
+      const modelSetup = toolExample('Connect the model', httpGuide);
       writeFileSync(join(cwd, 'once.mts'), modelSetup + once);
       writeFileSync(join(cwd, 'continue.mts'), modelSetup + chatSetup + toolExample('Continue a chat', httpGuide));
       const booking = toolExample('Ask what would change');

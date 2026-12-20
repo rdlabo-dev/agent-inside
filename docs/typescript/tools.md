@@ -127,7 +127,10 @@ const updateBooking = tool({
 const bookingTools = { update: updateBooking };
 ```
 
-Pass `bookingTools` as `tools` and supply [context](http.md#per-user-tool-permissions) on each turn.
+Import `createAgent` from `@agent-inside/core/ai-sdk` and use your [server model](http.md#connect-the-model). For a quote, call
+`await createAgent({ model, tools: bookingTools }).run('What would four cost?', { context })`
+with the guest’s [authorized context](http.md#per-user-tool-permissions).
+Check for ¥19,500, no pending approval and two guests still booked.
 For “Change it to three,” [pause for confirmation](confirmation.md)
 and show the returned changes. Bind the revision to the booking and quoted
 price. On approval, `booking.change` must recheck access, verify that revision

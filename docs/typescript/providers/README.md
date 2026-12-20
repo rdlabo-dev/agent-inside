@@ -15,24 +15,14 @@ Always import `tool` and `ToolKind` from `@agent-inside/core`.
 
 Install `ai@^7.1.15`, `@ai-sdk/provider-utils@^5.0.96`, `zod@^4.5.4` and the matching model package. Start with one AI SDK model that supports tool calls and structured output.
 A single model handles generation, routing and review by default.
-Each stage still makes its own billable call.
+Each stage still makes its own billable call. Save this beside `first.mjs`.
 
 ```ts
-import { ToolKind, tool } from '@agent-inside/core';
 import { createAgent } from '@agent-inside/core/ai-sdk';
 import type { LanguageModel } from 'ai';
-import { z } from 'zod';
+import { tools } from './first.mjs';
 
-export function connect(model: LanguageModel, count: (sku: string) => number) {
-  const tools = {
-    stock: tool({
-      kind: ToolKind.Read,
-      description: 'Check stock by SKU',
-      inputSchema: z.object({ sku: z.string() }),
-      outputSchema: z.number().int(),
-      execute: ({ sku }) => count(sku),
-    }),
-  };
+export function connect(model: LanguageModel) {
   return createAgent({ model, tools });
 }
 ```
@@ -92,7 +82,7 @@ import { createAgent } from '@agent-inside/core';
 import { defineProvider } from '@agent-inside/core/provider';
 
 const model = defineProvider({
-  models: 'inventory-model',
+  models: 'booking-model',
   generate,
 });
 const agent = createAgent({ model, tools });
@@ -106,7 +96,7 @@ Return calls with parsed arguments and report token usage on both paths.
 Enforce `query.maxOutputTokens` whenever supplied.
 
 Omitting `capabilities` assumes tool support and rejects runs requesting an output cap before inference.
-To support caps, supply `capabilities: { 'inventory-model': { tools: true, maxOutputTokens: true } }` and enforce the limit in the transport.
+To support caps, supply `capabilities: { 'booking-model': { tools: true, maxOutputTokens: true } }` and enforce the limit in the transport.
 For tiered routing, pass `models: { routine, reasoning, advanced }`. An explicit capability map must cover every model ID. The runtime promotes a tier to the next capable
 tier before classification, including for retries and summaries. The advanced
 tier must support tools because even the final reply uses a tool. If it cannot

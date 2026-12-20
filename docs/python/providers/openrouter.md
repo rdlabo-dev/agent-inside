@@ -1,7 +1,7 @@
 # OpenRouter
 
-In the [table lookup](../README.md#ask-about-a-table), replace the client
-and model setup with the following lines. Set `OPENROUTER_API_KEY` and
+In the [table lookup](../README.md#ask-about-a-table), replace the `async with` block
+in `connect()` with the following lines. Set `OPENROUTER_API_KEY` and
 `OPENROUTER_MODEL` on the server. Use a full model ID including the provider
 prefix. Live generation and review can incur charges.
 
@@ -11,8 +11,7 @@ async with AsyncOpenAI(
     api_key=os.environ["OPENROUTER_API_KEY"],
     max_retries=0,
 ) as client:
-    model = chat(client.chat.completions.create, model=os.environ["OPENROUTER_MODEL"])
-    # Run the same table lookup here.
+    yield chat(client.chat.completions.create, model=os.environ["OPENROUTER_MODEL"])
 ```
 
 With the [table lookup](../README.md#ask-about-a-table), check that four

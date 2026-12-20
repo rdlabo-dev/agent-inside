@@ -5,6 +5,7 @@ on:
     paths:
       - 'runtime/**'
       - 'sdk/python/**'
+      - 'docs/README.md'
       - 'docs/python/**'
       - 'sdk/typescript/core/**'
       - 'test/python-client.mjs'

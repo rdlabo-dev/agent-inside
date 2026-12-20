@@ -20,6 +20,8 @@ Use `satisfies` to preserve tool names and `AgentOf<typeof options>` for injecti
 `run` and `runStreamed` also accept a [Fetch request](http.md). A thread
 groups turns for one owner and conversation.
 
+## Methods
+
 | Method                                  | Returns         | When to use it                                      |
 | --------------------------------------- | --------------- | --------------------------------------------------- |
 | `agent.run(message, options?)`          | `Promise<RunResult>` | Ask once without saving history                   |
@@ -39,7 +41,7 @@ on an unversioned agent skip storage, reject `scope` and return `threadId: null`
 For [HTTP](http.md), omit `threadId` for a new chat, supply an ID to continue,
 or pass `null` for one request.
 
-## Authenticated agents
+### Authenticated agents
 
 Derive [scope and context](http.md#per-user-tool-permissions) on the server.
 Check `enabled` per tool and enforce ownership in the service.
@@ -62,7 +64,7 @@ recovery. Never spread user JSON into these options.
 | `onEvent` | None | Observe events for this invocation. |
 | `signal`       | No cancellation                            | Pass an `AbortSignal` from the request or an abort controller.                                                   |
 
-## RunResult
+## Result
 
 Use `turn.finishReason` to narrow `RunResult`.
 On success, read the answer from `turn.text`. For application-specific terminal

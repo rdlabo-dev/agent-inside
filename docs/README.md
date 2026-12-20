@@ -1,6 +1,7 @@
 # Developer guide
 
-[Try the Playground](#try-the-playground) without credentials or [run the booking demo offline](#run-the-booking-demo-offline).
+[Try the Playground](#try-the-playground) · [Compare chat and MCP](#compare-chat-and-mcp-offline) · [Run the booking demo](#run-the-booking-demo-offline)
+
 Choose a task and follow the column for your SDK.
 
 ## Start with a lookup
@@ -63,10 +64,40 @@ response. Python describes the registered reads locally. To send real MCP
 requests, use the [TypeScript](typescript/examples.md#run-locally) or
 [Python](python/examples.md#run-locally) examples.
 
+## Compare chat and MCP offline
+
+From the repository root, run one example. Setup downloads dependencies.
+The example uses a scripted model and an in-process MCP client. You need
+no API key, open port or running model.
+
+**[TypeScript](../examples/typescript/tables.mjs)** · Node.js 22.19+
+
+```sh
+npm ci
+node examples/typescript/tables.mjs
+```
+
+**[Python](../examples/python/shared.py)** · CPython 3.12+ in a virtual environment, Rust for the source build
+
+```sh
+python -m pip install './sdk/python[mcp]'
+python -I examples/python/shared.py
+```
+
+Both clients call `tables` for four guests. Check the two replies.
+
+```text
+Chat: 7 pm or 8 pm
+MCP: 7 pm or 8 pm
+```
+
+[Connect your TypeScript server](typescript/mcp.md#share-a-lookup) or
+[Python server](python/mcp.md#share-a-lookup) to the same lookup.
+
 ## Run the booking demo offline
 
 From the repository root, choose one SDK. Both demos use a scripted model
-and a temporary SQLite database. Setup downloads dependencies. Running the
+and a temporary SQLite database. If you already ran the shared lookup, skip installation. Running the
 demo needs no API key or network connection.
 
 **[TypeScript](../examples/typescript/approval.mjs)** · Node.js 22.19+
@@ -83,11 +114,14 @@ python -m pip install ./sdk/python
 python -I examples/python/recovery.py
 ```
 
-Check the same three results in either SDK.
+The demo simulates approval and retries the same decision. Check that
+the quote leaves the booking unchanged and the retry saves no extra change.
 
-1. A quote for four shows ¥19,500. The booking stays at two guests.
-2. A change to three shows the total going from ¥11,500 to ¥15,500 before approval.
-3. The demo simulates the guest’s approval and retries it. Look for `One change saved for three guests.`
+```text
+Quote for four: ¥19,500. Booking still for two.
+Awaiting approval: 2 → 3 guests, ¥11,500 → ¥15,500.
+Approval retried. One change saved for three guests.
+```
 
 [Add approval in TypeScript](typescript/confirmation.md) or
 [Python](python/confirmation.md).

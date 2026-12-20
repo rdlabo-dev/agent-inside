@@ -5,7 +5,7 @@ Ask for a table for four, then change the party size without repeating the quest
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
 with **TypeScript** and **Mock model**. Select **5 guests** to see the available times
 narrow to 8 pm. No installation or API key is needed.
-To try approval locally, [run the offline booking demo](../README.md#run-the-booking-demo-offline).
+[Compare chat and MCP locally](../README.md#compare-chat-and-mcp-offline) or [try approval](../README.md#run-the-booking-demo-offline).
 
 ## Ask about a table
 
@@ -73,6 +73,11 @@ only knows tonight’s times. Check that the answer explains this limit
 and makes no claim about tomorrow. See [how review works](../architecture.md#the-turn-loop).
 
 ## Use it in your app
+
+Restore `guests <= 4` and “For six?” before continuing. Keep `first.mjs`. Other modules can
+import `tools` without starting a conversation. For snippets using `agent` or `model`,
+replace the question loop inside `if (import.meta.main)`. For a server,
+[initialize the model once](http.md#connect-the-model).
 
 [Share the same `tools` over MCP](mcp.md) and check that four guests get the
 same times. For private availability, [bind the caller’s venue](tools.md#offer-a-tool-only-when-it-is-available)

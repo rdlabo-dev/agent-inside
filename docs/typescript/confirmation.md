@@ -1,19 +1,20 @@
 # Pause and resume an action
 
-A guest wants to change a reservation from two to three. Show the new total
-before saving. If the price changes during approval, ask again. The booking
-service must check the caller’s permissions and the version in the same transaction.
+[Run the booking demo offline](../README.md#run-the-booking-demo-offline)
+before implementing storage. Watch the booking for two through three steps.
 
-Use a [form proposal](screen.md) to draft edits or a [browser approval UI](headless-ui.md)
-to collect a decision. Only a service receipt proves a change was saved.
+1. **Quote four.** The price is ¥19,500. Nothing is saved.
+2. **Request three.** Show the change from ¥11,500 to ¥15,500. Wait for a decision.
+3. **Approve and retry.** The demo simulates the click. Look for `One change saved for three guests.`
 
-[Inspect the booking demo](examples.md#inspect-a-booking-change) or
-[check your integration before launch](../README.md#before-accepting-real-changes).
+If the terms change, ask again. Check the [launch checklist](../README.md#before-accepting-real-changes)
+before accepting real changes. For a browser, see the [approval UI](headless-ui.md).
 
 ## Define the action
 
-Reuse [`bookingTools`](tools.md#ask-what-would-change) with the guest’s
-selected booking in `context.booking`. The `updateBooking` preview shows the party size
+Keep the [server model](http.md#connect-the-model). Replace the availability lookup
+with [`bookingTools`](tools.md#ask-what-would-change). Bind the guest’s
+selected booking to `context.booking`. The `updateBooking` preview shows the party size
 and total changing from two at ¥11,500 to three at ¥15,500. Its `execute`
 passes the approved revision and idempotency key to `booking.change`.
 
@@ -21,6 +22,10 @@ For a web app, [accept messages and decisions on one route](http.md#share-one-ag
 The loop below shows the same decisions inside a single process using an AI SDK model.
 
 ## Register once, decide per request
+
+Use a [locking store](store-recipes.md#sqlite-in-one-nodejs-isolate) for `conversations`.
+Build `scope` from the signed-in guest’s session. Your `showConfirmation`
+function displays the preview and returns the guest’s explicit yes or no.
 
 ```ts
 import { createAgent } from '@agent-inside/core/ai-sdk';

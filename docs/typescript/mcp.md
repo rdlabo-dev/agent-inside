@@ -1,8 +1,9 @@
 # Share tools between chat and MCP
 
-Let an external assistant check availability using the same tool as in-app
-chat. The assistant supplies the model. Use the [MCP package](../../sdk/typescript/mcp/README.md)
-to serve Streamable HTTP.
+[Compare chat and MCP offline](../README.md#compare-chat-and-mcp-offline)
+before connecting a server. Both should return `7 pm or 8 pm` for four guests.
+The external assistant supplies its own model. Your app serves the same
+`tables` lookup over Streamable HTTP. See the [MCP package](../../sdk/typescript/mcp/README.md).
 
 ## Share a lookup
 

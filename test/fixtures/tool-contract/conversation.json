@@ -5,5 +5,9 @@
   "reply": "7 pm or 8 pm",
   "followUp": "For six?",
   "nextReply": "Only 8 pm",
+  "lookups": [
+    { "guests": 4, "times": ["7 pm", "8 pm"] },
+    { "guests": 6, "times": ["8 pm"] }
+  ],
   "missing": "thread_not_found"
 }

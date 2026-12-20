@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
+import { createAgent } from '@agent-inside/core/ai-sdk';
+import { offlineProvider } from '../examples/typescript/support/local-provider.mjs';
 import { createMcpServer } from '@agent-inside/mcp';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { checkDocs, headings, pinDocs, prose } from '../scripts/package-docs.mjs';
@@ -36,16 +38,18 @@ test('local links in the guides resolve to files and headings in this checkout',
   assert.deepEqual(missing, []);
 });
 
-test('importing tools skips chat and running with failed authentication stops before the follow-up', async t => {
+function quickstart() {
   const example = file => readFileSync(file, 'utf8').split('```js\n')[1].split('```')[0];
   const guide = example('docs/typescript/README.md');
   assert.equal(example('sdk/typescript/core/README.md'), guide);
-  const requests = [];
-  t.mock.method(globalThis, 'fetch', async (_, { body }) => {
-    requests.push(body);
-    return Response.json({ error: { message: 'Unauthorized' } }, { status: 401 });
+  return guide.replace(/from '([^']+)'/g, (_, name) => `from '${import.meta.resolve(name)}'`);
+}
+
+test('quickstart lookup agrees across direct calls, chat and MCP without a live model', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('Unexpected network call');
   });
-  const module = guide.replace(/from '([^']+)'/g, (_, name) => `from '${import.meta.resolve(name)}'`);
+  const module = quickstart();
   const { tools } = await import('data:text/javascript,' + encodeURIComponent(module));
   const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
   const client = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
@@ -56,16 +60,46 @@ test('importing tools skips chat and running with failed authentication stops be
     }),
   );
   assert.equal((await client.listTools()).tools[0].name, 'tables');
-  for (const [guests, times] of [
-    [4, ['7 pm', '8 pm']],
-    [6, ['8 pm']],
-  ]) {
+  const { question, followUp, lookups } = JSON.parse(
+    readFileSync('test/fixtures/tool-contract/conversation.json', 'utf8'),
+  );
+  const prompts = [question, followUp];
+  assert.equal(lookups.length, prompts.length);
+  let index = 0;
+  const provider = offlineProvider('tables', prompt => {
+    const last = prompt.at(-1);
+    if (last.role === 'tool') {
+      const times = last.content[0].output.value;
+      assert.deepEqual(times, lookups[index].times);
+      return { type: 'text', text: times.join(' or ') };
+    }
+    return {
+      type: 'tool-call',
+      toolName: 'tables',
+      toolCallId: crypto.randomUUID(),
+      input: JSON.stringify({ guests: lookups[index].guests }),
+    };
+  });
+  const thread = createAgent({ model: provider.models, decide: provider.decide, tools }).thread();
+  for (const { guests, times } of lookups) {
+    const turn = await thread.run(prompts[index]);
+    assert.equal(turn.finishReason, 'completed');
+    assert.equal(turn.text, times.join(' or '));
     assert.deepEqual(await tools.tables({ guests }), times);
     const reply = await client.callTool({ name: 'tables', arguments: { guests } });
     assert.deepEqual(reply.structuredContent, times);
+    index++;
   }
-  assert.equal(requests.length, 0);
-  const source = module
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('failed authentication stops the quickstart before the follow-up', async t => {
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (_, { body }) => {
+    requests.push(body);
+    return Response.json({ error: { message: 'Unauthorized' } }, { status: 401 });
+  });
+  const source = quickstart()
     .replace('import.meta.main', 'true')
     .replace('process.env.OPENROUTER_API_KEY', "'test-key'")
     .replace('process.env.OPENROUTER_MODEL', "'test-model'");
@@ -116,6 +150,13 @@ test('published package links follow the release tag and resolve in that checkou
 
 test('every SDK guide has a counterpart or an explicit platform-specific entry', () => {
   assert.deepEqual(sharedGuides('python'), sharedGuides('typescript'));
+});
+
+test('both API guides follow the same path from creation through observation', () => {
+  const chapters = language => prose('docs/' + language + '/api.md').match(/^## .+$/gm);
+  const common = chapters('python');
+  assert.ok(common?.length);
+  assert.deepEqual(chapters('typescript').slice(0, common.length), common);
 });
 
 test('both API guides explain every Agent and Thread method in the generated contract', () => {

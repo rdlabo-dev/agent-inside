@@ -1,20 +1,19 @@
 # Pause and resume an action
 
-A guest wants to change a reservation from two to three. Show the change
-from ¥11,500 to ¥15,500 before saving. If the price changes during approval, ask again. The booking
-service must check the caller’s permissions and the version in the same transaction.
+[Run the booking demo offline](../README.md#run-the-booking-demo-offline)
+before implementing storage. Watch the booking for two through three steps.
 
-If the model proposes a change but only a lookup runs, the agent reports
-that no action was taken and asks for clarification. This also applies
-when the model misread a question as a request to change the booking.
-Use the booking service’s receipt to show a confirmed change.
+1. **Quote four.** The price is ¥19,500. Nothing is saved.
+2. **Request three.** Show the change from ¥11,500 to ¥15,500. Wait for a decision.
+3. **Approve and retry.** The demo simulates the click. Look for `One change saved for three guests.`
 
-[Inspect the booking demo](examples.md#inspect-a-booking-change) or
-[check your integration before launch](../README.md#before-accepting-real-changes).
+If the terms change, ask again. Check the [launch checklist](../README.md#before-accepting-real-changes)
+before accepting real changes.
 
 ## Define the action
 
-Reuse the [booking preview and update](tools.md#preview-a-change). The
+Inside [`async with connect() as model:`](README.md), replace the lookup agent
+and question loop. Use `booking_tools` from the [booking preview and update](tools.md#preview-a-change). The
 action receives the approved revision as a keyword-only `expected_version`.
 Keep the booking, operation ID and current authority in trusted context.
 
@@ -26,6 +25,8 @@ The loop below shows the same decisions inside a single process.
 Bind a [locking conversation store](store-recipes.md#bind-the-operation-journal)
 with a journal for each run. Use a unique server-generated run ID as the
 booking service’s operation ID. Keep both the thread ID and run ID for recovery.
+Build `scope` from the signed-in guest’s session. Your `show_confirmation`
+function displays the preview and returns the guest’s explicit yes or no.
 
 ```python
 agent = Agent(model, tools=booking_tools).threads(conversations, version="booking-v1")
