@@ -98,5 +98,5 @@ test('the documented offline demo shows the read, confirmation and budget outcom
 });
 
 test('the documented restart example restores an offline conversation', () => {
-  assert.equal(runOfflineExample('resume.mjs'), 'completed true');
+  assert.equal(runOfflineExample('resume.mjs'), 'Four seats.\nYes, four.');
 });

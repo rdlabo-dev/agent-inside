@@ -121,26 +121,41 @@ app = create_mcp_server(
 
 ## How the harness runs a turn
 
-The model proposes a step. The reviewer checks proposed tool calls against the request
-before dispatch. Ordinary replies skip model review. The [shared Rust runtime](runtime/BOUNDARIES.md)
-decides whether to execute, retry, pause or stop.
+In chat, the model proposes the next step. The [shared Rust runtime](runtime/BOUNDARIES.md)
+decides when to request review, retry or stop. The SDK calls your tools and
+records usage. Your app checks access and decides which changes need approval.
+
+Here’s how a guest can get a quote or request a change that requires approval.
 
 ```mermaid
 flowchart TD
-    Request[Request and history] --> Context[Select context and enabled tools]
+    Request[Guest request and history] --> Context[Select tools and model]
     Context --> Model[Model proposes a step]
-    Model -->|Tool call| Call[Validate inputs and review intent]
-    Model -->|Answer| Answer[Validate output when configured]
-    Call -->|Rejected| Model
-    Answer -->|Revise| Model
-    Answer -->|Accepted| Reply[Reply to the guest]
-    Call -->|Read or preview| Read[App looks up the booking or quote]
-    Read -->|New evidence| Model
-    Call -->|Approval required| Preview[Show the proposed change]
-    Preview -->|Guest confirms| Check{Same terms?}
-    Check -->|No| Preview
-    Check -->|Yes| Save[App saves the change and issues a receipt]
+    Model -->|Answer| Answer[Validate the reply]
+    Answer -->|Valid| Reply[Reply to the guest]
+    Model -->|Local tool call| Call[Validate arguments and review intent]
+    Answer -->|Invalid| Retry{Another step allowed?}
+    Call -->|Rejected| Retry
+    Retry -->|Yes| Model
+    Retry -->|No| Stop[Stop without saving]
+    Call -->|Accepted| Access{Access allowed?}
+    Access -->|No| Stop
+    Access -->|Read or quote| Read[Add the read result]
+    Read --> Retry
+    Access -->|Booking change| Preview[Show preview and pause]
+    Preview -->|Guest declines| Stop
+    Preview -->|Guest confirms| Check[Recheck access, expiry and preview]
+    Check -->|Access lost or expired| Stop
+    Check -->|Terms changed| Preview
+    Check -->|Still valid| Save[App checks revision and saves]
+    Save -->|Success| Receipt[Return the action result]
 ```
+
+Ordinary replies skip model review. A model’s verdict cannot approve a
+booking. The guest sees the new terms before deciding. The app must check
+the approved revision and prevent duplicate writes. If the connection
+drops during a write, [check the outcome](docs/README.md#approve-and-recover-a-change)
+before retrying. MCP clients run their own loop.
 
 ## Documentation
 

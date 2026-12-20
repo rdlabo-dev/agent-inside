@@ -1,7 +1,8 @@
 # Examples
 
-[Compare chat and MCP offline](../README.md#compare-chat-and-mcp-offline)
-or [try the Playground](../README.md#try-the-playground) without installation.
+[Try the Playground](../README.md#try-the-playground) without installation.
+To run the same lookup through both clients on your machine,
+[compare chat and MCP offline](../README.md#compare-chat-and-mcp-offline).
 
 ## Run locally
 

@@ -114,8 +114,10 @@ python -m pip install ./sdk/python
 python -I examples/python/recovery.py
 ```
 
-The demo simulates approval and retries the same decision. Check that
-the quote leaves the booking unchanged and the retry saves no extra change.
+TypeScript gets the quote over MCP. Python gets it in chat. Both demos then
+ask in chat to change the booking to three guests, simulate approval and
+resend the same decision. Check that the quote leaves the booking unchanged
+and the retry saves no extra change.
 
 ```text
 Quote for four: ¥19,500. Booking still for two.

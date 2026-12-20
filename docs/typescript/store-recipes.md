@@ -4,8 +4,10 @@
 
 Run `node examples/typescript/resume.mjs` after `npm ci` at the repository root.
 The [example](../../examples/typescript/resume.mjs) reopens a temporary file
-store with a second agent. Expect `completed true`. The follow-up used the
-original thread ID. The [file store](../../examples/typescript/file-threads.mjs)
+store with a second agent. Expect `Four seats.` followed by `Yes, four.`
+The second agent uses the original thread ID and owner scope. Its scripted
+model only answers “Yes, four.” if it sees the first reply in the restored
+conversation. The [file store](../../examples/typescript/file-threads.mjs)
 uses atomic replacement and plaintext files with a single writer.
 
 ## SQLite in one Node.js isolate

@@ -2,7 +2,7 @@
 
 Use the [public table lookup](README.md) and a server-side model in an authenticated
 POST route. Reuse the agent across requests. Install Starlette with `python -m pip install starlette`.
-It rejects extra fields and bodies over 1 MiB.
+The SDK handler rejects extra fields and bodies over 1 MiB.
 See the [shared JSON and SSE contract](../sdk-differences.md#shared-http-contract).
 
 ## Ask once
