@@ -1,31 +1,25 @@
 import { descriptionOf, pairedDescription } from '../tools/contract.js';
 import { operationReceipt } from '../tools/receipt.js';
 import type { bindOperation } from '../tools/define.js';
-import type { Conversation } from '../context/conversation.js';
-import type { ModelFacts, ThreadExecution } from '../types/runtime.js';
-import { agentError } from '../transport/errors.js';
+import { snapshot } from '../context/conversation.js';
+import type { ModelFacts, Runtime } from '../types/runtime.js';
+import { errorMessage, type AgentErrorCode } from '../transport/errors.js';
 import { observations } from '../tools/reads.js';
 import type { Fact, Observer } from '../tools/reads.js';
 import { prepareDialogue } from '../conversation/store.js';
 import { isOperation } from '../tools/terminal.js';
 import type { ReadTool } from '../types/tool.js';
 import { answerRead, lookup, checkReads, isRead, evidenceInstructions } from '../tools/reads.js';
-import { isBuiltinReply, replyTools } from '../tools/replies.js';
+import { isBuiltinReply, jsonReplies, replyKind, replyTools } from '../tools/replies.js';
 import type { TextReply } from '../tools/replies.js';
-import type { TurnAccounting } from '../types/result.js';
 import { prepareStructured, structuredRuntime } from './structured.js';
 import type { Tier } from '../types/provider.js';
 import type { ConnectedPlan, Provider } from './structured.js';
 
 type Context = Observer & { context?: object };
 
-interface Outcome extends TurnAccounting {
-  maxStepsReached?: boolean;
-  reply: TextReply | Response;
-}
-
 type BoundPlan = Omit<
-  ConnectedPlan<TextReply | Response, Context>,
+  ConnectedPlan<TextReply | AgentErrorCode, Context>,
   'context' | 'unavailable' | 'aborted' | 'exhausted'
 >;
 type TextPlan = ModelFacts & { provider: Provider; models: Record<Tier, string> };
@@ -73,14 +67,12 @@ export function textPlan(plan: TextPlan, catalog: readonly ReturnType<typeof bin
   };
 }
 
-export function responseRunner(plan: BoundPlan) {
-  async function runWithState(
-    question: string,
-    state: Conversation | undefined,
-    request: ThreadExecution,
-    tools = plan.tools,
-  ): Promise<{ result: Outcome; next?: Conversation }> {
+export function responseRunner(plan: BoundPlan): Runtime['run'] {
+  const typedTools = [...jsonReplies(), ...plan.tools.filter(tool => !replyKind(tool))];
+  return async (question, request, state) => {
     const { signal, observation, context } = request;
+    signal.throwIfAborted();
+    const tools = request.output ? typedTools : plan.tools;
     const allowed = request.activeNames;
     const activeTools = allowed ? tools.filter(t => isBuiltinReply(t) || allowed.includes(t.name)) : tools;
     const active = {
@@ -100,7 +92,10 @@ export function responseRunner(plan: BoundPlan) {
     };
     const { next, ...history } = prepareDialogue(state, question);
     const facts: Fact[] = [...(observation.journal?.restored ?? [])];
-    const result = await structuredRuntime<TextReply | Response, Context>({
+    const { reply, usage, trace, checkpoint, maxStepsReached } = await structuredRuntime<
+      TextReply | AgentErrorCode,
+      Context
+    >({
       ...active,
       ...history,
       context: { [observations]: facts, context },
@@ -108,18 +103,26 @@ export function responseRunner(plan: BoundPlan) {
         observation.receipt = message;
         return { message };
       },
-      aborted: () => agentError('cancelled'),
-      exhausted: reason => (reason === 'budget' ? agentError('budget_exceeded') : agentError('exhausted')),
-      unavailable: () => agentError('unavailable'),
+      aborted: () => 'cancelled',
+      exhausted: reason => (reason === 'budget' ? 'budget_exceeded' : 'exhausted'),
+      unavailable: () => 'unavailable',
     }).ask(question, observation, signal);
-    const { reply, usage, checkpoint } = result;
-    if (!(reply instanceof Response) && !signal.aborted && usage.calls.length > 0 && !usage.budgetStopped) {
-      return { result, next: next(reply.message, checkpoint, facts) };
-    }
-    return { result };
-  }
-  return {
-    runWithState,
-    supportsMaxOutputTokens: plan.connection.supportsMaxOutputTokens,
+    const previous = () => state ?? snapshot({ messages: [] });
+    if (typeof reply === 'string')
+      return { usage, trace, state: previous(), errorCode: reply, reply: errorMessage(reply), maxStepsReached };
+    if (usage.budgetStopped)
+      return {
+        usage,
+        trace,
+        state: previous(),
+        errorCode: 'budget_exceeded',
+        reply: 'The turn reached its token budget.',
+      };
+    return {
+      usage,
+      trace,
+      state: signal.aborted || !usage.calls.length ? previous() : next(reply.message, checkpoint, facts),
+      reply: reply.message,
+    };
   };
 }

@@ -103,7 +103,7 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
       let maxStepsReached = false;
       async function run() {
         function exhausted() {
-          if (ledger.total().budgetStopped) return config.exhausted('budget');
+          if (observation.budgetStopped) return config.exhausted('budget');
           if (signal?.aborted) return config.exhausted();
           if (progress.stopped === 'unavailable') return config.unavailable();
           maxStepsReached = progress.core.remaining() === 0;
@@ -191,7 +191,7 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
           context() {
             return { ...config.context, abortSignal: signal } as Context & StructuredStep;
           },
-          unavailable: () => (progress.stopped || ledger.total().budgetStopped ? exhausted() : config.unavailable()),
+          unavailable: () => (progress.stopped || observation.budgetStopped ? exhausted() : config.unavailable()),
           exhausted,
           aborted: () => config.aborted(),
           declined: config.declined,

@@ -1,7 +1,3 @@
-import { jsonReplies, replyKind } from '../tools/replies.js';
-import { snapshot } from '../context/conversation.js';
-
-import { responseFailure } from '../transport/errors.js';
 import { toolEntries, type ToolOperation } from '../tools/registry.js';
 import type { ModelFacts, Runtime } from '../types/runtime.js';
 import { responseRunner, textPlan, resolveModels } from './response.js';
@@ -31,32 +27,10 @@ export function directAssistant(options: DirectAssistantOptions): Runtime {
   const names = catalog.map(tool => tool.name).sort();
   const settings = textPlan({ ...plan, provider, models: resolveModels(provider) }, catalog);
 
-  const { runWithState, supportsMaxOutputTokens } = responseRunner(settings);
-  const typedTools = [...jsonReplies(), ...settings.tools.filter(tool => !replyKind(tool))];
   return {
     catalog,
     names,
-    supportsMaxOutputTokens,
-    async run(question, thread, state) {
-      thread.signal.throwIfAborted();
-
-      const {
-        result: { reply, usage, trace, maxStepsReached },
-        next,
-      } = await runWithState(question, state, thread, thread.output ? typedTools : undefined);
-      const accounting = {
-        usage,
-        trace,
-        state: next ?? state ?? snapshot({ messages: [] }),
-      };
-      if (reply instanceof Response) {
-        const failure = responseFailure(reply);
-        if (!failure) throw new TypeError('Unexpected provider response');
-        return { ...accounting, ...failure, maxStepsReached };
-      }
-      if (usage.budgetStopped)
-        return { ...accounting, errorCode: 'budget_exceeded', reply: 'The turn reached its token budget.' };
-      return { ...accounting, reply: reply.message };
-    },
+    supportsMaxOutputTokens: settings.connection.supportsMaxOutputTokens,
+    run: responseRunner(settings),
   };
 }
