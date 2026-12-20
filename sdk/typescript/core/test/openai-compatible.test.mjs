@@ -19,9 +19,9 @@ test('compatible generation and independent review share the existing provider c
     baseURL: 'https://example.org/v1/',
     apiKey: 'test',
     model: 'gen',
-    reviewer: 'judge',
+    decide: 'judge',
   });
-  const { transport, jev } = provider(provider.models);
+  const { transport, decide } = provider(provider.models);
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     assert.equal(String(url), 'https://example.org/v1/chat/completions');
@@ -44,7 +44,7 @@ test('compatible generation and independent review share the existing provider c
   assert.deepEqual(requests[0].messages, input);
   assert.equal(requests[0].max_completion_tokens, 40);
   assert.equal(requests[0].tool_choice.function.name, 'stock');
-  const review = await jev({
+  const review = await decide({
     state: {},
     questions: { review: { type: 'choice', instructions: 'Review', criteria: { accept: 'correct' } } },
   });
@@ -67,14 +67,14 @@ test('never dispatch truncated, malformed or unexpected calls', async t => {
 
 test('default reviewer uses the generation model, rejects unknown choices and preserves unknown usage', async t => {
   const provider = openAICompatible({ baseURL: 'https://example.org', apiKey: 'test', model: 'gen' });
-  const { jev } = provider(provider.models);
+  const { decide } = provider(provider.models);
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (_, init) => {
     requests.push(JSON.parse(init.body));
     const { choices } = await response('decide', '{"review":{"choice":"other"}}').json();
     return Response.json({ choices });
   });
-  const result = await jev({ state: {}, questions: { review: { criteria: { accept: 'OK' } } } });
+  const result = await decide({ state: {}, questions: { review: { criteria: { accept: 'OK' } } } });
   assert.equal(result.answers.review, undefined);
   assert.equal(result.usageStatus, 'unknown');
   assert.equal(requests[0].model, 'gen');
@@ -122,7 +122,7 @@ test('single model skips difficulty prediction and a plain reply needs no judgem
     baseURL: 'https://example.org',
     apiKey: 'test',
     model: 'gen',
-    reviewer: 'judge',
+    decide: 'judge',
   });
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (_, init) => {
@@ -151,7 +151,7 @@ test('review failure keeps the rate limit and partial usage', async t => {
       { status: 429, headers: { 'Retry-After': '1' } },
     ),
   );
-  const result = await p(p.models).jev({ state: {}, questions: { review: { criteria: { accept: 'ok' } } } });
+  const result = await p(p.models).decide({ state: {}, questions: { review: { criteria: { accept: 'ok' } } } });
   assert.equal(result.failure, 'rate_limit');
   assert.equal(result.retryAfterMs, 1000);
   assert.equal(result.usageStatus, 'unknown');
@@ -180,7 +180,7 @@ function withReview(primary, reviewer) {
   return {
     ...connection,
     models: primary.models,
-    jev: input => (input.questions.review ? judge.jev(input) : connection.jev(input)),
+    decide: input => (input.questions.review ? judge.decide(input) : connection.decide(input)),
   };
 }
 test('an independent reviewer receives only decision requests and streams no drafts', async t => {
@@ -209,10 +209,10 @@ test('wrapping built-in decisions preserves routing and keeps classification on 
     baseURL: 'https://one.example',
     apiKey: 'one',
     model: 'gen',
-    reviewer: 'router',
+    decide: 'router',
   });
   const connection = primary(primary.models);
-  const model = { ...connection, models: primary.models, jev: connection.jev.bind(connection) };
+  const model = { ...connection, models: primary.models, decide: connection.decide.bind(connection) };
   const reviewer = openAICompatible({ baseURL: 'https://two.example', apiKey: 'two', model: 'judge' });
   const sent = [];
   t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -288,7 +288,7 @@ test('an independent reviewer preserves the generation preset output limit capab
   const model = {
     models: { routine: 'gen', reasoning: 'gen', advanced: 'gen' },
     supportsMaxOutputTokens: true,
-    async jev({ questions }) {
+    async decide({ questions }) {
       assert.ok(questions.difficulty);
       assert.equal(questions.review, undefined);
       return { tokens: 1, answers: { difficulty: { type: 'choice', choice: 'routine', confidence: 1 } } };
@@ -319,7 +319,7 @@ test('a compatible reviewer cannot approve a portable write or reuse a changed p
     baseURL: 'https://example.org',
     apiKey: 'test',
     model: 'gen',
-    reviewer: 'judge',
+    decide: 'judge',
   });
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (_, init) => {
@@ -361,11 +361,11 @@ test('a compatible reviewer cannot approve a portable write or reuse a changed p
 
 test('openAICompatible rejects an empty model even when reviewer is provided', () => {
   assert.throws(
-    () => openAICompatible({ baseURL: 'https://example.org', apiKey: 'test', model: '   ', reviewer: 'judge' }),
+    () => openAICompatible({ baseURL: 'https://example.org', apiKey: 'test', model: '   ', decide: 'judge' }),
     TypeError,
   );
   assert.throws(
-    () => openAICompatible({ baseURL: 'https://example.org', apiKey: 'test', model: 'gen', reviewer: '   ' }),
+    () => openAICompatible({ baseURL: 'https://example.org', apiKey: 'test', model: 'gen', decide: '   ' }),
     TypeError,
   );
   assert.throws(
@@ -376,4 +376,10 @@ test('openAICompatible rejects an empty model even when reviewer is provided', (
     () => openAICompatible({ baseURL: 'https://user@example.org', apiKey: 'test', model: 'gen' }),
     TypeError,
   );
+});
+
+test('legacy decision settings cannot silently route reviews to generation', () => {
+  const options = { baseURL: 'https://example.org', apiKey: 'test', model: 'gen' };
+  assert.throws(() => openAICompatible({ ...options, reviewer: 'judge' }), /decide/);
+  assert.throws(() => openAICompatible({ ...options, jev: async () => undefined }), /decide/);
 });

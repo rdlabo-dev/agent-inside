@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { StructuredTransport, DecisionProvider } from '../types/provider.js';
 
 const models = { routine: 'small', reasoning: 'medium', advanced: 'large' };
-const jev: DecisionProvider = async ({ questions }) => {
+const decide: DecisionProvider = async ({ questions }) => {
   const key = questions.difficulty ? 'difficulty' : 'review';
   return {
     answers: {
@@ -35,8 +35,8 @@ it('allows a previously rejected read after new evidence justifies it', async ()
         : { name: 'answer_question', args: { message: 'both' } },
     ],
   });
-  const decide = vi
-    .fn(jev)
+  const mockDecision = vi
+    .fn(decide)
     .mockResolvedValueOnce({
       tokens: 1,
       answers: { difficulty: { type: 'choice', choice: 'routine', confidence: 1 } },
@@ -45,7 +45,7 @@ it('allows a previously rejected read after new evidence justifies it', async ()
       tokens: 1,
       answers: { review: { type: 'choice', choice: 'arguments', confidence: 1 } },
     });
-  const assistant = createAgent({ model: { models, jev: decide, transport }, tools: { stock } });
+  const assistant = createAgent({ model: { models, decide: mockDecision, transport }, tools: { stock } });
   expect((await assistant.run('compare both')).text).toBe('both');
   expect(seen).toEqual(['red', 'white']);
 });
@@ -65,12 +65,12 @@ it('keeps the complete oversized turn until every summary fragment passes review
   };
   const sources: string[] = [];
   let reject = true;
-  const decide: DecisionProvider = async input => {
+  const mockDecision: DecisionProvider = async input => {
     if (reject && input.state.summary === 'part2') {
       reject = false;
       return { tokens: 1, answers: { review: { type: 'choice', choice: 'retry', confidence: 1 } } };
     }
-    return jev(input);
+    return decide(input);
   };
   const transport: StructuredTransport = async ({ required, input }) => {
     if (required === 'save_summary') {
@@ -86,7 +86,7 @@ it('keeps the complete oversized turn until every summary fragment passes review
     expect(JSON.stringify(input)).not.toContain(long);
     return { status: 'calls', tokens: 1, calls: [{ name: 'answer_question', args: { message: 'ok' } }] };
   };
-  const assistant = createAgent({ model: { models, jev: decide, transport } })
+  const assistant = createAgent({ model: { models, decide: mockDecision, transport } })
     .threads({ conversations })
     .thread({ id: crypto.randomUUID(), scope: ['owner'] });
   const first = await assistant.run('next');
@@ -108,8 +108,8 @@ it.each([-5, NaN, Infinity, 0.5])('stops on invalid classifier usage %s before i
     tokens: 1,
     calls: [{ name: 'answer_question', args: { message: 'ok' } }],
   }));
-  const decide = vi.fn(jev).mockResolvedValueOnce({ tokens, answers: {} });
-  const assistant = createAgent({ model: { models, jev: decide, transport } });
+  const mockDecision = vi.fn(decide).mockResolvedValueOnce({ tokens, answers: {} });
+  const assistant = createAgent({ model: { models, decide: mockDecision, transport } });
   const failed = await assistant.run('invalid', { limits: { tokenBudget: 5 } });
   expect(failed.toResponse().status).toBe(503);
   expect(failed.usage.totalTokens).toBeNull();
@@ -124,7 +124,7 @@ it.each(['stock', 'other'])('drafts after a repeated completed lookup with route
   const stock = tool({ kind: ToolKind.Read, description: 'Stock', inputSchema: z.strictObject({}), execute: lookup });
   const choice = (choice: string) => ({ type: 'choice', choice, confidence: 1 });
   const reviewed: unknown[] = [];
-  const decide: DecisionProvider = async ({ questions, state }) => {
+  const mockDecision: DecisionProvider = async ({ questions, state }) => {
     if (questions.difficulty) return { tokens: 1, answers: { difficulty: choice('routine'), read: choice(route) } };
     reviewed.push(state.proposal);
     return { tokens: 1, answers: { review: choice('accept') } };
@@ -138,7 +138,7 @@ it.each(['stock', 'other'])('drafts after a repeated completed lookup with route
     calls: [script.shift()!],
   }));
   const assistant = createAgent({
-    model: { models, jev: decide, transport },
+    model: { models, decide: mockDecision, transport },
     tools: { stock },
   });
   const result = await assistant.run('stock?');

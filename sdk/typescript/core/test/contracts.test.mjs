@@ -1,6 +1,6 @@
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { sdkOptions, scenarioAgent as createScreen } from '../../../../test/model-fixture.mjs';
+import { openAiModels } from '../../../../examples/typescript/support/models.mjs';
 import { bindOperation } from '../dist/tools/define.js';
-import { createAgent as createScreen } from '@agent-inside/core';
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -46,6 +46,7 @@ function workers() {
       },
     },
     'gw',
+    { models: openAiModels('') },
   );
 }
 
@@ -179,6 +180,7 @@ function actionWorkers(log) {
       },
     },
     'gw',
+    { models: openAiModels('') },
   );
 }
 
@@ -676,10 +678,10 @@ for (const failure of ['classify', 'review', 'abort', 'invalid usage']) {
     const agent = createAgent({
       provider: {
         ...localProvider,
-        async jev(input) {
+        async decide(input) {
           if ((input.questions.difficulty ? 'classify' : 'review') === failure) throw Error('sensitive');
           if (input.questions.review && failure === 'invalid usage') return { tokens: -1, answers: {} };
-          return localProvider.jev(input);
+          return localProvider.decide(input);
         },
       },
       tools,
@@ -744,7 +746,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
     });
     function create() {
       const provider = connect(log);
-      const model = name === 'sdk' ? aiSdk(provider) : provider;
+      const model = name === 'sdk' ? sdkOptions(provider) : provider;
       return createScreen({ model: model, tools: { reserve } }).threads(
         { conversations },
         { version: '1', checkpoints },

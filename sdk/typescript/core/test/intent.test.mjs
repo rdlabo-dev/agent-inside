@@ -1,11 +1,11 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { replay } from '../../../../eval/replay.mjs';
 import { tool } from '@agent-inside/core';
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 
 // Script a plausible but incorrect first proposal. Only the reviewed
 // interpretation may cross the business boundary.
@@ -17,7 +17,7 @@ for (const [question, mistake, expected, value] of [
 ]) {
   test(question + ' rejects the first interpretation before dispatch', async () => {
     const write = mistake === 'cancel' || mistake === 'subtract3';
-    const model = new MockLanguageModelV3({ modelId: 'offline' });
+    const model = new MockLanguageModelV4({ modelId: 'offline' });
     const provider = { models: { routine: model, reasoning: model, advanced: model } };
     const executed = [];
     const proposals = [mistake, expected];
@@ -40,7 +40,7 @@ for (const [question, mistake, expected, value] of [
       };
     };
     const choice = choice => ({ type: 'choice', choice, confidence: 1 });
-    provider.jev = async ({ questions, state }) => {
+    provider.decide = async ({ questions, state }) => {
       if (questions.review) reviews.push(state);
       return {
         tokens: 1,
@@ -76,7 +76,7 @@ for (const [question, mistake, expected, value] of [
       },
     });
     const result = await createAgent({
-      model: aiSdk(provider),
+      model: sdkOptions(provider),
       tools: write ? { lookup, change } : { lookup },
     }).run(question);
     assert.deepEqual(executed, [expected]);
@@ -128,7 +128,7 @@ for (const workers of [true, false]) {
       },
     });
     const agent = createAgent({
-      model: workers ? connection : aiSdk(connection),
+      model: workers ? connection : sdkOptions(connection),
       tools: { reserve },
     });
     const result = await agent.run('Go ahead');
@@ -165,7 +165,7 @@ test('corrected arguments allow a clarification without further review', async (
     preview: assert.fail,
     execute: assert.fail,
   });
-  const result = await createAgent({ model: aiSdk(provider), tools: { reserve } }).run('Reserve blue');
+  const result = await createAgent({ model: sdkOptions(provider), tools: { reserve } }).run('Reserve blue');
   assert.equal(result.text, 'No action taken. Could you clarify your request?');
   assert.equal(prompts.length, 2);
 });
@@ -199,7 +199,7 @@ for (const workers of [true, false]) {
         preview: assert.fail,
         execute: assert.fail,
       });
-      const agent = createAgent({ model: workers ? connection : aiSdk(connection), tools: { reserve } });
+      const agent = createAgent({ model: workers ? connection : sdkOptions(connection), tools: { reserve } });
       const result = await agent.run('Reserve red', { output: z.strictObject({ result: z.string() }) });
       assert.equal(result.output, undefined);
       assert.ok(result.text.startsWith('No action taken.'), result.text);

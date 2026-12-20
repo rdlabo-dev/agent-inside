@@ -1,8 +1,9 @@
+import { createAgent } from '@agent-inside/core/ai-sdk';
+import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
-import { vercelGateway } from '@agent-inside/core/vercel';
+
+import { vercelGateway } from '../../../../examples/typescript/support/vercel.mjs';
 import { tools } from '../../../../examples/typescript/support/inventory.mjs';
 
 test('one Gateway key covers Jev, SDK tool calls, follow-up generation and reviews', async t => {
@@ -37,7 +38,7 @@ test('one Gateway key covers Jev, SDK tool calls, follow-up generation and revie
     });
   });
   const agent = createAgent({
-    model: aiSdk(vercelGateway('test-key'), { reasoning: 'openai/gpt-6.2-sol' }),
+    ...sdkOptions(vercelGateway('test-key'), { reasoning: 'openai/gpt-6.2-sol' }),
     tools,
   });
   const result = await agent.thread().run('red stock?');
@@ -88,7 +89,7 @@ const usage = {
 const valid = { name: 'difficulty', type: 'choice', choice: 'routine', confidence: 0.99 };
 
 test('refusal, unknown names and conflicting decisions never lose billed usage', async t => {
-  const { jev } = vercelGateway('test');
+  const { decide } = vercelGateway('test');
   const responses = [
     [{ type: 'refusal', name: 'difficulty' }],
     [{ ...valid, name: 'unknown' }],
@@ -97,7 +98,7 @@ test('refusal, unknown names and conflicting decisions never lose billed usage',
   ];
   t.mock.method(globalThis, 'fetch', async () => Response.json({ answers: responses.shift(), usage }));
   while (responses.length) {
-    const result = await jev(decision);
+    const result = await decide(decision);
     assert.equal(result.tokens, 3);
     assert.equal(result.cachedInputTokens, 1);
     assert.equal(result.cost, undefined);
@@ -107,7 +108,7 @@ test('refusal, unknown names and conflicting decisions never lose billed usage',
 
 test('invalid credentials, transport failures and missing usage cannot approve a decision', async t => {
   assert.throws(() => vercelGateway(' '), /key/);
-  const { jev } = vercelGateway('test');
+  const { decide } = vercelGateway('test');
   const responses = [
     new Response(null, { status: 429 }),
     new Response('invalid'),
@@ -118,13 +119,13 @@ test('invalid credentials, transport failures and missing usage cannot approve a
     if (!responses.length) throw new TypeError('offline');
     return responses.shift();
   });
-  for (let i = 0; i < 5; i++) assert.equal((await jev(decision))?.answers, undefined);
+  for (let i = 0; i < 5; i++) assert.equal((await decide(decision))?.answers, undefined);
 });
 
 test('total-only decision usage preserves charges without fabricating a price or token breakdown', async t => {
-  const { jev } = vercelGateway('test');
+  const { decide } = vercelGateway('test');
   t.mock.method(globalThis, 'fetch', async () => Response.json({ usage: { total_tokens: 17 }, answers: [valid] }));
-  const result = await jev(decision);
+  const result = await decide(decision);
   assert.equal(result.tokens, 17);
   assert.equal(result.inputTokens, undefined);
   assert.equal(result.outputTokens, undefined);
@@ -164,7 +165,7 @@ test('a refused review cannot authorize an action even with a valid classificati
       warnings: [],
     });
   });
-  const result = await createAgent({ model: aiSdk(vercelGateway('test')), tools: { reserve } }).run('reserve');
+  const result = await createAgent({ ...sdkOptions(vercelGateway('test')), tools: { reserve } }).run('reserve');
   assert.ok(refused > 0);
   assert.equal(approved, 0);
   assert.equal(writes, 0);
@@ -176,7 +177,7 @@ test('a refused review cannot authorize an action even with a valid classificati
 });
 
 test('failed decisions keep partial counts and gateway charges without accepting answers', async t => {
-  const { jev } = vercelGateway('test');
+  const { decide } = vercelGateway('test');
   for (const [status, usage, tokens] of [
     [200, { input_tokens: 22 }, 22],
     [503, { total_tokens: 11 }, 11],
@@ -185,7 +186,7 @@ test('failed decisions keep partial counts and gateway charges without accepting
     const mock = t.mock.method(globalThis, 'fetch', async () =>
       Response.json({ answers: [valid], usage, provider_metadata: { gateway: { cost: 0.01 } } }, { status }),
     );
-    const result = await jev(decision);
+    const result = await decide(decision);
     assert.equal(result.answers, undefined);
     assert.equal(result.usage.tokens, tokens);
     assert.equal(result.usage.cost, 0.01);

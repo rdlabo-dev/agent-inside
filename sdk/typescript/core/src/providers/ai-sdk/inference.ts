@@ -1,7 +1,7 @@
 import policy from '../../loop/policy.js';
 import { modelUsage } from '../inference.js';
 import { unsupported } from './media.js';
-import { generateText, type LanguageModel, type ModelMessage, type ToolSet } from 'ai';
+import { ToolChoiceViolationError, generateText, type LanguageModel, type ModelMessage, type ToolSet } from 'ai';
 import { aiSdkUsage, fromAiSdkResult } from './messages.js';
 import { requestFailed } from '../failure.js';
 import type { usageLedger } from '../../usage/accounting.js';
@@ -33,7 +33,7 @@ export function sdkInference(options: {
     model: LanguageModel,
     result: Awaited<ReturnType<typeof generateText>>,
   ) {
-    const usage = aiSdkUsage(model, result);
+    const usage = aiSdkUsage(model, result.finalStep);
     ledger.add({ stage, ...usage }, signal?.aborted ? 'cancelled' : undefined);
     return usage.tokens;
   }
@@ -56,9 +56,14 @@ export function sdkInference(options: {
       Object.keys(advertised).length > 0 &&
       (ledger.observation.maxParallelReads ?? policy.defaultParallelReads) === 1;
     return generation.run({ model: modelId, messages, system: instructions, replaySafe }, async () => {
+      // v7 rejects a missing mandatory call after reporting usage but before finalStep.
+      let receipt: ReturnType<typeof aiSdkUsage> | undefined;
       const result = await generateText({
         model,
-        system: instructions,
+        onLanguageModelCallEnd({ usage, providerMetadata }) {
+          if (required) receipt = aiSdkUsage(model, { usage, providerMetadata });
+        },
+        instructions,
         messages: messages.slice(),
         tools: advertised,
         ...(singleCall && { providerOptions: { openai: { parallelToolCalls: false } } }),
@@ -66,17 +71,25 @@ export function sdkInference(options: {
         abortSignal: signal,
         maxOutputTokens: options.maxOutputTokens,
         maxRetries: 0,
-      }).catch(failed('generate', modelId));
-      if ('reason' in result) return result;
+      }).catch((error: unknown) => {
+        if (required && receipt && ToolChoiceViolationError.isInstance(error) && error.toolChoice.type === 'required') {
+          ledger.add({ stage: 'generate', ...receipt }, 'failed');
+          if (error.finishReason === 'stop' && replaySafe && !signal?.aborted)
+            return { status: 'calls' as const, calls: [], tokens: receipt.tokens };
+          return { status: 'unavailable' as const, tokens: receipt.tokens };
+        }
+        return failed('generate', modelId)(error);
+      });
+      if ('status' in result) return result;
       // Warning feature names are provider-defined. A text reviewer cannot
       // establish whether the generator actually saw the attachment.
-      if (options.hasAttachments && result.warnings?.some(unsupported)) {
-        const usage = aiSdkUsage(model, result);
+      if (options.hasAttachments && result.finalStep.warnings?.some(unsupported)) {
+        const usage = aiSdkUsage(model, result.finalStep);
         ledger.add({ stage: 'generate', ...usage }, signal?.aborted ? 'cancelled' : 'failed');
         return { status: 'unavailable' as const, tokens: usage.tokens };
       }
       const tokens = record('generate', model, result);
-      return { ...(await fromAiSdkResult(result)), tokens };
+      return { ...(await fromAiSdkResult(result.finalStep)), tokens };
     });
   }
   async function summarize(system: string, prompt: string) {
@@ -85,7 +98,7 @@ export function sdkInference(options: {
     if (!live.fit([{ role: 'user', content: prompt }], limits.get(modelId), system)) return;
     const result = await generateText({
       model,
-      system,
+      instructions: system,
       prompt,
       maxOutputTokens: Math.min(1200, options.maxOutputTokens ?? Infinity),
       maxRetries: 0,

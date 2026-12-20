@@ -16,6 +16,10 @@ test('shared exports retain their identity across entry points', async () => {
     const specifier = pkg.name + path.slice(1);
     const exports = Object.entries(await import(specifier));
     for (const [name, value] of exports) {
+      if (path === './ai-sdk' && name === 'createAgent') {
+        assert.notEqual(value, values.get(name), 'Each factory must enforce its own model contract');
+        continue;
+      }
       if (values.has(name))
         assert.equal(value, values.get(name), specifier + ' must share the implementation of ' + name);
       values.set(name, value);

@@ -332,7 +332,7 @@ it('reads generation cost from OpenRouter without treating an absent cost as zer
     outputTokenDetails: { textTokens: 3, reasoningTokens: 0 },
   };
   const providerMetadata = { openrouter: { usage: { cost: 0.04 } } };
-  expect(aiSdkUsage('test', { totalUsage, providerMetadata })).toEqual({
+  expect(aiSdkUsage('test', { usage: totalUsage, providerMetadata })).toEqual({
     model: 'test',
     inputTokens: 4,
     cachedInputTokens: 0,
@@ -340,19 +340,17 @@ it('reads generation cost from OpenRouter without treating an absent cost as zer
     tokens: 7,
     cost: 0.04,
   });
-  expect(aiSdkUsage('test', { totalUsage, providerMetadata: {} }).cost).toBeUndefined();
+  expect(aiSdkUsage('test', { usage: totalUsage, providerMetadata: {} }).cost).toBeUndefined();
   for (const cost of ['', ' ', '0x20', 'bad', -1, Infinity, false, null]) {
-    expect(aiSdkUsage('test', { totalUsage, providerMetadata: { gateway: { cost } } }).cost).toBeUndefined();
+    expect(aiSdkUsage('test', { usage: totalUsage, providerMetadata: { gateway: { cost } } }).cost).toBeUndefined();
   }
   expect(
-    aiSdkUsage('test', { totalUsage, providerMetadata: { ...providerMetadata, gateway: { cost: '0' } } }).cost,
+    aiSdkUsage('test', { usage: totalUsage, providerMetadata: { ...providerMetadata, gateway: { cost: '0' } } }).cost,
   ).toBe(0);
-  expect(aiSdkUsage('test', { totalUsage, providerMetadata: {}, usage: { raw: { cost: '2.5e-3' } } }).cost).toBe(
+  expect(aiSdkUsage('test', { providerMetadata: {}, usage: { ...totalUsage, raw: { cost: '2.5e-3' } } }).cost).toBe(
     0.0025,
   );
-  expect(
-    aiSdkUsage('test', { totalUsage: { ...totalUsage, totalTokens: undefined }, providerMetadata: {} }).tokens,
-  ).toBe(7);
+  expect(aiSdkUsage('test', { usage: { ...totalUsage, totalTokens: undefined }, providerMetadata: {} }).tokens).toBe(7);
 });
 
 it('pairs feedback by step, tool name and ID, including reused provider IDs', () => {

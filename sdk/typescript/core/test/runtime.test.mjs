@@ -14,7 +14,7 @@ function fixture(steps, verdicts = [], read = 'other') {
   const queries = [];
   const provider = {
     models,
-    jev: async ({ questions }) => ({
+    decide: async ({ questions }) => ({
       tokens: 1,
       cost: 0.001,
       answers: questions.difficulty

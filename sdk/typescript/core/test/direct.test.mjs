@@ -1,3 +1,4 @@
+import { openAiModels } from '../../../../examples/typescript/support/models.mjs';
 import { handleAgent } from '../../../../examples/typescript/server.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -28,6 +29,7 @@ function workers(steps, verdict = 'accept') {
       },
     },
     'gateway',
+    { models: openAiModels('') },
   );
   return { provider, requests };
 }
@@ -180,7 +182,7 @@ test('the shared server checks tenant and user before inference and rebinds auth
     },
   };
   const { provider, requests } = workers([['stock', { sku: 'red' }], answer, ['stock', { sku: 'red' }], answer]);
-  const assistant = inventoryAgent(provider, { conversations });
+  const assistant = inventoryAgent({ model: provider }, { conversations }, createAgent);
   const reads = [];
   const alice = {
     tenantId: 'venue-1',

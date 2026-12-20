@@ -1,3 +1,4 @@
+import { openAiModels } from '../../../../examples/typescript/support/models.mjs';
 import { createAgent } from '@agent-inside/core';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,6 +40,7 @@ for (const oversized of [false, true])
           },
         },
         'offline',
+        { models: openAiModels('') },
       );
       const stock = tool({
         kind: ToolKind.Read,

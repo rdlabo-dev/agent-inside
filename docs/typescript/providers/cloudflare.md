@@ -14,7 +14,7 @@ import { createAgent } from '@agent-inside/core';
 import { workersProvider } from '@agent-inside/core/cloudflare';
 
 // Inside the authenticated Worker handler, where env is available.
-const model = workersProvider(env.AI, env.GATEWAY_ID);
+const model = workersProvider(env.AI, env.GATEWAY_ID, { models: 'gpt-6-luna' });
 const agent = createAgent({ model, tools });
 const thread = agent.thread();
 const turn = await thread.run('A table for four tonight?');
@@ -23,7 +23,7 @@ console.log(turn.text, turn.usage.totalTokens);
 
 If you export the model from a TypeScript library that emits declarations,
 import `type Provider` from `@agent-inside/core` and write
-`export const model: Provider = workersProvider(ai, gatewayId)`.
+`export const model: Provider = workersProvider(ai, gatewayId, { models: 'gpt-6-luna' })`.
 The annotation keeps internal transport types out of your library's `.d.ts` files.
 
 Keep imports at module scope and run the example inside your handler.
@@ -36,7 +36,7 @@ To skip the AI SDK dependency entirely, use the [direct Worker handler](../../..
 with `createAgent` and Zod 4. The restaurant app uses a [scoped reads](../tools.md#define-tools-that-share-a-scope)
 over the same Workers transport.
 
-The direct preset uses `gpt-6-luna`, `gpt-6.1-terra` and `gpt-6.3-astra`.
+Pass one unprefixed model ID or supply `models: { routine, reasoning, advanced }`. The binding adds `openai/` at dispatch.
 Your gateway must have access to the selected models. Choose tiers on the connection.
 For custom request bodies, use the [screen example](../screen.md#use-a-custom-request-and-propose-screen-actions).
 The default output
@@ -72,6 +72,28 @@ handler offline from the repository root after `npm ci`, run
 `node --test sdk/typescript/core/test/worker.test.mjs`. The test supplies a fake
 binding and checks that invalid call IDs prevent inventory reads.
 
+## AI SDK with a binding
+
+If your model supports Chat Completions and structured outputs, use the same binding for generation and decisions without an HTTP token.
+
+```js
+import { createAI } from 'agents/models/ai-sdk';
+import { createAgent } from '@agent-inside/core/ai-sdk';
+
+const gateway = createAI({
+  binding: env.AI,
+  id: env.GATEWAY_ID,
+  skipCache: true,
+  collectLog: false,
+  requestTimeoutMs: 4000,
+});
+const agent = createAgent({ model: gateway(env.MODEL_ID), tools });
+```
+
+Use a qualified model ID for this client. To retain dedicated Jev decisions, pass
+`decide: workersJev(env.AI, env.GATEWAY_ID)` alongside `model`.
+Keep the direct binding for the Responses transport and its per-model settings.
+
 ## Alternative with HTTP credentials
 
 This Worker uses its AI binding for [Jev](https://developers.cloudflare.com/ai/models/typesafe/jev-1.14.0/)
@@ -85,7 +107,7 @@ uses the binding for both.
 Install Core and the host dependencies.
 
 ```sh
-npm install @agent-inside/core 'ai@^6.0.191' 'zod@^4.5.4' @ai-sdk/openai-compatible@2.0.96
+npm install @agent-inside/core 'ai@^7.1.15' 'zod@^4.5.4' @ai-sdk/openai-compatible@3.0.109
 ```
 
 Add the binding to your Worker's `wrangler.toml`:
@@ -109,8 +131,7 @@ storage and a trusted session. Keep the returned
 `threadId` in that session after a successful turn.
 
 ```js
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 import { workersJev } from '@agent-inside/core/cloudflare';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 
@@ -121,11 +142,12 @@ export function ask(env, question, storage, session, tools) {
     apiKey: env.AI_TOKEN,
   });
   const agent = createAgent({
-    model: aiSdk({ model: chat, jev: workersJev(env.AI, env.GATEWAY_ID) }, {
-      routine: env.ROUTINE_MODEL,
-      reasoning: env.REASONING_MODEL,
-      advanced: env.ADVANCED_MODEL,
-    }),
+    model: {
+      routine: chat(env.ROUTINE_MODEL),
+      reasoning: chat(env.REASONING_MODEL),
+      advanced: chat(env.ADVANCED_MODEL),
+    },
+    decide: workersJev(env.AI, env.GATEWAY_ID),
     tools,
   }).threads(storage);
   const scope = [session.tenantId, session.userId];

@@ -237,9 +237,9 @@ const misplacedBudget = { limits: { tokenBudget: 100 }, maxTokens: 0 };
 createAgent({ model: provider, budget: misplacedBudget });
 // @ts-expect-error A run accepts only the remaining token count.
 agent.run('red', { ...settings, budget: misplacedBudget });
-import { aiSdk } from '@agent-inside/core/ai-sdk';
-export const sdkModel = aiSdk('example/model');
-const retained = createAgent({
+import { createAgent as createSdkAgent } from '@agent-inside/core/ai-sdk';
+export const sdkModel = 'example/model';
+const retained = createSdkAgent({
   model: sdkModel,
   tools: { stock: { tool: plain.tools.stock, retain: () => undefined }, reserve: tool(action) },
 });
@@ -247,18 +247,24 @@ retained.threads(storage, interrupts).thread(owner).resume(decision);
 // @ts-expect-error Retained SDK reads are not checkpointable.
 retained.threads(storage, checkpoints);
 declare const useSdk: boolean;
-const scopedSdk = createAgent({ ...options, model: useSdk ? sdkModel : provider });
+const scopedSdk = useSdk
+  ? createSdkAgent({ ...options, model: sdkModel })
+  : createAgent({ ...options, model: provider });
 await scopedSdk.run('stock?', { ...settings });
 // @ts-expect-error Switching models must preserve the service context.
 scopedSdk.run('stock?');
 // @ts-expect-error A single SDK model supplies its own tiers.
-createAgent({ model: sdkModel, models: { routine: 'another' } });
+createSdkAgent({ model: sdkModel, models: { routine: 'another' } });
 // @ts-expect-error A direct reviewer cannot be silently discarded.
-createAgent({ model: sdkModel, reviewer: provider });
-createAgent({ model: aiSdk((await import('@agent-inside/core/vercel')).vercelGateway('test')) }).run('hi', {
+createSdkAgent({ model: sdkModel, reviewer: provider });
+createSdkAgent({ model: 'example/model' }).run('hi', {
   limits: { tokenBudget: 100 },
 });
-const preset = (await import('@agent-inside/core/vercel')).vercelGateway('test');
+const preset = {
+  model: (await import('ai')).createGateway({ apiKey: 'test' }),
+  models: { routine: 'a', reasoning: 'b', advanced: 'c' },
+  decide: async () => undefined,
+};
 
 export function forwarded(options: import('@agent-inside/core').AgentOptions) {
   const agent = createAgent(options);
@@ -398,14 +404,14 @@ tool({ ...arrayTool, inputSchema: z.array(z.number()) });
 // @ts-expect-error Handlers also require object-shaped results after validation.
 tool({ ...arrayTool, inputSchema: z.object({ n: z.number() }).transform(({ n }) => [n]) });
 
-const tiered = aiSdk(preset, { routine: 'example/small' });
-createAgent({ model: tiered }).run('hi', { limits: { tokenBudget: 100 } });
-const tieredProtected = createAgent({ ...options, model: tiered });
+const tiered = { ...preset.models, routine: 'example/small' };
+createSdkAgent({ model: tiered }).run('hi', { limits: { tokenBudget: 100 } });
+const tieredProtected = createSdkAgent({ ...options, model: tiered });
 await tieredProtected.run('stock?', { ...settings });
 // @ts-expect-error Adapter selection must not make the service context optional.
 tieredProtected.run('stock?');
 // @ts-expect-error A connected model already owns its tiers.
-createAgent({ model: tiered, models: { advanced: 'other' } });
+createSdkAgent({ model: tiered, models: { advanced: 'other' } });
 
 const stockChoices = createAgent({
   model: provider,

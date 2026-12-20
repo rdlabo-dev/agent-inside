@@ -5,7 +5,7 @@ import { localProvider } from '../../../../examples/typescript/support/local-pro
 const { createAgent } = core;
 const model = {
   models: { routine: 'a', reasoning: 'b', advanced: 'c' },
-  jev: localProvider.jev,
+  decide: localProvider.decide,
   async transport() {
     return { status: 'calls', tokens: 2, calls: [{ name: 'answer_question', args: { message: 'ok' } }] };
   },

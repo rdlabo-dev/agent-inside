@@ -1,4 +1,5 @@
-import { createAgent, tool } from '@agent-inside/core';
+import { scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
+import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { replay } from '../replay.mjs';
 import { observe } from './observe.mjs';
@@ -66,13 +67,13 @@ function start(model, tools, variant) {
     const provider = model(models);
     return {
       ...provider,
-      jev(input, ...rest) {
+      decide(input, ...rest) {
         const { read, ...questions } = input.questions;
         if (read && variant === 'A') {
           const { wineGuide: _, ...criteria } = read.criteria;
           questions.read = { ...read, criteria };
         }
-        return provider.jev({ ...input, questions }, ...rest);
+        return provider.decide({ ...input, questions }, ...rest);
       },
     };
   }, model);

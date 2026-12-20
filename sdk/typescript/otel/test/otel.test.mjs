@@ -85,8 +85,7 @@ test('overlapping runs isolate parents and close every span despite telemetry fa
   ]);
 });
 
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
 
 test('exporter failures cannot alter a real run or expose its message', async () => {
@@ -112,7 +111,7 @@ test('exporter failures cannot alter a real run or expose its message', async ()
       throw Error('offline');
     },
   };
-  const agent = createAgent({ model: aiSdk(localProvider) });
+  const agent = createAgent({ model: localProvider.models, decide: localProvider.decide });
   const result = await agent.run('private question', { onEvent: openTelemetry({ tracer, meter }) });
   assert.equal(result.finishReason, 'completed');
   assert.ok(ended > 1);
@@ -132,7 +131,7 @@ test('telemetry observes the full response that crossed a per-run limit', async 
     },
   };
   let total;
-  const agent = createAgent({ model: aiSdk(localProvider) });
+  const agent = createAgent({ model: localProvider.models, decide: localProvider.decide });
   const turn = await agent.run('stock?', { limits: { tokenBudget: 2 }, onEvent: openTelemetry({ tracer }) });
   assert.equal(turn.finishReason, 'budget_exceeded');
   assert.ok(turn.usage.totalTokens > 2);

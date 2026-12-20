@@ -1,7 +1,7 @@
+import { sdkOptions } from '../../test/model-fixture.mjs';
 // The native control receives no classifier, reviewer, reference answers or system prompt.
-import { generateText, jsonSchema, Output, stepCountIs } from 'ai';
+import { generateText, jsonSchema, Output, isStepCount } from 'ai';
 import { z } from 'zod';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
 import { bindTools } from '@agent-inside/core/tools';
 import { pathToFileURL } from 'node:url';
 import { modelSchema } from '../../sdk/typescript/core/dist/tools/schema.js';
@@ -60,7 +60,7 @@ export async function nativeWine(model, variant = 'native') {
       tools,
       messages,
       output,
-      stopWhen: stepCountIs(5),
+      stopWhen: isStepCount(5),
       maxRetries: 0,
       maxOutputTokens: 1200,
     });
@@ -89,7 +89,7 @@ if (import.meta.main) {
     const model = live.provider.models.routine;
     const turns =
       id === 'agent' || id === 'single'
-        ? (await run({ channel: 'sdk', live: id === 'single' ? { provider: aiSdk(model) } : live })).turns
+        ? (await run({ channel: 'sdk', live: id === 'single' ? { provider: sdkOptions(model) } : live })).turns
         : await nativeWine(model, id);
     // Preserve the evidence even when the billing service cannot settle immediately.
     // The replay's exact string checks do not grade formatted live answers.

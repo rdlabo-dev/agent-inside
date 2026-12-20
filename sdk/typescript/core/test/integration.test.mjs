@@ -13,7 +13,7 @@ function choice(choice, confidence = 1) {
 }
 function provider(constraint) {
   return {
-    async jev({ questions }) {
+    async decide({ questions }) {
       return {
         tokens: 1,
         answers: questions.difficulty ? { difficulty: choice('routine'), constraint } : { review: choice('accept') },
@@ -165,7 +165,7 @@ test('cached input counts never imply a charge', async () => {
     const turn = await createAgent({
       model: {
         transport: async () => ({ ...sample, ...(await p.transport()), cost }),
-        jev: async input => ({ ...(await p.jev(input)), ...sample, tokens: 5, model: 'small', cost }),
+        decide: async input => ({ ...(await p.decide(input)), ...sample, tokens: 5, model: 'small', cost }),
         models,
       },
     }).run('example');

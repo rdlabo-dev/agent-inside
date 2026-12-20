@@ -1,3 +1,4 @@
+import { openAiModels } from '../../../../examples/typescript/support/models.mjs';
 import { bindOperation } from '../dist/tools/define.js';
 
 import test from 'node:test';
@@ -126,7 +127,11 @@ test('low-level builders never discard permission declarations', () => {
 
 test('reject misplaced auth, including inherited configuration', async () => {
   const auth = {};
-  const model = { models: { routine: 's', reasoning: 'm', advanced: 'l' }, jev: assert.fail, transport: assert.fail };
+  const model = {
+    models: { routine: 's', reasoning: 'm', advanced: 'l' },
+    decide: assert.fail,
+    transport: assert.fail,
+  };
   for (const access of [{ auth }, { principal }, { scope: ['private'] }, { allowedTools: [] }, { permissions: [] }]) {
     assert.throws(() => createPublicAgent({ model, ...access }), /Unsupported agent/);
     assert.throws(() => createPublicAgent(Object.assign(Object.create(access), { model })), /Unsupported agent/);
@@ -140,7 +145,7 @@ test('reject misplaced auth, including inherited configuration', async () => {
 
 test('delivery options cannot silently supply access to direct requests', async () => {
   const models = { routine: 's', reasoning: 'm', advanced: 'l' };
-  const agent = createPublicAgent({ model: { models, jev: assert.fail, transport: assert.fail } });
+  const agent = createPublicAgent({ model: { models, decide: assert.fail, transport: assert.fail } });
   const access = { auth: {}, allowedTools: [] };
   for (const delivery of [access, Object.create(access), Object.defineProperty({}, 'auth', { value: {} })]) {
     const request = new Request('https://example.test', { method: 'POST', body: '{}' });
@@ -151,7 +156,7 @@ test('delivery options cannot silently supply access to direct requests', async 
 test('direct models reject misplaced limits before inference', async () => {
   const model = {
     models: { routine: 'a', reasoning: 'b', advanced: 'c' },
-    jev: assert.fail,
+    decide: assert.fail,
     transport: assert.fail,
   };
   const agent = createPublicAgent({ model });
@@ -264,6 +269,7 @@ test('a Workers read cannot use the membership that offered it after revocation'
       },
     },
     'offline',
+    { models: openAiModels('') },
   );
   const result = await createAgent({ provider, tools }).run('Stock?', { context });
   assert.equal(active, false);
@@ -348,7 +354,7 @@ test('AI SDK offers each automatic forecast with its action', async () => {
   };
   const context = () => ({ write: true });
   const provider = skuProvider('preview_release', value => JSON.stringify(value));
-  provider.jev = skuProvider('other', String).jev;
+  provider.decide = skuProvider('other', String).decide;
   const { lockedStore } = await import('./action-fixture.mjs');
   const agent = createAgent({
     provider,

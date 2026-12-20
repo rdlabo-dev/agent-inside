@@ -1,3 +1,4 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../test/model-fixture.mjs';
 // Offline replay. The app supplies intent, grants and a durable business key.
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
@@ -5,8 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fixture } from './effect-fixture.mjs';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createMcpServer } from '@agent-inside/mcp';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { lockedStore } from '../sdk/typescript/core/test/action-fixture.mjs';
 import { offlineProvider } from '../examples/typescript/support/local-provider.mjs';
 
@@ -48,12 +48,12 @@ async function run(channel, id) {
       calls++;
       return { type: 'tool-call', toolCallId: 'step' + calls, toolName: name, input: JSON.stringify(args) };
     });
-    const jev = provider.jev;
-    provider.jev = input => {
+    const decide = provider.decide;
+    provider.decide = input => {
       decisions++;
-      return jev(input);
+      return decide(input);
     };
-    const thread = createAgent({ model: aiSdk(provider), tools })
+    const thread = createAgent({ model: sdkOptions(provider), tools })
       .threads({ conversations: lockedStore() }, ['stock', 'preview'].includes(name) ? undefined : { version: '1' })
       .thread({ scope: ['shop', 'member'] });
     let first = await thread.run(id === 'correct' ? scenarios.update : scenarios[id]);

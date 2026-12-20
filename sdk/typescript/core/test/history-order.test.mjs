@@ -1,9 +1,10 @@
+import { createAgent } from '@agent-inside/core/ai-sdk';
+import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { snapshot } from '../dist/context/conversation.js';
 import { threadSnapshot } from '../dist/context/snapshot.js';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { actionSdk } from './action-fixture.mjs';
 
 async function render(turns, question, checkpoint) {
@@ -24,7 +25,7 @@ async function render(turns, question, checkpoint) {
       warnings: [],
     };
   };
-  const agent = createAgent({ model: aiSdk(provider) }).threads({ conversations });
+  const agent = createAgent({ ...sdkOptions(provider) }).threads({ conversations });
   const reply = await agent.thread({ scope: ['reader'], id: crypto.randomUUID() }).run(question);
   assert.equal(reply.errorCode, undefined);
   return prompt;

@@ -2,13 +2,19 @@
 
 ## Unreleased
 
+- **Breaking TypeScript provider changes.** Replace the `jev` callback and Chat Completions `reviewer` option with `decide`. For AI SDK models, import `createAgent` and `AgentOptions` from `@agent-inside/core/ai-sdk`. Replace `aiSdk(...)` with `createAgent({ model, decide, tools })`. Pass a model or a full tier map. Use `decisions(model)` in place of `aiSdkDecisions(model)` only when a callback is required. For custom transports, `defineProvider({ models, generate })` assumes tool support. Declare capabilities to support per-run output caps.
+  - Replace `openRouter(key)` and `vercelGateway(key)` with application-selected AI SDK models. For dedicated decisions see [OpenRouter](docs/typescript/providers/openrouter.md) and [Vercel](docs/typescript/providers/vercel.md).
+  - Pass `workersProvider(ai, gatewayId, { models })` a model ID or tier map. To preserve the old tiers use `{ routine: 'gpt-6-luna', reasoning: 'gpt-6.1-terra', advanced: 'gpt-6.3-astra' }`. Prefix each ID with `openai/` for OpenRouter or Vercel.
+
+- **AI SDK 7.** Upgrade the optional AI SDK integration to `ai@^7.1.15` and matching model providers. With strict peer resolution, install `@ai-sdk/provider-utils@^5.0.96` alongside AI SDK. Direct connections remain SDK-free. Only provider-executed hosted tools are accepted. An image signature conflicting with the admitted attachment type is rejected before inference.
+
 - **Breaking Python provider change.** Replace `openai_compatible(...)` and the `[chat]` extra with [`chat(client.chat.completions.create, model=...)`](docs/python/providers/chat-completions.md). Install the client separately. The application now owns credentials, endpoint, retries, redirects, timeouts and client lifetime. Keep `reviewer=` for a second model.
 
 - **Breaking TypeScript type imports.** Six names have been removed. Runtime exports are unchanged by this cleanup.
   - Replace `PortableTools` with `Tools`. Use `const tools = { stock } satisfies Tools` to keep exact keys and per-tool service requirements. Use `Tools<Context>` to enforce a common context.
-  - For AI SDK hosted tools and retention callbacks, replace `const tools: AgentTools = …` with `const tools = { … } satisfies NonNullable<AgentOptions['tools']>`. Import `AgentOptions` from `@agent-inside/core` and the AI SDK adapter from `@agent-inside/core/ai-sdk`. For a standalone callback, type its input explicitly, e.g. `retain(result: unknown)`.
+  - For AI SDK hosted tools and retention callbacks, replace `const tools: AgentTools = …` with `const tools = { … } satisfies NonNullable<AgentOptions['tools']>`. Import the SDK `AgentOptions` from `@agent-inside/core/ai-sdk`. For a standalone callback, type its input explicitly, e.g. `retain(result: unknown)`.
   - Inline `ActionProjection` callbacks in `tool({ …, toModelOutput })` or annotate the callback's result parameter with the business result type.
-  - Infer `ModelCapabilities` in `defineProvider` or use `ProviderOptions<Id>['capabilities'][Id]`.
+  - Infer `ModelCapabilities` in `defineProvider` or use `NonNullable<ProviderOptions<Id>['capabilities']>[Id]`.
   - Replace `JevBinding` with `Parameters<typeof workersJev>[0]`. For `ResponsesBinding` alone, use the host's generation binding type. `workersProvider` requires a `WorkersProviderBinding` that supports both operations.
 
 - **Custom TypeScript authentication.** Under strict function checking, a custom `ResourceAuth.authenticate()` result must accept any tool name in `consumeApproval` and any tool in `challenge`. Accept `name: string` and return `undefined` for unsupported names before checking the exact approval. No change is needed when using `createAuth()`.
@@ -47,8 +53,6 @@
   every list and call. Unsupported tool cursors return `-32602`.
 - Call `bindTools(tools)` without `authenticated`. A missing availability
   rule leaves the binding's `enabled` undefined. MCP enforces explicit access.
-  All `aiSdk` overloads now return `AiSdkConnection`. Keep your own model
-  reference if you previously used the returned `AiSdkModel`.
 - **Breaking changes.** Move `limitTokens` and `limit_tokens` into the run limits
   shown below. Replace Workers `deadlineMs` with `limits.timeoutMs` on each run.
   The per-generation timeout must be at least 1000 ms. Model-specific settings
@@ -60,8 +64,8 @@
 
 - **Breaking changes.** Both SDKs route by capability and report actual
   charges only. Remove model rates and OpenRouter pricing options. A missing
-  charge leaves the total unknown. Use `openRouter` or connect your own
-  [OpenRouter clients](docs/typescript/providers/openrouter.md) with `aiSdk`.
+  charge leaves the total unknown. Connect your own
+  [OpenRouter clients](docs/typescript/providers/openrouter.md) with the AI SDK entry point.
   Read usage on the turn. The AI SDK usage adapter is internal.
 - MCP page size applies to tools alone. Host resource and prompt cursors
   pass through unchanged. Connect a [host approval callback](sdk/typescript/mcp/README.md#host-approval)

@@ -1,4 +1,4 @@
-import { openAiModels } from '../models.js';
+import { modelTiers } from '../models.js';
 import { cachedTokens, FailedDecision } from '../failure.js';
 import { reportedCost } from '../../usage/cost.js';
 import { gatewayResult, record } from './usage.js';
@@ -60,6 +60,8 @@ export function workersJev(ai: Binding<typeof jevModel>, gatewayId: string): Dec
 
 /** Request overrides and the default generation output limit. */
 export interface WorkersProviderOptions {
+  /** OpenAI model IDs without the gateway prefix. */
+  models: string | Readonly<Record<Tier, string>>;
   /** Per-generation timeout in milliseconds, at least 1000. */
   timeoutMs?: number;
   /** Per-model settings cannot exceed an explicit shared output cap. */
@@ -67,7 +69,7 @@ export interface WorkersProviderOptions {
   maxOutputTokens?: number;
 }
 
-interface WorkersRequestOptions extends WorkersProviderOptions {
+interface WorkersRequestOptions extends Omit<WorkersProviderOptions, 'models'> {
   settings: NonNullable<WorkersProviderOptions['settings']>;
 }
 
@@ -96,7 +98,7 @@ export type WorkersProviderBinding = Binding<typeof jevModel> & Binding<Response
 export function workersProvider(
   ai: WorkersProviderBinding,
   gatewayId: string,
-  options: WorkersProviderOptions = {},
+  options: WorkersProviderOptions,
 ): StructuredFactory & { models: Record<Tier, string>; supportsMaxOutputTokens: true } {
   const { timeoutMs, maxOutputTokens } = options;
   if ('deadline' in options || 'deadlineMs' in options) throw new RangeError('Use limits.timeoutMs on each run');
@@ -116,7 +118,7 @@ export function workersProvider(
             : { effort: 'medium', maxOutputTokens: max }),
     });
     return {
-      jev: workersJev(ai, gatewayId),
+      decide: workersJev(ai, gatewayId),
       async transport(query, selected) {
         const { responsesTransport } = await import('../responses.js');
         return responsesTransport((model, body) => request(model, body, query.signal))(query, selected);
@@ -125,6 +127,6 @@ export function workersProvider(
   };
   return Object.assign(connect, {
     supportsMaxOutputTokens: true as const,
-    models: openAiModels(''),
+    models: modelTiers(options.models),
   });
 }

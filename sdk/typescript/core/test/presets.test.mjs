@@ -1,15 +1,17 @@
+import { createAgent as createSdkAgent } from '@agent-inside/core/ai-sdk';
+import { openAiModels } from '../../../../examples/typescript/support/models.mjs';
 import { bindOperation } from '../dist/tools/define.js';
 import { handleAgent } from '../../../../examples/typescript/server.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fixtureAgent as createAgent } from './runtime-fixture.mjs';
-import { openRouter } from '@agent-inside/core/openrouter';
-import { vercelGateway } from '@agent-inside/core/vercel';
+import { openRouter } from '../../../../examples/typescript/support/openrouter.mjs';
+import { vercelGateway } from '../../../../examples/typescript/support/vercel.mjs';
 import { workersJev, workersProvider } from '@agent-inside/core/cloudflare';
 import { tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 import { tool as sdkTool } from 'ai';
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
 import { tools } from '../../../../examples/typescript/support/inventory.mjs';
 
@@ -45,7 +47,7 @@ function fixture(difficulty = 'routine', { logs, textOnly, counts, cost, lookups
     },
   };
   function model(modelId) {
-    return new MockLanguageModelV3({
+    return new MockLanguageModelV4({
       modelId,
       async doGenerate({ prompt }) {
         calls.push({ model: modelId, input: { messages: prompt } });
@@ -78,14 +80,14 @@ function fixture(difficulty = 'routine', { logs, textOnly, counts, cost, lookups
     calls,
     provider: {
       model,
-      jev: workersJev(ai, 'gateway'),
+      decide: workersJev(ai, 'gateway'),
       models: { routine: 'small', reasoning: 'medium', advanced: 'large' },
     },
   };
 }
 
 test('gateway and binding presets select the same model tiers without sharing mutable settings', () => {
-  const direct = workersProvider({}, 'test').models;
+  const direct = workersProvider({}, 'test', { models: openAiModels('') }).models;
   const gateway = vercelGateway('test-key').models;
   const router = openRouter('test-key').models;
   assert.deepEqual(gateway, router);
@@ -297,19 +299,19 @@ test('invalid JavaScript tool definitions fail before any handler can run', () =
     assert.throws(() => createAgent({ provider, tools }), /tool|portable read/i);
   }
   assert.throws(() => createAgent({ provider, sdkTools: { reserve: raw } }), /tool/i);
-  assert.throws(() => createAgent({ model: 'single' }), /aiSdk/);
-  assert.throws(() => createAgent({ provider: { transport() {} } }), /direct model/);
+  assert.throws(() => createSdkAgent({ model: 'single', provider }), /setting: provider/);
+  assert.throws(() => createSdkAgent({ model: { transport() {} } }), /model tiers/);
 });
 
 test('rejects ambiguous reviewer and instruction sources before a turn', () => {
   const provider = openRouter('test');
-  const jev = () => assert.fail('unexpected request');
-  assert.throws(() => createAgent({ provider, jev }), /setting: jev/);
+  const decide = () => assert.fail('unexpected request');
+  assert.throws(() => createSdkAgent({ model: provider, decide }), /model tiers/);
   assert.throws(() => createAgent({ provider, system: 'Keep private' }), /setting: system/);
-  assert.throws(() => createAgent({ provider: { ...provider, jev: undefined } }), /provider.jev/);
-  assert.throws(() => createAgent({ provider: { models: {}, jev } }), /routine/);
-  assert.throws(() => createAgent({ provider: { models: { routine: 'r', reasoning: 'm' }, jev } }), /advanced/);
-  assert.throws(() => createAgent({ provider, models: { routine: {} } }), /routine/);
+  assert.throws(() => createSdkAgent({ model: provider.models, decide: null }), /decision model/);
+  assert.throws(() => createAgent({ provider: { models: {}, decide } }), /routine/);
+  assert.throws(() => createAgent({ provider: { models: { routine: 'r', reasoning: 'm' }, decide } }), /advanced/);
+  assert.throws(() => createSdkAgent({ model: { ...provider.models, routine: {} } }), /routine/);
   assert.throws(
     () =>
       bindOperation({

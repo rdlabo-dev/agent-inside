@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { memoryThreadStore, tool, ToolKind } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 import { inventory, lookup } from '../support/inventory.mjs';
 import { offlineProvider } from '../support/local-provider.mjs';
 
@@ -69,10 +68,11 @@ async function journey(redCount, expected) {
     return result;
   };
   let accepted;
-  const agent = createAgent({ model: aiSdk(provider), tools: { stock: tool(lookup), order } }).threads(
-    { conversations },
-    { version: 'dinner-v1' },
-  );
+  const agent = createAgent({
+    model: provider.models,
+    decide: provider.decide,
+    tools: { stock: tool(lookup), order },
+  }).threads({ conversations }, { version: 'dinner-v1' });
   const thread = agent.thread({ scope: ['restaurant', 'manager'] });
   const context = { inventory: { count: sku => (sku === 'white' ? 20 : redCount) } };
   const run = thread.runStreamed(question, {

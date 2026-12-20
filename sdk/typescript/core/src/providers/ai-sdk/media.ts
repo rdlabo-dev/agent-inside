@@ -1,9 +1,10 @@
+import { detectMediaType } from '@ai-sdk/provider-utils';
 import type { LanguageModel, ModelMessage, UserModelMessage } from 'ai';
 import type { DecisionProvider, Tier } from '../../types/provider.js';
 import type { InputPart, MediaInput } from '../../types/input.js';
 import { InvalidAdmission, UnsupportedMedia } from '../../usage/limits.js';
 
-// AI SDK 6 also forwards V2 provider warnings without normalizing them.
+// Recognize both normalized and provider-specific warning names.
 export function unsupported({ type }: { type: string }) {
   return type === 'unsupported' || type === 'unsupported-setting' || type === 'unsupported-tool';
 }
@@ -42,6 +43,13 @@ export function mediaRouter(models: Record<Tier, LanguageModel>, support?: Media
     return { tier, rule: rules.get(id) };
   });
   return (input: MediaInput) => {
+    // V7 sniffs image bytes even for file parts. Reject mismatches before routing.
+    for (const part of input.parts) {
+      if (part.type === 'text') continue;
+      const detected = detectMediaType({ data: part.data, topLevelType: 'image' });
+      if (detected && detected !== part.mediaType)
+        throw new UnsupportedMedia('Attachment type conflicts with its content');
+    }
     if (review && (!review(input) || input.parts.some(part => part.type === 'file')))
       throw new UnsupportedMedia('The configured reviewer does not accept these attachments');
     const eligible = catalog.filter(({ rule }) => rule?.(input));
@@ -62,7 +70,6 @@ function base64(data: Uint8Array) {
 export function mediaContent(parts: readonly InputPart[]) {
   return parts.map((part): Exclude<UserModelMessage['content'], string>[number] => {
     if (part.type === 'text') return { type: 'text', text: part.text };
-    // An SDK image part can silently override the admitted MIME by sniffing bytes.
     return { type: 'file', data: base64(part.data), mediaType: part.mediaType };
   });
 }

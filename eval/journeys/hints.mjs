@@ -1,7 +1,7 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../test/model-fixture.mjs';
 // Evaluation-only projection. No new tool option or routing rules.
 import assert from 'node:assert/strict';
-import { createAgent, tool } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { summaries } from './review-context.mjs';
 import { instruction } from './review-reads.mjs';
@@ -53,7 +53,7 @@ export async function trial(provider, variant, task) {
     register: read('register', '販売台帳の価格を調べる', { priceJPY: 3480 }),
     guide: read('guide', 'ワインと相性のよい料理を調べる', { pairing: '鴨のロースト' }),
   };
-  const model = aiSdk({
+  const model = sdkOptions({
     models: provider.models,
     model(id) {
       const base = provider.model(id);
@@ -70,11 +70,11 @@ export async function trial(provider, variant, task) {
       };
       return wrapped;
     },
-    async jev(input, signal) {
+    async decide(input, signal) {
       if (!input.questions.review) {
         // Match the graph-free probe when replaying on a regular build.
         const { read, ...questions } = input.questions;
-        return provider.jev({ ...input, questions }, signal);
+        return provider.decide({ ...input, questions }, signal);
       }
       const { tools: signatures, ...state } = input.state;
       const names = offers.at(-1);
@@ -85,7 +85,7 @@ export async function trial(provider, variant, task) {
       if (call && names.includes(call.name) && ['D', 'E'].includes(variant) && Object.hasOwn(notes, call.name))
         state.hint = notes[call.name];
       if (task === 'hidden') assert.ok(!JSON.stringify(state).includes(notes.local));
-      const result = await provider.jev({ ...input, state, questions: { ...input.questions, review } }, signal);
+      const result = await provider.decide({ ...input, state, questions: { ...input.questions, review } }, signal);
       trace.push([call?.name ?? 'answer', result.answers?.review?.choice ?? 'unavailable']);
       return result;
     },

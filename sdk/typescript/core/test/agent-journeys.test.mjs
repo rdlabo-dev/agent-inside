@@ -1,8 +1,8 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { createAgent, tool } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { tool } from '@agent-inside/core';
 import { ReplyTool } from '../dist/tools/replies.js';
 import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
 
@@ -27,7 +27,7 @@ test('one authorized stock read per turn, including streamed and resumed turns',
       return { sku, count: 12 };
     },
   });
-  const agent = createAgent({ model: aiSdk(localProvider), tools: { stock } });
+  const agent = createAgent({ model: sdkOptions(localProvider), tools: { stock } });
   const context = { canRead: true, shop: 'private-shop' };
   const first = await agent.thread().run('red', { context });
   const second = await agent.thread({ id: first.threadId }).runStreamed('blue', { context }).result;
@@ -61,7 +61,7 @@ test('one agent alternates between chat and a validated screen proposal', async 
   const agent = createAgent({
     model: {
       models,
-      jev: localProvider.jev,
+      decide: localProvider.decide,
       async transport() {
         return { status: 'calls', tokens: 2, calls: [{ name: ReplyTool.Answer, args: { message: answers.shift() } }] };
       },
@@ -95,7 +95,7 @@ test('one agent alternates between chat and a validated screen proposal', async 
 
 test('validated screen input cannot supply authority or force a model call', async () => {
   const agent = createAgent({
-    model: { jev: assert.fail, transport: assert.fail, models },
+    model: { decide: assert.fail, transport: assert.fail, models },
     tools: {},
   });
   for (const body of [{ message: 'x', context: {} }, { message: false }])
@@ -103,9 +103,9 @@ test('validated screen input cannot supply authority or force a model call', asy
 });
 test('provider tiers resolve once with overrides before the first turn', async () => {
   const ids = [];
-  const model = aiSdk(
+  const model = sdkOptions(
     {
-      jev: localProvider.jev,
+      decide: localProvider.decide,
       models,
       model(id) {
         ids.push(id);
@@ -124,9 +124,9 @@ test('reply tools see only the current turn context on direct, HTTP and thread c
   let lookup = false;
   const model = {
     models,
-    async jev(input) {
+    async decide(input) {
       sent.push(JSON.stringify(input));
-      const result = await localProvider.jev(input);
+      const result = await localProvider.decide(input);
       delete result.answers.read;
       return result;
     },
@@ -174,7 +174,7 @@ test('handle negotiates JSON and SSE through the same conversation runtime', asy
     inputSchema: z.object({ sku: z.string() }),
     execute: ({ sku }) => ({ sku, count: 12 }),
   });
-  const agent = createAgent({ model: aiSdk(localProvider), tools: { stock } });
+  const agent = createAgent({ model: sdkOptions(localProvider), tools: { stock } });
   for (const accept of ['application/json', 'text/event-stream']) {
     const response = await agent.handle(post({ message: 'red' }, accept));
     assert.equal(response.status, 200);
@@ -197,7 +197,7 @@ test('typed clarification and blocker replies retry invalid JSON and preserve lo
     const agent = createAgent({
       model: {
         models,
-        jev: localProvider.jev,
+        decide: localProvider.decide,
         async transport() {
           const args = {
             message: answers.shift(),

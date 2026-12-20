@@ -20,7 +20,7 @@ function compile(cwd, ...flags) {
 // peer must not be hidden by skipLibCheck or by the checkout's node_modules.
 function checkToolContract(cwd, sdk) {
   const boundaries = { '/tools': ['ToolKind'] };
-  if (sdk) boundaries['/ai-sdk'] = ['tool', 'createAgent'];
+  if (sdk) boundaries['/ai-sdk'] = ['tool', 'aiSdk', 'aiSdkDecisions'];
   const checks = Object.entries(boundaries)
     .map(([entry, names], index) => {
       const path = '@agent-inside/core' + entry;
@@ -104,10 +104,10 @@ const consumers = {
   client: {
     packages: ['core'],
     peers: [],
-    entries: ['', '/client', '/provider', '/tools'],
+    entries: ['', '/client', '/provider', '/tools', '/openrouter', '/vercel'],
   },
   tools: { packages: ['core'], peers: ['zod'], entries: ['/cloudflare'] },
-  runtime: { packages: ['core'], peers: ['ai', 'zod', '@types/node'], entries: ['', '/ai-sdk', '/vercel'] },
+  runtime: { packages: ['core'], peers: ['ai', 'zod', '@types/node'], entries: ['', '/ai-sdk'] },
   mcp: {
     entries: ['/tools'],
     packages: ['core', 'mcp'],
@@ -118,7 +118,6 @@ const consumers = {
     peers: ['@types/node', '@modelcontextprotocol/client'],
   },
   agent: {
-    entries: ['/openrouter'],
     packages: ['core'],
     peers: [
       'valibot',
@@ -126,8 +125,8 @@ const consumers = {
       'zod',
       '@types/node',
       'ai',
+      '@ai-sdk/openai',
       '@openrouter/ai-sdk-provider',
-      '@openrouter/sdk',
     ],
   },
   shared: {
@@ -432,7 +431,7 @@ try {
       import {inventoryAgent,handleInventory} from './server.mjs';
       import {inventory} from './support/inventory.mjs';
       import {localProvider} from './support/local-provider.mjs';
-      const response=await handleInventory(inventoryAgent(localProvider),new Request('https://example.test',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message:'red'})}),{tenantId:'shop',userId:'alice',inventory,canReadStock:true},{});
+      const response=await handleInventory(inventoryAgent({model:localProvider.models,decide:localProvider.decide}),new Request('https://example.test',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message:'red'})}),{tenantId:'shop',userId:'alice',inventory,canReadStock:true},{});
       assert.equal((await response.json()).data.text,'red: 12 bottles');
     `,
         ],
@@ -444,7 +443,18 @@ try {
     assert.ok(!existsSync(join(cwd, 'node_modules/@agent-inside/auth')));
     install(name === 'agent' ? pinned('@cloudflare/workers-types') : tarball('auth'));
     copyFileSync('test/typescript/' + name + '.mts', join(cwd, 'consumer.mts'));
-    // AI SDK 6 fails its own declaration checks with exact optional properties.
+    if (name === 'agent') {
+      // A root import can hide inaccessible types in the standalone SDK entry.
+      copyFileSync('test/typescript/ai-sdk.mts', join(cwd, 'ai-sdk.mts'));
+      compile(
+        cwd,
+        '--declaration',
+        '--emitDeclarationOnly',
+        '--exactOptionalPropertyTypes',
+        '--skipLibCheck',
+        'ai-sdk.mts',
+      );
+    }
     // Check all declarations in strict mode, then the consumer in exact mode as well.
     const modes =
       name === 'agent' ? [[], ['--exactOptionalPropertyTypes', '--skipLibCheck']] : [['--exactOptionalPropertyTypes']];

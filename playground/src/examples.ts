@@ -26,11 +26,11 @@ app = create_mcp_server(
 
   const shared = demo === 'shared';
   if (file === 'agent')
-    return `import { createAgent } from '@agent-inside/core';
-import { type AiSdkConnection } from '@agent-inside/core/ai-sdk';
+    return `import { createAgent } from '@agent-inside/core/ai-sdk';
+import type { LanguageModel } from 'ai';
 import { ${shared ? 'context, ' : ''}tools } from './tools';
 
-export function start(model: AiSdkConnection) {
+export function start(model: LanguageModel) {
   const agent = createAgent({ model, tools });
   const thread = agent.thread(${shared ? "{ scope: ['shop', 'alice'] }" : ''});
   return (message: string) => thread.run(message${shared ? ', { context }' : ''});

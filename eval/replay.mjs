@@ -1,6 +1,7 @@
+import { openAiModels } from '../examples/typescript/support/models.mjs';
 // Synthetic generation and charges for local replay and capturing review inputs.
 import assert from 'node:assert/strict';
-import { MockLanguageModelV3 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 import { workersProvider } from '@agent-inside/core/cloudflare';
 
 export const ids = { routine: 'routine', reasoning: 'reasoning', advanced: 'advanced' };
@@ -60,12 +61,13 @@ export function replay(
         },
       },
       'replay',
+      { models: openAiModels('') },
     );
 
   let step = 0;
   return {
     models: ids,
-    jev: async input => ({
+    decide: async input => ({
       answers: answers(input),
       tokens: 2,
       inputTokens: 1,
@@ -73,7 +75,7 @@ export function replay(
       cost: 0.000001,
     }),
     model: modelId =>
-      new MockLanguageModelV3({
+      new MockLanguageModelV4({
         modelId,
         async doGenerate(input) {
           const { name, args, text, content, calls = name ? [{ name, args }] : [] } = next(input);

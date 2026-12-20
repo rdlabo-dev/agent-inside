@@ -1,15 +1,14 @@
 import { lookup } from './support/inventory.mjs';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core/ai-sdk';
 import { tool } from '@agent-inside/core';
 
 // Define once. No user, credentials or inventory instance is captured.
 const stock = tool({ ...lookup, enabled: ctx => ctx.canReadStock });
 
 // Call once at server initialization.
-export function inventoryAgent(provider, storage) {
-  const agent = createAgent({
-    model: typeof provider === 'function' || 'transport' in provider ? provider : aiSdk(provider),
+export function inventoryAgent(connection, storage, create = createAgent) {
+  const agent = create({
+    ...connection,
     tools: { stock },
   });
   return storage ? agent.threads(storage) : agent;

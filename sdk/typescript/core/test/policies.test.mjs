@@ -1,10 +1,10 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../../../../test/model-fixture.mjs';
 import { offlineProvider } from '../../../../examples/typescript/support/local-provider.mjs';
 import { tool as sdkTool } from 'ai';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
-import { createAgent, tool } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 import { runtime } from '../dist/wasm.js';
 import { runTurn } from '../dist/loop/turn.js';
 
@@ -12,7 +12,7 @@ const models = { routine: 'small', reasoning: 'medium', advanced: 'large' };
 async function unexpected() {
   return assert.fail('Unexpected model call');
 }
-const provider = { models, jev: unexpected };
+const provider = { models, decide: unexpected };
 const structured = { ...provider, transport: unexpected };
 const raw = {
   description: 'Reserve',
@@ -35,12 +35,12 @@ test('model sessions reject unbound action policies in every catalog shape', () 
       },
     },
   ])
-    assert.throws(() => createAgent({ model: aiSdk(provider), ...options }), TypeError);
+    assert.throws(() => createAgent({ model: sdkOptions(provider), ...options }), TypeError);
 });
 
 test('request admission cannot silently disappear on a non-custom request', () => {
   const allow = async () => false;
-  assert.throws(() => createAgent({ model: aiSdk(provider), allow }), /allow/);
+  assert.throws(() => createAgent({ model: sdkOptions(provider), allow }), /allow/);
   assert.throws(() => createAgent({ model: structured, allow }), /allow/);
 });
 
@@ -70,7 +70,7 @@ test('a reviewed read does not authorize the following action', async () => {
       ? { type: 'tool-call', toolCallId: toolName, toolName, input: '{}' }
       : { type: 'text', text: 'Confirmation required.' };
   });
-  const agent = createAgent({ model: aiSdk(model), tools: { stock, reserve } });
+  const agent = createAgent({ model: sdkOptions(model), tools: { stock, reserve } });
   const result = await agent.run('Check stock and reserve');
   assert.equal(result.finishReason, 'completed');
   assert.deepEqual(calls, ['read', 'preview']);
@@ -91,7 +91,7 @@ test('approval metadata cannot be discarded by a dynamic step or an SDK wrapper'
   for (const needsApproval of [true, false, undefined]) {
     const sdk = sdkTool({ inputSchema: raw.inputSchema, needsApproval, execute: () => ++writes });
     for (const reserve of [sdk, { tool: sdk }]) {
-      assert.throws(() => createAgent({ model: aiSdk(provider), tools: { reserve } }), TypeError);
+      assert.throws(() => createAgent({ model: sdkOptions(provider), tools: { reserve } }), TypeError);
       assert.equal(writes, 0);
     }
   }

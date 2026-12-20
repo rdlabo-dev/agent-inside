@@ -3,12 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { snapshot } from '../dist/context/conversation.js';
 
-import { aiSdk, aiSdkDecisions } from '@agent-inside/core/ai-sdk';
-import { MockLanguageModelV3 } from 'ai/test';
+import { createAgent, decisions } from '@agent-inside/core/ai-sdk';
+import { MockLanguageModelV4 } from 'ai/test';
 
 test('model decisions keep usage for both valid and invalid choices', async () => {
   for (const choice of ['accept', 'wrong']) {
-    const model = new MockLanguageModelV3({
+    const model = new MockLanguageModelV4({
       modelId: 'reviewer',
       doGenerate: async () => ({
         content: [{ type: 'text', text: JSON.stringify({ review: choice }) }],
@@ -17,8 +17,8 @@ test('model decisions keep usage for both valid and invalid choices', async () =
         warnings: [],
       }),
     });
-    const jev = aiSdkDecisions(model);
-    const result = await jev({
+    const decide = decisions(model);
+    const result = await decide({
       state: {},
       questions: {
         review: {
@@ -34,7 +34,7 @@ test('model decisions keep usage for both valid and invalid choices', async () =
 });
 
 import { ToolKind } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core';
+
 import { tool } from '@agent-inside/core';
 import { pageToolResult } from '@agent-inside/core/tools';
 import { z } from 'zod';
@@ -51,7 +51,7 @@ function completion(part) {
 test('steering before the first generation invalidates the original read selection', async () => {
   const { localProvider } = await import('../../../../examples/typescript/support/local-provider.mjs');
   const seen = [];
-  const model = new MockLanguageModelV3({
+  const model = new MockLanguageModelV4({
     modelId: 'local',
     async doGenerate({ tools, toolChoice, prompt }) {
       seen.push({ names: tools?.map(tool => tool.name), choice: toolChoice?.type, prompt });
@@ -60,7 +60,8 @@ test('steering before the first generation invalidates the original read selecti
   });
   const read = description => tool({ kind: ToolKind.Read, description, inputSchema: z.object({}), execute: () => 1 });
   const agent = createAgent({
-    model: aiSdk({ models: { routine: model, reasoning: model, advanced: model }, jev: localProvider.jev }),
+    model,
+    decide: localProvider.decide,
     tools: { stock: read('Check stock'), sales: read('Check sales') },
   });
   const stream = agent.runStreamed('Check stock');
@@ -79,8 +80,8 @@ test('routing honors confidence and allows a selected read to finish paging with
     [0.3, false],
     [null, false],
   ]) {
-    const jev = aiSdkDecisions(
-      new MockLanguageModelV3({
+    const decide = decisions(
+      new MockLanguageModelV4({
         modelId: 'judge',
         doGenerate: async ({ responseFormat }) =>
           completion({
@@ -97,7 +98,7 @@ test('routing honors confidence and allows a selected read to finish paging with
     let cursor = null;
     let count = 0;
     function model(modelId) {
-      return new MockLanguageModelV3({
+      return new MockLanguageModelV4({
         modelId,
         async doGenerate({ tools, toolChoice }) {
           seen.push({ modelId, names: tools?.map(t => t.name) ?? [], choice: toolChoice?.type });
@@ -128,10 +129,8 @@ test('routing honors confidence and allows a selected read to finish paging with
       },
     });
     const agent = createAgent({
-      model: aiSdk({
-        models: { routine: model('cheap'), reasoning: model('mid'), advanced: model('top') },
-        jev,
-      }),
+      model: { routine: model('cheap'), reasoning: model('mid'), advanced: model('top') },
+      decide,
       tools: { stock },
     });
     const turn = await agent.run('list stock');
@@ -149,8 +148,8 @@ test('aborting a turn cancels the decision request before any generation', async
   const controller = new AbortController();
   let generated = 0;
   let cancelled = false;
-  const jev = aiSdkDecisions(
-    new MockLanguageModelV3({
+  const decide = decisions(
+    new MockLanguageModelV4({
       modelId: 'judge',
       async doGenerate({ abortSignal }) {
         controller.abort();
@@ -159,14 +158,15 @@ test('aborting a turn cancels the decision request before any generation', async
       },
     }),
   );
-  const model = new MockLanguageModelV3({
+  const model = new MockLanguageModelV4({
     async doGenerate() {
       generated++;
       throw new Error();
     },
   });
   const agent = createAgent({
-    model: aiSdk({ models: { routine: model, reasoning: model, advanced: model }, jev }),
+    model,
+    decide,
   });
   await agent.run('hello', { signal: controller.signal });
   assert.equal(cancelled, true);
@@ -182,7 +182,7 @@ test('a comparison uses all three current pages and no superseded records', asyn
     }));
     let count = 0;
     const prompts = [];
-    const model = new MockLanguageModelV3({
+    const model = new MockLanguageModelV4({
       modelId: 'inventory',
       async doGenerate({ prompt }) {
         prompts.push(JSON.stringify(prompt));
@@ -209,7 +209,7 @@ test('a comparison uses all three current pages and no superseded records', asyn
         return changed && count === 1 ? ['obsolete', ...records] : records;
       },
     });
-    async function jev({ questions }) {
+    async function decide({ questions }) {
       return {
         tokens: 1,
         answers: Object.fromEntries(
@@ -225,7 +225,8 @@ test('a comparison uses all three current pages and no superseded records', asyn
       };
     }
     const agent = createAgent({
-      model: aiSdk({ models: { routine: model, reasoning: model, advanced: model }, jev }),
+      model,
+      decide,
       tools: { stock },
     });
     const turn = await agent.run('Compare the first and last prices', changed ? { limits: { maxSteps: 5 } } : {});

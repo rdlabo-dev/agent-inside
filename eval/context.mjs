@@ -1,11 +1,10 @@
+import { sdkOptions, scenarioAgent as createAgent } from '../test/model-fixture.mjs';
 // Offline payload audit. Measure serialized SDK inputs before provider framing.
 import assert from 'node:assert/strict';
 import prompts from '../sdk/typescript/core/dist/loop/prompts.js';
 import { recallTurns } from './recall.mjs';
 import { scenarios } from './experiments.mjs';
 import { snapshot, prepareConversation, pastEvidence } from '../sdk/typescript/core/dist/context/conversation.js';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
 import { tool } from '@agent-inside/core';
 import { lookup } from '../examples/typescript/support/inventory.mjs';
 import { skuProvider, formatStock } from '../examples/typescript/support/local-provider.mjs';
@@ -21,7 +20,7 @@ for (const [size, selected] of [
   const provider = skuProvider('stock', formatStock);
   const model = provider.models.routine;
   const generate = model.doGenerate;
-  const decide = provider.jev;
+  const decide = provider.decide;
   const stages = [];
   const systems = [];
   model.doGenerate = async request => {
@@ -35,7 +34,7 @@ for (const [size, selected] of [
     });
     return generate(request);
   };
-  provider.jev = async request => {
+  provider.decide = async request => {
     stages.push({ stage: request.questions.review ? 'review' : 'classify', promptBytes: bytes(request) });
     const result = await decide(request);
     if (!selected && result.answers.read) result.answers.read.choice = 'other';
@@ -47,7 +46,7 @@ for (const [size, selected] of [
       tool({ ...lookup, execute: ({ sku }) => ({ sku, count: 12 }) }),
     ]),
   );
-  const agent = createAgent({ model: aiSdk(provider), tools });
+  const agent = createAgent({ model: sdkOptions(provider), tools });
   const result = await agent.run('red');
   assert.equal(result.text, 'red: 12 bottles');
   const generations = stages.filter(s => s.stage === 'generate');

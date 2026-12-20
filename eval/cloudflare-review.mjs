@@ -1,5 +1,5 @@
 import { reviewQuestion } from '../sdk/typescript/core/dist/loop/repair.js';
-import { readChoice } from '../sdk/typescript/core/dist/routing/jev.js';
+import { readChoice } from '../sdk/typescript/core/dist/routing/classifier.js';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { createAgent } from '@agent-inside/core';

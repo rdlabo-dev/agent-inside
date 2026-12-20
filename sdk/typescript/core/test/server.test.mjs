@@ -1,11 +1,12 @@
+import { createAgent } from '@agent-inside/core/ai-sdk';
+import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import { lookup } from '../../../../examples/typescript/support/inventory.mjs';
 import { handleAgent, handleInventory, inventoryAgent } from '../../../../examples/typescript/server.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
 import { ToolKind } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core';
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+
 import { tool } from '@agent-inside/core';
 import { createAgentClient } from '@agent-inside/core/client';
 import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
@@ -26,7 +27,7 @@ function session(user, count, usedTokens = 0) {
 }
 function server(options = {}) {
   const stock = tool({ ...lookup, enabled: ctx => ctx.canReadStock !== false });
-  return createAgent({ model: aiSdk(localProvider), tools: { stock }, ...options });
+  return createAgent({ ...sdkOptions(localProvider), tools: { stock }, ...options });
 }
 
 test('the HTTP adapter rejects invalid and cancelled requests before dispatch', async () => {
@@ -154,10 +155,10 @@ test('a permission snapshot partitions history independently of the token limit'
 });
 
 test('denied reads and raw SDK tools stay out of routing, generation and dispatch', async () => {
-  const { MockLanguageModelV3 } = await import('ai/test');
+  const { MockLanguageModelV4 } = await import('ai/test');
   const emitted = [];
   let calls = 0;
-  const model = new MockLanguageModelV3({
+  const model = new MockLanguageModelV4({
     async doGenerate({ tools }) {
       emitted.push(tools?.map(t => t.name) ?? []);
       const name = emitted.length === 1 ? 'secretRead' : 'secretAction';
@@ -172,14 +173,14 @@ test('denied reads and raw SDK tools stay out of routing, generation and dispatc
   const decisions = [];
   const provider = {
     models: { routine: model, reasoning: model, advanced: model },
-    async jev(input) {
+    async decide(input) {
       decisions.push(input.questions);
-      return localProvider.jev(input);
+      return localProvider.decide(input);
     },
   };
   const options = { description: 'Hidden service', inputSchema: z.object({}), execute: () => ++calls };
   const assistant = createAgent({
-    model: aiSdk(provider),
+    ...sdkOptions(provider),
     tools: {
       secretRead: tool({ ...options, enabled: false, kind: ToolKind.Read }),
       secretAction: tool({
@@ -200,7 +201,7 @@ test('denied reads and raw SDK tools stay out of routing, generation and dispatc
 });
 
 test('the shipped HTTP example uses the shared lookup and isolates changed grants', async () => {
-  const agent = inventoryAgent(localProvider);
+  const agent = inventoryAgent(sdkOptions(localProvider));
   const user = { tenantId: 'shop', userId: 'alice', inventory: { count: () => 12 }, canReadStock: true };
   const session = {};
   for (const count of [12, 10]) {
@@ -219,13 +220,15 @@ test('the shipped HTTP example uses the shared lookup and isolates changed grant
 
 test('the HTTP example enforces per-request limits and clears an invalid stored ID', async () => {
   let calls = 0;
-  const agent = inventoryAgent({
-    ...localProvider,
-    jev(input) {
-      calls++;
-      return localProvider.jev(input);
-    },
-  });
+  const agent = inventoryAgent(
+    sdkOptions({
+      ...localProvider,
+      decide(input) {
+        calls++;
+        return localProvider.decide(input);
+      },
+    }),
+  );
   const session = { threadId: 'bad' };
   const user = {
     tenantId: 'shop',
@@ -249,7 +252,7 @@ test('the HTTP example enforces per-request limits and clears an invalid stored 
 });
 
 test('the first concurrent turns of a session share one thread and a failed request releases the queue', async () => {
-  const agent = inventoryAgent(localProvider);
+  const agent = inventoryAgent(sdkOptions(localProvider));
   const user = { tenantId: 'shop', userId: 'alice', inventory: { count: () => 12 }, canReadStock: true };
   const chat = {};
   const failed = handleInventory(agent, post(), { ...user, limits: [] }, chat);
@@ -287,7 +290,7 @@ test('malformed thread ids do not enter storage or inference', async () => {
 });
 
 test('queued turns capture the ceiling at admission', async () => {
-  const agent = inventoryAgent(localProvider);
+  const agent = inventoryAgent(sdkOptions(localProvider));
   const user = { tenantId: 'shop', userId: 'alice', inventory: { count: () => 12 }, canReadStock: true };
   const chat = {};
   const first = handleInventory(agent, post(), user, chat);
@@ -299,7 +302,7 @@ test('queued turns capture the ceiling at admission', async () => {
 });
 
 test('HTTP translates unsupported attachments and preserves unrelated host errors', async () => {
-  const agent = createAgent({ model: aiSdk(localProvider) });
+  const agent = createAgent({ ...sdkOptions(localProvider) });
   const client = createAgentClient({
     endpoint: 'https://example.test/chat',
     fetch: async (url, init) => (await agent.run(new Request(url, init))).toResponse(),

@@ -1,4 +1,4 @@
-import { aiSdk } from '@agent-inside/core/ai-sdk';
+import { sdkOptions } from '../../test/model-fixture.mjs';
 // Observe each model input before dispatch, even on failed calls and retries.
 export function observe(connection, check) {
   const inspect = (fn, stage) =>
@@ -13,7 +13,7 @@ export function observe(connection, check) {
         const provider = connect(models);
         return {
           ...provider,
-          jev: inspect(provider.jev),
+          decide: inspect(provider.decide),
           transport: inspect(provider.transport, 'generation'),
         };
       }, connect),
@@ -30,9 +30,9 @@ export function observe(connection, check) {
     });
   }
   return {
-    model: aiSdk({
+    model: sdkOptions({
       ...provider,
-      jev: inspect(provider.jev),
+      decide: inspect(provider.decide),
       ...(provider.model
         ? { model: id => wrap(provider.model(id)) }
         : {

@@ -1,7 +1,6 @@
 import { mediaRouter, type MediaReviewer, type MediaSupport } from './media.js';
 import type { ThreadExecution, Runtime, ModelFacts } from '../../types/runtime.js';
 
-import { checkKeys } from '../../utils/options.js';
 import { inputLimits } from '../../context/live-history.js';
 import { managedTools } from './managed-tools.js';
 import { sdkInference } from './inference.js';
@@ -17,79 +16,28 @@ import type { Conversation } from '../../context/conversation.js';
 export type { Conversation } from '../../context/conversation.js';
 import type { LanguageModel } from 'ai';
 import { runModelTurn } from './model-session.js';
-import { jevMessage } from '../../routing/jev.js';
+import { classifierMessage } from '../../routing/classifier.js';
 import type { DecisionProvider, Tier } from '../../types/provider.js';
 import { decisions } from '../../loop/decisions.js';
 import { withUsage } from '../../usage/with-usage.js';
 
-/** A connection supplying models and the Jev decision function. */
-export interface AssistantProvider {
-  media?: MediaSupport;
-  /** Opt in to review of the original image and audio input. */
-  reviewMedia?: MediaReviewer;
-  /** Resolve a model id to a LanguageModel. */
-  model(id: string): LanguageModel;
-  /** The classification and review function. */
-  jev: DecisionProvider;
-}
-
-/** A provider that also ships default model ids per tier. */
-export interface PresetProvider extends AssistantProvider {
-  /** Default model id for each tier; callers may override subsets. */
-  models: Record<Tier, string>;
-}
-
-/** AI SDK models already instantiated by the application. */
-export interface ModelProvider extends Omit<AssistantProvider, 'model'> {
-  models: Record<Tier, LanguageModel>;
-  model?: never;
-  transport?: never;
-}
-
 type ConnectedOptions = ModelFacts & {
   tools?: AssistantTools;
-  provider: ModelProvider | AssistantProvider | PresetProvider;
-  models?: Partial<PresetProvider['models']> | undefined;
+  provider: {
+    models: Record<Tier, LanguageModel>;
+    decide: DecisionProvider;
+    media?: MediaSupport;
+    reviewMedia?: MediaReviewer;
+  };
 };
 
-function resolveModels(provider: ConnectedOptions['provider'], overrides: ConnectedOptions['models']) {
-  if (provider.model === undefined) {
-    if (overrides !== undefined) throw new TypeError('Set models only inside the AI SDK provider');
-    return provider.models;
-  }
-  const ids = { ...('models' in provider ? provider.models : {}), ...overrides };
-  const load = provider.model.bind(provider);
-  function select(tier: Tier) {
-    const id = ids[tier];
-    if (typeof id !== 'string' || !id.trim()) throw new TypeError('Missing model for ' + tier);
-    return load(id);
-  }
-  return { routine: select('routine'), reasoning: select('reasoning'), advanced: select('advanced') };
-}
-
 export function managedRuntime(options: ConnectedOptions, automatic = false): Runtime {
-  checkKeys(options, ['tools', 'models', 'modelInputBytes', 'provider'], 'AI SDK');
-  if (
-    !options.provider ||
-    typeof options.provider !== 'object' ||
-    'transport' in options.provider ||
-    (options.provider.model === undefined
-      ? !('models' in options.provider)
-      : typeof options.provider.model !== 'function')
-  )
-    throw new TypeError('Expected a model provider. Pass direct transports to createAgent as the model.');
-  if (typeof options.provider.jev !== 'function') throw new TypeError('Expected provider.jev');
   const { provider } = options;
   const { media, reviewMedia: reviewer } = provider;
-  const jev = provider.jev.bind(provider);
-  const decide = reviewer?.decide.bind(reviewer);
-  const { routine, reasoning, advanced } = resolveModels(provider, options.models);
+  const decide = provider.decide.bind(provider);
+  const decideMedia = reviewer?.decide.bind(reviewer);
+  const { routine, reasoning, advanced } = provider.models;
   const models = { routine, reasoning, advanced };
-  for (const tier of ['routine', 'reasoning', 'advanced'] as const) {
-    const model = models[tier];
-    if (typeof model === 'string' ? !model.trim() : typeof model?.doGenerate !== 'function')
-      throw new TypeError('Missing or invalid model for ' + tier);
-  }
   const { catalog, hosted, names } = registerTools(options.tools);
   const limits = inputLimits(options.modelInputBytes);
   async function run(question: string, thread: ThreadExecution, state?: Conversation): Promise<ConversationResult> {
@@ -119,8 +67,8 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
     } = decisions(
       question,
       {
-        jev,
-        mediaReview: decide && thread.media ? { decide, parts: thread.media.parts } : undefined,
+        decide,
+        mediaReview: decideMedia && thread.media ? { decide: decideMedia, parts: thread.media.parts } : undefined,
         limitTokens,
       },
       observation,
@@ -147,7 +95,7 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
           ...readOptions(readQuestion),
           context: state?.recent.length
             ? {
-                recent: state.recent.slice(-recentWindow).map(jevMessage),
+                recent: state.recent.slice(-recentWindow).map(classifierMessage),
               }
             : undefined,
         });

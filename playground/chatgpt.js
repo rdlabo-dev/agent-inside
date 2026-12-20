@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join, extname } from 'node:path';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { createOpenAI } from '@ai-sdk/openai';
-import { aiSdkDecisions } from '@agent-inside/core/ai-sdk';
+import { decisions } from '@agent-inside/core/ai-sdk';
 import { EventSourceParserStream } from 'eventsource-parser/stream';
 import { localPythonSession } from './python-node.js';
 import { createSession } from './run.js';
@@ -57,7 +57,11 @@ export function chatProvider(token, slug) {
     },
   });
   const model = client.responses(slug);
-  return { models: { routine: slug, reasoning: slug, advanced: slug }, model: () => model, jev: aiSdkDecisions(model) };
+  return {
+    models: { routine: slug, reasoning: slug, advanced: slug },
+    model: () => model,
+    decide: decisions(model),
+  };
 }
 
 async function json(req) {

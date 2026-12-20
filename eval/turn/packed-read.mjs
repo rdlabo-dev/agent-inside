@@ -1,3 +1,4 @@
+import { openAiModels } from '../../examples/typescript/support/models.mjs';
 // Bundled twice in isolated consumers. Neither variant calls a real model.
 import { z } from 'zod';
 import { workersProvider } from '@agent-inside/core/cloudflare';
@@ -46,6 +47,7 @@ export async function lookup(run) {
       },
     },
     'offline',
+    { models: openAiModels('') },
   );
   const result = await run(
     { provider, tools: { stock }, instructions: 'Count bottles.', limits: { tokenBudget: 12000, maxSteps: 2 } },

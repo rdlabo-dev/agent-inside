@@ -21,7 +21,7 @@ const models = { routine: 'small', reasoning: 'medium', advanced: 'large' };
 function choice(choice: string) {
   return { type: 'choice', choice, confidence: 1 };
 }
-const jev: DecisionProvider = async ({ questions }) => ({
+const decide: DecisionProvider = async ({ questions }) => ({
   tokens: 1,
   answers: questions.difficulty ? { difficulty: choice('routine') } : { review: choice('accept') },
 });
@@ -42,12 +42,12 @@ function call(name: string, args: unknown = {}) {
 }
 
 it('uses only the active reads for classification, generation and evidence guidance', async () => {
-  const decide = vi.fn(jev);
+  const mockDecision = vi.fn(decide);
   const transport = vi.fn<StructuredTransport>(async () => call('answer_question', { message: 'Hello' }));
-  const model = Object.assign(() => ({ jev: decide, transport }), { models });
+  const model = Object.assign(() => ({ decide: mockDecision, transport }), { models });
   const stock = tool({ kind: ToolKind.Read, description: 'Private inventory', enabled: false, execute: () => 1 });
   await createAgent({ model, tools: { stock } }).run('Hello');
-  expect(decide.mock.calls[0]![0].questions.read).toBeUndefined();
+  expect(mockDecision.mock.calls[0]![0].questions.read).toBeUndefined();
   const query = transport.mock.calls[0]![0];
   expect(query.tools.map(tool => tool.name)).not.toContain('stock');
   expect(query.input).not.toContainEqual(
@@ -56,9 +56,9 @@ it('uses only the active reads for classification, generation and evidence guida
 });
 
 it('binds the provider once while reviewing each proposed action without granting approval', async () => {
-  const decide = vi.fn(jev);
+  const mockDecision = vi.fn(decide);
   const transport = vi.fn<StructuredTransport>(async () => call('reserve'));
-  const connect = vi.fn(() => ({ jev: decide, transport }));
+  const connect = vi.fn(() => ({ decide: mockDecision, transport }));
   const execute = vi.fn(() => 'written');
   const reserve = tool({
     kind: ToolKind.Action,
@@ -73,7 +73,7 @@ it('binds the provider once while reviewing each proposed action without grantin
     expect(result.text).toContain('Confirmation required');
   }
   expect(connect).toHaveBeenCalledOnce();
-  expect(decide.mock.calls.filter(([request]) => request.questions.review)).toHaveLength(2);
+  expect(mockDecision.mock.calls.filter(([request]) => request.questions.review)).toHaveLength(2);
   expect(execute).not.toHaveBeenCalled();
 });
 
@@ -86,7 +86,7 @@ it('uses the default tools for an unknown classification and adds retry instruct
     ...common,
     connection: prepareStructured({
       models,
-      provider: { transport, jev: async () => ({ tokens: 1, answers: { review: choice('accept') } }) },
+      provider: { transport, decide: async () => ({ tokens: 1, answers: { review: choice('accept') } }) },
     }),
   }).ask('stock?', new Observation());
   expect(result.reply).toBe('clarify');
@@ -103,7 +103,7 @@ it.each(['abort', 'throw'])('preserves usage on %s', async mode => {
     connection: prepareStructured({
       models,
       provider: {
-        jev,
+        decide,
         async transport() {
           if (mode === 'throw') throw new Error('offline');
           controller.abort();
@@ -122,14 +122,17 @@ it('classifies with the six preceding projected messages and the current questio
     role: i % 2 ? ('assistant' as const) : ('user' as const),
     content: String(i),
   }));
-  const decide = vi.fn(jev);
+  const mockDecision = vi.fn(decide);
   const assistant = structuredRuntime<string>({
     ...common,
     dialogue,
-    connection: prepareStructured({ models, provider: { jev: decide, transport: async () => call('clarify') } }),
+    connection: prepareStructured({
+      models,
+      provider: { decide: mockDecision, transport: async () => call('clarify') },
+    }),
   });
   await assistant.ask('8', new Observation());
-  expect(decide.mock.calls[0]?.[0].state).toEqual({
+  expect(mockDecision.mock.calls[0]?.[0].state).toEqual({
     question: '8',
     hasPriorContext: true,
     dialogue: dialogue.slice(2, 8),
@@ -148,7 +151,7 @@ it('derives read choices and replans a rejected lookup on a stronger model witho
     .mockResolvedValueOnce(call('stock'))
     .mockResolvedValueOnce(call('sales'))
     .mockResolvedValueOnce(call('answer_question', { message: 'right' }));
-  const decide = vi
+  const mockDecision = vi
     .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('retry') } })
@@ -157,12 +160,12 @@ it('derives read choices and replans a rejected lookup on a stronger model witho
   const assistant = structuredRuntime<string | { message: string }>({
     ...common,
     tools: [fallback, reply(ReplyTool.Answer), ...reads.map(asRead)],
-    connection: prepareStructured({ models, provider: { transport, jev: decide } }),
+    connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
   });
   const result = await assistant.ask('sales?', new Observation());
   expect(result.reply).toEqual({ message: 'right' });
   expect(result.usage.totalTokens).toBe(9);
-  expect(decide.mock.calls[0]?.[0].questions.read?.criteria).toEqual({
+  expect(mockDecision.mock.calls[0]?.[0].questions.read?.criteria).toEqual({
     stock: 'Inventory',
     sales: 'Revenue',
     other: expect.any(String),
@@ -183,17 +186,17 @@ it('derives read choices and replans a rejected lookup on a stronger model witho
 
 it('keeps the default plan on an uncertain direct read and rejects reserved names', async () => {
   const transport = vi.fn<StructuredTransport>(async () => call('clarify'));
-  const decide: DecisionProvider = async input =>
+  const mockDecision: DecisionProvider = async input =>
     input.questions.difficulty
       ? {
           tokens: 1,
           answers: { difficulty: choice('routine'), read: { ...choice('lookup'), confidence: 0.79 } },
         }
-      : jev(input);
+      : decide(input);
   const lookup = defineTerminalTool('lookup', 'Lookup', z.object({}), () => 'read');
   const assistant = structuredRuntime<string>({
     ...common,
-    connection: prepareStructured({ models, provider: { transport, jev: decide } }),
+    connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
     tools: [...common.tools, asRead(lookup)],
   });
   expect((await assistant.ask('stock?', new Observation())).reply).toBe('clarify');
@@ -201,7 +204,7 @@ it('keeps the default plan on an uncertain direct read and rejects reserved name
   await expect(
     structuredRuntime<string>({
       ...common,
-      connection: prepareStructured({ models, provider: { jev, transport } }),
+      connection: prepareStructured({ models, provider: { decide, transport } }),
       tools: [...common.tools, ...[lookup, lookup].map(asRead)],
     }).ask('stock?', new Observation()),
   ).rejects.toThrow('unique');
@@ -215,7 +218,7 @@ it('can ask after a narrowed read without restoring unrelated tools', async () =
     .fn<StructuredTransport>()
     .mockResolvedValueOnce(call('stock'))
     .mockResolvedValueOnce(call('ask_user', { message: 'Which day?' }));
-  const decide = vi
+  const mockDecision = vi
     .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('clarify') } })
@@ -224,12 +227,12 @@ it('can ask after a narrowed read without restoring unrelated tools', async () =
     ...common,
     invocationLimits: { maxSteps: 2 },
     tools: [fallback, ask, asRead(stock)],
-    connection: prepareStructured({ models, provider: { transport, jev: decide } }),
+    connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
   });
   expect((await assistant.ask('stock?', new Observation())).reply).toMatchObject({ message: 'Which day?' });
   expect(read).not.toHaveBeenCalled();
   expect(transport.mock.calls.map(([q]) => q.tools.map(t => t.name))).toEqual([['stock'], ['ask_user']]);
-  expect(decide).toHaveBeenCalledTimes(2);
+  expect(mockDecision).toHaveBeenCalledTimes(2);
 });
 
 it.each([undefined, 2])('preserves a final review outage with maxSteps=%s', async maxSteps => {
@@ -239,7 +242,7 @@ it.each([undefined, 2])('preserves a final review outage with maxSteps=%s', asyn
     .fn<StructuredTransport>()
     .mockResolvedValueOnce(call('inventory', { day: 1 }))
     .mockResolvedValueOnce(call('inventory', { day: 2 }));
-  const decide = vi
+  const mockDecision = vi
     .fn<DecisionProvider>()
     .mockResolvedValueOnce({
       tokens: 1,
@@ -250,7 +253,7 @@ it.each([undefined, 2])('preserves a final review outage with maxSteps=%s', asyn
   const agent = structuredRuntime<string>({
     ...common,
     invocationLimits: { maxSteps },
-    connection: prepareStructured({ models, provider: { transport, jev: decide } }),
+    connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
     tools: [...common.tools, asRead(read)],
   });
   expect((await agent.ask('Stock on day 2?', new Observation())).reply).toBe('offline');
@@ -265,18 +268,18 @@ it('never executes rejected parameters repeated with reordered keys', async () =
     .fn<StructuredTransport>()
     .mockResolvedValueOnce(call('stock', { day: 1, sku: 'a' }))
     .mockResolvedValueOnce(call('stock', { sku: 'a', day: 1 }));
-  const decide = vi
+  const mockDecision = vi
     .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('arguments') } });
   const assistant = structuredRuntime<string>({
     ...common,
     tools: [stock],
-    connection: prepareStructured({ models, provider: { transport, jev: decide } }),
+    connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
   });
   expect((await assistant.ask('stock on day 2?', new Observation())).reply).toBe('exhausted');
   expect(read).not.toHaveBeenCalled();
-  expect(decide).toHaveBeenCalledTimes(2);
+  expect(mockDecision).toHaveBeenCalledTimes(2);
   expect(transport.mock.calls[1]![0].input.at(-1)).toEqual({
     role: 'user',
     content: JSON.stringify({ rejectedArguments: { day: 1, sku: 'a' } }),
@@ -292,7 +295,7 @@ it.each(['clarify', 'blocked'] as const)('narrows a %s repair to a trusted reply
     .fn<StructuredTransport>()
     .mockResolvedValueOnce(call('stock'))
     .mockResolvedValueOnce(call(target.name, { message: 'Check the date' }));
-  const decide = vi
+  const mockDecision = vi
     .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice(reason) } })
@@ -300,7 +303,7 @@ it.each(['clarify', 'blocked'] as const)('narrows a %s repair to a trusted reply
   const assistant = structuredRuntime<string | { message: string }>({
     ...common,
     tools: [...replies, fallback, asRead(stock)],
-    connection: prepareStructured({ models, provider: { transport, jev: decide } }),
+    connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
   });
   expect((await assistant.ask('stock?', new Observation())).reply).toMatchObject({ message: 'Check the date' });
   expect(read).not.toHaveBeenCalled();
@@ -316,14 +319,14 @@ it('does not authorize a custom operation named ask_user during a restricted loo
   const stock = defineTerminalTool('stock', 'Stock', z.object({}), execute);
   const custom = defineTerminalTool('ask_user', 'Side effect', z.object({}), execute);
   const transport = vi.fn<StructuredTransport>().mockResolvedValueOnce(call('stock'));
-  const decide = vi
+  const mockDecision = vi
     .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('clarify') } });
   const result = await structuredRuntime<string>({
     ...common,
     tools: [custom, asRead(stock)],
-    connection: prepareStructured({ models, provider: { jev: decide, transport } }),
+    connection: prepareStructured({ models, provider: { decide: mockDecision, transport } }),
   }).ask('stock?', new Observation());
   expect(result.reply).toBe('exhausted');
   expect(transport).toHaveBeenCalledOnce();
@@ -338,7 +341,7 @@ it('restricts a lookup repair to reads in the current selection', async () => {
     .mockResolvedValueOnce(call('write'))
     .mockResolvedValueOnce(call('stock'))
     .mockResolvedValueOnce(call('answer_question', { message: 'verified' }));
-  const decide = vi
+  const mockDecision = vi
     .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('other') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('lookup') } })
@@ -347,7 +350,7 @@ it('restricts a lookup repair to reads in the current selection', async () => {
   const result = await structuredRuntime<string | { message: string }>({
     ...common,
     tools: [asRead(stock), action, reply(ReplyTool.Answer)],
-    connection: prepareStructured({ models, provider: { jev: decide, transport } }),
+    connection: prepareStructured({ models, provider: { decide: mockDecision, transport } }),
   }).ask('stock?', new Observation());
   expect(result.reply).toEqual({ message: 'verified' });
   expect(transport.mock.calls[1]![0]).toMatchObject({ model: 'small', tools: [{ name: 'stock' }] });
@@ -362,7 +365,7 @@ it('keeps clarification available after a rejected direct read is replanned', as
     .mockResolvedValueOnce(call('stock'))
     .mockResolvedValueOnce(call('sales'))
     .mockResolvedValueOnce(call('ask_user', { message: 'Which day?' }));
-  const decide = vi
+  const mockDecision = vi
     .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('lookup') } })
@@ -372,7 +375,7 @@ it('keeps clarification available after a rejected direct read is replanned', as
     ...common,
     tools: [ask, ...reads.map(asRead)],
     invocationLimits: { maxSteps: 4 },
-    connection: prepareStructured({ models, provider: { transport, jev: decide } }),
+    connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
   }).ask('sales?', new Observation());
   expect(result.reply).toMatchObject({ message: 'Which day?' });
   expect(transport.mock.calls[2]![0].tools.map(t => t.name)).toEqual(['ask_user']);
@@ -387,7 +390,7 @@ it.each(Object.values(ReplyTool))('returns %s without spending the last token on
     invocationLimits: { tokenBudget: 4 },
     connection: prepareStructured({
       models,
-      provider: { jev, transport: async () => call(tool.name, { message: 'approved' }) },
+      provider: { decide, transport: async () => call(tool.name, { message: 'approved' }) },
     }),
   }).ask('stock?', new Observation());
   expect(result.reply).toMatchObject({ message: 'approved' });
@@ -402,7 +405,7 @@ it('never treats an operation with a reply name as budget-free', async () => {
     ...common,
     tools: [tool],
     invocationLimits: { tokenBudget: 4 },
-    connection: prepareStructured({ models, provider: { jev, transport: async () => call(tool.name) } }),
+    connection: prepareStructured({ models, provider: { decide, transport: async () => call(tool.name) } }),
   }).ask('stock?', new Observation());
   expect(result.usage.budgetStopped).toBe(true);
   expect(execute).not.toHaveBeenCalled();
@@ -416,14 +419,14 @@ it.each([
   const stock = defineTerminalTool('stock', 'Stock', z.object({}), execute);
   const collision = defineTerminalTool(name, 'Custom operation', z.object({}), execute);
   const transport = vi.fn<StructuredTransport>(async () => call('stock'));
-  const decide = vi
-    .fn(jev)
+  const mockDecision = vi
+    .fn(decide)
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice(reason) } });
   const result = await structuredRuntime({
     ...common,
     tools: [stock, collision],
-    connection: prepareStructured({ models, provider: { transport, jev: decide } }),
+    connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
   }).ask('stock?', new Observation());
   expect(result.reply).toBe('exhausted');
   expect(transport).toHaveBeenCalledOnce();
@@ -442,21 +445,21 @@ it('compares rejected calls after trimming, defaults and stripping unknown field
     .fn<StructuredTransport>()
     .mockResolvedValueOnce(call('stock', { sku: 'white ', ignored: true }))
     .mockResolvedValueOnce(call('stock', { sku: ' white', day: 1 }));
-  const decide = vi
-    .fn(jev)
+  const mockDecision = vi
+    .fn(decide)
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('arguments') } });
   const result = await structuredRuntime({
     ...common,
     invocationLimits: { maxSteps: 2 },
     tools: [stock],
-    connection: prepareStructured({ models, provider: { transport, jev: decide } }),
+    connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
   }).ask('red stock?', new Observation());
   expect(result.reply).toBe('exhausted');
-  expect(decide.mock.calls[1]![0].state.proposal).toEqual({
+  expect(mockDecision.mock.calls[1]![0].state.proposal).toEqual({
     calls: [{ name: 'stock', args: { sku: 'white', day: 1 } }],
   });
-  expect(decide).toHaveBeenCalledTimes(2);
+  expect(mockDecision).toHaveBeenCalledTimes(2);
   expect(execute).not.toHaveBeenCalled();
 });
 
@@ -469,10 +472,10 @@ it('rebuilds only pending context after overflow and reviews the exact retry inp
     if (prompts.length === 1) return { status: 'unavailable', tokens: 3, reason: 'context_length_exceeded' };
     return call('clarify');
   };
-  const decide = vi.fn(jev);
+  const mockDecision = vi.fn(decide);
   const result = await structuredRuntime({
     ...common,
-    connection: prepareStructured({ models, provider: { transport, jev: decide } }),
+    connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
     memory,
   }).ask('current', new Observation());
   expect(result.reply).toBe('clarify');
@@ -482,7 +485,7 @@ it('rebuilds only pending context after overflow and reviews the exact retry inp
   expect(prompts[1]).toContain('missingHistory');
   expect(prompts[1]).toContain('current');
   const retry = JSON.parse(prompts[1]!);
-  const state = decide.mock.calls.at(-1)![0].state;
+  const state = mockDecision.mock.calls.at(-1)![0].state;
   expect(retry.pop()).toEqual({ role: 'user', content: state.question });
   expect(state.messages).toEqual(retry);
   expect(memory.pending[0]?.text).toBe(older);
@@ -497,7 +500,7 @@ it('counts a charged transient failure without exceeding the limit', async () =>
   }));
   const result = await structuredRuntime({
     ...common,
-    connection: prepareStructured({ models, provider: { jev, transport } }),
+    connection: prepareStructured({ models, provider: { decide, transport } }),
     invocationLimits: { tokenBudget: 4 },
   }).ask('current', new Observation());
   expect(result.usage).toMatchObject({ budgetStopped: true, totalTokens: 4 });
@@ -516,7 +519,7 @@ it('refits pending turns when a repair selects a smaller model window', async ()
     connection: prepareStructured({
       models,
       modelInputBytes: { small: 16000, medium: 2000 },
-      provider: { jev, transport },
+      provider: { decide, transport },
     }),
     memory,
   }).ask('current', new Observation());
@@ -532,7 +535,7 @@ it('never removes mandatory input to force a fit', async () => {
   const transport = vi.fn<StructuredTransport>();
   const result = await structuredRuntime({
     ...common,
-    connection: prepareStructured({ models, modelInputBytes: { small: 128 }, provider: { jev, transport } }),
+    connection: prepareStructured({ models, modelInputBytes: { small: 128 }, provider: { decide, transport } }),
   }).ask('€'.repeat(90), new Observation());
   expect(transport).not.toHaveBeenCalled();
   expect(result.reply).toBe('offline');
@@ -548,7 +551,7 @@ it.each([undefined, 2])(
       .mockResolvedValueOnce(call('stock'))
       .mockResolvedValueOnce(call('stock'))
       .mockResolvedValueOnce(call('ask_user', { message: 'Which day?' }));
-    const decide = vi
+    const mockDecision = vi
       .fn<DecisionProvider>()
       .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
       .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('arguments') } })
@@ -557,7 +560,7 @@ it.each([undefined, 2])(
       ...common,
       tools: [reply(ReplyTool.Ask), asRead(read)],
       invocationLimits: { maxSteps },
-      connection: prepareStructured({ models, provider: { transport, jev: decide } }),
+      connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
     }).ask('stock?', new Observation());
     expect(execute).not.toHaveBeenCalled();
     expect(transport).toHaveBeenCalledTimes(maxSteps ?? 3);

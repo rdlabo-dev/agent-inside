@@ -142,7 +142,7 @@ while the chat host decides when to require approval.
 
 Agent Inside streams progress, then sends the final reply. Its optional
 [AI SDK adapter](docs/typescript/providers/README.md#ai-sdk) currently targets
-[AI SDK 6](sdk/typescript/core/package.json). The table compares standalone SDKs.
+[AI SDK 7](sdk/typescript/core/package.json). The table compares standalone SDKs.
 
 An [opt-in chat preview](docs/typescript/tools.md#ask-what-would-change)
 shares the action’s `enabled` check. To give a quote its own access rule or

@@ -9,9 +9,8 @@ Upgrade the Agent Inside packages together and use Node.js 22 or later.
 Update your [Core imports](#core-imports) and replace the [NestJS module](#nestjs)
 if you use it.
 
-Use the root `createAgent` for all model connections. If you imported it
-from `@agent-inside/core/ai-sdk`, keep only the connection there and pass
-`model: aiSdk(languageModel)`. Replace `createAgentHandler` and `createStructuredAgent`
+Import `createAgent` from `@agent-inside/core` for direct providers or
+`@agent-inside/core/ai-sdk` for AI SDK models. Pass the model directly. Replace `createAgentHandler` and `createStructuredAgent`
 with `createAgent({ model, tools })`. Use `typeof agent` for the result.
 Replace `assistant.ask(question, signal)` with `agent.run(question, { signal })`.
 
