@@ -11,6 +11,13 @@
 
 - **Custom TypeScript authentication.** Under strict function checking, a custom `ResourceAuth.authenticate()` result must accept any tool name in `consumeApproval` and any tool in `challenge`. Accept `name: string` and return `undefined` for unsupported names before checking the exact approval. No change is needed when using `createAuth()`.
 
+- **Breaking TypeScript changes.** Remove `scope` from single-turn
+  `agent.run` and `agent.runStreamed`. Keep it on stored threads and HTTP
+  handlers. Remove static `approval: 'required'` and keep `preview` for
+  actions that require confirmation. Dynamic approval results are unchanged.
+  Rename `client.send`'s `context` option to `body`. The wire format and
+  `readAgentRequest` result are unchanged.
+
 - **Legacy MCP clients.** For automatically paged reads with a published
   output schema, only a root `type: "object"` keeps full values and pages
   directly in `structuredContent`. For arrays, scalars and unions such as

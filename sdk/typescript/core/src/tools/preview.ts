@@ -27,7 +27,7 @@ type Preview<I, C> = (input: I, context: ToolContext<C>) => ToolPreview | Promis
 export type ActionPolicy<I, C> =
   | { approval: 'not_required'; preview?: Preview<I, C> }
   /** Explicitly share the display as a read-only chat tool. */
-  | { approval?: 'required' | Requirement<I, C>; previewInChat?: true; preview: Preview<I, C> };
+  | { approval?: Requirement<I, C>; previewInChat?: true; preview: Preview<I, C> };
 
 type Display = Omit<ToolPreview, 'revision'>;
 
@@ -85,7 +85,7 @@ export async function inspectAction<I, C>(
   const requirement =
     typeof options.approval === 'function'
       ? await options.approval(structuredClone(args), { ...request })
-      : options.approval;
+      : (options.approval ?? 'required');
   request.abortSignal?.throwIfAborted();
   if (requirement !== 'required' && requirement !== 'not_required') throw new TypeError('Invalid approval requirement');
   const preview = options.preview && validatePreview(await options.preview(structuredClone(args), { ...request }));

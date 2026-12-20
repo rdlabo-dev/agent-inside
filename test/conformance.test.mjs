@@ -168,7 +168,7 @@ for (const channel of ['workers', 'openrouter', 'sdk', 'mcp'])
         if (scenario.expectedCalls) assert.deepEqual(result.structuredContent, { stock: 12 });
         else assert.equal(result.isError, true);
       } else {
-        const turn = await agent.run('check', { limits: { maxSteps: 2 }, scope: ['shop', 'alice'], context: {} });
+        const turn = await agent.run('check', { limits: { maxSteps: 2 }, context: {} });
         assert.ok(schema, JSON.stringify(turn));
         check(schema);
         if (scenario.expectedCalls) {
@@ -223,7 +223,6 @@ for (const channel of ['sdk', 'workers'])
         kind: 'action',
         description: 'Update reservation',
         inputSchema: z.strictObject({ reservationId: z.string(), guests: z.number().int() }),
-        approval: 'required',
         preview: () => approval.initialPreview,
         execute({ reservationId, guests }, { expectedVersion, idempotencyKey }) {
           writes.push(idempotencyKey);
@@ -280,7 +279,6 @@ for (const channel of ['sdk', 'workers'])
           description: 'Change reservation',
           inputSchema: z.strictObject({ reservationId: z.string(), guests: z.int() }),
           preview: () => approval.initialPreview,
-          approval: 'required',
           execute() {
             writes++;
             return 'Saved';
@@ -321,7 +319,6 @@ for (const channel of ['sdk', 'workers'])
           kind: 'action',
           description: 'Update reservation',
           inputSchema: z.strictObject({ reservationId: z.string(), guests: z.number().int() }),
-          approval: 'required',
           preview: () => current,
           execute(input, { expectedVersion }) {
             executionCount++;
@@ -381,7 +378,7 @@ for (const channel of ['sdk', 'workers'])
     }
   });
 
-for (const mode of ['explicit', 'implicit', 'cancel']) {
+for (const mode of ['dynamic', 'implicit', 'cancel']) {
   test('preview ' + mode + ' cannot grant human approval', async () => {
     const controller = new AbortController();
     let writes = 0;
@@ -393,7 +390,7 @@ for (const mode of ['explicit', 'implicit', 'cancel']) {
           kind: 'action',
           description: 'Update reservation',
           inputSchema: z.object({ reservationId: z.string(), guests: z.number() }),
-          ...(mode !== 'implicit' && { approval: 'required' }),
+          ...(mode === 'dynamic' && { approval: () => 'required' }),
           preview() {
             if (mode === 'cancel') controller.abort();
             return approval.initialPreview;
@@ -433,7 +430,7 @@ for (const mode of ['revoked', 'conflict', 'failed_refresh']) {
           kind: 'action',
           description: 'Update reservation',
           inputSchema: z.object({ reservationId: z.string(), guests: z.number() }),
-          approval: mode === 'conflict' ? 'not_required' : 'required',
+          ...(mode === 'conflict' && { approval: 'not_required' }),
           preview() {
             if (revision === '2' && mode === 'revoked') active = false;
             if (revision === '2' && mode === 'failed_refresh') throw new Error('offline');

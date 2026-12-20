@@ -177,11 +177,10 @@ export function tool(options: object): unknown {
     delete definition.previewInChat;
   }
   if (definition.kind === ToolKind.Action) {
-    if (!('approval' in definition) && typeof definition.preview === 'function') definition.approval = 'required';
     const { approval, preview } = definition;
-    if (approval !== 'required' && approval !== 'not_required' && typeof approval !== 'function')
-      throw new TypeError('Actions require approval');
-    if ((approval !== 'not_required' || 'preview' in definition) && typeof preview !== 'function')
+    if ('approval' in definition && !immediate && typeof approval !== 'function')
+      throw new TypeError('Omit approval to require confirmation, or provide a function or "not_required"');
+    if ((!immediate || 'preview' in definition) && typeof preview !== 'function')
       throw new TypeError('Actions requiring approval need a preview');
   } else if ('approval' in options || 'preview' in options) {
     throw new TypeError('Only actions accept approval and preview');

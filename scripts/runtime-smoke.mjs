@@ -51,7 +51,7 @@ const agent = createAgent({ model, tools: { readStock } }).threads({ conversatio
 const stages = [];
 const client = createAgentClient({
   endpoint: 'https://smoke.test/chat',
-  fetch: async () => agent.runStreamed('How many red bottles?', { scope: ['smoke'] }).toResponse(),
+  fetch: async () => agent.runStreamed('How many red bottles?').toResponse(),
 });
 const reply = await client.send('How many red bottles?', {
   onProgress: stage => stages.push(stage),

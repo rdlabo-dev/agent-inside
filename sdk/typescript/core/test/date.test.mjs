@@ -13,7 +13,6 @@ test('an approved date cannot drift across midnight', async t => {
     kind: ToolKind.Action,
     description: 'Reserve',
     inputSchema,
-    approval: 'required',
     preview: ({ date }) => ({ summary: date, revision: 'v1', changes: {} }),
     execute({ date }) {
       seen.push(date);

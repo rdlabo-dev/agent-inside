@@ -41,7 +41,7 @@ export function fixture(id, mode = 'independent') {
     kind: 'action',
     description: 'Update booking',
     inputSchema: z.strictObject({ guests: z.number().int() }),
-    ...(mode === 'derived' ? { previewInChat: true } : { approval: 'required' }),
+    ...(mode === 'derived' && { previewInChat: true }),
     preview(input) {
       state.previews.push(input.guests);
       return quote(input);
@@ -63,7 +63,6 @@ export function fixture(id, mode = 'independent') {
     kind: 'action',
     description: 'Cancel membership',
     inputSchema: z.object({}),
-    approval: 'required',
     preview: () => ({
       revision: 'internal-plan',
       summary: 'Access ends Dec 31',

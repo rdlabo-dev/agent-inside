@@ -33,7 +33,6 @@ const quote = tool({
 const expense = tool({
   enabled: ctx => ctx.canSubmit,
   kind: ToolKind.Action,
-  approval: 'required',
   description: 'Submit an expense for approval',
   inputSchema,
   preview(input, request) {

@@ -71,7 +71,6 @@ export function bindOperation<S extends ToolInput, Name extends string, Result>(
   }
   if (typeof options.execute !== 'function') throw new TypeError('A tool needs an execute handler');
   if (options.kind === ToolKind.Action) {
-    if (!options.approval) throw new TypeError('Actions require approval');
     return defineAction(name, description, inputSchema, options, io);
   }
   if (options.kind !== ToolKind.Read) throw new TypeError('Use kind "action" for a tool that requires approval');

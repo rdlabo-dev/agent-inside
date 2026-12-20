@@ -64,7 +64,6 @@ it('binds the provider once while reviewing each proposed action without grantin
     kind: ToolKind.Action,
     description: 'Reserve',
     inputSchema: z.strictObject({}),
-    approval: 'required',
     preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
     execute,
   });

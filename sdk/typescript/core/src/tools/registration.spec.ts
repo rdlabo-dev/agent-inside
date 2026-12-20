@@ -12,7 +12,7 @@ test('tool definitions reject misplaced authorization settings', () => {
   // @ts-expect-error Unknown settings must also fail through variables.
   expect(() => tool(unexpected)).toThrow(/permission/);
 });
-test('only an explicit previewInChat shares a preview regardless of approval syntax', async () => {
+test('only an explicit previewInChat shares an approval preview', async () => {
   const options = {
     kind: ToolKind.Action,
     description: 'Book',
@@ -22,14 +22,11 @@ test('only an explicit previewInChat shares a preview regardless of approval syn
       throw Error('unexpected write');
     },
   } as const;
-  for (const variant of [options, { ...options, approval: 'required' as const }]) {
-    expect(Object.keys(chatTools({ book: tool(variant) }))).toEqual(['book']);
-    expect(Object.keys(chatTools({ book: tool({ ...variant, previewInChat: true }) }))).toEqual([
-      'preview_book',
-      'book',
-    ]);
-  }
+  // @ts-expect-error Static approval is required by default.
+  expect(() => tool({ ...options, approval: 'required' })).toThrow(/approval/);
+  expect(Object.keys(chatTools({ book: tool(options) }))).toEqual(['book']);
   const book = tool({ ...options, previewInChat: true });
+  expect(Object.keys(chatTools({ book }))).toEqual(['preview_book', 'book']);
   const prefix = 'a'.repeat(56);
   expect(() => core.createAgent({ model: {} as never, tools: { [prefix + 'a']: book, [prefix + 'b']: book } })).toThrow(
     /Duplicate tool/,

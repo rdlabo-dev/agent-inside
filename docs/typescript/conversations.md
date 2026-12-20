@@ -136,7 +136,6 @@ const reserve = tool({
   description: 'Reserve bottles',
   inputSchema: z.strictObject({ sku: z.string(), quantity: z.number().int().positive() }),
   outputSchema: z.object({ quantity: z.int().nonnegative() }),
-  approval: 'required',
   async preview({ sku, quantity }) {
     const stock = await inventory.find(user, sku);
     if (!stock || quantity > stock.available) throw new Error('Insufficient stock');

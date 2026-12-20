@@ -18,7 +18,6 @@ const raw = {
   description: 'Reserve',
   inputSchema: z.object({}),
   kind: 'action',
-  approval: 'required',
   preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
   execute: unexpected,
 };

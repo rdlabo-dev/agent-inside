@@ -76,7 +76,7 @@ for (const approval of ['required', 'not_required']) {
       kind: 'action',
       description: 'Reserve',
       inputSchema,
-      approval,
+      ...(approval === 'not_required' && { approval }),
       preview({ sku }, request) {
         previews.push({ sku, request });
         return { summary: 'Reserve ' + sku, revision, changes: {} };

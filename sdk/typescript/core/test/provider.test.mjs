@@ -157,7 +157,6 @@ for (const path of ['direct', 'sdk'])
             kind: ToolKind.Action,
             description: 'Update stock',
             inputSchema: z.strictObject({ sku: z.string() }),
-            approval: 'required',
             preview: () => assert.fail('unexpected preview'),
             execute: () => assert.fail('unexpected write'),
           }),

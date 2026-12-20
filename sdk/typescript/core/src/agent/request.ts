@@ -48,17 +48,16 @@ export type ThreadRunOptions<C extends object = object> = ExecutionOptions<C> & 
   scope?: never;
 };
 /** Settings for one turn without stored history. */
-export type RunOptions<C extends object = object> = ExecutionOptions<C> &
-  OwnerOptions & {
-    output?: never;
-    /** Authorized [user, assistant] pairs in chronological order, used only during this turn. */
-    prior?: readonly (readonly [string, string])[];
-  };
-/** HTTP requests can start a new thread, continue one by ID or opt out of persistence. */
-export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior'> & {
-  /** Omit for a new chat. Use null for a run without history. Unknown IDs never start a replacement conversation. */
-  threadId?: string | null | undefined;
+export type RunOptions<C extends object = object> = ThreadRunOptions<C> & {
+  /** Authorized [user, assistant] pairs in chronological order, used only during this turn. */
+  prior?: readonly (readonly [string, string])[];
 };
+/** HTTP requests can start a new thread, continue one by ID or opt out of persistence. */
+export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior' | 'scope'> &
+  OwnerOptions & {
+    /** Omit for a new chat. Use null for a run without history. Unknown IDs never start a replacement conversation. */
+    threadId?: string | null | undefined;
+  };
 export function priorDialogue(prior: RunOptions['prior']) {
   if (prior === undefined) return;
   if (!Array.isArray(prior)) throw new TypeError('Expected prior dialogue pairs');

@@ -363,7 +363,7 @@ test('registration settings cannot silently disappear on threads or runs', async
   for (const key of ['storage', 'tools']) {
     const options = Object.create({ [key]: {} });
     assert.throws(() => agent.thread(options), new RegExp(key));
-    await assert.rejects(agent.run('hi', Object.assign(Object.create(options), { scope: ['local'] })), new RegExp(key));
+    await assert.rejects(agent.run('hi', options), new RegExp(key));
     await assert.rejects(agent.thread({ scope: ['local'] }).runStreamed('hi', options).result, new RegExp(key));
   }
   assert.equal(requests.length, 0);
@@ -404,8 +404,7 @@ for (const kind of ['workers', 'sdk']) {
       provider,
       storage: { conversations: { load: unexpected, save: unexpected, withLock: unexpected } },
     });
-    await assert.rejects(agent.run('hi'), /scope/);
-    const config = { onEvent: event => events.push(event), scope: ['shop'] };
+    const config = { onEvent: event => events.push(event) };
     const stream = agent.runStreamed('hi', config);
     const result = await stream.result;
     assert.equal(result.finishReason, 'completed');
@@ -428,7 +427,7 @@ test('a history-free request cannot bypass a revoked grant or opt out of durable
   const { provider, requests } = setup('workers');
   const scope = ['shop'];
   const agent = createAgent({ provider, tools: {} });
-  const denied = await agent.run('hi', { scope, context: async () => null });
+  const denied = await agent.run('hi', { context: async () => null });
   assert.equal(denied.errorCode, 'forbidden');
   assert.equal(denied.threadId, null);
   const storage = { conversations: { load: assert.fail, save: assert.fail, withLock: assert.fail } };

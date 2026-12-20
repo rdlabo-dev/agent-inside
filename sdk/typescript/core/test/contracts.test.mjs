@@ -53,7 +53,6 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
   for (const mode of ['agent', 'thread', 'agent stream', 'thread stream']) {
     async function run(agent, options) {
       const runner = mode.startsWith('thread') ? agent.thread({ scope: ['local'] }) : agent;
-      if (runner === agent) options = Object.assign(Object.create(options), { scope: ['local'] });
       if (!mode.endsWith('stream')) return runner.run('red', options);
       const { events, result } = runner.runStreamed('red', options);
       let last;
@@ -193,7 +192,7 @@ function testAgentContract(name, connect) {
           kind: ToolKind.Action,
           description: 'Reserve',
           inputSchema: z.strictObject({ sku: z.string() }),
-          approval: resume ? 'required' : 'not_required',
+          ...(!resume && { approval: 'not_required' }),
           preview() {
             if ((!resume || ++approvals > 1) && phase === 'approve') throw Error('private approval error');
             return { summary: 'Reserve red', revision: '1', changes: {} };
@@ -280,7 +279,7 @@ function testAgentContract(name, connect) {
         kind: ToolKind.Action,
         description: 'Reserve',
         inputSchema: z.strictObject({ sku: z.string() }),
-        approval: mode === 'denied' ? 'required' : 'not_required',
+        ...(mode !== 'denied' && { approval: 'not_required' }),
         preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
         execute() {
           writes++;
@@ -447,12 +446,11 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
       }),
     };
     const context = () => ({ ...principal, canRead });
-    const scope = ['shop', 'alice', 'A'];
     const create = () => createAgent({ provider: connect(), tools: { stock } });
-    await create().run('red', { scope, context });
+    await create().run('red', { context });
     assert.deepEqual(calls, []);
     canRead = true;
-    const result = await create().runStreamed('red', { scope, context }).result;
+    const result = await create().runStreamed('red', { context }).result;
     assert.equal(result.finishReason, 'completed');
     assert.deepEqual(calls, ['A']);
   });
@@ -494,8 +492,8 @@ for (const [transport, connect] of Object.entries({ direct: workers, sdk: () => 
         onEvent: e => observed.push(e),
       };
       const invoke = {
-        run: () => agent.run('red', { scope, ...settings }),
-        runStreamed: () => agent.runStreamed('red', { scope, ...settings }).result,
+        run: () => agent.run('red', settings),
+        runStreamed: () => agent.runStreamed('red', settings).result,
         thread: () => agent.thread({ scope }).run('red', settings),
         reopen: () => agent.thread({ id: crypto.randomUUID(), scope }).runStreamed('red', settings).result,
       };
@@ -629,8 +627,8 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
     });
     const turns = [
       await agent.thread({ scope: ['local'] }).run('red', { onEvent: e => events.push(e) }),
-      await agent.run('red', { onEvent: e => events.push(e), scope: ['local'], limits: { tokenBudget: 0 } }),
-      await agent.run('red', { onEvent: e => events.push(e), scope: ['local'], signal: AbortSignal.abort() }),
+      await agent.run('red', { onEvent: e => events.push(e), limits: { tokenBudget: 0 } }),
+      await agent.run('red', { onEvent: e => events.push(e), signal: AbortSignal.abort() }),
     ];
     const ends = events.filter(e => e.type === 'run.completed');
     assert.deepEqual(
@@ -716,7 +714,6 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       kind: ToolKind.Action,
       description: 'Reserve',
       inputSchema: z.object({ sku: z.string().default(() => String(++defaults)) }),
-      approval: 'required',
       preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
       execute() {},
     });
@@ -739,7 +736,6 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       kind: ToolKind.Action,
       description: 'reserve',
       inputSchema: z.object({ sku: z.string() }),
-      approval: 'required',
       preview: ({ sku }) => ({ summary: 'Reserve ' + sku, revision: current, changes: {} }),
       execute(args, ctx) {
         writes.push({ args, key: ctx.idempotencyKey, version: ctx.expectedVersion });
@@ -977,7 +973,6 @@ for (const [name, connect] of Object.entries({ sdk: actionSdk, direct: actionWor
           kind: ToolKind.Action,
           description: 'Reserve',
           inputSchema: z.object({ sku: z.string().transform(value => value + '!') }),
-          approval: 'required',
           preview: args => ({ summary: args.sku, revision: 'stock1', changes: {} }),
           execute(args, { context }) {
             assert.equal(args.sku, 'red!');
@@ -1032,7 +1027,6 @@ test('direct approval needs no model output capability', async () => {
     kind: ToolKind.Action,
     description: 'Reserve',
     inputSchema: z.object({ sku: z.string() }),
-    approval: 'required',
     preview: () => ({ summary: 'red', revision: '1', changes: {} }),
     execute: () => ++writes,
   });

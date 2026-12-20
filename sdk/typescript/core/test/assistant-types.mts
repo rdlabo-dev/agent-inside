@@ -22,8 +22,6 @@ const agent: Agent<object> = createAgent(config);
 (await agent.thread().run('reserve one')).text satisfies string;
 // @ts-expect-error A write cannot run without a confirmation policy.
 tool({ ...base, kind: ToolKind.Action, execute: () => 1 });
-// @ts-expect-error Static approval requires a preview.
-tool({ ...base, kind: ToolKind.Action, approval: 'required', execute: () => 1 });
 // @ts-expect-error Dynamic approval can request confirmation and requires a preview.
 tool({ ...base, kind: ToolKind.Action, approval: () => 'not_required' as const, execute: () => 1 });
 // @ts-expect-error The old boolean approval handler cannot be merged with the new policy.
@@ -165,14 +163,13 @@ const server = createAgent({ model: direct, tools: { scopedStock } });
 server satisfies Agent<InventoryContext>;
 const req = 'red';
 server.run(req, {
-  scope: ['a'],
   context: { inventory: { count: () => 2 } },
   limits: { tokenBudget: 9 },
 });
 // @ts-expect-error Context-bound tools require a request.
 server.run(req);
 // @ts-expect-error The authorized inventory is required.
-server.run(req, { scope: ['a'], context: {} });
+server.run(req, { context: {} });
 server.run(req, { context: { inventory: { count: () => 2 } } });
 
 const withAction = operation({
@@ -185,24 +182,25 @@ const withAction = operation({
   execute: ({ sku }, { context }) => context.inventory.count(sku),
 });
 const shared = createAgent({ model: aiSdk(preset), tools: { scopedStock, withAction, note } });
-shared.run(req, { scope: ['shop', 'user'], context: { inventory: { count: () => 42 } } });
+shared.run(req, { context: { inventory: { count: () => 42 } } });
 // @ts-expect-error Every turn must bind the current authorization.
 shared.thread().run(req);
 // @ts-expect-error Missing inventory on AI SDK connections.
-shared.run(req, { scope: ['a'], context: {} });
+shared.run(req, { context: {} });
 
-const scopeOptions = { scope: ['shop'] as const, context: { inventory: { count: () => 1 } } };
-shared.run(req, { ...scopeOptions });
+const runOptions = { context: { inventory: { count: () => 1 } } };
+const scopeOptions = { scope: ['shop'] as const, ...runOptions };
+shared.run(req, { ...runOptions });
 // @ts-expect-error Availability belongs to the tool, even for a registered name.
-shared.run(req, { ...scopeOptions, allowedTools: ['note'] });
-createAgent({ model: aiSdk(preset), tools: portableTools }).run(req, scopeOptions);
+shared.run(req, { ...runOptions, allowedTools: ['note'] });
+createAgent({ model: aiSdk(preset), tools: portableTools }).run(req, runOptions);
 
 const scopedConfig: AgentOptions<InventoryContext, 'stock'> = {
   model: direct,
   tools: { stock: scopedStock },
 };
 const scopedAgent = createAgent(scopedConfig);
-scopedAgent.run(req, { ...scopeOptions });
+scopedAgent.run(req, { ...runOptions });
 
 import { FinishReason, type RunResult } from '@agent-inside/core';
 const resumed = shared.thread({ id: 'id', scope: ['tenant', 'user'] });
@@ -224,7 +222,7 @@ if (completed.finishReason === FinishReason.Completed) {
   completed.errorCode satisfies string;
 }
 // @ts-expect-error The caller owns balances and passes only a per-run limit.
-shared.run(req, { ...scopeOptions, budget: { limitTokens: 20, scope: 'org' } });
+shared.run(req, { ...runOptions, budget: { limitTokens: 20, scope: 'org' } });
 
 import { createAgentClient, createReplyDecoder, type ClientResult } from '@agent-inside/core/client';
 const browser = await createAgentClient({ endpoint: '/chat' }).send('red');
@@ -276,7 +274,7 @@ const combinedTools = { scopedStock, price };
 const combined = createAgent({ model: selectedProvider, tools: combinedTools });
 combined.run(req, { context: { ...scopeOptions.context, prices: { red: 2 } } });
 // @ts-expect-error Both services must be supplied.
-combined.run(req, scopeOptions);
+combined.run(req, runOptions);
 
 createAgent({ model: direct, tools: {} }).run(req);
 createAgent({
@@ -342,7 +340,7 @@ createAgent(misplacedData);
 createAgent({ model: aiSdk(preset) }).run('check', { ephemeral: { selected: [1, 'id'] } });
 
 const mixedServices = createAgent({ model: aiSdk(connection), tools: { scopedStock, check } });
-mixedServices.run(req, { ...scopeOptions });
+mixedServices.run(req, { ...runOptions });
 // @ts-expect-error Portable entries still require their context in a mixed catalog.
 mixedServices.run(req);
 // @ts-expect-error Direct providers cannot run SDK tools.
@@ -355,7 +353,7 @@ server.thread(wrongScope);
 
 mixedServices.thread().run(req, { context: scopeOptions.context });
 const mixedDirect = createAgent({ model: direct, tools: { scopedStock, reserve: action } });
-mixedDirect.run(req, scopeOptions);
+mixedDirect.run(req, runOptions);
 // @ts-expect-error A bound direct action does not make inventory optional.
 mixedDirect.run(req);
 
@@ -383,7 +381,7 @@ const durable = createAgent({ model: durableMixed.model, tools: { scopedStock } 
 );
 
 // @ts-expect-error Checkpointed turns require a thread.
-durable.run(req, scopeOptions);
+durable.run(req, runOptions);
 // @ts-expect-error Streaming cannot bypass checkpoints.
 durable.runStreamed(req, scopeOptions);
 const dictionary = z.record(z.string(), z.string());
@@ -433,9 +431,10 @@ const storedAgent = createAgent({
 storedAgent.thread();
 // @ts-expect-error An arbitrary conversation ID is not an owner.
 storedAgent.runStreamed('red', { threadId: 'other' });
-(await storedAgent.run('red', { scope: ['tenant', 'staff'] })).threadId satisfies null;
-// @ts-expect-error Shared storage requires a scope for billing.
-storedAgent.run('red');
+(await storedAgent.run('red')).threadId satisfies null;
+(await storedAgent.runStreamed('red').result).threadId satisfies null;
+// @ts-expect-error Single turns cannot select a history owner.
+storedAgent.run('red', { scope: ['tenant', 'staff'] });
 // @ts-expect-error Reopening a stored thread requires its owner.
 storedAgent.thread({ id: crypto.randomUUID() });
 (await storedAgent.thread({ scope: ['shop'] }).run('red')).threadId satisfies string;

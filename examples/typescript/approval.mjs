@@ -25,7 +25,6 @@ const update = tool({
   kind: ToolKind.Action,
   description: 'Change the party size of the selected booking',
   inputSchema,
-  approval: 'required',
   preview({ guests }, { context }) {
     const current = context.current();
     return {

@@ -67,7 +67,9 @@ current caller on each run.
 | `thread.discard(runId, options?)` | `Promise<boolean>` | With checkpoints enabled. Abandon an unfinished read or pending approval. |
 
 When you attach a conversation store, supply a server-derived
-`scope` on `thread`, `handle` and any direct run. A versioned agent requires a thread for
+`scope` on `thread` and `handle`. Single turns with `agent.run` or
+`agent.runStreamed` never access stored history and reject `scope`.
+A versioned agent requires a thread for
 programmatic runs. Use `thread.run` or `thread.runStreamed`.
 A thread ID selects a conversation. A scope identifies who may use it.
 
@@ -102,7 +104,6 @@ on the thread handle throws before any model or tool is called.
 
 | Option         | Default                                    | Meaning                                                                                                          |
 | -------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `scope` | Optional without a store | Supply the store owner as `[tenantId, userId]` from the authenticated session. A thread binds it when opened. |
 | `prior` | None | On a direct run, pass authorized [question and answer pairs](context.md) in chronological order. |
 | `ephemeral` | None | Model-visible screen data for this turn. See [screen context](screen.md). |
 | `context`      | No services                                | Private object or function returning the current context or null. Required for tools typed with a required context.                        |

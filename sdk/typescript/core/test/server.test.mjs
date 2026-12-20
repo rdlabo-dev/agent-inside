@@ -186,7 +186,6 @@ test('denied reads and raw SDK tools stay out of routing, generation and dispatc
         ...options,
         enabled: false,
         kind: ToolKind.Action,
-        approval: 'required',
         preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
       }),
       stock: tool({ ...options, kind: ToolKind.Read, description: 'Available stock' }),

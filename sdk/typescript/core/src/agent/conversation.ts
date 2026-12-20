@@ -69,11 +69,12 @@ export function bindAgent(
   function open(
     id: string | null,
     fresh: boolean,
-    identity: { scope?: readonly string[] },
+    identity: { scope?: readonly string[] } | undefined,
     prior?: ReturnType<typeof priorDialogue>,
   ) {
-    const scope = owner(identity);
-    if (options.storage?.conversations && !scope) throw new TypeError('Supply a trusted scope for this conversation');
+    const scope = identity && owner(identity);
+    if (identity && options.storage?.conversations && !scope)
+      throw new TypeError('Supply a trusted scope for this conversation');
     if (id === null && options.execution) throw new TypeError('Durable execution requires a thread');
     const lock = id === null ? undefined : threadKey(id, scope);
     async function submit(
@@ -341,7 +342,8 @@ export function bindAgent(
     control?: Control,
   ) {
     if ('threadId' in settings) throw new TypeError('Use agent.thread({ id }) to continue a conversation');
-    return open(null, true, settings, priorDialogue(settings.prior)).submit(
+    if ('scope' in settings) throw new TypeError('Only threads and HTTP requests accept scope');
+    return open(null, true, undefined, priorDialogue(settings.prior)).submit(
       commandFor(message),
       settings,
       emit,
