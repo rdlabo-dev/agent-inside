@@ -15,10 +15,10 @@ Bind a model to application tools. Plain functions are reads.
 #### `handle`
 
 ```python
-handle(self, request, *, thread_id: str | None | Literal[False] = None, output=None, serialize=None, serialize_proposal=None, **options)
+handle(self, request, *, thread_id: str | None | Literal[False] = None, session: dict | None = None, output=None, serialize=None, serialize_proposal=None, **options)
 ```
 
-Handle a message or decision. Pass None for a new thread, its ID to continue or False to skip history.
+Pass a mutable session per chat, or use thread_id to manage history manually (False skips it).
 
 #### `threads`
 

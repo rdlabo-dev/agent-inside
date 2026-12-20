@@ -968,23 +968,25 @@ A configured conversation store can also support resumable operations.
 ##### handle()
 
 ```ts
-handle<T extends Omit<RunOptions<C>, "prior"> & object = Omit<RunOptions<C>, "prior"> & object & (E extends undefined ? unknown : object)>(request: Request, ...args: Args<C, RunSettings<T, Omit<RunOptions<C>, "prior"> & object & (E extends undefined ? unknown : object)>>): Promise<Response>;
+handle<T extends
+  | Omit<RunOptions<C>, "prior"> & object
+| Omit<RunOptions<C>, "prior"> & object = HttpOptions<C> & (E extends undefined ? unknown : object)>(request: Request, ...args: Args<C, RunSettings<T, HttpOptions<C> & (E extends undefined ? unknown : object)>>): Promise<Response>;
 ```
 
 Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
 
 ###### Type Parameters
 
-| Type Parameter                                                                                                   | Default type                                                                                                            |
-| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| <a id="type-parameter-t-4"></a> `T` _extends_ `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` | `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` & (`E` _extends_ `undefined` ? `unknown` : `object`) |
+| Type Parameter                                                                                                                                                                            | Default type                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| <a id="type-parameter-t-4"></a> `T` _extends_ \| `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` \| `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` | `HttpOptions`\<`C`\> & (`E` _extends_ `undefined` ? `unknown` : `object`) |
 
 ###### Parameters
 
-| Parameter | Type                                                                                                                                                         | Description                                                                                                                  |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| `request` | `Request`                                                                                                                                                    | A message or an explicit decision for a pending action on an existing thread. Request text/event-stream for progress events. |
-| ...`args` | `Args`\<`C`, `RunSettings`\<`T`, `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` & (`E` _extends_ `undefined` ? `unknown` : `object`)\>\> | Turn options. Supply context when required by your tools.                                                                    |
+| Parameter | Type                                                                                                           | Description                                                                                                                  |
+| --------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `request` | `Request`                                                                                                      | A message or an explicit decision for a pending action on an existing thread. Request text/event-stream for progress events. |
+| ...`args` | `Args`\<`C`, `RunSettings`\<`T`, `HttpOptions`\<`C`\> & (`E` _extends_ `undefined` ? `unknown` : `object`)\>\> | Turn options. Supply context when required by your tools.                                                                    |
 
 ###### Returns
 

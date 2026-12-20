@@ -109,7 +109,7 @@ class Guides(unittest.IsolatedAsyncioTestCase):
         with patch.dict(sys.modules, first=first), patch.object(first, "connect", connect):
             once = example("http", "Ask once")
         follow = example("http", "Continue a chat")
-        session = SimpleNamespace(thread_id=None)
+        session = {}
 
         async def chat(request):
             request.state.session = session
@@ -153,7 +153,7 @@ class Guides(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(preview["changes"]["totalJPY"], {"before": 11500, "after": 19500})
         self.assertNotIn("revision", preview)
 
-        session = SimpleNamespace(tenant_id="tenant", user_id="user", thread_id=None)
+        session = dict(tenant_id="tenant", user_id="user")
         model = Model({"calls": [{"name": "update", "args": {"guests": 3}}]})
         store = memory_store()
         agent = Agent(model, tools=tools).threads(store, version="booking-v1")
@@ -165,7 +165,7 @@ class Guides(unittest.IsolatedAsyncioTestCase):
             if binding != (ctx.venue_id, ctx.booking_id, ctx.membership_revision):
                 from starlette.responses import Response
 
-                session.thread_id = None
+                session.pop("thread_id", None)
                 return Response(status_code=404)
             request.state.session = session
             request.state.booking = ctx
@@ -178,8 +178,8 @@ class Guides(unittest.IsolatedAsyncioTestCase):
             pending = response.json()["meta"]["interrupt"]
             self.assertEqual(pending["changes"]["totalJPY"], {"before": 11500, "after": 15500})
             ((saved_id, operation),) = store.journals
-            self.assertEqual(saved_id, session.thread_id)
-            thread = agent.thread(id=session.thread_id)
+            self.assertEqual(saved_id, session["thread_id"])
+            thread = agent.thread(id=session["thread_id"])
             recovered = await thread.recover(operation, context=ctx)
             self.assertEqual(recovered.interrupt.id, pending["interruptId"])
             booking.commit.assert_not_called()
@@ -189,10 +189,10 @@ class Guides(unittest.IsolatedAsyncioTestCase):
                 setattr(ctx, field, "changed")
                 denied = await client.post("/chat", json=decision)
                 self.assertEqual(denied.status_code, 404)
-                self.assertIsNone(session.thread_id)
+                self.assertNotIn("thread_id", session)
                 booking.commit.assert_not_called()
                 setattr(ctx, field, original)
-                session.thread_id = thread.id
+                session["thread_id"] = thread.id
             for _ in range(2):
                 reply = await client.post("/chat", json=decision)
                 self.assertEqual(reply.json()["data"]["finishReason"], "completed")

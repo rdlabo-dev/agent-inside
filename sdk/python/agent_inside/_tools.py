@@ -46,7 +46,7 @@ def _describe(handler, description):
     if kind == "action":
         key = parameters.pop("idempotency_key", None)
         if key is not None and key.kind != key.KEYWORD_ONLY:
-            raise TypeError("idempotency_key must be keyword-only")
+            raise TypeError(f"{fn.__name__} must accept idempotency_key as keyword-only")
         version = parameters.pop("expected_version", None)
         if version is None or version.kind != version.KEYWORD_ONLY:
             raise TypeError(f"{fn.__name__} must accept keyword-only expected_version")
@@ -277,7 +277,7 @@ class Operations:
             return json.loads(Turn.public_preview(_wire(value)))
         return _page(value, cursor) if paginate else value
 
-    async def action_step(self, request, journal, context, operation, before_execute=None, *, restored_preview=None):
+    async def action_step(self, request, journal, context, before_execute=None, *, operation, restored_preview=None):
         if "preview" in request:
             call = request["preview"]
             name = call["name"]

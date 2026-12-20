@@ -149,7 +149,7 @@ async def _direct(operations, name, args, context, operation, journal):
         dispatched = dispatched or "execute" in request or reconciling
         try:
             key = journal.key if isinstance(journal, _Approval) else operation
-            reply = await operations.action_step(request, journal, context, key)
+            reply = await operations.action_step(request, journal, context, operation=key)
             request = json.loads(turn.step(_wire({"value": reply})))
         except Exception:
             if not dispatched:

@@ -53,19 +53,28 @@ async def handle(
     request,
     *,
     thread_id: str | None | Literal[False] = None,
+    session: dict | None = None,
     output=None,
     serialize=None,
     serialize_proposal=None,
     **options,
 ):
-    """Handle a message or decision. Pass None for a new thread, its ID to continue or False to skip history."""
+    """Pass a mutable session per chat, or use thread_id to manage history manually (False skips it)."""
     if "scope" in options:
         raise TypeError("Authorize the thread ID before calling handle")
     from starlette.responses import JSONResponse, StreamingResponse
 
+    if session is not None:
+        if not isinstance(session, dict) or thread_id is not None:
+            raise TypeError("Supply a mutable chat session or a thread ID")
+        thread_id = session.get("thread_id")
+        if thread_id is not None and not isinstance(thread_id, str):
+            raise TypeError("Invalid session thread ID")
     headers = {"Cache-Control": "no-store"}
 
     def error(code, *, status=None):
+        if code == "thread_not_found" and session is not None:
+            session.pop("thread_id", None)
         default, message = _ERRORS[code]
         if default == 405:
             headers["Allow"] = "POST"
@@ -126,7 +135,10 @@ async def handle(
             return error(code)
         if thread_id is None:
             headers["X-Thread-Id"] = result.thread_id
-        return JSONResponse(public(result), headers=headers)
+        response = JSONResponse(public(result), headers=headers)
+        if session is not None and thread_id is None:
+            session["thread_id"] = result.thread_id
+        return response
 
     try:
         if decision:
@@ -139,7 +151,9 @@ async def handle(
                 )
             )
         question = body["message"]
-        if not _accepts_events(",".join(request.headers.getlist("accept"))):
+        if (session is not None and thread_id is None) or not _accepts_events(
+            ",".join(request.headers.getlist("accept"))
+        ):
             return reply(await target.run(question, output=output, **options))
 
         # Delay the HTTP headers until actual progress. Admission and lookup

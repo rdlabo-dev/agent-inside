@@ -1,13 +1,20 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/../../runtime"
+# CI can build the Wasm reference while the native hosts compile.
+turn=
+if [ "${1-}" = --build-turn ]; then
+  sh ../eval/turn/build.sh &
+  turn=$!
+  trap 'wait "$turn" || true' EXIT
+fi
+
 # Use a separate output directory so Python and the native loader cannot
 # accidentally pick up each other's libturn_probe builds.
 out="$PWD/target/native/release"
 # build.sh covers the shared turn suite. This feature set also exposes the native ABI.
 cargo test --locked --no-default-features --lib native::
 cargo build --locked --release --no-default-features --target-dir target/native --lib --example native
-node ../test/native/check.mjs Rust "$out/examples/native"
 
 case "$(uname -s)" in
   Darwin) platform=darwin; ext=dylib; rpath=@loader_path ;;
@@ -47,6 +54,11 @@ else
   echo 'Kotlin skipped (kotlinc or JDK unavailable)'
 fi
 
+if [ -n "$turn" ]; then
+  trap - EXIT
+  wait "$turn"
+fi
+node ../test/native/check.mjs Rust "$out/examples/native"
 mv "$stage/$lib" "$bundle/"
 if command -v swiftc >/dev/null; then
   mv "$stage/swift-replay" "$bundle/"

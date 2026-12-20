@@ -45,7 +45,7 @@ Your service still checks permissions and the approved version when it saves.
 
 ## One lookup, three ways to use it
 
-Wrap your existing `venue` lookup, call it directly, then pass the same
+Wrap your existing `venue` lookup once. Pass the same
 `tools` to chat and MCP. These examples assume a public venue and a
 configured model. Authenticate requests before serving MCP.
 
@@ -55,10 +55,9 @@ Use an [AI SDK model](docs/typescript/providers/README.md#ai-sdk).
 
 ```js
 import { createAgent, tool } from '@agent-inside/core';
-import { bindTools } from '@agent-inside/core/tools';
 import { z } from 'zod';
 
-const tools = bindTools({
+const tools = {
   tables: tool({
     enabled: true,
     description: 'Find tables tonight',
@@ -66,15 +65,15 @@ const tools = bindTools({
     outputSchema: z.array(z.string()),
     execute: ({ guests }) => venue.findTables(guests),
   }),
-});
+};
 
-console.log(await tools.tables({ guests: 4 }));
 const agent = createAgent({ model, tools });
 const result = await agent.run('A table for four tonight?');
 if (result.finishReason !== 'completed') throw new Error(result.finishReason);
 console.log(result.text);
 ```
 
+For [direct calls from your app](docs/typescript/direct-tools.md), use `bindTools(tools)`.
 Pass the same `tools` to the [MCP server](docs/typescript/mcp.md).
 
 ```js

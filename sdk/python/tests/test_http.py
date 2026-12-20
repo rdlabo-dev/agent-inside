@@ -64,6 +64,28 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertFalse(model.requests[2]["history"])
 
+    async def test_host_session_commits_first_id_and_drops_stale_ids_without_replay(self):
+        model = Model({"text": "four"}, {"text": "six"})
+        session = {}
+        options = {"session": session}
+        async with self.client(Agent(model), options) as client:
+            headers = {"accept": "text/event-stream"}
+            invalid = await client.post("/chat", json={}, headers=headers)
+            self.assertEqual(invalid.status_code, 400)
+            self.assertEqual(session, {})
+            first = await client.post("/chat", json={"message": "table"}, headers=headers)
+            self.assertEqual(first.json()["meta"]["threadId"], session["thread_id"])
+            second = await self.send(client, "text/event-stream", "again")
+            self.assertEqual(second["meta"]["threadId"], session["thread_id"])
+            session["thread_id"] = "stale"
+            stale = await client.post("/chat", json={"message": "again"}, headers=headers)
+            self.assertEqual(stale.status_code, 404)
+            self.assertEqual(session, {})
+            self.assertEqual(len(model.requests), 2)
+            options["thread_id"] = False
+            with self.assertRaises(TypeError):
+                await client.post("/chat", json={"message": "table"})
+
     async def test_public_interrupt_and_session_decision(self):
         for accept in ("application/json", "text/event-stream"):
             model = Model({"calls": [{"name": "update", "args": {"guests": 4}}]})
@@ -136,12 +158,11 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
     async def test_revised_preview_needs_a_new_click(self):
         model = Model({"calls": [{"name": "update", "args": {"guests": 4}}]})
         agent = Agent(model, tools=[update]).threads(memory_store(), version="1")
-        options = {"thread_id": None, "context": dict(revision="v1", writes=[])}
+        options = {"session": {}, "context": dict(revision="v1", writes=[])}
         async with self.client(agent, options) as client:
             first = await client.post("/chat", json={"message": "change"})
-            options["thread_id"] = first.headers["x-thread-id"]
             meta = first.json()["meta"]
-            self.assertEqual(options["thread_id"], meta["threadId"])
+            self.assertEqual(options["session"]["thread_id"], meta["threadId"])
             first_choice = {"interruptId": meta["interrupt"]["interruptId"], "approved": True}
             options["context"] = dict(revision="v2", writes=[])
             changed = await client.post("/chat", json=first_choice)

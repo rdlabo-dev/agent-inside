@@ -44,7 +44,8 @@ def quote(guests: int, *, context):
     preview=quote,
     preview_in_chat=True,
 )
-def update(guests: int, *, expected_version, context):
+def update(guests: int, *, expected_version, context, idempotency_key):
+    context.setdefault("keys", []).append(idempotency_key)
     assert expected_version == context["revision"]
     context["writes"].append(guests)
     return "saved"
@@ -189,6 +190,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         result = await thread.resume(interrupt_id=pending.interrupt.id, approved=True, context=ctx)
         self.assertEqual(result.status, "completed")
         self.assertEqual(len(journals), 1)
+        self.assertEqual(ctx["keys"], [pending.run_id])
         self.assertEqual(ctx["writes"], [4])
         await thread.resume(interrupt_id=pending.interrupt.id, approved=True, context=ctx)
         self.assertEqual(ctx["writes"], [4])

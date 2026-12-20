@@ -205,6 +205,9 @@ forwarded.run(req);
 forwarded.thread().run(req, { context: { db: 'other' } });
 const scopedAgent = createAgent(scopedConfig);
 scopedAgent.run(req, { ...runOptions });
+scopedAgent.handle(new Request('https://app.test'), { ...runOptions, session: {} });
+// @ts-expect-error A session and a manual ID cannot both own the conversation.
+scopedAgent.handle(new Request('https://app.test'), { ...runOptions, session: {}, threadId: 'another' });
 
 import { FinishReason, type RunResult } from '@agent-inside/core';
 const resumed = shared.thread({ id: 'id' });

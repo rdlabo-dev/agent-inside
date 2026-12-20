@@ -23,6 +23,7 @@ const runKeys = [
   'limits',
   'output',
   'threadId',
+  'session',
   'prior',
 ] as const;
 /** Only reopen an ID authorized by the host for this request. */
@@ -47,10 +48,19 @@ export type RunOptions<C extends object = object> = ThreadRunOptions<C> & {
   prior?: readonly (readonly [string, string])[];
 };
 /** HTTP requests can start a new thread, continue one by ID or opt out of persistence. */
-export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior'> & {
-  /** Omit for a new chat. Use null for a run without history. Unknown IDs never start a replacement conversation. */
-  threadId?: string | null | undefined;
-};
+export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior'> &
+  (
+    | {
+        /** A mutable server-side slot for this chat. The first response uses JSON to commit its ID. */
+        session: { threadId?: string | undefined };
+        threadId?: never;
+      }
+    | {
+        session?: never;
+        /** Omit for a new chat. Use null for a run without history. Unknown IDs never start a replacement conversation. */
+        threadId?: string | null | undefined;
+      }
+  );
 export function priorDialogue(prior: RunOptions['prior']) {
   if (prior === undefined) return;
   if (!Array.isArray(prior)) throw new TypeError('Expected prior dialogue pairs');

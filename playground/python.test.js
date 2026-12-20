@@ -4,7 +4,23 @@ import assert from 'node:assert/strict';
 import { pythonRuntime, localPythonSession } from './python-node.js';
 import { inspect, inspectDefinitions } from './src/trace.ts';
 import { demoSession, demos } from './demos.js';
+import { limits } from './run.js';
 import { infer } from './python-model.js';
+
+// Pyodide cancels the asyncio handle but leaves the JS deadline scheduled.
+// Only release those timers after the test finishes. WebLoop subtracts the
+// elapsed fraction of a millisecond before scheduling the callback.
+function trackDeadlines(t) {
+  const timers = t.mock.method(globalThis, 'setTimeout');
+  t.after(() => {
+    for (const {
+      arguments: [, delay],
+      result,
+    } of timers.mock.calls) {
+      if (Math.ceil(delay) === limits.timeoutMs) result.unref();
+    }
+  });
+}
 
 const py = await loadPyodide();
 const create = await pythonRuntime(py);
@@ -71,7 +87,8 @@ await session.definitions()
   assert.deepEqual(definitions[0].outputSchema.anyOf[1].required, ['text', 'nextCursor', 'restarted']);
 });
 
-test('Python SDK runs the displayed reads, typed outputs and reviews in WASM', async () => {
+test('Python SDK runs the displayed reads, typed outputs and reviews in WASM', async t => {
+  trackDeadlines(t);
   for (const [id, question, result] of [
     ['restaurant', '4 guests', ['7 pm', '8 pm']],
     ['inventory', 'Red', { count: 12 }],
@@ -103,7 +120,8 @@ test('Python SDK runs the displayed reads, typed outputs and reviews in WASM', a
   }
 });
 
-test('Python walkthrough keeps history, rejects blue and stops before writing or spending', async () => {
+test('Python walkthrough keeps history, rejects blue and stops before writing or spending', async t => {
+  trackDeadlines(t);
   const session = create('walkthrough');
   const { ask } = demoSession(demos.walkthrough, null, async (question, call) =>
     JSON.parse(await session.ask(question, JSON.stringify(call))),
@@ -145,7 +163,8 @@ test('Python walkthrough keeps history, rejects blue and stops before writing or
   }
 });
 
-test('Python live bridge uses SDK-selected tools, evidence and review criteria', async () => {
+test('Python live bridge uses SDK-selected tools, evidence and review criteria', async t => {
+  trackDeadlines(t);
   let calls = 0,
     reviews = 0;
   const provider = {

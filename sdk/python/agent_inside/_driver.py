@@ -319,8 +319,8 @@ async def run_turn(
                         request,
                         journal,
                         context,
-                        run_id,
                         journal.check_deadline,
+                        operation=run_id,
                         restored_preview=journal.restored_preview,
                     )
                 except _AccessRevoked:

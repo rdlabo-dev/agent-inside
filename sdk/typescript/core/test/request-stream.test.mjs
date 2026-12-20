@@ -19,6 +19,40 @@ function options(count) {
   return { context: { canReadStock: true, inventory: { count }, secret: 'private-ctx' } };
 }
 
+test('a host session commits the first ID before streaming and drops stale IDs without replay', async () => {
+  const agent = inventoryAgent(sdkOptions(localProvider));
+  let reads = 0;
+  const session = {};
+  const settings = {
+    session,
+    ...options(() => {
+      reads++;
+      return 12;
+    }),
+  };
+  const send = () => {
+    const request = post();
+    request.headers.set('accept', 'text/event-stream');
+    return agent.handle(request, settings);
+  };
+  const first = await send();
+  assert.match(first.headers.get('content-type'), /application\/json/);
+  assert.ok(session.threadId);
+  assert.equal(session.threadId, (await first.json()).meta.threadId);
+  const next = await send();
+  assert.match(next.headers.get('content-type'), /event-stream/);
+  assert.ok((await next.text()).includes(session.threadId));
+  session.threadId = crypto.randomUUID();
+  assert.equal((await send()).status, 404);
+  assert.deepEqual(session, {});
+  assert.equal(reads, 2);
+  await assert.rejects(agent.handle(post(), { ...settings, threadId: null }), TypeError);
+  const invalid = post();
+  invalid.headers.delete('content-type');
+  assert.equal((await agent.handle(invalid, settings)).status, 415);
+  assert.deepEqual(session, {});
+});
+
 test('the client receives progress before the read finishes and the same public reply as JSON', async () => {
   const agent = inventoryAgent(sdkOptions(localProvider));
   const ready = Promise.withResolvers();

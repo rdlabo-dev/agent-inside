@@ -92,6 +92,11 @@ def update(guests: int, *, context, expected_version, idempotency_key):
 booking_tools = [update]
 ```
 
+An action can request the private keyword-only `idempotency_key`. Chat supplies
+the run ID, including on resume. MCP supplies the operation ID from the host.
+Scope the key to the authenticated owner and operation in your service and
+enforce uniqueness in the write transaction.
+
 Inside `async with connect() as model:`, set `agent = Agent(model, tools=booking_tools)`. Ask
 `await agent.run("What would four cost?", context=ctx)`. Verify that the
 booking still has two guests and that no approval is pending. Use

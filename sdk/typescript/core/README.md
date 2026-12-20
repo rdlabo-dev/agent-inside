@@ -20,7 +20,6 @@ the server. Save this file as `first.mjs` and run `node first.mjs`.
 
 ```js
 import { createAgent, tool } from '@agent-inside/core';
-import { bindTools } from '@agent-inside/core/tools';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { z } from 'zod';
 
@@ -31,7 +30,7 @@ const venue = {
   },
 };
 
-export const tools = bindTools({
+export const tools = {
   tables: tool({
     enabled: true,
     description: 'Find tables tonight',
@@ -39,7 +38,7 @@ export const tools = bindTools({
     outputSchema: z.array(z.string()),
     execute: ({ guests }) => venue.findTables(guests),
   }),
-});
+};
 
 if (import.meta.main) {
   const key = process.env.OPENROUTER_API_KEY;
@@ -47,7 +46,6 @@ if (import.meta.main) {
   if (!key || !id) throw new Error('Set OPENROUTER_API_KEY and OPENROUTER_MODEL');
   const model = createOpenRouter({ apiKey: key })(id);
 
-  console.log(await tools.tables({ guests: 4 }));
   const agent = createAgent({ model, tools });
   const chat = agent.thread();
   for (const question of ['A table for four tonight?', 'For six?']) {

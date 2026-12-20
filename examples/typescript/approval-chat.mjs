@@ -13,8 +13,8 @@ export function createApprovalChat({ endpoint, fetch = globalThis.fetch }) {
   async function receive(request) {
     try {
       const reply = await request();
-      if (state.threadId && reply.meta.threadId !== state.threadId) throw Error('Thread changed');
       const threadId = reply.meta.threadId;
+      if (!threadId || (state.threadId && threadId !== state.threadId)) throw Error('Missing or changed thread');
       if (reply.finishReason === 'interrupted') {
         update({ phase: 'awaiting_approval', threadId, interrupt: reply.interrupt, stage: undefined });
       } else {

@@ -222,9 +222,15 @@ export type RunOptions<C extends object = object> = ThreadRunOptions<C> & {
         string
     ])[];
 };
-export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior'> & {
+export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior'> & ({
+    session: {
+        threadId?: string | undefined;
+    };
+    threadId?: never;
+} | {
+    session?: never;
     threadId?: string | null | undefined;
-};
+});
 
 // agent/structured.d.ts
 import type { DirectProvider } from '../provider.js';

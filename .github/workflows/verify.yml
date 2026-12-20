@@ -6,11 +6,13 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+concurrency:
+  group: verify-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   reuse:
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -22,10 +24,21 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          fetch-depth: 2
       - id: tree
         env:
+          BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/verified-tree.sh || echo 'No verified tree. Running all checks.'
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            bash .github/verified-tree.sh || echo 'No verified tree. Running all checks.'
+          elif [[ $(git rev-parse HEAD^1) == "$BASE" ]] &&
+               files=$(git diff --no-renames --name-only "$BASE" HEAD) &&
+               [[ -n "$files" ]] &&
+               git diff --quiet --no-renames "$BASE" HEAD -- . ':!.github/FUNDING.yml' ':!.github/pull_request_template.md'; then
+            git diff --check "$BASE" HEAD
+            echo "reuse=true" >> "$GITHUB_OUTPUT"
+          fi
 
   verify:
     needs: reuse
@@ -41,9 +54,21 @@ jobs:
         with:
           python-version: '3.14'
       - run: python3 -m pip install -r scripts/requirements-docs.txt
-      # The prepare hook builds all workspaces. Verify the installed tarballs from that build.
       - run: npm ci
-      - run: npm run verify:built
+      - run: npm run verify:checks
+
+  consumer:
+    needs: reuse
+    if: always() && !cancelled() && !github.event.pull_request.draft && needs.reuse.outputs.verified != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22.19.0
+          cache: npm
+      - run: npm ci
+      - run: npm run test:consumer
 
   runtime-smoke:
     needs: reuse

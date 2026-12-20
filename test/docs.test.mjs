@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
+import { bindTools } from '@agent-inside/core/tools';
 import { createAgent } from '@agent-inside/core';
 import { offlineProvider } from '../examples/typescript/support/local-provider.mjs';
 import { createMcpServer } from '@agent-inside/mcp';
@@ -85,7 +86,7 @@ test('quickstart lookup agrees across direct calls, chat and MCP without a live 
     const turn = await thread.run(prompts[index]);
     assert.equal(turn.finishReason, 'completed');
     assert.equal(turn.text, times.join(' or '));
-    assert.deepEqual(await tools.tables({ guests }), times);
+    assert.deepEqual(await bindTools(tools).tables({ guests }), times);
     const reply = await client.callTool({ name: 'tables', arguments: { guests } });
     assert.deepEqual(reply.structuredContent, times);
     index++;

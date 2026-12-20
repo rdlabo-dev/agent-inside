@@ -40,16 +40,13 @@ Use JSON for both requests.
 
 ```python
 async def chat(request):
-    session = request.state.session
-    response = await request.app.state.agent.handle(request, thread_id=session.thread_id)
-    if response.status_code == 404:
-        session.thread_id = None
-    elif session.thread_id is None and response.status_code == 200:
-        session.thread_id = response.headers["X-Thread-Id"]
-    return response
+    return await request.app.state.agent.handle(request, session=request.state.session)
 ```
 
-Initialize `session.thread_id` to `None`. A 404 clears a stale ID.
+Pass a mutable server-side dictionary per authenticated chat. Start with `{}`.
+The first reply uses JSON even when SSE is requested. Persist the updated
+`session["thread_id"]` after success and its removal on 404. For manual ID
+management use `thread_id` instead of `session`.
 Let the user start again. Do not replay the message. For persistence across
 restarts, [attach a store and authorize the ID](conversations.md#persist-a-conversation).
 
@@ -64,27 +61,20 @@ Keep the session locked until the response completes.
 In `lifespan` replace the lookup agent with the [versioned booking agent](confirmation.md#register-once-decide-per-request).
 Store it on `app.state.agent`. Replace `chat` with the following handler.
 Have middleware set `request.state.booking` to a fresh context with the
-authorized booking service and permissions. Keep this session specific to the signed-in guest and selected booking.
+authorized booking service and permissions.
 
 ```python
 async def chat(request):
     session = request.state.session
     ctx = request.state.booking
-    response = await request.app.state.agent.handle(
-        request, thread_id=session.thread_id, context=ctx,
+    return await request.app.state.agent.handle(
+        request, session=session,
+        context=ctx,
     )
-    if response.status_code == 404:
-        session.thread_id = None
-    elif session.thread_id is None and response.status_code == 200:
-        session.thread_id = response.headers["X-Thread-Id"]
-    return response
 ```
 
-The first response supplies the new ID in `X-Thread-Id`. With
-`Accept: text/event-stream`, this ID is provisional until the final
-`reply` event. Wait for that reply before sending another turn. A failed
-first turn without a saved checkpoint can leave a stale ID. Handle the
-next 404 as [above](#continue-a-chat).
+When managing IDs manually, wait for the final SSE `reply` before saving
+the provisional `X-Thread-Id`.
 
 Use the server's [remaining token count](usage.md) as `limits["token_budget"]`
 when limiting a run. Use `thread.run` or `thread.run_streamed` directly
@@ -100,9 +90,9 @@ A changed preview requires a fresh click. The decision returns JSON even
 when the client requests SSE. The [TypeScript client](../typescript/headless-ui.md#connect-one-endpoint)
 handles both formats.
 
-The [booking action](tools.md#preview-a-change) receives the stable
-`idempotency_key` for the saved operation. Retry the exact decision after
-a lost response. A claimed write requires receipt reconciliation.
+For the [booking action](tools.md#preview-a-change), `run_id` identifies
+the initial run. Decisions resume the saved run. The service uses the matching
+`idempotency_key` to prevent duplicate writes.
 If you need both IDs before dispatch, [start the thread explicitly](execution.md).
 
 Apply approval permissions to this route. If your app requires additional
