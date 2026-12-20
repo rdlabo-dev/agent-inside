@@ -9,6 +9,13 @@
   - Infer `ModelCapabilities` in `defineProvider` or use `ProviderOptions<Id>['capabilities'][Id]`.
   - Replace `JevBinding` with `Parameters<typeof workersJev>[0]`. For `ResponsesBinding` alone, use the host's generation binding type. `workersProvider` requires a `WorkersProviderBinding` that supports both operations.
 
+- **Legacy MCP clients.** For automatically paged reads with a published
+  output schema, only a root `type: "object"` keeps full values and pages
+  directly in `structuredContent`. For arrays, scalars and unions such as
+  Python `TypedDict | None`, read both forms from `structuredContent.result`.
+  Both SDKs advertise both shapes when representable and limit input
+  cursors to 96 Unicode code points.
+
 - **Breaking TypeScript change.** `bindTools()` returns a named map. Replace
   array destructuring with `const tools = bindTools({ stock })` and call
   `tools.stock(input)` or `tools.stock(input, { context })` when services are required.

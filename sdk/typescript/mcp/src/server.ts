@@ -18,16 +18,15 @@ import {
   CLIENT_CAPABILITIES_META_KEY,
   type ClientCapabilities,
   createMcpHandler,
-  fromJsonSchema,
   ProtocolError,
   ProtocolErrorCode,
   McpServer as SdkServer,
   isSpecType,
-  type JsonSchemaType,
   type Tool,
   type ServerContext,
 } from '@modelcontextprotocol/server';
-import { bounded, failure, outputValidator, publicSchema, result, validator } from './result.js';
+import { bounded, failure, result } from './result.js';
+import { inputFields, outputFields } from './schema.js';
 
 /** Serves portable tools over HTTP using the supplied bearer authenticator. */
 export function createMcpServer<T extends Tools>(options: AuthenticatedMcpServerOptions<T>): AuthenticatedMcpServer;
@@ -73,24 +72,6 @@ function validAccess<C>(access: RequestAccess<C> & { accessVersion?: string }, b
 }
 
 // Visit schema nodes without interpreting user property names or example data.
-function mapSchema<T extends object>(source: T, apply: (node: Record<string, unknown>, property: boolean) => void): T {
-  const schema = structuredClone(source);
-  function visit(node: unknown, reachable = false) {
-    if (!node || typeof node !== 'object') return;
-    apply(node as Record<string, unknown>, reachable && node !== schema);
-    for (const [key, child] of Object.entries(node)) {
-      if (['properties', 'patternProperties', 'dependentSchemas', '$defs', 'definitions'].includes(key)) {
-        const direct = reachable && key === 'properties';
-        for (const field of Object.values(child ?? {})) visit(field, direct);
-      } else if (!['default', 'examples', 'example', 'const', 'enum'].includes(key)) {
-        visit(child);
-      }
-    }
-  }
-  visit(schema, true);
-  return schema;
-}
-
 function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAuth<ToolServices<T>> }) {
   const { auth, pageSize, sdk: factory } = options;
   if (pageSize !== undefined && (!Number.isSafeInteger(pageSize) || pageSize < 1))
@@ -131,32 +112,8 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
     if (!/^[A-Za-z0-9._-]{1,128}$/.test(name)) throw new TypeError('Invalid MCP tool name: ' + name);
     const { icons, _meta, ...hints } = metadata?.get(tools[name as keyof T]!) ?? {};
     const action = kind === 'action';
-    const shape = publicSchema(outputSchema, action);
-    let portable = true;
-    const schema =
-      shape &&
-      mapSchema(shape, node => {
-        if (typeof node.multipleOf !== 'number') return;
-        // SDK validators disagree on decimal divisors. For whole divisors the
-        // equivalent integer type prevents tolerance from admitting fractions.
-        if (!Number.isSafeInteger(node.multipleOf)) portable = false;
-        else if (node.type === 'number') node.type = 'integer';
-        else if (node.type !== 'integer') portable = false;
-      });
-    const headers = new Set<string>();
-    const inputSchema = mapSchema(parameters, (node, property) => {
-      if (!('x-mcp-header' in node)) return;
-      const header = node['x-mcp-header'];
-      const error = (reason: string) => new TypeError('Invalid x-mcp-header on ' + name + ' (' + reason + ')');
-      if (!property) throw error('expected a direct or nested object property');
-      if (typeof header !== 'string' || !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(header))
-        throw error('expected an HTTP field-name token');
-      if (node.type !== 'string' && node.type !== 'integer' && node.type !== 'boolean')
-        throw error('expected string, integer or boolean');
-      if (headers.has(header.toLowerCase())) throw error('duplicate header name');
-      if (Object.hasOwn(Object.prototype, name)) throw error('name reserved by the SDK tool registry');
-      headers.add(header.toLowerCase());
-    }) as Tool['inputSchema'] & JsonSchemaType;
+    const { inputSchema, input } = inputFields(name, parameters);
+    const output = outputFields(outputSchema, action);
     const tool: Tool = {
       name,
       title,
@@ -164,14 +121,11 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
       _meta,
       description,
       inputSchema,
-      outputSchema: portable ? schema : undefined,
+      outputSchema: output.outputSchema,
       annotations: { ...hints, readOnlyHint: !action },
     };
     if (!isSpecType.Tool(tool)) throw new TypeError('Invalid MCP tool definition: ' + name);
-    // Core owns argument validation and transforms. The SDK needs the wire
-    // shape for its HTTP header checks before it invokes the callback.
-    const input = headers.size ? fromJsonSchema(inputSchema, validator) : undefined;
-    return { tool, input, execute, enabled, action, hasPreview, validate: outputValidator(schema) };
+    return { tool, input, execute, enabled, action, hasPreview, validate: output.validate };
   });
 
   function attach(

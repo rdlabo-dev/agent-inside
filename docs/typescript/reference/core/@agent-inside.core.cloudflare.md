@@ -6,6 +6,80 @@
 
 ## Interfaces
 
+### JevBinding
+
+Workers AI gateway operations required for Jev decisions.
+
+#### Methods
+
+##### run()
+
+```ts
+run(
+   model: "typesafe/jev-1.14.0",
+   input: Record<string, unknown>,
+   options: object
+): Promise<unknown>;
+```
+
+Run the selected model through the configured gateway.
+
+###### Parameters
+
+| Parameter                          | Type                                                                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `model`                            | `"typesafe/jev-1.14.0"`                                                                                                |
+| `input`                            | `Record`\<`string`, `unknown`\>                                                                                        |
+| `options`                          | \{ `gateway`: \{ `collectLog`: `boolean`; `id`: `string`; `requestTimeoutMs`: `number`; `skipCache`: `boolean`; \}; \} |
+| `options.gateway`                  | \{ `collectLog`: `boolean`; `id`: `string`; `requestTimeoutMs`: `number`; `skipCache`: `boolean`; \}                   |
+| `options.gateway.collectLog`       | `boolean`                                                                                                              |
+| `options.gateway.id`               | `string`                                                                                                               |
+| `options.gateway.requestTimeoutMs` | `number`                                                                                                               |
+| `options.gateway.skipCache`        | `boolean`                                                                                                              |
+
+###### Returns
+
+`Promise`\<`unknown`\>
+
+---
+
+### ResponsesBinding
+
+Workers AI operations required to generate responses.
+
+#### Methods
+
+##### run()
+
+```ts
+run(
+   model: `openai/${string}`,
+   input: Record<string, unknown>,
+   options: object
+): Promise<unknown>;
+```
+
+Run the selected model through the configured gateway.
+
+###### Parameters
+
+| Parameter                          | Type                                                                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `model`                            | `` `openai/${string}` ``                                                                                               |
+| `input`                            | `Record`\<`string`, `unknown`\>                                                                                        |
+| `options`                          | \{ `gateway`: \{ `collectLog`: `boolean`; `id`: `string`; `requestTimeoutMs`: `number`; `skipCache`: `boolean`; \}; \} |
+| `options.gateway`                  | \{ `collectLog`: `boolean`; `id`: `string`; `requestTimeoutMs`: `number`; `skipCache`: `boolean`; \}                   |
+| `options.gateway.collectLog`       | `boolean`                                                                                                              |
+| `options.gateway.id`               | `string`                                                                                                               |
+| `options.gateway.requestTimeoutMs` | `number`                                                                                                               |
+| `options.gateway.skipCache`        | `boolean`                                                                                                              |
+
+###### Returns
+
+`Promise`\<`unknown`\>
+
+---
+
 ### WorkersProviderOptions
 
 Request overrides and the default generation output limit.
@@ -18,23 +92,15 @@ Request overrides and the default generation output limit.
 maxOutputTokens?: number;
 ```
 
-##### timeoutMs?
+##### settings?
 
 ```ts
-timeoutMs?: number;
-```
-
-Per-generation timeout in milliseconds, at least 1000.
-
-#### Methods
-
-##### settings()?
-
-```ts
-settings?(model: string): object;
+settings?: (model: string) => object;
 ```
 
 Per-model settings cannot exceed an explicit shared output cap.
+
+Resolve the request settings for a model.
 
 ###### Parameters
 
@@ -58,12 +124,20 @@ effort: 'low' | 'medium' | 'high';
 maxOutputTokens: number;
 ```
 
+##### timeoutMs?
+
+```ts
+timeoutMs?: number;
+```
+
+Per-generation timeout in milliseconds, at least 1000.
+
 ## Type Aliases
 
 ### WorkersProviderBinding
 
 ```ts
-type WorkersProviderBinding = Binding<typeof jevModel> & Binding<ResponsesModel>;
+type WorkersProviderBinding = JevBinding & ResponsesBinding;
 ```
 
 Workers AI binding supporting both decisions and generation.
@@ -73,17 +147,17 @@ Workers AI binding supporting both decisions and generation.
 ### workersJev()
 
 ```ts
-function workersJev(ai: Binding<'typesafe/jev-1.14.0'>, gatewayId: string): DecisionProvider;
+function workersJev(ai: JevBinding, gatewayId: string): DecisionProvider;
 ```
 
 Jev decision function backed by the Workers AI gateway.
 
 #### Parameters
 
-| Parameter   | Type                                 |
-| ----------- | ------------------------------------ |
-| `ai`        | `Binding`\<`"typesafe/jev-1.14.0"`\> |
-| `gatewayId` | `string`                             |
+| Parameter   | Type                        |
+| ----------- | --------------------------- |
+| `ai`        | [`JevBinding`](#jevbinding) |
+| `gatewayId` | `string`                    |
 
 #### Returns
 

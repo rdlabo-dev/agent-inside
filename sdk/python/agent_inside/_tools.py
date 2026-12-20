@@ -3,13 +3,15 @@
 import hashlib
 import inspect
 import json
-from copy import copy
+from copy import copy, deepcopy
 from enum import StrEnum
 from typing import Callable, NamedTuple, get_args, get_type_hints
 
 from ._schema import _matches, _object, _schema
-from ._turn import Turn, chat_previews
+from ._turn import Turn, chat_previews, page_contract, page_result
 from ._utils import _invoke, _optional_keyword, _wire
+
+_PAGE = json.loads(page_contract())
 
 
 class _AccessRevoked(PermissionError):
@@ -60,10 +62,7 @@ def _describe(handler, description):
         if paginate:
             if "cursor" in fields:
                 raise TypeError("Use either a native cursor or automatic pagination")
-            fields["cursor"] = _schema(str | None)
-            spec["description"] += (
-                " Pass nextCursor unchanged with identical filters until null. Discard older pages on restart."
-            )
+            fields["cursor"] = deepcopy(_PAGE["cursor"])
     if kind == "read" and "return" in hints:
         spec["outputSchema"] = _schema(hints["return"], result=fn.__name__)
     return spec
@@ -74,11 +73,9 @@ def _context_args(fn, context):
 
 
 def _page(value, cursor):
-    from ._turn import page_result
-
     source = _wire(value)
     raw = source.encode()
-    if not cursor and len(raw) <= 8192:
+    if not cursor and len(raw) <= _PAGE["resultBytes"]:
         return value
     version = hashlib.sha256(raw).hexdigest()
     return json.loads(page_result(source, version, cursor))
@@ -258,7 +255,7 @@ class Operations:
         if paginate:
             args = args.copy()
             cursor = args.pop("cursor", None)
-            if cursor is not None and len(cursor) > 96:
+            if cursor is not None and len(cursor) > _PAGE["cursor"]["maxLength"]:
                 raise ValueError("Invalid cursor")
         value = await _invoke(fn, **args, **_context_args(fn, context))
         if project is not None:

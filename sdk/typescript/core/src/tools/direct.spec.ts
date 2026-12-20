@@ -51,8 +51,8 @@ it('infers direct input before transforms and output after transforms', async ()
     await tools.read(input);
     // @ts-expect-error preview mode requires the hash even without services
     await tools.update(input);
-    // @ts-expect-error adapter dispatch is not a public method
-    await tools.update.execute(input, { context, hash });
+    // @ts-expect-error a preview cannot accept a hash, even when passed through options
+    await tools.update.preview(input, { hash: undefined });
     // @ts-expect-error no preview on reads
     await tools.read.preview(input, { context });
   };
@@ -66,6 +66,8 @@ it('requires a preview on all actions when the flag is set', () => {
   const invalid = async () => {
     // @ts-expect-error immediate actions cannot match a preview
     await immediate({}, options);
+    // @ts-expect-error an unsupported setting is invalid even when explicitly undefined
+    await immediate({}, { hash: undefined });
   };
   void invalid;
   // @ts-expect-error cannot bind an immediate action without a preview
@@ -75,8 +77,14 @@ it('requires a preview on all actions when the flag is set', () => {
 it('infers an inline tool without requiring services', async () => {
   const tools = bindTools({
     count: tool({ kind: ToolKind.Read, enabled: true, description: 'Count', execute: () => 1 }),
+    labels: tool({
+      kind: ToolKind.Read,
+      description: 'Labels',
+      execute: (_, { context }: ToolContext<Record<string, string>>) => Object.keys(context),
+    }),
   });
   expect(await tools.count({})).toBe(1);
+  expect(await tools.labels({})).toEqual([]);
 });
 
 it('rejects rebinding and preserves the page result for a runtime flag', async () => {

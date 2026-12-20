@@ -28,17 +28,6 @@ Public
 
 ```ts
 
-// access.d.ts
-import type { Tools, ToolPreview } from '@agent-inside/core';
-export interface RequestAccess<C> {
-    challenge?: ((tool: Tools[string]) => Promise<Response | undefined>) | undefined;
-    context: C;
-    consumeApproval?: undefined | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
-}
-export interface AuthenticatedAccess<C> extends RequestAccess<C> {
-    accessVersion: string;
-}
-
 // cloudflare.d.ts
 import { type Identity, type Principal } from './index.js';
 import type { Policy } from './policy.js';
@@ -58,15 +47,14 @@ export declare function cloudflare<C extends object>(options: {
     issuer: string;
     binding: Binding;
 }): {
-    authenticate(request: Request): Promise<import("./access.js").AuthenticatedAccess<C> | Response>;
+    authenticate(request: Request): Promise<import("./policy.js").Dispatch<C> | Response>;
     metadataUrl: string;
     metadata(): Response;
 };
 
 // index.d.ts
-import type { AuthenticatedAccess } from './access.js';
 import { personalTokens, type TokenStore } from './tokens.js';
-import { type Identity, type Policy } from './policy.js';
+import { type Identity, type Policy, type Dispatch } from './policy.js';
 export type { PersonalToken, TokenStore, TokenInput } from './tokens.js';
 export type { Identity, Access, Principal, Grant } from './policy.js';
 export interface OAuthVerifier {
@@ -84,7 +72,7 @@ export type AuthOptions<C extends object> = Policy<C> & {
 });
 type PersonalTokens = Pick<ReturnType<typeof personalTokens>, 'issue' | 'list' | 'revoke'>;
 export interface ResourceAuth<C extends object> {
-    authenticate(request: Request): Promise<AuthenticatedAccess<C> | Response>;
+    authenticate(request: Request): Promise<Dispatch<C> | Response>;
 }
 interface Metadata {
     metadataUrl: string;
@@ -100,7 +88,7 @@ type Capabilities<O> = (O extends {
 export declare function createAuth<C extends object, O extends AuthOptions<C>>(options: O & Policy<C>): ResourceAuth<C> & Capabilities<O>;
 
 // policy.d.ts
-import type { Tools, ToolPreview } from '@agent-inside/core';
+import type { PortableTools, ToolPreview } from '@agent-inside/core';
 export interface Principal {
     readonly userId: string;
     readonly tenantId?: string;
@@ -115,7 +103,7 @@ export interface Identity extends Grant {
     principal: Principal;
     expiresAt?: number;
 }
-type Tool = Tools[string];
+type Tool = PortableTools[string];
 export interface Access<C extends object> extends Grant {
     context(grant: Grant): C | null | Promise<C | null>;
     accessVersion: string;
@@ -126,6 +114,12 @@ export interface Access<C extends object> extends Grant {
 }
 export interface Policy<C extends object> {
     authorize(principal: Principal): Promise<Access<C> | null>;
+}
+export interface Dispatch<C extends object> {
+    context: C;
+    accessVersion: string;
+    challenge?(tool: Tool): Promise<Response | undefined>;
+    consumeApproval?: Access<C>['consumeApproval'];
 }
 
 // tokens.d.ts

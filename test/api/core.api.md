@@ -20,6 +20,7 @@ Public
 - Interrupt
 - PortableAction
 - PortableRead
+- PortableTools
 - Provider
 - RunEvent
 - RunOptions
@@ -49,6 +50,7 @@ Public
 
 - DecisionProvider
 - DirectProvider
+- ModelCapabilities
 - ProviderOptions
 - StructuredTransport
 - defineProvider
@@ -68,6 +70,8 @@ Public
 
 Public
 
+- JevBinding
+- ResponsesBinding
 - WorkersProviderBinding
 - WorkersProviderOptions
 - workersJev
@@ -77,6 +81,7 @@ Public
 
 Public
 
+- ActionProjection
 - BoundTools
 - bindTools
 - pageToolResult
@@ -85,6 +90,7 @@ Public
 
 Public
 
+- AgentTools
 - AiSdkConnection
 - ModelProvider
 - aiSdk
@@ -220,9 +226,10 @@ export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior'
 };
 
 // agent/structured.d.ts
-import type { DirectProvider } from '../provider.js';
-import type { Tier } from '../types/provider.js';
-type Connection = ReturnType<DirectProvider<string>> & {
+import type { JevDecision, Tier, StructuredTransport } from '../types/provider.js';
+type Connection = {
+    jev: JevDecision;
+    transport: StructuredTransport;
     limitedModels?: Record<Tier, string>;
 };
 export type StructuredFactory = (models: Record<Tier, string>) => Connection;
@@ -234,6 +241,7 @@ export type Provider = Transport & {
 };
 
 // ai-sdk.d.ts
+export type { AssistantTools as AgentTools } from './providers/ai-sdk/registry.js';
 export { aiSdkDecisions } from './providers/ai-sdk/decisions.js';
 export { aiSdk, type AiSdkConnection } from './providers/ai-sdk/agent.js';
 export type { ModelProvider } from './providers/ai-sdk/managed.js';
@@ -345,7 +353,7 @@ export type { RunOptions, ThreadRunOptions } from './agent/request.js';
 export { type RunResult, type Usage } from './types/result.js';
 export type { ActionContext, ToolContext } from './types/tool.js';
 export { tool } from './tools/registry.js';
-export type { PortableRead, PortableAction, ToolOperation, Tools, ToolServices } from './tools/registry.js';
+export type { PortableRead, PortableAction, ToolOperation, PortableTools, Tools, ToolServices, } from './tools/registry.js';
 export { ToolKind } from './tools/define.js';
 export { memoryThreadStore } from './conversation/thread-store.js';
 export type { ThreadStore } from './conversation/thread-store.js';
@@ -359,7 +367,7 @@ export type Repair = 'retry' | 'arguments' | 'lookup' | 'clarify' | 'blocked';
 // provider.d.ts
 import type { DecisionProvider, StructuredTransport, Tier } from './types/provider.js';
 export type { DecisionProvider, StructuredTransport };
-interface ModelCapabilities {
+export interface ModelCapabilities {
     readonly tools: boolean;
     readonly maxOutputTokens: boolean;
 }
@@ -405,18 +413,18 @@ export declare function aiSdk(provider: AssistantProvider, models: Tiers): AiSdk
 
 // providers/ai-sdk/decisions.d.ts
 import { type LanguageModel } from 'ai';
-import type { DecisionProvider } from '../../types/provider.js';
-export declare function aiSdkDecisions(model: LanguageModel): DecisionProvider;
+import type { JevDecision } from '../../types/provider.js';
+export declare function aiSdkDecisions(model: LanguageModel): JevDecision;
 
 // providers/ai-sdk/managed.d.ts
 import { type MediaReviewer, type MediaSupport } from './media.js';
 import type { LanguageModel } from 'ai';
-import type { DecisionProvider, Tier } from '../../types/provider.js';
+import type { JevDecision, Tier } from '../../types/provider.js';
 export interface AssistantProvider {
     media?: MediaSupport;
     reviewMedia?: MediaReviewer;
     model(id: string): LanguageModel;
-    jev: DecisionProvider;
+    jev: JevDecision;
 }
 export interface PresetProvider extends AssistantProvider {
     models: Record<Tier, string>;
@@ -428,14 +436,14 @@ export interface ModelProvider extends Omit<AssistantProvider, 'model'> {
 }
 
 // providers/ai-sdk/media.d.ts
-import type { DecisionProvider, Tier } from '../../types/provider.js';
+import type { JevDecision, Tier } from '../../types/provider.js';
 interface MediaRule {
     readonly mediaTypes: readonly string[];
     readonly maxBytes: number;
 }
 export type MediaSupport = Readonly<Record<string, MediaRule>>;
 export interface MediaReviewer extends MediaRule {
-    readonly decide: DecisionProvider;
+    readonly decide: JevDecision;
 }
 
 // providers/ai-sdk/registry.d.ts
@@ -448,14 +456,13 @@ type HostedTool = Extract<Tool, {
     needsApproval?: false;
 };
 export type ManagedEntry<C extends object> = ToolOperation<C> | HostedTool | AssistantToolSpec;
+export type AssistantTools = Record<string, ManagedEntry<object>>;
 
 // providers/cloudflare/binding.d.ts
 import type { StructuredFactory } from '../../agent/structured.js';
-import type { Tier, DecisionProvider } from '../../types/provider.js';
-declare const jevModel = "typesafe/jev-1.14.0";
-type ResponsesModel = `openai/${string}`;
-interface Binding<Model extends string> {
-    run(model: Model, input: Record<string, unknown>, options: {
+import type { Tier, JevDecision } from '../../types/provider.js';
+export interface JevBinding {
+    run(model: 'typesafe/jev-1.14.0', input: Record<string, unknown>, options: {
         gateway: {
             id: string;
             skipCache: boolean;
@@ -464,23 +471,38 @@ interface Binding<Model extends string> {
         };
     }): Promise<unknown>;
 }
-export declare function workersJev(ai: Binding<typeof jevModel>, gatewayId: string): DecisionProvider;
-export interface WorkersProviderOptions {
+export declare function workersJev(ai: JevBinding, gatewayId: string): JevDecision;
+export interface ResponsesBinding {
+    run(model: `openai/${string}`, input: Record<string, unknown>, options: {
+        gateway: {
+            id: string;
+            skipCache: boolean;
+            collectLog: boolean;
+            requestTimeoutMs: number;
+        };
+    }): Promise<unknown>;
+}
+interface WorkersRequestOptions {
+    maxOutputTokens?: number;
     timeoutMs?: number;
-    settings?(model: string): {
+    settings(model: string): {
         effort: 'low' | 'medium' | 'high';
         maxOutputTokens: number;
     };
+}
+export interface WorkersProviderOptions {
+    timeoutMs?: number;
+    settings?: WorkersRequestOptions['settings'];
     maxOutputTokens?: number;
 }
-export type WorkersProviderBinding = Binding<typeof jevModel> & Binding<ResponsesModel>;
+export type WorkersProviderBinding = JevBinding & ResponsesBinding;
 export declare function workersProvider(ai: WorkersProviderBinding, gatewayId: string, options?: WorkersProviderOptions): StructuredFactory & {
     models: Record<Tier, string>;
     supportsMaxOutputTokens: true;
 };
 
 // providers/openrouter/decisions.d.ts
-import type { DecisionInput, DecisionProvider } from '../../types/provider.js';
+import type { DecisionInput, JevDecision } from '../../types/provider.js';
 export declare function openRouterJev(decisions: {
     create(input: {
         decisionsRequest: DecisionInput & {
@@ -496,7 +518,7 @@ export declare function openRouterJev(decisions: {
             cost?: number;
         };
     }>;
-}, model?: string): DecisionProvider;
+}, model?: string): JevDecision;
 
 // providers/openrouter/preset.d.ts
 import type { PresetProvider } from '../ai-sdk/managed.js';
@@ -513,28 +535,22 @@ export type ModelSchema = StandardSchemaV1 & StandardJSONSchemaV1;
 
 // tools.d.ts
 export { bindTools, type BoundTools } from './tools/binding.js';
+export type { ActionProjection } from './types/tool.js';
 export { pageToolResult } from './tools/result-page.js';
-
-// tools/adapter.d.ts
-export interface CallChannels {
-    readonly abortSignal?: AbortSignal;
-    readonly progress?: (stage: string, detail?: string) => Promise<void>;
-}
-export interface InvocationOptions<Preview> extends CallChannels {
-    reauthorize?: () => Promise<void>;
-    consumeApproval?: (name: string, input: unknown, preview: Preview) => Promise<string | undefined>;
-}
 
 // tools/binding.d.ts
 import { type ExactKeys } from '../utils/options.js';
-import { type InvocationOptions } from './adapter.js';
+import type { ToolContext } from '../types/tool.js';
 import { ToolKind } from './define.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { pageToolResult } from './result-page.js';
 import type { ToolInput } from './input.js';
 import { type ToolPreview } from './preview.js';
-import { type bind, type PortableRead, type PortableAction, type Tools, type ToolOperation, type ToolServices } from './registry.js';
-type DirectOptions<C> = InvocationOptions<ToolPreview> & (object extends C ? {
+import { type bind, type PortableRead, type PortableAction, type PortableTools, type ToolOperation, type ToolServices } from './registry.js';
+type DirectOptions<C> = Omit<ToolContext<C>, 'context' | 'toolCallId'> & {
+    reauthorize?: () => Promise<void>;
+    consumeApproval?: import('./preview.js').HostApproval;
+} & (Record<never, never> extends C ? {
     context?: C;
 } : {
     context: C;
@@ -544,16 +560,12 @@ type Options<Shape, O extends Shape> = object extends Shape ? [
 ] : [
     options: O & ExactKeys<O, Shape>
 ];
-type InspectOptions<C> = Omit<DirectOptions<C>, 'consumeApproval'> & {
-    hash?: never;
-};
+type InspectOptions<C> = Omit<DirectOptions<C>, 'consumeApproval'>;
 type Match<T, P extends boolean> = T extends PortableAction<never, ToolInput, unknown, true> ? true extends P ? {
     hash: string;
 } : {
     hash?: string;
-} : {
-    hash?: never;
-};
+} : unknown;
 type Receipt<V> = {
     status: 'confirmation_required' | 'not_executed' | 'outcome_unknown' | 'preview_mismatch';
 } | {
@@ -582,7 +594,7 @@ type Direct<T, P extends boolean> = T extends PortableRead<infer C, infer V, inf
 type WithoutPreview<T> = {
     [K in keyof T]: T[K] extends PortableAction<never, ToolInput, unknown, false> ? K : never;
 }[keyof T];
-export type BoundTools<T extends Tools, P extends boolean = false> = {
+export type BoundTools<T extends PortableTools, P extends boolean = false> = {
     readonly [K in keyof T]: T[K] extends {
         hasPreview: boolean;
     } ? T[K] : T[K] & Direct<T[K], P> & ReturnType<typeof bindEntry<ToolServices<T>>>;
@@ -761,6 +773,7 @@ export interface ToolPreview {
     readonly changes: Readonly<Record<string, Change>>;
     readonly warnings?: readonly string[];
 }
+export type HostApproval = (name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>;
 type ApprovalRequirement = 'required' | 'not_required';
 type Requirement<I, C> = (input: I, context: ToolContext<C>) => ApprovalRequirement | Promise<ApprovalRequirement>;
 type Preview<I, C> = (input: I, context: ToolContext<C>) => ToolPreview | Promise<ToolPreview>;
@@ -810,8 +823,9 @@ export interface ToolOperation<C extends object = object> {
     readonly title?: string;
     readonly [publicOutput]?: () => Record<string, unknown> | undefined;
 }
-export type Tools<C extends object = never> = Record<string, ToolOperation<C>>;
-export type ToolServices<T extends Tools> = T[keyof T & string] extends ToolOperation<infer C> ? C : never;
+export type Tools<C extends object> = Record<string, ToolOperation<C>>;
+export type PortableTools = Tools<never>;
+export type ToolServices<T extends PortableTools> = T[keyof T & string] extends ToolOperation<infer C> ? C : never;
 declare const toolKeys: readonly [
     "kind",
     "title",
@@ -1245,6 +1259,7 @@ export type DecisionProvider = (input: DecisionInput, signal?: AbortSignal) => P
     retryAfterMs?: number;
     model?: string;
 }) | undefined>;
+export type JevDecision = DecisionProvider;
 export type Inference = ModelUsage & ({
     status: 'unavailable';
     reason?: FailureReason;
@@ -1337,7 +1352,6 @@ export interface ModelFacts {
 }
 
 // types/tool.d.ts
-import type { CallChannels } from '../tools/adapter.js';
 export interface ToolCall {
     name: string;
     args: unknown;
@@ -1373,9 +1387,11 @@ export interface ReadTool extends ToolDeclaration {
     validate: ToolDefinition<unknown, unknown>['validate'];
     read(call: ToolCall, context?: unknown): Promise<unknown>;
 }
-export interface ToolContext<C> extends CallChannels {
+export interface ToolContext<C> {
     readonly context: C;
     readonly toolCallId: string;
+    readonly abortSignal?: AbortSignal;
+    readonly progress?: (stage: string, detail?: string) => Promise<void>;
 }
 export interface ActionContext<C> extends ToolContext<C> {
     readonly idempotencyKey?: string;

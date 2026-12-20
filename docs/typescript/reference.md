@@ -10,8 +10,8 @@ Generated from source comments by `npm run api:update`.
 
 - `createAuth` OAuth discovery and personal tokens are exposed only when configured.
   - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
-  - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
-  - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
+  - `authenticate().challenge` Return a challenge only for a disclosable scope denial.
+  - `authenticate().consumeApproval` Consume the current caller's exact approval once.
   - `metadata` Return the protected resource metadata response.
   - `tokens.issue` Issue a personal token within the current grant and selected resources.
   - `tokens.list` List personal tokens for this principal and resource.
@@ -41,8 +41,8 @@ Generated from source comments by `npm run api:update`.
 - `Principal` The verified user. Supply tenant and scope only when they are part of the app's identity.
 - `ResourceAuth` Pass this verifier directly to createMcpServer.
   - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
-  - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
-  - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
+  - `authenticate().challenge` Return a challenge only for a disclosable scope denial.
+  - `authenticate().consumeApproval` Consume the current caller's exact approval once.
 - `TokenInput` Requests a personal token for one principal with a nonempty scope set.
 - `TokenStore` Persists personal tokens by digest and lists credentials for the specified principal.
   - `get` Look up a personal token by ID.
@@ -56,8 +56,8 @@ Generated from source comments by `npm run api:update`.
 
 - `cloudflare` Connect an MCP resource to a Cloudflare authorization server over a private Service Binding. Store credentialVersion and any tenantId, scopeId and resourceIds in props at consent. Actions stay hidden without a host approval consumer.
   - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
-  - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
-  - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
+  - `authenticate().challenge` Return a challenge only for a disclosable scope denial.
+  - `authenticate().consumeApproval` Consume the current caller's exact approval once.
   - `metadata` Return the protected resource metadata response.
 
 [Full @agent-inside/core reference](reference/core/README.md)
@@ -105,6 +105,7 @@ Generated from source comments by `npm run api:update`.
 - `Interrupt` Display this preview to the user and return its interruptId with their decision before it expires.
 - `PortableAction` An action registered with tool() that retains its input schema and required application context.
 - `PortableRead` A read registered with tool() that retains its input schema, result type and required context.
+- `PortableTools` A map of reusable tool definitions whose handlers may require different application services.
 - `Provider` A provider that also ships default model ids per tier.
   - `jev` Classify requests and review proposed responses.
   - `transport` Send a structured query to the selected model and return its response and usage.
@@ -139,7 +140,7 @@ Generated from source comments by `npm run api:update`.
 - `ToolOperation` A reusable tool definition that receives its name from the key in the application's tool map.
 - `ToolPreview` A read-only account of the effects the host can commit at this revision.
 - `ToolServices` The combined application context required by every tool in a map.
-- `Tools` Reusable tools. Use satisfies Tools to preserve each tool’s service requirements, or Tools<C> for a shared context.
+- `Tools` A shared map of chat and MCP tools consuming one application context.
 - `Usage` Calls and charges for the whole run, including review and retries. Incomplete totals are null.
 
 ## @agent-inside/core/provider
@@ -153,6 +154,7 @@ Generated from source comments by `npm run api:update`.
 
 - `DecisionProvider` Classification and review decision callback for a provider.
 - `DirectProvider` Bind a transport to the provider's configured model tiers.
+- `ModelCapabilities` Tool support and output limits for a model.
 - `ProviderOptions` Model identifiers, capabilities and callbacks for a direct provider.
   - `generate` Send a structured query to the selected model and return its response and usage.
   - `decide` Classify requests and review proposals. By default the agent uses the generation transport.
@@ -185,6 +187,10 @@ Generated from source comments by `npm run api:update`.
 
 ### Types
 
+- `JevBinding` Workers AI gateway operations required for Jev decisions.
+  - `run` Run the selected model through the configured gateway.
+- `ResponsesBinding` Workers AI operations required to generate responses.
+  - `run` Run the selected model through the configured gateway.
 - `WorkersProviderBinding` Workers AI binding supporting both decisions and generation.
   - `run` Run the selected model through the configured gateway.
 - `WorkersProviderOptions` Request overrides and the default generation output limit.
@@ -199,6 +205,7 @@ Generated from source comments by `npm run api:update`.
 
 ### Types
 
+- `ActionProjection` Select the fields of a private action result that may be shared with the model.
 - `BoundTools` Named application calls that can also be passed to chat and MCP.
 
 ## @agent-inside/core/ai-sdk
@@ -210,6 +217,7 @@ Generated from source comments by `npm run api:update`.
 
 ### Types
 
+- `AgentTools` Tools accepted by the AI SDK adapter.
 - `AiSdkConnection` A configured AI SDK connection for model selection and generation.
 - `ModelProvider` AI SDK models already instantiated by the application.
   - `jev` The classification and review function.

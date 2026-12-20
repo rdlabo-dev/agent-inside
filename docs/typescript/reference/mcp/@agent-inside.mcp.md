@@ -48,7 +48,7 @@ Change `accessVersion` whenever effective access changes.
 ##### authenticate()
 
 ```ts
-authenticate(request: Request): Promise<Response | AuthenticatedAccess<C> & object>;
+authenticate(request: Request): Promise<Response | RequestAccess<C> & object>;
 ```
 
 Resolve MCP request credentials or return an authentication response.
@@ -61,7 +61,7 @@ Resolve MCP request credentials or return an authentication response.
 
 ###### Returns
 
-`Promise`\<`Response` \| `AuthenticatedAccess`\<`C`\> & `object`\>
+`Promise`\<`Response` \| `RequestAccess`\<`C`\> & `object`\>
 
 ---
 
@@ -71,9 +71,9 @@ Handles requests or registers tools on a fresh SDK server using access supplied 
 
 #### Type Parameters
 
-| Type Parameter                                      |
-| --------------------------------------------------- |
-| <a id="type-parameter-t"></a> `T` _extends_ `Tools` |
+| Type Parameter                                              |
+| ----------------------------------------------------------- |
+| <a id="type-parameter-t"></a> `T` _extends_ `PortableTools` |
 
 #### Methods
 
@@ -133,16 +133,16 @@ Attach to a fresh official McpServer before connecting an SDK transport.
 ### AuthenticatedMcpServerOptions
 
 ```ts
-type AuthenticatedMcpServerOptions<T extends Tools> = ServerOptions<T> & object;
+type AuthenticatedMcpServerOptions<T extends PortableTools> = ServerOptions<T> & object;
 ```
 
 Configures an HTTP MCP server with an authenticator that resolves access from each request.
 
 #### Type Parameters
 
-| Type Parameter                                        |
-| ----------------------------------------------------- |
-| <a id="type-parameter-t-1"></a> `T` _extends_ `Tools` |
+| Type Parameter                                                |
+| ------------------------------------------------------------- |
+| <a id="type-parameter-t-1"></a> `T` _extends_ `PortableTools` |
 
 #### Type Declaration
 
@@ -157,32 +157,32 @@ auth: McpAuth<ToolServices<NoInfer<T>>>;
 ### McpRequestOptions
 
 ```ts
-type McpRequestOptions<T extends Tools> = RequestAccess<ToolServices<T>>;
+type McpRequestOptions<T extends PortableTools> = RequestAccess<ToolServices<T>>;
 ```
 
 Supplies trusted tool context and approval handling. Omit consumeApproval to hide actions.
 
 #### Type Parameters
 
-| Type Parameter                                        |
-| ----------------------------------------------------- |
-| <a id="type-parameter-t-2"></a> `T` _extends_ `Tools` |
+| Type Parameter                                                |
+| ------------------------------------------------------------- |
+| <a id="type-parameter-t-2"></a> `T` _extends_ `PortableTools` |
 
 ---
 
 ### McpServerOptions
 
 ```ts
-type McpServerOptions<T extends Tools> = ServerOptions<T> & object;
+type McpServerOptions<T extends PortableTools> = ServerOptions<T> & object;
 ```
 
 Configures portable tools for a host that supplies trusted access on each request or SDK registration.
 
 #### Type Parameters
 
-| Type Parameter                                        |
-| ----------------------------------------------------- |
-| <a id="type-parameter-t-3"></a> `T` _extends_ `Tools` |
+| Type Parameter                                                |
+| ------------------------------------------------------------- |
+| <a id="type-parameter-t-3"></a> `T` _extends_ `PortableTools` |
 
 #### Type Declaration
 
@@ -199,16 +199,16 @@ auth?: never;
 #### Call Signature
 
 ```ts
-function createMcpServer<T extends Tools>(options: AuthenticatedMcpServerOptions<T>): AuthenticatedMcpServer;
+function createMcpServer<T extends PortableTools>(options: AuthenticatedMcpServerOptions<T>): AuthenticatedMcpServer;
 ```
 
 Serves portable tools over HTTP using the supplied bearer authenticator.
 
 ##### Type Parameters
 
-| Type Parameter                                        |
-| ----------------------------------------------------- |
-| <a id="type-parameter-t-4"></a> `T` _extends_ `Tools` |
+| Type Parameter                                                |
+| ------------------------------------------------------------- |
+| <a id="type-parameter-t-4"></a> `T` _extends_ `PortableTools` |
 
 ##### Parameters
 
@@ -223,16 +223,16 @@ Serves portable tools over HTTP using the supplied bearer authenticator.
 #### Call Signature
 
 ```ts
-function createMcpServer<T extends Tools>(options: McpServerOptions<T>): McpServer<T>;
+function createMcpServer<T extends PortableTools>(options: McpServerOptions<T>): McpServer<T>;
 ```
 
 Serves portable tools with host-provided access over HTTP or an existing MCP SDK transport.
 
 ##### Type Parameters
 
-| Type Parameter                                        |
-| ----------------------------------------------------- |
-| <a id="type-parameter-t-5"></a> `T` _extends_ `Tools` |
+| Type Parameter                                                |
+| ------------------------------------------------------------- |
+| <a id="type-parameter-t-5"></a> `T` _extends_ `PortableTools` |
 
 ##### Parameters
 

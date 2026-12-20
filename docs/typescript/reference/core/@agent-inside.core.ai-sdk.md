@@ -100,6 +100,16 @@ Opt in to review of the original image and audio input.
 transport?: undefined;
 ```
 
+## Type Aliases
+
+### AgentTools
+
+```ts
+type AgentTools = Record<string, ManagedEntry<object>>;
+```
+
+Tools accepted by the AI SDK adapter.
+
 ## Functions
 
 ### aiSdk()

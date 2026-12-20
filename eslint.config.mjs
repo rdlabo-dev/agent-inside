@@ -18,7 +18,7 @@ export default defineConfig(
     '**/.venv/**',
     '**/target/**',
     'sdk/typescript/core/src/loop/{abi,policy,prompts}.ts',
-    'sdk/typescript/core/src/tools/write-policy.ts',
+    'sdk/typescript/core/src/tools/{page,write}-policy.ts',
   ]),
   {
     files: ['**/*.{js,mjs,cjs}'],

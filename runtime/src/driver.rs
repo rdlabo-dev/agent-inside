@@ -428,16 +428,7 @@ impl State {
     pub fn record(&mut self, code: u32, key: u32, call: bool, read: bool, restored: bool) -> bool {
         use Outcome::*;
         self.pending = false;
-        self.outcome = [
-            Accept,
-            Retry,
-            Arguments,
-            Lookup,
-            Clarify,
-            Blocked,
-            Unavailable,
-            Exhausted,
-        ][code as usize];
+        self.outcome = Outcome::VARIANTS[code as usize];
         let event = match self.outcome {
             Accept => Event::Accept,
             Retry => Event::Retry(

@@ -1204,10 +1204,6 @@ Turn options. Supply context when required by your tools.
 
 Private application services, call ID and optional cancellation and progress channels for one invocation.
 
-#### Extends
-
-- `CallChannels`
-
 #### Extended by
 
 - [`ActionContext`](#actioncontext)
@@ -1225,10 +1221,6 @@ Private application services, call ID and optional cancellation and progress cha
 ```ts
 readonly abortSignal?: AbortSignal;
 ```
-
-###### Inherited from
-
-`CallChannels.abortSignal`
 
 ##### context
 
@@ -1256,10 +1248,6 @@ Optional screen progress channel. Use only display-safe stage and detail values.
 ###### Returns
 
 `Promise`\<`void`\>
-
-###### Inherited from
-
-`CallChannels.progress`
 
 ##### toolCallId
 
@@ -1925,6 +1913,16 @@ schema: S;
 
 ---
 
+### PortableTools
+
+```ts
+type PortableTools = Tools<never>;
+```
+
+A map of reusable tool definitions whose handlers may require different application services.
+
+---
+
 ### Provider
 
 ```ts
@@ -2053,32 +2051,32 @@ Persist serialized conversations under the full opaque key. Durable execution al
 ### Tools
 
 ```ts
-type Tools<C extends object = never> = Record<string, ToolOperation<C>>;
+type Tools<C extends object> = Record<string, ToolOperation<C>>;
 ```
 
-Reusable tools. Use satisfies Tools to preserve each tool’s service requirements, or Tools<C> for a shared context.
+A shared map of chat and MCP tools consuming one application context.
 
 #### Type Parameters
 
-| Type Parameter                                          | Default type |
-| ------------------------------------------------------- | ------------ |
-| <a id="type-parameter-c-11"></a> `C` _extends_ `object` | `never`      |
+| Type Parameter                                          |
+| ------------------------------------------------------- |
+| <a id="type-parameter-c-11"></a> `C` _extends_ `object` |
 
 ---
 
 ### ToolServices
 
 ```ts
-type ToolServices<T extends Tools> = T[keyof T & string] extends ToolOperation<infer C> ? C : never;
+type ToolServices<T extends PortableTools> = T[keyof T & string] extends ToolOperation<infer C> ? C : never;
 ```
 
 The combined application context required by every tool in a map.
 
 #### Type Parameters
 
-| Type Parameter                                                  |
-| --------------------------------------------------------------- |
-| <a id="type-parameter-t-7"></a> `T` _extends_ [`Tools`](#tools) |
+| Type Parameter                                                                  |
+| ------------------------------------------------------------------------------- |
+| <a id="type-parameter-t-7"></a> `T` _extends_ [`PortableTools`](#portabletools) |
 
 ---
 
