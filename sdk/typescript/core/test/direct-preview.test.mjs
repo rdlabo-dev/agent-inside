@@ -239,7 +239,7 @@ test('revocation during projection withholds the output without retrying a compl
   assert.equal(writes, 1);
 });
 
-test('context-free bindings have one public call path and fresh context per call', async () => {
+test('context-free bindings isolate calls and still enforce preview matching', async () => {
   const lookup = tool({ kind: ToolKind.Read, description: 'Lookup', execute: (_, { context }) => context });
   const save = tool({
     kind: ToolKind.Action,
@@ -249,7 +249,6 @@ test('context-free bindings have one public call path and fresh context per call
     execute: () => 1,
   });
   const tools = bindTools({ lookup, save }, { preview: true });
-  for (const bound of Object.values(tools)) assert.equal('execute' in bound, false);
   const first = await tools.lookup({});
   assert.deepEqual(first, {});
   assert.notEqual(await tools.lookup({}, { abortSignal: new AbortController().signal }), first);

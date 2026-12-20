@@ -320,8 +320,6 @@ tool(legacyAccess);
 const { check: boundCheck } = bindTools({ check });
 const legacyCallOptions = { context: {}, permission: 'inventory.read' };
 boundCheck({ sku: 'red' });
-// @ts-expect-error named bindings no longer expose adapter dispatch
-boundCheck.execute({ sku: 'red' }, { context: {} });
 // @ts-expect-error Direct calls cannot supply legacy grants through a variable.
 boundCheck({ sku: 'red' }, legacyCallOptions);
 

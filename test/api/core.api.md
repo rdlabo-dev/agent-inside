@@ -550,7 +550,7 @@ import { type bind, type PortableRead, type PortableAction, type PortableTools, 
 type DirectOptions<C> = Omit<ToolContext<C>, 'context' | 'toolCallId'> & {
     reauthorize?: () => Promise<void>;
     consumeApproval?: import('./preview.js').HostApproval;
-} & (object extends C ? {
+} & (Record<never, never> extends C ? {
     context?: C;
 } : {
     context: C;
@@ -560,16 +560,12 @@ type Options<Shape, O extends Shape> = object extends Shape ? [
 ] : [
     options: O & ExactKeys<O, Shape>
 ];
-type InspectOptions<C> = Omit<DirectOptions<C>, 'consumeApproval'> & {
-    hash?: never;
-};
+type InspectOptions<C> = Omit<DirectOptions<C>, 'consumeApproval'>;
 type Match<T, P extends boolean> = T extends PortableAction<never, ToolInput, unknown, true> ? true extends P ? {
     hash: string;
 } : {
     hash?: string;
-} : {
-    hash?: never;
-};
+} : unknown;
 type Receipt<V> = {
     status: 'confirmation_required' | 'not_executed' | 'outcome_unknown' | 'preview_mismatch';
 } | {
