@@ -45,6 +45,8 @@ acquire the lock if the first fails.
 
 ## JSON storage
 
+[Measure snapshot size](history-internals.md#measure-persisted-history) before setting retention limits.
+
 Return the exact string passed to `save(key, snapshot)` from `load(key)`,
 or `undefined` for a missing key. Protect the entire record, including
 verbatim text. Delete derived summaries with the source. Never expire

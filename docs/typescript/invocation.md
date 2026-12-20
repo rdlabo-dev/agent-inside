@@ -6,20 +6,19 @@ See the [type-checked example](invocation.mts) for the full setup.
 
 ## Set limits for one run
 
-```ts
-const agent = createAgent({ model, tools });
-const defaults = { instructions: 'Report exact counts.', onEvent: observe };
+In the [first conversation](README.md#ask-about-a-table), replace the thread
+and question loop with this call. Set limits on the server.
 
-const turn = await agent.run(message, {
-  ...defaults,
-  limits: { maxSteps: 3, maxOutputTokens: 800, tokenBudget: 8000 },
-  signal: request.signal,
+```ts
+const turn = await agent.run('A table for four tonight?', {
+  limits: { maxSteps: 3, timeoutMs: 30000 },
 });
+console.log(turn.finishReason, turn.text);
 ```
 
-`limits.tokenBudget` applies to the entire invocation. Your app owns cumulative usage.
-`signal` allows external cancellation. Never copy untrusted JSON into
-these options. Derive the limits on the server.
+Allow up to three generation attempts and 30 seconds for this lookup.
+For a Fetch handler, add `signal: request.signal` beside `limits` to propagate
+cancellation. Keep user-supplied JSON out of these options.
 
 | Limit | What it counts |
 | --- | --- |
@@ -28,10 +27,9 @@ these options. Derive the limits on the server.
 | `maxToolOutputBytes` | [Tool results per model input](context.md#limits-between-steps), minimum 128 bytes. |
 | `maxSteps` | Generation attempts (default five, zero skips generation) including drafts, corrections and transport retries. |
 | `maxOutputTokens` | Per-generation provider cap, including summary generation. Custom direct transports must declare and implement support. |
-| `maxRetries` | Recovery attempts across retryable generation failures, default one. Zero disables transport recovery. Review corrections still count against steps. |
+| `maxRetries` | [Recovery attempts](history-internals.md#when-generation-can-retry) across retryable generation failures, default one. Zero disables transport recovery. Review corrections still count against steps. |
 | `timeoutMs` | Cooperative deadline starting before queueing. The first deadline or caller cancellation wins. |
 
-Set `limits: { timeoutMs: 5000 }` for five seconds including queue time.
 Pass the signal to downstream services. The runtime waits for outstanding
 work to settle. Cancellation cannot undo a dispatched write.
 [Recover the original run](execution.md) before trying again.

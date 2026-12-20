@@ -1,6 +1,7 @@
 # Cloudflare AI
 
-Use your Worker’s AI binding with the `tools` from the [table lookup](../README.md#ask-about-a-table).
+Copy the `venue` and `tools` definitions and their `tool`, `ToolKind`, `bindTools` and Zod imports from the
+[table lookup](../README.md#ask-about-a-table) into your Worker. Omit the Node.js demo and OpenRouter setup.
 
 ## Direct binding
 
@@ -104,10 +105,12 @@ uses the binding for both.
 
 ## Worker setup
 
-Install Core and the host dependencies.
+For a published version, follow the [matching Core instructions](https://www.npmjs.com/package/@agent-inside/core).
+For this checkout, run the following at the repository root.
 
 ```sh
-npm install @agent-inside/core 'ai@^7.1.15' 'zod@^4.5.4' @ai-sdk/openai-compatible@3.0.109
+npm ci
+npm install --no-save @ai-sdk/openai-compatible@3.0.109
 ```
 
 Add the binding to your Worker's `wrangler.toml`:

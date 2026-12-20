@@ -14,24 +14,28 @@ Derive access and available controls from trusted application state.
 
 ## Optional controls
 
-Inside your request handler, use the AI SDK model from the [first conversation](README.md).
+Use the [server model](http.md#connect-the-model) and `tools` from `first.mjs`.
+Register this Fetch handler behind your authentication middleware.
 
-Use the [example schema](../../examples/typescript/screen-step.mjs) with `zod@^4.5.4`. Supply visible controls to the model
+Copy [screen-step.mjs](../../examples/typescript/screen-step.mjs) beside `first.mjs`. Supply visible controls to the model
 and use that same list to validate its proposal.
 
 ```ts
 import { createAgent } from '@agent-inside/core/ai-sdk';
 import { screenStep } from './screen-step.mjs';
+import { tools } from './first.mjs';
 
 const agent = createAgent({ model, tools });
-const controls = [{ id: 1, kind: 'open', label: 'Reservation' }] as const;
-const turn = await agent.run(request, {
-  context: session.shop,
-  ephemeral: { controls: [...controls] },
-  output: screenStep(controls),
-});
-if (turn.finishReason !== 'completed') return turn.toResponse();
-return turn.toResponse({ serialize: value => value });
+
+export async function chat(request: Request) {
+  const controls = [{ id: 1, kind: 'open', label: 'Reservation' }] as const;
+  const turn = await agent.run(request, {
+    ephemeral: { controls: [...controls] },
+    output: screenStep(controls),
+  });
+  if (turn.finishReason !== 'completed') return turn.toResponse();
+  return turn.toResponse({ serialize: value => value });
+}
 ```
 
 The proposal can edit visible input fields or name one action. With no

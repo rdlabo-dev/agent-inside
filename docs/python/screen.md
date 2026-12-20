@@ -6,6 +6,9 @@ fields on the server.
 
 ## Select public fields
 
+Use the [inventory example’s agent and tools](../../examples/python/screen.py).
+Your middleware supplies the authorized shop in `request.state.shop`.
+
 ```python
 from typing import TypedDict
 

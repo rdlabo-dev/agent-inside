@@ -5,12 +5,15 @@ transcript, supply the completed exchanges for this request.
 
 ## Application-owned history
 
-Load the authenticated owner’s public question and answer pairs in question order.
+Use the `agent` from the [first conversation](README.md#ask-about-a-table).
+Replace the thread and question loop with this call. In your app, load
+the authenticated owner’s public question and answer pairs in question order.
 
 ```python
 result = await agent.run(
-    "For six?", prior=[("A table for four tonight?", "7 or 8 pm")], context=shop,
+    "For six?", prior=[("A table for four tonight?", "7 or 8 pm")],
 )
+print(result.finish_reason, result.text)
 ```
 
 Expect only 8 pm. The earlier question tells the agent that “For six?”

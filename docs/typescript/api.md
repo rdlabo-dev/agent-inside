@@ -117,7 +117,7 @@ Choose one consumer per run, either `events` or `toResponse()`. Both
 leave `result` available without starting a second execution.
 
 ```js
-const { events, result } = agent.runStreamed(message, options);
+const { events, result } = agent.runStreamed('A table for four tonight?');
 for await (const event of events) {
   if (event.type === 'stage.started') console.log(event.stage);
 }

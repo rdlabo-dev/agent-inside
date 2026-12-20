@@ -7,6 +7,8 @@ Browse the [generated API index](reference.md) for all public imports.
 
 ## Create an agent
 
+Use `model` inside [`async with connect() as model:`](README.md#ask-about-a-table) and reuse `tools` from that file.
+
 ```python
 from agent_inside import Agent
 

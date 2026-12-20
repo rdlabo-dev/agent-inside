@@ -297,6 +297,13 @@ try {
       const modelSetup = toolExample('Connect the model', httpGuide);
       writeFileSync(join(cwd, 'once.mts'), modelSetup + once);
       writeFileSync(join(cwd, 'continue.mts'), modelSetup + chatSetup + toolExample('Continue a chat', httpGuide));
+      const history = toolExample('Application-owned history', readFileSync('docs/typescript/context.md', 'utf8'));
+      const limits = toolExample('Set limits for one run', readFileSync('docs/typescript/invocation.md', 'utf8'));
+      const observation = toolExample(
+        'Read a past observation',
+        readFileSync('docs/typescript/history-internals.md', 'utf8'),
+      );
+      writeFileSync(join(cwd, 'followups.mts'), modelSetup + chatSetup + history + limits + observation);
       const booking = toolExample('Ask what would change');
       writeFileSync(
         join(cwd, 'http.mts'),
@@ -457,6 +464,7 @@ try {
             'http.mts',
             'once.mts',
             'continue.mts',
+            'followups.mts',
           ]
         : [];
     for (const flags of modes)

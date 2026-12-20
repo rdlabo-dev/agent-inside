@@ -1,21 +1,15 @@
 # Pause and resume an action
 
-[Run the booking demo offline](../README.md#run-the-booking-demo-offline)
-before implementing storage. Watch the booking for two through three steps.
-
-1. **Quote four.** The price is ¥19,500. Nothing is saved.
-2. **Request three.** Show the change from ¥11,500 to ¥15,500. Wait for a decision.
-3. **Approve and retry.** The demo simulates the click. Look for `One change saved for three guests.`
-
-If the terms change, ask again. Check the [launch checklist](../README.md#before-accepting-real-changes)
-before accepting real changes. For a browser, see the [approval UI](headless-ui.md).
+[Run the booking demo and check its output](../README.md#run-the-booking-demo-offline).
+In your app, show the guest the exact preview and collect a new decision
+if the terms change. Use the [browser approval UI](headless-ui.md) for a web client.
+[Check access and retries before launch](../README.md#before-accepting-real-changes).
 
 ## Define the action
 
 Keep the [server model](http.md#connect-the-model). Replace the availability lookup
 with [`bookingTools`](tools.md#ask-what-would-change). Bind the guest’s
-selected booking to `context.booking`. The `updateBooking` preview shows the party size
-and total changing from two at ¥11,500 to three at ¥15,500. Its `execute`
+selected booking to `context.booking`. The `updateBooking` handler
 passes the approved revision and idempotency key to `booking.change`.
 
 For a web app, [accept messages and decisions on one route](http.md#share-one-agent).
@@ -152,5 +146,4 @@ the action. Without a versioned thread, an action requiring approval returns
 `Confirmation required. No action taken.`
 
 The [booking action](tools.md#ask-what-would-change) uses the guest count
-and total from the saved receipt. For three guests at ¥15,500, the first
-approval returns “Booking updated for 3 guests. Total ¥15500.”
+and total from the saved receipt. A replay returns the completion notice.

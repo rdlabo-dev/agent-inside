@@ -5,14 +5,17 @@ forward an arbitrary request body as keyword arguments.
 
 ## Set limits for one run
 
+In the [first conversation](README.md#ask-about-a-table), replace the thread
+and question loop with this call. Set limits on the server.
+
 ```python
 result = await agent.run(
-    message, context=shop, instructions="Report exact counts.",
-    limits={"max_steps": 3, "token_budget": 8000}, on_event=observe,
+    "A table for four tonight?", limits={"max_steps": 3, "timeout_ms": 30000},
 )
+print(result.finish_reason, result.text)
 ```
 
-Pass a dictionary of integer limits under `limits` for the following controls.
+Allow up to three generation attempts and 30 seconds for this lookup.
 
 | Limit | What it controls |
 | --- | --- |
@@ -24,8 +27,7 @@ Pass a dictionary of integer limits under `limits` for the following controls.
 | `timeout_ms` | Deadline in milliseconds, including the wait for a thread lock. Expiry raises `asyncio.TimeoutError`. |
 | `max_retries` | Retries after a retryable generation failure. Zero disables transport retries. Review corrections still count toward `max_steps`. |
 
-For example, `limits={"timeout_ms": 5000}` gives the call five seconds,
-including time in the queue. Cancellation does not undo a dispatched write.
+Cancellation does not undo a dispatched write.
 [Recover the original run](execution.md) before trying again.
 
 ## Parallel reads

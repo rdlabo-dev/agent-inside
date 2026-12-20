@@ -9,11 +9,11 @@ narrow to 8 pm. No installation or API key is needed.
 
 ## Ask about a table
 
-**Published wheel** · Run `python -m pip install --only-binary=agent-inside agent-inside`
-and follow the [published version’s example](https://pypi.org/project/agent-inside/).
-The wheel includes the runtime. Its API may differ from this checkout.
+**Published package** · Run `python -m pip install --only-binary=agent-inside agent-inside`
+and follow the [PyPI version’s example](https://pypi.org/project/agent-inside/)
+for its supported platforms and dependencies. The wheel includes the runtime.
 
-**Example below** · Install the matching SDK in a virtual environment.
+**Example below** · Run the following command in a virtual environment for this guide.
 Use CPython 3.12+ on Linux (x86_64, arm64), macOS arm64 or Windows x86_64.
 
 ```sh
@@ -21,8 +21,7 @@ Use CPython 3.12+ on Linux (x86_64, arm64), macOS arm64 or Windows x86_64.
 python -m pip install './sdk/python' openai
 ```
 
-If you already have a [model connection](providers/README.md), use it in place
-of the sample model. To try the whole conversation, save this as `first.py`. Set `OPENAI_API_KEY` and `OPENAI_MODEL`
+Already have a [model connection](providers/README.md)? Yield it from `connect()` in place of the OpenAI client setup. To try the whole conversation, save this as `first.py`. Set `OPENAI_API_KEY` and `OPENAI_MODEL`
 on the server and choose a model that supports forced function selection
 and `parallel_tool_calls`.
 Running `python first.py` makes **paid requests** for generation and review.

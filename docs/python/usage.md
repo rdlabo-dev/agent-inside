@@ -7,11 +7,12 @@ generation. Read `result.usage.calls` for individual attempts and
 ## Per-user allowances
 
 For a single request with no concurrent work, compute the remaining tokens
-from the authenticated user's balance.
+from the authenticated user's balance. Use your session’s `user` and the
+`agent` from the [table lookup](README.md#ask-about-a-table).
 
 ```python
 remaining = max(0, user.token_limit - user.used_tokens)
-result = await agent.run(question, limits={"token_budget": remaining})
+result = await agent.run("A table for four tonight?", limits={"token_budget": remaining})
 used = result.usage.total_tokens
 ```
 

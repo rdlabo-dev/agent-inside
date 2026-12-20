@@ -7,13 +7,11 @@ The external assistant supplies its own model. Your app serves the same
 
 ## Share a lookup
 
-Import the tools from [first.mjs](README.md#ask-about-a-table) in your server.
-Importing the file skips the model setup and chat. Add the MCP package at
-the same version as Core.
-
-```sh
-npm install @agent-inside/mcp
-```
+Import `tools` from [first.mjs](README.md#ask-about-a-table). This skips
+chat and model setup. The checkout already includes MCP. In an app using
+published packages, install `@agent-inside/mcp` at the exact version of
+`@agent-inside/core`. The route below uses your Hono app and authentication
+middleware.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp';

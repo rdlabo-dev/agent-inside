@@ -7,9 +7,10 @@ in place of the OpenRouter package. Set the API root, key and model on the serve
 ```ts
 import { createAgent } from '@agent-inside/core/ai-sdk';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import { tools } from './first.mjs';
 
 const chat = createOpenAICompatible({
-  name: 'inventory',
+  name: 'restaurant',
   baseURL: process.env.MODEL_BASE_URL!,
   apiKey: process.env.MODEL_API_KEY!,
   supportsStructuredOutputs: true,

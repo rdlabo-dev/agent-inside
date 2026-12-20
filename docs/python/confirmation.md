@@ -1,14 +1,8 @@
 # Pause and resume an action
 
-[Run the booking demo offline](../README.md#run-the-booking-demo-offline)
-before implementing storage. Watch the booking for two through three steps.
-
-1. **Quote four.** The price is ¥19,500. Nothing is saved.
-2. **Request three.** Show the change from ¥11,500 to ¥15,500. Wait for a decision.
-3. **Approve and retry.** The demo simulates the click. Look for `One change saved for three guests.`
-
-If the terms change, ask again. Check the [launch checklist](../README.md#before-accepting-real-changes)
-before accepting real changes.
+[Run the booking demo and check its output](../README.md#run-the-booking-demo-offline).
+In your app, show the guest the exact preview and collect a new decision
+if the terms change. [Check access and retries before launch](../README.md#before-accepting-real-changes).
 
 ## Define the action
 

@@ -7,6 +7,7 @@ import sys
 import unittest
 from contextlib import asynccontextmanager
 from pathlib import Path
+from textwrap import indent
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -20,10 +21,12 @@ from test_journeys import Model
 from thread_store import memory_store
 
 
-def example(page, heading):
+def example(page, heading, *, run_with_agent=False):
     path = Path(__file__).resolve().parents[3] / "docs/python" / f"{page}.md"
     section = path.read_text(encoding="utf-8").split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
     source = re.search(r"^```python\n(.*?)^```", section, re.M | re.S)[1]
+    if run_with_agent:
+        source = "async def run(agent):\n" + indent(source, "    ") + "\n    return result"
     module = ModuleType(page)
     exec(compile(source, str(path), "exec"), vars(module))
     return module
@@ -47,6 +50,26 @@ class Guides(unittest.IsolatedAsyncioTestCase):
                     [sys.executable, "-I", "-X", "utf8", script], cwd=root, encoding="utf-8"
                 )
                 self.assertEqual(output.splitlines(), expected.splitlines())
+
+    async def test_followups_need_only_the_quickstart_agent(self):
+        first = example("README", "Ask about a table")
+        for page, heading, index in [
+            ("context", "Application-owned history", 1),
+            ("invocation", "Set limits for one run", 0),
+        ]:
+            with self.subTest(page=page):
+                lookup = CONVERSATION["lookups"][index]
+                model = Model(
+                    {"calls": [{"name": "tables", "args": {"guests": lookup["guests"]}}]},
+                    {"text": " or ".join(lookup["times"])},
+                )
+                snippet = example(page, heading, run_with_agent=True)
+                with patch("builtins.print"):
+                    result = await snippet.run(Agent(model, tools=first.tools))
+                self.assertEqual(result.finish_reason, "completed")
+                self.assertEqual(model.requests[-1]["history"][-1]["results"], [lookup["times"]])
+                if page == "context":
+                    self.assertEqual(model.requests[0]["history"][0]["user"], CONVERSATION["question"])
 
     async def test_same_lookup_in_chat_and_mcp(self):
         first = example("README", "Ask about a table")
