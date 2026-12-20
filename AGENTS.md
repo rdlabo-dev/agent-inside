@@ -37,7 +37,7 @@ Start with what a person wants to achieve in an existing app. The same
 operation may be available through its UI, an in-app agent or MCP.
 
 1. **Preserve intent.** Distinguish asking, exploring, drafting and committing. Permission to act does not establish a request to act. Apply corrections before continuing.
-2. **Keep the app authoritative.** The host establishes identity, access and business facts. Recheck mutable conditions when committing a change.
+2. **Keep the app authoritative.** The host establishes identity, access and business facts. The business service must recheck permissions and mutable business rules when committing a change, even after human approval.
 3. **Make consequences understandable.** Before a consequential change, show the target, effects and material tradeoffs to the person deciding. A model verdict cannot grant human approval.
 4. **Preserve user control.** Support clarification, correction, refusal and handoff to the app. Distinguish stopping pending work, recovering an uncertain outcome and undoing a completed write.
 5. **Share capabilities, minimize disclosure.** Decide independently what each caller can invoke and which fields each recipient may see. Include model inputs, saved history and external clients.
@@ -60,6 +60,13 @@ Ask **How do we preserve quality after removing this setting?** Start with
 the operation the application already runs. Reuse its implementation and
 schemas. Prefer `enabled`, `inputSchema` and `outputSchema` for availability
 and data boundaries. Keep authorization and business rules in the app.
+
+**Grant the least authority needed.** Pass only the operations and resources
+the caller may use through `context`. For read-only access, supply a service
+that can only read. Check that tool closures cannot reach a more privileged
+client. Use `enabled` to control tool availability. Neither tool visibility
+nor approval grants permission. Verify that chat, MCP, direct calls and
+resumed actions all respect the same limits.
 
 Remove duplicated configuration first. Do not shift the work into renamed
 options, prompts or AI-specific copies of application logic. Compare real

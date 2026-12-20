@@ -1,13 +1,6 @@
 import type { ToolDefinition, ReadTool, ActionProjection, ToolContext, ActionContext } from '../types/tool.js';
 import { record, encode } from '../utils/json.js';
-import {
-  actionInput,
-  inspectAction,
-  reviewDisplay,
-  type ActionPolicy,
-  type HostApproval,
-  type ToolPreview,
-} from './preview.js';
+import { actionInput, inspectAction, type ActionPolicy, type HostApproval, type ToolPreview } from './preview.js';
 import policy from './write-policy.js';
 import { wireValue } from '../context/outputs.js';
 import { fieldNames, parseArguments, type ToolInput, type ArgumentsOf } from './input.js';
@@ -183,7 +176,6 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
     return completedAction;
   }
   const boundary = Symbol();
-  const review = Symbol();
   const waiting = new WeakMap<object, ToolPreview>();
   function conflict(result: unknown) {
     return record(result) && Object.keys(result).length === 1 && result.status === 'version_conflict';
@@ -195,22 +187,6 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
     async (args, { ctx, id, reauthorize }: { ctx: unknown; id?: string; reauthorize?: () => Promise<void> }) => {
       const request = executionContext(ctx, id);
       const { requirement, preview } = await inspectAction(options, args, request);
-      const reviewPreview = (ctx as { [review]?: import('../types/approval.js').ExecutionConfig['reviewPreview'] })?.[
-        review
-      ];
-      async function reviewTarget(target: ToolPreview) {
-        if (!reviewPreview) return true;
-        if (reauthorize) await reauthorize();
-        request.abortSignal?.throwIfAborted();
-        const proceed = await reviewDisplay(target, reviewPreview);
-        request.abortSignal?.throwIfAborted();
-        return proceed;
-      }
-      if (preview && reviewPreview) {
-        const proceed = await reviewTarget(preview);
-        request.abortSignal?.throwIfAborted();
-        if (!proceed) return { status: 'confirmation_required' as const, proposal: { name, args } };
-      }
       const consume = (ctx as { [consumeApproval]?: HostApproval })?.[consumeApproval];
       const required = !!consume || requirement === 'required';
       let hostKey: string | undefined;
@@ -260,7 +236,7 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
           if (reauthorize) await reauthorize();
           request.abortSignal?.throwIfAborted();
           const updated = await inspectAction(options, args, request);
-          if (updated.preview && (await reviewTarget(updated.preview))) {
+          if (updated.preview) {
             request.abortSignal?.throwIfAborted();
             waiting.set(outcome, updated.preview);
           }
@@ -298,7 +274,6 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
               started = true;
               (ctx as DispatchObserver | undefined)?.[actionStart]?.(key);
             },
-            [review]: observer.reviewPreview,
             [boundary]: journal,
           }
         : ctx;

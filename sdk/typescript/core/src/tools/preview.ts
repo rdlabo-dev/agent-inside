@@ -30,7 +30,6 @@ export type ActionPolicy<I, C> =
   | { approval?: 'required' | Requirement<I, C>; previewInChat?: true; preview: Preview<I, C> };
 
 type Display = Omit<ToolPreview, 'revision'>;
-export type PreviewReview = (display: Display) => Promise<'continue' | 'stop'>;
 
 // The validated snapshot is already JSON. Only protocol bindings need its schema.
 export function displaySchema() {
@@ -75,12 +74,6 @@ export function validatePreview(value: unknown): ToolPreview {
 
 export function validateDisplay(value: unknown): Display {
   return snapshotPreview(value, false);
-}
-
-export async function reviewDisplay(preview: ToolPreview, review?: PreviewReview) {
-  if (!review) return true;
-  const { revision: _, ...display } = preview;
-  return (await review(structuredClone(display))) === 'continue';
 }
 
 export function actionInput<T>(value: T): T {

@@ -71,7 +71,6 @@ export type McpServerOptions<T extends PortableTools> = ServerOptions<T> & {
     auth?: never;
 };
 export interface RequestAccess<C> {
-    readOnly?: boolean;
     challenge?: ((tool: PortableTools[string]) => Promise<Response | undefined>) | undefined;
     context: C;
     consumeApproval?: undefined | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);

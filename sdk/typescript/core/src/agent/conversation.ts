@@ -146,7 +146,6 @@ export function bindAgent(
         const { observation, request } = run;
         observation.titles = titles;
         observation.interrupts = !!execution?.interrupts;
-        observation.reviewPreview = execution?.reviewPreview;
         const session = await loadAuthorized(
           lock ? store : undefined,
           lock ?? run.runId,

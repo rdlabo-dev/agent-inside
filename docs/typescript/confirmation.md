@@ -89,23 +89,17 @@ A required action without a resumable confirmation flow stops with
 approvals. Use `'not_required'` only when immediate execution is safe or
 another trusted layer enforces confirmation.
 
-## Choose who reviews a preview
+## Check current limits before saving
 
-Choose the approval requirement on the tool. Supply `execution.reviewPreview` to ask a
-host-selected model whether to continue. For example, a host can ask a
-review model to check the fee against the customer's stated limit.
+Use `enabled` with the caller's current context to control access. A guest may
+still need to see a quote even when a purchase exceeds their allowance.
+Keep the quote side-effect free. If the app reviews a change before showing
+it, apply that check to each new or renewed preview. When `approval` returns
+`'not_required'`, there is no confirmation step to run that check.
 
-```ts
-async function reviewPreview(display: Omit<ToolPreview, 'revision'>) {
-  return (await reviewModel.check(display)) === 'continue' ? 'continue' as const : 'stop' as const;
-}
-```
-
-The callback receives the summary, changes and optional warnings. The host
-owns its model connection, costs and timeouts. Returning `'continue'` leaves
-all human approval requirements in place. A changed target goes through
-review again before a new interrupt can be issued. A matching resume
-requires no extra inference. Keep sensitive data out of the display fields.
+Check the current allowance, access and expected revision in the same
+transaction as the write. A spending limit can fall while the guest is
+deciding, even when the price stays the same.
 
 ## Storage and failure recovery
 

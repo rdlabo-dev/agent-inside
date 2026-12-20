@@ -255,7 +255,9 @@ additional OAuth consent. With `register()`, your transport owns HTTP responses.
 MCP exposes an action only when it has a preview and the host supplies
 `consumeApproval`. Each write needs a matching approval. This includes
 actions marked `approval: 'not_required'` for direct or in-app use.
-Use `readOnly: true` to exclude all actions before evaluating their predicates.
+For read-only access, pass `{ context }` without `consumeApproval`. The server
+hides actions before evaluating their predicates. For per-tool restrictions,
+use `enabled` with the current context, for example `enabled: ctx => ctx.canBook`.
 
 The host receives the tool name, normalized arguments and full validated preview.
 Without a decision, save the target for the trusted approval UI and return

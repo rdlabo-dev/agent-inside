@@ -160,7 +160,7 @@ auth: McpAuth<ToolServices<NoInfer<T>>>;
 type McpRequestOptions<T extends PortableTools> = RequestAccess<ToolServices<T>>;
 ```
 
-Supplies trusted tool context and approval handling. Use readOnly to hide actions.
+Supplies trusted tool context and approval handling. Omit consumeApproval to hide actions.
 
 #### Type Parameters
 

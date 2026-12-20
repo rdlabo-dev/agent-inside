@@ -381,9 +381,8 @@ for (const channel of ['sdk', 'workers'])
     }
   });
 
-for (const mode of ['stop', 'continue', 'implicit', 'cancel']) {
-  test('preview review ' + mode + ' cannot grant human approval', async () => {
-    const seen = [];
+for (const mode of ['explicit', 'implicit', 'cancel']) {
+  test('preview ' + mode + ' cannot grant human approval', async () => {
     const controller = new AbortController();
     let writes = 0;
     const agent = createAgent({
@@ -405,35 +404,27 @@ for (const mode of ['stop', 'continue', 'implicit', 'cancel']) {
           },
         }),
       },
-    }).threads(
-      { conversations: lockedStore() },
-      {
-        version: '1',
-        async reviewPreview(display) {
-          seen.push(structuredClone(display));
-          return mode === 'stop' ? 'stop' : 'continue';
-        },
-      },
-    );
+    }).threads({ conversations: lockedStore() }, { version: '1' });
     const thread = agent.thread({ scope: ['restaurant', 'staff'] });
     const first = await thread.run('Update reservation', { signal: controller.signal });
-    const { revision, ...display } = approval.initialPreview;
-    assert.deepEqual(seen, mode === 'cancel' ? [] : [display]);
     assert.equal(writes, 0);
-    if (mode === 'continue' || mode === 'implicit') {
+    if (mode !== 'cancel') {
       assert.equal(first.finishReason, 'interrupted');
       const result = await thread.resume({ interruptId: first.interrupt.interruptId, approved: true });
       assert.equal(result.finishReason, 'completed');
       assert.equal(writes, 1);
-    } else assert.equal(first.interrupt, undefined);
+    } else {
+      assert.equal(first.finishReason, 'cancelled');
+      assert.equal(first.interrupt, undefined);
+    }
   });
 }
 
-for (const mode of ['stop', 'conflict', 'failed_refresh']) {
-  test('renewal after ' + mode + ' reviews the new target or retires the claim', async () => {
+for (const mode of ['revoked', 'conflict', 'failed_refresh']) {
+  test('renewal after ' + mode + ' requests a fresh decision or retires the claim', async () => {
     let revision = '1';
-    const seen = [],
-      calls = [];
+    let active = true;
+    const calls = [];
     const agent = createAgent({
       model: aiSdk(actionSdk([], approval.input, approval.tool)),
       tools: {
@@ -444,6 +435,7 @@ for (const mode of ['stop', 'conflict', 'failed_refresh']) {
           inputSchema: z.object({ reservationId: z.string(), guests: z.number() }),
           approval: mode === 'conflict' ? 'not_required' : 'required',
           preview() {
+            if (revision === '2' && mode === 'revoked') active = false;
             if (revision === '2' && mode === 'failed_refresh') throw new Error('offline');
             return { revision, summary: 'Update ' + revision, changes: {} };
           },
@@ -459,30 +451,32 @@ for (const mode of ['stop', 'conflict', 'failed_refresh']) {
       {
         version: '1',
         checkpoints: true,
-        async reviewPreview({ summary }) {
-          seen.push(summary);
-          return mode === 'stop' && summary === 'Update 2' ? 'stop' : 'continue';
-        },
       },
     );
+    const context = async () => (active ? {} : null);
     const thread = agent.thread({ scope: ['restaurant', 'staff'] });
-    const first = await thread.run('Update reservation');
+    const first = await thread.run('Update reservation', { context });
     assert.equal(first.finishReason, 'interrupted');
     if (mode === 'conflict') {
       assert.equal(first.interrupt.summary, 'Update 2');
     } else {
-      if (mode === 'stop') revision = '2';
+      if (mode === 'revoked') revision = '2';
       const decision = { interruptId: first.interrupt.interruptId, approved: true };
-      const second = await thread.resume(decision);
+      const second = await thread.resume(decision, { context });
       assert.equal(second.finishReason, 'error');
-      assert.equal((await thread.resume(decision)).errorCode, 'thread_conflict');
+      if (mode === 'revoked') {
+        assert.equal(second.errorCode, 'forbidden');
+        assert.equal(second.interrupt, undefined);
+        // Restoring access cannot revive an invalidated decision.
+        active = true;
+      }
+      assert.equal((await thread.resume(decision, { context })).errorCode, 'thread_conflict');
       if (mode === 'failed_refresh') {
         revision = '3';
         assert.notEqual((await thread.run('Update reservation')).errorCode, 'thread_conflict');
       }
     }
-    assert.deepEqual(seen, mode === 'failed_refresh' ? ['Update 1'] : ['Update 1', 'Update 2']);
-    assert.deepEqual(calls, mode === 'stop' ? [] : ['1']);
+    assert.deepEqual(calls, mode === 'revoked' ? [] : ['1']);
   });
 }
 
@@ -535,7 +529,7 @@ test('chat and MCP share one paid quote per user, with idempotent retries', asyn
   t.after(() => client.close());
   await client.connect(
     new StreamableHTTPClientTransport(new URL('https://shop.test/mcp'), {
-      fetch: (url, init) => server.handle(new Request(url, init), { context: current, readOnly: true }),
+      fetch: (url, init) => server.handle(new Request(url, init), { context: current }),
     }),
   );
   const provider = offlineProvider('quote', prompt => {

@@ -1,5 +1,4 @@
 import type { Interrupt } from './wire.js';
-import type { PreviewReview } from '../tools/preview.js';
 
 /** The user's approval or refusal for the exact interrupt shown to them. */
 export interface InterruptDecision {
@@ -14,8 +13,6 @@ export type ExecutionConfig = {
   /** Change on incompatible handler or schema updates. */
   readonly version: string;
   readonly ttlMs?: number;
-  /** Optional host model review. Continuing never satisfies human approval. */
-  readonly reviewPreview?: PreviewReview;
 };
 
 export interface Pending extends Interrupt {

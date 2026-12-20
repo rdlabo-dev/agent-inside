@@ -24,6 +24,10 @@ Move the Workers provider's `deadlineMs` to `limits.timeoutMs` on each run.
 To keep offering a [chat quote](tools.md#ask-what-would-change), check that
 the preview's display fields can be shared and set `previewInChat: true`.
 
+Remove `readOnly` from MCP grants. For a viewer, also omit `consumeApproval`,
+even if other callers share that callback. Keep `enabled` checks on each tool.
+See [host approval](../../sdk/typescript/mcp/README.md#host-approval).
+
 Remove `handleAgent` and its callback. In your authenticated HTTP route, return
 `agent.handle(request, options)` for JSON or SSE. Keep permissions,
 context and thread ownership in server-supplied options. See [HTTP](http.md)
@@ -266,7 +270,7 @@ Keep `paginate` on reads. For streamed results the final yield becomes the resul
 
 - Review what `approve: () => true` actually meant. Choose `'not_required'` only when immediate execution is safe or a trusted layer enforces the decision. Preserve denial rules in authorization. Returning `'required'` requests confirmation and does not deny access.
 - Both `'required'` and a function such as `approval: ({ quantity }) => quantity > 100 ? 'required' : 'not_required'` require a preview.
-- If the model needs to review the proposed changes, set `execution.reviewPreview` to an async callback returning `'continue'` or `'stop'`. It receives display fields without the revision. Continuing still requires any human approval specified by policy.
+- Remove `execution.reviewPreview`. Check each new or renewed preview before returning it to the caller if it needs review. For actions that can run without confirmation, enforce mandatory checks in the service before writing. See [current limits](confirmation.md#check-current-limits-before-saving).
 - Keep previews side-effect free. Return at most 16 KiB of plain JSON with nonblank `revision` and `summary`, a `changes` object and optional string `warnings`. Each change contains `before`, `after` or both. Include fees, targets and other material facts. Never put secrets in display fields.
 - Use the normalized arguments in `execute`. Enforce authorization and `expectedVersion` in the write transaction. Return `{ status: 'version_conflict' }` only when the operation had **no effect**. Persist the idempotency key and result in the business service. The runtime alone cannot guarantee exactly-once delivery to another system.
 
