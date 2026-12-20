@@ -1,3 +1,4 @@
+import { AccessRevoked } from '../tools/contract.js';
 import { historyKey, type StateKey, type StateStore } from '../conversation/thread-store.js';
 import type { ThreadState } from '../conversation/thread-state.js';
 import type { ResolvedRequest } from './request.js';
@@ -6,6 +7,7 @@ export interface AuthorizedThread extends Pick<ResolvedRequest, 'signal' | 'cont
   key: StateKey;
   history: string;
   state?: ThreadState;
+  reauthorize?: () => Promise<void>;
 }
 
 // Call inside serialize. The queue identity stays stable while membership may change.
@@ -16,9 +18,9 @@ export async function loadAuthorized(
   select: (context?: object) => string[],
   mode?: 'checkpoint' | 'discard',
 ): Promise<AuthorizedThread | null> {
-  const { signal } = request;
+  const { signal, refresh } = request;
   signal?.throwIfAborted();
-  const context = request.refresh ? await request.refresh() : request.context;
+  const context = refresh ? await refresh() : request.context;
   signal?.throwIfAborted();
   if (context === null) return null;
   const activeNames = select(context);
@@ -42,5 +44,12 @@ export async function loadAuthorized(
     signal,
     context,
     activeNames,
+    reauthorize: refresh
+      ? async () => {
+          const current = await refresh();
+          signal?.throwIfAborted();
+          if (!current || historyKey(lock, select(current)) !== history) throw new AccessRevoked();
+        }
+      : undefined,
   };
 }

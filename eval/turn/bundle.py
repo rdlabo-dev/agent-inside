@@ -17,8 +17,11 @@ runtime = root / "runtime"
 out = Path(__file__).resolve().parent / "dist"
 modules = (
     "__init__.py",
+    "_agent.py",
     "_contracts.py",
+    "_driver.py",
     "_http.py",
+    "_journal.py",
     "_mcp_tools.py",
     "_schema.py",
     "_thread.py",
@@ -43,12 +46,13 @@ def assemble():
         "LICENSE": root / "LICENSE",
         "runtime/src/prompts.json": root / "runtime/src/prompts.json",
         "sdk/typescript/core/src/loop/policy.ts": root / "sdk/typescript/core/src/loop/policy.ts",
-        "sdk/typescript/core/src/tools/write-policy.ts": root / "sdk/typescript/core/src/tools/write-policy.ts",
         "README.md": root / "eval/turn/BUNDLE.md",
         "lib/" + native: runtime / "target/native/release" / native,
     }
     for name in [
         "sdk/typescript/core/src/context/min-output.ts",
+        "sdk/typescript/core/src/tools/page-policy.ts",
+        "sdk/typescript/core/src/tools/write-policy.ts",
         "runtime/Cargo.toml",
         "runtime/Cargo.lock",
         "runtime/npm.rs",
@@ -93,6 +97,9 @@ def smoke(unpacked):
     env = unpacked / ".venv"
     (wheel,) = unpacked.glob("*.whl")
     with zipfile.ZipFile(wheel) as built:
+        sources = {name for name in built.namelist() if name.startswith("agent_inside/") and name.endswith(".py")}
+        if sources != {"agent_inside/" + module for module in modules}:
+            raise ValueError("Bundle module list does not match the wheel")
         for module in modules:
             source = unpacked / "sdk/python/agent_inside" / module
             if built.read("agent_inside/" + module) != source.read_bytes():

@@ -3,6 +3,7 @@
 import turn_wasm as wasm
 
 chat_previews = wasm.chat_previews
+page_contract = wasm.page_contract
 page_result = wasm.page_result
 approval_ttl_ms = wasm.approval_ttl_ms
 resume_decision = wasm.resume_decision

@@ -28,6 +28,19 @@ and translate messages. They cannot authorize a call.
    only the last yield. An empty stream supplies no result. Discard partial
    yields on interruption or failure, including a timeout.
 
+## Automatic read pagination
+
+Each call checks access and validates the full public result before slicing it.
+Omit `cursor` or start with null. A small first result is returned directly.
+For a page, concatenate `text` using the same filters and the exact `nextCursor`
+until it is null. Discard previous excerpts when `restarted` is true.
+Cursors accept at most 96 Unicode code points.
+
+When the full schema can be embedded, MCP advertises both shapes in `anyOf`.
+For older MCP clients, a root `type: "object"` keeps both forms directly
+in `structuredContent`. Other published roots, including arrays, scalars
+and unions, wrap both forms under `structuredContent.result`.
+
 ## Preview and approval
 
 A preview is read-only and contains a nonblank revision, a nonblank summary,

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Legacy MCP clients.** For automatically paged reads with a published
+  output schema, only a root `type: "object"` keeps full values and pages
+  directly in `structuredContent`. For arrays, scalars and unions such as
+  Python `TypedDict | None`, read both forms from `structuredContent.result`.
+  Both SDKs advertise both shapes when representable and limit input
+  cursors to 96 Unicode code points.
+
 - **Breaking TypeScript change.** `bindTools()` returns a named map. Replace
   array destructuring with `const tools = bindTools({ stock })` and call
   `tools.stock(input, { context })`. Adapters can iterate `Object.values(tools)`

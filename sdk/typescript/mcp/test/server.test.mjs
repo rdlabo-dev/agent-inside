@@ -1202,6 +1202,50 @@ test('Valibot publishes the input contract and validates before approval on MCP'
   assert.deepEqual(result.structuredContent, { status: 'completed' });
 });
 
+for (const mode of ['legacy', { pin: '2026-07-28' }]) {
+  test(`paged reads advertise full and sliced results and bound cursors by code point (${mode.pin ?? mode})`, async t => {
+    let calls = 0;
+    const stock = tool({
+      enabled: true,
+      kind: 'read',
+      description: 'Stock',
+      paginate: true,
+      inputSchema,
+      outputSchema: z.object({ quantity: z.int() }),
+      execute: () => ({ quantity: ++calls, private: 'hidden' }),
+    });
+    const names = tool({
+      enabled: true,
+      kind: 'read',
+      description: 'Names',
+      paginate: true,
+      inputSchema,
+      outputSchema: z.array(z.string()),
+      execute: () => ['red'],
+    });
+    const server = createMcpServer({ name: 'shop', version: '1', tools: { stock, names } });
+    const client = await connect(t, server, { context: {} }, mode);
+    const catalog = (await client.listTools()).tools;
+    const listed = catalog.find(item => item.name === 'stock');
+    const schema = catalog.find(item => item.name === 'names').outputSchema;
+    const unwrap = value => (mode === 'legacy' ? value.result : value);
+    assert.equal((mode === 'legacy' ? schema.properties.result : schema).anyOf[0].type, 'array');
+    assert.deepEqual(unwrap((await call(client, 'names')).structuredContent), ['red']);
+    const slice = unwrap((await call(client, 'names', { wine: 'red', cursor: 'restart' })).structuredContent);
+    assert.deepEqual(JSON.parse(slice.text), ['red']);
+    const [full, page] = listed.outputSchema.anyOf;
+    assert.equal(full.properties.quantity.type, 'integer');
+    assert.ok(page.properties.nextCursor);
+    assert.deepEqual((await call(client, 'stock')).structuredContent, { quantity: 1 });
+    const cursor = '🍷'.repeat(listed.inputSchema.properties.cursor.maxLength);
+    const restarted = await call(client, 'stock', { wine: 'red', cursor });
+    assert.equal(restarted.structuredContent.restarted, true);
+    assert.deepEqual(JSON.parse(restarted.structuredContent.text), { quantity: 2 });
+    assert.equal((await call(client, 'stock', { wine: 'red', cursor: cursor + 'x' })).isError, true);
+    assert.equal(calls, 2);
+  });
+}
+
 test('validation runs once before paging and failed projections keep writes final', async t => {
   let validations = 0;
   let writes = 0;

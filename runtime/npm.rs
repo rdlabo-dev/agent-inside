@@ -37,7 +37,10 @@ macro_rules! binding {
      $(fn $func:ident($($param:ident : $ty:ty),* $(,)?) -> $ret:ty;)*) => {
         $(#[derive(Clone,Copy,PartialEq,Debug)]
         #[repr(u32)]
-        pub enum $name { $($variant),* })*
+        pub enum $name { $($variant),* }
+        impl $name {
+            pub const VARIANTS: &'static [Self] = &[$(Self::$variant),*];
+        })*
         $(#[unsafe(no_mangle)]
         pub extern "C" fn $func($($param:$ty),*) -> $ret {
             STATE.with_borrow_mut(|state|state.$func($($param),*))

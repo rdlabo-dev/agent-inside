@@ -9,7 +9,7 @@ import {
 } from './output.js';
 import { emptyInput, fieldNames, type ToolInput, type ArgumentsOf } from './input.js';
 import { displaySchema, inspectAction } from './preview.js';
-import { pageToolResult, pagedInput } from './result-page.js';
+import { pageToolResult, pagedInput, pagedOutput } from './result-page.js';
 import type { SchemaView } from './schema.js';
 import type { ToolContext } from '../types/tool.js';
 import { policy, policyText } from '../wasm.js';
@@ -282,8 +282,6 @@ function register(options: Explicit<ToolInput, unknown>, output?: ToolOperation[
       const { cursor, ...input } = args as Record<string, unknown>;
       return pageToolResult(await execute(input, request), typeof cursor === 'string' ? cursor : null);
     };
-    // A page can have a different shape from the validated full result.
-    output = undefined;
   }
   if (!Object.values(ToolKind).includes(definition.kind)) throw new TypeError('Unknown tool kind');
   return Object.freeze({
@@ -291,11 +289,16 @@ function register(options: Explicit<ToolInput, unknown>, output?: ToolOperation[
     ...(definition.kind === ToolKind.Read && { [readDefinition]: true }),
     [availability]: definition.enabled,
 
-    [publicOutput]: output,
+    [publicOutput]: paginate && output ? () => pagedOutput(output()) : output,
     ...(definition.title && { title: definition.title }),
     [bind](name: string, io: SchemaView) {
       const operation = bindOperation({ ...definition, name }, io);
       if (definition.title) Object.assign(operation, { title: definition.title });
+      // Chat summaries describe a single record shape, never a page union.
+      if (io === 'model' && !paginate && definition.kind === ToolKind.Read && output) {
+        const schema = output();
+        if (schema) Object.assign(operation, { [publicOutput]: schema });
+      }
       return operation;
     },
   } satisfies ToolOperation & { [availability]: Availability | undefined });
@@ -316,13 +319,7 @@ export function bindTool(name: string, entry: object, io: SchemaView) {
   if (!(bind in entry)) return undefined;
   checkKeys(entry, ['title'], 'registered tool');
   if (typeof entry[bind] !== 'function') throw new TypeError('Cannot override a registered operation');
-  const operation = (entry as ToolOperation)[bind](name, io);
-  const output = (entry as ToolOperation)[publicOutput];
-  if (io === 'model' && output && readDefinition in entry) {
-    const schema = output();
-    if (schema) Object.assign(operation, { [publicOutput]: schema });
-  }
-  return operation;
+  return (entry as ToolOperation)[bind](name, io);
 }
 
 // A host may combine catalogs or rename operations. A name alone never establishes a pair.

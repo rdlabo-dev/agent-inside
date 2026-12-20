@@ -107,6 +107,10 @@ mod export {
             "expired",
             "invalidated",
         ];
+        check(
+            "../sdk/typescript/core/src/tools/page-policy.ts",
+            crate::page::contract(),
+        );
         // The standalone tools entry must stay independent of the agent loop.
         check(
             "../sdk/typescript/core/src/tools/write-policy.ts",

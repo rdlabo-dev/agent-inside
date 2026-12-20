@@ -185,6 +185,13 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
   },
   io: SchemaView,
 ) {
+  function dispatch(args: ArgumentsOf<S>, request: ToolContext<unknown>, key?: string, preview?: ToolPreview) {
+    return options.execute(preview ? structuredClone(args) : args, {
+      ...request,
+      ...(key ? { idempotencyKey: key } : {}),
+      ...(preview ? { expectedVersion: preview.revision } : {}),
+    });
+  }
   function reply(result: Result) {
     try {
       const text: unknown = options.reply?.(result);
@@ -247,14 +254,10 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
         throw new Error('Cancelled or expired before dispatch');
       }
       request.abortSignal?.throwIfAborted();
-      // Approval and dispatch share one private invocation, including checkpointed writes.
-      const invocation = { ...request };
-      if (key) Object.assign(invocation, { idempotencyKey: key });
-      if (preview) Object.assign(invocation, { expectedVersion: preview.revision });
       if (!available(options.enabled, request.context)) throw new AccessRevoked();
       (ctx as DispatchObserver | undefined)?.[actionStart]?.(key);
       request.abortSignal?.throwIfAborted();
-      const result = await options.execute(preview ? structuredClone(args) : args, invocation);
+      const result = await dispatch(args, request, key, preview);
       if (preview && conflict(result)) {
         await journal?.release();
         if (hash !== undefined) throw new PreviewMismatch();
@@ -336,11 +339,7 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
     if (request.abortSignal?.aborted || Date.now() >= command.expiresAt) return false;
     if (!available(options.enabled, request.context)) return false;
     start();
-    const result = await options.execute(structuredClone(args), {
-      ...request,
-      idempotencyKey: command.interruptId,
-      expectedVersion: preview.revision,
-    });
+    const result = await dispatch(args, request, command.interruptId, preview);
     if (conflict(result)) {
       // A definitive zero-write response releases the claim even if refresh fails.
       let refreshed: ToolPreview | undefined;
