@@ -46,6 +46,15 @@ and pass fresh context for the same guest, booking and operation. The runtime
 checks the pending record, access and preview again. A changed price requires
 another decision. The service must enforce the approved revision at commit.
 
+## Restore the approval screen
+
+Reopen the authorized thread and call `await thread.pending(context=ctx)`. Show the returned
+interrupt exactly as on the first response. No model, preview function or
+write runs. A missing, expired or inaccessible offer returns `None`.
+A claimed write returns a marker with `status` set to `outcome_unknown` and
+`interrupt_id`. Hide the decision buttons. Retry the original approval to reconcile
+the receipt. Never submit a new write while the outcome is unknown.
+
 ## Resume the operation
 
 The locked row supplies `journal(run_id)`. Chat uses the explicit decision

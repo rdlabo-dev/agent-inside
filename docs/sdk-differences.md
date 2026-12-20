@@ -45,7 +45,7 @@ against the approved revision and handle duplicate delivery.
 
 Both SDKs require explicit `enabled` on MCP tools and hide writes without a
 host approval path. TypeScript requires a preview and `consumeApproval`,
-even for actions that run immediately in chat. Python uses `operation`
+even for actions that run immediately in chat. Python accepts `consume_approval` with a version or uses `operation`
 and `version` to bind a journal that can supply the preview and claim approval.
 Check `structuredContent.status` even on an MCP tool error. After a lost
 reply, `not_executed` confirms no change. A new request can proceed.
@@ -83,6 +83,7 @@ These controls are specific to the execution environment.
 | Store completed text or typed answers | `agent.threads({ conversations })` | `agent.threads(store)` |
 | Save intermediate reads for recovery | `agent.threads({ conversations }, { version, checkpoints: true })` | `agent.threads(store, version=version)` |
 | Restore a saved turn | `thread.recover(runId, { context })` | `thread.recover(run_id, context=shop)` |
+| Restore a preview | `thread.pending({ context })` | `thread.pending(context=shop)` |
 | Answer a preview | `thread.resume({ interruptId, approved }, { context })` | `thread.resume(interrupt_id=key, approved=approved, context=shop)` |
 | Abandon an unfinished checkpoint | `thread.discard(runId, { context })` | `thread.discard(run_id)` |
 

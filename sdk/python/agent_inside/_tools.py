@@ -304,6 +304,8 @@ class Operations:
         await self.require(name, context)
         fn = self._handlers[name].fn
         private = _context_args(fn, context)
+        if not isinstance(operation, str) or not operation.strip() or not request["expectedVersion"]:
+            raise ValueError("Missing approved operation ID or revision")
         private.update(_optional_keyword(fn, "idempotency_key", operation))
         private["expected_version"] = request["expectedVersion"]
         if before_execute is not None:

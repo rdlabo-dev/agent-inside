@@ -62,7 +62,12 @@ export async function prepareTurn(
     )
       return finishTurn(id, undefined, { errorCode: 'thread_conflict' });
     if (!(await restoreMedia(row))) return finishTurn(id, undefined, { errorCode: 'thread_conflict' });
-    if (pendingApproval(state.interrupt)) return execution.pending(id, session, state.interrupt);
+    if (pendingApproval(state.interrupt)) {
+      const interrupt = execution.pending(session);
+      return interrupt && 'summary' in interrupt
+        ? finishTurn(id, undefined, { interrupt })
+        : finishTurn(id, undefined, { errorCode: 'thread_conflict' });
+    }
     if (row.write) {
       if (
         recovery(row.write.state) !== 'acknowledge' ||

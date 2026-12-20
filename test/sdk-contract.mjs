@@ -308,6 +308,8 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
   trace.push('interrupted');
   const tokens = [pending.usage.totalTokens];
   const { interruptId, expiresAt } = pending.interrupt;
+  assert.deepEqual(await thread.pending(), pending.interrupt);
+  assert.deepEqual(writes, []);
   const recovery = {};
   if (id === 'approve') {
     const restored = await thread.recover(pending.runId, { limits: { tokenBudget: 0 } });
@@ -329,10 +331,12 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
       return { before: before.errorCode, status: next.finishReason, stale: stale.errorCode, writes, trace, tokens };
     }
     if (id === 'expiry') Date.now = () => expiresAt;
+    if (id === 'expiry' || id === 'discard') assert.equal(await thread.pending(), undefined);
     const turn = await thread.resume({ interruptId, approved: id !== 'decline' }, { limits: { tokenBudget: 0 } });
     tokens.push(turn.usage.totalTokens);
     if (id === 'lost-response') {
       assert.equal(turn.errorCode, 'internal_error');
+      assert.deepEqual(await thread.pending(), { status: 'outcome_unknown', interruptId });
       const recovered = await connect()
         .thread({ scope, id: thread.id })
         .recover(pending.runId, { limits: { tokenBudget: 0 } });
@@ -357,6 +361,7 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
         tokens,
       };
     assert.ok(id === 'approve' || id === 'decline', id);
+    assert.equal(await thread.pending(), undefined);
     const replayed = await thread.resume({ interruptId, approved: id !== 'decline' }, { limits: { tokenBudget: 0 } });
     tokens.push(replayed.usage.totalTokens);
     return { status: turn.finishReason, replay: replayed.finishReason, ...recovery, writes, trace, tokens };

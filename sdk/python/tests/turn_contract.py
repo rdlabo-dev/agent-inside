@@ -176,6 +176,8 @@ async def observe(case):
     if pending.status != "interrupted" or writes:
         raise AssertionError("Expected approval before any write")
     tokens = [pending.usage.total_tokens]
+    if await thread.pending(context=context) != pending.interrupt or writes:
+        raise AssertionError("Inspection must reproduce the offer without dispatch")
     trace.append("interrupted")
     recovery = {}
     if name == "approve":
@@ -210,6 +212,8 @@ async def observe(case):
         else nullcontext()
     )
     with clock:
+        if name in ("expiry", "discard") and await thread.pending(context=context) is not None:
+            raise AssertionError("Expired or discarded approvals must be hidden")
         decision = dict(interrupt_id=pending.interrupt.id, approved=name != "decline", context=context)
         if name == "lost-response":
 
@@ -225,6 +229,11 @@ async def observe(case):
             else:
                 raise AssertionError("Expected original application exception")
             restarted = Agent(model, tools=[update]).threads(store, version="1").thread(id=thread.id, scope="owner")
+            if await restarted.pending(context=context) != {
+                "status": "outcome_unknown",
+                "interrupt_id": pending.interrupt.id,
+            }:
+                raise AssertionError("A claim cannot be displayed as a new decision")
             recovered = await restarted.recover(pending.run_id, limits={"token_budget": 0}, context=context)
             tokens.append(recovered.usage.total_tokens)
             return dict(status=recovered.status, writes=writes, trace=trace, tokens=tokens)
@@ -241,6 +250,8 @@ async def observe(case):
         )
     if name in ("expiry", "discard"):
         return dict(status=turn.status, code=turn.error_code, writes=writes, trace=trace, tokens=tokens)
+    if await thread.pending(context=context) is not None:
+        raise AssertionError("Resolved approval must disappear")
     if name not in ("approve", "decline"):
         raise AssertionError(name)
     replayed = await thread.resume(**decision, limits={"token_budget": 0})

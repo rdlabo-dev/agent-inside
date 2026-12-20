@@ -104,6 +104,14 @@ run(question, **options) -> Result
 
 Run a question with the conversation history and save the exchange on completion.
 
+#### `pending`
+
+```python
+pending(*, context=None)
+```
+
+Read the live Interrupt, a claimed operation marker or None without dispatching a turn.
+
 #### `resume`
 
 ```python
@@ -163,7 +171,7 @@ Chat allows omitted enabled. MCP requires an explicit boolean or predicate. None
 ### `create_mcp_server`
 
 ```python
-create_mcp_server(name, *, tools, allowed_hosts, allowed_origins=(), version='', max_calls_per_second=100, max_result_bytes=1024 * 1024, page_size=None, context=None, operation=None, tool_metadata=None, **sdk_options)
+create_mcp_server(name, *, tools, allowed_hosts, allowed_origins=(), version='', max_calls_per_second=100, max_result_bytes=1024 * 1024, page_size=None, context=None, operation=None, consume_approval=None, tool_metadata=None, **sdk_options)
 ```
 
 Serve authorized tools at /mcp. Pass server info and non-tool callbacks directly to the MCP SDK's Server.

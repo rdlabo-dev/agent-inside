@@ -119,6 +119,9 @@ class _RecoveryJournal:
             self.check_deadline()
             # Recover the displayed quote. Only an explicit decision requests a fresh quote.
             self.restored_preview = deepcopy(saved["previewResult"])
+        # An exact retry after a claim may only look up the business receipt.
+        if saved["state"] == "claimed" and self._decision and self._decision[1] and key == self._checkpoint["pending"]:
+            return saved
         if self._decision:
             action = resume_decision(
                 saved["state"], self._decision[1], key == self._checkpoint["pending"], self._expired(), False

@@ -125,6 +125,7 @@ Generated from source comments by `npm run api:update`.
 - `Thread` A conversation handle that keeps the same ID and owner scope across turns.
   - `run` Run one turn and inspect finishReason before displaying the reply or requesting approval. Run a turn with an output schema. Read output only when finishReason is completed.
   - `runStreamed` Start a turn immediately and return controls for progress, corrections and cancellation. Start a turn and follow progress while waiting for the validated output or a stop reason.
+  - `pending` Inspect a live approval without running a model or tool. A claimed write may only be reconciled.
   - `resume` With interrupts enabled, submit the user's decision for a pending action.
   - `recover` With checkpoints enabled, continue a run by ID or check the outcome of a claimed write.
   - `discard` With checkpoints enabled, discard a read or pending approval checkpoint. Returns false if removal is unsafe.

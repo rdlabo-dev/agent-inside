@@ -626,7 +626,7 @@ import type { ToolInput, ArgumentsOf } from './input.js';
 import type { ActionContext, ActionProjection, ToolContext } from '../types/tool.js';
 export declare const previewRead: unique symbol;
 type Handle<S extends ToolInput, T, C> = (args: ArgumentsOf<S>, options: ToolContext<C>) => T | Promise<T>;
-export type Operation<S extends ToolInput, T, C = unknown, Value = T> = {
+export type Operation<S extends ToolInput, T, C = unknown, Value = T, Action = ActionContext<C>> = {
     kind?: typeof ToolKind.Read;
     execute: Handle<S, T, C>;
     approval?: never;
@@ -644,7 +644,7 @@ export type Operation<S extends ToolInput, T, C = unknown, Value = T> = {
     reply?: never;
 } | (ActionPolicy<ArgumentsOf<S>, C> & {
     kind?: typeof ToolKind.Action;
-    execute: (args: ArgumentsOf<S>, options: ActionContext<C>) => T | Promise<T>;
+    execute: (args: ArgumentsOf<S>, options: Action) => T | Promise<T>;
     reconcile?: import('./confirmation.js').Reconcile<C>;
     reply?: (result: Value) => string;
     toModelOutput?: ActionProjection<Value>;
@@ -771,7 +771,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { type FinalOutput, type OutputPolicy, type Projection, type Fields } from './output.js';
 import { emptyInput, type ToolInput, type ArgumentsOf } from './input.js';
 import type { SchemaView } from './schema.js';
-import type { ToolContext } from '../types/tool.js';
+import type { ActionContext, ToolContext } from '../types/tool.js';
 import { type Availability } from './contract.js';
 import { bindOperation, previewRead, ToolKind, type Operation } from './define.js';
 export declare const publicOutput: unique symbol;
@@ -823,7 +823,7 @@ declare const toolKeys: readonly [
 ];
 type ToolKeys<T> = Record<Exclude<keyof T, (typeof toolKeys)[number] | symbol>, never>;
 type InputOf<S> = S extends ToolInput ? S : typeof emptyInput;
-type Explicit<S extends ToolInput | undefined, Result, C = unknown, Output = FinalOutput<Result>, Raw = unknown, K extends ToolKind = ToolKind> = Extract<Operation<InputOf<S>, Result, C, FinalOutput<Result>>, {
+type Explicit<S extends ToolInput | undefined, Result, C = unknown, Output = FinalOutput<Result>, Raw = unknown, K extends ToolKind = ToolKind, Action = ActionContext<C>> = Extract<Operation<InputOf<S>, Result, C, FinalOutput<Result>, Action>, {
     kind?: K;
 }> & Extract<({
     kind?: ToolKind.Read;
@@ -862,6 +862,18 @@ export declare function tool<S extends ToolInput | undefined = undefined, Result
     outputSchema: StandardSchemaV1<Raw, Output>;
 }): PortableRead<C extends object ? C : object, Output, InputOf<S>, Paging<T>>;
 export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Output = FinalOutput<Result>, Raw = unknown, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read>): PortableRead<C extends object ? C : object, NoInfer<Output>, InputOf<S>, Paging<T>>;
+export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action, ActionContext<C> & {
+    readonly expectedVersion: string;
+    readonly idempotencyKey: string;
+}> & {
+    approval?: never;
+}): PortableAction<C extends object ? C : object, InputOf<S>, T extends {
+    outputSchema: StandardSchemaV1<unknown, infer V>;
+} ? V : T extends {
+    toModelOutput: (...args: never[]) => infer V;
+} ? Awaited<V> : never, T extends {
+    preview: unknown;
+} ? true : false>;
 export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action>): PortableAction<C extends object ? C : object, InputOf<S>, T extends {
     outputSchema: StandardSchemaV1<unknown, infer V>;
 } ? V : T extends {
@@ -988,6 +1000,10 @@ interface TextRunner<C, O, I extends Id> {
     runStreamed: <T extends O = O>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, O>>) => StreamedRun<never, I>;
 }
 type Resume<C, O> = {
+    pending(...args: Args<C, DiscardOptions<O>>): Promise<import('./wire.js').Interrupt | {
+        status: 'outcome_unknown';
+        interruptId: string;
+    } | undefined>;
     resume: <T extends O = O>(input: InterruptDecision, ...args: Args<C, RunSettings<T, O>>) => Promise<RunResult<never, string>>;
 };
 type DiscardOptions<O> = Pick<O, keyof O & ('context' | 'signal')>;

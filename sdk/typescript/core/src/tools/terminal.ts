@@ -186,6 +186,8 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
   io: SchemaView,
 ) {
   function dispatch(args: ArgumentsOf<S>, request: ToolContext<unknown>, key?: string, preview?: ToolPreview) {
+    if (options.approval === undefined && (!preview?.revision || !key))
+      throw new Error('Missing approved operation ID or revision');
     return options.execute(preview ? structuredClone(args) : args, {
       ...request,
       ...(key ? { idempotencyKey: key } : {}),

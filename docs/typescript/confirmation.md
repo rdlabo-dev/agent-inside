@@ -55,6 +55,15 @@ parsed result against the saved arguments. A successful `resume` returns
 a text RunResult with zero model usage. The first approval uses `reply(result)`
 if configured. Repeated approvals return `Action completed.`
 
+## Restore the approval screen
+
+Reopen the authorized thread and call `await thread.pending({ context })`. Show the returned
+interrupt exactly as on the first response. No model, preview function or
+write runs. A missing, expired or inaccessible offer returns `undefined`.
+A claimed write returns a marker with `status` set to `outcome_unknown` and
+`interruptId`. Hide the decision buttons. Retry the original approval to reconcile
+the receipt. Never submit a new write while the outcome is unknown.
+
 ## Check the outcome
 
 A resolved `execute` marks the operation complete. Adapt service failures

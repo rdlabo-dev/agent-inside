@@ -11,7 +11,7 @@ import { emptyInput, type ToolInput, type ArgumentsOf } from './input.js';
 import { displaySchema, inspectAction } from './preview.js';
 import { pageToolResult, pagedInput, pagedOutput } from './result-page.js';
 import type { SchemaView } from './schema.js';
-import type { ToolContext } from '../types/tool.js';
+import type { ActionContext, ToolContext } from '../types/tool.js';
 import { policy, policyText } from '../wasm.js';
 import { availability } from './access.js';
 import { checkKeys } from '../utils/options.js';
@@ -77,7 +77,8 @@ type Explicit<
   Output = FinalOutput<Result>,
   Raw = unknown,
   K extends ToolKind = ToolKind,
-> = Extract<Operation<InputOf<S>, Result, C, FinalOutput<Result>>, { kind?: K }> &
+  Action = ActionContext<C>,
+> = Extract<Operation<InputOf<S>, Result, C, FinalOutput<Result>, Action>, { kind?: K }> &
   Extract<
     | ({ kind?: ToolKind.Read; paginate?: boolean } & OutputPolicy<
         Output,
@@ -131,6 +132,34 @@ export function tool<
 >(
   options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read>,
 ): PortableRead<C extends object ? C : object, NoInfer<Output>, InputOf<S>, Paging<T>>;
+export function tool<
+  S extends ToolInput | undefined = undefined,
+  Result = unknown,
+  C extends object | undefined = undefined,
+  Raw = Fields,
+  const T extends object = object,
+>(
+  options: T &
+    ToolKeys<T> &
+    Explicit<
+      S,
+      Result,
+      C,
+      unknown,
+      Raw,
+      ToolKind.Action,
+      ActionContext<C> & { readonly expectedVersion: string; readonly idempotencyKey: string }
+    > & { approval?: never },
+): PortableAction<
+  C extends object ? C : object,
+  InputOf<S>,
+  T extends { outputSchema: StandardSchemaV1<unknown, infer V> }
+    ? V
+    : T extends { toModelOutput: (...args: never[]) => infer V }
+      ? Awaited<V>
+      : never,
+  T extends { preview: unknown } ? true : false
+>;
 export function tool<
   S extends ToolInput | undefined = undefined,
   Result = unknown,

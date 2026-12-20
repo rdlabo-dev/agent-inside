@@ -127,6 +127,13 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(blocked.json()["code"], "thread_conflict")
                 self.assertFalse(ctx["writes"])
                 self.assertEqual(len(model.requests), 1)
+                restored = agent.thread(scope="owner", id=thread_id)
+                offer = await restored.pending(context=ctx)
+                self.assertEqual(offer.id, key)
+                self.assertEqual(offer.preview["summary"], "Change seats")
+                self.assertNotIn("revision", offer.preview)
+                self.assertIsNone(await agent.thread(scope="other", id=thread_id).pending(context=ctx))
+                self.assertEqual(len(model.requests), 1)
                 choice = {"interruptId": key, "approved": True}
                 self.assertEqual((await client.post("/chat", json=choice)).status_code, 400)
                 options = {"thread_id": thread_id, "context": ctx}
@@ -149,6 +156,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(response.status_code, 200)
                         self.assertEqual(response.json()["data"]["finishReason"], "completed")
                         self.assertEqual(response.json()["meta"], {"threadId": thread_id, "usage": {"totalTokens": 0}})
+                    self.assertIsNone(await restored.pending(context=ctx))
                     self.assertEqual(ctx["writes"], [4])
                     self.assertEqual(len(model.requests), 1)
 

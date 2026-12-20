@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Restore an approval screen with `thread.pending()` in both SDKs. A claimed write returns an unresolved marker. Retry the exact approval to check its receipt.
+- TypeScript actions with a preview and no approval override infer required `expectedVersion` and `idempotencyKey`. Python actions can request both keyword-only arguments.
+- **Breaking MCP and Auth change.** Update TypeScript `consumeApproval(name, input, preview)` to `consumeApproval({ key, name, input, preview })`. Python supports `consume_approval(request, offer)` as an alternative to an operation journal. Both adapters supply a matching key for the versioned offer. Keep the authenticated resource binding, expiry and atomic one-time consumption in the app.
+
 - Pass a server-side `session` to `agent.handle` in TypeScript or Python to remember one chat. The first reply uses JSON. A missing thread clears the stored ID without retrying the request.
 - Python actions can request the journal operation ID through the reserved keyword-only `idempotency_key` parameter. Rename any model input with this name before upgrading.
 

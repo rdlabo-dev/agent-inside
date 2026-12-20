@@ -287,7 +287,23 @@ export function bindAgent(
         return discardCheckpoint(policy, store, session, runId);
       });
     }
-    return { submit, discard };
+    async function pending(settings: Pick<ExecutionOptions, 'context' | 'signal'> = {}) {
+      checkKeys(settings, ['context', 'signal'], 'pending');
+      const execution = options.execution;
+      if (!lock || !execution?.interrupts) return;
+      const request = resolve(settings);
+      return serialize(store, lock, async () => {
+        const session = await loadAuthorized(
+          store,
+          lock,
+          request,
+          options.availableTools,
+          execution.checkpoints ? 'checkpoint' : undefined,
+        );
+        if (session?.state) return execution.pending(session);
+      });
+    }
+    return { submit, discard, pending };
   }
 
   function thread(identity: ThreadOptions = {}) {
@@ -296,7 +312,7 @@ export function bindAgent(
     const existing = identity.id;
     const id = existing === undefined ? crypto.randomUUID() : existing;
     if (id === null) throw new TypeError('A thread requires an ID');
-    const { submit, discard } = open(id, existing === undefined, identity);
+    const { submit, discard, pending } = open(id, existing === undefined, identity);
     function checkThreadOptions(settings: ThreadRunOptions) {
       if ('session' in settings || 'threadId' in settings || 'scope' in settings || 'prior' in settings)
         throw new TypeError('A thread already owns its ID, scope and history');
@@ -322,6 +338,7 @@ export function bindAgent(
         },
       }),
       ...(options.execution?.interrupts && {
+        pending,
         resume(input: InterruptDecision, settings: ThreadRunOptions = {}) {
           checkThreadOptions(settings);
           if ('output' in settings) throw new TypeError('Invalid resume options');

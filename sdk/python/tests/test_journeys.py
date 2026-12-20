@@ -1171,9 +1171,13 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                 return claim(record)
 
             journal.claim = delayed
+            self.assertEqual((await thread.pending(context=ctx)).id, turn.interrupt.id)
             denied = await thread.resume(interrupt_id=turn.interrupt.id, approved=True, context=ctx)
             self.assertEqual(denied.error_code, "thread_conflict")
             self.assertFalse(await thread.discard(turn.run_id))
+            self.assertEqual(
+                await thread.pending(context=ctx), {"status": "outcome_unknown", "interrupt_id": turn.interrupt.id}
+            )
         self.assertEqual(ctx["writes"], [])
 
     async def test_durable_history_supports_typed_answers_without_a_checkpoint(self):

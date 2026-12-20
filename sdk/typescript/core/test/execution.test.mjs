@@ -1241,6 +1241,7 @@ test('threads expose only configured execution methods and reject incompatible o
       ...((interrupts || checkpoints) && { execution: { version: '1', checkpoints } }),
     });
     const thread = agent.thread({ scope: ['owner'] });
+    assert.equal('pending' in thread, interrupts);
     assert.equal('resume' in thread, interrupts);
     assert.equal('recover' in thread, checkpoints);
     assert.equal('discard' in thread, checkpoints);
@@ -1386,6 +1387,14 @@ for (const approved of [true, false])
     });
     const first = await client.send('reserve');
     assert.equal(session.threadId, first.meta.threadId);
+    const restored = agent.thread({ scope, id: session.threadId });
+    const read = () => restored.pending({ context: settings.context });
+    assert.deepEqual(await read(), first.interrupt);
+    assert.equal(
+      await agent.thread({ scope: ['other'], id: session.threadId }).pending({ context: settings.context }),
+      undefined,
+    );
+    assert.equal(await restored.pending({ context: () => null }), undefined);
     settings.context = { user: 'current' };
     const choice = { interruptId: first.interrupt.interruptId, approved: true };
     const post = async (body, options = settings) =>
@@ -1424,6 +1433,7 @@ for (const approved of [true, false])
     revision = '2';
     const renewed = await client.send(choice);
     assert.equal(renewed.interrupt.summary, 'Pay 2');
+    assert.deepEqual(await read(), renewed.interrupt);
     assert.notEqual(renewed.interrupt.interruptId, choice.interruptId);
     await assert.rejects(client.send(choice));
     assert.deepEqual(writes, []);
@@ -1433,6 +1443,7 @@ for (const approved of [true, false])
       assert.equal(reply.finishReason, 'completed');
       assert.equal(reply.meta.usage.totalTokens, 0);
     }
+    assert.equal(await read(), undefined);
     assert.deepEqual(writes, approved ? ['current'] : []);
     assert.deepEqual(log, []);
   });

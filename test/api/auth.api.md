@@ -33,7 +33,12 @@ import type { Tools, ToolPreview } from '@agent-inside/core';
 export interface RequestAccess<C> {
     challenge?: ((tool: Tools[string]) => Promise<Response | undefined>) | undefined;
     context: C;
-    consumeApproval?: undefined | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
+    consumeApproval?: undefined | ((approval: {
+        key: string;
+        name: string;
+        input: unknown;
+        preview: ToolPreview;
+    }) => Promise<string | undefined>);
 }
 export interface AuthenticatedAccess<C> extends RequestAccess<C> {
     accessVersion: string;
@@ -100,7 +105,8 @@ type Capabilities<O> = (O extends {
 export declare function createAuth<C extends object, O extends AuthOptions<C>>(options: O & Policy<C>): ResourceAuth<C> & Capabilities<O>;
 
 // policy.d.ts
-import type { Tools, ToolPreview } from '@agent-inside/core';
+import type { AuthenticatedAccess, RequestAccess } from './access.js';
+import type { Tools } from '@agent-inside/core';
 export interface Principal {
     readonly userId: string;
     readonly tenantId?: string;
@@ -122,7 +128,7 @@ export interface Access<C extends object> extends Grant {
     credentialVersion?: string;
     canIssueTokens?: boolean;
     stepUp?(context: C, tool: Tool): readonly string[] | undefined;
-    consumeApproval?(name: string, input: unknown, preview: ToolPreview): Promise<string | undefined>;
+    consumeApproval?: RequestAccess<C>['consumeApproval'];
 }
 export interface Policy<C extends object> {
     authorize(principal: Principal): Promise<Access<C> | null>;

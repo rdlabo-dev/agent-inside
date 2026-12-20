@@ -2363,7 +2363,9 @@ function tool<
 >(
   options: T &
     ToolKeys<T> &
-    Explicit<S, Result, C, Output, Raw, ToolKind.Read> & { outputSchema: StandardSchemaV1<Raw, Output> },
+    Explicit<S, Result, C, Output, Raw, ToolKind.Read, ActionContext<C>> & {
+      outputSchema: StandardSchemaV1<Raw, Output>;
+    },
 ): PortableRead<C extends object ? C : object, Output, InputOf<S>, Paging<T>>;
 ```
 
@@ -2382,9 +2384,9 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                  | Description                                                                                                   |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `options` | `T` & `ToolKeys`\<`T`\> & Explicit\<S, Result, C, Output, Raw, ToolKind.Read\> & \{ outputSchema: StandardSchemaV1\<Raw, Output\>; \} | An execute handler declares a read. Preview or approval declares an action. Use ToolKind.Proposal for drafts. |
+| Parameter | Type                                                                                                                                                      | Description                                                                                                   |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `options` | `T` & `ToolKeys`\<`T`\> & Explicit\<S, Result, C, Output, Raw, ToolKind.Read, ActionContext\<C\>\> & \{ outputSchema: StandardSchemaV1\<Raw, Output\>; \} | An execute handler declares a read. Preview or approval declares an action. Use ToolKind.Proposal for drafts. |
 
 ##### Returns
 
@@ -2405,7 +2407,7 @@ function tool<
   Raw = unknown,
   T extends object = object,
 >(
-  options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read>,
+  options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read, ActionContext<C>>,
 ): PortableRead<C extends object ? C : object, NoInfer<Output>, InputOf<S>, Paging<T>>;
 ```
 
@@ -2424,9 +2426,9 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 ##### Parameters
 
-| Parameter | Type                                                                       | Description                                                                                                   |
-| --------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `options` | `T` & ToolKeys\<T\> & Explicit\<S, Result, C, Output, Raw, ToolKind.Read\> | An execute handler declares a read. Preview or approval declares an action. Use ToolKind.Proposal for drafts. |
+| Parameter | Type                                                                                           | Description                                                                                                   |
+| --------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `options` | `T` & ToolKeys\<T\> & Explicit\<S, Result, C, Output, Raw, ToolKind.Read, ActionContext\<C\>\> | An execute handler declares a read. Preview or approval declares an action. Use ToolKind.Proposal for drafts. |
 
 ##### Returns
 
@@ -2439,20 +2441,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 #### Call Signature
 
 ```ts
-function tool<
-  S extends ToolInput | undefined = undefined,
-  Result = unknown,
-  C extends object | undefined = undefined,
-  Raw = Fields,
-  T extends object = object,
->(
-  options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action>,
-): PortableAction<
-  C extends object ? C : object,
-  InputOf<S>,
-  T extends object ? V : T extends object ? Awaited<V> : never,
-  T extends object ? true : false
->;
+function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action, ActionContext<C> & { readonly expectedVersion: string; readonly idempotencyKey: string; }> & { ...; }): PortableAction<C extends object ? C : object, InputOf<S>, T extends object ? V : T extends object ? Awaited<V> : never, T extends object ? true : false>;
 ```
 
 Declare a portable read, proposal or confirmed action. The map key supplies its name.
@@ -2469,9 +2458,54 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 ##### Parameters
 
-| Parameter | Type                                                                          | Description                                                                                                   |
-| --------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `options` | `T` & ToolKeys\<T\> & Explicit\<S, Result, C, unknown, Raw, ToolKind.Action\> | An execute handler declares a read. Preview or approval declares an action. Use ToolKind.Proposal for drafts. |
+| Parameter | Type                                                                                                                                                                                          | Description                                                                                                   |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `options` | `T` & `ToolKeys`\<`T`\> & Explicit\<S, Result, C, unknown, Raw, ToolKind.Action, ActionContext\<C\> & \{ readonly expectedVersion: string; readonly idempotencyKey: string; \}\> & \{ ...; \} | An execute handler declares a read. Preview or approval declares an action. Use ToolKind.Proposal for drafts. |
+
+##### Returns
+
+[`PortableAction`](#portableaction)\<`C` _extends_ `object` ? `C` : `object`, `InputOf`\<`S`\>, `T` _extends_ `object` ? `V` : `T` _extends_ `object` ? `Awaited`\<`V`\> : `never`, `T` _extends_ `object` ? `true` : `false`\>
+
+##### Since
+
+0.1.0
+
+#### Call Signature
+
+```ts
+function tool<
+  S extends ToolInput | undefined = undefined,
+  Result = unknown,
+  C extends object | undefined = undefined,
+  Raw = Fields,
+  T extends object = object,
+>(
+  options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action, ActionContext<C>>,
+): PortableAction<
+  C extends object ? C : object,
+  InputOf<S>,
+  T extends object ? V : T extends object ? Awaited<V> : never,
+  T extends object ? true : false
+>;
+```
+
+Declare a portable read, proposal or confirmed action. The map key supplies its name.
+
+##### Type Parameters
+
+| Type Parameter                                                           | Default type |
+| ------------------------------------------------------------------------ | ------------ |
+| <a id="type-parameter-s-5"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
+| <a id="type-parameter-result-3"></a> `Result`                            | `unknown`    |
+| <a id="type-parameter-c-15"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
+| <a id="type-parameter-raw-3"></a> `Raw`                                  | `Fields`     |
+| <a id="type-parameter-t-11"></a> `T` _extends_ `object`                  | `object`     |
+
+##### Parameters
+
+| Parameter | Type                                                                                              | Description                                                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `options` | `T` & ToolKeys\<T\> & Explicit\<S, Result, C, unknown, Raw, ToolKind.Action, ActionContext\<C\>\> | An execute handler declares a read. Preview or approval declares an action. Use ToolKind.Proposal for drafts. |
 
 ##### Returns
 
@@ -2493,11 +2527,11 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 | Type Parameter                                                           | Default type |
 | ------------------------------------------------------------------------ | ------------ |
-| <a id="type-parameter-s-5"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
-| <a id="type-parameter-result-3"></a> `Result`                            | `unknown`    |
-| <a id="type-parameter-c-15"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
-| <a id="type-parameter-raw-3"></a> `Raw`                                  | `Fields`     |
-| <a id="type-parameter-t-11"></a> `T` _extends_ `object`                  | `object`     |
+| <a id="type-parameter-s-6"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
+| <a id="type-parameter-result-4"></a> `Result`                            | `unknown`    |
+| <a id="type-parameter-c-16"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
+| <a id="type-parameter-raw-4"></a> `Raw`                                  | `Fields`     |
+| <a id="type-parameter-t-12"></a> `T` _extends_ `object`                  | `object`     |
 
 ##### Parameters
 

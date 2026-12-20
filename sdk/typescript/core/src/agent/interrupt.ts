@@ -10,7 +10,7 @@ import { type ExecutionCheckpoint, type ThreadState, type Receipt } from '../con
 import type { StateStore, StateKey } from '../conversation/thread-store.js';
 import type { Observation } from '../conversation/observation.js';
 import { reconcilers, resolveWrite, resumable, RenewApproval, type Pause } from '../tools/confirmation.js';
-import type { ExecutionConfig, InterruptDecision, Pending } from '../types/approval.js';
+import type { ExecutionConfig, InterruptDecision } from '../types/approval.js';
 import type { Runtime } from '../types/runtime.js';
 import type { TurnAccounting } from '../types/result.js';
 import { AccessRevoked } from '../tools/contract.js';
@@ -73,28 +73,25 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
     checkpoints,
     interrupts,
     finishWrite,
-    pending(id: string, session: AuthorizedThread, command: Pending) {
-      const { interruptId, name, summary, expiresAt } = command;
+    pending(session: AuthorizedThread) {
+      const command = session.state?.interrupt;
+      if (!command || (command.state !== 'pending' && command.state !== 'claimed')) return;
+      const { interruptId, name } = command;
       if (
-        !session.state?.execution?.write &&
-        command.version === version &&
-        handlers.has(name) &&
-        (!session.activeNames || session.activeNames.includes(name)) &&
-        Number.isSafeInteger(expiresAt) &&
-        expiresAt > Date.now()
-      ) {
-        try {
-          const preview = validatePreview(JSON.parse(command.previewJson));
-          if (preview.summary === summary) {
-            return finishTurn(id, undefined, {
-              interrupt: { interruptId, summary, expiresAt, ...displayPreview(name, preview) },
-            });
-          }
-        } catch {
-          // Never expose a malformed saved preview.
-        }
+        command.version !== version ||
+        !handlers.has(name) ||
+        (session.activeNames && !session.activeNames.includes(name))
+      )
+        return;
+      if (command.state === 'claimed') return { status: 'outcome_unknown' as const, interruptId };
+      const { summary, expiresAt } = command;
+      if (session.state?.execution?.write || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) return;
+      try {
+        const preview = validatePreview(JSON.parse(command.previewJson));
+        if (preview.summary === summary) return { interruptId, summary, expiresAt, ...displayPreview(name, preview) };
+      } catch {
+        // Never expose a malformed saved preview.
       }
-      return finishTurn(id, undefined, { errorCode: 'thread_conflict' });
     },
     async reconcile(
       id: string,
