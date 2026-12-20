@@ -7,7 +7,7 @@ import {
   type Projection,
   type Fields,
 } from './output.js';
-import { emptyInput, fieldNames, type ToolInput, type ArgumentsOf } from './input.js';
+import { emptyInput, type ToolInput, type ArgumentsOf } from './input.js';
 import { displaySchema, inspectAction } from './preview.js';
 import { pageToolResult, pagedInput, pagedOutput } from './result-page.js';
 import type { SchemaView } from './schema.js';
@@ -273,7 +273,6 @@ function register(options: Explicit<ToolInput, unknown>, output?: ToolOperation[
   if (paginate) {
     const { inputSchema, execute } = definition;
     if (typeof execute !== 'function') throw new TypeError('A tool needs an execute handler');
-    if (fieldNames(inputSchema).includes('cursor')) throw new TypeError('Use either paginate or a native cursor');
     definition.inputSchema = pagedInput(inputSchema);
     definition.execute = async (args: unknown, request: ToolContext<unknown>) => {
       const { cursor, ...input } = args as Record<string, unknown>;

@@ -30,12 +30,6 @@ export function objectShape(schema: ToolInput, libraryOptions?: Record<string, u
   return shape as { type: 'object'; properties?: Record<string, unknown>; required?: string[] };
 }
 
-export function fieldNames(schema: ToolInput) {
-  if (schema['~standard']?.vendor === 'zod' && 'shape' in schema && schema.shape && typeof schema.shape === 'object')
-    return Object.keys(schema.shape);
-  return Object.keys(objectShape(schema).properties ?? {});
-}
-
 export async function parseArguments<S extends ToolInput>(schema: S, args: unknown) {
   if (
     !args ||

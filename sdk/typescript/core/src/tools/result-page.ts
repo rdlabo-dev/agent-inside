@@ -43,13 +43,15 @@ export function pagedInput(schema: ToolInput): ToolInput {
     if (def?.type === 'object' && (def.checks?.length || (def.catchall && def.catchall._zod.def.type !== 'never')))
       throw new TypeError('Use explicit paging for object-wide checks or open schemas');
   }
+  const input = objectShape(schema);
+  if (Object.hasOwn(input.properties ?? {}, 'cursor')) throw new TypeError('Use either paginate or a native cursor');
   return {
     '~standard': {
       vendor: 'agent-inside',
       version: 1,
       jsonSchema: {
         input(options) {
-          const base = objectShape(schema, options.libraryOptions);
+          const base = options.libraryOptions ? objectShape(schema, options.libraryOptions) : structuredClone(input);
           return { ...base, properties: { ...base.properties, cursor: structuredClone(page.cursor) } };
         },
         output() {

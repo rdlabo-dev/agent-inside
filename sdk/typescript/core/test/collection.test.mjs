@@ -9,6 +9,29 @@ import { z } from 'zod';
 import { tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 
+test('invalid field hints use the published schema without rerunning its converter', async () => {
+  let conversions = 0;
+  const schema = {
+    '~standard': {
+      version: 1,
+      vendor: 'example',
+      jsonSchema: {
+        input() {
+          conversions++;
+          const key = conversions === 1 ? 'guests' : 'internal';
+          return { type: 'object', properties: { [key]: { type: 'integer' } } };
+        },
+      },
+      validate: () => ({ issues: [{ path: ['guests'] }, { path: ['internal'] }] }),
+    },
+  };
+  const quote = defineTerminalTool('quote', 'Quote', schema, assert.fail, 'input');
+  let hints;
+  assert.equal(await quote.validate({ name: 'quote', args: {} }, fields => (hints = fields)), false);
+  assert.deepEqual(hints, ['guests']);
+  assert.equal(conversions, 1);
+});
+
 test('every matching property schema checks nested targets', () => {
   const schema = {
     properties: { 'x-id': {} },
