@@ -1,3 +1,4 @@
+import * as sdk from 'ai';
 import { ToolKind } from '../../tools/define.js';
 import { tool as sdkTool } from 'ai';
 import { expect, it, vi } from 'vitest';
@@ -36,7 +37,7 @@ it('keeps hosted tools on the provider side even when executable', () => {
     onInputAvailable: vi.fn(),
   };
   const { catalog, hosted } = registerTools({ search });
-  const { sdkTools, turnTools } = normalizeTools(catalog, hosted);
+  const { sdkTools, turnTools } = normalizeTools(sdk, catalog, hosted);
   expect(sdkTools.search).toMatchObject({ type: 'provider', id: 'sample.search', args: {} });
   for (const key of ['execute', 'onInputStart', 'onInputDelta', 'onInputAvailable'])
     expect(sdkTools.search).not.toHaveProperty(key);
@@ -59,7 +60,7 @@ it('offers strict defaulted fields in nested alternatives while retaining local 
   });
   const {
     turnTools: [def, optional],
-  } = normalizeTools(catalog, {});
+  } = normalizeTools(sdk, catalog, {});
   expect(def.strict).toBe(true);
   expect(def.parameters).toMatchObject({
     required: expect.arrayContaining(['scope', 'selection']),
@@ -79,7 +80,7 @@ it('offers the bound input schema without handing the SDK a validator or an exec
     inputSchema,
     execute: async ({ label }) => label,
   });
-  const { sdkTools, turnTools } = normalizeTools(registerTools({ local }).catalog, {});
+  const { sdkTools, turnTools } = normalizeTools(sdk, registerTools({ local }).catalog, {});
   expect(sdkTools.local).not.toHaveProperty('execute');
   expect(sdkTools.local.inputSchema).toMatchObject({
     jsonSchema: turnTools[0].parameters,

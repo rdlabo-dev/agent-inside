@@ -29,7 +29,7 @@ The loop below shows the same decisions inside a single process using an AI SDK 
 ## Register once, decide per request
 
 ```ts
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 
 const agent = createAgent({ model, tools: bookingTools })
   .threads({ conversations }, { version: 'booking-v1', ttlMs: 300_000 });

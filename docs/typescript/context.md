@@ -164,18 +164,16 @@ Use the same read tools for request-specific data. Supply only observations
 authorized for the caller. Keep the history map in the application.
 
 ```ts
-import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
+import { tool, type ToolContext } from '@agent-inside/core';
 import { z } from 'zod';
 
 type Context = { shop: string | null; counts: ReadonlyMap<number, { total: number }> };
 const tools = {
   selectedShop: tool({
-    kind: ToolKind.Read,
     description: 'Read the selected shop.',
     execute: (_, { context }: ToolContext<Context>) => ({ name: context.shop }),
   }),
   explainCount: tool({
-    kind: ToolKind.Read,
     description: 'Explain a count from a past reply. Use null if the turn is unknown.',
     inputSchema: z.strictObject({ readTurn: z.int().nonnegative().nullable() }),
     execute({ readTurn }, { context }: ToolContext<Context>) {

@@ -66,7 +66,7 @@ call the read and cannot invoke the action.
 - `tools(request)` may be synchronous or async. Return only authorized
   functions. An empty list hides all tools. Listing
   and calling both resolve the catalog again, including calls by name.
-- Check the target venue in the service. Mark writes explicitly with `ToolKind.ACTION`.
+- Check the target venue in the service. Mark writes explicitly with `"action"`.
 - The client sees docstrings, parameter schemas, declared output schemas and the
   [public result](tools.md#select-public-fields). Select public fields in the lookup. The adapter rejects invalid
   inputs before dispatch and keeps handler exception details private.
@@ -134,7 +134,7 @@ For `thread_conflict`, stop and check the operation binding. A confirmed
 
 Pass `title`, `description`, `website_url`, `icons` and `instructions` to
 `create_mcp_server` for server information. Set a display name with
-`@tool(kind=ToolKind.READ, enabled=True, title="Available tables")`. For the [table lookup](#share-a-lookup),
+`@tool(enabled=True, title="Available tables")`. For the [table lookup](#share-a-lookup),
 pass `tool_metadata={tables: {"openWorldHint": False}}`. Metadata follows the
 function object. A request resolver must return that same function to reuse
 its metadata. The adapter derives `readOnlyHint`

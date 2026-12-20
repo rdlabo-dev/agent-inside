@@ -1,5 +1,4 @@
-import { memoryThreadStore } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { memoryThreadStore, createAgent } from '@agent-inside/core';
 import { demoSession, demos } from './demos.js';
 
 export async function connect(kind, key) {

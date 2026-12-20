@@ -1,5 +1,6 @@
 import type { Tool, ToolSet } from 'ai';
-import type { AssistantTool, AssistantToolSpec } from '../../types/ai-sdk.js';
+import type { AssistantTool } from '../../types/ai-sdk.js';
+import type { AssistantToolSpec } from './projections.js';
 import { checkKeys } from '../../utils/options.js';
 import { checkReads, isRead } from '../../tools/reads.js';
 import { toolEntries, type ToolOperation } from '../../tools/registry.js';

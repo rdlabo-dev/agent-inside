@@ -1,7 +1,5 @@
 import { Module, Injectable } from '@nestjs/common';
-import { ToolKind } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core/ai-sdk';
-import { tool } from '@agent-inside/core';
+import { createAgent, tool } from '@agent-inside/core';
 import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
 import { INVENTORY_AGENT, InventoryController } from './inventory.controller.js';
@@ -21,7 +19,6 @@ function register(inventory: Inventory) {
   const tools = {
     stock: tool({
       enabled: true,
-      kind: ToolKind.Read,
       description: 'Look up stock by SKU',
       inputSchema: z.strictObject({ sku: z.string().min(1).max(40) }),
       execute: async ({ sku }, { context }: { context: { shop: string } }) => ({

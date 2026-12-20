@@ -1,11 +1,10 @@
-import { ToolKind, createAgent, tool } from '@agent-inside/core';
+import { createAgent, tool } from '@agent-inside/core';
 import { workersProvider } from '@agent-inside/core/cloudflare';
 import { z } from 'zod';
 
 // Call after authentication. Supply a stock reader scoped to this user.
 export function answerStock(env, request, readStock) {
   const stock = tool({
-    kind: ToolKind.Read,
     description: 'Read stock',
     inputSchema: z.strictObject({ sku: z.string() }),
     outputSchema: z.object({ sku: z.string(), count: z.number().int() }),

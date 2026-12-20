@@ -3,7 +3,7 @@ import { sdkOptions, scenarioAgent as createAgent } from '../test/model-fixture.
 import assert from 'node:assert/strict';
 
 import { decisions } from '@agent-inside/core/ai-sdk';
-import { tool, ToolKind } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 
 export async function checkLabels(model, images, decide = decisions(model)) {
@@ -17,7 +17,6 @@ export async function checkLabels(model, images, decide = decisions(model)) {
   };
   const reads = [];
   const stock = tool({
-    kind: ToolKind.Read,
     description: 'Get stock count by label color',
     inputSchema: z.object({ color: z.string() }),
     execute({ color }) {

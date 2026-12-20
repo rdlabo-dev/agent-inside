@@ -60,6 +60,7 @@ export interface Runtime {
   read_summaries(): number;
   measure(): number;
   valid_preview(withRevision: boolean): 0 | 1;
+  can_expire(deadline: number, now: number): 0 | 1;
   resume(approved: boolean, sameTarget: boolean, expired: boolean): number;
   failure_index(status: number): number;
   retry_after(): number;

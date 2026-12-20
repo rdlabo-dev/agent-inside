@@ -1,5 +1,5 @@
 // Compile the examples against the installed packages in strict and exact-optional mode.
-import { createAgent, ToolKind, tool, type Provider, type ToolContext, type ThreadStore } from '@agent-inside/core';
+import { ToolKind, createAgent, tool, type Provider, type ToolContext, type ThreadStore } from '@agent-inside/core';
 import { z } from 'zod';
 
 declare const model: Provider;

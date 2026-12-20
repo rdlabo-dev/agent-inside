@@ -98,7 +98,8 @@ decision acknowledges it without another write.
 Always display the returned preview and submit its current ID. Decline a
 specific preview with `approved=false`. Use `discard` with the run ID to
 abandon the entire unfinished request, including a pending approval.
-Once a write is claimed, reconcile its outcome with the business service.
+A new message can replace an expired offer only after the store retires that exact pending request.
+Expiry records no user decision. Once a write is claimed, reconcile its outcome with the business service.
 
 Both SDKs return an error result for these conversation outcomes. Check
 `errorCode` in TypeScript or `error_code` in Python.

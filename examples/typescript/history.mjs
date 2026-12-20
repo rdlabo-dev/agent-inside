@@ -1,6 +1,6 @@
 // Load existing messages without treating a past answer as a current stock count.
 import assert from 'node:assert/strict';
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { tools } from './support/inventory.mjs';
 import { localProvider } from './support/local-provider.mjs';
 

@@ -63,7 +63,7 @@ test('demo inputs cannot trigger the other lookup', async () => {
 
 test('chat executes once and browsing definitions never runs a tool', async t => {
   const { demos } = await import('./demos.js');
-  const { tool, ToolKind } = await import('@agent-inside/core');
+  const { tool } = await import('@agent-inside/core');
   const { z } = await import('zod');
   const { inspectDefinitions } = await import('./src/trace.ts');
   const { default: definitions } = await import('./src/definitions.json', { with: { type: 'json' } });
@@ -74,7 +74,7 @@ test('chat executes once and browsing definitions never runs a tool', async t =>
   });
   const execute = t.mock.fn(() => ['7 pm']);
   tools.tables = tool({
-    kind: ToolKind.Read,
+    kind: 'read',
     description: 'Find tables tonight',
     inputSchema: z.object({ guests: z.int() }),
     outputSchema: z.array(z.string()),

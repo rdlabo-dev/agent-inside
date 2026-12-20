@@ -1,7 +1,7 @@
 import { wireValue } from '../../context/outputs.js';
 import { omittedOutputs, outputLimit } from '../../context/page-evidence.js';
 import { reportedCost, tokenCount } from '../../usage/cost.js';
-import { jsonSchema, tool } from 'ai';
+
 import type { JSONValue, LanguageModel, ModelMessage, generateText } from 'ai';
 import { invalidCallIds } from '../../loop/turn.js';
 import type { Inference, ModelUsage } from '../../types/provider.js';
@@ -49,7 +49,10 @@ export function aiSdkUsage(
 // Convert provider-neutral tool definitions into emit-only AI SDK tools. The
 // SDK proposes calls; runTurn validates and executes them itself, so no
 // execute handler is attached.
-export function offerOnly(def: { description?: string; parameters: object; strict?: boolean }) {
+export function offerOnly(
+  { jsonSchema, tool }: typeof import('ai'),
+  def: { description?: string; parameters: object; strict?: boolean },
+) {
   return tool({
     description: def.description,
     inputSchema: jsonSchema(def.parameters as Parameters<typeof jsonSchema>[0]),

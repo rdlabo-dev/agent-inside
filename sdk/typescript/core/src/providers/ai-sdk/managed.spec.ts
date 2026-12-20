@@ -16,7 +16,7 @@ import { createAgent as directAgent } from '../../index.js';
 import { openRouterJev } from '../openrouter/decisions.js';
 import type { DecisionProvider } from '../../types/provider.js';
 
-import { createAgent } from './agent.js';
+import { createAgent } from '../../agent/create.js';
 
 function execution(options: Partial<ThreadExecution> = {}): ThreadExecution {
   return {

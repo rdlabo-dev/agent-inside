@@ -1,4 +1,4 @@
-import { createAgent as createSdkAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent as createSdkAgent } from '@agent-inside/core';
 import { openAiModels } from '../../../../examples/typescript/support/models.mjs';
 import { bindOperation } from '../dist/tools/define.js';
 import { handleAgent } from '../../../../examples/typescript/server.mjs';

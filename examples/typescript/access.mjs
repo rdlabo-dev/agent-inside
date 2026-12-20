@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import { ToolKind, tool } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 import { z } from 'zod';
 
 // A personal session already has its own data. No selection or delegation.
 const notes = tool({
   enabled: ctx => ctx.signedIn,
-  kind: ToolKind.Read,
   description: 'List my notes',
   inputSchema: z.strictObject({}),
   outputSchema: z.array(z.string()),
@@ -24,7 +23,6 @@ function estimate({ project, amount }, { context }) {
   return { submitted: { after: amount } };
 }
 const quote = tool({
-  kind: ToolKind.Read,
   description: 'Estimate expense',
   enabled: ctx => ctx.isMember,
   inputSchema,
@@ -32,7 +30,6 @@ const quote = tool({
 });
 const expense = tool({
   enabled: ctx => ctx.canSubmit,
-  kind: ToolKind.Action,
   description: 'Submit an expense for approval',
   inputSchema,
   preview(input, request) {

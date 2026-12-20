@@ -84,9 +84,6 @@ Public
 
 Public
 
-- AgentOf
-- AgentOptions
-- createAgent
 - decisions
 
 ## @agent-inside/core/openrouter
@@ -157,26 +154,42 @@ type Threads<O> = {
 export type AgentOf<O> = Agent<ThreadContext<O>> & Threads<O>;
 
 // agent/create.d.ts
+import { type SdkSettings, type SdkOptions, type Models } from '../providers/ai-sdk/agent.js';
 import { type AgentOf } from './assemble.js';
 import type { Provider } from './structured.js';
 import { type ExactKeys } from '../utils/options.js';
 import type { ModelFacts } from '../types/runtime.js';
 import type { ToolOperation } from '../tools/registry.js';
-export type AgentOptions<C extends object = object, N extends string = string> = {
+type PortableOptions<C extends object> = {
+    model: AgentOptions['model'];
+    tools?: Record<string, ToolOperation<C>>;
+};
+type ToolOptions<O> = O extends {
+    tools: infer T;
+} ? {
+    tools: T;
+} : object;
+type DirectOptions<C extends object = object, N extends string = string> = {
     model: Provider & ModelFacts;
 } & (object extends C ? {
     tools?: Record<N, ToolOperation<C>>;
 } : {
     tools: Record<N, ToolOperation<C>>;
 });
-type AnyDefinition = AgentOptions | AgentOptions<never>;
+export type AgentOptions<C extends object = object, N extends string = string> = DirectOptions<C, N> | SdkOptions<C, N>;
 export declare function createAgent<const O extends {
     model: AgentOptions['model'];
     tools?: object;
-}>(input: O & (object extends O['tools'] ? unknown : O extends AnyDefinition ? unknown : never) & ExactKeys<O, {
-    model: unknown;
-    tools?: unknown;
-}>): AgentOf<O>;
+    decide?: never;
+}>(input: O & (object extends O['tools'] ? unknown : O extends PortableOptions<object> | PortableOptions<never> ? unknown : never) & ExactKeys<O, DirectOptions> & (O['model'] extends Models ? {
+    model: ExactKeys<O['model'], Models>;
+} : unknown)): AgentOf<ToolOptions<O>>;
+export declare function createAgent<const O extends SdkSettings & {
+    tools?: object;
+}>(input: O & (object extends O['tools'] ? unknown : O extends SdkOptions | SdkOptions<never> ? unknown : never) & ExactKeys<O, SdkOptions> & (O['model'] extends Models ? {
+    model: ExactKeys<O['model'], Models>;
+} : unknown)): AgentOf<ToolOptions<O>>;
+export declare function createAgent<const O extends AgentOptions | AgentOptions<never>>(input: O & ExactKeys<O, AgentOptions> & ExactKeys<Exclude<O, SdkSettings>, DirectOptions> & (AgentOptions['model'] extends O['model'] ? unknown : never)): AgentOf<ToolOptions<O>>;
 
 // agent/request.d.ts
 import type { ModelSchema } from '../schema.js';
@@ -232,9 +245,7 @@ export type Provider = Transport & {
 };
 
 // ai-sdk.d.ts
-export { createAgent, type AgentOptions } from './providers/ai-sdk/agent.js';
 export { aiSdkDecisions as decisions } from './providers/ai-sdk/decisions.js';
-export type { AgentOf } from './agent/assemble.js';
 
 // client.d.ts
 import type { InterruptDecision } from './types/approval.js';
@@ -385,64 +396,52 @@ export interface DirectProvider<Id extends string> {
 export declare function defineProvider<const Id extends string>(options: ProviderOptions<Id>): DirectProvider<Id>;
 
 // providers/ai-sdk/agent.d.ts
-import type { LanguageModel } from 'ai';
-import { type ExactKeys } from '../../utils/options.js';
-import { type AgentOf } from '../../agent/assemble.js';
-import type { ModelFacts } from '../../types/runtime.js';
+import type { ToolOperation } from '../../tools/registry.js';
+import type { MediaRule, ModelFacts } from '../../types/runtime.js';
 import type { DecisionProvider, Tier } from '../../types/provider.js';
-import type { ManagedEntry } from './registry.js';
-import type { MediaReviewer, MediaSupport } from './media.js';
-type ToolOptions<O> = O extends {
-    tools: infer T;
-} ? {
-    tools: T;
-} : object;
-type Judge = LanguageModel | DecisionProvider;
-type Models = Readonly<Record<Tier, LanguageModel>>;
-type Settings = ModelFacts & {
-    model: LanguageModel | Models;
+import type { AssistantToolSpec } from './projections.js';
+type Model = string | {
+    readonly specificationVersion: 'v2' | 'v3' | 'v4';
+    readonly provider: string;
+    readonly modelId: string;
+    doGenerate: (...args: never[]) => unknown;
+    doStream: (...args: never[]) => unknown;
+};
+type ManagedEntry<C extends object> = ToolOperation<C> | AssistantToolSpec | {
+    type: 'provider';
+    isProviderExecuted: true;
+    id: string;
+    args: object;
+};
+type Judge = Model | DecisionProvider;
+export type Models = Readonly<Record<Tier, Model>>;
+export type SdkSettings = ModelFacts & {
+    model: Model | Models;
     decide?: Judge;
-    media?: MediaSupport;
-    reviewMedia?: Omit<MediaReviewer, 'decide'> & {
+    media?: Readonly<Record<string, MediaRule>>;
+    reviewMedia?: MediaRule & {
         decide: Judge;
     };
 };
-export type AgentOptions<C extends object = object, N extends string = string> = Settings & (object extends C ? {
+export type SdkOptions<C extends object = object, N extends string = string> = SdkSettings & (object extends C ? {
     tools?: Record<N, ManagedEntry<C>>;
 } : {
     tools: Record<N, ManagedEntry<C>>;
 });
-export declare function createAgent<const O extends Settings & {
-    tools?: object;
-}>(input: O & (object extends O['tools'] ? unknown : O extends AgentOptions | AgentOptions<never> ? unknown : never) & ExactKeys<O, AgentOptions> & (O['model'] extends Models ? {
-    model: ExactKeys<O['model'], Models>;
-} : unknown)): AgentOf<ToolOptions<O>>;
 
 // providers/ai-sdk/decisions.d.ts
-import { type LanguageModel } from 'ai';
+import type { LanguageModel } from 'ai';
 import type { DecisionProvider } from '../../types/provider.js';
 export declare function aiSdkDecisions(model: LanguageModel): DecisionProvider;
 
-// providers/ai-sdk/media.d.ts
-import type { DecisionProvider, Tier } from '../../types/provider.js';
-interface MediaRule {
-    readonly mediaTypes: readonly string[];
-    readonly maxBytes: number;
+// providers/ai-sdk/projections.d.ts
+import type { BoundOptions } from '../../types/tool.js';
+import type { PortableRead } from '../../tools/registry.js';
+export interface AssistantToolSpec extends BoundOptions {
+    tool: PortableRead<object, unknown>;
+    retain?(result: unknown): unknown;
+    references?(result: unknown): unknown;
 }
-export type MediaSupport = Readonly<Record<string, MediaRule>>;
-export interface MediaReviewer extends MediaRule {
-    readonly decide: DecisionProvider;
-}
-
-// providers/ai-sdk/registry.d.ts
-import type { Tool, ToolSet } from 'ai';
-import type { AssistantTool, AssistantToolSpec } from '../../types/ai-sdk.js';
-import { type ToolOperation } from '../../tools/registry.js';
-type HostedTool = Extract<Tool, {
-    type: 'provider';
-    isProviderExecuted: true;
-}>;
-export type ManagedEntry<C extends object> = ToolOperation<C> | HostedTool | AssistantToolSpec;
 
 // providers/cloudflare/binding.d.ts
 import type { StructuredFactory } from '../../agent/structured.js';
@@ -621,7 +620,7 @@ import type { ActionContext, ActionProjection, ToolContext } from '../types/tool
 export declare const previewRead: unique symbol;
 type Handle<S extends ToolInput, T, C> = (args: ArgumentsOf<S>, options: ToolContext<C>) => T | Promise<T>;
 export type Operation<S extends ToolInput, T, C = unknown, Value = T> = {
-    kind: typeof ToolKind.Read;
+    kind?: typeof ToolKind.Read;
     execute: Handle<S, T, C>;
     approval?: never;
     preview?: never;
@@ -637,7 +636,7 @@ export type Operation<S extends ToolInput, T, C = unknown, Value = T> = {
     toModelOutput?: never;
     reply?: never;
 } | (ActionPolicy<ArgumentsOf<S>, C> & {
-    kind: typeof ToolKind.Action;
+    kind?: typeof ToolKind.Action;
     execute: (args: ArgumentsOf<S>, options: ActionContext<C>) => T | Promise<T>;
     reconcile?: import('./confirmation.js').Reconcile<C>;
     reply?: (result: Value) => string;
@@ -818,22 +817,22 @@ declare const toolKeys: readonly [
 type ToolKeys<T> = Record<Exclude<keyof T, (typeof toolKeys)[number] | symbol>, never>;
 type InputOf<S> = S extends ToolInput ? S : typeof emptyInput;
 type Explicit<S extends ToolInput | undefined, Result, C = unknown, Output = FinalOutput<Result>, Raw = unknown, K extends ToolKind = ToolKind> = Extract<Operation<InputOf<S>, Result, C, FinalOutput<Result>>, {
-    kind: K;
+    kind?: K;
 }> & Extract<({
-    kind: ToolKind.Read;
+    kind?: ToolKind.Read;
     paginate?: boolean;
 } & OutputPolicy<Output, Raw, [
     ArgumentsOf<InputOf<S>>,
     ToolContext<C>
 ]>) | ({
-    kind: ToolKind.Action;
+    kind?: ToolKind.Action;
     paginate?: never;
 } & Projection<FinalOutput<Result>, Raw>) | {
     kind: ToolKind.Proposal;
     paginate?: never;
     outputSchema?: never;
 }, {
-    kind: K;
+    kind?: K;
 }> & {
     [previewRead]?: boolean;
     enabled?: Availability<C>;
@@ -1037,31 +1036,6 @@ export type Agent<C extends object = object> = SingleTurn<C> & Http<C, HttpOptio
 export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined ? SingleTurn<C> : unknown) & Http<C & Scoped, HttpOptions<C> & Scoped & (E extends undefined ? unknown : {
     threadId?: string | undefined;
 })> & Conversations<C, E, ThreadOptions & Scoped>;
-
-// types/ai-sdk.d.ts
-import type { ModelMessage } from 'ai';
-import type { ToolCall, BoundOptions } from './tool.js';
-import type { PortableRead } from '../tools/registry.js';
-export interface ModelContext {
-    context?: object;
-    messages: ModelMessage[];
-    abortSignal?: AbortSignal;
-}
-export interface AssistantTool extends BoundOptions {
-    name: string;
-    description: string;
-    parameters: object;
-    strict?: boolean;
-    validate?(call: ToolCall): boolean | Promise<boolean>;
-    execute?(call: ToolCall, context: ModelContext): Promise<unknown>;
-    retain?(result: unknown): unknown;
-    references?(result: unknown): unknown;
-}
-export interface AssistantToolSpec extends BoundOptions {
-    tool: PortableRead<object, unknown>;
-    retain?(result: unknown): unknown;
-    references?(result: unknown): unknown;
-}
 
 // types/approval.d.ts
 export interface InterruptDecision {
@@ -1313,6 +1287,10 @@ export type RunResult<T = never, I extends string | null = string | null> = Turn
 // types/runtime.d.ts
 export interface ModelFacts {
     modelInputBytes?: import('../context/live-history.js').ModelInputBytes;
+}
+export interface MediaRule {
+    readonly mediaTypes: readonly string[];
+    readonly maxBytes: number;
 }
 
 // types/tool.d.ts

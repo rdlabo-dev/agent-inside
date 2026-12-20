@@ -5,7 +5,7 @@ tool calls and JSON schema output. Install `@ai-sdk/openai-compatible@3.0.109`
 in place of the OpenRouter package. Set the API root, key and model on the server.
 
 ```ts
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 
 const chat = createOpenAICompatible({

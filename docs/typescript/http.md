@@ -10,7 +10,7 @@ POST `{"message":"A table for four tonight?"}` as JSON. Expect 7 and 8 pm
 in `data.text` and `null` in `meta.threadId`. This lookup saves no history.
 
 ```ts
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { tools } from './first.mjs';
 
 const agent = createAgent({ model, tools });

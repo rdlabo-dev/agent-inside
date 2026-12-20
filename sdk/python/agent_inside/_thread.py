@@ -8,7 +8,7 @@ from dataclasses import replace
 
 from ._contracts import Result, Usage, _attach_usage
 from ._driver import run_turn
-from ._journal import _cancel_record, _matching_key, _ReadCheckpoint, _RecoveryJournal, _ThreadError
+from ._journal import _cancel_record, _matching_key, _ReadCheckpoint, _RecoveryJournal, _retire_offer, _ThreadError
 from ._turn import resume_decision
 from ._utils import _deadline, _invoke
 
@@ -132,7 +132,7 @@ class Thread:
             await row.save(self._snapshot())
             self._new = False
 
-    def _prepare(self, row, question, options, recover=None, decision=None):
+    async def _prepare(self, row, question, options, recover=None, decision=None):
         if decision:
             if not self._checkpoint or self._checkpoint.get("interrupt_id") != decision[0]:
                 raise _ThreadError("invalid_request")
@@ -143,7 +143,7 @@ class Thread:
                 raise _ThreadError("thread_conflict")
             options["run_id"] = recover
             question = checkpoint["question"]
-        elif self._checkpoint:
+        elif self._checkpoint and (row is None or self._agent._operations.version is None):
             raise _ThreadError("thread_conflict")
         journal = None
         operations = self._agent._operations
@@ -157,6 +157,17 @@ class Thread:
             run_id = options.setdefault("run_id", str(uuid.uuid4()))
             if not isinstance(run_id, str) or not run_id.strip():
                 raise ValueError("Invalid run ID")
+            if recover is None and self._checkpoint:
+                previous = self._checkpoint
+                if previous["run_id"] == run_id or not (previous.get("pending") or previous.get("next_pending")):
+                    raise _ThreadError("thread_conflict")
+                factory = getattr(row, "journal", None)
+                if not callable(factory) or (old := factory(previous["run_id"])) is None:
+                    raise _ThreadError("thread_conflict")
+                if not await _retire_offer(old, previous, await _invoke(old.load), expired_only=True):
+                    raise _ThreadError("thread_conflict")
+                self._checkpoint = None
+                await self._save(row)
             actions = operations.has_actions
             if (
                 recover is not None
@@ -263,10 +274,10 @@ class Thread:
                 raise _ThreadError("invalid_request")
             text = "Action completed." if approved else "Action declined. No action taken."
             return Result(text, "completed", Usage(0, 0, 0, 0), run_id=receipt["run_id"]), None
-        messages, journal = self._prepare(row, question, options, recover, decision)
+        messages, journal = await self._prepare(row, question, options, recover, decision)
         if decision and not decision[1]:
             record = await journal.load()
-            if record["state"] == "pending" and not await _cancel_record(journal, record):
+            if record["state"] == "pending" and not await _cancel_record(journal, record, "declined"):
                 raise _ThreadError("thread_conflict")
             result = Result(
                 "Action declined. No action taken.", "completed", Usage(0, 0, 0, 0), run_id=options["run_id"]
@@ -330,8 +341,7 @@ class Thread:
                 record = await _invoke(journal.load)
                 # A previous attempt may have committed the cancellation but
                 # failed to save the thread. Accept only that exact cancellation.
-                matches = _matching_key(checkpoint, record) is not None
-                if not checkpoint.get("pending") and not matches:
+                if not checkpoint.get("pending") and _matching_key(checkpoint, record) is None:
                     # Only the host can prove absence and reserve the ID in one transaction.
                     cancelled = dict(operation=run_id, question=checkpoint["question"], state="cancelled")
                     if record is None:
@@ -342,12 +352,7 @@ class Thread:
                 # The scoped checkpoint identifies the exact pending request even
                 # if the owner can no longer execute the action. The journal must
                 # still check ownership and compare the record atomically.
-                elif (
-                    not matches
-                    or record.get("state") not in ("pending", "cancelled")
-                    or record.get("operation") != run_id
-                    or (record["state"] == "pending" and not await _cancel_record(journal, record))
-                ):
+                elif not await _retire_offer(journal, checkpoint, record):
                     return False
             self._checkpoint = None
             await self._save(row)

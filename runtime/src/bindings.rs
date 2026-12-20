@@ -276,6 +276,13 @@ pub fn approval_ttl_ms() -> u32 {
 #[cfg(any(target_arch = "wasm32", feature = "python"))]
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 #[cfg_attr(all(not(target_arch = "wasm32"), feature = "python"), pyfunction)]
+pub fn can_expire(state: &str, deadline: f64, now: f64) -> bool {
+    crate::interrupt::can_expire(state, deadline, now)
+}
+
+#[cfg(any(target_arch = "wasm32", feature = "python"))]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+#[cfg_attr(all(not(target_arch = "wasm32"), feature = "python"), pyfunction)]
 pub fn resume_decision(
     state: &str,
     approved: bool,
@@ -295,6 +302,7 @@ fn _turn(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(page_result, module)?)?;
     module.add_function(wrap_pyfunction!(page_contract, module)?)?;
     module.add_function(wrap_pyfunction!(approval_ttl_ms, module)?)?;
+    module.add_function(wrap_pyfunction!(can_expire, module)?)?;
     module.add_function(wrap_pyfunction!(resume_decision, module)?)?;
     module.add_class::<Turn>()
 }

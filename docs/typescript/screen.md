@@ -23,7 +23,7 @@ Use the [example schema](../../examples/typescript/screen-step.mjs) with `zod@^4
 and use that same list to validate its proposal.
 
 ```ts
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { screenStep } from './screen-step.mjs';
 
 const agent = createAgent({ model, tools });
@@ -68,14 +68,13 @@ Pass trusted services in `context` on each run. A screen can use portable reads 
 
 ```ts
 import { createAgent } from '@agent-inside/core';
-import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
+import { tool, type ToolContext } from '@agent-inside/core';
 import { workersProvider, type WorkersProviderBinding } from '@agent-inside/core/cloudflare';
 import { z } from 'zod';
 
 type Shop = { name: string; canReadInventory: boolean; count(item: string): Promise<number> };
 const stock = tool({
   enabled: (context: Shop) => context.canReadInventory,
-  kind: ToolKind.Read,
   title: 'Check stock',
   description: 'Count an item at the selected shop.',
   inputSchema: z.strictObject({ item: z.string().trim().min(1) }),

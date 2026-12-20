@@ -19,9 +19,8 @@ Choose a model that supports tool calls and structured output. Set `OPENROUTER_A
 the server. Save this file as `first.mjs` and run `node first.mjs`.
 
 ```js
-import { ToolKind, tool } from '@agent-inside/core';
+import { createAgent, tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
-import { createAgent } from '@agent-inside/core/ai-sdk';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { z } from 'zod';
 
@@ -34,7 +33,6 @@ const venue = {
 
 export const tools = bindTools({
   tables: tool({
-    kind: ToolKind.Read,
     enabled: true,
     description: 'Find tables tonight',
     inputSchema: z.object({ guests: z.int().min(1) }),
