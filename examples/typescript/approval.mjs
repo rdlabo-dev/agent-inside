@@ -9,7 +9,7 @@ import { ToolKind, tool } from '@agent-inside/core';
 import { createAgent } from '@agent-inside/core/ai-sdk';
 
 import { createAgentClient } from '@agent-inside/core/client';
-import { readAgentRequest } from '@agent-inside/core';
+import { agentError, readAgentRequest } from '@agent-inside/core';
 import { createMcpServer } from '@agent-inside/mcp';
 import { fileThreads } from './file-threads.mjs';
 import { connect, localAuth, principal } from './support/local-auth.mjs';
@@ -140,8 +140,8 @@ async function requestChange() {
     replySchema: z.strictObject({ message: z.string() }),
     async fetch(url, init) {
       const request = new Request(url, init);
-      const input = await readAgentRequest(request);
-      if (input instanceof Response) return input;
+      const input = await readAgentRequest(request).catch(() => undefined);
+      if (!input || Object.keys(input.body).length) return agentError('invalid_request');
       const { message } = input;
       if (!selected)
         return Response.json(

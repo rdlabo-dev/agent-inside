@@ -4,10 +4,10 @@ import json
 import unittest
 from pathlib import Path
 from typing import TypedDict
-from unittest.mock import patch
+from unittest.mock import AsyncMock
 
 from agent_inside import Agent, Metered, ProviderFailure
-from agent_inside.providers import openai_compatible
+from agent_inside.providers import chat
 
 
 def call(name, args):
@@ -15,39 +15,60 @@ def call(name, args):
 
 
 def reply(message, reason="tool_calls"):
-    return (
-        200,
-        {
-            "choices": [{"message": message, "finish_reason": reason}],
-            "usage": {"total_tokens": 10, "prompt_tokens": 8, "completion_tokens": 2, "cost": "0.01"},
-        },
-        None,
-    )
+    return {
+        "choices": [{"message": message, "finish_reason": reason}],
+        "usage": {"total_tokens": 10, "prompt_tokens": 8, "completion_tokens": 2, "cost": "0.01"},
+    }
 
 
-class TransportTest(unittest.IsolatedAsyncioTestCase):
-    async def test_fractional_retry_delay(self):
-        from unittest.mock import AsyncMock, Mock
-
-        from agent_inside.providers import _post
-
-        response = Mock(status_code=429, headers={"retry-after": "0.25"})
-        response.json.return_value = {}
-        with patch.dict("sys.modules", httpx=Mock()):
-            _, _, delay = await _post(
-                "https://example.org", "test", {}, AsyncMock(post=AsyncMock(return_value=response))
-            )
-        self.assertEqual(delay, 250)
-
-
-class CompatibleTest(unittest.IsolatedAsyncioTestCase):
+class ChatTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.provider = openai_compatible(
-            base_url="https://example.org/v1/", api_key="test", model="gen", reviewer="judge"
-        )
-        mock = patch("agent_inside.providers._post")
-        self.post = mock.start()
-        self.addCleanup(mock.stop)
+        self.create = AsyncMock()
+        self.provider = chat(self.create, model="gen", reviewer="judge")
+
+    def test_reject_sync_before_call(self):
+        def sync(**kwargs):
+            self.fail("must not send")
+
+        with self.assertRaises(TypeError):
+            chat(sync, model="gen")
+        for args in ({"model": " "}, {"model": "gen", "reviewer": ""}):
+            with self.assertRaises(ValueError):
+                chat(self.create, **args)
+
+    async def test_async_client_object(self):
+        class Client:
+            async def __call__(self, **kwargs):
+                return reply({"content": "Hello"}, "stop")
+
+        result = await Agent(chat(Client(), model="gen")).run("Hi")
+        self.assertEqual(result.text, "Hello")
+
+    async def test_malformed_review_stops_before_lookup(self):
+        reads = []
+
+        def stock(sku: str) -> int:
+            reads.append(sku)
+            return 12
+
+        for arguments in ('{"choice":"accept","retry":true}', '{"choice":"retry","choice":"accept"}'):
+            with self.subTest(arguments=arguments):
+                reads.clear()
+                self.create.side_effect = [
+                    reply({"tool_calls": [call("stock", '{"sku":"red"}')]}),
+                    reply({"tool_calls": [call("decide", arguments)]}),
+                    reply({"content": "12 bottles"}, "stop"),
+                ]
+                result = await Agent(self.provider, tools=[stock]).run("Red stock?")
+                self.assertEqual(reads, [])
+                self.assertEqual(result.error_code, "invalid_response")
+                self.assertEqual(result.usage.total_tokens, 20)
+                self.assertEqual(result.usage.cost, 0.02)
+
+    async def test_timeout(self):
+        self.create.side_effect = TimeoutError()
+        result = await self.provider.generate("?", tools={}, history=[], tier="routine", system="test")
+        self.assertEqual(result.reason, "timeout")
 
     async def test_business_date_reaches_generation_and_review_only_for_this_turn(self):
         dates = []
@@ -57,7 +78,7 @@ class CompatibleTest(unittest.IsolatedAsyncioTestCase):
             return 7
 
         accept = reply({"tool_calls": [call("decide", '{"choice":"accept"}')]})
-        self.post.side_effect = [
+        self.create.side_effect = [
             reply({"tool_calls": [call("reservations", '{"date":"2026-12-20"}')]}),
             accept,
             reply({"content": "7"}, "stop"),
@@ -69,7 +90,7 @@ class CompatibleTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.text, "7")
         await thread.run("明日は？")
         self.assertEqual(dates, ["2026-12-20"])
-        messages = [request.args[2]["messages"] for request in self.post.call_args_list]
+        messages = [request.kwargs["messages"] for request in self.create.call_args_list]
         self.assertEqual(len(messages), 4)
         for turn in messages[:3]:
             self.assertEqual(turn[0]["role"], "system")
@@ -80,14 +101,14 @@ class CompatibleTest(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_instructions_fail_before_inference(self):
         with self.assertRaisesRegex(TypeError, "instructions"):
             await Agent(self.provider).run("Today?", instructions={"date": "2026-12-19"})
-        self.post.assert_not_called()
+        self.create.assert_not_called()
 
     async def test_parallel_hint_tracks_the_turn_limit(self):
         def stock(sku: str):
             return 1
 
         for limit in (None, 3):
-            self.post.side_effect = [
+            self.create.side_effect = [
                 reply({"content": "done"}, "stop"),
                 reply({"tool_calls": [call("decide", '{"choice":"accept"}')]}),
             ]
@@ -95,10 +116,10 @@ class CompatibleTest(unittest.IsolatedAsyncioTestCase):
             if limit is not None:
                 limits["max_parallel_reads"] = limit
             await Agent(self.provider, tools=[stock]).run("stock", limits=limits)
-            (generation,) = [r.args[2] for r in self.post.call_args_list]
+            (generation,) = [r.kwargs for r in self.create.call_args_list]
             self.assertEqual(generation["parallel_tool_calls"], limit == 3)
 
-            self.post.reset_mock()
+            self.create.reset_mock()
 
     async def test_reviewed_stock(self):
         def stock(sku: str) -> int:
@@ -118,7 +139,7 @@ class CompatibleTest(unittest.IsolatedAsyncioTestCase):
             return []
 
         accept = reply({"tool_calls": [call("decide", '{"choice":"accept"}')]})
-        self.post.side_effect = [
+        self.create.side_effect = [
             reply({"tool_calls": [call("stock", '{"sku":"red"}')]}),
             accept,
             reply({"content": "12 bottles"}, "stop"),
@@ -129,7 +150,7 @@ class CompatibleTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.usage.input_tokens, 24)
         self.assertEqual(result.usage.output_tokens, 6)
         self.assertEqual(result.usage.cost, 0.03)
-        bodies = [request.args[2] for request in self.post.call_args_list]
+        bodies = [request.kwargs for request in self.create.call_args_list]
         self.assertEqual([b["model"] for b in bodies], ["gen", "judge", "gen"])
         self.assertIn("stock", [t["function"]["name"] for t in bodies[0]["tools"]])
         state = json.loads(bodies[1]["messages"][-1]["content"])
@@ -142,25 +163,21 @@ class CompatibleTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("12", str(bodies[2]["messages"]))
 
     async def test_error_preserves_reported_usage(self):
-        self.post.return_value = (
-            429,
-            {
-                "error": {"message": "busy"},
-                "usage": {"prompt_tokens": 7, "cost": "0.05"},
-            },
-            None,
-        )
+        self.create.return_value = {
+            "error": {"message": "busy", "code": "limit"},
+            "usage": {"prompt_tokens": 7, "cost": "0.05"},
+        }
         result = await self.provider.generate("?", tools={}, history=[], tier="routine", system="test")
         self.assertIsInstance(result, Metered)
-        self.assertEqual(result.value.status, 429)
+        self.assertEqual(result.value.code, "limit")
         self.assertEqual(result.charge["inputTokens"], 7)
         self.assertEqual(result.charge["cost"], "0.05")
         self.assertIsNone(result.tokens)
 
     async def test_missing_total_preserves_cost_on_invalid_arguments(self):
-        status, body, _ = reply({"tool_calls": [call("stock", "{")]})
+        body = reply({"tool_calls": [call("stock", "{")]})
         body["usage"] = {"cost": 0.03}
-        self.post.return_value = status, body, None
+        self.create.return_value = body
         result = await self.provider.generate(
             "?",
             tools={"stock": {"parameters": {}, "description": ""}},
@@ -173,8 +190,8 @@ class CompatibleTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(result.tokens)
 
     async def test_stream_skips_separate_reviewer_for_ordinary_replies(self):
-        judge = openai_compatible(base_url="https://judge.example", api_key="other", model="review")
-        self.post.return_value = reply({"content": "final answer"}, "stop")
+        judge = chat(AsyncMock(), model="review")
+        self.create.return_value = reply({"content": "final answer"}, "stop")
 
         class Model:
             generate = self.provider.generate
@@ -186,24 +203,11 @@ class CompatibleTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("final answer", str(events[:-1]))
         self.assertEqual(events[-1]["result"].text, "final answer")
         self.assertEqual(events[-1]["status"], "completed")
-        (a,) = self.post.call_args_list
-        self.assertEqual([m["role"] for m in a.args[2]["messages"]], ["system", "user", "assistant", "user"])
-
-    async def test_review_failure_and_partial_cost(self):
-        def stock():
-            self.fail("must not execute")
-
-        self.post.side_effect = [reply({"tool_calls": [call("stock", "{}")]}), (429, {"usage": {"cost": 0.03}}, 1000)]
-        result = await Agent(model=self.provider, tools=[stock]).run("test")
-        self.assertEqual(result.status, "error")
-        self.assertEqual(result.error_code, "rate_limit")
-        self.assertEqual(result.retry_after_ms, 1000)
-        self.assertIsNone(result.usage.total_tokens)
-        self.assertEqual(result.usage.cost, 0.04)
-        self.assertIsNone(result.text)
+        (a,) = self.create.call_args_list
+        self.assertEqual([m["role"] for m in a.kwargs["messages"]], ["system", "user", "assistant", "user"])
 
     async def test_invalid_calls_and_verdicts(self):
-        self.post.side_effect = [
+        self.create.side_effect = [
             reply({"tool_calls": [call("stock", "{}")]}, "length"),
             reply({"tool_calls": [call("stock", "{")]}),
             reply({"tool_calls": [call("decide", '{"choice":"accept"}')]}),

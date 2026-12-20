@@ -52,6 +52,14 @@ deprecation period, compatibility adapter or intermediate package release.
 
 **Before deployment**, inventory pending approvals and unsettled writes. A legacy confirmation stores a summary and a version. It cannot establish which changes and warnings a person reviewed. Follow the [cutover steps](#cut-over-persisted-operations) before starting new workers.
 
+## HTTP approvals
+
+`agent.handle` now accepts `{ interruptId, approved }` on an existing thread
+when the agent supports `thread.resume`. Apply approval checks to that route.
+If a separate endpoint enforces additional permissions, keep the chat route
+message-only with `thread.run(request, { context })` or `thread.runStreamed(request, { context })`.
+Continue using `thread.resume` on the approval endpoint.
+
 ## Core imports
 
 Import `createAgent`, `tool`, `ToolKind` and shared types from
@@ -59,6 +67,10 @@ Import `createAgent`, `tool`, `ToolKind` and shared types from
 Handle `null` when the provider omits token counts.
 
 Check token issuance permission in the app and return `canIssueTokens` in `authorize`.
+
+Use `const { message, body } = await readAgentRequest(request)` in custom endpoints.
+Extra client fields moved from `context` to `body`. Validate them before use.
+Keep authenticated `context` on the server.
 
 The root also exports `readAgentRequest`,
 `AgentErrorCode`, `agentError` and `errorMessage`. Remove imports from

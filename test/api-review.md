@@ -35,7 +35,7 @@ for its own users while remaining optional for a basic chat.
 | `mcp` | `AuthenticatedMcpServer`, `AuthenticatedMcpServerOptions`, `McpAuth`, `McpRequestOptions`, `McpServer`, `McpServerOptions`, `createMcpServer` | Publish the same eligible operations through the official protocol server and check the caller again at invocation. |
 | `otel` | `openTelemetry` | Forward sampled events through an optional OpenTelemetry integration. |
 | `agent_inside` | `Agent`, `Interrupt`, `Metered`, `ProviderFailure`, `Result`, `Thread`, `Usage`, `ToolKind`, `tool` | Define the same operations, run a turn, inspect usage and interruptions, and resume on the same thread. Metered failures preserve spent tokens. |
-| `agent_inside.providers` | `openai_compatible` | Connect a compatible HTTP provider without requiring it for local tools. |
+| `agent_inside.providers` | `chat` | Reuse an async Chat Completions function for generation and review. |
 | `agent_inside.mcp` | `create_mcp_server` | Expose eligible operations to official MCP clients from Python. |
 
 ## Removed from the public surface

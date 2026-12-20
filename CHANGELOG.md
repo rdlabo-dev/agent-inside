@@ -8,6 +8,8 @@
 
 - **AI SDK 7.** Upgrade the optional AI SDK integration to `ai@^7.1.15` and matching model providers. With strict peer resolution, install `@ai-sdk/provider-utils@^5.0.96` alongside AI SDK. Direct connections remain SDK-free. Only provider-executed hosted tools are accepted. An image signature conflicting with the admitted attachment type is rejected before inference.
 
+- **Breaking Python provider change.** Replace `openai_compatible(...)` and the `[chat]` extra with [`chat(client.chat.completions.create, model=...)`](docs/python/providers/chat-completions.md). Install the client separately. The application now owns credentials, endpoint, retries, redirects, timeouts and client lifetime. Keep `reviewer=` for a second model.
+
 - **Breaking TypeScript type imports.** Six names have been removed. Runtime exports are unchanged by this cleanup.
   - Replace `PortableTools` with `Tools`. Use `const tools = { stock } satisfies Tools` to keep exact keys and per-tool service requirements. Use `Tools<Context>` to enforce a common context.
   - For AI SDK hosted tools and retention callbacks, replace `const tools: AgentTools = …` with `const tools = { … } satisfies NonNullable<AgentOptions['tools']>`. Import the SDK `AgentOptions` from `@agent-inside/core/ai-sdk`. For a standalone callback, type its input explicitly, e.g. `retain(result: unknown)`.

@@ -38,7 +38,8 @@ console.log(turn.finishReason, turn.text);
 ```
 
 Derive [scope and context](http.md#per-user-tool-permissions) from the current
-server session. On a separate approval request, reopen the saved thread with
+server session. [Send both inputs to the same endpoint](headless-ui.md#connect-one-endpoint)
+with `agent.handle`. For a custom approval route, reopen the saved thread with
 `agent.thread({ id: threadId, scope })` and pass fresh context to `resume`.
 Forward only `{ interruptId, approved }` from the explicit decision UI. The runtime
 rejects extra fields. Never treat a free-text reply as approval.
@@ -63,10 +64,9 @@ before trying the operation again.
 
 With `preview` alone, an action requires approval. Set `previewInChat: true`
 to offer the [preview display](tools.md#ask-what-would-change) in chat.
-Omitting `approval` and specifying `'required'` have identical effects.
 
-For an explicit policy set `approval` to `'required'`, `'not_required'` or a function returning one
-of these values for the validated input and request context. Provide a
+For conditional approval, supply a function returning `'required'` or
+`'not_required'` for the validated input and request context. Provide a
 side-effect-free `preview` for required and dynamic policies. Only a constant
 `'not_required'` may omit it. A failed or invalid preview stops execution.
 

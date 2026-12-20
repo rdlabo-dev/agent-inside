@@ -38,7 +38,7 @@ Send a JSON POST with `{ "message": "How many bottles?" }`. The handler also
 accepts multipart attachments sent by `createAgentClient`. Verify file contents
 and MIME types before passing binary input to the agent. Extra body fields
 are rejected. If the app needs its own fields, use `readAgentRequest(request)`
-from `@agent-inside/core` and validate its `context` before use. Keep permissions,
+from `@agent-inside/core` and validate its `body` before use. Keep permissions,
 scope, token limits and thread ownership under server control.
 
 ## Share one agent
@@ -207,7 +207,7 @@ and thread identity. Check `finishReason` before reading business data.
 - `completed` exposes `data`. A Standard Schema can validate an array, a scalar,
   or an object with its own `budget` field.
 - `interrupted` exposes `interrupt` and a non-null `meta.threadId`. Show the
-  summary and submit the decision through your authenticated resume endpoint.
+  preview and [send the decision to the same endpoint](headless-ui.md#connect-one-endpoint).
   This path skips business validation. Save a reply only after completion.
 
 Malformed replies throw `AgentClientError` with status 502.

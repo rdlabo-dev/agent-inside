@@ -144,7 +144,20 @@ const protectedOptions = {
     ...{ reserve: tool(action) },
   },
 };
-const approval = createAgent(protectedOptions).threads(storage, interrupts).thread(identity);
+const approvalAgent = createAgent(protectedOptions).threads(storage, interrupts);
+const approval = approvalAgent.thread(identity);
+approvalAgent.handle(new Request('https://app.test'), { ...identity, context, threadId });
+function forward(...args: Parameters<typeof screenClient.send>) {
+  return screenClient.send(...args);
+}
+forward('book');
+forward(decision);
+// @ts-expect-error Only the server selects the thread.
+forward({ ...decision, threadId: 'other' });
+// @ts-expect-error Decisions cannot carry extra application fields.
+forward(decision, { body: {} });
+// @ts-expect-error The thread's actions determine whether decisions are supported.
+approvalAgent.handle(new Request('https://app.test'), { ...identity, context, threadId, allowResume: true });
 approval.resume(decision, { context });
 approval.run('red', { context, ...shape });
 // @ts-expect-error Approval only.

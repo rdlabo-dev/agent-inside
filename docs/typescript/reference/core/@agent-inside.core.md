@@ -232,10 +232,10 @@ Handle a POST request and return JSON or a stream of server-sent events based on
 
 ###### Parameters
 
-| Parameter | Type                                                      | Description                                                                |
-| --------- | --------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `request` | `Request`                                                 | A POST with a JSON message. Request text/event-stream for progress events. |
-| ...`args` | `Args`\<`C`, `RunSettings`\<`T`, `HttpOptions`\<`C`\>\>\> | Turn options. Supply context when required by your tools.                  |
+| Parameter | Type                                                      | Description                                                                                                                  |
+| --------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `request` | `Request`                                                 | A message or an explicit decision for a pending action on an existing thread. Request text/event-stream for progress events. |
+| ...`args` | `Args`\<`C`, `RunSettings`\<`T`, `HttpOptions`\<`C`\>\>\> | Turn options. Supply context when required by your tools.                                                                    |
 
 ###### Returns
 
@@ -369,10 +369,10 @@ Handle a POST request and return JSON or a stream of server-sent events based on
 
 ###### Parameters
 
-| Parameter | Type                                                                                                            | Description                                                                |
-| --------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `request` | `Request`                                                                                                       | A POST with a JSON message. Request text/event-stream for progress events. |
-| ...`args` | `Args`\<`Services`\<`Entries`\<`O`\>\>, `RunSettings`\<`T`, `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\>\>\> | Turn options. Supply context when required by your tools.                  |
+| Parameter | Type                                                                                                            | Description                                                                                                                  |
+| --------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `request` | `Request`                                                                                                       | A message or an explicit decision for a pending action on an existing thread. Request text/event-stream for progress events. |
+| ...`args` | `Args`\<`Services`\<`Entries`\<`O`\>\>, `RunSettings`\<`T`, `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\>\>\> | Turn options. Supply context when required by your tools.                                                                    |
 
 ###### Returns
 
@@ -1007,10 +1007,10 @@ Handle a POST request and return JSON or a stream of server-sent events based on
 
 ###### Parameters
 
-| Parameter | Type                                                                                                                                                                                                             | Description                                                                |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `request` | `Request`                                                                                                                                                                                                        | A POST with a JSON message. Request text/event-stream for progress events. |
-| ...`args` | `Args`\<`C` & `Scoped`, `RunSettings`\<`T`, `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"` \| `"scope"`\> & `OwnerOptions` & `object` & `Scoped` & (`E` _extends_ `undefined` ? `unknown` : `object`)\>\> | Turn options. Supply context when required by your tools.                  |
+| Parameter | Type                                                                                                                                                                                                             | Description                                                                                                                  |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `request` | `Request`                                                                                                                                                                                                        | A message or an explicit decision for a pending action on an existing thread. Request text/event-stream for progress events. |
+| ...`args` | `Args`\<`C` & `Scoped`, `RunSettings`\<`T`, `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"` \| `"scope"`\> & `OwnerOptions` & `object` & `Scoped` & (`E` _extends_ `undefined` ? `unknown` : `object`)\>\> | Turn options. Supply context when required by your tools.                                                                    |
 
 ###### Returns
 
@@ -2269,12 +2269,12 @@ Keep up to 100 conversations by default, evicting the least recently saved when 
 
 ```ts
 function readAgentRequest(request: Request): Promise<{
-  context: Record<string, unknown>;
+  body: Record<string, unknown>;
   message: AgentInput;
 }>;
 ```
 
-Parse a JSON or multipart message and untrusted context. Authenticate and limit body size first.
+Parse a JSON or multipart message and untrusted body fields. Authenticate and limit body size first.
 
 #### Parameters
 
@@ -2285,7 +2285,7 @@ Parse a JSON or multipart message and untrusted context. Authenticate and limit 
 #### Returns
 
 `Promise`\<\{
-`context`: `Record`\<`string`, `unknown`\>;
+`body`: `Record`\<`string`, `unknown`\>;
 `message`: [`AgentInput`](#agentinput);
 \}\>
 

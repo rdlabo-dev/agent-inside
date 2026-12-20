@@ -19,10 +19,10 @@ const limitTokens = 1000;
 // The server supplies the signed-in staff member and a separate token allowance.
 async function estimateOrder(request) {
   if (request.method !== 'POST') return agentError('method_not_allowed');
-  const body = await readAgentRequest(request).catch(() => undefined);
-  if (!body || Object.keys(body.context).length || typeof body.message !== 'string')
+  const input = await readAgentRequest(request).catch(() => undefined);
+  if (!input || Object.keys(input.body).length || typeof input.message !== 'string')
     return agentError('invalid_request');
-  const turn = await agent.run(body.message, {
+  const turn = await agent.run(input.message, {
     context,
     signal: request.signal,
     output: shortage,

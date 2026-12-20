@@ -11,7 +11,7 @@ function ok() {
   });
 }
 
-test('text keeps the JSON body and context, including literal attachment placeholders', async () => {
+test('text keeps the JSON message and extra body fields, including literal attachment placeholders', async () => {
   const client = createAgentClient({
     endpoint,
     async fetch(url, init) {
@@ -20,7 +20,7 @@ test('text keeps the JSON body and context, including literal attachment placeho
       assert.deepEqual(await request.clone().json(), { shop: 2, message: '[image attachment]' });
       assert.deepEqual(await readAgentRequest(request), {
         message: '[image attachment]',
-        context: { shop: 2 },
+        body: { shop: 2 },
       });
       return ok();
     },
@@ -46,7 +46,7 @@ test('multipart preserves ordered input and snapshots views before dispatch', as
       assert.match(request.headers.get('content-type'), /^multipart\/form-data; boundary=/);
       assert.deepEqual(await readAgentRequest(request), {
         message: { content: expected },
-        context: { shop: 2 },
+        body: { shop: 2 },
       });
       return ok();
     },
@@ -110,4 +110,24 @@ test('client rejects untrusted history without reading it', () => {
 test('client rejects private run context before sending a request', async () => {
   const client = createAgentClient({ endpoint, fetch: assert.fail });
   await assert.rejects(client.send('red', { context: { secret: 'private' } }), /context/);
+});
+
+test('a decision sends only the displayed interrupt ID and a boolean to chat', async () => {
+  const decision = { interruptId: 'first', approved: false };
+  let requests = 0;
+  const client = createAgentClient({
+    endpoint: '/chat',
+    async fetch(url, init) {
+      requests++;
+      assert.equal(url, '/chat');
+      assert.deepEqual(JSON.parse(init.body), decision);
+      return ok();
+    },
+  });
+  await assert.rejects(client.send({ ...decision, threadId: 'booking' }), TypeError);
+  await assert.rejects(client.send({ ...decision, approved: 'yes' }), TypeError);
+  await assert.rejects(client.send({ ...decision, message: 'yes' }), TypeError);
+  await assert.rejects(client.send(decision, { body: { approved: true } }), TypeError);
+  assert.equal((await client.send(decision)).data.text, 'Done');
+  assert.equal(requests, 1);
 });
