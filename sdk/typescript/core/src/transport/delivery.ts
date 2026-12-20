@@ -5,12 +5,14 @@ type Progress = (stage: string, detail?: string) => Promise<void>;
 export function acceptsEvents(request: Request) {
   const entries = (request.headers.get('accept') ?? '')
     .toLowerCase()
+    .replace(/"(?:[^"\\]|\\.)*"/g, '""')
     .split(',')
     .map((part, index) => {
       const [type, ...params] = part.split(';').map(value => value.trim());
       const weight = params.find(value => value.startsWith('q='));
-      const q = weight === undefined ? 1 : Number(weight.slice(2));
-      return { type, index, q: q >= 0 && q <= 1 ? q : 0 };
+      const value = weight?.slice(2) ?? '1';
+      const q = /^(?:0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?)$/.test(value) ? Number(value) : 0;
+      return { type, index, q };
     });
   const events = entries.find(entry => entry.type === 'text/event-stream');
   if (!events?.q) return false;

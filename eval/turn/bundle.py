@@ -21,6 +21,7 @@ modules = (
     "_contracts.py",
     "_driver.py",
     "_http.py",
+    "_http_errors.py",
     "_journal.py",
     "_mcp_tools.py",
     "_schema.py",
