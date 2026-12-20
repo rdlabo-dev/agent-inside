@@ -37,9 +37,9 @@ Select the fields of a private action result that may be shared with the model.
 
 ```ts
 type BoundTools<T extends PortableTools, P extends boolean = false> = {
-  readonly [K in keyof T]: T[K] extends { execute: unknown }
+  readonly [K in keyof T]: T[K] extends { hasPreview: boolean }
     ? T[K]
-    : T[K] & Direct<T[K], P> & Omit<ReturnType<typeof bindEntry>, 'preview' | 'execute'> & { execute: any };
+    : T[K] & Direct<T[K], P> & ReturnType<typeof bindEntry>;
 };
 ```
 
@@ -63,7 +63,7 @@ function bindTools<T extends Record<string, Pick<ToolOperation<object>, typeof b
 ```
 
 Call tools by name or pass the same map to an agent or MCP server.
-Set preview to require a matching hash on direct action calls only.
+Omit context when the tool needs no services. Set preview to require a matching hash on direct action calls only.
 
 ##### Type Parameters
 
@@ -91,7 +91,7 @@ function bindTools<
 ```
 
 Call tools by name or pass the same map to an agent or MCP server.
-Set preview to require a matching hash on direct action calls only.
+Omit context when the tool needs no services. Set preview to require a matching hash on direct action calls only.
 
 ##### Type Parameters
 

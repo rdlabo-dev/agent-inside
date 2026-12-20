@@ -15,7 +15,7 @@ function scoped({ approval = 'not_required', preview, execute, approve, abortSig
     execute,
   });
   const { update: operation } = bindTools({ update });
-  return operation.execute({ count: '12' }, { context: { shop: 'east' }, consumeApproval: approve, abortSignal });
+  return operation({ count: '12' }, { context: { shop: 'east' }, consumeApproval: approve, abortSignal });
 }
 
 const change = { revision: 'v1', summary: 'Update stock', changes: { count: { before: 3, after: 12 } } };

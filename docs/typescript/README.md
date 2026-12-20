@@ -54,7 +54,7 @@ const tools = bindTools({
   }),
 });
 
-console.log(await tools.tables({ guests: 4 }, { context: {} }));
+console.log(await tools.tables({ guests: 4 }));
 const chat = createAgent({ model, tools }).thread();
 for (const question of ['A table for four tonight?', 'For six?']) {
   const turn = await chat.run(question);

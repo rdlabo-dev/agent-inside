@@ -60,8 +60,8 @@ function checkToolContract(cwd, sdk) {
           },
         })};
     export const tools = bindTools(catalog, {preview:true});
-    const {hash} = await tools.reserve.preview({sku:"red"},{context:{}});
-    await tools.reserve({sku:"red"},{context:{},hash});
+    const {hash} = await tools.reserve.preview({sku:"red"});
+    await tools.reserve({sku:"red"},{hash});
     if (writes !== 1) throw Error('Expected one write');
   `;
   writeFileSync(

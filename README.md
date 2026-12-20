@@ -35,7 +35,7 @@ const tools = bindTools({
   }),
 });
 
-const tables = await tools.tables({ guests: 4 }, { context: {} });
+const tables = await tools.tables({ guests: 4 });
 const agent = createAgent({ model, tools });
 const result = await agent.run('A table for four tonight?');
 if (result.finishReason !== 'completed') throw new Error(result.finishReason);

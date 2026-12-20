@@ -588,7 +588,7 @@ test('a read receives the native instance produced by validation', async () => {
     inputSchema: z.strictObject({ sku: z.string().transform(value => new SKU(value)) }),
     execute: ({ sku }) => sku.get(),
   });
-  assert.equal(await bindTools({ stock }).stock({ sku: 'red' }, { context: {} }), 'red');
+  assert.equal(await bindTools({ stock }).stock({ sku: 'red' }), 'red');
 });
 
 test('terminal questions and blockers complete without another review', async () => {

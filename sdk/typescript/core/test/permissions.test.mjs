@@ -27,9 +27,9 @@ const policy = {
 test('enabled requires all business conditions before an operation runs', async () => {
   const { stock: operation } = bindTools(tools);
   const args = { sku: 'red' };
-  await assert.rejects(operation.execute(args, { context: { canRead: false, canSeeCost: true } }), /disabled/);
-  await assert.rejects(operation.execute(args, { context: { canRead: true, canSeeCost: false } }), /disabled/);
-  assert.equal((await operation.execute(args, policy)).count, 92);
+  await assert.rejects(operation(args, { context: { canRead: false, canSeeCost: true } }), /disabled/);
+  await assert.rejects(operation(args, { context: { canRead: true, canSeeCost: false } }), /disabled/);
+  assert.equal((await operation(args, policy)).count, 92);
 });
 
 test('trusted scope, membership version and enabled tools partition history', async () => {
@@ -409,7 +409,7 @@ test('standalone tools reject disabled or asynchronous predicates before dispatc
         execute: () => ++calls,
       }),
     });
-    await assert.rejects(op.execute({}, { context: {} }), /disabled|synchronous boolean|unavailable/);
+    await assert.rejects(op({}, { context: {} }), /disabled|synchronous boolean|unavailable/);
   }
   assert.equal(calls, 0);
 });

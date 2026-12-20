@@ -547,13 +547,19 @@ import type { pageToolResult } from './result-page.js';
 import type { ToolInput } from './input.js';
 import { type ToolPreview } from './preview.js';
 import { type bind, type PortableRead, type PortableAction, type PortableTools, type ToolOperation, type ToolServices } from './registry.js';
-type CallOptions<C> = Omit<ToolContext<C>, 'toolCallId'> & {
+type DirectOptions<C> = Omit<ToolContext<C>, 'context' | 'toolCallId'> & {
     reauthorize?: () => Promise<void>;
     consumeApproval?: import('./preview.js').HostApproval;
-    onInvalidArguments?: (fields: string[]) => void;
-    onActionStart?: () => void;
-};
-type DirectOptions<C> = Omit<CallOptions<C>, 'onInvalidArguments' | 'onActionStart'>;
+} & (object extends C ? {
+    context?: C;
+} : {
+    context: C;
+});
+type Options<Shape, O extends Shape> = object extends Shape ? [
+    options?: O & ExactKeys<O, Shape>
+] : [
+    options: O & ExactKeys<O, Shape>
+];
 type InspectOptions<C> = Omit<DirectOptions<C>, 'consumeApproval'> & {
     hash?: never;
 };
@@ -583,8 +589,8 @@ type Input<S extends ToolInput> = StandardSchemaV1.InferInput<S>;
 type PageInput<S extends ToolInput> = (Input<S> extends Record<string, never> ? object : Input<S>) & {
     cursor?: string | null;
 };
-type Direct<T, P extends boolean> = T extends PortableRead<infer C, infer V, infer S, infer Paged> ? (input: Paged extends true ? PageInput<S> : Input<S>, options: InspectOptions<C>) => true extends Paged ? ReturnType<typeof pageToolResult<V>> : Promise<V> : T extends PortableAction<infer C, infer S, infer V, infer HasPreview> ? ((input: Input<S>, options: DirectOptions<C> & Match<T, P>) => Promise<Receipt<V>>) & (HasPreview extends true ? {
-    preview(input: Input<S>, options: InspectOptions<C>): Promise<{
+type Direct<T, P extends boolean> = T extends PortableRead<infer C, infer V, infer S, infer Paged> ? <O extends InspectOptions<C>>(input: Paged extends true ? PageInput<S> : Input<S>, ...options: Options<InspectOptions<C>, O>) => true extends Paged ? ReturnType<typeof pageToolResult<V>> : Promise<V> : T extends PortableAction<infer C, infer S, infer V, infer HasPreview> ? (<O extends DirectOptions<C> & Match<T, P>>(input: Input<S>, ...options: Options<DirectOptions<C> & Match<T, P>, O>) => Promise<Receipt<V>>) & (HasPreview extends true ? {
+    preview<O extends InspectOptions<C>>(input: Input<S>, ...options: Options<InspectOptions<C>, O>): Promise<{
         preview: Omit<ToolPreview, 'revision'>;
         hash: string;
     }>;
@@ -594,18 +600,12 @@ type WithoutPreview<T> = {
 }[keyof T];
 export type BoundTools<T extends PortableTools, P extends boolean = false> = {
     readonly [K in keyof T]: T[K] extends {
-        execute: unknown;
-    } ? T[K] : T[K] & Direct<T[K], P> & Omit<ReturnType<typeof bindEntry<ToolServices<T>>>, 'preview' | 'execute'> & {
-        execute<O extends CallOptions<ToolServices<T>> & (Match<T[K], P> | (Match<T[K], false> & {
-            consumeApproval: NonNullable<CallOptions<ToolServices<T>>['consumeApproval']>;
-        }))>(args: unknown, options: O & ExactKeys<O, CallOptions<ToolServices<T>> & {
-            hash?: string;
-        }>): Promise<unknown>;
-    };
+        hasPreview: boolean;
+    } ? T[K] : T[K] & Direct<T[K], P> & ReturnType<typeof bindEntry<ToolServices<T>>>;
 };
 export declare function bindTools<T extends Record<string, Pick<ToolOperation, typeof bind>>>(tools: T): BoundTools<T>;
 export declare function bindTools<T extends Record<string, Pick<ToolOperation, typeof bind> & {
-    execute?: never;
+    hasPreview?: never;
 }>, const P extends boolean = false>(tools: T, options?: {
     preview?: P & ([
         WithoutPreview<T>
@@ -622,12 +622,7 @@ declare function bindEntry<C extends object>(name: string, entry: ToolOperation<
     enabled: ((context: C) => boolean) | undefined;
     hasPreview: boolean;
     outputSchema: Record<string, unknown> | undefined;
-    execute<O extends CallOptions<C>>(args: unknown, options: O & ExactKeys<O, CallOptions<C>>): Promise<unknown>;
-} & ({
-    preview: (args: unknown, options: CallOptions<C>) => Promise<unknown>;
-} | {
-    preview?: undefined;
-})>;
+}>;
 
 // tools/confirmation.d.ts
 import writePolicy from './write-policy.js';

@@ -1,3 +1,4 @@
+import { adapterFor } from '../dist/tools/adapter.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
@@ -141,7 +142,7 @@ test('a version conflict at commit requires a new preview and never repeats the 
   });
   const tools = bindTools({ update }, { preview: true });
   const { hash } = await tools.update.preview({}, { context: {} });
-  await assert.rejects(tools.update.execute({}, { context: {} }), /hash/);
+  await assert.rejects(tools.update({}, { context: {} }), /hash/);
   assert.deepEqual(await tools.update({}, { context: {}, hash }), { status: 'preview_mismatch' });
   assert.equal(attempts, 1);
 });
@@ -182,9 +183,9 @@ test('a failed lookup after dispatch leaves the outcome unknown', async () => {
 test('a shared adapter call needs a valid host approval when it has no preview hash', async () => {
   const { tools, context, calls, input } = fixture();
   const { change } = bindTools(tools);
-  await assert.rejects(change.execute(input, { context }), /hash/);
+  await assert.rejects(adapterFor(change)(input, { context }), /hash/);
   assert.deepEqual(calls, []);
-  const result = await change.execute(input, { context, consumeApproval: async () => undefined });
+  const result = await adapterFor(change)(input, { context, consumeApproval: async () => undefined });
   assert.equal(result.status, 'confirmation_required');
   assert.deepEqual(calls, ['preview']);
 });
@@ -236,4 +237,24 @@ test('revocation during projection withholds the output without retrying a compl
   });
   assert.deepEqual(await bindTools({ save }).save({}, { context }), { status: 'completed', outputOmitted: true });
   assert.equal(writes, 1);
+});
+
+test('context-free bindings have one public call path and fresh context per call', async () => {
+  const lookup = tool({ kind: ToolKind.Read, description: 'Lookup', execute: (_, { context }) => context });
+  const save = tool({
+    kind: ToolKind.Action,
+    description: 'Save',
+    approval: 'not_required',
+    preview: () => ({ revision: '1', summary: 'Save', changes: {} }),
+    execute: () => 1,
+  });
+  const tools = bindTools({ lookup, save }, { preview: true });
+  for (const bound of Object.values(tools)) assert.equal('execute' in bound, false);
+  const first = await tools.lookup({});
+  assert.deepEqual(first, {});
+  assert.notEqual(await tools.lookup({}, { abortSignal: new AbortController().signal }), first);
+  const { hash } = await tools.save.preview({});
+  await assert.rejects(tools.save({}), /hash/);
+  assert.deepEqual(await tools.save({}, { hash }), { status: 'completed' });
+  assert.deepEqual(await bindTools({ save }).save({}), { status: 'completed' });
 });

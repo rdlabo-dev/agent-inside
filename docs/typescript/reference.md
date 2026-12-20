@@ -200,7 +200,7 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `bindTools` Call tools by name or pass the same map to an agent or MCP server. Set preview to require a matching hash on direct action calls only.
+- `bindTools` Call tools by name or pass the same map to an agent or MCP server. Omit context when the tool needs no services. Set preview to require a matching hash on direct action calls only.
 - `pageToolResult` Call with a freshly authorized JSON result. A cursor identifies content, never access.
 
 ### Types

@@ -11,3 +11,5 @@ rmSync(join(workspace, 'dist'), { recursive: true, force: true });
 // Ship the same option checks in each adapter without adding a public Core import.
 if (['auth', 'mcp'].includes(basename(workspace)))
   copyFileSync(join(workspace, '../core/src/utils/options.ts'), join(workspace, 'src/options.generated.ts'));
+if (basename(workspace) === 'mcp')
+  copyFileSync(join(workspace, '../core/src/tools/adapter.ts'), join(workspace, 'src/adapter.generated.ts'));

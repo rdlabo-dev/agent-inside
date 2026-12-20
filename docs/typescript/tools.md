@@ -235,11 +235,14 @@ export function count(context: Services) {
 }
 ```
 
-Set `enabled` explicitly on every MCP tool, including when the host supplies
-access directly. In a custom adapter, `operation.enabled?.(context) === true`
-selects explicitly authorized tools. Pass the same trusted `context` to
-`operation.execute`. For direct calls a missing rule permits execution.
-The operation checks again before validation, approval or execution.
+If a tool needs no services, call it with just its input, such as
+`await tools.tables({ guests: 4 })`. The same applies to `.preview(input)`.
+Each call gets a fresh empty context when omitted. TypeScript requires
+`{ context }` for tools with required services, even in a mixed map.
+
+Set `enabled` explicitly on every MCP tool. A direct call permits execution
+when the rule is absent. The operation checks access before validation,
+approval and execution.
 
 Pass `tools` directly to `createAgent({ model, tools })` or `createMcpServer({ name, version, tools })`.
 A shared map must avoid the agent's reserved names `ask_user`, `answer_question`
@@ -269,17 +272,9 @@ for clarification. It cannot retry the operation by dropping that field
 until the user provides new input. A lookup or an incorrect value for a
 declared field can still be corrected within the turn.
 
-Adapter authors can use `Object.values(tools)` to access each operation's name, `kind`, description,
-JSON Schema in `parameters`, and `execute(args, { context, abortSignal })`.
-Invalid arguments return `undefined` without invoking the handler. Pass an optional
-`onInvalidArguments(fields)` in the execution options to distinguish this case from
-a handler returning `undefined`. The callback receives only declared top-level field
-names and can receive an empty array for an object-level error. Actions
-enforce approval and the [same output policy](conversations.md#actions-and-existing-tools).
-Adapters must authenticate callers and select authorized tools themselves.
-For preview-enabled actions, `execute` requires a matching hash or a trusted
-`consumeApproval` callback that approves the current preview. MCP always
-requires the callback. Direct calls still require the hash.
+Actions enforce approval and the [same output policy](conversations.md#actions-and-existing-tools).
+A direct action with preview matching requires a hash even when you supply
+`consumeApproval`. MCP requires host approval for every write.
 For Streamable HTTP, pass the same map to [createMcpServer](../../sdk/typescript/mcp/README.md).
 The MCP adapter leaves model execution and accounting to the external client.
 
@@ -439,7 +434,7 @@ Automatic paging accepts closed or stripping object schemas with field-level
 checks. For whole-object refinements, open objects or custom cursors, use
 `pageToolResult` explicitly so transport fields cannot satisfy a business rule.
 
-### Action identity and notifications
+### Action identity
 
 Keep approved action inputs plain JSON after schema transforms. Use arrays for
 collections and ISO strings for dates. Object key order can vary between
@@ -448,10 +443,6 @@ approval and dispatch. Array order is significant.
 For direct calls that require approval, the host's `consumeApproval` callback
 must atomically consume the approval for this caller, action, input and
 preview once and return the business idempotency key.
-
-The optional `onActionStart` on a bound operation is a best-effort notification.
-Exceptions and rejected promises from it do not stop a write. Put all admission
-decisions in the authorization and approval callbacks.
 
 ## Validate the public result
 

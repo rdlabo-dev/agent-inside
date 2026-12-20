@@ -1,5 +1,6 @@
 import { knownKeys } from './options.generated.js';
-import type { PortableTools, ToolServices } from '@agent-inside/core';
+import { adapterFor } from './adapter.generated.js';
+import type { PortableTools, ToolServices, ToolPreview } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 import type {
   AuthenticatedMcpServer,
@@ -125,55 +126,55 @@ function buildServer<T extends PortableTools>(options: ServerOptions<T> & { auth
         throw new TypeError('Expected MCP metadata for a registered tool');
     }
   }
-  const catalog = Object.values(bindTools(tools)).map(
-    ({ name, title, description, kind, parameters, outputSchema, execute, enabled, hasPreview }) => {
-      if (!enabled) throw new TypeError('Declare enabled on MCP tool: ' + name);
-      if (!/^[A-Za-z0-9._-]{1,128}$/.test(name)) throw new TypeError('Invalid MCP tool name: ' + name);
-      const { icons, _meta, ...hints } = metadata?.get(tools[name as keyof T]!) ?? {};
-      const action = kind === 'action';
-      const shape = publicSchema(outputSchema, action);
-      let portable = true;
-      const schema =
-        shape &&
-        mapSchema(shape, node => {
-          if (typeof node.multipleOf !== 'number') return;
-          // SDK validators disagree on decimal divisors. For whole divisors the
-          // equivalent integer type prevents tolerance from admitting fractions.
-          if (!Number.isSafeInteger(node.multipleOf)) portable = false;
-          else if (node.type === 'number') node.type = 'integer';
-          else if (node.type !== 'integer') portable = false;
-        });
-      const headers = new Set<string>();
-      const inputSchema = mapSchema(parameters, (node, property) => {
-        if (!('x-mcp-header' in node)) return;
-        const header = node['x-mcp-header'];
-        const error = (reason: string) => new TypeError('Invalid x-mcp-header on ' + name + ' (' + reason + ')');
-        if (!property) throw error('expected a direct or nested object property');
-        if (typeof header !== 'string' || !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(header))
-          throw error('expected an HTTP field-name token');
-        if (node.type !== 'string' && node.type !== 'integer' && node.type !== 'boolean')
-          throw error('expected string, integer or boolean');
-        if (headers.has(header.toLowerCase())) throw error('duplicate header name');
-        if (Object.hasOwn(Object.prototype, name)) throw error('name reserved by the SDK tool registry');
-        headers.add(header.toLowerCase());
-      }) as Tool['inputSchema'] & JsonSchemaType;
-      const tool: Tool = {
-        name,
-        title,
-        icons,
-        _meta,
-        description,
-        inputSchema,
-        outputSchema: portable ? schema : undefined,
-        annotations: { ...hints, readOnlyHint: !action },
-      };
-      if (!isSpecType.Tool(tool)) throw new TypeError('Invalid MCP tool definition: ' + name);
-      // Core owns argument validation and transforms. The SDK needs the wire
-      // shape for its HTTP header checks before it invokes the callback.
-      const input = headers.size ? fromJsonSchema(inputSchema, validator) : undefined;
-      return { tool, input, execute, enabled, action, hasPreview, validate: outputValidator(schema) };
-    },
-  );
+  const catalog = Object.values(bindTools(tools)).map(entry => {
+    const { name, title, description, kind, parameters, outputSchema, enabled, hasPreview } = entry;
+    const execute = adapterFor<ToolServices<T>, ToolPreview>(entry);
+    if (!enabled) throw new TypeError('Declare enabled on MCP tool: ' + name);
+    if (!/^[A-Za-z0-9._-]{1,128}$/.test(name)) throw new TypeError('Invalid MCP tool name: ' + name);
+    const { icons, _meta, ...hints } = metadata?.get(tools[name as keyof T]!) ?? {};
+    const action = kind === 'action';
+    const shape = publicSchema(outputSchema, action);
+    let portable = true;
+    const schema =
+      shape &&
+      mapSchema(shape, node => {
+        if (typeof node.multipleOf !== 'number') return;
+        // SDK validators disagree on decimal divisors. For whole divisors the
+        // equivalent integer type prevents tolerance from admitting fractions.
+        if (!Number.isSafeInteger(node.multipleOf)) portable = false;
+        else if (node.type === 'number') node.type = 'integer';
+        else if (node.type !== 'integer') portable = false;
+      });
+    const headers = new Set<string>();
+    const inputSchema = mapSchema(parameters, (node, property) => {
+      if (!('x-mcp-header' in node)) return;
+      const header = node['x-mcp-header'];
+      const error = (reason: string) => new TypeError('Invalid x-mcp-header on ' + name + ' (' + reason + ')');
+      if (!property) throw error('expected a direct or nested object property');
+      if (typeof header !== 'string' || !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(header))
+        throw error('expected an HTTP field-name token');
+      if (node.type !== 'string' && node.type !== 'integer' && node.type !== 'boolean')
+        throw error('expected string, integer or boolean');
+      if (headers.has(header.toLowerCase())) throw error('duplicate header name');
+      if (Object.hasOwn(Object.prototype, name)) throw error('name reserved by the SDK tool registry');
+      headers.add(header.toLowerCase());
+    }) as Tool['inputSchema'] & JsonSchemaType;
+    const tool: Tool = {
+      name,
+      title,
+      icons,
+      _meta,
+      description,
+      inputSchema,
+      outputSchema: portable ? schema : undefined,
+      annotations: { ...hints, readOnlyHint: !action },
+    };
+    if (!isSpecType.Tool(tool)) throw new TypeError('Invalid MCP tool definition: ' + name);
+    // Core owns argument validation and transforms. The SDK needs the wire
+    // shape for its HTTP header checks before it invokes the callback.
+    const input = headers.size ? fromJsonSchema(inputSchema, validator) : undefined;
+    return { tool, input, execute, enabled, action, hasPreview, validate: outputValidator(schema) };
+  });
 
   function attach(
     access: McpRequestOptions<T> | Exclude<Awaited<ReturnType<McpAuth<ToolServices<T>>['authenticate']>>, Response>,

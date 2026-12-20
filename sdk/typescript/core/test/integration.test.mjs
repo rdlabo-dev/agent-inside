@@ -55,9 +55,9 @@ test('input refinements reject invalid reads before execution', async () => {
       },
     }),
   });
-  assert.equal(await read.execute({ id: '1' }, {}), undefined);
-  assert.equal(await read.execute({ id: 2 }, {}), undefined);
-  assert.equal(await read.execute({ id: 1 }, {}), 'allowed');
+  await assert.rejects(read({ id: '1' }, {}), /Invalid arguments/);
+  await assert.rejects(read({ id: 2 }, {}), /Invalid arguments/);
+  assert.equal(await read({ id: 1 }, {}), 'allowed');
   assert.deepEqual(calls, ['check', 'check', 'read']);
 });
 
@@ -196,7 +196,7 @@ test('cancelling during validation stops execution and skips validation on a ret
       execute: assert.fail,
     }),
   });
-  const call = () => read.execute({}, { abortSignal: controller.signal });
+  const call = () => read({}, { abortSignal: controller.signal });
   await assert.rejects(call, { name: 'AbortError' });
   assert.deepEqual(calls, ['check']);
   await assert.rejects(call, { name: 'AbortError' });

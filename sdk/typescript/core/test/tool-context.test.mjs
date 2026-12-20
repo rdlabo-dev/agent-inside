@@ -1,3 +1,4 @@
+import { adapterFor } from '../dist/tools/adapter.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
@@ -18,7 +19,7 @@ test('standalone reads get a distinct call ID and only public invocation fields'
   });
   const { stock: read } = bindTools({ stock });
   const options = { context: {}, abortSignal: new AbortController().signal, async progress() {} };
-  const invoke = () => read.execute({ sku: 'red' }, options);
+  const invoke = () => read({ sku: 'red' }, options);
   const { toolCallId, ...request } = await invoke();
   assert.ok(toolCallId);
   assert.notEqual((await invoke()).toolCallId, toolCallId);
@@ -131,9 +132,9 @@ test('an automatic chat preview is a scoped read', async () => {
       consumed++;
     },
   };
-  await assert.rejects(read.execute({ sku: 'a' }, { ...access, permissions: [] }), /permissions/);
-  assert.equal(await read.execute({ sku: ' ' }, access), undefined);
-  assert.deepEqual(await read.execute({ sku: ' a ' }, access), {
+  await assert.rejects(adapterFor(read)({ sku: 'a' }, { ...access, permissions: [] }), /permissions/);
+  assert.equal(await adapterFor(read)({ sku: ' ' }, access), undefined);
+  assert.deepEqual(await adapterFor(read)({ sku: ' a ' }, access), {
     summary: 'a',
     changes: { stock: { after: 0 } },
   });
@@ -158,7 +159,7 @@ test('authorization and preview use the same normalized target even when a schem
     },
   });
   const [read] = Object.values(bindTools(chatTools({ change })));
-  const result = await read.execute(
+  const result = await read(
     { sku: 'red' },
     {
       context: {},

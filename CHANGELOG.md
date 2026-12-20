@@ -4,8 +4,10 @@
 
 - **Breaking TypeScript change.** `bindTools()` returns a named map. Replace
   array destructuring with `const tools = bindTools({ stock })` and call
-  `tools.stock(input, { context })`. Adapters can iterate `Object.values(tools)`
-  and retain `.execute()`. Enable [preview matching](docs/typescript/tools.md#preview-a-direct-action)
+  `tools.stock(input)` or `tools.stock(input, { context })` when services are required.
+  Bound tools no longer expose `.execute()`. Keep the handler in `tool({ execute })`.
+  Direct calls reject invalid arguments and return projected action fields under
+  `output`. Enable [preview matching](docs/typescript/tools.md#preview-a-direct-action)
   with `{ preview: true }` for direct writes.
 
 - **Breaking TypeScript changes.** Remove `readOnly` from MCP access and

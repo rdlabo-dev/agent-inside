@@ -22,7 +22,7 @@ it('types stream consumers against the last yield and validates it before format
   });
   expectTypeOf(checked).toMatchTypeOf<PortableRead<object, string>>();
   const { checked: operation } = bindTools({ checked });
-  expect(await operation!.execute({}, { context })).toBe('12');
+  expect(await operation({}, { context })).toBe('12');
   tool({
     ...base,
     kind: ToolKind.Action,
@@ -44,7 +44,8 @@ it('accepts only an empty argument object when a schema is omitted', async () =>
   const groups = tool({ kind: ToolKind.Read, description: 'List groups', execute });
   const { groups: read } = bindTools({ groups });
   expect(read!.parameters).toMatchObject({ type: 'object', properties: {}, additionalProperties: false });
-  await expect(read!.execute({ groupId: 'other' }, { context })).resolves.toBeUndefined();
+  // @ts-expect-error unknown input is rejected before dispatch
+  await expect(read({ groupId: 'other' }, { context })).rejects.toThrow(/Invalid arguments/);
   expect(execute).not.toHaveBeenCalled();
-  expect(await read!.execute({}, { context })).toEqual(['group']);
+  expect(await read({}, { context })).toEqual(['group']);
 });

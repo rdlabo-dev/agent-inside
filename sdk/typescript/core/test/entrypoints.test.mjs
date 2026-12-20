@@ -1,3 +1,4 @@
+import { adapterFor } from '../dist/tools/adapter.js';
 import { bindOperation } from '../dist/tools/define.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -85,7 +86,7 @@ test('registered actions enforce confirmation', async () => {
     };
     const { bindTools } = await import('@agent-inside/core/tools');
     const { reserve: action } = bindTools({ reserve: root.tool(options) });
-    const result = await action.execute({}, { context: {} });
+    const result = await action({}, { context: {} });
     assert.equal(result.status, 'confirmation_required');
     assert.equal(approvals, 1);
     assert.equal(executions, 0);
@@ -120,14 +121,14 @@ test('a portable adapter validates and projects the same operations without an a
   assert.equal(reserve.kind, ToolKind.Action);
   assert.equal(stock.parameters.type, 'object');
   const invalid = [];
-  await stock.execute({ sku: 1, private: 3 }, { ...options, onInvalidArguments: fields => invalid.push(fields) });
+  await adapterFor(stock)({ sku: 1, private: 3 }, { ...options, onInvalidArguments: fields => invalid.push(fields) });
   assert.deepEqual(invalid, [['sku']]);
-  assert.equal(await stock.execute({ sku: 'red' }, options), 3);
-  assert.equal(await reserve.execute({ sku: 1 }, options), undefined);
-  assert.deepEqual(await reserve.execute({ sku: 'red' }, { context: { allowed: false } }), {
+  assert.equal(await adapterFor(stock)({ sku: 'red' }, options), 3);
+  assert.equal(await adapterFor(reserve)({ sku: 1 }, options), undefined);
+  assert.deepEqual(await adapterFor(reserve)({ sku: 'red' }, { context: { allowed: false } }), {
     status: 'confirmation_required',
   });
-  assert.deepEqual(await reserve.execute({ sku: 'red' }, options), { status: 'completed', count: 1 });
+  assert.deepEqual(await adapterFor(reserve)({ sku: 'red' }, options), { status: 'completed', count: 1 });
   assert.equal(writes, 1);
 });
 
@@ -147,7 +148,7 @@ test('portable input defaults do not relax the strict model declaration', async 
   assert.deepEqual(model.parameters.required, ['quantity']);
   const { reserve: portable } = bindTools({ reserve: tool(definition) });
   assert.deepEqual(portable.parameters.required ?? [], []);
-  assert.deepEqual(await portable.execute({}, { context: {} }), { status: 'completed', quantity: 1 });
+  assert.deepEqual(await adapterFor(portable)({}, { context: {} }), { status: 'completed', quantity: 1 });
 });
 
 test('all model operation kinds distinguish optional input from explicit defaults', async () => {
