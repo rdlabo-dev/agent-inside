@@ -91,12 +91,9 @@ function responsesRequest(ai: ResponsesBinding, gatewayId: string, options: Work
     const requestTimeoutMs = requestTimeout(signal, options.timeoutMs ?? 30_000, 1000);
     const { effort, maxOutputTokens } = options.settings(model);
     if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1) throw new RangeError('Invalid output limit');
-    const cap = Math.min(
-      options.maxOutputTokens ?? Infinity,
-      'max_output_tokens' in body && typeof body.max_output_tokens === 'number'
-        ? Math.min(body.max_output_tokens, maxOutputTokens)
-        : maxOutputTokens,
-    );
+    const requested =
+      'max_output_tokens' in body && typeof body.max_output_tokens === 'number' ? body.max_output_tokens : Infinity;
+    const cap = Math.min(options.maxOutputTokens ?? Infinity, maxOutputTokens, requested);
     if (!Number.isSafeInteger(cap) || cap < 1) throw new RangeError('Invalid output limit');
     const raw = await ai.run(
       `openai/${model}`,

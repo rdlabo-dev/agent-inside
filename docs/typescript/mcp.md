@@ -35,7 +35,7 @@ when building the caller’s context.
 ## Check what the caller can see
 
 A disabled tool is hidden from discovery and cannot be called directly. Return
-only public fields. An action’s [automatic preview](tools.md#ask-what-would-change)
+only public fields. An action’s [opt-in preview](tools.md#ask-what-would-change)
 is available only in chat. To offer a quote over MCP, register a read with
 its own `enabled` check and reuse the action’s pricing function. A caller
 with quote access alone should see the read in `tools/list` and be unable

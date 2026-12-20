@@ -5,9 +5,11 @@ export class UnsupportedMedia extends InvalidAdmission {}
 // A signal is unique to one timed submission, even when callers share a controller.
 const deadlines = new WeakMap<AbortSignal, { end: number; stop: AbortController }>();
 
-export function timedSignal(parent: AbortSignal | undefined, ms: number) {
+export function runSignal(ms: number | undefined, ...sources: (AbortSignal | undefined)[]) {
+  const signals = sources.filter(source => source !== undefined);
+  if (ms === undefined) return signals.length > 1 ? AbortSignal.any(signals) : signals[0];
   const stop = new AbortController();
-  const signal = AbortSignal.any([...(parent ? [parent] : []), AbortSignal.timeout(ms), stop.signal]);
+  const signal = AbortSignal.any([...signals, AbortSignal.timeout(ms), stop.signal]);
   deadlines.set(signal, { end: performance.now() + ms, stop });
   return signal;
 }

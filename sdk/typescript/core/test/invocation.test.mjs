@@ -292,14 +292,18 @@ for (const kind of ['sdk', 'workers']) {
     assert.equal(saves, 0);
     assert.ok(!('output' in turn));
   });
-  test(kind + ' timeout includes admission and prevents late work', async () => {
+  test(kind + ' timeout includes admission and prevents late work', async t => {
+    const timeout = new AbortController();
+    t.mock.method(AbortSignal, 'timeout', () => timeout.signal);
+    let accepted;
     const { provider, requests } = setup(kind);
     const agent = createAgent({
       provider,
       storage: {
         conversations: {
           async load() {
-            await new Promise(r => setTimeout(r, 25));
+            timeout.abort();
+            accepted = stream.steer('change quantity');
           },
           async save() {
             throw Error();
@@ -307,7 +311,9 @@ for (const kind of ['sdk', 'workers']) {
         },
       },
     });
-    const turn = await agent.thread({ scope: ['local'] }).run('quantity', { limits: { timeoutMs: 5 } });
+    const stream = agent.thread({ scope: ['local'] }).runStreamed('quantity', { limits: { timeoutMs: 5 } });
+    const turn = await stream.result;
+    assert.equal(accepted, false);
     assert.equal(turn.finishReason, 'cancelled');
     assert.equal(requests.length, 0);
   });

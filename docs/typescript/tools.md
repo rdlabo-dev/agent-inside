@@ -132,8 +132,8 @@ The service returns the confirmed guest count and total in yen. Only those
 two fields of the receipt are projected for output validation.
 
 With `previewInChat: true`, the chat agent offers a read under the same `enabled`
-check and requires approval for the change. A quote creates no pending
-approval. An explicit change request gets a fresh quote.
+check. A quote creates no pending approval. An explicit change request gets
+a fresh quote and follows the action's approval policy.
 
 Opt in only if every display field is safe for the model and caller.
 Omitting `approval` has the same effect as `approval: 'required'`.

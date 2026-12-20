@@ -13,10 +13,6 @@ export class Control {
   private pending: string[] = [];
   readonly instructions: { role: 'user'; content: string }[] = [];
   signal = this.controller.signal;
-  bind(signal?: AbortSignal) {
-    if (signal) this.signal = AbortSignal.any([this.signal, signal]);
-    return this.signal;
-  }
   steer = (input: string) => {
     if (typeof input !== 'string' || !input.trim()) throw new TypeError('Expected a nonempty instruction');
     if (this.closed || this.sealed || this.signal.aborted) return false;

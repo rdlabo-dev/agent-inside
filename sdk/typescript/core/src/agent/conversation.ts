@@ -44,7 +44,7 @@ import {
 import { finishTurn } from './turn.js';
 import type { RunResult } from '../types/result.js';
 import { TurnError } from '../usage/with-usage.js';
-import { timedSignal, InvalidAdmission, UnsupportedMedia } from '../usage/limits.js';
+import { runSignal, InvalidAdmission, UnsupportedMedia } from '../usage/limits.js';
 
 function isRequest(message: AgentInput | Request): message is Request {
   return typeof Request !== 'undefined' && message instanceof Request;
@@ -87,12 +87,13 @@ export function bindAgent(
         throw new InvalidAdmission('Durable execution requires a text turn');
       const request = resolve(settings);
       // Capture limits before awaiting an untrusted request body.
-      if (input.kind === 'http') {
-        const incoming = input.request.signal;
-        request.signal = request.signal ? AbortSignal.any([incoming, request.signal]) : incoming;
-      }
-      if (control) request.signal = control.bind(request.signal);
-      if (request.limits?.timeoutMs) request.signal = timedSignal(request.signal, request.limits.timeoutMs);
+      request.signal = runSignal(
+        request.limits?.timeoutMs,
+        request.signal,
+        input.kind === 'http' ? input.request.signal : undefined,
+        control?.signal,
+      );
+      if (control && request.signal) control.signal = request.signal;
       // Reserve the local queue before reading a POST. Take the storage lock only after validation.
       const run = () => dispatch(input, request, emit, control);
       if (input.kind !== 'http' || !lock) return run();

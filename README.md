@@ -128,7 +128,7 @@ flowchart TD
 | Human approval for tool calls in chat | ✅ | — | ✅ |
 | Model review of proposed tool calls before execution in chat | — | — | ✅ |
 | Shared tools and access rules for chat and MCP servers | — | — | ✅ |
-| Automatic read-only chat tool from an action’s preview | — | — | ✅ |
+| Opt-in read-only chat tool from an action’s preview | — | — | ✅ |
 | Fresh approval when a preview changes in chat | — | — | ✅ |
 
 ✅ means the SDK or an official package provides the feature. A dash means
