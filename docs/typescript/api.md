@@ -6,8 +6,7 @@ For exact types, use the [API index](reference.md).
 ## Create an agent
 
 Call `createAgent({ model, tools })` once. Import `createAgent` and `AgentOptions`
-from `@agent-inside/core/ai-sdk` for AI SDK models or `@agent-inside/core` for
-[direct providers](providers/README.md). Import `tool` from the root in both cases.
+from `@agent-inside/core` for [all providers](providers/README.md).
 
 The tool map determines which services each run requires. Declare them on the
 handler with `ToolContext<Services>` and supply them as `context` on each run.
@@ -208,7 +207,7 @@ See [usage and cost](usage.md) for per-attempt records and unknown counts.
 
 ## TypeScript setup
 
-The root entry runs direct providers with Core alone. Import `createAgent` from `@agent-inside/core/ai-sdk` for an SDK model. Include the matching `@types/node` in development dependencies for Node HTTP and Buffer types. The first conversation is checked with TypeScript 5.9, `strict` and `NodeNext`.
+The root entry runs direct providers with Core alone. Include the matching `@types/node` in development dependencies for Node HTTP and Buffer types. The first conversation is checked with TypeScript 5.9, `strict` and `NodeNext`.
 
 Use AI SDK 7 providers with the AI SDK adapter. With strict peer resolution, install `@ai-sdk/provider-utils@^5.0.96` alongside `ai` for attachment validation. Core with a direct provider runs without AI SDK. Its declarations are tested with exact optional properties and full declaration checks.
 

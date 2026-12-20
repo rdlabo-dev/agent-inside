@@ -1,4 +1,4 @@
-import { tool, ToolKind } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 
 const stock = new Map([
@@ -9,7 +9,6 @@ const stock = new Map([
 export const inventory = { count: sku => stock.get(sku) ?? 0 };
 
 export const lookup = {
-  kind: ToolKind.Read,
   title: 'Check stock',
   description: 'Read the current bottle count for a SKU',
   inputSchema: z.strictObject({ sku: z.string() }),

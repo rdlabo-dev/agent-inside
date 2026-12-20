@@ -16,9 +16,9 @@ python -m pip install './sdk/python'
 Use your existing model or [connect an async Chat Completions client](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/python/providers/chat-completions.md).
 
 ```python
-from agent_inside import Agent, ToolKind, tool
+from agent_inside import Agent, tool
 
-@tool(kind=ToolKind.READ, enabled=True)
+@tool(enabled=True)
 def tables(guests: int) -> list[str]:
     """Find tables tonight"""
     if guests < 1:

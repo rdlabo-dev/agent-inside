@@ -1,9 +1,8 @@
+import { loadSdk } from './sdk.js';
 import { mediaRouter, type MediaReviewer, type MediaSupport } from './media.js';
 import type { ThreadExecution, Runtime, ModelFacts } from '../../types/runtime.js';
 
 import { inputLimits } from '../../context/live-history.js';
-import { managedTools } from './managed-tools.js';
-import { sdkInference } from './inference.js';
 import { stepLimit } from '../../usage/invocation.js';
 import { repairs } from '../../loop/repair.js';
 import { languageInstructions } from '../../tools/replies.js';
@@ -15,7 +14,6 @@ import { prepareConversation, snapshot, recentWindow } from '../../context/conve
 import type { Conversation } from '../../context/conversation.js';
 export type { Conversation } from '../../context/conversation.js';
 import type { LanguageModel } from 'ai';
-import { runModelTurn } from './model-session.js';
 import { classifierMessage } from '../../routing/classifier.js';
 import type { DecisionProvider, Tier } from '../../types/provider.js';
 import { decisions } from '../../loop/decisions.js';
@@ -42,6 +40,13 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
   const limits = inputLimits(options.modelInputBytes);
   async function run(question: string, thread: ThreadExecution, state?: Conversation): Promise<ConversationResult> {
     const { signal, observation } = thread;
+    signal.throwIfAborted();
+    const [sdk, { managedTools }, { sdkInference }, { runModelTurn }] = await Promise.all([
+      loadSdk(),
+      import('./managed-tools.js'),
+      import('./inference.js'),
+      import('./model-session.js'),
+    ]);
     signal.throwIfAborted();
     const invocation = thread.limits;
     const allowed = thread.activeNames;
@@ -90,7 +95,7 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
       async () => {
         signal.throwIfAborted();
         let checkpoint = memory.checkpoint;
-        const selection = managedTools(active, progress, review, invocation?.maxParallelReads);
+        const selection = managedTools(sdk, active, progress, review, invocation?.maxParallelReads);
         const decide = turnClassifier(classify, models, automatic, {
           ...readOptions(readQuestion),
           context: state?.recent.length
@@ -113,7 +118,7 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
           live,
           limits,
         });
-        const inference = sdkInference({
+        const inference = sdkInference(sdk, {
           hasAttachments: !!thread.media,
           generation,
           ledger,

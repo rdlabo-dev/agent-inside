@@ -96,7 +96,7 @@ export function bindTools(tools: Tools, options: { preview?: boolean } = {}) {
 
 function bindEntry<C extends object>(name: string, entry: ToolOperation<C>, requirePreview: boolean) {
   const operation = bindTool(name, entry, 'input');
-  if (!operation) throw new TypeError('Use a portable tool with an explicit ToolKind');
+  if (!operation) throw new TypeError('Use a portable tool defined with tool()');
   const { description, parameters } = operation;
 
   const availability = availabilityOf(entry);

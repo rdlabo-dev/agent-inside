@@ -1,3 +1,4 @@
+import { loadSdk } from './sdk.js';
 import { runTurn } from '../../loop/turn.js';
 import { contextBytes, type Observation } from '../../context/conversation.js';
 import type { AssistantTool, ModelContext } from '../../types/ai-sdk.js';
@@ -44,7 +45,7 @@ export interface ModelTurn {
 
 export async function runModelTurn(text: string, state: PackedTurns<Observation> | undefined, options: ModelTurn) {
   const { progress, observation, signal, media } = options;
-  const { sdkTools, turnTools: rawTools, projections } = normalizeTools(options.tools, options.hosted);
+  const { sdkTools, turnTools: rawTools, projections } = normalizeTools(await loadSdk(), options.tools, options.hosted);
   const entries = state ? unpackTurns(state) : [];
   entries.push(text);
   function historyMessages() {

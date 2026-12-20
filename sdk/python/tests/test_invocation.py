@@ -26,12 +26,12 @@ class Invocation(unittest.IsolatedAsyncioTestCase):
     async def test_preview_access_controls_the_entire_action(self):
         calls = []
 
-        @tool(kind=ToolKind.READ, enabled=lambda ctx: ctx["view"])
+        @tool(enabled=lambda ctx: ctx["view"])
         def quote(count: int):
             calls.append("quote")
             return dict(summary="Order", revision="v1", changes={"cost": {"after": count}})
 
-        @tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx["edit"], preview=quote)
+        @tool(enabled=lambda ctx: ctx["edit"], preview=quote)
         def order(count: int, *, expected_version):
             calls.append("write")
             return "Ordered"

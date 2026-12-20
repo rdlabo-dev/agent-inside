@@ -1,4 +1,4 @@
-import { detectMediaType } from '@ai-sdk/provider-utils';
+import type { MediaRule } from '../../types/runtime.js';
 import type { LanguageModel, ModelMessage, UserModelMessage } from 'ai';
 import type { DecisionProvider, Tier } from '../../types/provider.js';
 import type { InputPart, MediaInput } from '../../types/input.js';
@@ -9,10 +9,6 @@ export function unsupported({ type }: { type: string }) {
   return type === 'unsupported' || type === 'unsupported-setting' || type === 'unsupported-tool';
 }
 
-interface MediaRule {
-  readonly mediaTypes: readonly string[];
-  readonly maxBytes: number;
-}
 export type MediaSupport = Readonly<Record<string, MediaRule>>;
 export interface MediaReviewer extends MediaRule {
   /** Review the attached media before accepting the response. */
@@ -42,7 +38,10 @@ export function mediaRouter(models: Record<Tier, LanguageModel>, support?: Media
     owners.set(id, provider);
     return { tier, rule: rules.get(id) };
   });
-  return (input: MediaInput) => {
+  return async (input: MediaInput) => {
+    const { detectMediaType } = await import('@ai-sdk/provider-utils').catch((cause: unknown) => {
+      throw new Error('Media inputs require @ai-sdk/provider-utils.', { cause });
+    });
     // V7 sniffs image bytes even for file parts. Reject mismatches before routing.
     for (const part of input.parts) {
       if (part.type === 'text') continue;

@@ -8,7 +8,7 @@ For the [AI SDK model](README.md) and [booking tools](tools.md#ask-what-would-ch
 checkpoints on a trusted thread with a persistent, locking conversation store.
 
 ```ts
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 
 const agent = createAgent({ model, tools: bookingTools })
   .threads({ conversations }, { version: 'booking-v1', checkpoints: true });

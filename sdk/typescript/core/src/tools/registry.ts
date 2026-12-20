@@ -19,7 +19,7 @@ import { AccessRevoked, available, type Availability, pairedDescription, operati
 import { bindOperation, previewRead, ToolKind, type Operation } from './define.js';
 
 // Only actions that opt into chat consultation have a derived read.
-const consultations = new WeakMap<object, Explicit<ToolInput, unknown>>();
+const consultations = new WeakMap<object, Resolved>();
 const chatPairs = new WeakMap<object, Map<string, PreviewPair>>();
 type PreviewPair = { read: string; action: string; description: string; pairedRead: string; pairedAction: string };
 
@@ -77,16 +77,16 @@ type Explicit<
   Output = FinalOutput<Result>,
   Raw = unknown,
   K extends ToolKind = ToolKind,
-> = Extract<Operation<InputOf<S>, Result, C, FinalOutput<Result>>, { kind: K }> &
+> = Extract<Operation<InputOf<S>, Result, C, FinalOutput<Result>>, { kind?: K }> &
   Extract<
-    | ({ kind: ToolKind.Read; paginate?: boolean } & OutputPolicy<
+    | ({ kind?: ToolKind.Read; paginate?: boolean } & OutputPolicy<
         Output,
         Raw,
         [ArgumentsOf<InputOf<S>>, ToolContext<C>]
       >)
-    | ({ kind: ToolKind.Action; paginate?: never } & Projection<FinalOutput<Result>, Raw>)
+    | ({ kind?: ToolKind.Action; paginate?: never } & Projection<FinalOutput<Result>, Raw>)
     | { kind: ToolKind.Proposal; paginate?: never; outputSchema?: never },
-    { kind: K }
+    { kind?: K }
   > & {
     [previewRead]?: boolean;
     /** A synchronous availability check on the current host context. */
@@ -99,11 +99,12 @@ type Explicit<
     needsApproval?: never;
   } & ({ inputSchema: S } | ([S] extends [undefined] ? { inputSchema?: never } : never));
 
+type Resolved = Explicit<ToolInput, unknown> & { kind: ToolKind };
 type Paging<T> = 'paginate' extends keyof T ? Extract<T['paginate'], boolean> : false;
 
 /**
  * Declare a portable read, proposal or confirmed action. The map key supplies its name.
- * @param options - Tool kind, input schema and handlers. Actions can also supply an approval policy and preview.
+ * @param options - An execute handler declares a read. Preview or approval declares an action. Use ToolKind.Proposal for drafts.
  * @since 0.1.0
  */
 export function tool<
@@ -159,11 +160,13 @@ export function tool<
 ): ToolOperation<C extends object ? C : object>;
 export function tool(options: object): unknown {
   checkKeys(options, toolKeys, 'tool');
-  if (!('kind' in options)) throw new TypeError('A tool requires an explicit kind');
   // Resolve getters once so the policy checked here is also the one dispatched.
-  const definition = { ...options } as Explicit<ToolInput, unknown>;
+  const raw = { ...options };
+  const definition = (
+    'kind' in raw ? raw : { ...raw, kind: 'preview' in raw || 'approval' in raw ? ToolKind.Action : ToolKind.Read }
+  ) as Resolved;
   for (const key of [bind, ...toolKeys]) {
-    if (key in options && !Object.hasOwn(definition, key))
+    if (key in options && !Object.hasOwn(raw, key))
       throw new TypeError('Tool policies must be own enumerable properties');
   }
   if (definition.inputSchema === undefined) definition.inputSchema = emptyInput;
@@ -249,7 +252,7 @@ export function chatTools(tools: Tools<object>): Tools<object> {
   return result;
 }
 
-function register(options: Explicit<ToolInput, unknown>, output?: ToolOperation[typeof publicOutput]): ToolOperation {
+function register(options: Resolved, output?: ToolOperation[typeof publicOutput]): ToolOperation {
   if (bind in options) throw new TypeError('Cannot redefine a registered operation');
   if ('paginate' in options && (options.kind !== ToolKind.Read || typeof options.paginate !== 'boolean'))
     throw new TypeError('Only reads can paginate');

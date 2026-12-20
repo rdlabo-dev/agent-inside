@@ -1,15 +1,15 @@
 # Choose a connection
 
-Keep the [table lookup](../README.md#ask-about-a-table) and choose the import for your model.
-Always import `tool` and `ToolKind` from `@agent-inside/core`.
+Keep the [table lookup](../README.md#ask-about-a-table) and pass your model to `createAgent`.
+Import `createAgent` and `tool` from `@agent-inside/core`.
 
-| I have… | Import `createAgent` from | Pass as `model` |
-| --- | --- | --- |
-| An AI SDK model | `@agent-inside/core/ai-sdk` | [The model itself](#ai-sdk) |
-| An OpenAI-compatible endpoint | `@agent-inside/core/ai-sdk` | [A compatible provider model](chat-completions.md) |
-| An OpenRouter or Vercel account | `@agent-inside/core/ai-sdk` | [OpenRouter](openrouter.md) or [Gateway](vercel.md) model |
-| A Workers AI binding | `@agent-inside/core` | [`workersProvider`](cloudflare.md) |
-| My own transport | `@agent-inside/core` | [`defineProvider`](#connect-your-own-model-service) |
+| I have… | Pass as `model` |
+| --- | --- |
+| An AI SDK model | [The model itself](#ai-sdk) |
+| An OpenAI-compatible endpoint | [A compatible provider model](chat-completions.md) |
+| An OpenRouter or Vercel account | [OpenRouter](openrouter.md) or [Gateway](vercel.md) model |
+| A Workers AI binding | [`workersProvider`](cloudflare.md) |
+| My own transport | [`defineProvider`](#connect-your-own-model-service) |
 
 ## AI SDK
 
@@ -18,15 +18,13 @@ A single model handles generation, routing and review by default.
 Each stage still makes its own billable call.
 
 ```ts
-import { ToolKind, tool } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent, tool } from '@agent-inside/core';
 import type { LanguageModel } from 'ai';
 import { z } from 'zod';
 
 export function connect(model: LanguageModel, count: (sku: string) => number) {
   const tools = {
     stock: tool({
-      kind: ToolKind.Read,
       description: 'Check stock by SKU',
       inputSchema: z.object({ sku: z.string() }),
       outputSchema: z.number().int(),
@@ -45,7 +43,7 @@ intervene before remote execution.
 ### Separate generation and decisions
 
 ```ts
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { openai } from '@ai-sdk/openai';
 
 const agent = createAgent({ model: openai('gpt-6-luna'), tools });

@@ -16,8 +16,13 @@ export interface ThreadExecution extends ResolvedRequest {
 }
 export interface Runtime {
   supportsMaxOutputTokens?: boolean;
-  mediaTiers?(media: MediaInput): import('./provider.js').Tier[];
+  mediaTiers?(media: MediaInput): Promise<import('./provider.js').Tier[]>;
   catalog: readonly { name: string; title?: string }[];
   names: readonly string[];
   run(message: string, execution: ThreadExecution, state?: Conversation): Promise<ConversationResult>;
+}
+
+export interface MediaRule {
+  readonly mediaTypes: readonly string[];
+  readonly maxBytes: number;
 }

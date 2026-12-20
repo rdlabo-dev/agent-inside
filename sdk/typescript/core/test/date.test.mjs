@@ -1,9 +1,9 @@
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { ToolKind, createAgent } from '@agent-inside/core';
 import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { tool, ToolKind } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
 import { actionSdk, lockedStore } from './action-fixture.mjs';
 
 const inputSchema = z.strictObject({ date: z.iso.date() });

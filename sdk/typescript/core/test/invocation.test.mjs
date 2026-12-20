@@ -5,9 +5,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
 import { MockLanguageModelV4 } from 'ai/test';
-import { ToolKind } from '@agent-inside/core';
 import { fixtureAgent as createAgent } from './runtime-fixture.mjs';
-import { tool } from '@agent-inside/core';
+import { ToolKind, tool } from '@agent-inside/core';
 import { workersProvider } from '@agent-inside/core/cloudflare';
 
 function choice(choice) {

@@ -85,7 +85,7 @@ test('overlapping runs isolate parents and close every span despite telemetry fa
   ]);
 });
 
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
 
 test('exporter failures cannot alter a real run or expose its message', async () => {

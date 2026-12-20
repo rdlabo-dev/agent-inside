@@ -46,7 +46,7 @@ Declare the accepted MIME types and total byte limit for each eligible model.
 Use the model ID reported by the SDK. Keep IDs unique across providers.
 
 ```ts
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 
 const agent = createAgent({
   model: { routine: small, reasoning: vision, advanced: vision },
@@ -84,7 +84,7 @@ the original input, opt in to a separate trusted reviewer. Declare its
 accepted MIME types and total byte limit independently of generation.
 
 ```ts
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 
 const agent = createAgent({
   model: vision,
@@ -112,6 +112,6 @@ the verdict and usage still counts. The operation cannot proceed on a
 text-only fallback.
 
 For a custom review callback, declare the settings with `satisfies AgentOptions`
-from `@agent-inside/core/ai-sdk` so TypeScript infers the decision input and signal.
+from `@agent-inside/core` so TypeScript infers the decision input and signal.
 
 [Verify model support offline](../../eval/README.md#verify-attachment-support).

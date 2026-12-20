@@ -4,13 +4,12 @@ Define each operation once. Use `bindTools` for typed calls from your app.
 You can also pass the original definitions directly to chat and MCP.
 
 ```ts
-import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
+import { tool, type ToolContext } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 import { z } from 'zod';
 
 type Services = { inventory: { count(sku: string): Promise<number> } };
 const inventory = tool({
-  kind: ToolKind.Read,
   enabled: true,
   description: 'Look up current stock by SKU.',
   inputSchema: z.strictObject({ sku: z.string() }),

@@ -12,7 +12,7 @@ The provider can be shared across
 requests. Create the tools and thread for the authorized conversation.
 
 ```js
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { createGateway } from 'ai';
 import { vercelDecisions } from '@agent-inside/core/vercel';
 

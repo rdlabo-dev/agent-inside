@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAI } from 'agents/models/ai-sdk';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import { tool, ToolKind } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { tool, createAgent } from '@agent-inside/core';
 import { z } from 'zod';
 
 const endpoint = { baseURL: 'https://mock.invalid/v1', apiKey: 'mock' };
@@ -72,7 +71,6 @@ for (const route of ['compatible', 'binding']) {
           });
     const prefix = route === 'binding' ? 'openai/' : '';
     const stock = tool({
-      kind: ToolKind.Read,
       description: 'Read inventory',
       inputSchema: z.object({}),
       execute() {

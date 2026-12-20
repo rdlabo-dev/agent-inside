@@ -1,8 +1,7 @@
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { ToolKind, createAgent } from '@agent-inside/core';
 import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ToolKind } from '@agent-inside/core';
 
 import { tool } from '@agent-inside/core';
 import { z } from 'zod';

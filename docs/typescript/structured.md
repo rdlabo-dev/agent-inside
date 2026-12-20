@@ -4,7 +4,7 @@ Reuse `model` and `tools` from the [table lookup](README.md).
 Pass a schema on the run that needs data for a screen.
 
 ```ts
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent } from '@agent-inside/core';
 import { z } from 'zod';
 
 const agent = createAgent({ model, tools });

@@ -39,14 +39,12 @@ configured model. Authenticate requests before serving MCP.
 Use an [AI SDK model](docs/typescript/providers/README.md#ai-sdk).
 
 ```js
-import { ToolKind, tool } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core/ai-sdk';
+import { createAgent, tool } from '@agent-inside/core';
 import { bindTools } from '@agent-inside/core/tools';
 import { z } from 'zod';
 
 const tools = bindTools({
   tables: tool({
-    kind: ToolKind.Read,
     enabled: true,
     description: 'Find tables tonight',
     inputSchema: z.object({ guests: z.int().min(1) }),
@@ -76,9 +74,9 @@ Use a [connected model](docs/python/providers/README.md). Direct calls to `table
 
 ```python
 import asyncio
-from agent_inside import Agent, ToolKind, tool
+from agent_inside import Agent, tool
 
-@tool(kind=ToolKind.READ, enabled=True)
+@tool(enabled=True)
 def tables(guests: int) -> list[str]:
     """Find tables tonight"""
     if guests < 1:
