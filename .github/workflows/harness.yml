@@ -25,6 +25,9 @@ on:
         description: Maximum provider calls for the selected suite
         type: number
         default: 2500
+concurrency:
+  group: harness-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
