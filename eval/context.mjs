@@ -1,7 +1,9 @@
 // Offline payload audit. Measure serialized SDK inputs before provider framing.
 import assert from 'node:assert/strict';
 import prompts from '../sdk/typescript/core/dist/loop/prompts.js';
-import { recallTurns } from '../sdk/typescript/core/dist/context/recall.js';
+import { recallTurns } from './recall.mjs';
+import { scenarios } from './experiments.mjs';
+import { snapshot, prepareConversation, pastEvidence } from '../sdk/typescript/core/dist/context/conversation.js';
 import { createAgent } from '@agent-inside/core';
 import { aiSdk } from '@agent-inside/core/ai-sdk';
 import { tool } from '@agent-inside/core';
@@ -101,4 +103,36 @@ for (const [name, question, archive, expected, summary = []] of samples) {
       additionalContext: archived,
     }),
   );
+}
+
+// Compare only the context supplied to the final question. The checkpoint is
+// scripted, as in the history replay. No model judges its own answer here.
+for (const { id, history } of scenarios('history')) {
+  const messages = history.flat();
+  const initial = history[0][0];
+  const last = history.at(-1)[0];
+  const observations = [
+    { turn: 1, tools: [{ name: 'ledger', args: {}, result: { count: 12 } }], references: ['private-marker'] },
+  ];
+  const { memory, recentStart, projectHistory } = prepareConversation(snapshot({ messages, observations }));
+  assert.ok(memory.batch);
+  const recent = messages.slice(recentStart);
+  const checkpoint = { through: memory.batch.through, summary: initial };
+  const arms = {
+    recent,
+    evidence: [pastEvidence(observations), ...recent],
+    handoff: [...projectHistory(recentStart, bytes(recent), checkpoint), ...recent],
+  };
+  const samples = {};
+  for (const [mode, payload] of Object.entries(arms)) {
+    const wire = JSON.stringify(payload);
+    assert.ok(!wire.includes('private-marker'));
+    assert.ok(wire.includes(last));
+    const original = wire.includes(initial);
+    const observation = wire.includes('pastObservations');
+    assert.equal(original, mode === 'handoff');
+    assert.equal(observation, mode !== 'recent');
+    samples[mode] = { bytes: bytes(payload), original, observation };
+  }
+  console.log(JSON.stringify({ id, ...samples }));
 }

@@ -366,10 +366,19 @@ Provider framing, token counts and cache hits are outside this measurement.
 - The [history example](../examples/typescript/history.mjs) distinguishes prior answers from current lookups.
   Avoid reinserting summarized turns. Treat past tool results as observations made at a particular time.
 
-The last part of `node eval/context.mjs` holds the summary and most recent exchange constant and shows what
+The keyword recall experiment in `node eval/context.mjs` holds the summary and most recent exchange constant and shows what
 `recallTurns` adds. A minimal recent window keeps the searchable archive separate. Recall can retrieve a unique
 reference number, an unrelated exchange with similar wording or an old instruction that conflicts with the
 summary. This checks which strings were selected. It does not measure answer accuracy or summary quality.
+
+The same audit compares six nine-turn histories from the history suite.
+It measures serialized bytes for recent messages alone, with dated tool
+observations, and with both observations and a scripted handoff. Every arm
+must retain the latest turn and omit private references. The handoff keeps
+the original choice even when a later turn corrects it. The audit checks
+visibility, so it cannot tell whether a model will honor that correction.
+Use the opt-in live history suite for model outcomes and reported usage.
+Keyword recall runs only in evaluation and is excluded from the core package.
 
 ## Historical routing results
 
