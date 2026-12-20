@@ -7,9 +7,9 @@ for each request.
 
 Run `python -I examples/python/shared.py` with the MCP extra installed.
 The [in-process client](../../examples/python/shared.py) checks the available
-times without contacting a provider. Check that chat and MCP both report
-the same times for four guests. Change the lookup in `tables` and run it again
-to verify both clients pick up the change.
+times without contacting a provider. For four guests, look for
+`Chat: 7 pm or 8 pm` and `MCP: 7 pm or 8 pm`. The example checks that
+the two answers match.
 
 Set [remaining tokens](usage.md) for each chat run. The MCP client supplies
 its own model. Charge booking changes once in the
