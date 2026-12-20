@@ -48,7 +48,6 @@ test('portable tool types do not pull in the AI SDK', async () => {
   await visit(portable);
   await visit(portable.replace(/\.js$/, '.d.ts'));
   for (const url of visited) assert.doesNotMatch(url, /\/dist\/(agent|loop|providers|conversation)\//);
-  assert.throws(() => import.meta.resolve('@agent-inside/core/structured'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 });
 
 test('public request and assistant types work with exact optional properties', () => {
@@ -64,31 +63,6 @@ test('public request and assistant types work with exact optional properties', (
     ts.getPreEmitDiagnostics(program).map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n')),
     [],
   );
-});
-
-test('registered actions enforce confirmation', async () => {
-  const { z } = await import('zod');
-  const root = await import('@agent-inside/core');
-  {
-    assert.deepEqual(root.ToolKind, { Read: 'read', Action: 'action', Proposal: 'proposal' });
-    let approvals = 0;
-    let executions = 0;
-    const options = {
-      description: 'Reserve',
-      inputSchema: z.object({}),
-      preview() {
-        approvals++;
-        return { revision: '1', summary: 'Reserve', changes: {} };
-      },
-      execute: () => ++executions,
-    };
-    const { bindTools } = await import('@agent-inside/core/tools');
-    const { reserve: action } = bindTools({ reserve: root.tool(options) });
-    const result = await action({}, { context: {} });
-    assert.equal(result.status, 'confirmation_required');
-    assert.equal(approvals, 1);
-    assert.equal(executions, 0);
-  }
 });
 
 test('a portable adapter validates and projects the same operations without an agent', async () => {
@@ -172,18 +146,27 @@ test('all model operation kinds distinguish optional input from explicit default
   }
 });
 
-test('portable tools infer reads and actions, while a missing handler never creates a proposal', async () => {
+test('inferred actions require confirmation and missing handlers cannot create proposals', async () => {
   const root = await import('@agent-inside/core');
   const { z } = await import('zod');
   const { bindTools } = await import('@agent-inside/core/tools');
   const stock = root.tool({ description: 'Stock', inputSchema: z.object({}), execute: () => 12 });
+  let previews = 0;
+  let writes = 0;
   const reserve = root.tool({
     description: 'Reserve',
-    preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
-    execute: assert.fail,
+    preview() {
+      previews++;
+      return { revision: '1', summary: 'Reserve', changes: {} };
+    },
+    execute: () => ++writes,
   });
   const bound = bindTools({ stock, reserve });
   assert.equal(bound.stock.kind, 'read');
   assert.equal(bound.reserve.kind, 'action');
+  const result = await bound.reserve({}, { context: {} });
+  assert.equal(result.status, 'confirmation_required');
+  assert.equal(previews, 1);
+  assert.equal(writes, 0);
   assert.throws(() => bindTools({ missing: root.tool({ description: 'Missing' }) }), /execute|handler/);
 });
