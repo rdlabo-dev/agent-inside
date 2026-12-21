@@ -98,7 +98,9 @@ export type AuthenticatedMcpServerOptions<T extends Tools> = ServerOptions<T> & 
 export type McpRequestOptions<T extends Tools> = RequestAccess<ToolServices<T>>;
 type AccessOptions<T extends Tools, A> = A & Record<Exclude<A extends unknown ? keyof A : never, keyof McpRequestOptions<T>>, never>;
 export interface McpServer<T extends Tools> {
-    register<S extends SdkServer, A extends McpRequestOptions<T> = McpRequestOptions<T>>(sdk: S, access: AccessOptions<T, A>): S;
+    register<S extends SdkServer, A extends McpRequestOptions<T> = McpRequestOptions<T>>(sdk: S, access: AccessOptions<T, A> & {
+        challenge?: never;
+    }): S;
     handle<A extends McpRequestOptions<T>>(request: Request, options: AccessOptions<T, A>): Promise<Response>;
 }
 export interface AuthenticatedMcpServer {

@@ -40,7 +40,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog }:
     ttlMs < 1 ||
     !Number.isSafeInteger(Date.now() + ttlMs)
   )
-    throw new TypeError('Expected execution.version and a positive ttlMs');
+    throw new TypeError('Expected version and a positive ttlMs');
   function displayPreview(name: string, { changes, warnings }: import('../tools/preview.js').ToolPreview) {
     const title = catalog.find(tool => tool.name === name)?.title;
     return {

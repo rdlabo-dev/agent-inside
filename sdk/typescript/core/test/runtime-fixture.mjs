@@ -5,10 +5,7 @@ import { sdkOptions } from '../../../../test/model-fixture.mjs';
 export function fixtureAgent({ provider, tools, storage, execution, models, modelInputBytes, ...rest }) {
   const direct = typeof provider === 'function' || (provider && 'transport' in provider);
   const model =
-    direct &&
-    Object.assign(typeof provider === 'function' ? provider.bind(null) : {}, provider, models && { models }, {
-      modelInputBytes,
-    });
-  const connection = direct ? { model } : { ...sdkOptions(provider, models), modelInputBytes };
-  return createAgent({ ...connection, tools, storage, ...execution, ...rest });
+    direct && Object.assign(typeof provider === 'function' ? provider.bind(null) : {}, provider, models && { models });
+  const connection = direct ? { model } : sdkOptions(provider, models);
+  return createAgent({ ...connection, modelInputBytes, tools, storage, ...execution, ...rest });
 }

@@ -105,7 +105,7 @@ Handle an MCP request with caller-provided access.
 ##### register()
 
 ```ts
-register<S extends SdkServer, A extends McpRequestOptions<T> = McpRequestOptions<T>>(sdk: S, access: AccessOptions<T, A>): S;
+register<S extends SdkServer, A extends McpRequestOptions<T> = McpRequestOptions<T>>(sdk: S, access: A & Record<Exclude<A extends unknown ? keyof A : never, keyof McpRequestOptions<T>>, never> & object): S;
 ```
 
 Attach to a fresh official McpServer before connecting an SDK transport.
@@ -119,10 +119,10 @@ Attach to a fresh official McpServer before connecting an SDK transport.
 
 ###### Parameters
 
-| Parameter | Type                        |
-| --------- | --------------------------- |
-| `sdk`     | `S`                         |
-| `access`  | `AccessOptions`\<`T`, `A`\> |
+| Parameter | Type                                                                                                                                                     |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sdk`     | `S`                                                                                                                                                      |
+| `access`  | `A` & `Record`\<`Exclude`\<`A` _extends_ `unknown` ? keyof `A` : `never`, keyof [`McpRequestOptions`](#mcprequestoptions)\<`T`\>\>, `never`\> & `object` |
 
 ###### Returns
 

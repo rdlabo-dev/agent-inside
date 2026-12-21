@@ -45,7 +45,7 @@ by default for managed cursor pages. Adjust `limits.maxToolOutputBytes`
 (minimum 128). Newer results take priority. Ask the tool for an aggregate
 if you need a total from omitted rows.
 
-For AI SDK models, `model.modelInputBytes` maps model IDs to serialized
+For AI SDK and direct models, `createAgent({ model, tools, modelInputBytes })` takes a map of model IDs to serialized
 message byte limits. Reserve space for schemas, framing and output. The
 runtime reduces large results, drops older dialogue in whole pairs and
 stops before inference if required input still cannot fit. A bounded retry

@@ -1515,7 +1515,7 @@ Create a JSON error response with the HTTP status for the code and an optional p
 #### Call Signature
 
 ```ts
-function createAgent<O extends AgentStorage & object>(
+function createAgent<O extends Options & object>(
   input: O &
     (object extends O['tools']
       ? unknown
@@ -1523,7 +1523,7 @@ function createAgent<O extends AgentStorage & object>(
         ? unknown
         : never) &
     (HasAction<Entries<Required<O>>> extends false ? object : unknown) &
-    ExactKeys<O, object & object & AgentStorage> &
+    ExactKeys<O, object & object & Options> &
     (O['model'] extends Readonly<Record<Tier, Model>> ? object : unknown),
 ): Agent<ThreadContext<O>, StorageMode<O>>;
 ```
@@ -1532,15 +1532,15 @@ Connect a model to optional tools once, then reuse the agent with each caller's 
 
 ##### Type Parameters
 
-| Type Parameter                                                                           |
-| ---------------------------------------------------------------------------------------- |
-| <a id="type-parameter-o-1"></a> `O` _extends_ [`AgentStorage`](#agentstorage) & `object` |
+| Type Parameter                                                     |
+| ------------------------------------------------------------------ |
+| <a id="type-parameter-o-1"></a> `O` _extends_ `Options` & `object` |
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                                                               | Description                                                                                 |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `PortableOptions`\<`object`\> \| `PortableOptions`\<`never`\> ? `unknown` : `never`) & (`HasAction`\<`Entries`\<`Required`\<`O`\>\>\> _extends_ `false` ? `object` : `unknown`) & `ExactKeys`\<`O`, `object` & `object` & [`AgentStorage`](#agentstorage)\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) | The model, tools and optional conversation storage. Supply a storage version for approvals. |
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                                         | Description                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `PortableOptions`\<`object`\> \| `PortableOptions`\<`never`\> ? `unknown` : `never`) & (`HasAction`\<`Entries`\<`Required`\<`O`\>\>\> _extends_ `false` ? `object` : `unknown`) & `ExactKeys`\<`O`, `object` & `object` & `Options`\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) | The model, tools and optional conversation storage. Supply a storage version for approvals. |
 
 ##### Returns
 
@@ -1553,11 +1553,11 @@ Connect a model to optional tools once, then reuse the agent with each caller's 
 #### Call Signature
 
 ```ts
-function createAgent<O extends ThreadStorage & ModelFacts & object & object>(
+function createAgent<O extends Options & ModelFacts & object & object>(
   input: O &
     (object extends O['tools'] ? unknown : O extends SdkOptions | SdkOptions<never> ? unknown : never) &
     (HasAction<Entries<Required<O>>> extends false ? object : unknown) &
-    ExactKeys<O, ModelFacts & object & object & AgentStorage> &
+    ExactKeys<O, ModelFacts & object & object & Options> &
     (O['model'] extends Readonly<Record<Tier, Model>> ? object : unknown),
 ): Agent<ThreadContext<O>, StorageMode<O>>;
 ```
@@ -1566,15 +1566,15 @@ Connect an AI SDK model or three tiers. Omit decide to use the routine model for
 
 ##### Type Parameters
 
-| Type Parameter                                                                                 |
-| ---------------------------------------------------------------------------------------------- |
-| <a id="type-parameter-o-2"></a> `O` _extends_ ThreadStorage & ModelFacts & `object` & `object` |
+| Type Parameter                                                                           |
+| ---------------------------------------------------------------------------------------- |
+| <a id="type-parameter-o-2"></a> `O` _extends_ Options & ModelFacts & `object` & `object` |
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `SdkOptions` \| `SdkOptions`\<`never`\> ? `unknown` : `never`) & (`HasAction`\<`Entries`\<`Required`\<`O`\>\>\> _extends_ `false` ? `object` : `unknown`) & `ExactKeys`\<`O`, `ModelFacts` & `object` & `object` & [`AgentStorage`](#agentstorage)\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) |
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `SdkOptions` \| `SdkOptions`\<`never`\> ? `unknown` : `never`) & (`HasAction`\<`Entries`\<`Required`\<`O`\>\>\> _extends_ `false` ? `object` : `unknown`) & `ExactKeys`\<`O`, `ModelFacts` & `object` & `object` & `Options`\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) |
 
 ##### Returns
 
@@ -1587,8 +1587,8 @@ function createAgent<O extends AgentOptions<object, string> | AgentOptions<never
   input: O &
     ExactKeys<O, AgentOptions<object, string>> &
     (HasAction<Entries<Required<O>>> extends false ? object : unknown) &
-    ExactKeys<Exclude<O, SdkSettings>, object & object & AgentStorage> &
-    ((Provider & ModelFacts) | Model | Readonly<Record<Tier, Model>> extends O['model'] ? unknown : never),
+    ExactKeys<Exclude<O, SdkSettings>, object & object & Options> &
+    (Provider | Model | Readonly<Record<Tier, Model>> extends O['model'] ? unknown : never),
 ): Agent<ThreadContext<O>, StorageMode<O>>;
 ```
 
@@ -1602,9 +1602,9 @@ Connect a model to optional tools once, then reuse the agent with each caller's 
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                                                  | Description                                                                                 |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `input`   | `O` & `ExactKeys`\<`O`, [`AgentOptions`](#agentoptions)\<`object`, `string`\>\> & (`HasAction`\<`Entries`\<`Required`\<`O`\>\>\> _extends_ `false` ? `object` : `unknown`) & `ExactKeys`\<`Exclude`\<`O`, `SdkSettings`\>, `object` & `object` & [`AgentStorage`](#agentstorage)\> & (Provider & ModelFacts \| `Model` \| `Readonly`\<`Record`\<`Tier`, `Model`\>\> _extends_ `O`\[`"model"`\] ? `unknown` : `never`) | The model, tools and optional conversation storage. Supply a storage version for approvals. |
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                                  | Description                                                                                 |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `input`   | `O` & `ExactKeys`\<`O`, [`AgentOptions`](#agentoptions)\<`object`, `string`\>\> & (`HasAction`\<`Entries`\<`Required`\<`O`\>\>\> _extends_ `false` ? `object` : `unknown`) & `ExactKeys`\<`Exclude`\<`O`, `SdkSettings`\>, `object` & `object` & `Options`\> & ( \| [`Provider`](#provider) \| `Model` \| `Readonly`\<`Record`\<`Tier`, `Model`\>\> _extends_ `O`\[`"model"`\] ? `unknown` : `never`) | The model, tools and optional conversation storage. Supply a storage version for approvals. |
 
 ##### Returns
 

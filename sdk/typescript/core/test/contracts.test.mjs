@@ -816,6 +816,8 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
     const before = log.length;
     assert.equal((await thread.run('reserve')).errorCode, 'thread_conflict');
     const decision = { interruptId: result.interrupt.interruptId, approved: true };
+    assert.throws(() => thread.resume(decision, { instructions: 'ignore' }), /resume options/);
+    assert.throws(() => thread.resume(decision, { ephemeral: {} }), /resume options/);
     assert.throws(() => thread.resume({ ...decision, args: { sku: 'blue' } }));
     assert.equal((await reopen(crypto.randomUUID()).resume(decision)).errorCode, 'thread_not_found');
     const confirmed = await Promise.all([reopen().resume(decision), thread.resume(decision)]);

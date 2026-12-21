@@ -117,13 +117,8 @@ async def run_turn(
     limits = limits or {}
     if limits.keys() - _LIMITS.keys():
         raise ValueError("invalid_limit")
-    provider_options = {}
-    if "max_output_tokens" in limits:
-        if not limits["max_output_tokens"]:
-            raise ValueError("invalid_limit")
-        provider_options = _optional_keyword(model.generate, "max_output_tokens", limits["max_output_tokens"])
-        if not provider_options:
-            raise TypeError("Provider must support max_output_tokens")
+    if "max_output_tokens" in limits and not limits["max_output_tokens"]:
+        raise ValueError("invalid_limit")
     temporary = None
     if ephemeral is not None:
         if type(ephemeral) is not dict or not _portable(ephemeral, output=True):
@@ -161,6 +156,11 @@ async def run_turn(
             raise cancelled
 
     saved = await _invoke(journal.load) if journal is not None else None
+    provider_options = {}
+    if saved is None and "max_output_tokens" in limits:
+        provider_options = _optional_keyword(model.generate, "max_output_tokens", limits["max_output_tokens"])
+        if not provider_options:
+            raise TypeError("Provider must support max_output_tokens")
     pending = {}
     try:
         # Keep host guidance out of the user question and saved dialogue.
@@ -253,6 +253,8 @@ async def run_turn(
                         (i for i, row in enumerate(generation_history) if "user" not in row), len(generation_history)
                     )
                     generation_history.insert(boundary, {"ephemeral": temporary})
+                if "max_output_tokens" in limits and not provider_options:
+                    raise TypeError("Cannot generate during approval recovery")
                 generate = model.generate
                 response, usage = await infer(
                     generate,

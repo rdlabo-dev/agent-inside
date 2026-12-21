@@ -78,7 +78,7 @@ export interface McpServer<T extends Tools> {
   /** Attach to a fresh official McpServer before connecting an SDK transport. */
   register<S extends SdkServer, A extends McpRequestOptions<T> = McpRequestOptions<T>>(
     sdk: S,
-    access: AccessOptions<T, A>,
+    access: AccessOptions<T, A> & { challenge?: never },
   ): S;
   /** Handle an MCP request with caller-provided access. */
   handle<A extends McpRequestOptions<T>>(request: Request, options: AccessOptions<T, A>): Promise<Response>;

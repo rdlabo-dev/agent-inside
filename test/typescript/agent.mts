@@ -463,3 +463,5 @@ const scopedThread = createAgent({
 scopedThread.resume(decision, { context });
 // @ts-expect-error A dynamic catalog must retain the required application context.
 scopedThread.resume(decision);
+// @ts-expect-error Resume uses the stored proposal without a new prompt.
+scopedThread.resume(decision, { context, instructions: 'retry' });

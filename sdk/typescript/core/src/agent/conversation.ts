@@ -252,7 +252,13 @@ export function bindAgent(
       });
     }
     function resume(input: InterruptDecision, settings: ThreadRunOptions) {
-      if ('output' in settings || 'prior' in settings || 'session' in settings)
+      if (
+        'output' in settings ||
+        'prior' in settings ||
+        'session' in settings ||
+        'instructions' in settings ||
+        'ephemeral' in settings
+      )
         throw new TypeError('Invalid resume options');
       return submit({ kind: 'resume', decision: decision(input) }, settings);
     }
