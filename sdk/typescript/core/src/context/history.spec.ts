@@ -3,9 +3,7 @@ import { packEntries, packTurns, unpackTurns } from './history.js';
 import type { Entry } from './history.js';
 
 const policy = {
-  maxTextLength: 100,
   startsTurn: (text: string) => text.startsWith('user '),
-  tailEntry: (text: string) => text.startsWith('event '),
 };
 function cost(s: string) {
   return new TextEncoder().encode(JSON.stringify(s)).length + 1;
@@ -20,7 +18,7 @@ describe('packTurns', () => {
     expect(packTurns(history, budget, policy)).toEqual({ messages: ['user two', 'agent two'] });
   });
 
-  it('truncates entries and keeps observations reindexed to the retained slice', () => {
+  it('keeps observations reindexed to the retained slice', () => {
     const history: Entry<{ tag: string }>[] = [
       'user one',
       { text: 'agent one', context: { tag: 'o1' } },
@@ -40,33 +38,6 @@ describe('packTurns', () => {
     });
   });
 
-  it('keeps the latest request and the newest consecutive event events', () => {
-    const history = ['user old', 'agent old', 'user req', 'event dropped', 'event kept'];
-    const budget = base + cost('user req') + cost('event kept');
-    expect(packTurns(history, budget, policy)).toEqual({ messages: ['user req', 'event kept'] });
-  });
-
-  it('keeps the request observation through the tail fallback, reindexed', () => {
-    const history: Entry<{ origin: string }>[] = [
-      'user old',
-      'agent old',
-      { text: 'user req', context: { origin: 'today' } },
-      'event dropped',
-      'event kept',
-    ];
-    const budget =
-      base +
-      ',"observations":[]'.length +
-      cost('user req') +
-      new TextEncoder().encode(JSON.stringify({ origin: 'today', turn: 0 })).length +
-      1 +
-      cost('event kept');
-    expect(packTurns(history, budget, policy)).toEqual({
-      messages: ['user req', 'event kept'],
-      observations: [{ turn: 0, origin: 'today' }],
-    });
-  });
-
   it('never lets a context field named turn shadow the message index', () => {
     const context = { turn: 9, tag: 'x' };
     const history: Entry<{ turn: number; tag: string }>[] = [{ text: 'agent noted', context }, 'user two'];
@@ -75,11 +46,6 @@ describe('packTurns', () => {
     // turn is reserved: the index wins on the wire and is consumed on restore.
     const restored = unpackTurns<{ turn: number; tag: string }>(packed);
     expect(restored[0]).toEqual({ text: 'agent noted', context: { tag: 'x' } });
-  });
-
-  it('accepts an injected measure to price entries in another unit', () => {
-    const history = ['user a', 'agent a', 'user b'];
-    expect(packTurns(history, 3, { ...policy, measure: () => 1 })).toEqual({ messages: history });
   });
 
   it('returns empty messages for empty history', () => {
@@ -152,35 +118,6 @@ describe('envelope bound', () => {
     });
   });
 
-  it('never exceeds the byte budget when the fallback retains tail entries', () => {
-    const history = ['user req', 'event kept'];
-    const exact = new TextEncoder().encode(JSON.stringify({ messages: ['user req', 'event kept'] })).length;
-    // One byte short of both entries — only the request fits.
-    expect(packTurns(history, exact - 1, policy)).toEqual({ messages: ['user req'] });
-    expect(packTurns(history, exact, policy)).toEqual({ messages: ['user req', 'event kept'] });
-  });
-
-  it('charges the observations key to the first retained tail observation', () => {
-    // A string request carries no observation — the first retained tail
-    // observation pays `,"observations":[...]` itself, so a budget one byte
-    // short drops the tail entry instead of silently shedding the context.
-    const history: Entry<{ tag: string }>[] = [
-      'user old',
-      'agent old',
-      'user req',
-      'agent mid',
-      { text: 'event kept', context: { tag: 'o' } },
-    ];
-    const exact = new TextEncoder().encode(
-      JSON.stringify({ messages: ['user req', 'event kept'], observations: [{ tag: 'o', turn: 1 }] }),
-    ).length;
-    expect(packTurns(history, exact - 1, policy)).toEqual({ messages: ['user req'] });
-    expect(packTurns(history, exact, policy)).toEqual({
-      messages: ['user req', 'event kept'],
-      observations: [{ tag: 'o', turn: 1 }],
-    });
-  });
-
   it('keeps the request when only its observation overflows the budget', () => {
     const history: Entry<{ tag: string }>[] = [
       'user old',
@@ -191,37 +128,6 @@ describe('envelope bound', () => {
     // observation is dropped rather than the whole history.
     const exact = new TextEncoder().encode(JSON.stringify({ messages: ['user req'] })).length;
     expect(packTurns(history, exact, policy)).toEqual({ messages: ['user req'] });
-  });
-
-  it('prices a fallback tail observation at its real output position', () => {
-    // The request turn cannot fit whole ('agent mid' is not a tail entry),
-    // so the fallback keeps the request plus the newest tail entries. The
-    // retained observation lands at turn 1 — estimating it at the full
-    // history length would overprice the digit and drop a fitting entry.
-    const history: Entry<{ tag: string }>[] = [
-      ...Array.from({ length: 7 }, (_, i) => `user old ${i}`),
-      'user req',
-      'agent mid',
-      { text: 'event kept', context: { tag: 'o' } },
-    ];
-    const exact = new TextEncoder().encode(
-      JSON.stringify({ messages: ['user req', 'event kept'], observations: [{ tag: 'o', turn: 1 }] }),
-    ).length;
-    expect(packTurns(history, exact, policy)).toEqual({
-      messages: ['user req', 'event kept'],
-      observations: [{ tag: 'o', turn: 1 }],
-    });
-  });
-
-  it('prices observations through a custom measure in the same unit', () => {
-    const history: Entry<{ tag: string }>[] = ['user two', { text: 'agent noted', context: { tag: 'x'.repeat(500) } }];
-    const policy = {
-      maxTextLength: 100,
-      startsTurn: (text: string) => text.startsWith('user'),
-      measure: () => 1,
-    };
-    // The 500-byte observation costs one unit like any other priced payload.
-    expect(packTurns(history, 3, policy).observations).toEqual([{ turn: 1, tag: 'x'.repeat(500) }]);
   });
 });
 
@@ -242,7 +148,7 @@ it('budgets exact UTF-8 bytes when shifted observation turn indexes cross 2-digi
   const history: Entry<{ tag: string }>[] = [];
   for (let i = 0; i < 60; i++) {
     history.push('user ' + i);
-    history.push({ text: 'reply ' + i, context: { tag: 'obs-' + i } });
+    history.push({ text: '回答 "🍷"\n' + i, context: { tag: 'obs-' + i } });
   }
   const full = {
     messages: history.map(entry => (typeof entry === 'string' ? entry : entry.text)),

@@ -44,7 +44,6 @@ export async function runModelTurn(text: string, state: PackedTurns<Observation>
   entries.push(text);
   function historyMessages() {
     const packed = packTurns(entries.slice(options.start), contextBytes, {
-      maxTextLength: Number.MAX_SAFE_INTEGER,
       startsTurn: (_text, entry) => typeof entry === 'string' || entry.context.role !== 'assistant',
     });
     const rendered = unpackTurns(packed).map(renderEntry);

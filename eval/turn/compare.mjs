@@ -79,7 +79,6 @@ for (const n of [1, room, room + 1, 16384]) {
   const prior = [['x'.repeat(n), ''], latest];
   const questions = new Set([prior[0][0], latest[0], question]);
   const packed = packTurns([...prior.flat(), question], 16384, {
-    maxTextLength: Number.MAX_SAFE_INTEGER,
     startsTurn: text => questions.has(text),
   });
   withTurn(2, [], step => {

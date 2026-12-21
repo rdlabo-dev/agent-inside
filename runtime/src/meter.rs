@@ -14,6 +14,19 @@ pub extern "C" fn buffer(size: usize) -> *mut u8 {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn batch_length() -> usize {
+    BUFFER.with_borrow(|bytes| {
+        serde_json::from_slice::<Vec<usize>>(bytes)
+            .map_or(0, |sizes| crate::compaction::batch_length(&sizes))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn admit_checkpoint(advanced: bool, before: usize, after: usize) -> bool {
+    crate::compaction::admit(advanced, before, after)
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn chat_previews() -> usize {
     transform(crate::chat_previews::pairs)
 }

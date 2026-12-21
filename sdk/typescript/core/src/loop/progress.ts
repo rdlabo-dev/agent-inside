@@ -1,4 +1,4 @@
-import { Outcome } from './abi.js';
+import { Offer, Outcome } from './abi.js';
 import { runtime } from '../wasm.js';
 import prompts from './prompts.js';
 import type { Repair } from './repair.js';
@@ -46,15 +46,16 @@ export function turnProgress() {
       return !!core.can_generate(remaining, hasTool, reply === 'text');
     },
     get selection() {
+      const mask = core.selection();
       return {
-        all: !!core.offers_all(),
-        reads: !!core.offers_reads(),
-        replies: !!core.offers_replies(),
-        required: core.offers_named() ? selected : undefined,
+        all: !!(mask & (1 << Offer.All)),
+        reads: !!(mask & (1 << Offer.Reads)),
+        replies: !!(mask & (1 << Offer.Replies)),
+        required: mask & (1 << Offer.Named) ? selected : undefined,
       };
     },
     get replyOnly() {
-      return !core.offers_reads() && !core.offers_named();
+      return !(core.selection() & ((1 << Offer.Reads) | (1 << Offer.Named)));
     },
     get repair() {
       const reason = repairs[core.outcome()];

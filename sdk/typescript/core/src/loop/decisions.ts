@@ -145,6 +145,13 @@ export function decisions(
         );
         if (typeof draft !== 'string' || !draft.trim() || draft.length > maxSummaryLength || signal?.aborted)
           return previous;
+        // Only a complete draft without previous constraints is a lower bound on the reviewed handoff.
+        if (
+          turns === batch.turns &&
+          !previous?.constraints?.length &&
+          !measureHandoff(memory, { through: batch.through, summary: draft.trim() }).accepted
+        )
+          return previous;
         const verdict = await inspectProposal({ ...source, summary: draft }, check, pins.review(turns, first));
         if (verdict !== 'accept' || signal?.aborted) return previous;
         summary = draft.trim();
