@@ -718,6 +718,34 @@ the first proposal in every failure. A scripted SDK replay confirmed that
 both lookup and retry allow the same valid read again. Arguments rejects
 an identical argument signature. Clarify and blocked move to replies.
 
+#### Release checks for follow-up reads
+
+Run `node eval/after-read.mjs` after building. The AI SDK replay uses 119
+synthetic tools. It scripts the next operation for a single lookup, comparison,
+lookup by a returned ID, cursor pagination, read then reserve, user steering,
+and fallback from an empty result. Only the synthetic reservation writes.
+The grader checks actual handler arguments and order. A blocked turn stops
+early, so low totals alone do not indicate success.
+
+| Offer after each read | Completed / 7 | Mock generations | Tool JSON bytes |
+| --- | ---: | ---: | ---: |
+| Existing offer | 7 | 19 | 479,769 |
+| Same read and known find-to-stock link | 5 | 18 | 179,945 |
+| Answer only | 1 | 14 | 176,771 |
+| Answer then request the full offer if needed | 7 | 25 | 328,287 |
+
+The second policy loses the write and empty-result fallback. Reselection
+assumes the model always knows when to ask again. The mock adapter counts
+each second request, outside the runtime step budget. Bytes include the
+first request and exclude message history and provider framing. Keep the
+current offer until measured end-to-end cost and quality justify a change.
+
+Run `node eval/journeys/review-frequency.mjs` for the current scripted
+controls. The scripted provider leaves the initial selection open. B
+blocks both unrelated reads. C and D reach both synthetic handlers even
+though the store ID is valid. No private records are returned. Keep read
+review enabled. The live measurements below used earlier builds.
+
 #### Frequency experiment
 
 The letters below denote **frequency**, independent of the earlier
