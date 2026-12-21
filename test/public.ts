@@ -1,0 +1,34 @@
+import { createAgent } from '@agent-inside/core'
+import type { LanguageModelV4 } from '@ai-sdk/provider'
+import { booking, tables } from './tools.ts'
+
+declare const model: LanguageModelV4
+const result: Promise<{ times: string[]; totalJPY: number }> = tables({ guests: 4 })
+createAgent({ model, tools: { tables } }).run('four?')
+const agent = createAgent({ model, tools: { tables, booking } })
+agent.run('my booking?', { context: { allowed: true } })
+// @ts-expect-error the host must supply a private context
+agent.run('my booking?')
+// @ts-expect-error the host must supply a private context
+booking({})
+// @ts-expect-error guest count must be numeric
+tables({ guests: '4' })
+import { createMcpServer } from '@agent-inside/mcp'
+const server = createMcpServer({ name: 'venue', version: '1', tools: { tables, booking } })
+declare const request: Request
+server.handle(request, { context: { allowed: true } })
+// @ts-expect-error private reads require host context
+server.handle(request)
+
+import { bookingTools } from './booking.ts'
+import type { ThreadStorage } from '@agent-inside/core'
+declare const storage: ThreadStorage
+declare const guest: Parameters<typeof bookingTools.booking>[1]['context']
+const saved = createAgent({ model, tools: bookingTools, storage, version: '1' }).thread()
+saved.run('Change my booking', { context: guest })
+saved.resume({ interruptId: 'abc', approved: true }, { context: guest })
+saved.restore({ context: guest })
+// @ts-expect-error the chat action cannot be invoked like a read
+bookingTools.update({ guests: 4 })
+// @ts-expect-error a write cannot be registered on a read-only MCP transport
+createMcpServer({ name: 'venue', version: '1', tools: bookingTools })

@@ -1,33 +1,17 @@
-[build-system]
-requires = ["maturin>=1.9,<2"]
-build-backend = "maturin"
-
 [project]
 name = "agent-inside"
-version = "0.2.0"
-description = "Run typed Python tools with an application-controlled agent and a shared Rust runtime"
-readme = "README.md"
-license = "MIT"
-license-files = ["LICENSE"]
+version = "0.0.0"
 requires-python = ">=3.12"
-classifiers = [
-    "Programming Language :: Python :: 3.12",
-    "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.14",
-    "Programming Language :: Python :: 3.15",
-    "Programming Language :: Python :: Implementation :: CPython",
-    "Programming Language :: Rust",
-]
-
-[project.urls]
-Documentation = "https://github.com/rdlabo-dev/agent-inside/blob/main/docs/python/README.md"
-Repository = "https://github.com/rdlabo-dev/agent-inside"
-Issues = "https://github.com/rdlabo-dev/agent-inside/issues"
+dependencies = ["pydantic==2.14.4"]
 
 [project.optional-dependencies]
-mcp = ["mcp>=2.3,<3"]
+mcp = ["mcp==2.4.0"]
+
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
 
 [tool.maturin]
 manifest-path = "../../runtime/Cargo.toml"
-python-source = "."
 module-name = "agent_inside._turn"
+python-source = "."

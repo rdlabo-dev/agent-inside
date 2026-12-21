@@ -1,6 +1,0 @@
-[
-  { "current": ["read", "staff"], "visible": ["tables"] },
-  { "current": ["staff"], "visible": [] },
-  { "current": [], "visible": [] },
-  { "current": ["read"], "visible": ["tables"] }
-]

@@ -1,123 +1,18 @@
 {
   "name": "@agent-inside/core",
-  "version": "0.2.0",
-  "private": false,
-  "description": "Add an AI assistant to your TypeScript app with tools, model routing, reviewed tool calls, conversation memory and per-turn usage.",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/rdlabo-dev/agent-inside.git",
-    "directory": "sdk/typescript/core"
-  },
-  "keywords": [
-    "ai",
-    "assistant",
-    "tool-calling",
-    "model-routing",
-    "typescript"
-  ],
+  "version": "0.0.0",
   "type": "module",
-  "sideEffects": false,
-  "imports": {
-    "#turn-wasm": {
-      "types": "./src/loop/wasm-module.d.ts",
-      "workerd": "./worker.mjs",
-      "default": "./dist/embedded.js"
-    }
-  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    },
-    "./provider": {
-      "types": "./dist/provider.d.ts",
-      "default": "./dist/provider.js"
-    },
-    "./client": {
-      "types": "./dist/client.d.ts",
-      "default": "./dist/client.js"
-    },
-    "./cloudflare": {
-      "types": "./dist/providers/cloudflare/binding.d.ts",
-      "default": "./dist/providers/cloudflare/binding.js"
-    },
-    "./tools": {
-      "types": "./dist/tools.d.ts",
-      "default": "./dist/tools.js"
-    },
-    "./ai-sdk": {
-      "types": "./dist/ai-sdk.d.ts",
-      "default": "./dist/ai-sdk.js"
-    },
-    "./openrouter": {
-      "types": "./dist/providers/openrouter/decisions.d.ts",
-      "default": "./dist/providers/openrouter/decisions.js"
-    },
-    "./vercel": {
-      "types": "./dist/providers/vercel/decisions.d.ts",
-      "default": "./dist/providers/vercel/decisions.js"
     }
   },
-  "types": "./dist/index.d.ts",
   "files": [
-    "dist",
-    "turn.wasm",
-    "worker.mjs",
-    "README.md",
-    "LICENSE",
-    "src",
-    "!src/**/*.spec.ts"
+    "dist"
   ],
-  "engines": {
-    "node": ">=22.0.0"
-  },
   "dependencies": {
-    "@standard-schema/spec": "^1.1.0",
-    "@types/json-schema": "^7.0.15",
-    "eventsource-parser": "^3.1.0"
-  },
-  "devDependencies": {
-    "@ai-sdk/anthropic": "4.0.125",
-    "@ai-sdk/google": "4.0.146",
-    "@ai-sdk/google-vertex": "5.0.169",
-    "@ai-sdk/openai": "4.0.141",
-    "@ai-sdk/provider-utils": "5.0.96",
-    "@cloudflare/workers-types": "4.20260702.1",
-    "@openrouter/ai-sdk-provider": "3.1.0",
-    "@openrouter/sdk": "1.4.25",
-    "@types/node": "^22.19.0",
-    "@valibot/to-json-schema": "^1.8.1",
-    "ai": "7.1.15",
-    "typescript": "7.1.2",
-    "valibot": "^1.6.0",
-    "vitest": "4.1.12",
-    "zod": "4.6.7"
-  },
-  "peerDependencies": {
-    "@ai-sdk/provider-utils": "^5.0.96",
-    "ai": "^7.1.15",
-    "zod": "^4.5.4"
-  },
-  "peerDependenciesMeta": {
-    "@ai-sdk/provider-utils": {
-      "optional": true
-    },
-    "ai": {
-      "optional": true
-    },
-    "zod": {
-      "optional": true
-    }
-  },
-  "scripts": {
-    "test": "npm run build && npm run test:built",
-    "test:built": "node --test test/*.test.mjs",
-    "prebuild": "node ../../../scripts/clean-dist.mjs",
-    "build": "tsc -p tsconfig.build.json && node build-wasm.mjs",
-    "typecheck": "tsc --noEmit",
-    "prepack": "npm run build",
-    "verify": "npm run build && npm run verify:built",
-    "verify:built": "npm run typecheck && npm run test:built && vitest run src"
+    "zod": "4.6.7",
+    "@ai-sdk/provider": "4.0.43"
   }
 }

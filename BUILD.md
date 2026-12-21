@@ -1,0 +1,117 @@
+# Standalone Agent Inside SDK
+
+This branch starts with an empty tree. It builds a shared Rust turn engine, TypeScript core and MCP packages, and a Python wheel. It adds chat actions to the standalone read SDK at `ddaa533`. No older Agent Inside installation, checkout, patch or prebuilt Wasm is used.
+
+## Build and check
+
+The tested host is Linux x86-64 with Node 24, npm, uv, CPython 3.12 and a Rust toolchain supporting edition 2024. Install the Wasm target and matching bindgen CLI once.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.105 --locked
+./setup.sh
+./check.sh
+```
+
+Use `./build.sh` after editing sources. The Python tests import the installed wheel. The agent loads the extension on its first turn. TypeScript loads the newly compiled Wasm only when running a turn. Test model calls and official MCP clients run locally without an API key or listener.
+
+## One read used three ways
+
+The complete definitions are in [test/tools.ts](test/tools.ts) and [test/tools.py](test/tools.py). Both publish the times as an array and the total as an integer. The private note is excluded by the output contract. Keep the output contract explicit and JSON-compatible.
+
+```ts
+import { createAgent } from '@agent-inside/core'
+import { createMcpServer } from '@agent-inside/mcp'
+import { tables } from './test/tools.ts'
+
+const tools = { tables }
+const available = await tables({ guests: 4 })
+const agent = createAgent({ model, tools })
+const answer = await agent.run('A table for four tonight?')
+const mcp = createMcpServer({ name: 'venue', version: '1', tools })
+```
+
+Supply an AI SDK `LanguageModelV4` implementation with function calling. The adapter uses the same model for review. See [test/agent.mjs](test/agent.mjs) for the offline example.
+
+```python
+from agent_inside import Agent
+from agent_inside.mcp import create_mcp_server
+from agent_inside.providers import chat
+from test.tools import tables
+
+tools = [tables]
+available = tables(4)
+agent = Agent(chat(client.chat.completions.create, model=model_id), tools=tools)
+answer = await agent.run("A table for four tonight?")
+mcp = create_mcp_server("venue", version="1", tools=tools, allowed_hosts=["demo.test"])
+```
+
+The Python adapter takes a host-owned Chat Completions client. See [test/agent.py](test/agent.py). MCP is an optional Python dependency.
+
+## From a question to a confirmed change
+
+An in-memory `agent.thread()` holds the conversation for that handle. Pass storage to reopen a conversation across requests. The booking examples use one side-effect-free calculation for a quote and a binding preview. Use `preview` to keep that calculation available only for confirmation. Use `previewInChat` or `preview_in_chat` when its public fields may also be returned to the model as an estimate.
+
+### TypeScript
+
+[Booking tools](test/booking.ts) · [SQLite host](test/worker.mjs)
+
+```ts
+import { bookingTools } from './test/booking.ts'
+
+const agent = createAgent({ model, tools: bookingTools, storage, version: 'booking-v1' })
+const thread = agent.thread()
+const quote = await thread.run('What if I changed my booking to four?', { context })
+const offer = await thread.run('Go ahead.', { context })
+
+// On reopening, after the host authorizes the saved ID for this guest
+const reopened = agent.thread({ id: thread.id })
+const state = await reopened.restore({ context })
+
+// From a guest's explicit decision on the displayed interrupt
+async function onClick(interruptId: string, approved: boolean) {
+  return reopened.resume({ interruptId, approved }, { context })
+}
+```
+
+### Python
+
+[Booking tools](test/booking.py) · [SQLite host](test/worker.py). Run with `test` on the Python module path.
+
+```python
+from booking import booking_tools
+
+agent = Agent(model, tools=booking_tools, storage=storage, version="booking-v1")
+thread = agent.thread()
+quote = await thread.run("What if I changed my booking to four?", context=context)
+offer = await thread.run("Go ahead.", context=context)
+
+reopened = agent.thread(id=thread.id)
+state = await reopened.restore(context=context)
+
+async def on_click(interrupt_id, approved):
+    return await reopened.resume(interrupt_id=interrupt_id, approved=approved, context=context)
+```
+
+### What the host guarantees
+
+- Use a fresh, authenticated context for each call. Scope the store and service to the authorized guest and resource. An ID and a matching tool list cannot establish identity.
+- An action needs an exclusive thread lock, durable storage and a contract version. Change that version when the meaning of a stored operation changes. TypeScript uses `withLock`, `load` and `save`. Python uses an async context manager yielding a row with `load` and `save`. Each save must commit before it returns, even if a later step crashes. The SQLite fixtures separate the lock from the data transaction.
+- Show the full interrupt, including warnings and expiry. The runtime sets a 15-minute deadline. Approval repeats the preview and compares revision, summary, changes and warnings. Changed terms require a fresh interrupt. A refusal closes the offer without dispatch.
+- The business service must check current authority and the expected revision and enforce uniqueness of the operation key atomically. A successful callback must mean a committed change. Return `{status: "version_conflict"}` only if the service has ruled out any effect. Other ambiguous failures must raise. Success values are checked against the action's output schema.
+- Restore can look up a receipt using the original key. Supply `reconcile` for that service lookup. Report `completed` only with a matching receipt or `not_executed` only when the original operation can never commit. Missing or inconclusive evidence leaves the thread blocked with `outcome_unknown`. A crash after the claim and before dispatch can also require service-side resolution. Opening a thread never issues a second write.
+- Restore returns the open interrupt, a recovery status or no open operation. An empty result cannot prove success. Check `actionStatus` or `action_status` after a click. A repeated identical decision can return the most recent receipt. A stale or opposite decision cannot write.
+
+### Stored state and tests
+
+Rust records completed question and answer pairs and the authorized catalog. Approval adds the current question, operation key, call, terms and expiry. Before dispatch the operation retains just its state, key, name and question. The question becomes part of the dialogue at resolution. Only the last decision key and status are needed for redelivery.
+
+[test/journey.py](test/journey.py) starts a fresh process for each request. It counts service attempts separately from commits, forces process exits before and after the durable claim and service write, and checks conversation continuity after recovery. The lost reply and updated quote scenarios also switch languages for the decision and return to the original binding for restoration.
+
+## Ownership and limits
+
+- Rust owns single-turn progression, correction after rejection, duplicate read suppression and stopping after five generation requests. A plain reply skips review. Each proposed read must pass input validation and review. Only accepted results become evidence.
+- The host owns identity and business authorization. Resolve trusted context for every request. Use a scoped service that enforces its own access rules. An enabled predicate controls visibility and is checked again around execution. MCP requires an explicit grant for every registered tool. The transport adapters do not issue or verify OAuth tokens.
+- The tests exercise legacy and 2026-07-28 Streamable HTTP clients, including private read revocation, bad inputs, array output and object output. The adapters cover read tools only. They do not implement a complete authorization server or certify every protocol feature.
+- The action path is private to chat. MCP accepts read tools only. The store uses the new snapshot format. No migration from previous SDK versions is included. History grows with completed exchanges. No automatic compaction is enabled.
+- [test/cases.json](test/cases.json) supplies the same scripted provider steps and expected service calls to both bindings. This measures control flow and forbidden dispatches. Live model accuracy, billed tokens and latency remain unmeasured.

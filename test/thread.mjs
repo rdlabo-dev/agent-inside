@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict'
+import { MockLanguageModelV4 } from 'ai/test'
+import { createAgent } from '@agent-inside/core'
+
+const model = new MockLanguageModelV4({
+  modelId: 'offline',
+  async doGenerate({ prompt }) {
+    const prior = prompt.slice(1, -1).map((m) => m.content[0].text)
+    const text = prior.length ? prior.join('/') : 'How many guests?'
+    return {
+      content: [{ type: 'text', text }],
+      finishReason: { unified: 'stop' },
+      usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+      warnings: [],
+    }
+  },
+})
+const thread = createAgent({ model }).thread()
+const [first, second] = await Promise.all([thread.run('Table'), thread.run('Four')])
+assert.equal(first.threadId, thread.id)
+assert.equal(second.text, 'Table/How many guests?')

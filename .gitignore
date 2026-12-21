@@ -16,3 +16,6 @@ __pycache__/
 /sdk/typescript/mcp/src/access.generated.ts
 /sdk/typescript/*/src/options.generated.ts
 /sdk/typescript/mcp/src/adapter.generated.ts
+
+/runtime/target/
+*.so

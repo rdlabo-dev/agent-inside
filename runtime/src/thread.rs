@@ -1,0 +1,424 @@
+use super::*;
+use serde::{Deserialize, Serialize};
+
+const APPROVAL_MS: u64 = 15 * 60 * 1000;
+
+#[derive(Serialize, Deserialize, PartialEq)]
+struct Terms {
+    revision: String,
+    summary: String,
+    changes: serde_json::Map<String, Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    warnings: Option<Vec<String>>,
+}
+
+impl Terms {
+    fn public(&self) -> Value {
+        let mut result = json!(self);
+        result.as_object_mut().unwrap().remove("revision");
+        result
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+enum Action {
+    Pending {
+        id: String,
+        question: String,
+        call: Value,
+        terms: Terms,
+        expires: u64,
+    },
+    Claimed {
+        id: String,
+        question: String,
+        name: String,
+    },
+    Receipt {
+        id: String,
+        status: String,
+    },
+}
+
+impl Action {
+    fn interrupt(&self) -> Value {
+        let Self::Pending {
+            id, terms, expires, ..
+        } = self
+        else {
+            unreachable!()
+        };
+        let mut out = terms.public();
+        out["interruptId"] = json!(id);
+        out["expiresAt"] = json!(expires);
+        out
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Row {
+    id: String,
+    tools: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    version: Option<String>,
+    history: Vec<[String; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    action: Option<Action>,
+}
+
+pub(super) struct Session {
+    row: Row,
+    question: String,
+    // Each permitted action specifies whether its preview is visible in chat.
+    actions: std::collections::BTreeMap<String, bool>,
+    next_id: String,
+}
+
+fn conflict() -> Value {
+    json!({"stop":"thread_conflict"})
+}
+
+impl Session {
+    fn load(input: &Value) -> Option<Self> {
+        let id = input["id"].as_str()?.to_owned();
+        let tools: Vec<String> = serde_json::from_value(input["tools"].clone()).ok()?;
+        let actions: std::collections::BTreeMap<String, bool> =
+            serde_json::from_value(input["actions"].clone()).ok()?;
+        let version = input["version"].as_str().map(str::to_owned);
+        if !actions.is_empty() && version.as_deref().is_none_or(|v| v.trim().is_empty()) {
+            return None;
+        }
+        let row = match (&input["saved"], input["fresh"].as_bool()?) {
+            (Value::Null, true) => Row {
+                id,
+                tools,
+                version,
+                history: vec![],
+                action: None,
+            },
+            (data, false) => {
+                let saved: Row = serde_json::from_value(data.clone()).ok()?;
+                if saved.id != id || saved.tools != tools || saved.version != version {
+                    return None;
+                }
+                saved
+            }
+            _ => return None,
+        };
+        Some(Self {
+            row,
+            actions,
+            question: input["question"].as_str().unwrap_or_default().to_owned(),
+            next_id: input["nextId"].as_str()?.to_owned(),
+        })
+    }
+
+    pub fn prior(&self) -> Value {
+        json!(self.row.history)
+    }
+
+    pub fn finish(&mut self, text: &str) -> Value {
+        self.row
+            .history
+            .push([std::mem::take(&mut self.question), text.to_owned()]);
+        json!({"save":self.row,"complete":text})
+    }
+
+    fn resolve(&mut self, status: &str) -> Value {
+        let (id, question) = match self.row.action.take() {
+            Some(Action::Claimed { id, question, .. })
+                if matches!(status, "completed" | "not_executed") =>
+            {
+                (id, question)
+            }
+            Some(Action::Pending { id, question, .. }) if status == "declined" => (id, question),
+            _ => return conflict(),
+        };
+        self.question = question;
+        self.row.action = Some(Action::Receipt {
+            id,
+            status: status.into(),
+        });
+        let text = match status {
+            "completed" => "Action completed.",
+            "declined" => "Action declined.",
+            _ => "Action not executed.",
+        };
+        let mut result = self.finish(text);
+        result["status"] = json!(status);
+        result
+    }
+}
+
+impl Turn {
+    pub(super) fn open(&mut self, input: Value) -> Value {
+        if input.is_null() {
+            return self.generate("");
+        }
+        let Some(session) = Session::load(&input) else {
+            return conflict();
+        };
+        self.session = Some(session);
+        let s = self.session.as_mut().unwrap();
+        let Some(now) = input["now"].as_u64() else {
+            return conflict();
+        };
+        let restore = input["op"] == "restore";
+        if input["op"] == "run" {
+            if s.question.trim().is_empty() {
+                return conflict();
+            }
+            match &s.row.action {
+                Some(Action::Pending { expires, .. }) if *expires > now => return conflict(),
+                Some(Action::Claimed { .. }) => return conflict(),
+                _ => s.row.action = None,
+            }
+            return self.generate("");
+        }
+        let decision = &input["decision"];
+        let approved = decision["approved"].as_bool();
+        if !restore && (input["op"] != "resume" || approved.is_none()) {
+            return conflict();
+        }
+        match &s.row.action {
+            Some(Action::Pending {
+                id, expires, call, ..
+            }) if *expires > now
+                && s.actions
+                    .contains_key(call["name"].as_str().unwrap_or_default()) =>
+            {
+                if restore {
+                    return json!({"interrupt":s.row.action.as_ref().unwrap().interrupt()});
+                }
+                if decision["interruptId"] != *id {
+                    return conflict();
+                }
+                if approved == Some(false) {
+                    return s.resolve("declined");
+                }
+                self.phase = Phase::Preview(call.clone(), false);
+                json!({"preview":call})
+            }
+            Some(Action::Receipt { id, status })
+                if !restore
+                    && decision["interruptId"] == *id
+                    && approved == Some(status != "declined") =>
+            {
+                json!({"status":status,"complete":s.row.history.last().map(|h| &h[1])})
+            }
+            Some(Action::Claimed { id, name, .. }) if restore && s.actions.contains_key(name) => {
+                // Only restore can request a receipt. A repeated click never reclaims a write.
+                self.phase = Phase::Outcome;
+                json!({"lookup":name,"idempotencyKey":id})
+            }
+            Some(Action::Claimed { .. }) => conflict(),
+            _ if restore => json!({"empty":true}),
+            _ => conflict(),
+        }
+    }
+
+    pub(super) fn dispatch(&mut self, call: Value) -> Value {
+        if let Some(s) = &self.session {
+            let name = call["name"].as_str().unwrap_or_default();
+            let target = if s.actions.contains_key(name) {
+                Some(name)
+            } else {
+                name.strip_prefix("preview_")
+                    .filter(|n| s.actions.get(*n) == Some(&true))
+            };
+            if let Some(action) = target {
+                self.phase = Phase::Preview(call.clone(), name != action);
+                return json!({"preview":{"name":action,"args":call["args"]}});
+            }
+        }
+        self.phase = Phase::Read(call.clone());
+        json!({"read":call})
+    }
+
+    pub(super) fn preview(&mut self, call: Value, quote_only: bool, input: Value) -> Value {
+        let Ok(terms) = serde_json::from_value::<Terms>(input["terms"].clone()) else {
+            return conflict();
+        };
+        let Some(now) = input["now"].as_u64() else {
+            return conflict();
+        };
+        if terms.revision.trim().is_empty()
+            || terms.summary.trim().is_empty()
+            || terms.changes.is_empty()
+        {
+            return conflict();
+        }
+        if quote_only {
+            self.phase = Phase::Read(call);
+            return self.advance(json!({"result":terms.public()}));
+        }
+        let s = self.session.as_mut().unwrap();
+        if let Some(Action::Pending {
+            id,
+            question,
+            expires,
+            terms: old,
+            ..
+        }) = &s.row.action
+        {
+            if now >= *expires {
+                return conflict();
+            }
+            s.question = question.clone();
+            if old == &terms {
+                // Write the non-executable claim durably before issuing a dispatch.
+                let name = call["name"].as_str().unwrap().to_owned();
+                self.phase = Phase::Claim(call, terms.revision, *expires);
+                s.row.action = Some(Action::Claimed {
+                    id: id.clone(),
+                    question: question.clone(),
+                    name,
+                });
+                return json!({"save":s.row,"claim":true});
+            }
+        }
+        let offer = Action::Pending {
+            id: s.next_id.clone(),
+            question: std::mem::take(&mut s.question),
+            call,
+            terms,
+            expires: now + APPROVAL_MS,
+        };
+        let interrupt = offer.interrupt();
+        s.row.action = Some(offer);
+        json!({"save":s.row,"interrupt":interrupt})
+    }
+
+    pub(super) fn claimed(
+        &mut self,
+        call: Value,
+        revision: String,
+        expires: u64,
+        input: Value,
+    ) -> Value {
+        let s = self.session.as_mut().unwrap();
+        let Some(Action::Claimed { id, .. }) = &s.row.action else {
+            return conflict();
+        };
+        if input["saved"] != true {
+            return conflict();
+        }
+        if !input["now"].as_u64().is_some_and(|now| now < expires) {
+            return s.resolve("not_executed");
+        }
+        self.phase = Phase::Outcome;
+        json!({"execute":call,"expectedVersion":revision,"idempotencyKey":id})
+    }
+
+    pub(super) fn outcome(&mut self, input: Value) -> Value {
+        match input["status"].as_str() {
+            Some(status @ ("completed" | "not_executed")) => {
+                self.session.as_mut().unwrap().resolve(status)
+            }
+            _ => json!({"stop":"outcome_unknown"}),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn request() -> Value {
+        json!({"id":"thread","fresh":true,"version":"1","nextId":"one","question":"Change seats","tools":["book"],"actions":{"book":false},"op":"run","now":10})
+    }
+    fn terms() -> Value {
+        json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4}},"warnings":["fee"],"private":"hidden"})
+    }
+    fn pending() -> Value {
+        let mut turn = Turn::new();
+        turn.advance(request());
+        turn.advance(json!({"calls":[{"name":"book","args":{"guests":4}}]}));
+        assert!(turn.advance(json!("accept")).get("preview").is_some());
+        let offer = turn.advance(json!({"terms":terms(),"now":10}));
+        assert_eq!(offer["interrupt"]["warnings"], json!(["fee"]));
+        assert!(!offer["interrupt"].to_string().contains("revision"));
+        assert!(!offer.to_string().contains("hidden"));
+        let mut open = request();
+        open["saved"] = offer["save"].clone();
+        open["fresh"] = json!(false);
+        open["op"] = json!("resume");
+        open["nextId"] = json!("two");
+        open["decision"] = json!({"approved":true,"interruptId":"one"});
+        open
+    }
+
+    #[test]
+    fn stale_foreign_expired_and_mismatched_requests_never_dispatch() {
+        let open = pending();
+        for (path, value) in [
+            ("/now", json!(10 + APPROVAL_MS)),
+            ("/id", json!("another")),
+            ("/version", json!("2")),
+            ("/tools", json!([])),
+            ("/actions", json!({})),
+            ("/decision/interruptId", json!("old")),
+            ("/decision/approved", json!("true")),
+            ("/op", json!("run")),
+        ] {
+            let mut change = open.clone();
+            *change.pointer_mut(path).unwrap() = value;
+            assert_eq!(Turn::new().advance(change), conflict());
+        }
+    }
+
+    #[test]
+    fn recheck_all_terms_and_deadline_before_writing() {
+        for (field, value) in [
+            ("revision", json!("s")),
+            ("warnings", json!([])),
+            ("summary", json!("Other")),
+            ("changes", json!({"amount":42})),
+        ] {
+            let mut turn = Turn::new();
+            turn.advance(pending());
+            let mut new = terms();
+            new[field] = value;
+            let changed = turn.advance(json!({"terms":new,"now":11}));
+            assert_eq!(changed["interrupt"]["interruptId"], "two");
+            assert!(changed.get("execute").is_none());
+        }
+        let mut turn = Turn::new();
+        turn.advance(pending());
+        let claim = turn.advance(json!({"terms":terms(),"now":11}));
+        assert_eq!(claim["claim"], true);
+        assert!(claim.get("execute").is_none());
+        assert_eq!(
+            turn.advance(json!({"saved":true,"now":10+APPROVAL_MS}))["status"],
+            "not_executed"
+        );
+    }
+
+    #[test]
+    fn recovering_an_uncertain_write_never_dispatches_or_reopens_a_preview() {
+        let mut open = pending();
+        let mut turn = Turn::new();
+        turn.advance(open.clone());
+        let saved = turn.advance(json!({"terms":terms(),"now":15}))["save"].take();
+        assert_eq!(
+            turn.advance(json!({"saved":true,"now":16}))["idempotencyKey"],
+            "one"
+        );
+        open["saved"] = saved;
+        assert_eq!(Turn::new().advance(open.clone()), conflict());
+        open["op"] = json!("run");
+        assert_eq!(Turn::new().advance(open.clone()), conflict());
+        open["op"] = json!("restore");
+        open["now"] = json!(APPROVAL_MS + 100);
+        let mut recovery = Turn::new();
+        assert_eq!(
+            recovery.advance(open),
+            json!({"lookup":"book","idempotencyKey":"one"})
+        );
+        assert_eq!(
+            recovery.advance(json!({"status":"unknown"})),
+            json!({"stop":"outcome_unknown"})
+        );
+    }
+}
