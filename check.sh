@@ -1,0 +1,62 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+export PYO3_PYTHON="$PWD/.venv/bin/python"
+npm run lint
+npm run format:check
+.venv/bin/ruff check
+.venv/bin/ruff format --check
+.venv/bin/python sdk/python/check_imports.py
+(
+  cd runtime
+  cargo fmt --check
+  cargo clippy --locked --all-targets -- -D warnings
+  cargo arc --include-tests --include-reexports check
+)
+cargo test --locked --manifest-path runtime/Cargo.toml
+# Exercise only what a consumer can install. Keep the checkout out of module resolution.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+unset NODE_PATH PYTHONPATH
+packs=$(npm pack ./sdk/typescript/core ./sdk/typescript/mcp ./sdk/typescript/auth --pack-destination dist --silent)
+for pack in $packs; do cp "dist/$pack" "$tmp/"; done
+cp -R test tsconfig.json dist/agent_inside-*.whl "$tmp/"
+node -p 'JSON.stringify({private:true,type:"module",devDependencies:require("./package.json").devDependencies})' > "$tmp/package.json"
+# Run the two published quickstarts outside the checkout as consumers.
+sed -n '/^```js$/,/^```$/p' docs/README.md | sed '1d;$d' > "$tmp/lookup.mjs"
+sed -n '/^```python$/,/^```$/p' docs/README.md | sed '1d;$d' > "$tmp/lookup.py"
+cd "$tmp"
+uv venv --python 3.12 .venv
+export PATH="$PWD/.venv/bin:$PWD/node_modules/.bin:$PATH"
+npm install --ignore-scripts --no-audit --no-fund --omit=dev --save-exact zod@4.5.4 ./agent-inside-core-*.tgz
+uv pip install ./*.whl
+test ! -d node_modules/@modelcontextprotocol
+python -c 'from importlib.util import find_spec; assert find_spec("mcp") is None'
+test "$(node lookup.mjs)" = 20000
+test "$(python lookup.py)" = 20000
+node test/direct.mjs
+node test/app-journeys.mjs
+python -B test/direct.py
+
+npm install --ignore-scripts --no-audit --no-fund ./agent-inside-mcp-*.tgz ./agent-inside-auth-*.tgz
+uv pip install "./$(basename ./*.whl)[mcp]" httpx2==2.18.1 openai==3.74.1 google-genai==3.12.0
+tsc -p test --skipLibCheck false
+node test/agent.mjs
+python -B test/agent.py
+node test/model.mjs
+node test/providers.mjs
+python -B test/model.py
+python -B test/providers.py
+node test/auth.mjs
+node test/lookup.mjs
+python -B test/lookup.py
+node test/mcp-read.mjs
+python -B test/mcp_read.py
+node test/mcp-change.mjs
+python -B test/mcp_change.py
+node test/thread.mjs
+node test/approval.mjs
+python -B test/app_http.py
+node test/compare.mjs
+python -B test/thread.py
+python -B test/journey.py

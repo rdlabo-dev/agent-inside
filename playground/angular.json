@@ -18,7 +18,7 @@
             "baseHref": "./",
             "styles": ["src/theme.scss", "style.css"],
             "assets": [
-              { "glob": "{pyodide.mjs,pyodide.asm.mjs,pyodide.asm.wasm,pyodide-lock.json,python_stdlib.zip}", "input": "node_modules/pyodide", "output": "pyodide" },
+              { "glob": "{pyodide.mjs,pyodide.asm.mjs,pyodide.asm.wasm,pyodide-lock.json,python_stdlib.zip,*.whl}", "input": "node_modules/pyodide", "output": "pyodide" },
               { "glob": "*.py", "input": "src/agent_inside", "output": "agent_inside" },
               { "glob": "*.{js,wasm,py}", "input": "python", "output": "python" },
               { "glob": "{tables,stock,shared,walkthrough}.{js,py}", "input": ".", "output": "examples" },

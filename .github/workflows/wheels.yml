@@ -2,31 +2,7 @@ name: Python wheels
 on:
   workflow_call:
   pull_request:
-    paths:
-      - 'runtime/**'
-      - 'sdk/python/**'
-      - 'docs/README.md'
-      - 'docs/python/**'
-      - 'sdk/typescript/core/**'
-      - 'test/python-client.mjs'
-      - 'test/sdk-contract.mjs'
-      - 'test/model-fixture.mjs'
-      - 'test/packed-contract.sh'
-      - 'test/conformance.test.mjs'
-      - 'sdk/typescript/auth/**'
-      - 'eval/replay.mjs'
-      - 'examples/typescript/support/**'
-      - 'package-lock.json'
-      - 'examples/python/**'
-      - 'test/fixtures/**'
-      - 'sdk/typescript/mcp/**'
-      - 'package.json'
-      - 'LICENSE'
-      - 'scripts/version.mjs'
-      - 'scripts/package-docs.mjs'
-      - 'scripts/wheels.mjs'
-      - '.github/workflows/wheels.yml'
-      - '.github/workflows/release.yml'
+    paths: ['runtime/**', 'sdk/python/**', 'test/**', 'LICENSE', '.github/workflows/**']
 concurrency:
   group: wheels-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -51,11 +27,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22.23.3
-          package-manager-cache: false
-      - run: node scripts/package-docs.mjs
+      - run: cp LICENSE sdk/python/LICENSE
       - name: Build a portable CPython wheel
         run: |
           rustup toolchain install 1.100.1 --profile minimal
@@ -72,64 +44,26 @@ jobs:
           cd sdk/python
           maturin build --release --locked \
             --interpreter python --out ../../wheels "$@"
-      - run: node scripts/wheels.mjs --check-docs
-      - name: Test the installed wheel on the minimum supported Python
-        if: runner.os == 'Linux'
+      - name: Exercise the distributed Python package
         run: |
-          python -m venv "$RUNNER_TEMP/minimum"
-          source "$RUNNER_TEMP/minimum/bin/activate"
           set -- wheels/*.whl
           test "$#" -eq 1
-          python -m pip install "$1[mcp]" 'openai>=3.74,<4' 'litellm>=1.114,<2'
+          python -m pip install "$1"
+          python test/direct.py
+          python test/agent.py
+          python test/model.py
+          python -m pip install "$1[mcp]" httpx2==2.18.1
           python -m pip check
-          python -I -m unittest discover -s sdk/python/tests
-          npm ci --no-audit --no-fund
-          sh test/packed-contract.sh
-      # Exercise the same stable-ABI wheel on the latest Python minor.
+          python test/mcp_read.py
+          python test/mcp_change.py
       - uses: actions/setup-python@v6
         with:
           python-version: '3.15'
-      - name: Verify the installed wheel with and without optional dependencies
-        run: |
-          python -m venv "$RUNNER_TEMP/consumer"
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            source "$RUNNER_TEMP/consumer/Scripts/activate"
-          else
-            source "$RUNNER_TEMP/consumer/bin/activate"
-          fi
-          set -- wheels/*.whl
-          test "$#" -eq 1
-          python -m pip install --no-index "$1"
-          python -I - <<'PY'
-          import json, platform, sys
-          from importlib.metadata import distribution
-          from pathlib import Path
-          wheel, = Path('wheels').glob('*.whl')
-          dist = distribution('agent-inside')
-          assert dist.version == json.loads(Path('package.json').read_text())['version']
-          assert wheel.name.startswith(f'agent_inside-{dist.version}-cp312-abi3-')
-          if sys.platform == 'linux':
-              arch = 'aarch64' if platform.machine().lower() in ('aarch64', 'arm64') else 'x86_64'
-              assert f'manylinux_2_17_{arch}' in wheel.name
-          elif sys.platform == 'win32':
-              assert wheel.name.endswith('win_amd64.whl')
-          else:
-              assert 'macosx_' in wheel.name and wheel.name.endswith('_arm64.whl')
-          assert {'mcp'} == set(dist.metadata.get_all('Provides-Extra', []))
-          PY
-          python -I examples/python/inventory.py
-          python -I -m unittest discover -s sdk/python/tests -p 'test_agent.py'
-          python -I -m unittest discover -s sdk/python/tests -p 'test_journeys.py'
-          python -I -m unittest discover -s sdk/python/tests -p 'test_invocation.py'
-          python -I examples/python/recovery.py
-          python -I examples/python/thread.py
-          python -I -m unittest discover -s sdk/python/tests -p 'test_chat.py'
-          python -m pip install "$1[mcp]"
-          python -m pip check
-          python -I -m unittest discover -s sdk/python/tests -p 'test_mcp.py'
-          python -I -m unittest discover -s sdk/python/tests -p 'test_http.py'
-          python -I examples/python/shared.py
-          python -I examples/python/screen.py
+      - run: |
+          python -m pip install wheels/*.whl
+          python test/direct.py
+          python test/agent.py
+          python test/model.py
       - uses: actions/upload-artifact@v4
         with:
           name: wheel-${{ matrix.os }}

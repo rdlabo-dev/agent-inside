@@ -1,0 +1,114 @@
+[
+  {
+    "question": "A table for four?",
+    "steps": [["tables", { "guests": 4 }], "$truncatedAccept"],
+    "stop": "error",
+    "calls": []
+  },
+  {
+    "question": "A table for four?",
+    "steps": ["$invalidJson", ["tables", { "guests": 4 }], "accept", "$result"],
+    "text": "20000",
+    "calls": [4]
+  },
+  { "question": "Hello", "steps": ["Hello!"], "text": "Hello!", "calls": [] },
+  { "question": "Find a table", "steps": ["How many guests?"], "text": "How many guests?", "calls": [] },
+  {
+    "question": "What is my booking?",
+    "steps": [["booking", {}], "accept", "$result"],
+    "text": "19:00",
+    "calls": []
+  },
+  {
+    "question": "A table for four?",
+    "steps": [["tables", { "guests": 5 }], "arguments", ["tables", { "guests": 4 }], "accept", "$result"],
+    "text": "20000",
+    "calls": [4]
+  },
+  {
+    "question": "Four guests",
+    "steps": [["tables", { "guests": "4" }], ["tables", { "guests": 4 }], "accept", "$result"],
+    "text": "20000",
+    "calls": [4]
+  },
+  {
+    "question": "I want a table",
+    "steps": [["tables", { "guests": 3 }], "arguments", "How many guests?"],
+    "text": "How many guests?",
+    "calls": []
+  },
+  {
+    "question": "Hello",
+    "steps": [["tables", { "guests": 1 }], "intent", "Hello"],
+    "text": "Hello",
+    "calls": []
+  },
+  {
+    "question": "Unavailable",
+    "steps": [
+      ["missing", {}],
+      ["missing", {}],
+      ["missing", {}],
+      ["missing", {}],
+      ["missing", {}]
+    ],
+    "stop": "max_steps",
+    "calls": []
+  },
+  { "question": "My booking", "steps": [["booking", {}], "revoke"], "stop": "denied", "calls": [] },
+  {
+    "question": "Review failed",
+    "steps": [["tables", { "guests": 4 }], "maybe"],
+    "stop": "error",
+    "calls": []
+  },
+  {
+    "question": "What is my booking?",
+    "allowed": false,
+    "steps": [["booking", {}], "No access"],
+    "text": "No access",
+    "calls": []
+  },
+  {
+    "question": "What time?",
+    "steps": [["booking", { "context": { "allowed": true } }], "Invalid request"],
+    "text": "Invalid request",
+    "calls": []
+  },
+  {
+    "question": "List the first four items.",
+    "steps": [
+      ["page", { "cursor": "p1" }],
+      "accept",
+      "$next",
+      "accept",
+      "$next",
+      "accept",
+      "$next",
+      "accept",
+      "$items"
+    ],
+    "text": "1,2,3,4",
+    "events": [
+      "generate", "review", "read",
+      "generate", "review", "read",
+      "generate", "review", "read",
+      "generate", "review", "read",
+      "generate"
+    ],
+    "calls": ["p1", "p2", "p3", "p4"]
+  },
+  {
+    "question": "List the first five items.",
+    "steps": [["page", { "cursor": "p1" }], "accept", "$next", "accept", "$next", "accept", "$next", "accept", "$next"],
+    "stop": "max_steps",
+    "events": [
+      "generate", "review", "read",
+      "generate", "review", "read",
+      "generate", "review", "read",
+      "generate", "review", "read",
+      "generate"
+    ],
+    "calls": ["p1", "p2", "p3", "p4"]
+  }
+]

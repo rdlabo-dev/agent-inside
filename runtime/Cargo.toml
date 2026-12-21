@@ -1,48 +1,21 @@
 [package]
-name = "turn-probe"
+name = "inside-turn"
 version = "0.0.0"
 edition = "2024"
-publish = false
 
 [lib]
-name = "turn_probe"
 crate-type = ["cdylib", "rlib"]
 
-[features]
-default = ["python"]
-python = ["dep:pyo3"]
-
 [dependencies]
-bigdecimal = { version = "0.4", default-features = false }
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde = {version="1", features=["derive"]}
+serde_json = {version="1",features=["float_roundtrip"]}
 
-[target.'cfg(target_arch = "wasm32")'.dependencies]
+[target.'cfg(target_arch="wasm32")'.dependencies]
 wasm-bindgen = "=0.2.105"
 
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-pyo3 = { optional = true, version = "0.29", features = ["extension-module", "abi3-py312"] }
+[target.'cfg(not(target_arch="wasm32"))'.dependencies]
+pyo3 = {version="0.29",features=["extension-module","abi3-py312"]}
 
 [profile.release]
-opt-level = "s"
-lto = true
-strip = true
-
-[[example]]
-name = "native"
-path = "../test/native/main.rs"
-
-[[example]]
-name = "npm"
-path = "npm.rs"
-crate-type = ["rlib"]
-
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(bindings)'] }
-
-[lints.clippy]
-correctness = "deny"
-suspicious = "deny"
-perf = "deny"
-redundant_closure = "deny"
-redundant_closure_for_method_calls = "deny"
+opt-level="s"
+strip=true

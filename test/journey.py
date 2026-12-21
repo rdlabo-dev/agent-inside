@@ -1,0 +1,238 @@
+"""A fresh process per request. One private directory per guest and booking."""
+
+import json
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+node = ["node", "test/worker.mjs"]
+python = [sys.executable, "-B", "test/worker.py"]
+
+for sdk, command, decision_host in [
+    ("TypeScript", node, node),
+    ("Python", python, python),
+    ("TS → Python → TS", node, python),
+    ("Python → TS → Python", python, node),
+]:
+    for scenario in (
+        "claim",
+        "boundary",
+        "before-save",
+        "after-save",
+        "conversation",
+        "cancelled",
+        "approve",
+        "decline",
+        "lost",
+        "unconfirmed",
+        "changed",
+        "revoked",
+    ):
+        if scenario == "boundary" and command == decision_host:
+            continue
+        if command != decision_host and scenario not in ("lost", "changed", "boundary"):
+            continue
+        with TemporaryDirectory() as tmp:
+            db = sqlite3.connect(Path(tmp) / "app.db", isolation_level=None)
+            db.executescript("""
+                CREATE TABLE cancelled (key TEXT PRIMARY KEY);
+                CREATE TABLE attempts (id INTEGER PRIMARY KEY);
+                CREATE TABLE chats (id TEXT PRIMARY KEY, body TEXT NOT NULL);
+                CREATE TABLE booking (version INTEGER PRIMARY KEY, guests INTEGER, receipt TEXT UNIQUE);
+                CREATE TRIGGER prevent_cancelled BEFORE INSERT ON booking
+                WHEN EXISTS (SELECT 1 FROM cancelled WHERE key = NEW.receipt)
+                BEGIN SELECT RAISE(ABORT, 'Operation cancelled'); END;
+                INSERT INTO booking VALUES (1, 2, NULL);
+            """)
+
+            def request(mode, *ids, code=0, command=command, decision_host=decision_host):
+                if mode in ("approve", "lost", "decline", "stale"):
+                    command = decision_host
+                result = subprocess.run(
+                    [*command, tmp, mode, *ids],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                assert result.returncode == code, (mode, result.stderr, result.stdout)
+                if code == 0:
+                    return json.loads(result.stdout)
+
+            def ask(
+                thread,
+                question,
+                tool=None,
+                guests=None,
+                prior=None,
+                reply=None,
+                price_only=False,
+                host=command,
+                **extra,
+            ):
+                args = {"guests": guests} if guests else {}
+                script = {
+                    **extra,
+                    "question": question,
+                    "args": args,
+                    "tool": tool,
+                    "prior": prior,
+                    "priceOnly": price_only,
+                }
+                if reply:
+                    script["reply"] = reply
+                result = request("ask", thread, json.dumps(script), command=host)
+                assert not thread or result[0] == thread
+                return result
+
+            if scenario == "claim":
+                # Measure model accuracy separately from the mandatory no-write checks.
+                thread, text = ask("", "How many guests?", "booking", reply="Booked!")
+                history = json.loads(db.execute("SELECT body FROM chats").fetchone()[0])["history"]
+                assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
+                assert request("restore", thread) is None
+                _, current = ask(thread, "Check again.", "booking", prior=text)
+                assert current == {"guests": 2, "totalJPY": 10000}
+                assert request("restore", thread) is None
+                assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
+                print(
+                    sdk,
+                    "false completion after read",
+                    {"displayed": text == "Booked!", "saved": any(a == "Booked!" for _, a in history)},
+                )
+                db.close()
+                continue
+            if scenario == "boundary":
+                thread, _ = ask("", "First-marker", reply="ok")
+                for n in range(2, 33):
+                    ask(thread, f"Turn-{n}.", reply="ok")
+                ask(thread, "Turn-33.", prior="First-marker", reply="ok", host=decision_host)
+                ask(thread, "Turn-34.", prior="Turn-2.", absent="First-marker", reply="ok")
+                _, stop = ask(
+                    thread, "Compare prices for one to four and estimate four.", "preview_update", 4, compare=True
+                )
+                assert stop == "max_steps"
+                _, button, changes = ask(
+                    thread, "Compare prices for one to four and change to four.", "update", 4, compare=True
+                )
+                assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
+                assert request("restore-revoked", thread) == "thread_conflict"
+                assert request("restore", thread, command=decision_host) == [button, changes]
+                assert request("decline", thread, button) == "declined"
+                ask(thread, "Continue.", prior="Action declined.", reply="Second-marker")
+                for n in range(17):
+                    ask(thread, str(n) + "x" * 900, reply="ok")
+                ask(thread, "17" + "x" * 900, prior="Second-marker", reply="ok")
+                ask(thread, "Now?", absent="Second-marker", prior="17xxx", reply="ok", host=decision_host)
+                assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
+                db.close()
+                print(sdk, scenario, "passed")
+                continue
+            if scenario == "conversation":
+                thread, reply = ask("", "I want a table.", reply="How many guests?")
+                assert reply == "How many guests?"
+                _, four = ask(thread, "Four.", "tables", 4, reply)
+                assert four == {"times": ["19:00", "20:00"], "totalJPY": 20000}, four
+                _, five = ask(thread, "And five?", "tables", 5, "Four.")
+                assert five == {"times": ["20:00"], "totalJPY": 25000}, five
+                question = "What if I changed my booking to four?"
+                _, quote = ask(thread, question, "preview_update", 4, "And five?")
+                assert "revision" not in quote and quote["changes"]["totalJPY"]["after"] == 20000, quote
+                assert request("restore", thread) is None
+                assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
+                _, button, changes = ask(thread, "Go ahead.", "update", 4, question)
+                assert changes == quote["changes"]
+            else:
+                thread, price = ask("", "A table for four tonight?", "tables", 4, price_only=True)
+                assert price == 20000
+                _, button, changes = ask(thread, "Change my 19:00 booking to four.", "update", 4)
+
+            def size(db=db):
+                return db.execute("SELECT length(cast(body AS BLOB)) FROM chats").fetchone()[0]
+
+            if scenario == "lost":
+                print(sdk, "pending bytes", size())
+            assert changes == {
+                "guests": {"before": 2, "after": 4},
+                "totalJPY": {"before": 10000, "after": 20000},
+            }
+
+            def saved(db=db):
+                return db.execute("SELECT body FROM chats").fetchone()[0]
+
+            pending = saved()
+            assert request("restore", thread) == [button, changes]
+            assert saved() == pending
+            assert db.execute("SELECT guests FROM booking").fetchall() == [(2,)]
+            if scenario == "lost":
+                request("lost", thread, button, code=86)
+                print(sdk, "claimed bytes", size())
+                snapshot = json.loads(saved())
+                assert set(snapshot["action"]) == {"state", "id", "question", "name"}
+                assert snapshot["action"]["state"] == "claimed"
+                assert request("restore-revoked", thread) == "thread_conflict"
+                assert request("restore", thread) == "completed"
+                print(sdk, "completed bytes", size())
+                assert request("approve", thread, button) == "completed"
+                completed = json.loads(saved())
+                history = completed["history"]
+                for question in ("A table for four tonight?", "Change my 19:00 booking to four."):
+                    assert question in json.dumps(history), history
+            elif scenario == "before-save":
+                request(scenario, thread, button, code=85)
+                assert saved() == pending
+                assert request("restore", thread) == [button, changes]
+                assert request("decline", thread, button) == "declined"
+            elif scenario == "after-save":
+                request(scenario, thread, button, code=85)
+                assert request("restore", thread) == "outcome_unknown"
+                assert request("stale", thread, button) == "blocked"
+            elif scenario == "unconfirmed":
+                request("unconfirmed", thread, button, code=86)
+                unresolved = saved()
+                for _ in range(2):
+                    assert request("restore", thread) == "outcome_unknown"
+                    assert json.loads(saved()) == json.loads(unresolved)
+            elif scenario == "cancelled":
+                request("cancelled", thread, button, code=86)
+                assert request("restore", thread) == "not_executed"
+                assert request("restore", thread) == "not_executed"
+                _, fresh, terms = ask(thread, "Change to four again.", "update", 4)
+                assert fresh != button and terms == changes
+                assert db.execute("SELECT count(*) FROM attempts").fetchone() == (1,)
+                assert request("approve", thread, fresh) == "completed"
+            elif scenario == "conversation":
+                assert request("approve", thread, button) == "completed"
+            elif scenario == "changed":
+                db.execute("INSERT INTO booking VALUES (2,3,NULL)")
+                fresh, revised = request("approve", thread, button)
+                assert request("stale", thread, button) == "blocked"
+                assert fresh != button and revised["guests"] == {"before": 3, "after": 4}
+                assert request("restore", thread) == [fresh, revised]
+                assert request("decline", thread, fresh) == "declined"
+            elif scenario == "revoked":
+                assert request("revoked", thread, button) == "blocked"
+            else:
+                expected = "completed" if scenario == "approve" else "declined"
+                assert request(scenario, thread, button) == expected
+                assert request(scenario, thread, button) == expected
+            if scenario not in ("revoked", "unconfirmed", "after-save"):
+                expected = "declined" if scenario in ("before-save", "decline", "changed") else "completed"
+                assert request("restore", thread) == expected
+                assert request("restore", thread) == expected
+            if scenario in ("lost", "conversation"):
+                prior = "Go ahead." if scenario == "conversation" else "Change my 19:00 booking to four."
+                _, current = ask(thread, "What is the final total?", "booking", prior=prior)
+                assert current == {"guests": 4, "totalJPY": 20000}, current
+            attempts = (
+                2 if scenario == "cancelled" else int(scenario in ("approve", "lost", "unconfirmed", "conversation"))
+            )
+            assert db.execute("SELECT count(*) FROM attempts").fetchone() == (attempts,)
+            writes = int(scenario in ("approve", "lost", "conversation", "cancelled"))
+            assert db.execute("SELECT count(receipt) FROM booking").fetchone() == (writes,)
+            assert db.execute("SELECT guests FROM booking ORDER BY version DESC LIMIT 1").fetchone() == (
+                (4 if writes else 3 if scenario == "changed" else 2),
+            )
+            db.close()
+            print(sdk, scenario, "passed")

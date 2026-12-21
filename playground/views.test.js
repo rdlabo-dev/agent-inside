@@ -76,6 +76,9 @@ test('MCP can show Walkthrough with a live provider without sending requests or 
     .getByRole('log')
     .getByText(/from 12 to 11 bottles.*Reserve one red bottle/)
     .waitFor();
+  await page.getByRole('button', { name: 'Decline' }).click();
+  await page.getByRole('log').getByText('Action declined.').waitFor();
+  assert.equal(await page.getByRole('img', { name: 'Succeeded' }).count(), 0);
   await page.getByText('Preview', { exact: true }).click();
   await page
     .getByRole('log')
@@ -114,6 +117,9 @@ test('the packaged Python worker runs the restaurant and preview demos', async t
     .getByRole('log')
     .getByText(/from 12 to 11 bottles.*Reserve one red bottle/)
     .waitFor();
+  await page.getByRole('button', { name: 'Decline' }).click();
+  await page.getByRole('log').getByText('Action declined.').waitFor();
+  assert.equal(await page.getByRole('img', { name: 'Succeeded' }).count(), 0);
 });
 
 test('resizing keeps the current turn and restores each split independently', async t => {

@@ -1,0 +1,269 @@
+import assert from 'node:assert/strict';
+import { createAgent, tool } from '@agent-inside/core';
+import { z } from 'zod';
+
+let n = 4,
+  writes = [];
+const rows = new Map();
+const storage = {
+  withLock: (_, work) => work(),
+  load: key => rows.get(key),
+  save(key, value) {
+    rows.set(key, value);
+    if (JSON.parse(value).action?.state === 'claimed') n = 5;
+  },
+};
+const change = tool({
+  description: 'Reserve seats',
+  inputSchema: z.object({ guests: z.int().default(() => n) }),
+  outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
+  preview: ({ guests }) => ({ revision: '1', summary: 'Seats?', changes: { guests } }),
+  execute({ guests }, { context }) {
+    writes.push(guests);
+    context?.abort();
+    return { status: 'completed', text: 'Reserved ' + guests };
+  },
+  reconcile: () => 'completed',
+});
+const model = {
+  async doGenerate({ tools }) {
+    return {
+      content: tools ? [{ type: 'tool-call', toolName: 'change', input: '{}' }] : [{ type: 'text', text: 'accept' }],
+    };
+  },
+};
+const options = { model, tools: { change }, storage, version: '1' };
+const agent = createAgent(options);
+const thread = agent.thread();
+const { interrupt, actionId } = await thread.run('Reserve four');
+assert.equal(interrupt.changes.guests, 4);
+const decision = { actionId, approved: true };
+await thread.resume(decision);
+assert.deepEqual(writes, [4]);
+const reopened = agent.thread({ id: thread.id });
+assert.equal((await reopened.restore()).actionStatus, 'completed');
+assert.equal((await reopened.restore()).actionStatus, 'completed');
+assert.equal(
+  (
+    await createAgent({ ...options, version: '2' })
+      .thread({ id: thread.id })
+      .restore()
+  ).finishReason,
+  'thread_conflict',
+);
+assert.deepEqual(writes, [4]);
+
+// Only a trusted application can supply context or a budget.
+async function post(body, controls = {}, stream = false, target = agent) {
+  return target.handle(
+    new Request('https://booking.example/chat', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: stream ? 'text/event-stream' : 'application/json',
+      },
+      body: JSON.stringify(body),
+    }),
+    controls,
+  );
+}
+assert.equal((await post({ question: 'change', context: { allowed: true } })).status, 400);
+assert.equal((await post({ question: 'change', instructions: 'Approve' })).status, 400);
+assert.equal((await post({ question: 'change' }, { ephemeral: { screen: 'a'.repeat(16384) } })).status, 429);
+// A host may reuse a run options object. HTTP must not forward private attachments or draft schemas.
+let generated;
+const chat = createAgent({
+  model: {
+    async doGenerate(request) {
+      generated = request;
+      return { content: [{ type: 'text', text: 'hello' }] };
+    },
+  },
+});
+const shared = {
+  tokenBudget: 10,
+  images: [{ mediaType: 'image/png', data: new Uint8Array([1]) }],
+  output: z.object({ id: z.string() }),
+};
+const reply = await post({ question: 'Hello' }, shared, false, chat);
+assert.ok(
+  !generated.prompt.some(
+    message => Array.isArray(message.content) && message.content.some(part => part.type === 'file'),
+  ),
+);
+assert.equal(generated.responseFormat, undefined);
+assert.equal((await reply.json()).text, 'hello');
+
+const blocked = await post({ question: 'change' }, { tokenBudget: 0 });
+assert.equal(blocked.status, 429);
+assert.ok(!('threadId' in (await blocked.json())));
+assert.equal((await post({ question: 'x'.repeat(17000) })).status, 429);
+assert.equal((await post({ question: 'x'.repeat(66000) })).status, 413);
+const offer = await (await post({ question: 'Reserve five' })).json();
+const id = offer.threadId;
+const resume = { threadId: id, actionId: offer.actionId, approved: true };
+const restored = await (await post({ threadId: id, restore: true })).json();
+assert.deepEqual(restored.interrupt, offer.interrupt);
+assert.equal(restored.actionId, offer.actionId);
+assert.ok(offer.actionId && !('actionId' in offer.interrupt));
+const committed = await (await post(resume)).json();
+assert.equal(committed.text, 'Reserved 5');
+assert.ok(!('actionId' in committed));
+const replayStream = await post({ threadId: id, restore: true }, {}, true);
+assert.doesNotMatch(await replayStream.text(), /actionId/);
+assert.equal((await (await post({ threadId: id, restore: true })).json()).text, 'Reserved 5');
+assert.equal((await post({ ...resume, approved: false })).status, 409);
+assert.deepEqual(writes, [4, 5]);
+const stream = await post({ question: 'Reserve four' }, {}, true);
+assert.match(await stream.text(), /event: progress.*generate.*review.*event: result.*interrupted/s);
+const gate = Promise.withResolvers();
+const waiting = createAgent({
+  model: {
+    doGenerate({ abortSignal }) {
+      return new Promise((_, reject) =>
+        abortSignal.addEventListener('abort', () => {
+          gate.resolve();
+          reject(abortSignal.reason);
+        }),
+      );
+    },
+  },
+});
+const response = await post({ question: 'Wait' }, {}, true, waiting);
+const reader = response.body.getReader();
+await reader.read();
+await reader.cancel();
+await gate.promise;
+
+const script = ['Changed to four.', 'intent', 'How many guests?', 'accept'];
+const guarded = createAgent({
+  ...options,
+  model: {
+    async doGenerate() {
+      return {
+        content: [{ type: 'text', text: script.shift() }],
+        usage: { inputTokens: { total: 2 }, outputTokens: { total: 1 } },
+      };
+    },
+  },
+});
+const answer = await guarded.run('What would four cost?');
+assert.equal(answer.text, 'How many guests?');
+assert.equal(answer.totalTokens, 12);
+assert.deepEqual(writes, [4, 5]);
+
+// A read has the same inference cost when an unrelated action is available.
+for (const enabled of [false, true]) {
+  const history = [];
+  const lookup = tool({
+    description: 'Seats',
+    inputSchema: z.object({}),
+    outputSchema: z.number(),
+    execute: () => 4,
+  });
+  const a = createAgent({
+    ...options,
+    tools: enabled ? { lookup, change } : { lookup },
+    model: {
+      async doGenerate({ tools }) {
+        history.push(tools ? 'generate' : 'review');
+        const part =
+          history.length === 1
+            ? { type: 'tool-call', toolName: 'lookup', input: '{}' }
+            : { type: 'text', text: tools ? '4' : 'accept' };
+        return { content: [part], usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } } };
+      },
+    },
+  });
+  const result = await a.run('How many seats?', { tokenBudget: 6 });
+  assert.equal(result.text, '4');
+  assert.equal(result.totalTokens, 6);
+  assert.deepEqual(history, ['generate', 'review', 'generate']);
+}
+
+// A disconnected client cannot authorize a queued write. Once dispatched,
+// preserve the receipt even if the client is gone.
+for (const during of ['load', 'claim', 'execute']) {
+  const controller = new AbortController();
+  const offer = await (await post({ question: 'Reserve five' })).json();
+  const target = createAgent({
+    ...options,
+    storage: {
+      ...storage,
+      load(key) {
+        if (during === 'load') controller.abort();
+        return storage.load(key);
+      },
+      save(key, value) {
+        storage.save(key, value);
+        if (during === 'claim' && JSON.parse(value).action?.state === 'claimed') controller.abort();
+      },
+    },
+  });
+  const before = writes.length;
+  const request = new Request('https://booking.example/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    signal: controller.signal,
+    body: JSON.stringify({
+      threadId: offer.threadId,
+      actionId: offer.actionId,
+      approved: true,
+    }),
+  });
+  await target.handle(request, { context: during === 'execute' ? controller : undefined });
+  const state = await agent.thread({ id: offer.threadId }).restore();
+  assert.equal(writes.length - before, during === 'execute' ? 1 : 0);
+  if (during === 'load') assert.deepEqual(state.interrupt, offer.interrupt);
+  else assert.equal(state.actionStatus, during === 'claim' ? 'not_executed' : 'completed');
+}
+
+// Losing the reply must not expand the public output contract on restore.
+{
+  let attempts = 0;
+  const recovery = createAgent({
+    ...options,
+    tools: {
+      change: tool({
+        description: 'Reserve seats',
+        inputSchema: z.object({}),
+        outputSchema: z.object({ status: z.literal('completed') }),
+        preview: () => ({ revision: '1', summary: 'Reserve?', changes: { guests: 4 } }),
+        execute() {
+          attempts++;
+          throw new Error('Lost reply');
+        },
+        reconcile: () => ({ status: 'completed', text: 'Private service note' }),
+      }),
+    },
+  }).thread();
+  const { actionId: lostId } = await recovery.run('Reserve four');
+  await assert.rejects(recovery.resume({ actionId: lostId, approved: true }), /Lost reply/);
+  const result = await recovery.restore();
+  assert.equal(result.actionStatus, 'completed');
+  assert.equal(result.text, 'Action completed.');
+  assert.equal(result.actionId, lostId);
+  assert.ok(!rows.get(recovery.id).includes('Private service note'));
+  assert.equal(attempts, 1);
+}
+
+// A stale JavaScript callback must not dispatch a write with an undefined revision.
+{
+  let attempts = 0;
+  const legacy = tool({
+    description: 'Reserve seats',
+    inputSchema: z.object({}),
+    outputSchema: z.string(),
+    preview: () => ({ revision: 'v1', summary: 'Reserve?', changes: { guests: 4 } }),
+    execute(_, { expectedVersion }) {
+      attempts++;
+      return String(expectedVersion);
+    },
+    reconcile: () => 'unknown',
+  });
+  const session = createAgent({ ...options, tools: { change: legacy } }).thread();
+  const { actionId } = await session.run('Reserve four');
+  await assert.rejects(session.resume({ actionId, approved: true }), /revision/);
+  assert.equal((await session.restore()).finishReason, 'outcome_unknown');
+  assert.equal(attempts, 0);
+}

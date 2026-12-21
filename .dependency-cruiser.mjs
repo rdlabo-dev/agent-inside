@@ -1,23 +1,31 @@
+const adapters = '^sdk/typescript/core/src/(cloudflare|openrouter|vercel)[.]ts$';
+
 export default {
   forbidden: [
-    {
-      name: 'core-contracts-without-transport',
-      severity: 'error',
-      from: { path: '^sdk/typescript/core/src/types/' },
-      to: { path: '^sdk/typescript/core/src/transport/' },
-    },
     {
       name: 'no-adapters-in-core',
       severity: 'error',
       from: { path: '^sdk/typescript/core/src/' },
-      to: { path: '^sdk/typescript/(auth|mcp|otel)/src/' },
+      to: { path: '^sdk/typescript/(auth|mcp)/src/' },
+    },
+    {
+      name: 'optional-providers-stay-optional',
+      severity: 'error',
+      from: { path: '^sdk/typescript/core/src/', pathNot: adapters },
+      to: { path: adapters },
     },
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
     {
-      name: 'adapters-without-agent-root',
+      name: 'mcp-uses-public-core',
       severity: 'error',
-      from: { path: '^sdk/typescript/(auth|mcp|otel)/src/' },
-      to: { path: '^sdk/typescript/core/src/index[.]ts$', dependencyTypesNot: ['type-only'] },
+      from: { path: '^sdk/typescript/mcp/src/' },
+      to: { path: '^sdk/typescript/core/src/', pathNot: '/index[.]ts$' },
+    },
+    {
+      name: 'auth-without-agent',
+      severity: 'error',
+      from: { path: '^sdk/typescript/auth/src/' },
+      to: { path: '^sdk/typescript/core/src/', dependencyTypesNot: ['type-only'] },
     },
   ],
   options: {

@@ -1,46 +1,50 @@
-import { generateText, jsonSchema } from 'ai';
 import { limits } from './run.js';
 
-// Python owns the conversation, rubric, tool execution and limits. The browser
-// retains the provider credentials and returns only proposals and verdicts.
-export async function infer(provider, input) {
-  const { state, rubric, tools, tier, question, history, system } = JSON.parse(input);
-  const signal = AbortSignal.timeout(limits.timeoutMs);
-  if (rubric) {
-    const result = await provider.decide({ state: { ...state, tools }, questions: { review: rubric } }, signal);
-    const answer = result?.answers?.review;
-    if (answer?.type !== 'choice' || !Object.hasOwn(rubric.criteria, answer.choice)) throw Error('Review unavailable');
-    return JSON.stringify({ value: answer.choice, tokens: result.tokens ?? null });
-  }
-  const messages = [];
-  const evidence = [];
-  for (const [i, row] of history.entries()) {
-    if (row.user !== undefined)
-      messages.push({ role: 'user', content: row.user }, { role: 'assistant', content: row.assistant });
-    if (row.results) evidence.push({ calls: history[i - 1].proposal.calls, results: row.results });
-  }
-  messages.push({ role: 'user', content: question });
-  if (evidence.length) messages.push({ role: 'user', content: JSON.stringify({ evidence }) });
-  const result = await generateText({
-    model: provider.model(provider.models[tier] ?? provider.models.routine),
-    system,
-    messages,
-    tools: Object.fromEntries(
-      tools.map(tool => [
-        tool.name,
+export async function infer(model, input) {
+  const { question, system, history, tools, proposal, description } = JSON.parse(input);
+  const prompt = [{ role: 'system', content: system }];
+  const say = (role, text) => prompt.push({ role, content: [{ type: 'text', text }] });
+  for (const row of history)
+    if (row.user !== undefined) {
+      say('user', row.user);
+      say('assistant', row.assistant);
+    }
+  say('user', question);
+  for (const [i, row] of history.entries())
+    if (row.call) {
+      const ref = { toolCallId: 'read' + i, toolName: row.call.name };
+      prompt.push(
+        { role: 'assistant', content: [{ type: 'tool-call', ...ref, input: row.call.args }] },
         {
-          description: tool.description,
-          inputSchema: jsonSchema(tool.inputSchema),
+          role: 'tool',
+          content: [{ type: 'tool-result', ...ref, output: { type: 'json', value: row.result } }],
         },
-      ]),
-    ),
-    abortSignal: signal,
-    maxRetries: 0,
+      );
+    }
+  if (proposal) say('user', JSON.stringify({ proposal, description }));
+  const result = await model.doGenerate({
+    prompt,
+    abortSignal: AbortSignal.timeout(limits.timeoutMs),
     maxOutputTokens: limits.maxOutputTokens,
+    tools: tools?.map(({ name, inputSchema, description, outputSchema }) => ({
+      type: 'function',
+      name,
+      inputSchema,
+      description: description + '\nOutput: ' + JSON.stringify(outputSchema),
+    })),
   });
-  const calls = result.toolCalls.map(call => ({ name: call.toolName, args: call.input }));
-  return JSON.stringify({
-    value: calls.length ? { calls } : { text: result.text },
-    tokens: result.usage.totalTokens ?? null,
-  });
+  const parts = result.content.filter(p => p.type !== 'reasoning');
+  const calls = parts.filter(p => p.type === 'tool-call').map(p => ({ name: p.toolName, args: JSON.parse(p.input) }));
+  const text = parts
+    .filter(p => p.type === 'text')
+    .map(p => p.text)
+    .join('');
+  const value = proposal
+    ? parts.length === 1 && !calls.length
+      ? text.trim()
+      : null
+    : calls.length
+      ? { calls }
+      : { text };
+  return JSON.stringify({ value, tokens: result.usage.inputTokens.total + result.usage.outputTokens.total });
 }

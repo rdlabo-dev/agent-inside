@@ -1,10 +1,9 @@
 import { loadPyodide } from '../pyodide/pyodide.mjs';
-import init, * as core from './turn.js';
+import * as core from './turn.js';
 import { mount } from './mount.js';
 
 async function boot() {
   const py = await loadPyodide({ indexURL: new URL('../pyodide/', import.meta.url).href });
-  await init();
   await mount(py, core, async path => {
     const response = await fetch('../' + path);
     if (!response.ok) throw Error('Missing Python module');

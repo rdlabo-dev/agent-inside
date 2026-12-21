@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+export PATH="$PWD/.venv/bin:$PWD/node_modules/.bin:$PATH"
+cargo build --locked --release --manifest-path runtime/Cargo.toml --target wasm32-unknown-unknown
+out=sdk/typescript/core/dist
+rm -rf "$out" sdk/typescript/mcp/dist sdk/typescript/auth/dist
+wasm-bindgen --target web --out-name turn --out-dir "$out" runtime/target/wasm32-unknown-unknown/release/inside_turn.wasm
+node scripts/package-turn.mjs "$out"
+tsc -p sdk/typescript/core
+tsc -p sdk/typescript/mcp
+tsc -p sdk/typescript/auth
+for package in core mcp auth; do cp LICENSE "sdk/typescript/$package/dist/"; done
+if [ -d playground/python ]; then cp "$out/turn.js" playground/python/turn.js; fi
+cp LICENSE sdk/python/LICENSE
+(cd sdk/python && maturin build --release --locked -i "$OLDPWD/.venv/bin/python" -o ../../dist)
+uv pip install --python .venv/bin/python --reinstall-package agent-inside dist/agent_inside-*.whl

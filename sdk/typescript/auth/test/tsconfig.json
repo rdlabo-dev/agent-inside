@@ -1,9 +1,0 @@
-{
-  "extends": "../tsconfig.json",
-  "compilerOptions": {
-    "rootDir": ".",
-    "skipLibCheck": true,
-    "exactOptionalPropertyTypes": true
-  },
-  "include": ["types.mts"]
-}

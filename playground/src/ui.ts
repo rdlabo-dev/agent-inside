@@ -16,7 +16,6 @@ const paths = {
   reset: 'M5 5V10H10 M5 10A8 8 0 1 1 5 16',
   send: 'M3 4L21 12L3 20L5 12ZM5 12H13',
   check: 'M4 12L10 18L20 6',
-  success: 'M12 0a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM5 12l1.8-1.8 3.4 3.4 7-7L19 8.4l-8.8 8.8Z',
 };
 
 @Component({

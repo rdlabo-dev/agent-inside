@@ -15,7 +15,7 @@ def stock(sku: str) -> Stock:
     return {"count": RED_STOCK if sku == "red" else 0}
 
 
-def quote(sku: str):
+def quote(sku: str, *, context):
     before = stock(sku)["count"]
     if not before:
         raise ValueError("Out of stock")
@@ -26,8 +26,8 @@ def quote(sku: str):
     }
 
 
-@tool(enabled=True, preview_in_chat=quote)
-def reserve(sku: str, *, expected_version):
+@tool(enabled=True, preview_in_chat=quote, reconcile=lambda **_: "not_executed")
+def reserve(sku: str, *, context, revision, action_id) -> Stock:
     """Reserve a bottle"""
     raise RuntimeError("This walkthrough never writes")
 

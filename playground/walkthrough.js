@@ -16,6 +16,8 @@ export const tools = {
   reserve: tool({
     enabled: true,
     description: 'Reserve a bottle',
+    outputSchema: z.object({ available: z.int() }),
+    reconcile: () => 'not_executed',
     inputSchema: z.strictObject({ sku: z.literal('red') }),
     previewInChat: ({ sku }) => ({
       revision: '1',

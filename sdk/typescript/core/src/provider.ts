@@ -1,59 +1,140 @@
-import { directProvider, modelTiers, type DirectProvider } from './providers/models.js';
-import { modelDecisions } from './routing/model-decisions.js';
-import type { DecisionProvider, StructuredTransport, Tier } from './types/provider.js';
-export type { DecisionProvider, StructuredTransport, DirectProvider };
+import { usage } from './usage.js';
+import { prepareDecision, type DecisionProvider, type DecisionModel } from './decisions.js';
+import type { z } from 'zod';
+import type { JSONSchema7 } from 'json-schema';
+import type { LanguageModelV4, LanguageModelV4Prompt, JSONValue } from '@ai-sdk/provider';
+import type { ModelTool } from './catalog.js';
 
-/** Tool support and output limits for a model. */
-type ModelCapabilities = {
-  readonly tools: boolean;
-  readonly maxOutputTokens: boolean;
-};
+export type Call = { name: string; args: Record<string, JSONValue> };
+export type Image = { mediaType: string; data: Uint8Array };
+type Entry = { call: Call; result: JSONValue };
+export type Inference = (
+  | { generate: string; history: Entry[] }
+  | ({ review: string; history: Entry[]; criteria: Record<string, string> } & ({ call: Call } | { answer: string }))
+) & { screen?: string; prior?: [string, string][] };
+type Catalog = ReadonlyMap<string, ModelTool>;
 
-/** Model identifiers, capabilities and callbacks for a direct provider. */
-export interface ProviderOptions<Id extends string> {
-  readonly models: Id | Readonly<Record<Tier, Id>>;
-  /** Defaults to tool support without a guaranteed output cap. */
-  readonly capabilities?: Readonly<Record<NoInfer<Id>, ModelCapabilities>>;
-  /** Send a structured query to the selected model and return its response and usage. */
-  readonly generate: StructuredTransport;
-  /** Classify requests and review proposals. By default the agent uses the generation transport. */
-  readonly decide?: DecisionProvider | string;
+function prompt(system: string, question: string, history: Entry[], prior: [string, string][] = []) {
+  const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
+  for (const [user, assistant] of prior) {
+    messages.push(
+      { role: 'user', content: [{ type: 'text', text: user }] },
+      { role: 'assistant', content: [{ type: 'text', text: assistant }] },
+    );
+  }
+  const user: Extract<LanguageModelV4Prompt[number], { role: 'user' }> = {
+    role: 'user',
+    content: [{ type: 'text', text: question }],
+  };
+  messages.push(user);
+  for (const [index, { call, result }] of history.entries()) {
+    const ref = { toolCallId: 'read' + index, toolName: call.name };
+    messages.push(
+      { role: 'assistant', content: [{ type: 'tool-call', ...ref, input: call.args }] },
+      { role: 'tool', content: [{ type: 'tool-result', ...ref, output: { type: 'json', value: result } }] },
+    );
+  }
+  return { messages, user };
 }
 
-/** Connect a model service to the built-in reviewed tool loop. */
-export function defineProvider<const Id extends string>(options: ProviderOptions<Id>): DirectProvider<Id> {
-  const { models, capabilities, decide, generate } = options;
-  if (
-    (decide !== undefined && typeof decide !== 'function' && (typeof decide !== 'string' || !decide.trim())) ||
-    typeof generate !== 'function'
-  )
-    throw new TypeError('Expected provider functions');
-  if ('jev' in options || 'reviewer' in options) throw new TypeError('Use decide for review');
-  const configured = modelTiers(models);
-  type Selection = { id: Id; limited?: Id };
-  // Even a text-only answer uses a terminal tool. Promote unsupported tiers
-  // before routing so price, retries and summaries see the same candidates.
-  function select(id: Id, higher?: Selection): Selection {
-    if (capabilities !== undefined && !Object.hasOwn(capabilities, id))
-      throw new TypeError('Missing model capabilities');
-    const model = capabilities === undefined ? { tools: true, maxOutputTokens: false } : capabilities[id];
-    if (typeof model?.tools !== 'boolean' || typeof model.maxOutputTokens !== 'boolean')
-      throw new TypeError('Invalid model capabilities');
-    if (model.tools) return { id, limited: model.maxOutputTokens ? id : higher?.limited };
-    if (!higher) throw new TypeError('The highest tier must support tool calls');
-    return higher;
+function jsonBytes(value: unknown) {
+  return new TextEncoder().encode(JSON.stringify(value)).length;
+}
+
+export type Model = (LanguageModelV4 | Pick<LanguageModelV4, 'doGenerate'>) & { reviewer?: DecisionProvider };
+export type Reviewer = DecisionProvider | DecisionModel | Model;
+export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? model) {
+  return function prepare(
+    cmd: Inference,
+    question: string,
+    visible: Catalog,
+    { images, output }: { images: readonly Image[]; output?: z.ZodObject },
+  ) {
+    if (images.length && !('doGenerate' in reviewer) && ('review' in cmd || visible.size)) return null;
+    if (cmd.screen) question = cmd.screen + question;
+    const { messages, user } = prompt('review' in cmd ? cmd.review : cmd.generate, question, cmd.history, cmd.prior);
+    const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
+    if ('review' in cmd) {
+      const proposal =
+        'call' in cmd
+          ? { proposal: cmd.call, description: visible.get(cmd.call.name)!.description }
+          : { answer: cmd.answer };
+      messages.push({ role: 'user', content: [{ type: 'text', text: JSON.stringify(proposal) }] });
+    } else {
+      if (output) {
+        options.responseFormat = {
+          type: 'json',
+          name: 'answer',
+          schema: output.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
+        };
+      }
+      options.tools = [...visible].map(([name, tool]) => ({
+        type: 'function',
+        name,
+        description:
+          tool.description +
+          (tool.outputSchema === null ? '' : '\nOutput: ' + JSON.stringify(tool.outputSchema.toJSONSchema())),
+        inputSchema: tool.inputSchema.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
+      }));
+    }
+    // Measure only the selected provider's payload. Rust budgets images separately.
+    const provider = 'review' in cmd ? reviewer : model;
+    if (!('doGenerate' in provider)) {
+      if (!('review' in cmd)) return null;
+      const request = prepareDecision(provider, {
+        instructions: cmd.review,
+        messages: messages.slice(1),
+        criteria: cmd.criteria,
+      });
+      if (!request) return null;
+      return {
+        bytes: jsonBytes(request.input),
+        async send(signal?: AbortSignal) {
+          const result = await request.send(signal);
+          return { response: result?.choice ?? null, tokens: result?.tokens };
+        },
+      };
+    }
+    const bytes = jsonBytes(options);
+    for (const { mediaType, data } of images) {
+      user.content.push({ type: 'file', mediaType, data: { type: 'data', data: data.slice() } });
+    }
+    return {
+      bytes,
+      async send(signal?: AbortSignal) {
+        const result = await provider.doGenerate({ ...options, abortSignal: signal });
+        const tokens = usage(result.usage?.inputTokens?.total, result.usage?.outputTokens?.total);
+        const unsupported =
+          images.length && result.warnings?.some(w => w.type === 'unsupported' && /image|file/i.test(w.feature));
+        return { tokens, response: unsupported ? undefined : modelResponse(cmd, result, visible) };
+      },
+    };
+  };
+}
+
+function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV4['doGenerate']>>, visible: Catalog) {
+  const reason = result.finishReason?.unified;
+  if (reason && reason !== 'stop' && !('generate' in cmd && reason === 'tool-calls')) return null;
+  const { content } = result;
+  if ('review' in cmd) {
+    const verdict = content.filter(part => part.type !== 'reasoning');
+    return verdict.length === 1 && verdict[0].type === 'text' ? verdict[0].text.trim() : null;
   }
-  const advanced = select(configured.advanced);
-  const reasoning = select(configured.reasoning, advanced);
-  const routine = select(configured.routine, reasoning);
-  const selected = { routine: routine.id, reasoning: reasoning.id, advanced: advanced.id };
-  const limitedModels =
-    advanced.limited && reasoning.limited && routine.limited
-      ? Object.freeze({ routine: routine.limited, reasoning: reasoning.limited, advanced: advanced.limited })
-      : undefined;
-  return directProvider(selected, typeof decide !== 'function', {
-    decide: typeof decide === 'function' ? decide : modelDecisions(generate, decide ?? routine.id),
-    transport: generate,
-    ...(limitedModels && { limitedModels }),
-  });
+  const calls = content.filter(part => part.type === 'tool-call');
+  if (!calls.length)
+    return {
+      text: content
+        .filter(part => part.type === 'text')
+        .map(part => part.text)
+        .join(''),
+    };
+  if (calls.length !== 1 || calls[0].providerExecuted) return null;
+  const { toolName: name, input: raw } = calls[0];
+  let args: unknown;
+  try {
+    args = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  return visible.get(name)?.inputSchema.safeParse(args).success ? { calls: [{ name, args }] } : null;
 }

@@ -28,7 +28,6 @@ export interface Trace {
     totalTokens?: number;
     durationMs?: number;
   }[];
-  status?: number;
   finishReason: string;
   args?: Record<string, string | number>;
   result?: unknown;

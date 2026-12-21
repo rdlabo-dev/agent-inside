@@ -1,5 +1,3 @@
-import { execFileSync } from 'node:child_process';
-import { checkDocs } from './package-docs.mjs';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 
@@ -39,15 +37,6 @@ if (import.meta.main) {
         .digest('hex'),
     ]),
   );
-  for (const name of local.keys()) {
-    const metadata = execFileSync('unzip', ['-p', 'wheels/' + name, '*.dist-info/METADATA'], {
-      encoding: 'utf8',
-    });
-    const [headers, ...description] = metadata.split(/\r?\n\r?\n/);
-    checkDocs(headers.match(/^Project-URL: Documentation, .+$/im)?.[0] ?? '', version);
-    checkDocs(description.join('\n'), version);
-  }
-  if (process.argv.includes('--check-docs')) process.exit(0);
   const response = await fetch('https://pypi.org/pypi/agent-inside/' + version + '/json', {
     signal: AbortSignal.timeout(20000),
   });

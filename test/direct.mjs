@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { tables, booking, calls } from './tools.ts';
+assert.deepEqual(await tables({ guests: 4 }), { times: ['19:00', '20:00'], totalJPY: 20000 });
+await assert.rejects(tables({ guests: '4' }));
+await assert.rejects(tables({ guests: 4, context: {} }));
+assert.deepEqual(calls, [4]);
+const context = { allowed: true };
+assert.deepEqual(await booking({}, { context }), ['19:00']);
+context.allowed = false;
+await assert.rejects(booking({}, { context }));
+import { createAgent, tool } from '@agent-inside/core';
+import { bookingTools } from './booking.ts';
+import { z } from 'zod';
+// JavaScript callers must supply an output contract before a handler can run.
+assert.throws(() => tool({ description: 'Unchecked', inputSchema: z.object({}), execute: () => 1 }), /outputSchema/);
+const bad = tool({
+  description: 'Invalid response',
+  inputSchema: z.object({}),
+  outputSchema: z.array(z.string()),
+  execute: () => [123],
+});
+await assert.rejects(bad({}));
+
+// A model fills a form. Only the guest's edited values reach approval.
+{
+  const model = {
+    async doGenerate({ tools, responseFormat }) {
+      assert.equal(tools.length, 0);
+      assert.ok(responseFormat.schema.properties.guests);
+      return { content: [{ type: 'text', text: '{"guests":4}' }] };
+    },
+  };
+  const draft = await createAgent({ model }).run('Add two guests', {
+    ephemeral: { guests: 2 },
+    output: bookingTools.update.inputSchema,
+  });
+  assert.deepEqual(draft.output, { guests: 4 });
+  const edited = { ...draft.output, guests: 3 };
+  const rows = new Map(),
+    writes = [];
+  const storage = {
+    withLock: (_, work) => work(),
+    load: id => rows.get(id),
+    save: (id, data) => rows.set(id, data),
+  };
+  const context = {
+    canChange: true,
+    current: () => ({ version: 1, guests: 2 }),
+    change(guests, revision, key) {
+      assert.equal(revision, '1');
+      assert.equal(key, offer.actionId);
+      writes.push(guests);
+      return { status: 'completed', text: 'Updated' };
+    },
+  };
+  const options = { tools: bookingTools, storage, version: '1' };
+  const submitted = createAgent({ ...options, model: undefined }).run({ name: 'update', args: edited }, { context });
+  edited.guests = 4; // The form stays editable while storage is loading.
+  const offer = await submitted;
+  assert.ok(offer.actionId);
+  assert.deepEqual(offer.interrupt.changes.guests, { before: 2, after: 3 });
+  const reopened = createAgent(options).thread({ id: offer.threadId });
+  const pending = await reopened.restore({ context });
+  assert.deepEqual(pending.interrupt, offer.interrupt);
+  assert.equal(pending.actionId, offer.actionId);
+  assert.deepEqual(writes, []);
+  const decision = { actionId: pending.actionId, approved: true };
+  for (let click = 0; click < 2; click++) {
+    const result = await reopened.resume(decision, { context });
+    assert.equal(result.actionStatus, 'completed');
+    assert.equal(result.actionId, offer.actionId);
+  }
+  assert.equal((await reopened.restore({ context })).actionId, offer.actionId);
+  assert.deepEqual(writes, [3]);
+}

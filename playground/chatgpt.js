@@ -6,7 +6,6 @@ import { homedir } from 'node:os';
 import { join, extname } from 'node:path';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { createOpenAI } from '@ai-sdk/openai';
-import { decisions } from '@agent-inside/core/ai-sdk';
 import { EventSourceParserStream } from 'eventsource-parser/stream';
 import { localPythonSession } from './python-node.js';
 import { createSession } from './run.js';
@@ -27,6 +26,7 @@ const types = {
   '.woff2': 'font/woff2',
   '.py': 'text/plain',
   '.mjs': 'text/javascript',
+  '.whl': 'application/octet-stream',
   '.wasm': 'application/wasm',
   '.zip': 'application/zip',
   '.json': 'application/json',
@@ -56,12 +56,7 @@ export function chatProvider(token, slug) {
       throw Error('Stream ended before completion');
     },
   });
-  const model = client.responses(slug);
-  return {
-    models: { routine: slug, reasoning: slug, advanced: slug },
-    model: () => model,
-    decide: decisions(model),
-  };
+  return client.responses(slug);
 }
 
 async function json(req) {

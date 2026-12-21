@@ -6,7 +6,11 @@ import { demos } from './demos.js';
 
 const definitions = {};
 for (const [name, { tools, context }] of Object.entries(demos)) {
-  const server = createMcpServer({ name, version: '1.0.0', tools });
+  const server = createMcpServer({
+    name,
+    version: '1.0.0',
+    tools: name === 'walkthrough' ? { stock: tools.stock } : tools,
+  });
   const request = new Request('https://example.invalid/mcp', {
     method: 'POST',
     headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json' },

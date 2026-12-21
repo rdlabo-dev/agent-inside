@@ -1,0 +1,29 @@
+from typing import TypedDict
+
+from agent_inside import tool
+
+calls = []
+
+
+class Availability(TypedDict):
+    times: list[str]
+    totalJPY: int
+
+
+@tool(enabled=True)
+def tables(guests: int) -> Availability:
+    """Find available times and total price tonight"""
+    if guests < 1:
+        raise ValueError("Expected a positive guest count")
+    calls.append(guests)
+    return {
+        "times": ["19:00", "20:00"] if guests <= 4 else ["20:00"],
+        "totalJPY": 5000 * guests,
+        "privateNote": "private",
+    }
+
+
+@tool(enabled=lambda ctx: ctx.allowed)
+def booking(*, context) -> list[str]:
+    """My private booking"""
+    return ["19:00"]
