@@ -59,7 +59,6 @@ export function bindAgent(
   },
 ) {
   const { store } = options;
-  const titles = new Map(runtime.catalog.flatMap(t => (t.title ? [[t.name, t.title] as const] : [])));
 
   // undefined starts a stored thread, null runs without history, a string reopens it.
   function open(existing: string | null | undefined, prior?: ReturnType<typeof priorDialogue>) {
@@ -129,7 +128,7 @@ export function bindAgent(
       let interrupted: TurnError | undefined;
       async function execute(run: RunContext): Promise<TurnResult> {
         const { observation, request } = run;
-        observation.titles = titles;
+        observation.tools = runtime.tools;
         observation.interrupts = !!execution;
         const session = await loadAuthorized(
           lock ? store : undefined,

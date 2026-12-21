@@ -28,7 +28,7 @@ export interface ConversationResult extends TurnAccounting {
 export interface Runtime {
   supportsMaxOutputTokens?: boolean;
   mediaTiers?(media: MediaInput): Promise<import('./provider.js').Tier[]>;
-  catalog: readonly { name: string; title?: string }[];
+  tools: ReadonlyMap<string, { title?: string }>;
   availableTools(context?: object): string[];
   run(message: string, execution: ThreadExecution, state?: Conversation): Promise<ConversationResult>;
 }

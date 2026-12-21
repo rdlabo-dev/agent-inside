@@ -1,4 +1,4 @@
-import { toolAvailability } from '../tools/access.js';
+import { indexTools } from '../tools/access.js';
 import { toolEntries, type ToolOperation } from '../tools/registry.js';
 import type { DecisionProvider } from '../types/provider.js';
 import type { ModelFacts, Runtime } from '../types/runtime.js';
@@ -27,8 +27,7 @@ export function directAssistant(
   if (override) Object.assign(connection, override);
 
   return {
-    catalog,
-    availableTools: toolAvailability(catalog),
+    ...indexTools(catalog),
     supportsMaxOutputTokens: !!connection.limitedModels,
     run: responseRunner({ connection, tools: replies }),
   };

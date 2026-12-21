@@ -1,4 +1,4 @@
-import { toolAvailability } from '../../tools/access.js';
+import { indexTools } from '../../tools/access.js';
 import { loadSdk } from './sdk.js';
 import { mediaRouter, type MediaReviewer, type MediaSupport } from './media.js';
 import type { ConversationResult, ThreadExecution, Runtime, ModelFacts } from '../../types/runtime.js';
@@ -194,8 +194,7 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
     );
   }
   return {
-    catalog,
-    availableTools: toolAvailability(catalog, hosted),
+    ...indexTools(catalog, hosted),
     run,
     mediaTiers: mediaRouter(models, media, reviewer),
   };

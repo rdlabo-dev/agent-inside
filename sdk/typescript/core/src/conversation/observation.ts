@@ -23,7 +23,7 @@ function clock() {
 }
 
 export class Observation {
-  titles?: ReadonlyMap<string, string>;
+  tools?: ReadonlyMap<string, { title?: string }>;
   readonly runId = crypto.randomUUID();
   readonly meter = new Meter(this.runId, entry => {
     this.notify({ type: 'usage.recorded', runId: this.runId, entry });
@@ -182,7 +182,7 @@ export class Observation {
   }
   async dispatch<R>(call: ToolCall, signal: AbortSignal | undefined, execute: () => Promise<R>) {
     const { name } = call;
-    const title = this.titles?.get(name);
+    const title = this.tools?.get(name)?.title;
     const label = title ? { name, title } : { name };
     const step = this.step(),
       elapsed = clock();
