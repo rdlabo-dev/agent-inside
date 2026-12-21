@@ -1,3 +1,4 @@
+import { type as ark } from 'arktype';
 import assert from 'node:assert/strict';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { McpServer, InMemoryTransport } from '@modelcontextprotocol/server';
@@ -20,7 +21,7 @@ const invalid = tool({
   enabled: true,
   description: 'Invalid service response',
   inputSchema: z.object({}),
-  outputSchema: z.object({ count: z.int() }),
+  outputSchema: ark({ count: 'number' }),
   execute: () => ({ count: 'private' }),
 });
 

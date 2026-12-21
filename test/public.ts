@@ -138,3 +138,18 @@ createAgent<typeof guest, typeof tools>({ model, tools });
 const form = createAgent<typeof guest, typeof tools>({ tools, storage, version });
 // @ts-expect-error an explicitly typed registration still checks the action input
 form.run({ name: 'update', args: { guests: '3' } }, { context: guest });
+
+import { type as ark } from 'arktype';
+import { tool } from '@agent-inside/core';
+const stock = tool({
+  description: 'Get stock',
+  inputSchema: ark({ sku: 'string' }),
+  outputSchema: ark({ quantity: 'number' }),
+  execute: ({ sku }) => ({ quantity: sku.length }),
+});
+const _stock: Promise<{ quantity: number }> = stock({ sku: 'A' });
+// @ts-expect-error the SKU must be a string
+stock({ sku: 1 });
+const _draft: Promise<{ output?: { quantity: number } }> = createAgent({ model, tools: { stock } }).run('Draft', {
+  output: stock.outputSchema,
+});

@@ -1,3 +1,4 @@
+import { jsonSchema } from './schema.js';
 import { loadTurn } from '#turn';
 import { handlers } from './handlers.js';
 import type { Read, Action, Tools, ModelTool } from './types.js';
@@ -18,7 +19,7 @@ export function indexTools<C>(tools: Tools<C>) {
       tool,
       description,
       inputSchema: tool.inputSchema,
-      outputSchema: () => outputSchema ?? tool.outputSchema.toJSONSchema(),
+      outputSchema: () => outputSchema ?? jsonSchema(tool.outputSchema, 'output'),
     });
   }
   return { catalog, actions };

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createAgent } from '@agent-inside/core';
+import { createAgent, tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { tables, calls } from './tools.ts';
 
@@ -194,4 +194,36 @@ await assert.rejects(bulk.run('bad', { files: [new Blob(['x'])] }), /media type/
   });
   assert.equal((await textOnly.run('Seats?', { files })).finishReason, 'error');
   assert.deepEqual(calls, []);
+}
+
+// Review the submitted arguments and apply asynchronous transforms once.
+{
+  let transforms = 0;
+  const seats = tool({
+    description: 'Include the host',
+    inputSchema: z.object({
+      guests: z.int().transform(async n => {
+        transforms++;
+        return n + 1;
+      }),
+    }),
+    outputSchema: z.int(),
+    execute: ({ guests }) => guests,
+  });
+  const replies = [
+    { type: 'tool-call', toolName: 'seats', input: '{"guests":2}' },
+    { type: 'text', text: 'accept' },
+    { type: 'text', text: '3 seats' },
+    { type: 'text', text: 'accept' },
+  ];
+  const model = {
+    async doGenerate({ prompt }) {
+      if (replies.length === 3) assert.match(prompt.at(-1).content[0].text, /"guests":2/);
+      if (replies.length === 2) assert.equal(prompt.at(-1).content[0].output.value, 3);
+      return { content: [replies.shift()] };
+    },
+  };
+  const answer = await createAgent({ model, tools: { seats } }).run('How many seats for two guests plus the host?');
+  assert.equal(answer.text, '3 seats');
+  assert.equal(transforms, 1);
 }

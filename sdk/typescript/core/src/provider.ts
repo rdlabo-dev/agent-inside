@@ -1,7 +1,8 @@
 import { loadTurn } from '#turn';
 import { usage } from './usage.js';
 import { prepareDecision } from './decisions.js';
-import type { z } from 'zod';
+import type { ObjectSchema } from './types.js';
+import { jsonSchema } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type { LanguageModelV4Prompt, LanguageModelV4 } from '@ai-sdk/provider';
 import type { Attachment, Entry, Inference, Catalog, Model, Reviewer } from './types.js';
@@ -43,7 +44,7 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
     cmd: Inference,
     question: string,
     visible: Catalog,
-    { files, output }: { files: readonly Attachment[]; output?: z.ZodObject },
+    { files, output }: { files: readonly Attachment[]; output?: ObjectSchema },
   ) {
     if (files.length && !loadTurn().accepts_files(!('doGenerate' in reviewer), visible.size > 0, 'review' in cmd))
       return null;
@@ -61,14 +62,14 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
         options.responseFormat = {
           type: 'json',
           name: 'answer',
-          schema: output.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
+          schema: jsonSchema(output, 'input') as JSONSchema7,
         };
       }
       options.tools = [...visible].map(([name, tool]) => ({
         type: 'function',
         name,
         description: loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema())),
-        inputSchema: tool.inputSchema.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
+        inputSchema: jsonSchema(tool.inputSchema, 'input') as JSONSchema7,
       }));
     }
     // Measure only the selected provider's payload. The host owns binary upload limits.
@@ -130,5 +131,5 @@ function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV
   } catch {
     return null;
   }
-  return visible.get(name)?.inputSchema.safeParse(args).success ? { calls: [{ name, args }] } : null;
+  return visible.has(name) ? { calls: [{ name, args }] } : null;
 }
