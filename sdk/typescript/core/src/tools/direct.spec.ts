@@ -146,10 +146,11 @@ it('only defaults omitted input on implicit reads and previews', async () => {
   await expect(ping(undefined)).rejects.toThrow();
   // @ts-expect-error undefined is an explicit input
   await expect(bound.save.preview(undefined)).rejects.toThrow();
-  if (false) {
+  const invalid = async () => {
     // @ts-expect-error missing required context
     await scoped();
     // @ts-expect-error required hash survives rebinding
     await bindTools(bound).save();
-  }
+  };
+  void invalid;
 });
