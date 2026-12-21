@@ -102,8 +102,7 @@ async def handle(
         if (
             not isinstance(thread_id, str)
             or not thread_id.strip()
-            or self._operations.version is None
-            or not self._operations.has_actions
+            or not self._operations.supports_approvals
             or output is not None
             or not _valid_decision(body["interruptId"], body["approved"])
         ):

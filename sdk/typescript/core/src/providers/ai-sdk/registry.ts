@@ -66,5 +66,5 @@ export function registerTools(tools: AssistantTools = {}) {
     }
   }
   checkReads(catalog);
-  return { catalog, hosted, names: Object.keys(tools).sort() };
+  return { catalog, hosted };
 }

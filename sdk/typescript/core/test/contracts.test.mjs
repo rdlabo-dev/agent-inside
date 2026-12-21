@@ -590,6 +590,10 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
           );
           assert.equal(ends.length, 1);
           assert.ok(ends[0].durationMs >= 0);
+          const row = turn.trace.find(row => row.stepId === e.stepId);
+          assert.equal(row.startedAt, e.startedAt);
+          assert.equal(row.durationMs, ends[0].durationMs);
+          assert.equal(row.status, ends[0].status);
         }
       }
       const entries = turn.usage.entries.map(({ id, runId, ...record }, index) => {
@@ -600,6 +604,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
       return {
         text: turn.text,
         usage: { ...turn.usage, entries },
+        trace: turn.trace.map(({ runId, startedAt, durationMs, ...step }) => step),
         effects: effects.filter(x => x !== 'end'),
       };
     }

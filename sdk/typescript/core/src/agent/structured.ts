@@ -1,4 +1,4 @@
-import { automaticClassification, type Connection } from '../providers/models.js';
+import { automaticClassification, modelIds, type Connection } from '../providers/models.js';
 import type { InvocationLimits } from '../usage/invocation.js';
 import type { OutputContract } from '../loop/output.js';
 import type { Observation } from '../conversation/observation.js';
@@ -49,12 +49,13 @@ export function prepareStructured(settings: {
   const { provider: connection, models } = settings;
   if (typeof connection?.decide !== 'function' || typeof connection.transport !== 'function')
     throw new TypeError('A structured provider must supply decide and transport');
+  // A transport-wide guarantee applies to all configured tiers.
+  const limitedModels = connection.limitedModels ?? (connection.supportsMaxOutputTokens === true ? models : undefined);
   return {
     models,
-    supportsMaxOutputTokens: !!connection.limitedModels || connection.supportsMaxOutputTokens === true,
+    limitedModels: limitedModels && modelIds(limitedModels),
     limits,
     automatic: automaticClassification in connection && connection[automaticClassification] === true,
-    limitedModels: connection.limitedModels,
     decide: connection.decide.bind(connection),
     transport: connection.transport.bind(connection),
   };

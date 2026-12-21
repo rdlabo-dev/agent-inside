@@ -23,7 +23,7 @@ function clock() {
 }
 
 export class Observation {
-  titles?: ReadonlyMap<string, string>;
+  tools?: ReadonlyMap<string, { title?: string }>;
   readonly runId = crypto.randomUUID();
   readonly meter = new Meter(this.runId, entry => {
     this.notify({ type: 'usage.recorded', runId: this.runId, entry });
@@ -53,7 +53,6 @@ export class Observation {
   }
   receipt?: string;
   control?: import('./control.js').Control;
-  tokens = 0;
   budgetStopped = false;
   reauthorize?: () => Promise<void>;
   rejected = (reason: import('../types/events.js').Rejection) =>
@@ -100,17 +99,9 @@ export class Observation {
     };
   }
   route(difficulty: Tier, selected: Tier, confidence?: number) {
-    const step = this.step();
-    this.entries.push({
-      ...step,
-      stage: 'route',
-      difficulty,
-      selected,
-      confidence,
-      status: 'completed',
-      durationMs: 0,
-    });
-    this.publish({ ...step, type: 'route.selected', difficulty, selected });
+    const route = { ...this.step(), difficulty, selected };
+    this.entries.push({ ...route, stage: 'route', confidence, status: 'completed', durationMs: 0 });
+    this.publish({ ...route, type: 'route.selected' });
   }
   instant(): TraceTiming {
     return { ...this.step(), durationMs: 0, status: 'completed' };
@@ -140,8 +131,7 @@ export class Observation {
     if (this.active?.stage !== stage) this.start(stage);
     const { step, elapsed } = this.active!;
     this.active = undefined;
-    this.tokens += tokens;
-    const timing = { ...step, durationMs: elapsed(), status };
+    const timing = { ...step, stage, tokens, durationMs: elapsed(), status };
     const entry = { ...sample, ...timing };
     this.entries.push(entry);
     if (stage === 'generate' || stage === 'compact') this.target = { sample, entry, remaining: 1 };
@@ -149,8 +139,6 @@ export class Observation {
     this.publish({
       ...timing,
       type: 'stage.completed',
-      stage,
-      tokens,
       ...(typeof model === 'string' && { model }),
     });
   }
@@ -194,7 +182,7 @@ export class Observation {
   }
   async dispatch<R>(call: ToolCall, signal: AbortSignal | undefined, execute: () => Promise<R>) {
     const { name } = call;
-    const title = this.titles?.get(name);
+    const title = this.tools?.get(name)?.title;
     const label = title ? { name, title } : { name };
     const step = this.step(),
       elapsed = clock();

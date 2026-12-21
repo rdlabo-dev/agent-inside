@@ -251,13 +251,15 @@ def create_mcp_server(
             {k: v for k, v in item.items() if k in hints},
         )
 
+    contract_version = (version or "") if operation is not None or consume_approval is not None else None
+
     def bind(source):
         entries = tuple(source)
-        operations = Operations(entries)
+        operations = Operations(entries, version=contract_version)
         for fn in entries:
             if operations.handler(fn.__name__).enabled is None:
                 raise ValueError(f"Declare enabled on MCP tool: {fn.__name__}")
-        return operations.with_version(version) if operation is not None or consume_approval is not None else operations
+        return operations
 
     fixed = None if callable(tools) else bind(tools)
     if fixed and metadata and metadata.keys() - {fixed.handler(name).fn for name in fixed.specs}:

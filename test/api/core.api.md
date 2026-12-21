@@ -1426,7 +1426,6 @@ export interface TurnUsage {
     totalTokens: number;
     cost: number | null;
     calls: readonly Sample[];
-    entries?: readonly UsageRecord[];
     budgetStopped?: true;
 }
 

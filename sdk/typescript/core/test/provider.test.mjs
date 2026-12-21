@@ -82,6 +82,28 @@ test('per-run output limits use only compatible models after overrides', async (
   ]);
 });
 
+test('direct providers use the output-limited tiers captured at registration', async () => {
+  const calls = [];
+  const limitedModels = { routine: 'large', reasoning: 'large', advanced: 'large' };
+  const model = {
+    models: options.models,
+    decide: options.decide,
+    async transport({ model, maxOutputTokens }) {
+      calls.push([model, maxOutputTokens]);
+      return options.generate();
+    },
+  };
+  const agent = createAgent({ model: { ...model, limitedModels } });
+  limitedModels.routine = 'small';
+  const limits = { maxOutputTokens: 32 };
+  await agent.run('Stock?', { limits });
+  await createAgent({ model: { ...model, supportsMaxOutputTokens: true } }).run('Stock?', { limits });
+  assert.deepEqual(calls, [
+    ['large', 32],
+    ['small', 32],
+  ]);
+});
+
 function scriptedAgent(path, config, decide, next) {
   const direct = defineProvider({
     models: 'local',

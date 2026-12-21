@@ -23,14 +23,14 @@ function append(state: Conversation | undefined, message: string, reply: string)
 }
 
 export type ExecutionServices = NonNullable<ReturnType<typeof executionFor>>;
-export function executionFor(settings: ExecutionConfig | undefined, { catalog }: Runtime, store: StateStore) {
+export function executionFor(settings: ExecutionConfig | undefined, { tools }: Runtime, store: StateStore) {
   if (settings === undefined) return;
   if (!settings || typeof settings !== 'object' || typeof store.withLock !== 'function')
     throw new TypeError('Durable execution requires a durable conversation store with withLock');
   const handlers = new Map<string, NonNullable<ReturnType<typeof resumable.get>>>();
-  for (const operation of catalog) {
+  for (const [name, operation] of tools) {
     const handler = resumable.get(operation);
-    if (handler) handlers.set(operation.name, handler);
+    if (handler) handlers.set(name, handler);
   }
   const { version, ttlMs = writePolicy.approvalTtlMs } = settings;
   if (!handlers.size) throw new TypeError('Versioned threads require an action');
@@ -43,7 +43,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog }:
   )
     throw new TypeError('Expected version and a positive ttlMs');
   function displayPreview(name: string, { changes, warnings }: import('../tools/preview.js').ToolPreview) {
-    const title = catalog.find(tool => tool.name === name)?.title;
+    const title = tools.get(name)?.title;
     return {
       ...(title && { title }),
       ...(Object.keys(changes).length && { changes }),
@@ -118,7 +118,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog }:
       let status: 'completed' | 'not_executed' = 'completed';
       let text = completedAction;
       if (claim.state === 'claimed') {
-        const action = catalog.find(t => t.name === name);
+        const action = tools.get(name);
         const reconcile = action && reconcilers.get(action);
         observation.receipt = unknownAction;
         if (!reconcile) return conflict();

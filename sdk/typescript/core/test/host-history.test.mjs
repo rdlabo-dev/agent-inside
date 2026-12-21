@@ -35,7 +35,7 @@ test('model decisions keep usage for both valid and invalid choices', async () =
 });
 
 import { tool } from '@agent-inside/core';
-import { pageToolResult } from '@agent-inside/core/tools';
+import { bindTools, pageToolResult } from '@agent-inside/core/tools';
 import { z } from 'zod';
 
 function completion(part) {
@@ -46,6 +46,52 @@ function completion(part) {
     warnings: [],
   };
 }
+
+test('read projections preserve visibility and history boundaries when access changes', async () => {
+  const stock = tool({ description: 'Check stock', enabled: ctx => ctx.allowed, execute: assert.fail });
+  const identity = value => value;
+  for (const entry of [
+    stock,
+    { tool: stock, retain: identity },
+    { tool: stock, references: identity },
+    { tool: bindTools({ stock }).stock, retain: identity, references: identity },
+  ]) {
+    const seen = [];
+    const keys = [];
+    const saved = new Map();
+    const agent = createAgent({
+      model: new MockLanguageModelV4({
+        modelId: 'local',
+        async doGenerate({ tools }) {
+          seen.push(!!tools?.some(t => t.name === 'stock'));
+          return completion({ type: 'text', text: 'Ready' });
+        },
+      }),
+      decide: async () => ({
+        tokens: 1,
+        answers: { difficulty: { type: 'choice', choice: 'routine', confidence: 1 } },
+      }),
+      tools: { stock: entry },
+      storage: {
+        async load(key) {
+          keys.push(JSON.parse(key).tools);
+          return saved.get(key);
+        },
+        async save(key, state) {
+          saved.set(key, state);
+        },
+      },
+    });
+    const thread = agent.thread();
+    for (const allowed of [true, false]) {
+      const result = await (allowed ? thread : agent.thread()).run('Hello', { context: { allowed } });
+      assert.equal(result.finishReason, 'completed');
+    }
+    assert.equal((await thread.run('Again', { context: { allowed: false } })).errorCode, 'thread_not_found');
+    assert.deepEqual(seen, [true, false]);
+    assert.deepEqual(keys, [['stock'], [], []]);
+  }
+});
 
 test('steering before the first generation invalidates the original read selection', async () => {
   const { localProvider } = await import('../../../../examples/typescript/support/local-provider.mjs');

@@ -3,7 +3,7 @@
 import hashlib
 import inspect
 import json
-from copy import copy, deepcopy
+from copy import deepcopy
 from enum import StrEnum
 from typing import Callable, NamedTuple, get_args, get_type_hints
 
@@ -150,13 +150,16 @@ def tool(
 
 
 class Operations:
-    def __init__(self, tools):
-        self.version = None
+    def __init__(self, tools, *, version=None):
+        if version is not None and (not isinstance(version, str) or not version.strip()):
+            raise ValueError("Expected a nonempty contract version")
+        self.version = version
+        self.supports_approvals = False
         self._enabled = {}
         self._chat_previews = {}
         self._handlers = {}
         self.specs = {}
-        catalog = []
+        self.catalog = {}
         entries = [(_bind(fn), inspect.getdoc(fn) or "") for fn in tools]
         pairs = {}
         if any(item.preview_in_chat for item, _ in entries):
@@ -195,24 +198,14 @@ class Operations:
                     "parameters": tool["parameters"],
                     "description": pair["description"],
                 }
-                catalog.append({"name": key, "kind": "read", "parameters": tool["parameters"]})
+                self.catalog[key] = {"name": key, "kind": "read", "parameters": tool["parameters"]}
             self.specs[name] = tool
             self._handlers[name] = bound
             entry = {"name": name, "kind": bound.kind, "parameters": tool["parameters"]}
-            catalog.append(entry)
-        self.has_actions = any(item["kind"] == "action" for item in catalog)
-        self.catalog = {item["name"]: item for item in catalog}
-
-    def with_version(self, version):
-        if not isinstance(version, str) or not version.strip():
-            raise ValueError("Expected a nonempty contract version")
-        bound = copy(self)
-        bound.version = version
-        bound.catalog = {
-            name: {**entry, "contractVersion": version} if entry["kind"] == "action" else entry
-            for name, entry in self.catalog.items()
-        }
-        return bound
+            if bound.kind == "action" and version is not None:
+                self.supports_approvals = True
+                entry["contractVersion"] = version
+            self.catalog[name] = entry
 
     async def available(self, context, *, writes, selected=None, mcp=False):
         for name, entry in self.catalog.items():
@@ -224,7 +217,7 @@ class Operations:
                 yield entry
 
     async def mcp_specs(self, context, *, selected=None):
-        async for entry in self.available(context, writes=self.version is not None, selected=selected, mcp=True):
+        async for entry in self.available(context, writes=self.supports_approvals, selected=selected, mcp=True):
             name = entry["name"]
             yield name, self.specs[name]
 

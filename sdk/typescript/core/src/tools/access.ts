@@ -6,16 +6,15 @@ export function availabilityOf(entry: object) {
 }
 
 // Capture definitions once, never a caller or the result of a predicate.
-export function toolAvailability(tools: Record<string, object>) {
-  const checks = new Map<string, Availability>();
-  for (const [name, entry] of Object.entries(tools)) {
-    const source =
-      !('kind' in entry) && 'tool' in entry && entry.tool && typeof entry.tool === 'object' ? entry.tool : entry;
-    const enabled = availabilityOf(source);
-
-    if (enabled !== undefined) checks.set(name, enabled);
-  }
-
-  const names = Object.keys(tools).sort();
-  return (context?: unknown) => names.filter(name => available(checks.get(name), context));
+export function indexTools(catalog: readonly { name: string; title?: string }[], hosted: object = {}) {
+  const tools = new Map(catalog.map(tool => [tool.name, tool]));
+  const names = [...tools.keys(), ...Object.keys(hosted)].sort();
+  return {
+    tools,
+    availableTools: (context?: unknown) =>
+      names.filter(name => {
+        const tool = tools.get(name);
+        return !tool || available(availabilityOf(tool), context);
+      }),
+  };
 }

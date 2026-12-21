@@ -30,32 +30,29 @@ export function defineProvider<const Id extends string>(options: ProviderOptions
     throw new TypeError('Expected provider functions');
   if ('jev' in options || 'reviewer' in options) throw new TypeError('Use decide for review');
   const configured = modelTiers(models);
-  const eligible = new Map<string, boolean>();
+  type Selection = { id: Id; limited?: Id };
   // Even a text-only answer uses a terminal tool. Promote unsupported tiers
   // before routing so price, retries and summaries see the same candidates.
-  function select(id: Id, higher?: Id): Id {
+  function select(id: Id, higher?: Selection): Selection {
     if (capabilities !== undefined && !Object.hasOwn(capabilities, id))
       throw new TypeError('Missing model capabilities');
     const model = capabilities === undefined ? { tools: true, maxOutputTokens: false } : capabilities[id];
     if (typeof model?.tools !== 'boolean' || typeof model.maxOutputTokens !== 'boolean')
       throw new TypeError('Invalid model capabilities');
-    if (model.tools) {
-      eligible.set(id, model.maxOutputTokens);
-      return id;
-    }
+    if (model.tools) return { id, limited: model.maxOutputTokens ? id : higher?.limited };
     if (!higher) throw new TypeError('The highest tier must support tool calls');
     return higher;
   }
   const advanced = select(configured.advanced);
   const reasoning = select(configured.reasoning, advanced);
   const routine = select(configured.routine, reasoning);
-  const limited = (id: string, higher?: string) => (eligible.get(id) ? id : higher);
-  const top = limited(advanced);
-  const mid = limited(reasoning, top);
-  const low = limited(routine, mid);
-  const limitedModels = top && mid && low ? Object.freeze({ routine: low, reasoning: mid, advanced: top }) : undefined;
-  return directProvider({ routine, reasoning, advanced }, typeof decide !== 'function', {
-    decide: typeof decide === 'function' ? decide : modelDecisions(generate, decide ?? routine),
+  const selected = { routine: routine.id, reasoning: reasoning.id, advanced: advanced.id };
+  const limitedModels =
+    advanced.limited && reasoning.limited && routine.limited
+      ? Object.freeze({ routine: routine.limited, reasoning: reasoning.limited, advanced: advanced.limited })
+      : undefined;
+  return directProvider(selected, typeof decide !== 'function', {
+    decide: typeof decide === 'function' ? decide : modelDecisions(generate, decide ?? routine.id),
     transport: generate,
     ...(limitedModels && { limitedModels }),
   });

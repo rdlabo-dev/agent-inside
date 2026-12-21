@@ -38,7 +38,6 @@ export interface TurnUsage {
   cost: number | null;
   /** Every metered operation in order. */
   calls: readonly Sample[];
-  entries?: readonly UsageRecord[];
   /** The turn stopped on its token budget. */
   budgetStopped?: true;
 }

@@ -21,22 +21,8 @@ function validRate(rate: unknown): rate is number {
   return typeof rate === 'number' && Number.isFinite(rate) && rate >= 0;
 }
 
-// The usage ledger keeps a lower bound. Only complete totals may leave the turn.
-// An exception can leave just the meter records, without a returned call list.
-export function usageSummary({
-  totalTokens: knownTokens,
-  calls,
-  entries,
-  cost,
-}: {
-  totalTokens: number | null;
-  calls?: readonly { usageStatus?: string }[];
-  entries?: readonly { unit: string; status: string }[];
-  cost?: number | null;
-}) {
-  const incomplete = calls
-    ? calls.some(call => call.usageStatus === 'unknown')
-    : entries?.some(entry => entry.unit === 'token' && entry.status === 'unknown');
-  const total = policy().complete_tokens(knownTokens ?? NaN, !!incomplete);
-  return { totalTokens: Number.isNaN(total) ? null : total, cost: cost ?? null };
+// Keep a lower bound internally, but only publish complete totals.
+export function completeTokens(known: number, incomplete: boolean) {
+  const total = policy().complete_tokens(known, incomplete);
+  return Number.isNaN(total) ? null : total;
 }
