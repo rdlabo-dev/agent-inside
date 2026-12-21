@@ -27,14 +27,15 @@ Install the OpenAI client alongside the wheel. The caller owns the client lifeti
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict
 from agent_inside import Agent
-from agent_inside.providers import chat
+from agent_inside.providers import create_openai
 
 class Seats(BaseModel):
     model_config = ConfigDict(extra="forbid")
     count: int
 
 async with AsyncOpenAI() as client:
-    agent = Agent(chat(client.chat.completions.create, model="gpt-4.1"), tools=tools)
+    openai = create_openai(client)
+    agent = Agent(model=openai("gpt-4.1"), tools=tools)
     answer = await agent.run("How many seats are in this photo?",
         images=[("image/jpeg", photo_bytes)], output=Seats)
     if answer.output is not None:
@@ -49,15 +50,17 @@ Send up to 16 PNG, JPEG or WebP images as bytes up to 4 MiB combined. Images go 
 
 | Provider | TypeScript model | Python connection |
 | --- | --- | --- |
-| OpenAI | `openai(id)` | `chat(client.chat.completions.create, model=id)` |
+| OpenAI | `openai(id)` | `openai(id)` |
 | Anthropic | `anthropic(id)` from `@ai-sdk/anthropic` | [Compatibility endpoint](https://platform.claude.com/docs/en/api/openai-sdk) |
-| Google | `google(id)` from `@ai-sdk/google` | [Gemini compatibility endpoint](https://ai.google.dev/gemini-api/docs/openai) |
+| Google | `google(id)` from `@ai-sdk/google` | `google(id)` from `create_google(client)` |
 | OpenRouter | [Playground provider](../playground) | `base_url="https://openrouter.ai/api/v1"` |
 | Vercel | `gateway(id)` from `ai` | Use a configured Chat Completions client |
 | Workers AI | `createOpenAI({baseURL, apiKey}).chat(id)` | [Workers AI account endpoint](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/) |
 | LiteLLM | Use a configured compatible endpoint | `chat(acompletion, model=id)` |
 
-In TypeScript, `openai(id)` uses the Responses API. Use `openai.chat(id)` for Chat Completions endpoints. In Python, configure the client's base URL and API key before passing its create method. Feature coverage varies by model and endpoint. [Transport tests](../test/providers.mjs) use the real OpenAI, Anthropic and Google TypeScript adapters with local responses. [Python tests](../test/model.py) verify the callable contract. No live credentials or model accuracy claims are involved.
+In TypeScript, `openai(id)` uses the Responses API. Use `openai.chat(id)` for Chat Completions endpoints. In Python, `create_openai(client)` uses Chat Completions. For compatible endpoints, configure the client's base URL and API key first. For a standalone callable such as LiteLLM's `acompletion`, import `chat` from `agent_inside.providers`.
+
+Feature coverage varies by model and endpoint. [Transport tests](../test/providers.mjs) use the real OpenAI, Anthropic and Google TypeScript adapters with local responses. [Python tests](../test/providers.py) use local responses with the OpenAI and Google SDKs. No live credentials or model accuracy claims are involved.
 
 
 ## Supply app facts for one turn
@@ -82,7 +85,7 @@ These three inputs share a 16 KiB serialized limit. Both generation and review c
 
 ## Choose a separate reviewer
 
-Pass the second model or provider as `reviewer`. Only reviews use that connection. Usage counts toward the same turn budget. Human approval is still required for changes.
+Pass a second model as `reviewer`. Both models share the turn budget. Changes still require human approval. For Google, install `@ai-sdk/google` in TypeScript or `google-genai` in Python.
 
 ```ts
 import { google } from '@ai-sdk/google'
@@ -91,10 +94,16 @@ const agent = createAgent({ model, reviewer: google('gemini-2.5-flash'), tools }
 ```
 
 ```python
-agent = Agent(model, tools=tools, reviewer=chat(client.chat.completions.create, model=review_id))
+from google import genai
+from agent_inside.providers import create_google
+
+async with genai.Client().aio as client:
+    google = create_google(client)
+    agent = Agent(model=model, reviewer=google("gemini-2.5-flash"), tools=tools)
+    answer = await agent.run("What would four guests cost?")
 ```
 
-For text reviews you can also use a dedicated decision model. The agent supplies the questions and checks the answers.
+For text reviews you can use a dedicated decision model. The agent supplies the questions and checks the answers. In Python, keep the client context open while running the agent.
 
 ```ts
 import { google } from '@ai-sdk/google'
@@ -103,12 +112,10 @@ const agent = createAgent({ model, reviewer: google.decisionModel('gemini-decisi
 ```
 
 ```python
-from agent_inside.providers import decision
-
-agent = Agent(model, tools=tools, reviewer=decision(client.decisions, model=review_id))
+agent = Agent(model=model, reviewer=google.decision_model("gemini-decision-2"), tools=tools)
 ```
 
-TypeScript accepts AI SDK v4 decision models that support choice questions and expose the original decision response, including OpenAI, Google and AI Gateway. Use a regular language model for Claude. Python uses an OpenAI-compatible Decisions resource, including Vercel AI Gateway. Use an async client to support cancellation. An incomplete or refused review stops the turn without switching models.
+TypeScript accepts AI SDK v4 decision models that support choice questions and expose the original decision response, including OpenAI, Google and AI Gateway. Use a regular language model for Claude. Python also accepts `openai.decision_model(id)` for OpenAI-compatible Decisions endpoints, including Vercel AI Gateway. Use an async client to support cancellation. An incomplete or refused review stops the turn without switching models.
 
 For an existing TypeScript connection you can also use these adapters.
 

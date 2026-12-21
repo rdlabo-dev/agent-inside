@@ -7,6 +7,10 @@ from ._callbacks import ChoiceReviewer, resolve
 from ._limits import check_request, token_count
 
 
+def _description(spec):
+    return (spec["description"] or "") + "\nOutput: " + json.dumps(spec["outputSchema"])
+
+
 def chat(create, *, model):
     def messages(system, question, history):
         rows = [{"role": "system", "content": system}]
@@ -57,7 +61,7 @@ def chat(create, *, model):
                     "type": "function",
                     "function": {
                         "name": name,
-                        "description": (spec["description"] or "") + "\nOutput: " + json.dumps(spec["outputSchema"]),
+                        "description": _description(spec),
                         "parameters": spec["inputSchema"],
                     },
                 }
@@ -95,23 +99,29 @@ def chat(create, *, model):
 def decision(resource, *, model):
     """Review text proposals with an OpenAI-compatible Decisions resource."""
 
-    async def review(question, proposal, *, history, description, system, criteria, images=()):
-        if images:
-            return None
-        state = dict(question=question, history=history, proposal=proposal, description=description)
+    async def ask(state, system, criteria):
         choices = [dict(value=k, description=v) for k, v in criteria.items()]
         questions = [dict(name="review", type="choice", instructions=system, choices=choices)]
-        payload = dict(model=model, input=json.dumps(state, ensure_ascii=False), questions=questions)
+        payload = dict(model=model, input=state, questions=questions)
         check_request(payload)
         result = await resolve(resource.create(**payload))
         usage = getattr(result, "usage", None)
         counts = (getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))
         tokens = sum(counts) if all(map(token_count, counts)) else None
         answers = getattr(result, "answers", None)
-        if getattr(result, "truncated", False) is not False or not isinstance(answers, list) or len(answers) != 1:
-            return None, tokens
-        answer = answers[0]
-        if getattr(answer, "name", None) != "review" or getattr(answer, "type", None) != "choice":
+        answer = answers[0] if isinstance(answers, list) and len(answers) == 1 else None
+        return result, answer if getattr(answer, "name", None) == "review" else None, tokens
+
+    return _choice_reviewer(ask)
+
+
+def _choice_reviewer(ask):
+    async def review(question, proposal, *, history, description, system, criteria, images=()):
+        if images:
+            return None
+        state = dict(question=question, history=history, proposal=proposal, description=description)
+        result, answer, tokens = await ask(json.dumps(state, ensure_ascii=False), system, criteria)
+        if getattr(result, "truncated", False) is not False or getattr(answer, "type", None) != "choice":
             return None, tokens
         confidence = getattr(answer, "confidence", None)
         if confidence is not None and (type(confidence) not in (int, float) or not 0 <= confidence <= 1):
@@ -120,3 +130,98 @@ def decision(resource, *, model):
         return (choice if isinstance(choice, str) else None), tokens
 
     return ChoiceReviewer(review)
+
+
+def create_openai(client):
+    """Bind a caller-owned OpenAI-compatible client without requiring Decisions support for chat."""
+
+    class OpenAI:
+        def __call__(self, model: str):
+            return chat(client.chat.completions.create, model=model)
+
+        def decision_model(self, model: str):
+            return decision(client.decisions, model=model)
+
+    return OpenAI()
+
+
+def create_google(client):
+    """Bind an async Google Gen AI client. The caller owns its lifetime."""
+
+    class Google:
+        def __call__(self, model: str):
+            return _Gemini(client.models, model)
+
+        def decision_model(self, model: str):
+            async def ask(state, system, criteria):
+                question = dict(type="choice", instructions=system, criteria=criteria)
+                payload = dict(model=model, input=state, questions={"review": question})
+                check_request(payload)
+                result = await client.decisions.create(**payload)
+                answers = result.answers or {}
+                blocked = getattr(result.prompt_feedback, "block_reason", None)
+                answer = answers.get("review") if not blocked and len(answers) == 1 else None
+                return result, answer, getattr(result.usage, "total_tokens", None)
+
+            return _choice_reviewer(ask)
+
+    return Google()
+
+
+class _Gemini:
+    def __init__(self, models, model):
+        self.models = models
+        self.model = model
+
+    async def _request(self, system, question, history, images, *, review=None, **config):
+        contents = []
+        for row in history:
+            if "user" in row:
+                contents.append(dict(role="user", parts=[dict(text=row["user"])]))
+                contents.append(dict(role="model", parts=[dict(text=row["assistant"])]))
+        parts = [dict(text=question)]
+        # Supply verified tool results without fabricating signed model turns.
+        for row in history:
+            if "call" in row:
+                parts.append(dict(text=json.dumps(row)))
+        if review is not None:
+            parts.append(dict(text=json.dumps(review)))
+        contents.append(dict(role="user", parts=parts))
+        config.update(system_instruction=system, automatic_function_calling={"disable": True})
+        payload = dict(model=self.model, contents=contents, config=config)
+        check_request(payload)
+        for media, data in images:
+            parts.append(dict(inline_data=dict(mime_type=media, data=data)))
+        result = await self.models.generate_content(**payload)
+        tokens = getattr(result.usage_metadata, "total_token_count", None)
+        if getattr(result.prompt_feedback, "block_reason", None) or len(result.candidates or []) != 1:
+            return None, tokens
+        candidate = result.candidates[0]
+        if candidate.finish_reason != "STOP" or not candidate.content:
+            return None, tokens
+        output = [p for p in candidate.content.parts or [] if not p.thought]
+        calls = [dict(name=p.function_call.name, args=p.function_call.args or {}) for p in output if p.function_call]
+        if calls:
+            return {"calls": calls}, tokens
+        return {"text": "".join(p.text or "" for p in output)}, tokens
+
+    async def generate(self, question, *, tools, system, history, output=None, images=()):
+        config = {}
+        if tools:
+            functions = [
+                dict(
+                    name=name,
+                    description=_description(spec),
+                    parameters_json_schema=spec["inputSchema"],
+                )
+                for name, spec in tools.items()
+            ]
+            config["tools"] = [{"function_declarations": functions}]
+        if output:
+            config.update(response_mime_type="application/json", response_json_schema=output)
+        return await self._request(system, question, history, images, **config)
+
+    async def review(self, question, proposal, *, system, history, description, images=()):
+        review = dict(proposal=proposal, description=description)
+        reply, tokens = await self._request(system, question, history, images, review=review)
+        return (reply["text"].strip() if reply and "text" in reply else None), tokens

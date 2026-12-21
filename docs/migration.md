@@ -5,7 +5,7 @@ Resolve pending writes with the original service before switching. Start a new s
 | Previous experience | Standalone experience |
 | --- | --- |
 | A function exposed in the app, chat and MCP | One typed read. Explicitly enable MCP exposure. |
-| Model selection and separate review services | One model by default. Override review with `reviewer`. For dedicated text review, TypeScript accepts AI SDK decision models and Python adapts an OpenAI-compatible Decisions client with `decision()`. See [models](models.md#choose-a-separate-reviewer). |
+| Model selection and separate review services | One model by default. Override review with `reviewer`. For dedicated text review, use `provider.decisionModel(id)` in TypeScript or `provider.decision_model(id)` in Python. See [models](models.md#choose-a-separate-reviewer). |
 | Direct action execution or a host approval journal | Use [a model-free agent](drafts.md) for preview, explicit approval and receipt recovery. |
 | Chat and resume HTTP handlers | One authenticated endpoint for a question, decision or restore. |
 | Separate authentication or personal token stores | Reuse verified host identity or an existing OAuth issuer. No token administration. |

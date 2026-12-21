@@ -38,17 +38,18 @@ Supply an AI SDK `LanguageModelV4` implementation with function calling. By defa
 ```python
 from agent_inside import Agent
 from agent_inside.mcp import create_mcp_server
-from agent_inside.providers import chat
+from agent_inside.providers import create_openai
 from test.tools import tables
 
 tools = [tables]
 available = tables(4)
-agent = Agent(chat(client.chat.completions.create, model=model_id), tools=tools)
+openai = create_openai(client)
+agent = Agent(model=openai(model_id), tools=tools)
 answer = await agent.run("A table for four tonight?")
 mcp = create_mcp_server("venue", version="1", tools=tools, allowed_hosts=["demo.test"])
 ```
 
-The Python adapter takes a host-owned Chat Completions client. See [test/agent.py](test/agent.py). MCP is an optional Python dependency.
+Pass your OpenAI client to `create_openai` or your async Google Gen AI client to `create_google`. See [test/providers.py](test/providers.py). MCP is an optional Python dependency.
 
 ### Protocol boundaries
 

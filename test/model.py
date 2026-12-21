@@ -138,7 +138,7 @@ async def decisions():
     from pathlib import Path
 
     import httpx2
-    from agent_inside.providers import decision
+    from agent_inside.providers import create_openai
     from openai import AsyncOpenAI
 
     def generate(question, *, history, **kwargs):
@@ -176,7 +176,7 @@ async def decisions():
     for base in ("https://api.openai.com/v1", "https://ai-gateway.vercel.sh/v1"):
         http = httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
         async with AsyncOpenAI(api_key="local", base_url=base, http_client=http) as client:
-            reviewer = decision(client.decisions, model="test")
+            reviewer = create_openai(client).decision_model("test")
             agent = Agent(Item(generate=generate), reviewer=reviewer, tools=[tables])
             for case in cases:
                 calls.clear()
