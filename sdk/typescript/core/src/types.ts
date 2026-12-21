@@ -139,7 +139,7 @@ export type DecisionModel = Experimental_DecisionModelV4;
 
 type Call = { name: string; args: Record<string, JSONValue> };
 
-export type Image = { mediaType: string; data: Uint8Array };
+export type Attachment = { mediaType: string; data: Uint8Array; filename?: string };
 
 export type Entry = { call: Call; result: JSONValue } | { user: string; assistant: string };
 
@@ -186,7 +186,7 @@ export type Cancellation = { signal?: AbortSignal };
 
 export type Controls<O extends z.ZodObject = z.ZodObject> = HttpControls &
   Cancellation & {
-    images?: readonly Image[];
+    files?: readonly (Attachment | Blob)[];
     output?: O;
     onProgress?: (stage: string) => void;
   };

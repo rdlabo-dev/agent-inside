@@ -26,6 +26,12 @@ async def main():
         (attached,) = [row["content"] for row in messages if isinstance(row.get("content"), list)]
         assert attached[0]["text"] == "How much?"
         assert attached[1]["image_url"]["url"] == "data:image/png;base64,AQID"
+        assert attached[2]["input_audio"] == {"format": "wav", "data": "YQ=="}
+        assert attached[3]["input_audio"] == {"format": "mp3", "data": "Yg=="}
+        assert [v["file"]["file_data"] for v in attached[4:]] == [
+            "data:application/pdf;base64,Yw==",
+            "data:application/pdf;base64,ZA==",
+        ]
         if tools:
             assert response_format["json_schema"]["schema"]["properties"]["total"]["type"] == "integer"
         else:
@@ -38,7 +44,17 @@ async def main():
 
     thread = Agent(chat(create, model="local"), tools=[tables]).thread()
     assert (await thread.run("Hello")).text == "next"
-    result = await thread.run("How much?", output=Answer, images=[("image/png", bytes([1, 2, 3]))])
+    result = await thread.run(
+        "How much?",
+        output=Answer,
+        files=[
+            ("IMAGE/PNG", bytes([1, 2, 3])),
+            ("audio/wav", b"a"),
+            ("audio/mpeg", b"b"),
+            ("application/pdf", b"c"),
+            ("application/pdf", b"d"),
+        ],
+    )
     assert result.output == {"total": 20000} and result.total_tokens == 9
     assert calls == [4]
     assert (await thread.run("Next")).text == "next"
@@ -77,11 +93,11 @@ async def main():
 
         assert (await Agent(chat(invalid, model="local")).run("price", output=Answer)).finish_reason == "error"
     try:
-        await thread.run("image", images=[("image/png", bytes(4194305))])
+        await thread.run("unsupported", files=[("audio/ogg", b"x")])
     except ValueError:
         pass
     else:
-        raise AssertionError("oversize image")
+        raise AssertionError("Unsupported audio was forwarded")
     assert count == 5
 
     class Price(TypedDict):
@@ -94,17 +110,13 @@ async def main():
     assert (await bad.run("price", output=Price)).finish_reason == "error"
     assert bad._memory is None
 
-    def many():
-        for _ in range(17):
-            yield "image/png", b"x"
-        raise AssertionError("Unbounded consumption")
+    class Bulk:
+        def generate(self, question, *, files, **kwargs):
+            assert len(files) == 18 and len(files[0][1]) == 4194305
+            return {"text": "ok"}
 
-    try:
-        await thread.run("many", images=many())
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("Too many images")
+    payload = [("image/png", bytes(4194305))] + [("audio/wav", b"x")] * 17
+    assert (await Agent(Bulk()).run("bulk", files=payload)).text == "ok"
 
 
 asyncio.run(main())

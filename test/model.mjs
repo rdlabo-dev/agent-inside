@@ -7,7 +7,13 @@ import { tables, calls } from './tools.ts';
 assert.throws(() => createAgent({ model: {}, async decide() {} }), /reviewer/);
 assert.throws(() => createAgent({ model: { async decide() {} } }), /reviewer/);
 
-const images = [{ mediaType: 'image/png', data: Uint8Array.of(1, 2, 3) }];
+const files = [
+  { mediaType: 'IMAGE/PNG', data: Uint8Array.of(1, 2, 3) },
+  new File(['a'], 'first.wav', { type: 'audio/wav' }),
+  new Blob(['b'], { type: 'audio/mpeg' }),
+  new File(['c'], 'invoice.pdf', { type: 'application/pdf' }),
+  { mediaType: 'application/pdf', data: Uint8Array.of(4), filename: 'report.pdf' },
+];
 const output = z.object({ total: z.int() });
 let count = 0;
 const rows = new Map();
@@ -30,6 +36,15 @@ const model = {
     const file = attached[0].content[1];
     assert.deepEqual(file.data.data, Uint8Array.of(1, 2, 3));
     assert.equal(file.mediaType, 'image/png');
+    assert.deepEqual(
+      attached[0].content.slice(2).map(p => [p.mediaType, p.filename, p.data.data[0]]),
+      [
+        ['audio/wav', 'first.wav', 97],
+        ['audio/mpeg', undefined, 98],
+        ['application/pdf', 'invoice.pdf', 99],
+        ['application/pdf', 'report.pdf', 4],
+      ],
+    );
     file.data.data.fill(0);
     if (tools) assert.equal(responseFormat.schema.properties.total.type, 'integer');
     else assert.equal(responseFormat, undefined);
@@ -42,7 +57,7 @@ const model = {
 };
 const thread = createAgent({ model, tools: { tables }, storage }).thread();
 assert.equal((await thread.run('Hello')).text, 'next');
-const answer = await thread.run('How much?', { images, output });
+const answer = await thread.run('How much?', { files, output });
 assert.deepEqual(answer.output, { total: 20000 });
 assert.equal(answer.totalTokens, 9);
 assert.deepEqual(calls, [4]);
@@ -84,10 +99,26 @@ for (const text of ['{"total":"1"}', 'bad', '']) {
   });
   assert.equal((await agent.run('price', { output })).finishReason, 'error');
 }
-await assert.rejects(thread.run('image', { images: [{ mediaType: 'image/png', data: new Uint8Array(4194305) }] }));
 assert.equal(count, 5);
-
-await assert.rejects(thread.run('many', { images: Array(130000).fill(images[0]) }), /Invalid or oversized/);
+const bulk = createAgent({
+  model: {
+    async doGenerate({ prompt }) {
+      const parts = prompt[1].content.slice(1);
+      assert.equal(parts.length, 18);
+      assert.equal(parts[0].data.data.length, 4194305);
+      return { content: [{ type: 'text', text: 'ok' }] };
+    },
+  },
+});
+assert.equal(
+  (
+    await bulk.run('bulk', {
+      files: [{ mediaType: 'image/png', data: new Uint8Array(4194305) }, ...Array(17).fill(files[0])],
+    })
+  ).text,
+  'ok',
+);
+await assert.rejects(bulk.run('bad', { files: [new Blob(['x'])] }), /media type/);
 
 // A host can supply public screen data without exposing private services.
 {
@@ -157,6 +188,17 @@ await assert.rejects(thread.run('many', { images: Array(130000).fill(images[0]) 
   const blocked = await createAgent({ model, reviewer, tools: { tables } }).run('How many?', { tokenBudget: 5 });
   assert.equal(blocked.finishReason, 'limit');
   assert.equal(blocked.totalTokens, 5);
+  const incomplete = createAgent({
+    model,
+    tools: { tables },
+    reviewer: {
+      async doGenerate() {
+        return { content: [{ type: 'text', text: 'accept' }], warnings: [{ type: 'unsupported', feature: 'mp3' }] };
+      },
+    },
+  });
+  assert.equal((await incomplete.run('Seats?', { files })).finishReason, 'error');
+  assert.deepEqual(calls, []);
   const textReview = async () => assert.fail('Image was sent to a text reviewer');
   const vision = createAgent({
     model: {
@@ -166,7 +208,7 @@ await assert.rejects(thread.run('many', { images: Array(130000).fill(images[0]) 
     },
     reviewer: textReview,
   });
-  assert.equal((await vision.run('Seats?', { images })).text, 'four');
+  assert.equal((await vision.run('Seats?', { files })).text, 'four');
   const textOnly = createAgent({
     model: {
       async doGenerate() {
@@ -176,6 +218,6 @@ await assert.rejects(thread.run('many', { images: Array(130000).fill(images[0]) 
     tools: { tables },
     reviewer: textReview,
   });
-  assert.equal((await textOnly.run('Seats?', { images })).finishReason, 'error');
+  assert.equal((await textOnly.run('Seats?', { files })).finishReason, 'error');
   assert.deepEqual(calls, []);
 }

@@ -38,9 +38,15 @@ impl Turn {
     }
 
     #[staticmethod]
-    #[pyo3(name = "image")]
-    fn py_image(media: &str, size: usize, total: usize, count: usize) -> bool {
-        Self::image(media, size, total, count)
+    #[pyo3(name = "media_type")]
+    fn py_media_type(raw: &str) -> Option<String> {
+        Self::media_type(raw)
+    }
+
+    #[staticmethod]
+    #[pyo3(name = "accepts_files")]
+    fn py_accepts_files(text_only: bool, has_tools: bool, reviewing: bool) -> bool {
+        Self::accepts_files(text_only, has_tools, reviewing)
     }
 
     #[staticmethod]

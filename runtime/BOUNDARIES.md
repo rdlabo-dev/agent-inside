@@ -11,7 +11,7 @@ the shared runtime can make it from facts the host already has.
 - `Turn.step` consumes JSON facts and selects the next operation. The runtime
   orders prior dialogue before read evidence and selects the proposal to
   review. Render the current question between dialogue and reads. Send
-  images only via provider fields. Never persist screen data as dialogue.
+  files only via provider fields. The host sets upload limits. Never persist screen data as dialogue.
 - Measure serialized requests in the host. Combine generation and review
   counts with `Turn.usage`. Missing or invalid counts remain unknown.
   `Turn.allows` blocks further budgeted inference in that case. Human

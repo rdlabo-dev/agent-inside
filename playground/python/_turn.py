@@ -2,6 +2,8 @@ import turn_wasm as wasm
 
 
 class Turn:
+    media_type = staticmethod(wasm.Turn.media_type)
+    accepts_files = staticmethod(wasm.Turn.accepts_files)
     catalog = staticmethod(wasm.Turn.catalog)
     review_context = staticmethod(wasm.Turn.review_context)
     describe = staticmethod(wasm.Turn.describe)
@@ -11,8 +13,6 @@ class Turn:
         # Pyodide otherwise sends large integers as BigInt to an f64 binding.
         value = wasm.Turn.usage(float(left), float(right))
         return int(value) if isinstance(value, (float, int)) else None
-
-    image = staticmethod(wasm.Turn.image)
 
     @staticmethod
     def allows(question_bytes, request_bytes, used, budget):

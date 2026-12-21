@@ -1,6 +1,6 @@
 # Connect a model
 
-Start with one model. It also reviews proposals by default. Choose a model with function calling. Include image or schema support when using those features. Use credentials from the host's secret store.
+Start with one model. It also reviews proposals by default. Choose a model with function calling. Include attachment or schema support when using those features. Use credentials from the host's secret store.
 
 ### TypeScript
 
@@ -13,7 +13,7 @@ import { z } from 'zod'
 
 const agent = createAgent({ model: openai('gpt-4.1'), tools })
 const answer = await agent.run('How many seats are in this photo?', {
-  images: [{ mediaType: 'image/jpeg', data: photoBytes }],
+  files: [{ mediaType: 'image/jpeg', data: photoBytes }],
   output: z.strictObject({ count: z.int() }),
 })
 if (answer.output) console.log(answer.output.count)
@@ -37,14 +37,32 @@ async with AsyncOpenAI() as client:
     openai = create_openai(client)
     agent = Agent(model=openai("gpt-4.1"), tools=tools)
     answer = await agent.run("How many seats are in this photo?",
-        images=[("image/jpeg", photo_bytes)], output=Seats)
+        files=[("image/jpeg", photo_bytes)], output=Seats)
     if answer.output is not None:
         print(answer.output.count)
 ```
 
 Both options are independent and work on a thread too. The tool's result schema describes service data. The per-turn output schema describes the final model reply. Use a JSON object with required fields and no extra properties for wide compatibility. Check for an interrupt before using output. Receipts come from the service and never trigger another generation. An invalid typed answer gets one answer-only retry within the remaining budget. Invalid answers are never saved. Valid JSON can still state incorrect facts.
 
-Send up to 16 PNG, JPEG or WebP images as bytes up to 4 MiB combined. Images go to the provider on every proposal and review in this turn. The thread stores dialogue, including validated JSON text, and can contain details inferred from the photo. It does not store attachments. Upload again if the model needs the image later. Unsupported providers may reject a request. Choose the connection explicitly and validate uploaded files in the app. The JSON chat endpoint accepts text only.
+### Send multiple files
+
+Pass images, audio and documents together in order. In TypeScript, use `File`, a typed `Blob`, or `{ mediaType, data: Uint8Array, filename? }`. Python accepts pairs of MIME type and bytes.
+
+```ts
+await agent.run('Compare the two recordings with the agenda.', {
+  files: [firstRecording, secondRecording, agendaPdf],
+})
+```
+
+```python
+await agent.run("Compare the two recordings with the agenda.", files=[
+    ("audio/wav", first), ("audio/mpeg", second), ("application/pdf", agenda)
+])
+```
+
+Enforce file counts, sizes and allowed content in your app before calling the SDK. Check that the model and reviewer both support every format. The Python Chat Completions adapter sends images, WAV, MP3 and PDF. The Google adapter sends inline bytes. Provider limits still apply. With attachments, an AI SDK unsupported-feature warning stops the turn because the warning may refer to a missing file.
+
+Generation and review receive the files on every inference in this turn. The thread stores dialogue and can contain details inferred from the files. It never stores the attachments themselves. Supply them again if needed. The JSON chat endpoint accepts text only.
 
 ## Swap the connection
 
@@ -127,4 +145,4 @@ For an existing TypeScript connection you can also use these adapters.
 
 With a Workers AI binding and a configured gateway, install `@ai-sdk/openai` for the Responses adapter. Import `workersProvider` from `@agent-inside/core/cloudflare` and pass `workersProvider(env.AI, gatewayId, 'gpt-4.1')` as `model`. This pairs OpenAI generation with Workers Jev review. An explicit `reviewer` overrides that choice.
 
-Choice services cannot review images. When any tool is visible, the SDK rejects image input before generation with a text-only choice service. Image-only questions without tools still work. Choose a vision-capable reviewer instead. For custom connections implement the AI SDK's `doGenerate` method or Python's `generate` and `review` methods. See the [TypeScript](../test/providers.mjs) and [Python](../test/model.py) tests.
+Choice services cannot review attachments. When any tool is visible, the SDK rejects file input before generation with a text-only choice service. Questions with files without tools still work. Choose a reviewer that supports every supplied format instead. For custom connections implement the AI SDK's `doGenerate` method or Python's `generate` and `review` methods. See the [TypeScript](../test/providers.mjs) and [Python](../test/model.py) tests.

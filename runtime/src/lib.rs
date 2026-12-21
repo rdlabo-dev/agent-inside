@@ -61,13 +61,20 @@ impl Turn {
         (valid_tokens(a) && valid_tokens(b) && valid_tokens(a + b)).then_some(a + b)
     }
 
-    // Binary attachments have a separate limit. They never enter thread state.
-    pub fn image(media: &str, size: usize, total: usize, count: usize) -> bool {
-        matches!(media, "image/jpeg" | "image/png" | "image/webp")
-            && (1..=16).contains(&count)
-            && size > 0
-            && size <= total
-            && total <= 4 * 1024 * 1024
+    // Hosts choose allowed formats, sizes and counts. Only the MIME essence crosses providers.
+    pub fn media_type(raw: &str) -> Option<String> {
+        let media = raw.split(';').next()?.trim();
+        let (kind, subtype) = media.split_once('/')?;
+        let token = |s: &str| {
+            !s.is_empty()
+                && s.bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"!#$%&'+-.^_~|`".contains(&c))
+        };
+        (token(kind) && token(subtype)).then(|| media.to_ascii_lowercase())
+    }
+
+    pub fn accepts_files(text_only: bool, has_tools: bool, reviewing: bool) -> bool {
+        !text_only || (!has_tools && !reviewing)
     }
 
     // Adapters measure their serialized requests. Budgets restrict inference only,

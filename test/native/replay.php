@@ -1,10 +1,11 @@
 <?php
 $abi = FFI::cdef(file_get_contents(__DIR__ . '/turn.h'), 'libinside_turn.so');
-assert($abi->turn_image('image/png', 9, 1, 1, 1));
 assert(!$abi->turn_allows(0, 0, NAN, 1));
 assert($abi->turn_allows(0, 0, NAN, NAN));
 $turn = $abi->turn_open();
 try {
+    assert($abi->turn_media_type($turn, 'Audio/WAV', 9) === 'audio/wav');
+    assert(!$abi->turn_accepts_files(true, true, false));
     assert($abi->turn_usage(2, 3) === 5.0);
     assert(is_nan($abi->turn_usage(NAN, 1)));
     assert($abi->turn_describe($turn, 'stock', 5, '{}', 2) === "stock\nOutput: {}");

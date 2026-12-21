@@ -4,7 +4,7 @@ import { prepareDecision } from './decisions.js';
 import type { z } from 'zod';
 import type { JSONSchema7 } from 'json-schema';
 import type { LanguageModelV4Prompt, LanguageModelV4 } from '@ai-sdk/provider';
-import type { ModelTool, Image, Entry, Inference, Catalog, Model, Reviewer } from './types.js';
+import type { ModelTool, Attachment, Entry, Inference, Catalog, Model, Reviewer } from './types.js';
 
 function prompt(system: string, question: string, history: Entry[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
@@ -58,9 +58,10 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
     cmd: Inference,
     question: string,
     visible: Catalog,
-    { images, output }: { images: readonly Image[]; output?: z.ZodObject },
+    { files, output }: { files: readonly Attachment[]; output?: z.ZodObject },
   ) {
-    if (images.length && !('doGenerate' in reviewer) && ('review' in cmd || visible.size)) return null;
+    if (files.length && !loadTurn().accepts_files(!('doGenerate' in reviewer), visible.size > 0, 'review' in cmd))
+      return null;
     if (cmd.screen) question = cmd.screen + question;
     const { messages, user } = prompt('review' in cmd ? cmd.review : cmd.generate, question, cmd.history);
     const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
@@ -87,7 +88,7 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
             inputSchema: inputSchema(tool),
           }));
     }
-    // Measure only the selected provider's payload. Rust budgets images separately.
+    // Measure only the selected provider's payload. The host owns binary upload limits.
     const provider = 'review' in cmd ? reviewer : model;
     if (!('doGenerate' in provider)) {
       if (!('review' in cmd)) return null;
@@ -106,16 +107,16 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
       };
     }
     const bytes = jsonBytes(options);
-    for (const { mediaType, data } of images) {
-      user.content.push({ type: 'file', mediaType, data: { type: 'data', data: data.slice() } });
+    for (const { mediaType, data, filename } of files) {
+      user.content.push({ type: 'file', mediaType, filename, data: { type: 'data', data: data.slice() } });
     }
     return {
       bytes,
       async send(signal?: AbortSignal) {
         const result = await provider.doGenerate({ ...options, abortSignal: signal });
         const tokens = usage(result.usage?.inputTokens?.total, result.usage?.outputTokens?.total);
-        const unsupported =
-          images.length && result.warnings?.some(w => w.type === 'unsupported' && /image|file/i.test(w.feature));
+        // Feature labels are free text. An unsupported request cannot prove the files were considered.
+        const unsupported = files.length && result.warnings?.some(w => w.type === 'unsupported');
         return { tokens, response: unsupported ? undefined : modelResponse(cmd, result, visible) };
       },
     };
