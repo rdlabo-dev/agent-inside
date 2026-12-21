@@ -49,8 +49,8 @@ def _schema(hint, parents=(), result=None):
     raise TypeError(f"Unsupported tool parameter: {hint!r}")
 
 
-def _matches(schema, value):
-    return _portable(value, output=True) and _accepts(_wire(schema), _wire(value), output=True)
+def _matches(schema_json: str, value):
+    return _portable(value, output=True) and _accepts(schema_json, _wire(value), output=True)
 
 
 def _portable(value, *, output=False):
