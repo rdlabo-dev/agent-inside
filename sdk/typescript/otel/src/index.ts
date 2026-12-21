@@ -71,7 +71,7 @@ export function openTelemetry(options: { tracer?: Tracer; meter?: Meter } = {}):
       runs.delete(runId);
       if (run) {
         for (const span of run.steps.values()) finish(span, 'cancelled', timestamp);
-        optional(() => run.span.setAttribute('agent.tokens', event.totalTokens));
+        if (event.totalTokens !== null) optional(() => run.span.setAttribute('agent.tokens', event.totalTokens));
         finish(run.span, event.status, timestamp, event.errorCode);
       }
       optional(() =>

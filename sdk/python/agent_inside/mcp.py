@@ -282,8 +282,18 @@ def create_mcp_server(
         return entries
 
     async def list_tools(ctx, params):
+        entries = list((await catalog(ctx)).items())
+        cursor = getattr(params, "cursor", None)
+        start = 0
+        if cursor is not None:
+            if not page_size or not re.fullmatch(r"[1-9][0-9]{0,15}", cursor):
+                raise MCPError(types.INVALID_PARAMS, "Invalid cursor")
+            start = int(cursor)
+            if start >= len(entries) or start % page_size:
+                raise MCPError(types.INVALID_PARAMS, "Invalid cursor")
+        end = start + (page_size or len(entries))
         offered = []
-        for key, (operations, _, spec) in (await catalog(ctx)).items():
+        for key, (operations, _, spec) in entries[start:end]:
             fields = tool_fields(operations, key)
             output = fields["outputSchema"] if spec["kind"] != "action" else _ACTION_OUTPUT
             public, annotations = metadata.get(operations.handler(key).fn, ({}, {}))
@@ -298,18 +308,7 @@ def create_mcp_server(
                     annotations=types.ToolAnnotations(**fields["annotations"], **annotations),
                 )
             )
-        cursor = getattr(params, "cursor", None)
-        if page_size is None:
-            if cursor is not None:
-                raise MCPError(types.INVALID_PARAMS, "Invalid cursor")
-            return types.ListToolsResult(tools=offered)
-        start = 0
-        if cursor is not None:
-            if not re.fullmatch(r"[1-9][0-9]{0,15}", cursor) or int(cursor) >= len(offered) or int(cursor) % page_size:
-                raise MCPError(types.INVALID_PARAMS, "Invalid cursor")
-            start = int(cursor)
-        end = start + page_size
-        return types.ListToolsResult(tools=offered[start:end], next_cursor=str(end) if end < len(offered) else None)
+        return types.ListToolsResult(tools=offered, next_cursor=str(end) if end < len(entries) else None)
 
     async def call_tool(ctx, params):
         entry = (await catalog(ctx, params.name)).get(params.name)

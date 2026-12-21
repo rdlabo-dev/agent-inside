@@ -2,7 +2,7 @@ import { ToolKind } from '../../tools/define.js';
 import { threadSnapshot } from '../../context/snapshot.js';
 import { historyKey, threadKey } from '../../conversation/thread-store.js';
 import { Observation } from '../../conversation/observation.js';
-import type { ThreadExecution } from '../../types/runtime.js';
+import type { ConversationResult, ThreadExecution } from '../../types/runtime.js';
 import { managedRuntime } from './managed.js';
 
 import { tool } from '../../index.js';
@@ -17,6 +17,11 @@ import { openRouterJev } from '../openrouter/decisions.js';
 import type { DecisionProvider } from '../../types/provider.js';
 
 import { createAgent } from '../../agent/create.js';
+
+function saved(result: ConversationResult) {
+  if (result.errorCode) throw new Error(result.errorCode);
+  return result.state;
+}
 
 function execution(options: Partial<ThreadExecution> = {}): ThreadExecution {
   return {
@@ -110,8 +115,8 @@ it('blocks wrong arguments and promotes without repeating the read', async () =>
     'review',
     'generate',
   ]);
-  expect(result.state.recent).toEqual(['red stock', '12']);
-  expect(result.state.history.messages).toEqual(['red stock', '12']);
+  expect(saved(result).recent).toEqual(['red stock', '12']);
+  expect(saved(result).history.messages).toEqual(['red stock', '12']);
 });
 
 it('rejects duplicate proposals before spending on review and reports unknown cost', async () => {
@@ -132,8 +137,8 @@ it('fails closed on a missing review and does not send a rejected reply', async 
   expect(h.read).not.toHaveBeenCalled();
   expect(h.seen).toEqual(['medium']);
   expect(result.errorCode).toBe('unavailable');
-  expect(result.reply).not.toContain('invented');
-  expect(result.state.history.messages).not.toContain('invented');
+  expect(result).not.toHaveProperty('reply');
+  expect(result).not.toHaveProperty('state');
 });
 
 it('keeps compact all-turn history separate from verbatim recent messages and recalls old facts', async () => {
@@ -144,17 +149,17 @@ it('keeps compact all-turn history separate from verbatim recent messages and re
     tools: h.tools,
   });
   let result = await assistant.run('red stock', execution());
-  expect(result.state.recent[1]).toBe(long);
-  expect(result.state.history.messages[1]?.length).toBeLessThan(long.length);
-  result = await assistant.run('delivery ' + 'x'.repeat(1000), execution(), JSON.parse(JSON.stringify(result.state)));
-  result = await assistant.run('where', execution(), result.state);
-  expect(result.state.recent).toHaveLength(6);
-  expect(result.state.recent[1]).toBe(long);
-  expect(result.state.history.messages).toHaveLength(6);
-  result = await assistant.run('red stock', execution(), result.state);
+  expect(saved(result).recent[1]).toBe(long);
+  expect(saved(result).history.messages[1]?.length).toBeLessThan(long.length);
+  result = await assistant.run('delivery ' + 'x'.repeat(1000), execution(), JSON.parse(JSON.stringify(saved(result))));
+  result = await assistant.run('where', execution(), saved(result));
+  expect(saved(result).recent).toHaveLength(6);
+  expect(saved(result).recent[1]).toBe(long);
+  expect(saved(result).history.messages).toHaveLength(6);
+  result = await assistant.run('red stock', execution(), saved(result));
   expect(JSON.stringify(h.prompts.at(-1))).toContain('count');
-  expect(result.state.history.messages).toHaveLength(8);
-  expect(result.state.recent).not.toContain(long);
+  expect(saved(result).history.messages).toHaveLength(8);
+  expect(saved(result).recent).not.toContain(long);
 });
 
 it('keeps concurrent turn totals independent and includes OpenRouter decision costs', async () => {
@@ -173,7 +178,7 @@ it('keeps concurrent turn totals independent and includes OpenRouter decision co
     expect(result.usage.totalTokens).toBe(10);
     expect(result.usage.cost).toBeNull();
     expect(result.usage.calls[0]?.cost).toBe(0.01);
-    expect(result.state.recent).toHaveLength(2);
+    expect(saved(result).recent).toHaveLength(2);
   }
 });
 
@@ -226,8 +231,8 @@ it('does not expose application references in restored prompts or review', async
     },
   });
   const first = await assistant.run('red', execution());
-  expect(JSON.stringify(first.state)).toContain('secret-id');
-  await assistant.run('repeat', execution(), first.state);
+  expect(JSON.stringify(saved(first))).toContain('secret-id');
+  await assistant.run('repeat', execution(), saved(first));
   expect(JSON.stringify(h.prompts)).not.toContain('secret-id');
   expect(JSON.stringify(vi.mocked(h.decide).mock.calls)).not.toContain('secret-id');
 });
@@ -237,11 +242,11 @@ it('reviews and reuses the checkpoint separately from the verbatim tail', async 
   const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide }, tools: h.tools });
   const messages = Array.from({ length: 18 }, (_, i) => 'turn ' + i);
   const first = await assistant.run('when?', execution(), { history: { messages }, recent: messages.slice(-6) });
-  expect(first.state.checkpoint).toEqual({ through: '11', summary: 'Corrected delivery: Monday' });
-  expect(first.state.recent).toEqual([...messages.slice(-4), 'when?', 'Monday']);
+  expect(saved(first).checkpoint).toEqual({ through: '11', summary: 'Corrected delivery: Monday' });
+  expect(saved(first).recent).toEqual([...messages.slice(-4), 'when?', 'Monday']);
   expect(first.usage.calls.map(s => s.stage)).toEqual(['compact', 'review', 'classify', 'generate']);
-  const next = await assistant.run('and now?', execution(), first.state);
-  expect(next.state.checkpoint).toEqual(first.state.checkpoint);
+  const next = await assistant.run('and now?', execution(), saved(first));
+  expect(saved(next).checkpoint).toEqual(saved(first).checkpoint);
   expect(JSON.stringify(h.prompts.at(-1))).toContain('Corrected delivery: Monday');
   expect(next.usage.calls.some(s => s.stage === 'compact')).toBe(false);
 });
@@ -252,18 +257,18 @@ it('retains the middle of long text until compaction is accepted, including acro
   const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide } });
   let result = await assistant.run(correction, execution());
   for (let i = 1; i < 9; i++)
-    result = await assistant.run('Continue ' + i, execution(), JSON.parse(JSON.stringify(result.state)));
-  expect(result.state.history.messages[0]).not.toContain('Correction: Thursday');
-  expect(result.state.pending?.[0]).toEqual(correction);
-  expect(result.state.recent).toHaveLength(6);
-  result = await assistant.run('When?', execution(), JSON.parse(JSON.stringify(result.state)));
+    result = await assistant.run('Continue ' + i, execution(), JSON.parse(JSON.stringify(saved(result))));
+  expect(saved(result).history.messages[0]).not.toContain('Correction: Thursday');
+  expect(saved(result).pending?.[0]).toEqual(correction);
+  expect(saved(result).recent).toHaveLength(6);
+  result = await assistant.run('When?', execution(), JSON.parse(JSON.stringify(saved(result))));
   expect(JSON.stringify(h.prompts[9])).toContain('Correction: Thursday');
-  expect(result.state.checkpoint).toBeUndefined();
-  expect(result.state.pending?.[0]).toEqual(correction);
-  result = await assistant.run('When?', execution(), JSON.parse(JSON.stringify(result.state)));
+  expect(saved(result).checkpoint).toBeUndefined();
+  expect(saved(result).pending?.[0]).toEqual(correction);
+  result = await assistant.run('When?', execution(), JSON.parse(JSON.stringify(saved(result))));
   expect(JSON.stringify(h.prompts[11])).toContain('Correction: Thursday');
-  expect(result.state.checkpoint).toEqual({ summary: 'Thursday', through: '13' });
-  expect(result.state.pending).not.toContain(correction);
+  expect(saved(result).checkpoint).toEqual({ summary: 'Thursday', through: '13' });
+  expect(saved(result).pending).not.toContain(correction);
 });
 
 it('feeds the unsummarized middle to generation even after a rejected checkpoint', async () => {
@@ -274,7 +279,7 @@ it('feeds the unsummarized middle to generation even after a rejected checkpoint
     'reply-' + i + '●'.repeat(500),
   ]).flat();
   const result = await assistant.run('Continue', execution(), { history: { messages }, recent: messages.slice(-6) });
-  expect(result.state.checkpoint).toBeUndefined();
+  expect(saved(result).checkpoint).toBeUndefined();
   for (let i = 0; i < 9; i++) {
     expect(JSON.stringify(h.prompts[1])).toContain('request-' + i);
     expect(JSON.stringify(h.prompts[1])).toContain('reply-' + i);
@@ -338,7 +343,8 @@ it('does not advance an unreviewed checkpoint when summarization consumes the bu
     execution({ limits: { tokenBudget: 7 } }),
     { history: { messages }, recent: messages.slice(-6) },
   );
-  expect(result.state.checkpoint).toBeUndefined();
+  expect(result.errorCode).toBe('budget_exceeded');
+  expect(result).not.toHaveProperty('state');
   expect(h.decide).not.toHaveBeenCalled();
   expect(result.usage).toMatchObject({ totalTokens: 7, budgetStopped: true, calls: [{ stage: 'compact' }] });
 });
@@ -352,14 +358,14 @@ it('connects named tiers and instructions with one provider across restored turn
   });
   const first = await assistant.run('stock?', execution({ instructions: 'Read inventory' }));
   const followUp = execution({ instructions: 'Read inventory' });
-  const second = await assistant.run('compare with the previous count', followUp, first.state);
+  const second = await assistant.run('compare with the previous count', followUp, saved(first));
   expect(h.seen).toEqual(['small', 'small', 'small']);
   expect(h.decide).toHaveBeenCalledWith(
     expect.objectContaining({ state: expect.objectContaining({ recent: ['stock?', '12'] }) }),
     followUp.signal,
   );
   expect(JSON.stringify(h.prompts[0])).toContain('Read inventory');
-  expect(second.state.recent).toEqual(['stock?', '12', 'compare with the previous count', 'still 12']);
+  expect(saved(second).recent).toEqual(['stock?', '12', 'compare with the previous count', 'still 12']);
   expect(h.read).toHaveBeenCalledOnce();
   expect(second.usage.totalTokens).toBe(9);
 });
@@ -821,10 +827,10 @@ it('caps the managed classifier cues without truncating the verbatim tail', asyn
   const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide } });
   const text = 'a'.repeat(511) + '🍎' + 'b'.repeat(300);
   const first = await assistant.run(text, execution());
-  await assistant.run('now?', execution(), first.state);
+  await assistant.run('now?', execution(), saved(first));
   const inputs = vi.mocked(h.decide).mock.calls.filter(([input]) => input.questions.difficulty);
   expect(inputs[1]![0].state.recent).toEqual(['a'.repeat(511), 'OK']);
-  expect(first.state.recent).toEqual([text, 'OK']);
+  expect(saved(first).recent).toEqual([text, 'OK']);
 });
 
 it('rejects equivalent portable calls before a second review', async () => {
@@ -850,7 +856,7 @@ it('never dispatches a tool proposal from a summary request', async () => {
   const messages = Array.from({ length: 18 }, (_, i) => String(i));
   const result = await agent.run('next', execution(), { history: { messages }, recent: messages.slice(-6) });
   expect(h.read).not.toHaveBeenCalled();
-  expect(result.state.checkpoint).toBeUndefined();
+  expect(saved(result).checkpoint).toBeUndefined();
   expect(result.usage.calls[0]).toMatchObject({ stage: 'compact', tokens: 7 });
 });
 it('recovers an SDK generation without repeating the completed read', async () => {
@@ -913,11 +919,11 @@ it('retains corrections and protected observations across repeated handoffs, rej
     history: { messages, observations: [{ turn: 1, role: 'assistant', references: ['private-id'] }] },
     recent: messages.slice(-6),
   });
-  const next = await agent.run('again', execution(), first.state);
-  expect(next.state.checkpoint).toEqual({ through: '31', summary: 'French only, red' });
-  const last = await agent.run('again', execution(), next.state);
-  expect(last.state.checkpoint).toEqual(next.state.checkpoint);
-  expect(last.state.history.observations?.[0]?.references).toEqual(['private-id']);
+  const next = await agent.run('again', execution(), saved(first));
+  expect(saved(next).checkpoint).toEqual({ through: '31', summary: 'French only, red' });
+  const last = await agent.run('again', execution(), saved(next));
+  expect(saved(last).checkpoint).toEqual(saved(next).checkpoint);
+  expect(saved(last).history.observations?.[0]?.references).toEqual(['private-id']);
   expect(last.usage.calls.filter(c => c.stage === 'compact').map(c => c.tokens)).toEqual([7]);
   expect(JSON.stringify(h.prompts.at(-1))).toContain('French only, red');
 });
@@ -1005,8 +1011,8 @@ it('keeps the ninth correction verbatim and advances after reviewing the previou
     checkpoint: { through: '1', summary: 'Previous directions', constraints },
   });
   expect(JSON.stringify(h.prompts[0])).toContain('constraint 0');
-  expect(turn.state.checkpoint?.through).toBe('3');
-  expect(turn.state.checkpoint?.constraints).toEqual([...constraints.slice(1), 'Italy only']);
+  expect(saved(turn).checkpoint?.through).toBe('3');
+  expect(saved(turn).checkpoint?.constraints).toEqual([...constraints.slice(1), 'Italy only']);
   expect(constraints[0]).toBe('constraint 0');
 });
 

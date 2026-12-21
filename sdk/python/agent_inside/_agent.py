@@ -1,5 +1,4 @@
 from collections import OrderedDict
-from types import SimpleNamespace
 
 from ._contracts import Result
 from ._driver import run_turn
@@ -19,11 +18,9 @@ class Agent:
         self._storage = storage
         self._threads = OrderedDict()
         self._running = {}
-        if reviewer is not None:
-            review = getattr(reviewer, "review", None)
-            if not callable(review):
-                raise TypeError("Expected a reviewer with a review method")
-            model = SimpleNamespace(generate=model.generate, classify=getattr(model, "classify", None), review=review)
+        if reviewer is not None and not callable(getattr(reviewer, "review", None)):
+            raise TypeError("Expected a reviewer with a review method")
+        self._reviewer = model if reviewer is None else reviewer
         self._model = model
         if version is not None and storage is None:
             raise ValueError("A contract version requires a thread store")
@@ -46,4 +43,6 @@ class Agent:
                 raise ValueError("A thread owns its history")
             return await self.thread().run(question, **options)
         async with _deadline(options):
-            return await run_turn(self._model, self._operations, question, _dialogue(prior), None, None, **options)
+            return await run_turn(
+                self._model, self._reviewer, self._operations, question, _dialogue(prior), None, None, **options
+            )

@@ -122,3 +122,15 @@ test('CLI can record offline and no-op a manual run with no changed scenarios', 
   assert.deepEqual(report.candidates, []);
   assert.deepEqual([...new Set(report.rows.map(r => r.trial))].sort(), [1, 2]);
 });
+
+test('incompatible or missing recordings cannot imply a clean regression check', t => {
+  const path = temp(t);
+  const rows = [{ status: 'changed', reason: 'provider' }, { status: 'missing' }];
+  writeFileSync(
+    path,
+    JSON.stringify({ source: 'recorded-replay', candidates: [], counts: { changed: 1, missing: 1 }, rows }),
+  );
+  const summary = execFileSync(process.execPath, ['eval/report.mjs', path], { encoding: 'utf8' });
+  assert.match(summary, /Comparable turns: 0\/2/);
+  assert.match(summary, /No regression assessment/);
+});

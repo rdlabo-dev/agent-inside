@@ -1,4 +1,3 @@
-import { failedTurn } from '../loop/provider-turn.js';
 import { descriptionOf, pairedDescription } from '../tools/contract.js';
 import { operationReceipt } from '../tools/receipt.js';
 import type { bindOperation } from '../tools/define.js';
@@ -86,7 +85,7 @@ export function responseRunner(plan: BoundPlan): Runtime['run'] {
       observation,
       signal,
     );
-    if (result.errorCode) return failedTurn(result, state);
+    if (result.errorCode) return result;
     const { reply, usage, trace, checkpoint } = result;
     return {
       usage,

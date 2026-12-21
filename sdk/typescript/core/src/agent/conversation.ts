@@ -85,10 +85,7 @@ export function bindAgent(
       // Reserve the local queue before reading a POST. Take the storage lock only after validation.
       const run = () => dispatch(input, { ...resolved, signal }, emit, control);
       if (input.kind !== 'http' || !lock) return run();
-      return enqueue(store, lock, run, {
-        signal,
-        cancelled: () => admissionFailure(id, 'cancelled'),
-      });
+      return enqueue(store, lock, run, signal, () => admissionFailure(id, 'cancelled'));
     }
 
     async function dispatch(
@@ -222,7 +219,7 @@ export function bindAgent(
           emit?.(observation.streamStart(id));
           try {
             const schedule = input.kind === 'http' ? withThreadLock : serialize;
-            return await (lock ? schedule(store, lock, () => execute(observation)) : execute(observation));
+            return await (lock ? schedule(store, lock, () => execute(observation), signal) : execute(observation));
           } catch (error) {
             if (error instanceof InvalidAdmission) throw error;
             return finishTurn(id, result ?? interrupted ?? (error instanceof TurnError ? error : undefined), {

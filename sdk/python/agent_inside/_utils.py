@@ -6,6 +6,18 @@ import json
 from contextlib import asynccontextmanager, nullcontext
 
 from ._contracts import _attach_usage
+from ._limits import MAX_STEPS, MIN_TOOL_OUTPUT_BYTES
+
+# None marks a ceiling applied by the host before calling the runtime.
+_LIMITS = {
+    "token_budget": "maxTokens",
+    "max_steps": "maxSteps",
+    "max_parallel_reads": "maxParallelReads",
+    "max_retries": "maxRetries",
+    "max_tool_output_bytes": "maxToolOutputBytes",
+    "max_output_tokens": None,
+    "timeout_ms": None,
+}
 
 
 def _wire(value):
@@ -34,6 +46,14 @@ def _deadline(options):
     if limits is None:
         return nullcontext()
     if not isinstance(limits, dict) or any(type(n) is not int or n < 0 or n >= 2**53 for n in limits.values()):
+        raise ValueError("invalid_limit")
+    if (
+        limits.keys() - _LIMITS.keys()
+        or limits.get("max_steps", 0) > MAX_STEPS
+        or limits.get("max_parallel_reads") == 0
+        or limits.get("max_output_tokens") == 0
+        or limits.get("max_tool_output_bytes", MIN_TOOL_OUTPUT_BYTES) < MIN_TOOL_OUTPUT_BYTES
+    ):
         raise ValueError("invalid_limit")
     options["limits"] = limits.copy()
     if "timeout_ms" not in limits:

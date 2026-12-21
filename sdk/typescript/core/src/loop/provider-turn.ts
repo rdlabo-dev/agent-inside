@@ -1,6 +1,4 @@
-import type { ConversationResult } from '../types/runtime.js';
-import { snapshot, type Conversation } from '../context/conversation.js';
-import { errorMessage, type AgentErrorCode } from '../types/errors.js';
+import type { TurnFailure } from '../types/runtime.js';
 import type { Checkpoint, Memory } from '../context/compaction.js';
 import type { decisions } from './decisions.js';
 import { InvalidUsage } from '../usage/accounting.js';
@@ -15,13 +13,6 @@ export class TurnError extends Error implements TurnAccounting {
     super('Assistant turn failed', { cause });
     this.name = 'TurnError';
   }
-}
-
-export function failedTurn(
-  failure: TurnAccounting & { errorCode: AgentErrorCode; maxStepsReached?: boolean },
-  state?: Conversation,
-): ConversationResult {
-  return { ...failure, state: state ?? snapshot({ messages: [] }), reply: errorMessage(failure.errorCode) };
 }
 
 type Driver = ReturnType<typeof decisions>;
@@ -50,13 +41,7 @@ export async function runProviderTurn<T extends { message: string }>(
   memory: Memory | undefined,
   summarize: Parameters<Driver['checkpoint']>[2],
   run: (control: TurnControl, checkpoint: Checkpoint | undefined) => Promise<T | TurnStop>,
-): Promise<
-  TurnAccounting &
-    (
-      | { errorCode: AgentErrorCode; maxStepsReached?: boolean; reply?: never }
-      | { reply: T; checkpoint?: Checkpoint; errorCode?: never }
-    )
-> {
+): Promise<TurnFailure | (TurnAccounting & { reply: T; checkpoint?: Checkpoint; errorCode?: never })> {
   const { ledger, maxSteps, progress } = driver;
   const { observation } = ledger;
   const control = turnOptions(driver, signal);

@@ -23,6 +23,7 @@ modules = (
     "_http.py",
     "_http_errors.py",
     "_journal.py",
+    "_limits.py",
     "_mcp_tools.py",
     "_schema.py",
     "_thread.py",

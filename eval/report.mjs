@@ -22,7 +22,9 @@ for (const path of process.argv.slice(2)) {
         report.candidates.length +
         ' candidate scenarios · 0 paid calls\n',
     );
-    console.log('Replayed responses only. Changed and missing turns are unmeasured.\n');
+    const measured = report.rows.filter(r => r.status !== 'changed' && r.status !== 'missing').length;
+    console.log(`Comparable turns: ${measured}/${report.rows.length}. Changed and missing turns are unmeasured.\n`);
+    if (!measured) console.log('**No regression assessment possible from this recording.**\n');
     table(['Status', 'Turns'], Object.entries(report.counts));
     const differences = report.rows.filter(r => r.status !== 'unchanged');
     if (differences.length)
