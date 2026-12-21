@@ -14,7 +14,7 @@ import { tables, calls } from './tools.ts';
 
 const text = '{"count":4}';
 const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
-const images = [{ data: Buffer.from(image, 'base64'), mediaType: 'image/png' }];
+const files = [{ data: Buffer.from(image, 'base64'), mediaType: 'image/png' }];
 const output = z.strictObject({ count: z.int() });
 const responses = [
   [
@@ -65,10 +65,38 @@ for (const [connect, response] of responses) {
       return Response.json(response);
     },
   });
-  const result = await createAgent({ model }).run('Number of seats?', { images, output });
+  const result = await createAgent({ model }).run('Number of seats?', { files, output });
   assert.deepEqual(result.output, { count: 4 }, model.provider);
   assert.equal(calls, 1);
   assert.equal(result.totalTokens, 7);
+}
+
+// Exercise the provider serializer, including distinct files of the same type.
+{
+  const model = createGoogleGenerativeAI({
+    apiKey: 'local',
+    async fetch(_, init) {
+      const parts = JSON.parse(String(init.body)).contents[0].parts;
+      assert.deepEqual(
+        parts.slice(1).map(p => p.inlineData),
+        [
+          { mimeType: 'audio/wav', data: 'YQ==' },
+          { mimeType: 'audio/wav', data: 'Yg==' },
+          { mimeType: 'application/pdf', data: 'Yw==' },
+        ],
+      );
+      return Response.json(responses.at(-1)[1]);
+    },
+  })('gemini-2.5-flash');
+  const result = await createAgent({ model }).run('Compare', {
+    files: [
+      new File(['a'], 'a.wav', { type: 'audio/wav' }),
+      new Blob(['b'], { type: 'audio/wav' }),
+      new File(['c'], 'c.pdf', { type: 'application/pdf' }),
+    ],
+    output,
+  });
+  assert.deepEqual(result.output, { count: 4 });
 }
 
 // Every decision binding must pass through the same reviewed lookup.

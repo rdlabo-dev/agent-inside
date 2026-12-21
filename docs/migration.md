@@ -9,7 +9,7 @@ Resolve pending writes with the original service before switching. Start a new s
 | Direct action execution or a host approval journal | Use [a model-free agent](drafts.md) for preview, explicit approval and receipt recovery. |
 | Chat and resume HTTP handlers | One authenticated endpoint for a question, decision or restore. |
 | Separate authentication or personal token stores | Reuse verified host identity or an existing OAuth issuer. No token administration. |
-| Typed replies and attachments | Per-turn schema and transient image inputs. Audio and file management are outside this build. |
+| Typed replies and attachments | Replace `images` with `files` for transient images, audio and documents. Set upload limits in your app. Custom Python model methods now receive `files`. |
 | Long-running conversations | Bounded recent dialogue. No automatic summary. |
 | Automatic result slicing | Return a page from the business service and declare its cursor in the tool. |
 | Dedicated tracing package | Progress callback and reported token usage. No bundled exporter. |

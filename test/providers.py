@@ -20,6 +20,7 @@ class Price(TypedDict):
 
 async def main():
     seen = []
+    expected_files = []
 
     def respond(request):
         body = json.loads(request.content)
@@ -32,6 +33,12 @@ async def main():
             answer = dict(type="choice", choice="accept", confidence=1, probabilities={"accept": 1})
             return httpx2.Response(200, json=dict(answers={"review": answer}, usage=dict(total_tokens=3), **flags))
         if path.endswith(":generateContent"):
+            assert [
+                part["inlineData"]["mime_type"]
+                for row in body["contents"]
+                for part in row["parts"]
+                if "inlineData" in part
+            ] == expected_files
             if "tools" in body:
                 fn = body["tools"][0]["functionDeclarations"][0]
                 assert fn["name"] == "tables" and "totalJPY" in fn["description"]
@@ -85,7 +92,10 @@ async def main():
         for flags in [{"truncated": True}, {"prompt_feedback": {"block_reason": "safety"}}]:
             result = await Agent(model=model, reviewer=judge, tools=[tables]).run("Four?")
             assert result.finish_reason == "error" and not calls
-        result = await Agent(model=flash, tools=[tables]).run("Four?", images=[("image/png", b"photo")], output=Price)
+        expected_files = ["image/png", "audio/wav", "application/pdf"]
+        result = await Agent(model=flash, tools=[tables]).run(
+            "Four?", files=[("image/png", b"photo"), ("audio/wav", b"a"), ("application/pdf", b"b")], output=Price
+        )
         assert result.output == {"total": 20000} and calls == [4] and result.total_tokens == 9
         assert not client.is_closed()
 
@@ -137,7 +147,7 @@ async def decisions():
                     assert result.total_tokens == 9
 
             blocked = Agent(Item(), reviewer=reviewer, tools=[tables])
-            result = await blocked.run("Seats?", images=[("image/png", b"x")])
+            result = await blocked.run("Seats?", files=[("image/png", b"x")])
             assert result.finish_reason == "error"
 
 

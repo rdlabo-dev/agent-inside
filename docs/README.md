@@ -77,7 +77,7 @@ To persist approvals in Node, see the [SQLite implementation](../test/worker.mjs
 ## Next steps
 
 - [Draft, edit and approve a change in an existing form](drafts.md)
-- [Model connections, images and typed replies](models.md)
+- [Model connections, files and typed replies](models.md)
 - [Protect MCP and approve changes](mcp.md)
 - [Page through results and understand conversation limits](../BUILD.md#paging-and-conversation-limits)
 - [Serve chat over HTTP](../BUILD.md#app-http-endpoint)
