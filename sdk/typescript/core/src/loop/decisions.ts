@@ -4,6 +4,7 @@ import { reviewParameters } from '../tools/arguments.js';
 import { FailedDecision, providerUsage } from '../providers/failure.js';
 import type { Observation } from '../conversation/observation.js';
 import { reviewQuestion } from './repair.js';
+import { stepLimit, type InvocationLimits } from '../usage/invocation.js';
 import { turnGeneration } from './generation.js';
 import { turnProgress } from './progress.js';
 import type { ReviewKind } from './repair.js';
@@ -21,13 +22,14 @@ export function decisions(
   options: {
     mediaReview?: { decide: DecisionProvider; parts: readonly import('../types/input.js').InputPart[] };
     decide: DecisionProvider;
-    limitTokens?: number;
+    invocation?: InvocationLimits;
   },
   observation: Observation,
   turnSignal?: AbortSignal,
   output?: import('./output.js').OutputContract,
 ) {
-  const ledger = usageLedger(observation, options.limitTokens);
+  const maxSteps = stepLimit(options.invocation);
+  const ledger = usageLedger(observation, options.invocation?.tokenBudget);
   function decision(stage: 'classify' | 'review', decide = options.decide): DecisionProvider {
     return async input => {
       if (!ledger.canStart()) return undefined;
@@ -84,11 +86,19 @@ export function decisions(
   }
   const progress = turnProgress();
   return {
+    maxSteps,
     progress,
     ledger,
     classify: decision('classify'),
-    generation(options: Pick<Parameters<typeof turnGeneration>[0], 'steps' | 'maxRetries' | 'live' | 'limits'>) {
-      return turnGeneration({ ...options, core: progress.core, ledger, signal: turnSignal });
+    generation(input: Pick<Parameters<typeof turnGeneration>[0], 'live' | 'limits'>) {
+      return turnGeneration({
+        ...input,
+        steps: maxSteps,
+        maxRetries: options.invocation?.maxRetries,
+        core: progress.core,
+        ledger,
+        signal: turnSignal,
+      });
     },
     async checkpoint(
       memory: Memory | undefined,

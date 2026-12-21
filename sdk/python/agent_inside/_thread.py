@@ -79,6 +79,8 @@ class Thread:
 
     def __init__(self, agent, thread_id=None):
         """Bind the conversation to an agent and optionally restore a stored ID."""
+        if thread_id is not None and (not isinstance(thread_id, str) or not thread_id.strip()):
+            raise ValueError("Invalid thread ID")
         self._agent = agent
         self._lock = asyncio.Lock()
         self._prior = []

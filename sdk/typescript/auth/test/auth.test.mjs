@@ -295,3 +295,36 @@ test('issuing a PAT needs host permission and cannot expand the current grant', 
   rows.get(id).parent = { grantId: 'retired' };
   assert.equal((await auth.authenticate(request(secret))).status, 401);
 });
+
+test('Cloudflare accepts only the selected identity fields and keeps the verified user authoritative', async () => {
+  const { authorize } = fixture();
+  let props = {
+    credentialVersion: '1',
+    principal: { workspace: 'north', project: 'bar' },
+    privateNote: 'never expose',
+  };
+  const oauth = cloudflare({
+    issuer: 'https://issuer.example',
+    binding: {
+      async validateToken(audience) {
+        return { userId: 'alice', scope: input.scopes, audience, expiresAt: Math.floor(input.expiresAt / 1000), props };
+      },
+    },
+  });
+  const auth = createAuth({ resource, authorize, oauth });
+  assert.deepEqual((await auth.authenticate(request('oauth'))).context.owner, {
+    userId: 'alice',
+    workspace: 'north',
+    project: 'bar',
+  });
+  for (const invalid of [
+    { principal: { userId: 'mallory' } },
+    { principal: { org: {} } },
+    { principal: null },
+    { principal: [] },
+    { principal: { workspace: 'north' }, tenantId: 'old' },
+  ]) {
+    props = { credentialVersion: '1', ...invalid };
+    assert.equal((await auth.authenticate(request('oauth'))).status, 401);
+  }
+});

@@ -3,9 +3,6 @@ import { modelUsage } from '../providers/inference.js';
 import type { Declaration, DecisionProvider, StructuredTransport } from '../types/provider.js';
 import { needsConfidence } from './questions.js';
 
-// Connection metadata survives binding or instrumenting the decision function.
-export const automaticClassification = Symbol('automatic classification');
-
 // Provider-independent decision requests reuse the same inference and accounting contract.
 export function modelDecisions(generate: StructuredTransport, reviewer: string): DecisionProvider {
   return async ({ questions, state, media }, signal) => {

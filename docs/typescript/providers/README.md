@@ -88,7 +88,12 @@ const model = defineProvider({
 const agent = createAgent({ model, tools });
 ```
 
-By default the same transport handles decisions. Set `decide` to another model ID on that transport or pass a callback.
+By default the same transport handles decisions. Set `defineProvider`'s
+`decide` to a model ID on that transport or a callback to change its default.
+For a single agent, `createAgent({ model, tools, decide })` overrides that
+default without changing other agents. As with Workers, an agent-level
+model ID uses the AI SDK. A callback can connect to any authorized judge.
+Only send conversation and tool evidence to an authorized destination.
 `decide(input, signal)` answers the supplied choice questions for routing and
 review. `generate(query)` receives the selected model, messages in `input`,
 tool declarations, an optional required tool name and the cancellation signal.

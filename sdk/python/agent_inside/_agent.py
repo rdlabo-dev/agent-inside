@@ -1,4 +1,5 @@
 from collections import OrderedDict
+from types import SimpleNamespace
 
 from ._contracts import Result
 from ._driver import run_turn
@@ -8,16 +9,21 @@ from ._utils import _deadline
 
 
 class Agent:
-    """Bind a model to application tools. Supply storage for history and a version for approvals."""
+    """Bind a model to tools. Pass a separate reviewer for proposal review, storage for history and a version for approvals."""
 
     from ._http import handle
 
-    def __init__(self, model, *, tools=(), storage=None, version=None):
+    def __init__(self, model, *, reviewer=None, tools=(), storage=None, version=None):
         if storage is not None and not callable(storage):
             raise TypeError("Expected a thread store")
         self._storage = storage
         self._threads = OrderedDict()
         self._running = {}
+        if reviewer is not None:
+            review = getattr(reviewer, "review", None)
+            if not callable(review):
+                raise TypeError("Expected a reviewer with a review method")
+            model = SimpleNamespace(generate=model.generate, classify=getattr(model, "classify", None), review=review)
         self._model = model
         self._operations = _Operations(tools)
         if version is not None:
@@ -25,10 +31,8 @@ class Agent:
                 raise ValueError("A contract version requires a thread store")
             self._operations = self._operations.with_version(version)
 
-    def thread(self, *, id=None):
+    def thread(self, *, id=None) -> Thread:
         """Bind a new or authorized existing ID. Storage is accessed only on use."""
-        if id is not None and (not isinstance(id, str) or not id.strip()):
-            raise ValueError("Invalid thread ID")
         return Thread(self, id)
 
     def run_streamed(self, question: str, **options):

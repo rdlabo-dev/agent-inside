@@ -3,7 +3,6 @@ import { mediaRouter, type MediaReviewer, type MediaSupport } from './media.js';
 import type { ConversationResult, ThreadExecution, Runtime, ModelFacts } from '../../types/runtime.js';
 
 import { inputLimits } from '../../context/live-history.js';
-import { stepLimit } from '../../usage/invocation.js';
 import { repairs } from '../../loop/repair.js';
 import { languageInstructions } from '../../tools/replies.js';
 import { isRead, evidenceInstructions } from '../../tools/reads.js';
@@ -57,13 +56,12 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
     const guidance = [languageInstructions, (active.length || hasHosted) && evidenceInstructions, thread.instructions]
       .filter(Boolean)
       .join(' ');
-    const maxSteps = stepLimit(invocation);
-    const limitTokens = invocation?.tokenBudget;
     const {
       ledger,
       classify,
       progress,
       review,
+      maxSteps,
       generation: createGeneration,
       checkpoint: advance,
     } = decisions(
@@ -71,7 +69,7 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
       {
         decide,
         mediaReview: decideMedia && thread.media ? { decide: decideMedia, parts: thread.media.parts } : undefined,
-        limitTokens,
+        invocation,
       },
       observation,
       signal,
@@ -110,8 +108,6 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
             : 'The assistant could not complete the request.';
         }
         const generation = createGeneration({
-          steps: maxSteps,
-          maxRetries: invocation?.maxRetries,
           live,
           limits,
         });

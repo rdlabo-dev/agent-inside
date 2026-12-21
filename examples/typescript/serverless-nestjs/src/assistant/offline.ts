@@ -44,7 +44,7 @@ function choice(choice: string) {
   return { type: 'choice', choice, confidence: 1 };
 }
 export const provider = {
-  models: { routine: model, reasoning: model, advanced: model },
+  model,
   async decide({ questions }: { questions: Record<string, unknown> }) {
     return {
       tokens: 1,

@@ -1,7 +1,7 @@
-import { modelTiers } from './providers/models.js';
-import { automaticClassification, modelDecisions } from './routing/model-decisions.js';
+import { directProvider, modelTiers, type DirectProvider } from './providers/models.js';
+import { modelDecisions } from './routing/model-decisions.js';
 import type { DecisionProvider, StructuredTransport, Tier } from './types/provider.js';
-export type { DecisionProvider, StructuredTransport };
+export type { DecisionProvider, StructuredTransport, DirectProvider };
 
 /** Tool support and output limits for a model. */
 type ModelCapabilities = {
@@ -18,17 +18,6 @@ export interface ProviderOptions<Id extends string> {
   readonly generate: StructuredTransport;
   /** Classify requests and review proposals. By default the agent uses the generation transport. */
   readonly decide?: DecisionProvider | string;
-}
-
-/** Bind a transport to the provider's configured model tiers. */
-export interface DirectProvider<Id extends string> {
-  readonly models: Readonly<Record<Tier, Id>>;
-  (selected: Record<Tier, string>): {
-    /** Classify requests and review proposed responses. */
-    decide: DecisionProvider;
-    /** Send a structured query to the selected model and return its response and usage. */
-    transport: StructuredTransport;
-  };
 }
 
 /** Connect a model service to the built-in reviewed tool loop. */
@@ -60,25 +49,19 @@ export function defineProvider<const Id extends string>(options: ProviderOptions
   const advanced = select(configured.advanced);
   const reasoning = select(configured.reasoning, advanced);
   const routine = select(configured.routine, reasoning);
-  return Object.assign(
-    (selected: Record<Tier, string>) => {
-      for (const id of Object.values(selected)) {
-        if (!eligible.has(id)) throw new TypeError('Unsupported provider model');
-      }
-      const limited = (id: string, higher?: string) => (eligible.get(id) ? id : higher);
-      const top = limited(selected.advanced);
-      const mid = limited(selected.reasoning, top);
-      const low = limited(selected.routine, mid);
-      const limitedModels = top && mid && low ? { routine: low, reasoning: mid, advanced: top } : undefined;
-      return {
-        [automaticClassification]: typeof decide !== 'function',
-        decide: typeof decide === 'function' ? decide : modelDecisions(generate, decide ?? selected.routine),
-        transport: generate,
-        ...(limitedModels && { limitedModels }),
-      };
-    },
-    {
-      models: Object.freeze({ routine, reasoning, advanced }),
-    },
-  );
+  return directProvider({ routine, reasoning, advanced }, typeof decide !== 'function', selected => {
+    for (const id of Object.values(selected)) {
+      if (!eligible.has(id)) throw new TypeError('Unsupported provider model');
+    }
+    const limited = (id: string, higher?: string) => (eligible.get(id) ? id : higher);
+    const top = limited(selected.advanced);
+    const mid = limited(selected.reasoning, top);
+    const low = limited(selected.routine, mid);
+    const limitedModels = top && mid && low ? { routine: low, reasoning: mid, advanced: top } : undefined;
+    return {
+      decide: typeof decide === 'function' ? decide : modelDecisions(generate, decide ?? selected.routine),
+      transport: generate,
+      ...(limitedModels && { limitedModels }),
+    };
+  });
 }

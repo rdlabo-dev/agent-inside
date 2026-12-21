@@ -115,7 +115,7 @@ createAgent({ model: direct, tools: { check, note, reserve: action } })
   .run('stock?', { limits: { tokenBudget: 300 } });
 // @ts-expect-error A direct provider cannot assume that an SDK handler is a read.
 createAgent({ model: direct, tools: { legacy } });
-// @ts-expect-error A direct preset already owns the decision function.
+// A decision override belongs to this agent only.
 createAgent({ model: direct, decide: preset.decide });
 
 const portableTools = {
@@ -194,7 +194,7 @@ const scopedConfig: AgentOptions<InventoryContext, 'stock'> = {
 function forwardScoped(options: AgentOptions<InventoryContext>) {
   return createAgent(options);
 }
-declare const invalidForward: AgentOptions<InventoryContext> & { decide: string };
+declare const invalidForward: AgentOptions<InventoryContext> & { media: Record<string, never> };
 // @ts-expect-error A wrapper cannot add SDK-only settings to a direct connection.
 createAgent(invalidForward);
 const forwarded = forwardScoped(scopedConfig);

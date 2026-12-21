@@ -1,10 +1,12 @@
-import { modelTiers } from '../models.js';
+import { directProvider, modelTiers, type DirectProvider } from '../models.js';
 import { cachedTokens, FailedDecision } from '../failure.js';
 import { reportedCost } from '../../usage/cost.js';
 import { gatewayResult, record } from './usage.js';
 import { defaultMaxOutputTokens, requestTimeout } from '../../usage/limits.js';
-import type { StructuredFactory } from '../../agent/structured.js';
 import type { Tier, DecisionProvider } from '../../types/provider.js';
+
+// Keep inferred declarations portable for consumers importing only this subpath.
+export type { DirectProvider };
 
 // Structural boundary so the core can compile and run without Workers types.
 const jevModel = 'typesafe/jev-1.14.0';
@@ -99,12 +101,12 @@ export function workersProvider(
   ai: WorkersProviderBinding,
   gatewayId: string,
   options: WorkersProviderOptions,
-): StructuredFactory & { models: Record<Tier, string>; supportsMaxOutputTokens: true } {
+): DirectProvider<string> {
   const { timeoutMs, maxOutputTokens } = options;
   if ('deadline' in options || 'deadlineMs' in options) throw new RangeError('Use limits.timeoutMs on each run');
   if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000))
     throw new RangeError('Invalid request timeout');
-  const connect: StructuredFactory = models => {
+  return directProvider(modelTiers(options.models), true, models => {
     const max = maxOutputTokens ?? defaultMaxOutputTokens;
     if (!Number.isSafeInteger(max) || max < 1) throw new RangeError('Invalid output limit');
     const request = responsesRequest(ai, gatewayId, {
@@ -118,15 +120,12 @@ export function workersProvider(
             : { effort: 'medium', maxOutputTokens: max }),
     });
     return {
+      limitedModels: models,
       decide: workersJev(ai, gatewayId),
       async transport(query, selected) {
         const { responsesTransport } = await import('../responses.js');
         return responsesTransport((model, body) => request(model, body, query.signal))(query, selected);
       },
     };
-  };
-  return Object.assign(connect, {
-    supportsMaxOutputTokens: true as const,
-    models: modelTiers(options.models),
   });
 }

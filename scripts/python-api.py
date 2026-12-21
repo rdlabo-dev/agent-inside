@@ -37,9 +37,12 @@ for module in [package, *sorted(package.modules.values(), key=lambda m: m.name)]
         ):
             raise ValueError(f"Declare {item.path} in __all__ or make it private")
     print(f"## {module.path}\n")
-    for name in sorted(exports):
-        item = module[name]
-        describe(item)
+    for name in sorted(set(exports) | ({"Thread"} if module is package else set())):
+        item = package["_thread.Thread"] if module is package and name == "Thread" else module[name]
+        if module is package and name == "Thread":
+            print("### `Thread`\n\nReturned by `Agent.thread()`.\n")
+        else:
+            describe(item)
         if module is package and (item.is_function or name in ("Agent", "ToolKind")):
             operations.add(name)
         if not item.is_class:
@@ -70,19 +73,21 @@ def fields(group, options):
     operations.update(f"{group}.{name}{marker}" for name, marker in options.items())
 
 
-fields("Constructor", parameters("Agent.__init__"))
+constructor = parameters("Agent.__init__")
+constructor["decide"] = constructor.pop("reviewer")
+fields("Constructor", constructor)
 fields("Open", parameters("Agent.thread"))
 # Follow the keyword options to the implementation behind **options.
 options = parameters("_driver.run_turn")
 for internal in ("model", "operations", "question", "prior", "journal", "bind_catalog"):
     del options[internal]
 del options["steering"], options["run_id"]  # asyncio control and host journal identity
-for group, method in (("Run", "Agent.run"), ("Turn", "Thread.run")):
+for group, method in (("Run", "Agent.run"), ("Turn", "_thread.Thread.run")):
     public = parameters(method, forwarded=True)
     if public.pop("question") != "!" or str(package[method].returns) != "Result":
         raise ValueError(f"Expected {method} to take a question and return Result")
     fields(group, options | public)
-decision = parameters("Thread.resume")
+decision = parameters("_thread.Thread.resume")
 del decision["context"]
 fields("Decision", decision)
 fields("Limits", dict.fromkeys(literal_eval(str(package["_driver._LIMITS"].value)), "?"))

@@ -8,6 +8,13 @@ support opt-in preview matching across app requests. Python decorators retain
 ordinary function calls. Calling the Python function directly leaves validation,
 access and preview matching to the application.
 
+## Choose a reviewer
+
+Use `createAgent({ model, tools, decide })` or `Agent(model, tools=tools, reviewer=reviewer)`.
+TypeScript uses the override for routing and review. Python keeps classification
+with the generation provider and calls the second provider's `review` method.
+Omit the override to keep the connection's defaults.
+
 ## Choose how to run
 
 | Goal | TypeScript | Python |

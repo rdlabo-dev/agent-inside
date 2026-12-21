@@ -106,7 +106,7 @@ function workersProvider(
   ai: WorkersProviderBinding,
   gatewayId: string,
   options: WorkersProviderOptions,
-): StructuredFactory & object;
+): DirectProvider<string>;
 ```
 
 Structured provider (Jev + Responses transport) backed by Workers bindings.
@@ -121,4 +121,10 @@ Structured provider (Jev + Responses transport) backed by Workers bindings.
 
 #### Returns
 
-`StructuredFactory` & `object`
+[`DirectProvider`](@agent-inside.core.provider.md#directprovider)\<`string`\>
+
+## References
+
+### DirectProvider
+
+Re-exports [DirectProvider](@agent-inside.core.provider.md#directprovider)

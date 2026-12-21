@@ -1,3 +1,4 @@
+import { sdkOptions } from './support/models.mjs';
 import { printEvent } from './support/trace.mjs';
 // Real assistant, tools, history, routing and accounting. Only the model and
 // Jev responses are scripted. The assertions keep the walkthrough honest.
@@ -33,7 +34,7 @@ const tools = {
 };
 
 console.log('Offline demo • scripted model and reviewer • no API calls');
-const thread = createAgent({ model: provider.models, decide: provider.decide, tools }).thread();
+const thread = createAgent({ ...sdkOptions(provider), tools }).thread();
 async function ask(question) {
   const turn = await thread.run(question, { onEvent: printEvent });
   const steps = turn.trace.flatMap(entry => {
@@ -65,7 +66,7 @@ assert.equal(prompts.length, 6);
 assert.equal(writes, 0);
 console.log('Writes before confirmation:', writes);
 
-const empty = createAgent({ model: provider.models, decide: provider.decide, tools });
+const empty = createAgent({ ...sdkOptions(provider), tools });
 const before = prompts.length;
 const decisionsBefore = script.decisions;
 assert.equal((await empty.run('Check stock.', { limits: { tokenBudget: 0 } })).toResponse().status, 429);

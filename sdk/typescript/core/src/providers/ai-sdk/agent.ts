@@ -51,30 +51,31 @@ function tiers(model: SdkSettings['model']): Models {
   return models;
 }
 
-function decision(value: LanguageModel | DecisionProvider): DecisionProvider {
+export function decision(value: Judge): DecisionProvider {
   if (typeof value === 'function' && !('models' in value)) return value;
   if (!languageModel(value)) throw new TypeError('Expected a decision model or function');
   return async (input, signal) => {
     const { aiSdkDecisions } = await import('./decisions.js');
-    return aiSdkDecisions(value)(input, signal);
+    return aiSdkDecisions(value as LanguageModel)(input, signal);
   };
 }
 
 export function sdkRuntime(input: SdkSettings, entries?: Record<string, ToolOperation<object>>) {
   checkKeys(input, ['model', 'decide', 'media', 'reviewMedia', 'modelInputBytes', 'tools', 'storage'], 'AI SDK agent');
   const { model, decide, media, reviewMedia, modelInputBytes } = input;
-  const models = tiers(model) as Record<Tier, LanguageModel>;
+  const configured = tiers(model);
+  const models = configured as Record<Tier, LanguageModel>;
   const provider = {
     models,
     media,
-    decide: decision((decide === undefined ? models.routine : decide) as LanguageModel | DecisionProvider),
+    decide: decision(decide === undefined ? configured.routine : decide),
     reviewMedia:
       reviewMedia === undefined
         ? undefined
         : {
             mediaTypes: reviewMedia.mediaTypes,
             maxBytes: reviewMedia.maxBytes,
-            decide: decision(reviewMedia.decide as LanguageModel | DecisionProvider),
+            decide: decision(reviewMedia.decide),
           },
   };
   return managedRuntime({ tools: entries, provider, modelInputBytes }, typeof decide !== 'function');

@@ -1,3 +1,4 @@
+import { sdkOptions } from './support/models.mjs';
 import { printEvent } from './support/trace.mjs';
 import { createInterface } from 'node:readline';
 import { createAgent } from '@agent-inside/core';
@@ -37,10 +38,7 @@ if (
 const staff = shared ? await import('./support/staff.mjs') : undefined;
 const name = positional[0] ?? 'stock';
 const provider = staff && !mode ? staff.offlineRead(name).provider : await connect(mode);
-const model = provider.model
-  ? Object.fromEntries(Object.entries(provider.models).map(([tier, id]) => [tier, provider.model(id)]))
-  : provider.models;
-const agent = createAgent({ model, decide: provider.decide, tools: staff?.tools ?? tools });
+const agent = createAgent({ ...sdkOptions(provider), tools: staff?.tools ?? tools });
 function start() {
   return agent.thread();
 }

@@ -1,4 +1,5 @@
 import { toolEntries, type ToolOperation } from '../tools/registry.js';
+import type { DecisionProvider } from '../types/provider.js';
 import type { ModelFacts, Runtime } from '../types/runtime.js';
 import { modelIds } from '../providers/models.js';
 import { responseRunner, responseTools } from './response.js';
@@ -15,6 +16,7 @@ export function isDirect(provider: unknown): provider is Provider & ModelFacts {
 export function directAssistant(
   provider: Provider & ModelFacts,
   tools: Record<string, ToolOperation<object>> = {},
+  override?: { decide: DecisionProvider; automatic: boolean },
 ): Runtime {
   const { modelInputBytes } = provider;
   if ('model' in provider) throw new TypeError('Choose one model provider or direct transport');
@@ -26,6 +28,7 @@ export function directAssistant(
   const models = modelIds(provider.models);
   const replies = responseTools(catalog);
   const connection = prepareStructured({ provider, models, modelInputBytes });
+  if (override) Object.assign(connection, override);
 
   return {
     catalog,
