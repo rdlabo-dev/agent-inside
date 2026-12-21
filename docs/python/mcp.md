@@ -86,20 +86,25 @@ check the allowance in the booking service. MCP clients run their own models.
 ## Offer a change
 
 Reuse the [action and preview](tools.md#preview-a-change) from chat. The MCP server needs no model.
-For one-time approvals, provide `version` and `consume_approval` when creating
-the server. Bind the approval store to the authenticated user and booking.
+For one-time approvals, bind the approval store to the authenticated user and booking.
 
 ```python
 async def consume(request, offer):
     return await request.state.approvals.consume_once(offer["key"], offer["preview"])
+
+app = create_mcp_server(
+    "booking", tools=booking_tools, version="booking-v1", allowed_hosts=["booking.example.com"],
+    context=lambda request: request.state.booking, consume_approval=consume,
+)
 ```
 
-Pass `consume_approval=consume`. The SDK matches the server version, tool name,
+The SDK matches the server version, tool name,
 normalized input and complete preview. Save the preview and return `None` while
 waiting. Consume an unexpired, explicit approval atomically and return its
 private business idempotency key. The match key is never proof of consent.
 A changed preview needs a new decision. The handler can also inspect
-`offer["name"]` and `offer["input"]`. Use `operation` instead for durable recovery.
+`offer["name"]` and `offer["input"]`. If you need to recover a write after a lost
+response, use a [separate operation journal](#separate-operation-journal).
 
 ### Separate operation journal
 

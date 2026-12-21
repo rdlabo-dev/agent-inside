@@ -9,63 +9,20 @@
 ### cloudflare()
 
 ```ts
-function cloudflare<C extends object>(options: object): object;
+function cloudflare(options: object): OAuthVerifier;
 ```
 
-Connect an MCP resource to a Cloudflare authorization server over a private Service Binding.
+Verify OAuth tokens through a private Cloudflare Service Binding. Pass the result to createAuth as oauth.
 Store credentialVersion and any tenantId, scopeId and resourceIds in props at consent.
-Actions stay hidden without a host approval consumer.
-
-#### Type Parameters
-
-| Type Parameter                                       |
-| ---------------------------------------------------- |
-| <a id="type-parameter-c"></a> `C` _extends_ `object` |
 
 #### Parameters
 
-| Parameter           | Type                                                                                                                                                                                                                          |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `options`           | \{ `authorize`: (`principal`: [`Principal`](@agent-inside.auth.md#principal-2)) => `Promise`\<[`Access`](@agent-inside.auth.md#access)\<`C`\> \| `null`\>; `binding`: `Binding`; `issuer`: `string`; `resource`: `string`; \} |
-| `options.authorize` | (`principal`: [`Principal`](@agent-inside.auth.md#principal-2)) => `Promise`\<[`Access`](@agent-inside.auth.md#access)\<`C`\> \| `null`\>                                                                                     |
-| `options.binding`   | `Binding`                                                                                                                                                                                                                     |
-| `options.issuer`    | `string`                                                                                                                                                                                                                      |
-| `options.resource`  | `string`                                                                                                                                                                                                                      |
+| Parameter         | Type                                            |
+| ----------------- | ----------------------------------------------- |
+| `options`         | \{ `binding`: `Binding`; `issuer`: `string`; \} |
+| `options.binding` | `Binding`                                       |
+| `options.issuer`  | `string`                                        |
 
 #### Returns
 
-##### metadataUrl
-
-```ts
-metadataUrl: string;
-```
-
-##### authenticate()
-
-```ts
-authenticate(request: Request): Promise<Response | AuthenticatedAccess<C>>;
-```
-
-Verify credentials and resolve a fresh tool context or return an HTTP denial.
-
-###### Parameters
-
-| Parameter | Type      |
-| --------- | --------- |
-| `request` | `Request` |
-
-###### Returns
-
-`Promise`\<`Response` \| `AuthenticatedAccess`\<`C`\>\>
-
-##### metadata()
-
-```ts
-metadata(): Response;
-```
-
-Return the protected resource metadata response.
-
-###### Returns
-
-`Response`
+[`OAuthVerifier`](@agent-inside.auth.md#oauthverifier)

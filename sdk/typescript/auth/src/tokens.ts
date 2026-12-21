@@ -3,6 +3,7 @@ import {
   validSelection,
   snapshot,
   validId,
+  validExpiry,
   validScopes,
   type Policy,
   type Grant,
@@ -45,7 +46,7 @@ async function digest(secret: string) {
 function validRequest(input: TokenInput) {
   return (
     validId(input.label) &&
-    (input.expiresAt === null || (Number.isSafeInteger(input.expiresAt) && input.expiresAt > Date.now())) &&
+    (input.expiresAt === null || validExpiry(input.expiresAt)) &&
     validScopes(input.scopes) &&
     input.scopes.length > 0
   );

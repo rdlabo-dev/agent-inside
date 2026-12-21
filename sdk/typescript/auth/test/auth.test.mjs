@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createAuth } from '@agent-inside/auth';
+import { cloudflare } from '@agent-inside/auth/cloudflare';
 
 const principal = { userId: 'alice', tenantId: 'shop', scopeId: 'paris' };
 const resource = 'https://example.com/mcp';
@@ -251,6 +252,34 @@ test('only challenge for missing OAuth scopes the current member may obtain', as
   assert.equal(await grant.challenge({ scopes: ['other'] }), undefined);
   const { secret } = await auth.tokens.issue(input);
   assert.equal((await auth.authenticate(request(secret))).challenge, undefined);
+});
+
+test('Cloudflare and personal tokens share the resource without forwarding PATs to the issuer', async () => {
+  const { authorize, storage } = fixture();
+  const verified = [];
+  const oauth = cloudflare({
+    issuer: 'https://issuer.example',
+    binding: {
+      async validateToken(audience, token) {
+        verified.push(token);
+        return {
+          userId: principal.userId,
+          audience,
+          scope: input.scopes,
+          expiresAt: Math.floor(input.expiresAt / 1000),
+          props: { credentialVersion: '1', tenantId: principal.tenantId, scopeId: principal.scopeId },
+        };
+      },
+    },
+  });
+  const auth = createAuth({ resource, storage, oauth, authorize });
+  const { secret, id } = await auth.tokens.issue(input);
+  for (const token of ['oauth', secret]) {
+    assert.deepEqual((await auth.authenticate(request(token))).context, { owner: principal, scopes: input.scopes });
+  }
+  await auth.tokens.revoke(principal, id);
+  assert.equal((await auth.authenticate(request(secret))).status, 401);
+  assert.deepEqual(verified, ['oauth']);
 });
 
 test('issuing a PAT needs host permission and cannot expand the current grant', async () => {

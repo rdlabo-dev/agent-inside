@@ -59,7 +59,9 @@ operation may be available through its UI, an in-app agent or MCP.
 **One responsibility, one owner.** Start with the user's task. Ask who
 should own each responsibility and what would cause it to change. Keep
 business decisions in the app, portable turn policy in the shared runtime
-and protocol details in the relevant SDK. Adapters translate at the boundary.
+and protocol details in the relevant SDK. Use the same factory to create an
+instance across providers. Have each adapter translate provider-specific
+details into an existing shared interface when one fits.
 Keep decisions where the relevant facts live. Do not make apps reproduce
 runtime decisions or make the SDK model application-specific identities.
 Multiple entry points can share one owner. Merge duplicate decisions only
