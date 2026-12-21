@@ -117,9 +117,6 @@
           }
         </mat-button-toggle-group>
         <div class="ml-auto flex items-center" aria-live="polite">
-          @if (selected()?.trace?.finishReason === 'completed') {
-            <app-icon name="success" class="run-status" role="img" aria-label="{{ t('Succeeded') }}" />
-          }
           @if (runs().length === 1 && selected()) {
             <small class="pl-2">{{ t('Run') }} 1</small>
           } @else if (runs().length) {

@@ -139,7 +139,6 @@ pre, [role=log], dl { scrollbar-width:thin; scrollbar-color:color-mix(in srgb,va
 }
 .reply { margin:10px 0 16px }
 .reply strong { display:block; font-size:.9375rem; margin-bottom:2px; font-weight:635 }
-.run-status svg { fill:light-dark(#168052, #78dba9); fill-rule:evenodd; stroke:none }
 .inspect mat-select.runs { width:84px; font-size:.875rem; color:var(--accent); border-radius:12px }
 .runs .mat-mdc-select-trigger { min-height:36px; padding-inline:8px; box-sizing:border-box }
 .runs:hover { background:var(--high) }
@@ -226,7 +225,7 @@ form button { background:var(--primary); color:var(--on-primary) }
   .inspect mat-select.runs { width:80px }
   .source .mat-button-toggle-label-content { padding-inline:4px }
   .inspect .raw { padding-inline:5px }
-  .suggestions app-icon, .run-status { display:none }
+  .suggestions app-icon { display:none }
 }
 @media (prefers-reduced-motion:reduce) {
   *, *:before { animation:none!important; transition:none!important }

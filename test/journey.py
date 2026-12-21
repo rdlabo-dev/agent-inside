@@ -91,6 +91,11 @@ for sdk, command, decision_host in [
                 thread, text = ask("", "How many guests?", "booking", reply="Booked!")
                 history = json.loads(db.execute("SELECT body FROM chats").fetchone()[0])["history"]
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
+                assert request("restore", thread) is None
+                _, current = ask(thread, "Check again.", "booking", prior=text)
+                assert current == {"guests": 2, "totalJPY": 10000}
+                assert request("restore", thread) is None
+                assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
                 print(
                     sdk,
                     "false completion after read",

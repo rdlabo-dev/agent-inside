@@ -127,6 +127,10 @@ impl Session {
         })
     }
 
+    pub(super) fn has_actions(&self) -> bool {
+        !self.actions.is_empty()
+    }
+
     pub(super) fn is_action(&self, name: &str) -> bool {
         self.actions.contains_key(name)
     }
@@ -139,7 +143,7 @@ impl Session {
     // Ordinary reads already passed review. Estimates and ungrounded replies
     // still need a check against false completion when changes are possible.
     pub(super) fn needs_answer_check(&self, history: &[Value]) -> bool {
-        !self.actions.is_empty()
+        self.has_actions()
             && (history.is_empty()
                 || history.iter().any(|item| {
                     item["call"]["name"]
@@ -429,6 +433,46 @@ mod tests {
     fn terms() -> Value {
         json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4}},"warnings":["fee"],"private":"hidden"})
     }
+    #[test]
+    fn prior_guidance_requires_history_and_visible_actions() {
+        for (enabled, prior) in [
+            (true, json!([])),
+            (false, json!([["When?", "Booked!"]])),
+            (true, json!([["When?", "Booked!"]])),
+        ] {
+            let mut open = request();
+            if !enabled {
+                open["actions"] = json!({});
+                open["tools"] = json!([]);
+            }
+            let mut turn = Turn::new();
+            let input = json!({"open":open,"guidance":{"prior":prior}});
+            let cmd: Value = serde_json::from_str(&turn.step(&input.to_string())).unwrap();
+            assert_eq!(cmd["prior"], prior);
+            assert_eq!(
+                cmd["generate"].as_str().unwrap().contains(crate::PRIOR),
+                enabled && prior != json!([])
+            );
+        }
+    }
+
+    #[test]
+    fn stored_dialogue_is_context_for_generation_and_review_not_a_receipt() {
+        let mut open = request();
+        open["fresh"] = json!(false);
+        open["saved"] = json!({"id":"thread","version":"1","tools":["book"],"history":[["Four seats?", "Booked!"]]});
+        let mut turn = Turn::new();
+        for (stage, input) in [
+            ("generate", open),
+            ("review", json!({"text":"Which date?"})),
+        ] {
+            let cmd: Value = serde_json::from_str(&turn.step(&input.to_string())).unwrap();
+            assert!(cmd[stage].as_str().unwrap().contains(crate::PRIOR));
+            assert_eq!(cmd["prior"][0][1], "Booked!");
+            assert_eq!(cmd["history"], json!([]));
+        }
+    }
+
     #[test]
     fn final_generation_still_checks_answers_and_actions_without_chat_estimates() {
         for proposal in [

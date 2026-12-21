@@ -52,10 +52,23 @@ if (discarded.actionStatus === 'declined') {
 }
 ```
 
+### Keep the operation notice separate from chat
+
+Build the notice from the SDK result, outside the model's answer. Clear any previous notice when starting another request. A turn may finish normally after a lookup or a refusal.
+
+| SDK result | Host display |
+| --- | --- |
+| `actionStatus` is `completed` | Confirm the change and refresh the record |
+| `declined` or `not_executed` | Tell the user the change was not made |
+| `finishReason` is `outcome_unknown` | Show that confirmation is pending and restore the original thread |
+| An interrupt | Display the preview and ask for a decision |
+| Anything else | Leave the success indicator off |
+
 Only a confirmed action should trigger a success indicator. After a decision or recovery, refresh the view through the same authorized read the assistant uses.
 
 ```ts
 if (result.actionStatus === 'completed') {
+  showNotice('Reservation updated.')
   const current = await bookingTools.booking({}, { context })
   renderBooking(current)
 }
@@ -63,10 +76,11 @@ if (result.actionStatus === 'completed') {
 
 ```python
 if result.action_status == "completed":
+    show_notice("Reservation updated.")
     render_booking(booking(context=context))
 ```
 
-A completed conversation turn can be an answer, a question or a refusal. Generated text and draft fields cannot prove that a write occurred. If the refresh fails, retry the read. Never repeat the write to refresh the screen.
+Generated text and draft fields cannot prove that a write occurred. This includes prior messages that look like confirmations. Use history to understand references such as “that time”, then check current facts with the authorized service. If the refresh fails, retry the read. Never repeat the write to refresh the screen.
 
 Keep the authenticated record in the host context. Scope the thread store to the owner and record, even when two records have identical labels and permissions. Use a revision bound to the target and check it atomically at commit. A screen switch must never retarget an existing approval. For an order, refresh outstanding orders. Inventory changes when goods arrive.
 
