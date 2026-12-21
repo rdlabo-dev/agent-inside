@@ -198,9 +198,7 @@ for (const name of ['OpenRouter', 'Vercel'])
         }));
         return Response.json({
           model,
-          answers: Array.isArray(questions)
-            ? values
-            : Object.fromEntries(values.map(({ name, ...v }) => [name, v])),
+          answers: Array.isArray(questions) ? values : Object.fromEntries(values.map(({ name, ...v }) => [name, v])),
           usage: { input_tokens: 1, output_tokens: 1 },
         });
       }

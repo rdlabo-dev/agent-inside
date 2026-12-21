@@ -1,99 +1,98 @@
-import assert from 'node:assert/strict'
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import { createMcpServer } from '@agent-inside/mcp'
-import { createAgent } from '@agent-inside/core'
-import { bookingTools as tools } from './booking.ts'
+import assert from 'node:assert/strict';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { createMcpServer } from '@agent-inside/mcp';
+import { createAgent } from '@agent-inside/core';
+import { bookingTools as tools } from './booking.ts';
 
-const rows = new Map()
+const rows = new Map();
 const storage = {
   withLock: (_, work) => work(),
   load: id => rows.get(id),
   save: (id, data) => rows.set(id, data),
-}
+};
 let mode,
   id,
   calls = 0,
   revision = 1,
   writes = 0,
-  savedKey
+  savedKey;
 const context = {
   canChange: true,
   current: () => ({ guests: 2, version: revision }),
   change(guests, expected, key) {
-    assert.equal(guests, 4)
-    assert.equal(expected, String(revision))
-    writes++
-    savedKey = key
-    if (mode === 'lost') throw new Error('secret')
-    return { status: 'completed', text: 'Done' }
+    assert.equal(guests, 4);
+    assert.equal(expected, String(revision));
+    writes++;
+    savedKey = key;
+    if (mode === 'lost') throw new Error('secret');
+    return { status: 'completed', text: 'Done' };
   },
   receipt(key) {
-    assert.equal(key, savedKey)
-    return { status: 'completed', text: 'Done' }
+    assert.equal(key, savedKey);
+    return { status: 'completed', text: 'Done' };
   },
-}
-const options = { tools, storage, version: '1' }
-let abort
+};
+const options = { tools, storage, version: '1' };
+let abort;
 const app = createMcpServer({
   ...options,
   name: 'venue',
   async approve(offer) {
-    calls++
-    assert.equal(offer.changes.guests.after, 4)
-    id = offer.threadId
-    if (mode === 'cancel') abort.abort()
-    if (mode === 'changed') revision++
-    if (mode === 'revoked') context.canChange = false
-    return mode !== 'decline'
+    calls++;
+    assert.equal(offer.changes.guests.after, 4);
+    id = offer.threadId;
+    if (mode === 'cancel') abort.abort();
+    if (mode === 'changed') revision++;
+    if (mode === 'revoked') context.canChange = false;
+    return mode !== 'decline';
   },
-})
-const client = new Client(
-  { name: 'test', version: '1' },
-  { versionNegotiation: { mode: { pin: '2026-07-28' } } },
-)
-const url = new URL('https://demo.test/mcp')
-const call = args => client.callTool({ name: 'update', arguments: { guests: 4, ...args } })
+});
+const client = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+const url = new URL('https://demo.test/mcp');
+function call(args) {
+  return client.callTool({ name: 'update', arguments: { guests: 4, ...args } });
+}
 try {
   await client.connect(
     new StreamableHTTPClientTransport(url, {
-      fetch: (url, init) => {
-        abort = new AbortController()
-        return app.handle(new Request(url, { ...init, signal: abort.signal }), { context })
+      fetch(url, init) {
+        abort = new AbortController();
+        return app.handle(new Request(url, { ...init, signal: abort.signal }), { context });
       },
     }),
-  )
-  const update = (await client.listTools()).tools.find(t => t.name === 'update')
-  assert.equal(update.annotations.readOnlyHint, false)
-  assert.ok((await call({ approved: true })).isError)
-  assert.equal(calls, 0)
+  );
+  const update = (await client.listTools()).tools.find(t => t.name === 'update');
+  assert.equal(update.annotations.readOnlyHint, false);
+  assert.ok((await call({ approved: true })).isError);
+  assert.equal(calls, 0);
   for (mode of ['decline', 'cancel', 'changed', 'revoked', 'approve', 'lost']) {
-    context.canChange = true
+    context.canChange = true;
     if (mode === 'cancel') {
-      await assert.rejects(call(), e => e.data?.status === 499)
+      await assert.rejects(call(), e => e.data?.status === 499);
       const restored = await createAgent({ ...options, model: {} })
         .thread({ id })
-        .restore({ context })
-      assert.equal(restored.finishReason, 'interrupted')
-      assert.equal(writes, 0)
-      continue
+        .restore({ context });
+      assert.equal(restored.finishReason, 'interrupted');
+      assert.equal(writes, 0);
+      continue;
     }
-    const result = await call()
+    const result = await call();
     if (mode === 'approve' || mode === 'decline')
-      assert.equal(result.structuredContent.status, mode === 'approve' ? 'completed' : 'declined')
+      assert.equal(result.structuredContent.status, mode === 'approve' ? 'completed' : 'declined');
     else {
-      assert.ok(result.isError)
-      assert.match(result.content[0].text, /Do not retry/)
+      assert.ok(result.isError);
+      assert.match(result.content[0].text, /Do not retry/);
     }
-    assert.ok(!JSON.stringify(result).includes('secret'))
-    assert.equal(writes, mode === 'lost' ? 2 : mode === 'approve' ? 1 : 0)
+    assert.ok(!JSON.stringify(result).includes('secret'));
+    assert.equal(writes, mode === 'lost' ? 2 : mode === 'approve' ? 1 : 0);
     if (mode === 'lost' || mode === 'changed') {
-      const reopened = createAgent({ ...options, model: {} }).thread({ id })
-      const restored = await reopened.restore({ context })
-      if (mode === 'changed') assert.equal(restored.finishReason, 'interrupted')
-      else assert.equal(restored.actionStatus, 'completed')
+      const reopened = createAgent({ ...options, model: {} }).thread({ id });
+      const restored = await reopened.restore({ context });
+      if (mode === 'changed') assert.equal(restored.finishReason, 'interrupted');
+      else assert.equal(restored.actionStatus, 'completed');
     }
   }
-  assert.equal(writes, 2)
+  assert.equal(writes, 2);
 } finally {
-  await client.close()
+  await client.close();
 }

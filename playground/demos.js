@@ -75,9 +75,7 @@ export const demos = {
     },
     answer({ sku }, { count }) {
       const wine = sku === 'rose' ? 'rosé' : sku;
-      return count
-        ? 'There are ' + count + ' bottles of ' + wine + ' in stock.'
-        : 'The ' + wine + ' is out of stock.';
+      return count ? 'There are ' + count + ' bottles of ' + wine + ' in stock.' : 'The ' + wine + ' is out of stock.';
     },
   },
   shared: {

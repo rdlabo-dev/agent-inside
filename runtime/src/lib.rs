@@ -34,10 +34,8 @@ pub struct Turn {
 }
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
-
 impl Turn {
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen(constructor))]
-
     pub fn new() -> Self {
         Self {
             phase: Phase::Start,
@@ -90,6 +88,12 @@ impl Turn {
         };
         cmd["prior"] = session.prior();
         cmd.to_string()
+    }
+}
+
+impl Default for Turn {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

@@ -34,9 +34,7 @@ export async function infer(model, input) {
     })),
   });
   const parts = result.content.filter(p => p.type !== 'reasoning');
-  const calls = parts
-    .filter(p => p.type === 'tool-call')
-    .map(p => ({ name: p.toolName, args: JSON.parse(p.input) }));
+  const calls = parts.filter(p => p.type === 'tool-call').map(p => ({ name: p.toolName, args: JSON.parse(p.input) }));
   const text = parts
     .filter(p => p.type === 'text')
     .map(p => p.text)

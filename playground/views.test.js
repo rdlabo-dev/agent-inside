@@ -166,16 +166,10 @@ test('resizing keeps the current turn and restores each split independently', as
   await rows.waitFor();
   assert.deepEqual(await size(), adjusted);
   await rows.press('ArrowDown');
-  await page.waitForFunction(
-    h => globalThis.document.querySelector('.inspect').offsetHeight < h,
-    adjusted[1],
-  );
+  await page.waitForFunction(h => globalThis.document.querySelector('.inspect').offsetHeight < h, adjusted[1]);
   assert.ok((await size())[1] < adjusted[1]);
   await rows.press('Enter');
-  await page.waitForFunction(
-    h => globalThis.document.querySelector('.inspect').offsetHeight === h,
-    original[1],
-  );
+  await page.waitForFunction(h => globalThis.document.querySelector('.inspect').offsetHeight === h, original[1]);
   assert.deepEqual(await size(), [adjusted[0], original[1]]);
   await columns.dblclick();
   assert.deepEqual(await size(), original);

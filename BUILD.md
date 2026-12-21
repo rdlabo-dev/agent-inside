@@ -4,10 +4,12 @@ This branch starts with an empty tree. It builds a shared Rust turn engine, Type
 
 ## Build and check
 
-The tested host is Linux x86-64 with Node 24, npm, uv, CPython 3.12 and a Rust toolchain supporting edition 2024. Install the Wasm target and matching bindgen CLI once.
+The tested host is Linux x86-64 with Node 24, npm, uv, CPython 3.12 and Rust 1.100.1. Install the development tools once.
 
 ```sh
-rustup target add wasm32-unknown-unknown
+rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+export RUSTUP_TOOLCHAIN=1.100.1
+cargo install cargo-arc --version 0.6.2 --locked --debug
 cargo install wasm-bindgen-cli --version 0.2.105 --locked
 ./setup.sh
 ./check.sh

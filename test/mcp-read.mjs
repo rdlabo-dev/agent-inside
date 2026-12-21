@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict'
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import { tool } from '@agent-inside/core'
-import { z } from 'zod'
-import { createMcpServer } from '@agent-inside/mcp'
-import { tables, booking, calls } from './tools.ts'
+import assert from 'node:assert/strict';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { tool } from '@agent-inside/core';
+import { z } from 'zod';
+import { createMcpServer } from '@agent-inside/mcp';
+import { tables, booking, calls } from './tools.ts';
 
 const invalid = tool({
   enabled: true,
@@ -11,49 +11,46 @@ const invalid = tool({
   inputSchema: z.object({}),
   outputSchema: z.object({ count: z.int() }),
   execute: () => ({ count: 'private' }),
-})
+});
 
 for (const mode of ['legacy', { pin: '2026-07-28' }]) {
-  calls.length = 0
-  const context = { allowed: true }
-  const app = createMcpServer({ name: 'venue', version: '1', tools: { tables, booking, invalid } })
-  const url = new URL('https://demo.test/mcp')
-  const client = new Client({ name: 'local', version: '1' }, { versionNegotiation: { mode } })
+  calls.length = 0;
+  const context = { allowed: true };
+  const app = createMcpServer({ name: 'venue', version: '1', tools: { tables, booking, invalid } });
+  const url = new URL('https://demo.test/mcp');
+  const client = new Client({ name: 'local', version: '1' }, { versionNegotiation: { mode } });
   try {
     await client.connect(
       new StreamableHTTPClientTransport(url, {
         fetch: (url, init) => app.handle(new Request(url, init), { context }),
       }),
-    )
-    const { tools } = await client.listTools()
-    assert.deepEqual(tools.map(t => t.name).sort(), ['booking', 'invalid', 'tables'])
-    const info = tools.find(t => t.name === 'tables')
-    assert.equal(info.inputSchema.properties.guests.type, 'integer')
-    assert.equal(info.outputSchema.properties.times.items.type, 'string')
-    assert.equal(info.outputSchema.properties.totalJPY.type, 'integer')
-    const lookup = await client.callTool({ name: 'tables', arguments: { guests: 4 } })
-    assert.deepEqual(lookup.structuredContent, { times: ['19:00', '20:00'], totalJPY: 20000 })
-    assert.deepEqual(JSON.parse(lookup.content[0].text), lookup.structuredContent)
-    assert.ok((await client.callTool({ name: 'tables', arguments: { guests: '4' } })).isError)
-    assert.deepEqual(calls, [4])
-    const current = () => client.callTool({ name: 'booking', arguments: {} })
-    assert.deepEqual(
-      (await current()).structuredContent,
-      mode === 'legacy' ? { result: ['19:00'] } : ['19:00'],
-    )
-    const failed = await client.callTool({ name: 'invalid', arguments: {} })
-    assert.equal(failed.isError, true)
-    assert.equal(failed.structuredContent, undefined)
-    assert.ok(!JSON.stringify(failed).includes('private'))
-    context.allowed = false
-    await assert.rejects(current, { code: -32602 })
-    assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(), ['invalid', 'tables'])
+    );
+    const { tools } = await client.listTools();
+    assert.deepEqual(tools.map(t => t.name).sort(), ['booking', 'invalid', 'tables']);
+    const info = tools.find(t => t.name === 'tables');
+    assert.equal(info.inputSchema.properties.guests.type, 'integer');
+    assert.equal(info.outputSchema.properties.times.items.type, 'string');
+    assert.equal(info.outputSchema.properties.totalJPY.type, 'integer');
+    const lookup = await client.callTool({ name: 'tables', arguments: { guests: 4 } });
+    assert.deepEqual(lookup.structuredContent, { times: ['19:00', '20:00'], totalJPY: 20000 });
+    assert.deepEqual(JSON.parse(lookup.content[0].text), lookup.structuredContent);
+    assert.ok((await client.callTool({ name: 'tables', arguments: { guests: '4' } })).isError);
+    assert.deepEqual(calls, [4]);
+    const current = () => client.callTool({ name: 'booking', arguments: {} });
+    assert.deepEqual((await current()).structuredContent, mode === 'legacy' ? { result: ['19:00'] } : ['19:00']);
+    const failed = await client.callTool({ name: 'invalid', arguments: {} });
+    assert.equal(failed.isError, true);
+    assert.equal(failed.structuredContent, undefined);
+    assert.ok(!JSON.stringify(failed).includes('private'));
+    context.allowed = false;
+    await assert.rejects(current, { code: -32602 });
+    assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(), ['invalid', 'tables']);
     const denied = await app.handle(new Request(url, { headers: { origin: 'https://wrong.test' } }), {
       context,
-    })
-    assert.equal(denied.status, 403)
+    });
+    assert.equal(denied.status, 403);
   } finally {
-    await client.close()
+    await client.close();
   }
-  console.log('TypeScript MCP passed', mode)
+  console.log('TypeScript MCP passed', mode);
 }

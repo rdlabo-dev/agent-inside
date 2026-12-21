@@ -1,59 +1,59 @@
-import { createAgent } from '@agent-inside/core'
-import type { LanguageModelV4 } from '@ai-sdk/provider'
-import { booking, tables } from './tools.ts'
+import { createAgent } from '@agent-inside/core';
+import type { LanguageModelV4 } from '@ai-sdk/provider';
+import { booking, tables } from './tools.ts';
 
-declare const model: LanguageModelV4
-const result: Promise<{ times: string[]; totalJPY: number }> = tables({ guests: 4 })
-createAgent({ model, tools: { tables } }).run('four?')
-const agent = createAgent({ model, tools: { tables, booking } })
-agent.run('my booking?', { context: { allowed: true } })
+declare const model: LanguageModelV4;
+const _result: Promise<{ times: string[]; totalJPY: number }> = tables({ guests: 4 });
+createAgent({ model, tools: { tables } }).run('four?');
+const agent = createAgent({ model, tools: { tables, booking } });
+agent.run('my booking?', { context: { allowed: true } });
 // @ts-expect-error the host must supply a private context
-agent.run('my booking?')
+agent.run('my booking?');
 // @ts-expect-error the host must supply a private context
-booking({})
+booking({});
 // @ts-expect-error guest count must be numeric
-tables({ guests: '4' })
-import { createMcpServer } from '@agent-inside/mcp'
-const server = createMcpServer({ name: 'venue', version: '1', tools: { tables, booking } })
-declare const request: Request
-server.handle(request, { context: { allowed: true } })
+tables({ guests: '4' });
+import { createMcpServer } from '@agent-inside/mcp';
+const server = createMcpServer({ name: 'venue', version: '1', tools: { tables, booking } });
+declare const request: Request;
+server.handle(request, { context: { allowed: true } });
 // @ts-expect-error private reads require host context
-server.handle(request)
+server.handle(request);
 
-import { bookingTools } from './booking.ts'
-import type { ThreadStorage } from '@agent-inside/core'
-declare const storage: ThreadStorage
-declare const guest: Parameters<typeof bookingTools.booking>[1]['context']
-const saved = createAgent({ model, tools: bookingTools, storage, version: '1' }).thread()
-saved.run('Change my booking', { context: guest })
-saved.resume({ interruptId: 'abc', approved: true }, { context: guest })
-saved.restore({ context: guest })
+import { bookingTools } from './booking.ts';
+import type { ThreadStorage } from '@agent-inside/core';
+declare const storage: ThreadStorage;
+declare const guest: Parameters<typeof bookingTools.booking>[1]['context'];
+const saved = createAgent({ model, tools: bookingTools, storage, version: '1' }).thread();
+saved.run('Change my booking', { context: guest });
+saved.resume({ interruptId: 'abc', approved: true }, { context: guest });
+saved.restore({ context: guest });
 // @ts-expect-error the chat action cannot be invoked like a read
-bookingTools.update({ guests: 4 })
+bookingTools.update({ guests: 4 });
 // @ts-expect-error a write cannot be registered on a read-only MCP transport
-createMcpServer({ name: 'venue', version: '1', tools: bookingTools })
+createMcpServer({ name: 'venue', version: '1', tools: bookingTools });
 
-agent.handle(request, { context: { allowed: true }, tokenBudget: 10 })
+agent.handle(request, { context: { allowed: true }, tokenBudget: 10 });
 // @ts-expect-error HTTP cancellation is owned by Request.signal
-agent.handle(request, { context: { allowed: true }, signal: new AbortController().signal })
+agent.handle(request, { context: { allowed: true }, signal: new AbortController().signal });
 // @ts-expect-error HTTP progress is requested with the Accept header
-agent.handle(request, { context: { allowed: true }, onProgress: () => {} })
+agent.handle(request, { context: { allowed: true }, onProgress() {} });
 // @ts-expect-error access still requires the host context
-agent.handle(request)
+agent.handle(request);
 
-import { z } from 'zod'
+import { z } from 'zod';
 const typed = await createAgent({ model })
   .thread()
-  .run('price', { output: z.object({ total: z.int() }) })
-const total: number | undefined = typed.output?.total
+  .run('price', { output: z.object({ total: z.int() }) });
+const _total: number | undefined = typed.output?.total;
 // @ts-expect-error preserve the inferred schema
-typed.output?.unknown
+void typed.output?.unknown;
 createMcpServer({
   name: 'venue',
   version: '1',
   tools: bookingTools,
   storage,
   async approve(offer) {
-    return offer.context.canChange
+    return offer.context.canChange;
   },
-})
+});

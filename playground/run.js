@@ -5,8 +5,7 @@ export async function connect(kind, key) {
   const apiKey = key.trim();
   if (!apiKey) throw Error('Missing key');
   const model = 'openai/gpt-6-luna';
-  if (kind === 'OpenRouter')
-    return (await import('@openrouter/ai-sdk-provider')).createOpenRouter({ apiKey })(model);
+  if (kind === 'OpenRouter') return (await import('@openrouter/ai-sdk-provider')).createOpenRouter({ apiKey })(model);
   if (kind === 'Vercel') return (await import('ai')).createGateway({ apiKey })(model);
   throw Error('Unknown provider');
 }
@@ -48,9 +47,7 @@ export function createSession(id, provider) {
       if (!review) trace.model = options.tools;
       if (
         turn.needsStock &&
-        !options.prompt.some(
-          row => row.role === 'assistant' && row.content.some(p => p.text === turn.stockAnswer),
-        )
+        !options.prompt.some(row => row.role === 'assistant' && row.content.some(p => p.text === turn.stockAnswer))
       )
         throw Error('Missing history');
       if (last.role === 'tool') {

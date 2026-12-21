@@ -1,1 +1,1 @@
-export { createProposals } from './agent.js'
+export { createProposals } from './agent.js';
