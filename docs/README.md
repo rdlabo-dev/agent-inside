@@ -132,6 +132,12 @@ Awaiting approval: 2 → 3 guests, ¥11,500 → ¥15,500.
 Approval retried. One change saved for three guests.
 ```
 
+Try declining the same change in a fresh demo. Run
+`node examples/typescript/approval.mjs --decline` or
+`python -I examples/python/recovery.py --decline`. Check that the final line
+says `Declined. Booking still for two.` Both demos simulate the decision.
+In your app, wait for the guest to explicitly accept or decline the displayed offer.
+
 [Add approval in TypeScript](typescript/confirmation.md) or
 [Python](python/confirmation.md).
 
