@@ -3,10 +3,9 @@ import json
 from types import SimpleNamespace as Item
 from typing import TypedDict
 
-from pydantic import BaseModel, field_validator
-
 from agent_inside import Agent
 from agent_inside.providers import chat
+from pydantic import BaseModel, field_validator
 from tools import calls, tables
 
 
