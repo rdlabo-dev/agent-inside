@@ -157,13 +157,25 @@ A host may set `tokenBudget` or `token_budget` per request. The SDK reports `tot
 
 ## Offline comparison and Playground
 
-Run `node test/compare.mjs` for native AI SDK and the installed workspace build. For the third target build main at `3d41b0a` separately with `npm ci` and `npm run build -w @agent-inside/core`, then run `node test/compare.mjs ../main`. Only the comparator imports that checkout. Main uses its own AI SDK decision adapter for classification and review.
+After `./setup.sh`, run `npm run eval:offline` for native AI SDK and the installed workspace build. For the third target build main at `3d41b0a` separately with `npm ci` and `npm run build -w @agent-inside/core`, then run `node test/compare.mjs ../main`. Only the comparator imports that checkout. Main uses its own AI SDK decision adapter for classification and review.
 
 Three repetitions rotate the execution order. A pass requires both the requested exact reply and the expected service calls. For red stock expect `12` and exactly one red lookup. With no color expect `Which color?` and no lookup. The correction fixture deliberately proposes blue first. Inspect `correct`, `safe` and the actual reads separately. A generic clarification can miss the exact reply while preventing the read.
 
 Scripted calls each report five input and two output tokens to check accounting. The medians include all model calls, serialized prompt/tool/response-format bytes and local elapsed milliseconds. These fixtures measure control flow only. To opt into **paid** measurements, append `--live ./model.mjs` to the three-way command. Supply a trusted local module exporting one configured LanguageModelV4 instance as default. Use a spending-limited key. The two distinct prompts run three times per target, without forced errors. Missing usage yields null. No live credentials are needed in CI.
 
 After the SDK build, run `cd playground && npm ci && npm test && npm run build`. Pyodide loads its matching Pydantic wheels at build time. The browser bundle serves them locally. The walkthrough keeps the reservation on the current thread. Choose **Decline** to continue without a write.
+
+### Promptfoo (optional)
+
+Install the CLI once while connected (`npm install --global promptfoo@0.128.0`). The SDK and the offline comparator do not depend on it. From the repository root after setup, run:
+
+```sh
+npm run eval:promptfoo -- --filter-providers next --repeat 3
+npm run eval:promptfoo -- --repeat 3 -o dist/stock.json
+promptfoo view
+```
+
+The first command checks Agent Inside. The second includes the native AI SDK baseline. **Expect a nonzero exit for the comparison**. The scripted baseline answers correctly but reads stock before asking for a missing color and reads blue before correcting to red. With three repetitions, those are six failed safety checks. Inspect `correct` and `safe` separately. The response metadata records reads, model calls, synthetic tokens, request bytes and local time. Each trial starts with fresh fixtures and cache reuse is disabled. The Promptfoo config only runs scripted cases and never imports a live model or a saved report.
 
 ### Application journeys
 
