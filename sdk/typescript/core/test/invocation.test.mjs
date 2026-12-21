@@ -283,7 +283,7 @@ for (const kind of ['sdk', 'workers']) {
         },
       },
     });
-    const turn = await agent.thread({ scope: ['local'] }).run('quantity', {
+    const turn = await agent.thread().run('quantity', {
       output: z.object({ count: z.number() }),
       limits: { maxSteps: 1 },
     });
@@ -311,7 +311,7 @@ for (const kind of ['sdk', 'workers']) {
         },
       },
     });
-    const stream = agent.thread({ scope: ['local'] }).runStreamed('quantity', { limits: { timeoutMs: 5 } });
+    const stream = agent.thread().runStreamed('quantity', { limits: { timeoutMs: 5 } });
     const turn = await stream.result;
     assert.equal(accepted, false);
     assert.equal(turn.finishReason, 'cancelled');
@@ -364,10 +364,10 @@ test('registration settings cannot silently disappear on threads or runs', async
     const options = Object.create({ [key]: {} });
     assert.throws(() => agent.thread(options), new RegExp(key));
     await assert.rejects(agent.run('hi', options), new RegExp(key));
-    await assert.rejects(agent.thread({ scope: ['local'] }).runStreamed('hi', options).result, new RegExp(key));
+    await assert.rejects(agent.thread().runStreamed('hi', options).result, new RegExp(key));
   }
   assert.equal(requests.length, 0);
-  await agent.thread({ scope: ['local'] }).run('hi');
+  await agent.thread().run('hi');
   assert.equal(reads, 1);
   assert.equal(saves, 1);
 });
@@ -410,7 +410,7 @@ for (const kind of ['workers', 'sdk']) {
     assert.equal(result.finishReason, 'completed');
     assert.equal(result.threadId, null);
     assert.equal(result.usage.totalTokens, 7);
-    assert.throws(() => agent.thread({ id: null, scope: ['shop'] }), TypeError);
+    assert.throws(() => agent.thread({ id: null }), TypeError);
     assert.equal(result.toResponse().headers.has('x-thread-id'), false);
     assert.equal((await result.toResponse().json()).meta.threadId, null);
     const progress = await Array.fromAsync(stream.events);
@@ -425,7 +425,7 @@ for (const kind of ['workers', 'sdk']) {
 
 test('a history-free request cannot bypass a revoked grant or opt out of durable execution', async () => {
   const { provider, requests } = setup('workers');
-  const scope = ['shop'];
+
   const agent = createAgent({ provider, tools: {} });
   const denied = await agent.run('hi', { context: async () => null });
   assert.equal(denied.errorCode, 'forbidden');
@@ -445,7 +445,7 @@ test('a history-free request cannot bypass a revoked grant or opt out of durable
   });
   assert.equal(durable.run, undefined);
   assert.equal(durable.runStreamed, undefined);
-  await assert.rejects(durable.handle(new Request('https://app.test'), { scope, threadId: null }), /requires a thread/);
+  await assert.rejects(durable.handle(new Request('https://app.test'), { threadId: null }), /requires a thread/);
   assert.deepEqual(requests, []);
 });
 

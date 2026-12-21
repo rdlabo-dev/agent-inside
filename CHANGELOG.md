@@ -2,8 +2,11 @@
 
 ## Unreleased
 
+- **Breaking thread migration (both SDKs).** Remove conversation `scope`, replace `ScopedAgent` with `StoredAgent` and change Python stores to `store(thread_id)`. Authorize the thread ID against the current session and resource before every use, including resume, recovery and discard. Issue a fresh ID when ownership changes. Drain pending approvals and reconcile outstanding writes on the old deployment first. Start new threads in a fresh store namespace. Do not strip owner fields or merge old partitions by ID. OAuth scopes are unchanged.
+- Python actions can receive a keyword-only `idempotency_key` and declare `reconcile`. Rename any model input named `idempotency_key` before upgrading. Without a separate journal the locked row now persists the private action record, including inputs and preview. Protect that data and commit each save durably. Retry the same approval to reconcile a claimed write.
+- MCP rate limiting now requires explicit configuration. Configure limits or enforce them upstream before upgrading. Python MCP accepts `consume_approval` for one-time host decisions. Auth principals support application-defined identity fields.
+- Use `meta.actionStatus` for localized decision messages instead of parsing English text.
 - Pass a server-side `session` to `agent.handle` in TypeScript or Python to remember one chat. The first reply uses JSON. A missing thread clears the stored ID without retrying the request.
-- Python actions can request the journal operation ID through the reserved keyword-only `idempotency_key` parameter. Rename any model input with this name before upgrading.
 
 - Python journals must persist the supplied cancellation state unchanged. A human refusal now records `declined` so a retry survives a failed thread save and the approval deadline. Existing `cancelled` records do not prove a human decision.
 

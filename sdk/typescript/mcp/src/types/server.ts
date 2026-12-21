@@ -34,7 +34,7 @@ export interface ServerOptions<T extends Tools> extends ServerInfo {
   pageSize?: number;
   /** UTF-8 bytes of a single serialized CallToolResult. Minimum 256. */
   maxResultBytes?: number;
-  /** Rolling one-second limit across tools on this server instance. Default 100. */
+  /** Rolling one-second limit across tools on this server instance. Opt in for local capacity control. */
   maxCallsPerSecond?: number;
   tools: T;
   /** MCP-only metadata keyed by the original tool. Core owns its title and read-only hint. */

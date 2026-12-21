@@ -60,6 +60,8 @@ operation may be available through its UI, an in-app agent or MCP.
 should own each responsibility and what would cause it to change. Keep
 business decisions in the app, portable turn policy in the shared runtime
 and protocol details in the relevant SDK. Adapters translate at the boundary.
+Keep decisions where the relevant facts live. Do not make apps reproduce
+runtime decisions or make the SDK model application-specific identities.
 Multiple entry points can share one owner. Merge duplicate decisions only
 when they have the same reason to change.
 

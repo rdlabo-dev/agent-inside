@@ -26,24 +26,21 @@ const reserve = tool({
 });
 const common = createAgent({ model, tools: { reserve } });
 export const agent = common.threads({ conversations }, { version: 'v1' });
-// @ts-expect-error Durable execution requires a trusted owner.
-agent.thread();
-const owner = { scope: ['tenant', 'user'] as const };
 const context = { inventory: 12, revision: 'v1' };
-const thread = agent.thread(owner);
+const thread = agent.thread();
 const decision = { interruptId: 'i', approved: true };
 thread.resume(decision, { context });
 thread.run('stock', { context, output: z.object({ total: z.number() }) });
 // @ts-expect-error No recovery in approval-only mode.
 thread.recover('r', { context });
-const both = common.threads({ conversations }, { checkpoints: true, version: '1' }).thread(owner);
+const both = common.threads({ conversations }, { checkpoints: true, version: '1' }).thread();
 both.resume(decision, { context });
 both.recover('r', { context });
 // @ts-expect-error Text only while checkpointing.
 both.runStreamed('stock', { context, output: z.string() });
 
-// @ts-expect-error Versioned agents require a thread even with a scope.
-agent.run('reserve', { ...owner, context });
+// @ts-expect-error Versioned agents require a thread even after the host authorizes access.
+agent.run('reserve', { context });
 // @ts-expect-error The tool requires inventory context.
 thread.run('reserve');
 

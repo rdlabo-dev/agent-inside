@@ -247,7 +247,7 @@ for (const channel of ['sdk', 'workers'])
           tools,
         }).threads(storage, { version: '1' });
       }
-      const owner = { scope: ['restaurant', 'staff'] };
+      const owner = {};
       const configured = agent();
       const thread = configured.thread(owner);
       const first = await thread.run('Update reservation 123', { limits: { tokenBudget: 50000 } });
@@ -275,7 +275,7 @@ for (const channel of ['sdk', 'workers'])
       test('contract change with an unchanged preview rejects prior consent, checkpoints=' + checkpoints, async () => {
         const { before, after, errorCode, writeCount } = approval.contractChange;
         const storage = { conversations: lockedStore() };
-        const scope = ['restaurant', 'staff'];
+
         let writes = 0;
         const action = tool({
           kind: ToolKind.Action,
@@ -294,9 +294,9 @@ for (const channel of ['sdk', 'workers'])
             tools: { [approval.tool]: action },
           }).threads(storage, { version, ...(checkpoints && { checkpoints }) });
         }
-        const first = connect(before).thread({ scope });
+        const first = connect(before).thread();
         const { interrupt } = await first.run('Update reservation 123');
-        const resumed = connect(after).thread({ id: first.id, scope });
+        const resumed = connect(after).thread({ id: first.id });
         const result = await resumed.resume({ interruptId: interrupt.interruptId, approved: true });
         assert.equal(writes, writeCount);
         assert.equal(result.errorCode, errorCode);
@@ -339,8 +339,8 @@ for (const channel of ['sdk', 'workers'])
           model: channel === 'workers' ? provider : sdkOptions(provider),
           tools: { [approval.tool]: action },
         }).threads({ conversations: lockedStore() }, { version: '1', checkpoints: true });
-        const scope = ['restaurant', 'staff'];
-        const thread = agent.thread({ scope });
+
+        const thread = agent.thread();
         function checkInterrupt(interrupt) {
           assert.equal(interrupt.summary, current.summary);
           assert.deepEqual(interrupt.changes, current.changes);
@@ -352,7 +352,7 @@ for (const channel of ['sdk', 'workers'])
         checkInterrupt(first.interrupt);
         assert.equal(executionCount, 0);
         current = resumedPreview;
-        const resumed = agent.thread({ id: thread.id, scope });
+        const resumed = agent.thread({ id: thread.id });
         const decision = { interruptId: first.interrupt.interruptId, approved: true };
         const second = await resumed.resume(decision);
         if (expected.requiresNewApproval) {
@@ -405,7 +405,7 @@ for (const mode of ['dynamic', 'implicit', 'cancel']) {
         }),
       },
     }).threads({ conversations: lockedStore() }, { version: '1' });
-    const thread = agent.thread({ scope: ['restaurant', 'staff'] });
+    const thread = agent.thread();
     const first = await thread.run('Update reservation', { signal: controller.signal });
     assert.equal(writes, 0);
     if (mode !== 'cancel') {
@@ -454,7 +454,7 @@ for (const mode of ['revoked', 'conflict', 'failed_refresh']) {
       },
     );
     const context = async () => (active ? {} : null);
-    const thread = agent.thread({ scope: ['restaurant', 'staff'] });
+    const thread = agent.thread();
     const first = await thread.run('Update reservation', { context });
     assert.equal(first.finishReason, 'interrupted');
     if (mode === 'conflict') {
@@ -480,7 +480,7 @@ for (const mode of ['revoked', 'conflict', 'failed_refresh']) {
   });
 }
 
-test('the SDK keeps history only for an explicit conversation and isolates owner segments', async () => {
+test('the SDK keeps history only for an explicit conversation and rejects unknown thread IDs', async () => {
   const data = JSON.parse(readFileSync(new URL('fixtures/tool-contract/conversation.json', import.meta.url)));
   const prompts = [];
   const { offlineProvider } = await import('../examples/typescript/support/local-provider.mjs');
@@ -490,14 +490,14 @@ test('the SDK keeps history only for an explicit conversation and isolates owner
   });
   const agent = createAgent({ model: sdkOptions(provider) });
   assert.equal((await agent.run(data.question)).threadId, null);
-  const chat = agent.thread({ scope: data.owner });
+  const chat = agent.thread();
   const first = await chat.run(data.question);
   assert.ok(!JSON.stringify(prompts[1]).includes(data.reply));
   assert.equal(first.threadId, chat.id);
-  const wrong = agent.thread({ scope: data.other, id: chat.id });
+  const wrong = agent.thread({ id: crypto.randomUUID() });
   assert.equal((await wrong.run(data.followUp)).errorCode, data.missing);
   assert.equal(prompts.length, 2);
-  const continued = agent.thread({ scope: data.owner, id: chat.id });
+  const continued = agent.thread({ id: chat.id });
   const result = await continued.runStreamed(data.followUp).result;
   assert.equal(result.threadId, chat.id);
   assert.equal(result.text, data.nextReply);

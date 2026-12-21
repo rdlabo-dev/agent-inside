@@ -132,9 +132,7 @@ function reservationDemo(options) {
       return result;
     },
   };
-  return createAgent(options)
-    .threads({ conversations }, { version: '1' })
-    .thread({ scope: ['demo'] });
+  return createAgent(options).threads({ conversations }, { version: '1' }).thread();
 }
 
 export function createSession(id, provider) {
@@ -151,7 +149,7 @@ export function createSession(id, provider) {
       turn.trace.events.push(event);
   }
   const options = { model, decide: observed.decide, tools: demo.tools };
-  const thread = createAgent(options).thread(demo.context ? { scope: ['shop', 'alice'] } : {});
+  const thread = createAgent(options).thread(demo.context ? {} : {});
   return demoSession(demo, provider, async (question, call) => {
     const trace = { model: [], reviews: [], events: [] };
     turn = { trace, ...call, attempt: 0 };

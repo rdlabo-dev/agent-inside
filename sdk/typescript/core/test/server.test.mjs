@@ -19,7 +19,6 @@ function post(body = { message: 'red' }) {
 }
 function session(user, count, usedTokens = 0) {
   return {
-    scope: ['venue', user],
     context: { inventory: { count: async () => count }, secret: 'do-not-publish' },
     limits: { tokenBudget: 10000 - usedTokens },
   };
@@ -99,7 +98,7 @@ test('parallel requests isolate tools, storage and spending even when callbacks 
   assert.equal(next.data.text, 'red: 21 bottles');
 });
 
-test('request data is host-only and cannot override fixed settings or use an unscoped fallback', async () => {
+test('request data is host-only and cannot override fixed settings or supply legacy scope', async () => {
   const trusted = session('a', 1);
   const assistant = server();
   for (const key of ['scope', 'context', 'threadId', 'limitTokens', 'budget']) {
@@ -107,8 +106,8 @@ test('request data is host-only and cannot override fixed settings or use an uns
     assert.equal(response.status, 400);
     assert.equal(response.headers.has('X-Thread-Id'), false);
   }
-  await assert.rejects(handleAgent(assistant, post(), { scope: [], context: {} }), /scope/);
-  await assert.rejects(handleAgent(assistant, post(), { scope: ['a'], context: null }), /context/);
+  await assert.rejects(handleAgent(assistant, post(), { scope: ['removed'] }), /scope/);
+  await assert.rejects(handleAgent(assistant, post(), { context: null }), /context/);
   await assert.rejects(handleAgent(assistant, post(), { ...trusted, state: {} }), /conversation/);
   assert.throws(() => server({ context: {} }), /context/);
   assert.throws(() => server({ limitTokens: 1 }), /limitTokens/);

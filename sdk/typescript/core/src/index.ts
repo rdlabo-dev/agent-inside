@@ -8,7 +8,7 @@ export { createAgent } from './agent/create.js';
 export type { AgentOptions, Provider } from './agent/create.js';
 export type { AgentOf } from './agent/assemble.js';
 
-export type { Agent, ScopedAgent, Thread, StreamedRun, RunEvent } from './types/agent.js';
+export type { Agent, StoredAgent, Thread, StreamedRun, RunEvent } from './types/agent.js';
 export type { RunOptions, ThreadRunOptions } from './agent/request.js';
 export { type RunResult, type Usage } from './types/result.js';
 

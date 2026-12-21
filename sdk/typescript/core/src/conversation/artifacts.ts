@@ -21,16 +21,16 @@ async function fingerprint(media: MediaInput) {
   return hash(new TextEncoder().encode(JSON.stringify(manifest)));
 }
 
-export async function persistInput(store: ArtifactStore, scope: string, media: MediaInput, expiresAt: number) {
+export async function persistInput(store: ArtifactStore, threadKey: string, media: MediaInput, expiresAt: number) {
   const id = crypto.randomUUID();
   const digest = await fingerprint(media);
-  await store.put(JSON.stringify([scope, id]), structuredClone(media.parts), expiresAt);
+  await store.put(JSON.stringify([threadKey, id]), structuredClone(media.parts), expiresAt);
   return { id, digest, expiresAt };
 }
 
-export async function restoreInput(store: ArtifactStore, scope: string, ref: AttachmentRef, message: string) {
+export async function restoreInput(store: ArtifactStore, threadKey: string, ref: AttachmentRef, message: string) {
   if (ref.expiresAt <= Date.now()) return;
-  const content = await store.get(JSON.stringify([scope, ref.id]));
+  const content = await store.get(JSON.stringify([threadKey, ref.id]));
   if (!content) return;
   const { media, input } = start({ content });
   if (!media || (await fingerprint(media)) !== ref.digest || ref.expiresAt <= Date.now()) return;

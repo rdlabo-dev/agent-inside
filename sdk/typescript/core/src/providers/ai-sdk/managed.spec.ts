@@ -396,7 +396,7 @@ it('serializes a public thread', async () => {
   });
   const thread = createAgent({ model: h.models, decide: h.decide, tools: h.tools })
     .threads({ conversations: { load: async () => saved, save } })
-    .thread({ scope: ['local'] });
+    .thread();
   const settings = { limits: { tokenBudget: 100 } };
   const [first, second] = await Promise.all([thread.run('first', settings), thread.run('next', settings)]);
   expect([first.text, second.text]).toEqual(['one', 'two']);
@@ -416,9 +416,7 @@ it('loads before reserving and never charges a failed load', async () => {
       save: vi.fn(),
     },
   });
-  expect((await agent.thread({ scope: ['local'] }).run('hi', { limits: { tokenBudget: 100 } })).errorCode).toBe(
-    'internal_error',
-  );
+  expect((await agent.thread().run('hi', { limits: { tokenBudget: 100 } })).errorCode).toBe('internal_error');
   expect(h.decide).not.toHaveBeenCalled();
 });
 
@@ -577,14 +575,14 @@ it('threads persist a reviewed checkpoint independently of the six recent messag
     },
   };
   const create = () => createAgent({ model: h.models, decide: h.decide }).threads({ conversations: threads });
-  const thread = create().thread({ scope: ['local'] });
+  const thread = create().thread();
   for (let i = 0; i < 9; i++) await thread.run('turn-' + i);
   const turn = await thread.run('summarize');
   expect(turn.usage.calls.map(s => s.stage)).toEqual(['compact', 'review', 'classify', 'generate']);
-  expect(threadSnapshot.decode(rows.get(historyKey(threadKey(thread.id, ['local']), []))!).checkpoint?.summary).toBe(
+  expect(threadSnapshot.decode(rows.get(historyKey(threadKey(thread.id), []))!).checkpoint?.summary).toBe(
     'approved handoff',
   );
-  expect(threadSnapshot.decode(rows.get(historyKey(threadKey(thread.id, ['local']), []))!).recent).toEqual([
+  expect(threadSnapshot.decode(rows.get(historyKey(threadKey(thread.id), []))!).recent).toEqual([
     'turn-7',
     'ok',
     'turn-8',
@@ -592,9 +590,7 @@ it('threads persist a reviewed checkpoint independently of the six recent messag
     'summarize',
     'done',
   ]);
-  const resumed = await create()
-    .thread({ id: thread.id, scope: ['local'] })
-    .run('next');
+  const resumed = await create().thread({ id: thread.id }).run('next');
   expect(resumed.text).toBe('resumed');
   expect(JSON.stringify(h.prompts.at(-1))).toContain('approved handoff');
 });
@@ -775,9 +771,7 @@ it('reports missing reviews without saving fallback text across HTTP and threads
   const response = (await assistant.run('hello', { limits: { tokenBudget: 100 } })).toResponse();
   expect(response.status).toBe(503);
   expect(await response.json()).toMatchObject({ code: 'unavailable' });
-  expect((await assistant.thread({ scope: ['local'] }).run('hello', { limits: { tokenBudget: 100 } })).errorCode).toBe(
-    'unavailable',
-  );
+  expect((await assistant.thread().run('hello', { limits: { tokenBudget: 100 } })).errorCode).toBe('unavailable');
   expect(save).not.toHaveBeenCalled();
 });
 
@@ -807,7 +801,7 @@ it('retains usage when the conversation store rejects the save', async () => {
     conversations: { load: async () => undefined, save },
   });
   expect(
-    await assistant.thread({ scope: ['local'] }).run('first', {
+    await assistant.thread().run('first', {
       limits: { tokenBudget: 100 },
     }),
   ).toMatchObject({

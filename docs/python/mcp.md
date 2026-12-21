@@ -77,13 +77,28 @@ Check ownership in the service. Clients see docstrings, schemas and
 | --- | --- |
 | `allowed_hosts`, `allowed_origins` | Include nonstandard ports and only trusted browser origins. |
 | `max_result_bytes` | Default 1 MiB, minimum 256 bytes. |
-| `max_calls_per_second` | Default 100 per instance. Apply distributed quotas at the gateway. |
+| `max_calls_per_second` | Optional per-instance limit across callers. Apply distributed quotas at the gateway. |
 | `page_size` | Paginates tools. Other callbacks own their cursors. |
 
 To [limit booking changes across chat and MCP](../architecture.md#account-for-usage-across-requests),
 check the allowance in the booking service. MCP clients run their own models.
 
 ## Offer a change
+
+If your application already consumes one-time approvals, pass
+`consume_approval` and a contract version. For example:
+
+```python
+async def consume(request, name, args, preview):
+    return await request.state.approvals.consume_once("booking-v1", name, args, preview)
+```
+
+Bind the approval store to the authenticated caller and booking. Save the
+exact quote and return `None` while waiting. After explicit approval,
+atomically verify the caller, contract, input, complete preview and expiry.
+Consume once and return the private business idempotency key. The action
+receives it as `idempotency_key`. A retry needs a fresh grant. For durable
+cross-request reconciliation use the operation journal below instead.
 
 Reuse the [action and preview](tools.md#preview-a-change) from chat. The MCP server needs no model.
 This server expects middleware to authenticate the request and provide
@@ -105,8 +120,8 @@ def booking_server(tools):
 app = booking_server(booking_tools)
 ```
 
-Without a host approval journal, only enabled reads and drafts are available.
-To expose writes, supply both `version` and `operation`. Bump the
+Without either approval handler, only enabled reads and drafts are available.
+For journaled writes, supply both `version` and `operation`. Bump the
 version when the action contract changes. A direct call bypasses model inference. The resolver
 must bind a stable business ID and durable journal to the authenticated
 tenant, user and intended operation. Reuse them across retries, but never

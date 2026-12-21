@@ -20,7 +20,7 @@ class WalkthroughJournal:
 
 
 @asynccontextmanager
-async def demo_store(scope, key):
+async def demo_store(key):
     """The isolated reservation demo ends at its first confirmation."""
 
     class Row:
@@ -116,7 +116,7 @@ class Session:
 
         target = self.thread
         if self.source == "walkthrough" and self.name == "reserve":
-            target = self.agent.threads(demo_store, version="1").thread(scope=["demo"])
+            target = self.agent.threads(demo_store, version="1").thread()
         reply = await target.run(
             question,
             limits={

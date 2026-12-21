@@ -12,7 +12,7 @@ type Reply = First<Thread['run']>[1];
 // Compare the shared registration fields, excluding AI SDK connection settings.
 export type Constructor = Pick<AgentOptions, keyof AgentOptions>;
 export type Open = NonNullable<Parameters<Agent['thread']>[0]>;
-export type Run = Omit<Options<Agent['run']>, 'scope'>;
+export type Run = Options<Agent['run']>;
 export type Turn = Options<Thread['run']>;
 export type Limits = NonNullable<Run['limits']>;
 type Resume = Parameters<Thread<object, { version: string; interrupts: true }>['resume']>;

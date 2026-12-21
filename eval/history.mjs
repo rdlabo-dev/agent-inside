@@ -35,7 +35,7 @@ const conversations = {
 function build() {
   return createAgent({ model: sdkOptions(provider), tools }).threads({ conversations });
 }
-let thread = build().thread({ scope: ['local'] });
+let thread = build().thread();
 const rows = [];
 for (let turns = 1; turns <= 100; turns++) {
   const turn = await thread.run('red');
@@ -60,6 +60,6 @@ for (let turns = 1; turns <= 100; turns++) {
     through: checkpoint?.through,
     decodeMs: +decodeMs.toFixed(2),
   });
-  thread = build().thread({ id: turn.threadId, scope: ['local'] });
+  thread = build().thread({ id: turn.threadId });
 }
 console.table(rows);

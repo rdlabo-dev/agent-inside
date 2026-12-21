@@ -48,29 +48,29 @@ The first reply uses JSON even when SSE is requested. Persist the updated
 `session["thread_id"]` after success and its removal on 404. For manual ID
 management use `thread_id` instead of `session`.
 Let the user start again. Do not replay the message. For persistence across
-restarts, [attach a store and bind the owner](conversations.md#persist-a-conversation).
+restarts, [attach a store and authorize the ID](conversations.md#persist-a-conversation).
 
 ## Share one agent
 
 For [messages and decisions](#confirm-a-change) on one route, apply approval
 permissions and CSRF protection to both. Load the current membership and
-selected venue and booking on every request. If any changes, clear the ID
-and hide the previous transcript. Use a new membership revision on reissue.
+selected venue and booking on every request. The same guest can continue
+across venues if the full history remains authorized and the tool set is
+unchanged. Otherwise clear the ID and hide any unauthorized history.
+For decisions, restore the original venue and booking after checking access.
 Keep the session locked until the response completes.
 
 In `lifespan` replace the lookup agent with the [versioned booking agent](confirmation.md#register-once-decide-per-request).
 Store it on `app.state.agent`. Replace `chat` with the following handler.
 Have middleware set `request.state.booking` to a fresh context with the
-authorized booking service and permissions.
+authorized booking service and permissions. Bind the preview revision to that venue, booking and quoted terms.
 
 ```python
 async def chat(request):
     session = request.state.session
     ctx = request.state.booking
     return await request.app.state.agent.handle(
-        request, session=session,
-        scope=[session["tenant_id"], session["user_id"], ctx.venue_id, ctx.booking_id, ctx.membership_revision],
-        context=ctx,
+        request, session=session, context=ctx,
     )
 ```
 
@@ -91,9 +91,9 @@ A changed preview requires a fresh click. The decision returns JSON even
 when the client requests SSE. The [TypeScript client](../typescript/headless-ui.md#connect-one-endpoint)
 handles both formats.
 
-For the [booking action](tools.md#preview-a-change), `run_id` identifies
-the initial run. Decisions resume the saved run. The service uses the matching
-`idempotency_key` to prevent duplicate writes.
+The [booking action](tools.md#preview-a-change) receives the stable
+`idempotency_key` for the saved operation. Retry the exact decision after
+a lost response. A claimed write requires receipt reconciliation.
 If you need both IDs before dispatch, [start the thread explicitly](execution.md).
 
 Apply approval permissions to this route. If your app requires additional
@@ -117,7 +117,7 @@ includes both fields and a numeric `status`. Handle the code directly.
 | 503 | `unavailable` | Check provider availability. |
 | 500 | `internal_error` | Inspect the application and check for a pending operation before retrying. |
 
-An unknown ID and a conversation belonging to a different owner both
+An unknown ID and a conversation belonging to an unknown conversation both
 return 404. An application exception such as a storage permission failure
 returns 500 without disclosing the exception message. Keep the session ID
 on these failures so the host can recover the turn.

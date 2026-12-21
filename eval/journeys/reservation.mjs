@@ -10,7 +10,6 @@ import fixture from '../../test/fixtures/tool-contract/reservation.json' with { 
 
 const { messages, initial, cases, updated } = fixture;
 export const scenarios = Object.keys(cases);
-const owner = { scope: ['shop', 'member', 'seatkeep'] };
 // This fixture owns both fields. Strip future ledger metadata at every level.
 const countChange = z.object({ before: z.int().nonnegative(), after: z.int().nonnegative() });
 const publicReceipt = z.object({
@@ -170,8 +169,8 @@ async function journey(row, live) {
       tools,
     }).threads({ conversations }, { version: '1' });
   }
-  let thread = build().thread(owner);
-  const reconnect = () => build().thread({ ...owner, id: thread.id });
+  let thread = build().thread();
+  const reconnect = () => build().thread({ id: thread.id });
   function state() {
     assert.equal(conversations.rows.size, 1);
     return conversations.rows.values().next().value;

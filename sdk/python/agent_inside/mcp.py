@@ -2,7 +2,9 @@
 
 import json
 import re
+import uuid
 from collections import deque
+from copy import deepcopy
 from time import monotonic
 
 from mcp import MCPError, types
@@ -83,6 +85,42 @@ def _error(message):
     return types.CallToolResult(is_error=True, content=[types.TextContent(type="text", text=message)])
 
 
+class _Approval:
+    """One call. The host atomically consumes a matching grant and supplies the business key."""
+
+    def __init__(self, consume, request):
+        self.consume = consume
+        self.request = request
+        self.record = None
+        self.key = None
+
+    def load(self):
+        return self.record
+
+    async def approve(self, record):
+        call = record["call"]
+        preview = record["previewResult"]
+        key = await _invoke(self.consume, self.request, call["name"], deepcopy(call["args"]), deepcopy(preview))
+        if not isinstance(key, str) or not key.strip():
+            return False
+        self.key = key
+        self.record = record
+        return dict(approved=record, authorized=True, valid=True, revision=preview["revision"])
+
+    def claim(self, record):
+        if not self.key or self.record != {**record, "state": "pending"}:
+            return False
+        self.record = record
+        return dict(claimed=record, authorized=True, valid=True, revision=record["previewResult"]["revision"])
+
+    def pending(self, record):
+        # The host keeps the unapproved quote and decides whether to offer it again.
+        return True
+
+    def reconcile(self, call):
+        return {"status": "unknown"}
+
+
 async def _direct(operations, name, args, context, operation, journal):
     """MCP supplies a validated call directly. Only the host can grant approval."""
     catalog = _wire([operations.catalog[name]])
@@ -110,7 +148,8 @@ async def _direct(operations, name, args, context, operation, journal):
         reconciling = "reconcile" in request
         dispatched = dispatched or "execute" in request or reconciling
         try:
-            reply = await operations.action_step(request, journal, context, operation=operation)
+            key = journal.key if isinstance(journal, _Approval) else operation
+            reply = await operations.action_step(request, journal, context, operation=key)
             request = json.loads(turn.step(_wire({"value": reply})))
         except Exception:
             if not dispatched:
@@ -157,17 +196,20 @@ def create_mcp_server(
     allowed_hosts,
     allowed_origins=(),
     version="",
-    max_calls_per_second=100,
+    max_calls_per_second=None,
     max_result_bytes=1024 * 1024,
     page_size=None,
     context=None,
     operation=None,
+    consume_approval=None,
     tool_metadata=None,
     **sdk_options,
 ):
     """Serve authorized tools at /mcp. Pass server info and non-tool callbacks directly to the MCP SDK's Server."""
     security = TransportSecuritySettings(allowed_hosts=allowed_hosts, allowed_origins=allowed_origins)
-    if type(max_calls_per_second) is not int or max_calls_per_second < 1:
+    if consume_approval is not None and (operation is not None or not callable(consume_approval)):
+        raise ValueError("Choose a single approval handler")
+    if max_calls_per_second is not None and (type(max_calls_per_second) is not int or max_calls_per_second < 1):
         raise ValueError("Expected a positive call limit")
     if type(max_result_bytes) is not int or max_result_bytes < 256:
         raise ValueError("Expected a result limit of at least 256 bytes")
@@ -190,7 +232,7 @@ def create_mcp_server(
         for fn in entries:
             if operations.handler(fn.__name__).enabled is None:
                 raise ValueError(f"Declare enabled on MCP tool: {fn.__name__}")
-        return operations.with_version(version) if operation is not None else operations
+        return operations.with_version(version) if operation is not None or consume_approval is not None else operations
 
     fixed = None if callable(tools) else bind(tools)
     if fixed and metadata and metadata.keys() - {fixed.handler(name).fn for name in fixed.specs}:
@@ -205,6 +247,8 @@ def create_mcp_server(
             async for key, spec in operations.mcp_specs(private, selected=selected):
                 if not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key):
                     raise ValueError("Invalid MCP tool name")
+                if consume_approval is not None and spec["kind"] == "action" and not operations.handler(key).preview:
+                    continue
                 entries[key] = (operations, private, spec)
         except Exception:
             raise MCPError(types.INTERNAL_ERROR, "Tool catalog unavailable") from None
@@ -244,12 +288,13 @@ def create_mcp_server(
         entry = (await catalog(ctx, params.name)).get(params.name)
         if entry is None:
             raise MCPError(types.INVALID_PARAMS, "Unknown tool")
-        now = monotonic()
-        while calls and calls[0] <= now - 1:
-            calls.popleft()
-        if len(calls) >= max_calls_per_second:
-            return _error("Rate limit exceeded")
-        calls.append(now)
+        if max_calls_per_second is not None:
+            now = monotonic()
+            while calls and calls[0] <= now - 1:
+                calls.popleft()
+            if len(calls) >= max_calls_per_second:
+                return _error("Rate limit exceeded")
+            calls.append(now)
         try:
             args = params.arguments or {}
             operations, private, spec = entry
@@ -267,7 +312,10 @@ def create_mcp_server(
                         or (approval.content or {}).get("recheck") is not True
                     ):
                         return _error("Approval check cancelled")
-                op, journal = await _invoke(operation, ctx.request, params.name, json.loads(_wire(args)))
+                if consume_approval is not None:
+                    op, journal = str(uuid.uuid4()), _Approval(consume_approval, ctx.request)
+                else:
+                    op, journal = await _invoke(operation, ctx.request, params.name, json.loads(_wire(args)))
                 data = await _direct(operations, params.name, args, private, op, journal)
                 status = data["status"]
                 caps = ctx.session.client_capabilities

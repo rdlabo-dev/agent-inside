@@ -14,11 +14,10 @@ import { createAgent } from '@agent-inside/core';
 
 const agent = createAgent({ model, tools: bookingTools })
   .threads({ conversations }, { version: 'booking-v1', checkpoints: true });
-const scope = [tenantId, userId, venueId, bookingId, membershipRevision] as const;
-const thread = agent.thread({ scope });
+const thread = agent.thread();
 const execution = thread.runStreamed('Change my booking to three', { context });
 for await (const event of execution.events) {
-  if (event.type === 'run.started') await remember(scope, thread.id, event.runId);
+  if (event.type === 'run.started') await remember(session, thread.id, event.runId);
 }
 const turn = await execution.result;
 ```
@@ -26,8 +25,8 @@ const turn = await execution.result;
 ## After a disconnect
 
 Keep the IDs on the server. To restore the last saved checkpoint in another
-worker, rebuild the [scope](http.md#per-user-tool-permissions) and context from
-current access. Load the original IDs only under that scope. If the venue,
+worker, rebuild the [session](http.md#per-user-tool-permissions) and context from
+current access. Load the original IDs only from that authorized session. If the venue,
 booking or membership changed, keep the old chat private. Resolve any uncertain write through the
 booking service before offering another change.
 
@@ -35,7 +34,7 @@ Recovering a read starts a separately metered inference segment. Pass the
 [current allowance](usage.md#per-user-allowances) on each segment.
 
 ```ts
-const thread = agent.thread({ id: threadId, scope });
+const thread = agent.thread({ id: threadId });
 const turn = await thread.recover(runId, { context, limits: { tokenBudget: remaining } });
 ```
 
@@ -53,7 +52,7 @@ an explicit date. Keep the original server-side run ID. HTTP excludes it.
 
 Cancellation preserves the checkpoint. Use `await thread.discard(runId, { context })`
 to abandon a read or pending approval. It returns true only after removal.
-It preserves history and usage. A different owner, stale ID, claim or receipt
+Authorize the owner before calling discard. A stale ID, claim or receipt
 prevents removal. Storage failures reject.
 
 ## Continue after confirmation

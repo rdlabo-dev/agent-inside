@@ -27,6 +27,7 @@ class _Handler(NamedTuple):
     paginate: bool = False
     preview: Callable | None = None
     preview_in_chat: bool = False
+    reconcile: Callable | None = None
 
 
 def _bind(fn):
@@ -102,6 +103,7 @@ def tool(
     title=None,
     preview=None,
     preview_in_chat=False,
+    reconcile=None,
     to_model_output=None,
     paginate=False,
 ):
@@ -114,6 +116,8 @@ def tool(
         kind = ToolKind(kind)
     if title is not None and (not isinstance(title, str) or not title.strip()):
         raise ValueError("Expected a nonempty title")
+    if reconcile is not None and (kind != ToolKind.ACTION or not callable(reconcile)):
+        raise TypeError("Only actions accept a reconciliation callback")
     if kind != ToolKind.ACTION and preview is not None:
         raise TypeError("Only actions support preview")
     if type(paginate) is not bool or (paginate and kind != ToolKind.READ):
@@ -135,7 +139,7 @@ def tool(
         if previous and previous.kind != kind.value:
             raise TypeError("Choose one tool role per function")
         fn.__agent_tool__ = _Handler(
-            fn, kind.value, enabled, title, to_model_output, paginate, preview, preview_in_chat
+            fn, kind.value, enabled, title, to_model_output, paginate, preview, preview_in_chat, reconcile
         )
         return fn
 
@@ -295,7 +299,11 @@ class Operations:
         if "reconcile" in request:
             name = request["reconcile"]["name"]
             await self.require(name, context)
-            receipt = await _invoke(journal.reconcile, request["reconcile"])
+            lookup = self._handlers[name].reconcile
+            if lookup is not None:
+                receipt = await _invoke(lookup, idempotency_key=operation, **_context_args(lookup, context))
+            else:
+                receipt = await _invoke(journal.reconcile, request["reconcile"])
             if isinstance(receipt, dict) and receipt.get("status") == "completed" and "text" in receipt:
                 return {**receipt, "text": await self._public_receipt(name, receipt["text"], context)}
             return receipt

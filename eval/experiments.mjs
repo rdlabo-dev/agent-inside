@@ -59,8 +59,7 @@ export async function seed(task) {
   };
   const replies = task.history.map(([, text]) => text);
   const model = sdkOptions(replay({ next: () => ({ text: replies.shift() }) }));
-  const scope = ['ledger'];
-  const thread = createAgent({ model }).threads({ conversations }).thread({ scope });
+  const thread = createAgent({ model }).threads({ conversations }).thread();
   for (const [prompt, answer] of task.history) {
     if ((await thread.run(prompt)).text !== answer) throw Error('Failed to seed history');
   }
@@ -74,7 +73,7 @@ export async function seed(task) {
           async save() {},
         },
       })
-      .thread({ id: thread.id, scope });
+      .thread({ id: thread.id });
 }
 
 // An empty draft exercises Core's uncompressed fallback. No provider request.

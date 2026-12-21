@@ -144,7 +144,10 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
           interrupt: { interruptId: pending.interruptId, state: resolution },
         }),
       });
-      return finishTurn(id, undefined, { text });
+      return finishTurn(id, undefined, {
+        text,
+        actionStatus: resolution === 'completed' ? 'completed' : 'not_executed',
+      });
     },
     async pause(
       id: string,
@@ -213,7 +216,11 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog, n
       const decision = policyText(core, core.resume(approved, command.interruptId === interruptId, expired));
       if (decision === 'mismatch') return fail('invalid_request');
       const done = (text: string) =>
-        finishTurn(id, { usage: { totalTokens: 0, cost: 0, calls: [] }, trace: observation.trace() }, { text });
+        finishTurn(
+          id,
+          { usage: { totalTokens: 0, cost: 0, calls: [] }, trace: observation.trace() },
+          { text, actionStatus: approved ? 'completed' : 'declined' },
+        );
       const declined = 'Action declined. No action taken.';
       if (decision === 'acknowledge') return done(approved ? completedAction : declined);
       if (command.state !== 'pending' || !['approve', 'decline', 'expired'].includes(decision))

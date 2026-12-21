@@ -72,7 +72,6 @@ function change(guests, expectedVersion, key) {
 }
 
 // Fixed venue, booking and membership revision for this single guest.
-const owner = { scope: [principal.tenantId, principal.userId, 'restaurant', 'A', 'member-1'] };
 const context = { current, change, canChange: true, canView: true };
 const Scope = { View: 'booking.view', Change: 'booking.change' };
 const auth = localAuth(async ({ tenantId, userId, scopeId }) => {
@@ -148,7 +147,7 @@ async function requestChange() {
           { data: { message: 'Select a booking first.' }, meta: { threadId: null, usage: { totalTokens: 0 } } },
           { headers: { 'cache-control': 'no-store' } },
         );
-      return (await agent.thread(owner).run(message, { context })).toResponse();
+      return (await agent.thread().run(message, { context })).toResponse();
     },
   });
   const early = await client.send('Change it to three.');
@@ -177,7 +176,7 @@ try {
     db.close();
     db.open();
     const agent = await openAgent();
-    const thread = agent.thread({ ...owner, id: meta.threadId });
+    const thread = agent.thread({ id: meta.threadId });
     const confirmed = await thread.resume({ interruptId: interrupt.interruptId, approved: true }, { context });
     assert.equal(confirmed.finishReason, 'completed');
     assert.equal(confirmed.usage.totalTokens, 0);

@@ -1,4 +1,4 @@
-"""Scoped host fixtures for durable conversation tests."""
+"""Host fixtures for durable conversation tests."""
 
 from contextlib import asynccontextmanager
 from copy import deepcopy
@@ -37,16 +37,16 @@ def memory_store(factory=PendingJournal):
     records, journals = {}, {}
 
     @asynccontextmanager
-    async def store(scope, key):
+    async def store(key):
         class Row:
             async def load(self):
-                return deepcopy(records.get((scope, key)))
+                return deepcopy(records.get(key))
 
             async def save(self, snapshot):
-                records[scope, key] = deepcopy(snapshot)
+                records[key] = deepcopy(snapshot)
 
             def journal(self, run_id):
-                identity = (scope, key, run_id)
+                identity = (key, run_id)
                 if identity not in journals:
                     journals[identity] = factory()
                 return journals[identity]
@@ -59,4 +59,4 @@ def memory_store(factory=PendingJournal):
 
 
 def action_thread(model, tools, *, store=None):
-    return Agent(model, tools=tools).threads(store or memory_store(), version="1").thread(scope="owner")
+    return Agent(model, tools=tools).threads(store or memory_store(), version="1").thread()

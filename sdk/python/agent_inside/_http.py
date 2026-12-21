@@ -34,6 +34,8 @@ def _failure(result):
     # Provider reasons are diagnostics. Never let one impersonate a local error.
     if result.finish_reason == "unavailable":
         return "rate_limited" if result.error_code == "rate_limit" else "unavailable"
+    if result.action_status == "not_executed":
+        return None
     if result.error_code is not None:
         return result.error_code if result.error_code in _ERRORS else "internal_error"
     return None
@@ -54,13 +56,14 @@ async def handle(
     *,
     thread_id: str | None | Literal[False] = None,
     session: dict | None = None,
-    scope=None,
     output=None,
     serialize=None,
     serialize_proposal=None,
     **options,
 ):
     """Pass a mutable session per chat, or use thread_id to manage history manually (False skips it)."""
+    if "scope" in options:
+        raise TypeError("Authorize the thread ID before calling handle")
     from starlette.responses import JSONResponse, StreamingResponse
 
     if session is not None:
@@ -112,7 +115,11 @@ async def handle(
 
     def public(result):
         meta = {"threadId": result.thread_id, "usage": {"totalTokens": result.usage.total_tokens}}
-        if result.interrupt is not None:
+        if result.action_status:
+            meta["actionStatus"] = result.action_status
+        if result.action_status == "not_executed":
+            data = {"text": "Action was not executed. Submit a new request to proceed.", "finishReason": "completed"}
+        elif result.interrupt is not None:
             interrupt = result.interrupt
             meta["interrupt"] = {**interrupt.preview, "interruptId": interrupt.id, "expiresAt": interrupt.expires_at}
             data = {"text": interrupt.preview["summary"]}
@@ -124,7 +131,7 @@ async def handle(
             data = {"text": result.text, "finishReason": result.finish_reason}
         return {"data": data, "meta": meta}
 
-    target = self if thread_id is False else self.thread(id=thread_id, scope=scope)
+    target = self if thread_id is False else self.thread(id=thread_id)
 
     def reply(result):
         code = _failure(result)

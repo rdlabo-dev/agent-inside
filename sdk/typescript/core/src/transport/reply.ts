@@ -26,6 +26,15 @@ export async function parseReply(
     threadId,
     usage: { totalTokens: usage.totalTokens === null ? null : count(usage.totalTokens) },
   };
+  if (Object.hasOwn(raw.meta, 'actionStatus')) {
+    const status = raw.meta.actionStatus;
+    if (
+      Object.hasOwn(raw.meta, 'interrupt') ||
+      (status !== 'completed' && status !== 'declined' && status !== 'not_executed')
+    )
+      throw new TypeError();
+    metadata.actionStatus = status;
+  }
   const payload = raw.data;
 
   if (Object.hasOwn(raw.meta, 'interrupt')) {

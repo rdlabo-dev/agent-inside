@@ -7,7 +7,7 @@ import { lockedStore } from './action-fixture.mjs';
 
 const models = { routine: 'small', reasoning: 'medium', advanced: 'large' };
 
-test('thread handles snapshot their owner and distinguish delimiters in scope keys', async () => {
+test('thread handles only restore existing IDs', async () => {
   const transport = async () => ({
     status: 'calls',
     calls: [{ name: 'answer_question', args: { message: 'ok' } }],
@@ -16,15 +16,11 @@ test('thread handles snapshot their owner and distinguish delimiters in scope ke
   const agent = createAgent({ model: { models, decide: localProvider.decide, transport } }).threads({
     conversations: memoryThreadStore(),
   });
-  const scope = ['a/b', 'c'];
-  const thread = agent.thread({ scope });
-  scope[0] = 'changed';
+
+  const thread = agent.thread();
   assert.equal((await thread.run('private')).text, 'ok');
-  for (const owner of [['a', 'b/c'], scope, ['a/b', 'other']]) {
-    const foreign = await agent.thread({ id: thread.id, scope: owner }).run('foreign');
-    assert.equal(foreign.errorCode, 'thread_not_found');
-  }
-  assert.equal((await agent.thread({ id: thread.id, scope: ['a/b', 'c'] }).run('next')).text, 'ok');
+  assert.equal((await agent.thread({ id: crypto.randomUUID() }).run('foreign')).errorCode, 'thread_not_found');
+  assert.equal((await agent.thread({ id: thread.id }).run('next')).text, 'ok');
 });
 
 const stages = ['classify', 'generate', 'review', 'tool'];
@@ -102,7 +98,7 @@ test('large read results stay in thread storage but are bounded for generation',
     },
   };
   const agent = createAgent({ model, tools: { stock } }).threads({ conversations });
-  assert.equal((await agent.thread({ scope: ['owner'] }).run('stock?')).text, 'Narrow the search');
+  assert.equal((await agent.thread().run('stock?')).text, 'Narrow the search');
   assert.equal(reviews.length, 1);
   assert.match(prompts[1], /outputOmitted/);
   assert.ok(prompts[1].length < 4096);

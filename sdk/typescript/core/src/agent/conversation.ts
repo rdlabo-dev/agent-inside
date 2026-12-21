@@ -31,7 +31,6 @@ import { Control, controlled } from '../conversation/control.js';
 import type { AssistantStorage } from '../conversation/store.js';
 import {
   resolve,
-  owner,
   priorDialogue,
   type HttpOptions,
   type ResolvedRequest,
@@ -66,17 +65,9 @@ export function bindAgent(
   const store = stateStore(options.storage?.conversations ?? memoryThreadStore());
   const titles = new Map(runtime.catalog.flatMap(t => (t.title ? [[t.name, t.title] as const] : [])));
 
-  function open(
-    id: string | null,
-    fresh: boolean,
-    identity: { scope?: readonly string[] } | undefined,
-    prior?: ReturnType<typeof priorDialogue>,
-  ) {
-    const scope = identity && owner(identity);
-    if (identity && options.storage?.conversations && !scope)
-      throw new TypeError('Supply a trusted scope for this conversation');
+  function open(id: string | null, fresh: boolean, prior?: ReturnType<typeof priorDialogue>) {
     if (id === null && options.execution) throw new TypeError('Durable execution requires a thread');
-    const lock = id === null ? undefined : threadKey(id, scope);
+    const lock = id === null ? undefined : threadKey(id);
     async function submit(
       input: Submission,
       settings: ExecutionOptions,
@@ -274,7 +265,7 @@ export function bindAgent(
     async function discard(runId: string, settings: Pick<ExecutionOptions, 'context' | 'signal'> = {}) {
       checkLimitPlacement(settings);
       const policy = options.execution?.checkpoints;
-      if (!lock || !scope || !policy || !runId || typeof runId !== 'string') return false;
+      if (!lock || !policy || !runId || typeof runId !== 'string') return false;
       checkKeys(settings, ['context', 'signal'], 'discard');
       const request = resolve(settings);
       const { signal } = request;
@@ -292,14 +283,14 @@ export function bindAgent(
 
   function thread(identity: ThreadOptions = {}) {
     checkLimitPlacement(identity);
-    checkKeys(identity, ['id', 'scope'], 'thread');
+    checkKeys(identity, ['id'], 'thread');
     const existing = identity.id;
     const id = existing === undefined ? crypto.randomUUID() : existing;
     if (id === null) throw new TypeError('A thread requires an ID');
-    const { submit, discard } = open(id, existing === undefined, identity);
+    const { submit, discard } = open(id, existing === undefined);
     function checkThreadOptions(settings: ThreadRunOptions) {
-      if ('session' in settings || 'threadId' in settings || 'scope' in settings || 'prior' in settings)
-        throw new TypeError('A thread already owns its ID, scope and history');
+      if ('session' in settings || 'threadId' in settings || 'prior' in settings)
+        throw new TypeError('A thread already owns its ID and history');
     }
     async function run(
       message: AgentInput | Request,
@@ -343,13 +334,7 @@ export function bindAgent(
   ) {
     if ('session' in settings || 'threadId' in settings)
       throw new TypeError('Use agent.thread({ id }) to continue a conversation');
-    if ('scope' in settings) throw new TypeError('Only threads and HTTP requests accept scope');
-    return open(null, true, undefined, priorDialogue(settings.prior)).submit(
-      commandFor(message),
-      settings,
-      emit,
-      control,
-    );
+    return open(null, true, priorDialogue(settings.prior)).submit(commandFor(message), settings, emit, control);
   }
   async function handle(request: Request, settings: HttpOptions = {}) {
     if ('output' in settings) throw new TypeError('Use run with an explicit output projection');
@@ -366,7 +351,7 @@ export function bindAgent(
     async function deliver(emit?: (event: StreamSignal) => void, control?: Control) {
       if (threadId != null && !validThreadId(threadId))
         return finishTurn(crypto.randomUUID(), undefined, { errorCode: 'thread_not_found' });
-      const { submit } = open(threadId === undefined ? crypto.randomUUID() : threadId, threadId == null, settings);
+      const { submit } = open(threadId === undefined ? crypto.randomUUID() : threadId, threadId == null);
       const canResume = threadId != null && !!options.execution?.interrupts;
       return submit({ kind: 'http', request, canResume }, settings, emit, control);
     }

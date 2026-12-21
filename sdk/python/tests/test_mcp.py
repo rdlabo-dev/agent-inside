@@ -66,6 +66,38 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()["result"]
 
+    async def test_host_consumption_uses_exact_preview_and_private_key(self):
+        grants = []
+        writes = []
+
+        @tool(
+            enabled=True,
+            preview=lambda guests: dict(summary="Change?", revision="r1", changes={"guests": {"after": guests}}),
+        )
+        def change(guests: int, *, expected_version, idempotency_key):
+            """Change the reservation."""
+            writes.append((guests, expected_version, idempotency_key))
+            return "saved"
+
+        def consume(request, name, args, preview):
+            self.assertEqual((name, args, preview["revision"]), ("change", {"guests": 3}, "r1"))
+            if grants:
+                return grants.pop()
+
+        app = create_mcp_server("test", tools=[change], allowed_hosts=["test"], version="1", consume_approval=consume)
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as client,
+        ):
+            self.client = client
+            for expected in ("confirmation_required", "completed", "confirmation_required"):
+                if expected == "completed":
+                    grants.append("private-key")
+                result = await self.call("change", {"guests": 3})
+                self.assertEqual(result["structuredContent"]["status"], expected)
+                self.assertNotIn("private-key", str(result))
+            self.assertEqual(writes, [(3, "r1", "private-key")])
+
     async def test_unpaged_list_rejects_cursor(self):
         async with self.app.router.lifespan_context(self.app):
             response = await self.send("tools/list", {"cursor": TRANSPORT["invalidCursor"]})

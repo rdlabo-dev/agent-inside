@@ -1,11 +1,10 @@
 import type { AuthenticatedAccess } from './access.js';
 import type { Tools, ToolPreview } from '@agent-inside/core';
 
-/** The verified user. Supply tenant and scope only when they are part of the app's identity. */
+/** Verified user and stable, application-defined identity fields. Supply identifiers only. */
 export interface Principal {
   readonly userId: string;
-  readonly tenantId?: string;
-  readonly scopeId?: string | null;
+  readonly [field: string]: string | null | undefined;
 }
 
 /** Access shared by the current membership and this credential. */
@@ -67,18 +66,16 @@ export function validSelection(
   );
 }
 
-export function snapshot({ userId, tenantId, scopeId }: Principal): Principal {
+export function snapshot(input: Principal): Principal {
+  const fields = Object.entries(input).filter(([, value]) => value !== undefined);
   if (
-    !validId(userId) ||
-    (tenantId !== undefined && !validId(tenantId)) ||
-    (scopeId !== undefined && scopeId !== null && !validId(scopeId))
+    !fields.some(([name, value]) => name === 'userId' && validId(value)) ||
+    fields.some(([name, value]) => !validId(name) || (value !== null && !validId(value)))
   )
     throw new TypeError('Invalid principal');
-  return Object.freeze({
-    userId,
-    ...(tenantId !== undefined && { tenantId }),
-    ...(scopeId !== undefined && { scopeId }),
-  });
+  // Use the same canonical identity for grant refresh, listing and revocation.
+  fields.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return Object.freeze(Object.fromEntries(fields)) as Principal;
 }
 export async function resolveAccess<C extends object>(policy: Policy<C>, input: Principal) {
   const access = await policy.authorize(snapshot(input));

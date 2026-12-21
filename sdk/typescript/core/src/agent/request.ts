@@ -14,10 +14,6 @@ import { checkKeys } from '../utils/options.js';
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
-interface OwnerOptions {
-  /** Stable owner partition. Always set this from authentication on a shared server. */
-  scope?: readonly string[];
-}
 const runKeys = [
   'ephemeral',
   'context',
@@ -26,13 +22,12 @@ const runKeys = [
   'onEvent',
   'limits',
   'output',
-  'scope',
   'threadId',
   'session',
   'prior',
 ] as const;
-/** Owner scope for starting or reopening a thread. Derive it from the authenticated caller. */
-export type ThreadOptions = OwnerOptions & { id?: string | undefined };
+/** Only reopen an ID authorized by the host for this request. */
+export type ThreadOptions = { id?: string | undefined };
 type Context<C> = C | (() => C | null | Promise<C | null>);
 export type ExecutionOptions<C extends object = object> = NoTopLevelLimits & {
   instructions?: string;
@@ -43,10 +38,9 @@ export type ExecutionOptions<C extends object = object> = NoTopLevelLimits & {
   output?: ModelSchema;
   signal?: AbortSignal;
 } & (object extends C ? { context?: Context<C> } : { context: Context<C> });
-/** Settings for one turn on a thread that already holds its ID and owner scope. */
+/** Settings for one turn on a thread that already holds its ID. */
 export type ThreadRunOptions<C extends object = object> = ExecutionOptions<C> & {
   output?: never;
-  scope?: never;
 };
 /** Settings for one turn without stored history. */
 export type RunOptions<C extends object = object> = ThreadRunOptions<C> & {
@@ -54,8 +48,7 @@ export type RunOptions<C extends object = object> = ThreadRunOptions<C> & {
   prior?: readonly (readonly [string, string])[];
 };
 /** HTTP requests can start a new thread, continue one by ID or opt out of persistence. */
-export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior' | 'scope'> &
-  OwnerOptions &
+export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior'> &
   (
     | {
         /** A mutable server-side slot for this chat. The first response uses JSON to commit its ID. */
@@ -100,16 +93,6 @@ export interface ResolvedRequest {
   instructions?: string;
   onEvent?: import('../types/events.js').Observer;
   signal?: AbortSignal;
-}
-
-export function owner(options: OwnerOptions) {
-  if (!('scope' in options)) return undefined;
-  const value = options.scope;
-  if (!Array.isArray(value) || !value.length) throw new TypeError('Expected a nonempty thread scope');
-  const scope: string[] = [...value];
-  for (const part of scope)
-    if (typeof part !== 'string' || !part.trim()) throw new TypeError('Invalid thread scope component');
-  return scope;
 }
 
 function checkContext(value: unknown) {

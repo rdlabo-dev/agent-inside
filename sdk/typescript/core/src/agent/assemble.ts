@@ -8,7 +8,7 @@ import { toolAvailability } from '../tools/access.js';
 
 import { bindAgent } from './conversation.js';
 import type { Runtime } from '../types/runtime.js';
-import type { ScopedAgent, Agent } from '../types/agent.js';
+import type { StoredAgent, Agent } from '../types/agent.js';
 
 type Catalog = Record<string, object>;
 type PortableEntry<T extends Catalog> = Extract<T[keyof T], ToolOperation<never>>;
@@ -52,11 +52,11 @@ type Capabilities<O, E extends ExecutionConfig> =
       };
 type Threads<O> = {
   /**
-   * Attach a conversation store and require an owner scope for each thread.
+   * Attach a conversation store for authorized thread IDs.
    * @param storage - A thread store or a store with attachment storage.
    * @since 0.3.0
    */
-  threads(storage: ThreadStorage): ScopedAgent<ThreadContext<O>, undefined>;
+  threads(storage: ThreadStorage): StoredAgent<ThreadContext<O>, undefined>;
   /**
    * Use a store with exclusive locking to support action approvals or checkpoint recovery.
    * @param storage - A store that locks the conversation during each turn.
@@ -74,7 +74,7 @@ type Threads<O> = {
           : never
         : unknown) &
       (HasAction<Entries<O>> extends false ? { checkpoints: true } : unknown),
-  ): ScopedAgent<ThreadContext<O>, Capabilities<O, E>>;
+  ): StoredAgent<ThreadContext<O>, Capabilities<O, E>>;
 };
 /**
  * Agent with the context requirements and thread capabilities inferred from its tool definitions.

@@ -330,21 +330,15 @@ readonly scopes: readonly string[];
 
 ### Principal
 
-The verified user. Supply tenant and scope only when they are part of the app's identity.
+Verified user and stable, application-defined identity fields. Supply identifiers only.
+
+#### Indexable
+
+```ts
+[field: string]: string | null | undefined
+```
 
 #### Properties
-
-##### scopeId?
-
-```ts
-readonly scopeId?: string | null;
-```
-
-##### tenantId?
-
-```ts
-readonly tenantId?: string;
-```
 
 ##### userId
 

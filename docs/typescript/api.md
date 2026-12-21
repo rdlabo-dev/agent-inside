@@ -26,23 +26,23 @@ groups turns for one owner and conversation.
 | `agent.run(message, options?)`          | `Promise<RunResult>` | Ask once without saving history                   |
 | `agent.runStreamed(message, options?)`  | `StreamedRun`  | Observe live progress and await the final result    |
 | `agent.handle(request, options?)` | `Promise<Response>` | Serve [JSON or progress events](http.md) |
-| `agent.threads(storage, execution?)` | `ScopedAgent` | Attach [persistent storage](store-recipes.md) and a version for actions |
-| `agent.thread({ id, scope }?)` | `Thread` | Start a [conversation](conversations.md) or reopen one by ID under the same owner |
-| `thread.run(message, options?)`         | `Promise<RunResult>` | Continue with the handle's owner and ID             |
+| `agent.threads(storage, execution?)` | `StoredAgent` | Attach [persistent storage](store-recipes.md) and a version for actions |
+| `agent.thread({ id }?)` | `Thread` | Start a [conversation](conversations.md) or reopen one by ID after checking access |
+| `thread.run(message, options?)`         | `Promise<RunResult>` | Continue with the handle’s ID             |
 | `thread.runStreamed(message, options?)` | `StreamedRun`  | Continue with progress events                       |
 | `thread.resume(decision, options?)` | `Promise<RunResult>` | With a versioned portable action. [Approve or decline a stored action](confirmation.md) |
 | `thread.recover(runId, options?)` | `Promise<RunResult>` | With checkpoints enabled. [Recover a saved execution](execution.md) |
 | `thread.discard(runId, options?)` | `Promise<boolean>` | With checkpoints enabled. Abandon an unfinished read or pending approval. |
 
-Use the agent returned by `threads` with a server-derived `scope`.
+Use the agent returned by `threads` with a server-authorized thread ID.
 A versioned agent requires a thread for programmatic runs. Direct runs
-on an unversioned agent skip storage, reject `scope` and return `threadId: null`.
+on an unversioned agent skip storage and return `threadId: null`.
 For [HTTP](http.md), omit `threadId` for a new chat, supply an ID to continue,
 or pass `null` for one request.
 
 ### Authenticated agents
 
-Derive [scope and context](http.md#per-user-tool-permissions) on the server.
+Derive [access and context](http.md#per-user-tool-permissions) on the server.
 Check `enabled` per tool and enforce ownership in the service.
 For [MCP](mcp.md#share-a-permission-rule), verify bearer credentials
 or pass authorized services from your middleware.
@@ -99,8 +99,8 @@ Completed and interrupted runs persist their state. Use idempotency keys
 for writes and [reconcile uncertain outcomes](confirmation.md#reconcile-an-uncertain-write).
 
 Invalid configuration, malformed IDs and unknown tool names can throw. Handle these integration errors separately
-from a failed RunResult. A well-formed ID under the wrong scope returns
-`thread_not_found`. Never retry that request under an unscoped ID.
+from a failed RunResult. An unknown thread ID returns
+`thread_not_found`. Never retry that request as a new turn.
 
 ## Streaming
 

@@ -29,12 +29,12 @@ The annotation keeps internal transport types out of your library's `.d.ts` file
 
 Keep imports at module scope and run the example inside your handler.
 Replace the sample venue with an authorized
-service and [scope the store](../conversations.md#continue-a-thread)
+service and [authorize the thread](../conversations.md#continue-a-thread)
 for follow-ups. Use `turn.text` for display. Configure an [Action reply](../confirmation.md#action-replies)
 to format a successful write.
 
 To skip the AI SDK dependency entirely, use the [direct Worker handler](../../../examples/typescript/worker.mjs)
-with `createAgent` and Zod 4. The restaurant app uses a [scoped reads](../tools.md#define-tools-that-share-a-scope)
+with `createAgent` and Zod 4. The restaurant app uses a [scoped reads](../tools.md#define-tools-that-share-application-services)
 over the same Workers transport.
 
 Pass one unprefixed model ID or supply `models: { routine, reasoning, advanced }`. The binding adds `openai/` at dispatch.
@@ -153,8 +153,7 @@ export function ask(env, question, storage, session, tools) {
     decide: workersJev(env.AI, env.GATEWAY_ID),
     tools,
   }).threads(storage);
-  const scope = [session.tenantId, session.userId];
-  return agent.thread({ id: session.threadId, scope }).run(question);
+  return agent.thread({ id: session.threadId }).run(question);
 }
 ```
 
