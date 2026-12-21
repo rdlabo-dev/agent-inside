@@ -1,5 +1,6 @@
 """Exercise the Starlette adapter in-process, with no network or model credentials."""
 
+import asyncio
 import json
 import unittest
 from pathlib import Path
@@ -10,6 +11,8 @@ from starlette.applications import Starlette
 from starlette.routing import Route
 from test_journeys import Model, update
 from thread_store import memory_store
+
+RECOVERY = json.loads((Path(__file__).resolve().parents[3] / "test/fixtures/http-recovery.json").read_text())
 
 
 class ChatHTTP(unittest.IsolatedAsyncioTestCase):
@@ -106,14 +109,26 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(first.json()["meta"]["threadId"], session["thread_id"])
             second = await self.send(client, "text/event-stream", "again")
             self.assertEqual(second["meta"]["threadId"], session["thread_id"])
-            session["thread_id"] = "stale"
-            stale = await client.post("/chat", json={"message": "again"}, headers=headers)
-            self.assertEqual(stale.status_code, 404)
-            self.assertEqual(session, {})
+            for key in RECOVERY["staleIds"]:
+                session["thread_id"] = key
+                stale = await client.post("/chat", json={"message": "again"}, headers=headers)
+                self.assertEqual(dict(status=stale.status_code, code=stale.json()["code"]), RECOVERY["missing"])
+                self.assertEqual(session, {})
             self.assertEqual(len(model.requests), 2)
             options["thread_id"] = False
             with self.assertRaises(TypeError):
                 await client.post("/chat", json={"message": "table"})
+
+    async def test_deadline_includes_waiting_for_the_request_body(self):
+        async def slow_body():
+            await asyncio.sleep(1)
+            yield b'{"message":"late"}'
+
+        model = Model({"text": "unexpected"})
+        async with self.client(Agent(model), {"limits": {"timeout_ms": 20}}) as client:
+            response = await client.post("/chat", content=slow_body(), headers={"content-type": "application/json"})
+            self.assertEqual(dict(status=response.status_code, code=response.json()["code"]), RECOVERY["deadline"])
+            self.assertFalse(model.requests)
 
     async def test_public_interrupt_and_session_decision(self):
         for accept in ("application/json", "text/event-stream"):
@@ -268,12 +283,18 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
             def generate(self, *args, **kwargs):
                 raise PermissionError("private app error")
 
+        class SlowModel:
+            async def generate(self, *args, **kwargs):
+                await asyncio.sleep(1)
+
         for model, code, status in (
             (Model(*[ProviderFailure("thread_not_found")] * 2), "unavailable", 503),
             (Model(*[ProviderFailure(status=429)] * 2), "rate_limited", 429),
             (BrokenModel(), "internal_error", 500),
+            (SlowModel(), RECOVERY["deadline"]["code"], RECOVERY["deadline"]["status"]),
         ):
-            async with self.client(Agent(model), {}) as client:
+            options = {"limits": {"timeout_ms": 100}} if isinstance(model, SlowModel) else {}
+            async with self.client(Agent(model), options) as client:
                 response = await client.post("/chat", json={"message": "hello"})
                 self.assertEqual(response.status_code, status)
                 self.assertEqual(response.json()["code"], code)

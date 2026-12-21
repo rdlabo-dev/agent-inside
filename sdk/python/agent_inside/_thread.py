@@ -156,6 +156,9 @@ class Thread:
         if action and (row is None or not operations.supports_approvals):
             raise _ThreadError("thread_conflict")
         if decision:
+            # Check access before matching an ID, even for refusals.
+            if action:
+                await self._require_current_tools(options.get("context"))
             if action and action.get("next_id") == decision[0]:
                 action.update(pending=action.pop("next_pending"), interrupt_id=action.pop("next_id"))
             if not action or action.get("interrupt_id") != decision[0]:
@@ -261,8 +264,16 @@ class Thread:
                 _attach_usage(error, result.usage)
             raise
 
+    async def _require_current_tools(self, context):
+        operations = self._agent._operations
+        names = sorted([entry["name"] async for entry in operations.available(context, writes=True)])
+        if names != self._tools:
+            raise _ThreadError("thread_not_found")
+        return names
+
     async def _run_locked(self, row, question, options, decision):
         if decision and self._receipt and not self._action:
+            await self._require_current_tools(options.get("context"))
             receipt = self._receipt
             key, approved = decision
             if receipt["state"] == "not_executed" and approved and key == receipt["id"]:
@@ -329,9 +340,7 @@ class Thread:
                 operations = self._agent._operations
                 if row is None or not action or action.get("version") != operations.version:
                     return None
-                names = sorted([entry["name"] async for entry in operations.available(context, writes=True)])
-                if names != self._tools:
-                    return None
+                names = await self._require_current_tools(context)
                 journal = self._journal_for(row, action)
                 if journal is None:
                     return None

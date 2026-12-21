@@ -64,12 +64,20 @@ def _deadline(options):
     return _timeout(delay)
 
 
+class _TurnTimeout(TimeoutError):
+    """The SDK deadline expired, distinct from a timeout raised by the host."""
+
+
 @asynccontextmanager
 async def _timeout(milliseconds):
+    deadline = asyncio.timeout(milliseconds / 1000)
     try:
-        async with asyncio.timeout(milliseconds / 1000):
-            yield
+        async with deadline:
+            yield deadline.when()
     except TimeoutError as error:
-        if isinstance(error.__cause__, asyncio.CancelledError) and hasattr(error.__cause__, "usage"):
-            _attach_usage(error, error.__cause__.usage)
-        raise
+        if not deadline.expired() or not isinstance(error.__cause__, asyncio.CancelledError):
+            raise
+        timeout = _TurnTimeout()
+        if hasattr(error.__cause__, "usage"):
+            _attach_usage(timeout, error.__cause__.usage)
+        raise timeout from error.__cause__

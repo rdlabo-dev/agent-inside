@@ -106,7 +106,9 @@ tools and start a new thread when access changes.
 again. Approval checks the current preview before a write. Repeating a completed
 decision acknowledges it without another write.
 Always display the returned preview and submit its current ID. Decline a
-specific preview with `approved=false`.
+specific preview with `approved=false`. If the available tools change, approval,
+refusal and repeated decisions return `thread_not_found`. A pending decision
+stays open for the original authorized conversation until it expires.
 A new message can replace an expired offer only after the store retires that exact pending request.
 Expiry records no user decision. Once a write is claimed, reconcile its outcome with the business service.
 

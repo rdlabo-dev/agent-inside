@@ -1,12 +1,15 @@
 """Optional Starlette response adapter. The host supplies all trusted options."""
 
+import asyncio
 import json
+import math
 import re
 from contextlib import aclosing
 from typing import Literal
 
 from ._http_errors import HTTP_ERRORS
 from ._thread import _valid_decision
+from ._utils import _deadline, _TurnTimeout
 
 # The Python journal additionally distinguishes a stale record revision.
 _ERRORS = {**HTTP_ERRORS, "version_conflict": (409, "The record changed. Request a fresh preview.")}
@@ -87,21 +90,26 @@ async def handle(
     if request.headers.get("content-type", "").partition(";")[0].strip().lower() != "application/json":
         return error("unsupported_media_type")
     raw = bytearray()
-    async for part in request.stream():
-        if len(raw) + len(part) > 1024 * 1024:
-            return error("invalid_request", status=413)
-        raw.extend(part)
+    try:
+        async with _deadline(options) as deadline:
+            async for part in request.stream():
+                if len(raw) + len(part) > 1024 * 1024:
+                    return error("invalid_request", status=413)
+                raw.extend(part)
+    except _TurnTimeout:
+        return error("cancelled")
     try:
         body = json.loads(raw)
     except (ValueError, RecursionError):
         return error("invalid_request")
     if not isinstance(body, dict):
         return error("invalid_request")
+    if isinstance(thread_id, str) and not thread_id.strip():
+        return error("thread_not_found")
     decision = set(body) == {"interruptId", "approved"}
     if decision:
         if (
             not isinstance(thread_id, str)
-            or not thread_id.strip()
             or not self._operations.supports_approvals
             or output is not None
             or not _valid_decision(body["interruptId"], body["approved"])
@@ -141,6 +149,12 @@ async def handle(
             session["thread_id"] = result.thread_id
         return response
 
+    # Pass only the remaining budget to the turn, including a streamed turn.
+    if deadline is not None:
+        remaining = math.ceil((deadline - asyncio.get_running_loop().time()) * 1000)
+        if remaining <= 0:
+            return error("cancelled")
+        options["limits"]["timeout_ms"] = remaining
     try:
         if decision:
             return reply(
@@ -168,6 +182,8 @@ async def handle(
             initial.append(event["type"])
             if event["type"] != "run.started":
                 break
+    except _TurnTimeout:
+        return error("cancelled")
     except Exception:
         return error("internal_error")
 
@@ -186,6 +202,8 @@ async def handle(
                     else:
                         yield _event("reply", public(result))
                     return
+        except _TurnTimeout:
+            yield _stream_error("cancelled")
         except Exception:
             yield _stream_error("internal_error")
 

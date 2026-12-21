@@ -179,6 +179,27 @@ async def observe(case):
     if await thread.pending(context=context) != pending.interrupt or writes:
         raise AssertionError("Inspection must reproduce the offer without dispatch")
     trace.append("interrupted")
+    if name == "revoked-decisions":
+        allowed = False
+        wrong = []
+        for approved in (True, False):
+            result = await thread.resume(interrupt_id=uuid.uuid4().hex, approved=approved, context=context)
+            wrong.append(result.error_code)
+        approve = await thread.resume(interrupt_id=pending.interrupt.id, approved=True, context=context)
+        decline = await thread.resume(interrupt_id=pending.interrupt.id, approved=False, context=context)
+        allowed = True
+        preserved = await thread.pending(context=context) == pending.interrupt
+        await thread.resume(interrupt_id=pending.interrupt.id, approved=False, context=context)
+        allowed = False
+        replay = await thread.resume(interrupt_id=pending.interrupt.id, approved=False, context=context)
+        return dict(
+            wrongId=wrong,
+            approve=approve.error_code,
+            decline=decline.error_code,
+            preserved=preserved,
+            replay=replay.error_code,
+            writes=writes,
+        )
     if name == "replace-expired":
         reopened = Agent(model, tools=[update], storage=store, version="1").thread(id=thread.id)
         deadline = pending.interrupt.expires_at

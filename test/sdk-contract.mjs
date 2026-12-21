@@ -310,6 +310,29 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
   const thread = agent.thread({ id: pending.threadId });
   assert.deepEqual(await thread.pending(), pending.interrupt);
   assert.deepEqual(writes, []);
+  if (id === 'revoked-decisions') {
+    allowed = false;
+    const wrongId = [];
+    for (const approved of [true, false]) {
+      const result = await thread.resume({ interruptId: crypto.randomUUID(), approved });
+      wrongId.push(result.errorCode);
+    }
+    const approve = await thread.resume({ interruptId, approved: true });
+    const decline = await thread.resume({ interruptId, approved: false });
+    allowed = true;
+    const preserved = (await thread.pending())?.interruptId === interruptId;
+    await thread.resume({ interruptId, approved: false });
+    allowed = false;
+    const replay = await thread.resume({ interruptId, approved: false });
+    return {
+      wrongId,
+      approve: approve.errorCode,
+      decline: decline.errorCode,
+      preserved,
+      replay: replay.errorCode,
+      writes,
+    };
+  }
   if (id === 'changed-price') price = 1500;
   try {
     if (id === 'replace-expired') {
