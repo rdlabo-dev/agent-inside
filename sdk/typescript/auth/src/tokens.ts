@@ -82,7 +82,15 @@ export function personalTokens<C extends object>(storage: TokenStore, resource: 
     /** List personal tokens for this principal and resource. */
     async list(principal: Principal) {
       const owner = snapshot(principal);
-      return (await storage.list(owner)).filter(t => ownsToken(t, owner, resource));
+      return (await storage.list(owner))
+        .filter(t => ownsToken(t, owner, resource))
+        .map(({ id, label, scopes, resourceIds, expiresAt }) => ({
+          id,
+          label,
+          scopes: [...scopes],
+          ...(resourceIds !== undefined && { resourceIds: [...resourceIds] }),
+          expiresAt,
+        }));
     },
     /** Remove a token only when it belongs to this principal and resource. */
     async revoke(principal: Principal, id: string) {

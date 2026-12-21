@@ -14,3 +14,10 @@ export interface RequestAccess<C> {
 export interface AuthenticatedAccess<C> extends RequestAccess<C> {
   accessVersion: string;
 }
+
+/** Resolve bearer credentials to a current tool context or an HTTP denial.
+ * Pass this verifier to createMcpServer. Change accessVersion whenever effective access changes. */
+export interface Authenticator<C extends object> {
+  /** Check credentials and resolve access for this request. */
+  authenticate(request: Request): Promise<(AuthenticatedAccess<C> & { scopes?: never }) | Response>;
+}

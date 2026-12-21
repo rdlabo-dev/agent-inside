@@ -1,4 +1,4 @@
-import type { AuthenticatedAccess } from './access.js';
+import type { Authenticator as ResourceAuth } from './access.js';
 import { personalTokens, type TokenStore } from './tokens.js';
 import { knownKeys } from './options.generated.js';
 import { bearerChallenge, grant, type Identity, type Policy } from './policy.js';
@@ -24,11 +24,7 @@ function endpoint(value: string) {
 }
 
 type PersonalTokens = Pick<ReturnType<typeof personalTokens>, 'issue' | 'list' | 'revoke'>;
-/** Pass this verifier directly to createMcpServer. */
-export interface ResourceAuth<C extends object> {
-  /** Verify credentials and resolve a fresh tool context or return an HTTP denial. */
-  authenticate(request: Request): Promise<AuthenticatedAccess<C> | Response>;
-}
+export type { ResourceAuth };
 
 interface Metadata {
   metadataUrl: string;

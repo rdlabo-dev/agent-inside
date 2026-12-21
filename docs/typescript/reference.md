@@ -9,7 +9,7 @@ Generated from source comments by `npm run api:update`.
 ### Values
 
 - `createAuth` OAuth discovery and personal tokens are exposed only when configured.
-  - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
+  - `authenticate` Check credentials and resolve access for this request.
   - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
   - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
   - `metadata` Return the protected resource metadata response.
@@ -39,8 +39,8 @@ Generated from source comments by `npm run api:update`.
   - `verify` Use the issuer SDK to validate signature, issuer, expiration and resource.
 - `PersonalToken` Stored credential metadata, including the owning resource.
 - `Principal` Verified user and stable, application-defined identity fields. Supply identifiers only.
-- `ResourceAuth` Pass this verifier directly to createMcpServer.
-  - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
+- `ResourceAuth` Resolve bearer credentials to a current tool context or an HTTP denial. Pass this verifier to createMcpServer. Change accessVersion whenever effective access changes.
+  - `authenticate` Check credentials and resolve access for this request.
   - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
   - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
 - `TokenInput` Requests a personal token for one principal with a nonempty scope set.
@@ -232,11 +232,11 @@ Generated from source comments by `npm run api:update`.
   - `sdk` Build a fresh official McpServer for each authorized HTTP request.
   - `sdk().server.getCapabilities` Read the capabilities advertised by the connected server.
   - `sdk().close` Release the SDK server after the request completes.
-  - `auth.authenticate` Resolve MCP request credentials or return an authentication response.
+  - `auth.authenticate` Check credentials and resolve access for this request.
   - `auth.authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
   - `auth.authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
-- `McpAuth` Resolves bearer credentials to a tool context or an HTTP response. Change `accessVersion` whenever effective access changes.
-  - `authenticate` Resolve MCP request credentials or return an authentication response.
+- `McpAuth` Resolve bearer credentials to a current tool context or an HTTP denial. Pass this verifier to createMcpServer. Change accessVersion whenever effective access changes.
+  - `authenticate` Check credentials and resolve access for this request.
   - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
   - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
 - `McpRequestOptions` Supplies trusted tool context and approval handling. Omit consumeApproval to hide actions.

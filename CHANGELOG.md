@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Personal token listings expose only id, label, scopes, optional resourceIds and expiresAt. Auth and MCP now use one verifier contract.
+
 - Use AgentStorage for storage and approval configuration. Removed the separate ExecutionConfig export. Runs and usage records share one ID source.
 
 - Direct providers now return a ready connection. Use provider.transport and provider.decide directly and select tiers at construction.
