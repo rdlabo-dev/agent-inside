@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Direct providers now return a ready connection. Use provider.transport and provider.decide directly and select tiers at construction.
+- **Breaking TypeScript provider change.** Replace `provider(provider.models)` with `provider`. Choose tiers at construction. For custom providers, pass an object with `models`, `decide` and `transport` to `createAgent({ model: provider })`.
 
 - Call reads and previews without an empty object when the schema and context are omitted. Check for a preview method instead of reading hasPreview.
 
