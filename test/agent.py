@@ -61,7 +61,6 @@ async def check(case):
         return Item(choices=[Item(message=reply)])
 
     events = []
-    paging = case["steps"][0][0] == "page"
     agent = Agent(chat(create, model="offline"), tools=[tables, booking, page])
     try:
         result = await agent.run(case["question"], context=context, on_progress=events.append)
@@ -69,8 +68,8 @@ async def check(case):
         assert case["stop"] == "denied"
     else:
         assert result.finish_reason == case.get("stop", "completed") and result.text == case.get("text"), result
-    if paging:
-        assert events == ["generate", "review", "read"] * len(case["calls"]) + ["generate"]
+    if "events" in case:
+        assert events == case["events"]
     assert calls == case["calls"] and not case["steps"]
 
 

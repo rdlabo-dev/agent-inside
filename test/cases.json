@@ -89,12 +89,26 @@
       "$items"
     ],
     "text": "1,2,3,4",
+    "events": [
+      "generate", "review", "read",
+      "generate", "review", "read",
+      "generate", "review", "read",
+      "generate", "review", "read",
+      "generate"
+    ],
     "calls": ["p1", "p2", "p3", "p4"]
   },
   {
     "question": "List the first five items.",
     "steps": [["page", { "cursor": "p1" }], "accept", "$next", "accept", "$next", "accept", "$next", "accept", "$next"],
     "stop": "max_steps",
+    "events": [
+      "generate", "review", "read",
+      "generate", "review", "read",
+      "generate", "review", "read",
+      "generate", "review", "read",
+      "generate"
+    ],
     "calls": ["p1", "p2", "p3", "p4"]
   }
 ]

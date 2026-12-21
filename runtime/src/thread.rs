@@ -20,6 +20,14 @@ impl Terms {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Status {
+    Completed,
+    Declined,
+    NotExecuted,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
@@ -37,7 +45,7 @@ enum Action {
     },
     Receipt {
         id: String,
-        status: String,
+        status: Status,
     },
 }
 
@@ -102,6 +110,15 @@ impl Session {
             },
             (data, false) => {
                 let mut saved: Row = serde_json::from_value(data.clone()).ok()?;
+                // A receipt replays the final public reply, never a missing answer.
+                if matches!(saved.action, Some(Action::Receipt { .. }))
+                    && saved
+                        .history
+                        .last()
+                        .is_none_or(|pair| pair[1].trim().is_empty())
+                {
+                    return None;
+                }
                 saved.tools.sort_unstable();
                 if saved.id != id || saved.tools != tools || saved.version != version {
                     return None;
@@ -163,27 +180,26 @@ impl Session {
         json!({"save":self.row,"complete":text})
     }
 
-    fn resolve(&mut self, status: &str, public: Option<&str>) -> Value {
+    fn resolve(&mut self, status: Status, public: Option<&str>) -> Value {
         let (id, question) = match self.row.action.take() {
             Some(Action::Claimed { id, question, .. })
-                if matches!(status, "completed" | "not_executed") =>
+                if matches!(status, Status::Completed | Status::NotExecuted) =>
             {
                 (id, question)
             }
-            Some(Action::Pending { id, question, .. }) if status == "declined" => (id, question),
+            Some(Action::Pending { id, question, .. }) if status == Status::Declined => {
+                (id, question)
+            }
             _ => return conflict(),
         };
         self.question = question;
-        self.row.action = Some(Action::Receipt {
-            id,
-            status: status.into(),
-        });
+        self.row.action = Some(Action::Receipt { id, status });
         let text = match status {
-            "completed" => public
+            Status::Completed => public
                 .filter(|s| !s.trim().is_empty() && s.len() <= 4096)
                 .unwrap_or("Action completed."),
-            "declined" => "Action declined.",
-            _ => "Action not executed.",
+            Status::Declined => "Action declined.",
+            Status::NotExecuted => "Action not executed.",
         };
         let mut result = self.finish(text);
         result["status"] = json!(status);
@@ -239,10 +255,7 @@ impl Turn {
         match &s.row.action {
             Some(Action::Pending {
                 id, expires, call, ..
-            }) if *expires > now
-                && s.actions
-                    .contains_key(call["name"].as_str().unwrap_or_default()) =>
-            {
+            }) if *expires > now && call["name"].as_str().is_some_and(|name| s.is_action(name)) => {
                 if restore {
                     return json!({"interrupt":s.row.action.as_ref().unwrap().interrupt()});
                 }
@@ -250,7 +263,7 @@ impl Turn {
                     return conflict();
                 }
                 if approved == Some(false) {
-                    return s.resolve("declined", None);
+                    return s.resolve(Status::Declined, None);
                 }
                 self.phase = Phase::Preview(call.clone(), false);
                 json!({"preview":call})
@@ -258,7 +271,7 @@ impl Turn {
             Some(Action::Receipt { id, status })
                 if restore
                     || (decision["interruptId"] == *id
-                        && approved == Some(status != "declined")) =>
+                        && approved == Some(*status != Status::Declined)) =>
             {
                 json!({"status":status,"complete":s.row.history.last().map(|h| &h[1])})
             }
@@ -362,7 +375,7 @@ impl Turn {
             return conflict();
         }
         if input["cancelled"] == true || !input["now"].as_u64().is_some_and(|now| now < expires) {
-            return s.resolve("not_executed", None);
+            return s.resolve(Status::NotExecuted, None);
         }
         self.phase = Phase::Outcome;
         json!({"execute":call,"expectedVersion":revision,"idempotencyKey":id})
@@ -375,12 +388,12 @@ impl Turn {
         let public = (receipt["status"] == "completed")
             .then(|| receipt["text"].as_str())
             .flatten();
-        match input["status"].as_str() {
-            Some(status @ ("completed" | "not_executed")) => {
-                self.session.as_mut().unwrap().resolve(status, public)
-            }
-            _ => json!({"stop":"outcome_unknown"}),
-        }
+        let status = match input["status"].as_str() {
+            Some("completed") => Status::Completed,
+            Some("not_executed") => Status::NotExecuted,
+            _ => return json!({"stop":"outcome_unknown"}),
+        };
+        self.session.as_mut().unwrap().resolve(status, public)
     }
 }
 
@@ -480,6 +493,21 @@ mod tests {
             turn.advance(json!({"saved":true,"now":10+APPROVAL_MS}))["status"],
             "not_executed"
         );
+    }
+
+    #[test]
+    fn restore_rejects_incomplete_or_invalid_receipts() {
+        let mut open = pending();
+        open["decision"]["approved"] = json!(false);
+        open["saved"] = Turn::new().advance(open.clone())["save"].take();
+        open["op"] = json!("restore");
+        assert_eq!(Turn::new().advance(open.clone())["status"], "declined");
+
+        let mut invalid = open.clone();
+        invalid["saved"]["action"]["status"] = json!("unknown");
+        assert_eq!(Turn::new().advance(invalid), conflict());
+        open["saved"]["history"] = json!([]);
+        assert_eq!(Turn::new().advance(open), conflict());
     }
 
     #[test]

@@ -16,7 +16,7 @@ const page = tool({
   },
 });
 
-for (const { question, steps, text, stop, allowed = true, calls: expected } of cases) {
+for (const { question, steps, text, stop, allowed = true, calls: expected, events: expectedEvents } of cases) {
   calls.length = 0;
   const context = { allowed };
   const model = new MockLanguageModelV4({
@@ -70,7 +70,6 @@ for (const { question, steps, text, stop, allowed = true, calls: expected } of c
     },
   });
   const events = [];
-  const paging = steps[0][0] === 'page';
   const run = createAgent({ model, tools: { tables, booking, page } }).run(question, {
     context,
     onProgress: stage => events.push(stage),
@@ -82,8 +81,7 @@ for (const { question, steps, text, stop, allowed = true, calls: expected } of c
     assert.equal(result.text, text ?? null);
     assert.ok(result.totalTokens > 0);
   }
-  if (paging)
-    assert.deepEqual(events, [...Array(expected.length).fill(['generate', 'review', 'read']).flat(), 'generate']);
+  if (expectedEvents) assert.deepEqual(events, expectedEvents);
   assert.deepEqual(calls, expected);
   assert.equal(steps.length, 0);
 }

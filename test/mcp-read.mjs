@@ -5,6 +5,16 @@ import { z } from 'zod';
 import { createMcpServer } from '@agent-inside/mcp';
 import { tables, booking, calls } from './tools.ts';
 
+const converted = tool({
+  enabled: true,
+  description: 'Include the host in the party size',
+  inputSchema: z.object({ guests: z.int().transform(n => n + 1) }),
+  outputSchema: z.object({ seats: z.number().transform(String).pipe(z.string()) }),
+  execute: ({ guests }) => ({ seats: guests }),
+});
+const direct = await converted({ guests: 2 });
+assert.deepEqual(direct, { seats: '3' });
+
 const invalid = tool({
   enabled: true,
   description: 'Invalid service response',
@@ -16,7 +26,7 @@ const invalid = tool({
 for (const mode of ['legacy', { pin: '2026-07-28' }]) {
   calls.length = 0;
   const context = { allowed: true };
-  const app = createMcpServer({ name: 'venue', version: '1', tools: { tables, booking, invalid } });
+  const app = createMcpServer({ name: 'venue', version: '1', tools: { tables, booking, invalid, converted } });
   const url = new URL('https://demo.test/mcp');
   const client = new Client({ name: 'local', version: '1' }, { versionNegotiation: { mode } });
   try {
@@ -26,7 +36,9 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
       }),
     );
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map(t => t.name).sort(), ['booking', 'invalid', 'tables']);
+    assert.deepEqual(tools.map(t => t.name).sort(), ['booking', 'converted', 'invalid', 'tables']);
+    const seats = await client.callTool({ name: 'converted', arguments: { guests: 2 } });
+    assert.deepEqual(seats.structuredContent, direct);
     const info = tools.find(t => t.name === 'tables');
     assert.equal(info.inputSchema.properties.guests.type, 'integer');
     assert.equal(info.outputSchema.properties.times.items.type, 'string');
@@ -44,7 +56,7 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     assert.ok(!JSON.stringify(failed).includes('private'));
     context.allowed = false;
     await assert.rejects(current, { code: -32602 });
-    assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(), ['invalid', 'tables']);
+    assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(), ['converted', 'invalid', 'tables']);
     const denied = await app.handle(new Request(url, { headers: { origin: 'https://wrong.test' } }), {
       context,
     });
