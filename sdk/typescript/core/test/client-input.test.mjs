@@ -57,6 +57,50 @@ test('multipart preserves ordered input and snapshots views before dispatch', as
   assert.equal((await result).data.text, 'Done');
 });
 
+test('browser files and untyped blobs use the same ordered multipart contract as bytes', async () => {
+  const file = new File(['a'], 'private.png', { type: 'image/png' });
+  const client = createAgentClient({
+    endpoint,
+    async fetch(url, init) {
+      assert.equal(init.body.get('part-1').name, 'part-1');
+      assert.equal(init.body.get('body').includes(file.name), false);
+      const { message } = await readAgentRequest(new Request(url, init));
+      assert.deepEqual(message.content, [
+        { type: 'text', text: 'Inspect' },
+        { type: 'image', mediaType: 'image/png', data: new Uint8Array([97]) },
+        { type: 'audio', mediaType: 'audio/wav', data: new Uint8Array([98]) },
+        { type: 'file', mediaType: 'application/pdf', data: new Uint8Array([99]) },
+      ]);
+      return ok();
+    },
+  });
+  await client.send({
+    content: [
+      { type: 'text', text: 'Inspect' },
+      { type: 'image', data: file },
+      { type: 'audio', mediaType: 'audio/wav', data: new Blob(['b']) },
+      { type: 'file', mediaType: 'application/pdf', data: new Uint8Array([99]) },
+    ],
+  });
+});
+
+test('multipart normalizes explicit MIME types for files and bytes before dispatch', async () => {
+  const client = createAgentClient({
+    endpoint,
+    async fetch(url, init) {
+      const { message } = await readAgentRequest(new Request(url, init));
+      assert.equal(message.content[0].mediaType, 'image/png');
+      return ok();
+    },
+  });
+  const file = new File(['a'], 'private.png', { type: 'image/png' });
+  for (const data of [file, new Uint8Array([1])]) {
+    for (const mediaType of ['image/PNG', 'IMAGE/PNG']) {
+      await client.send({ content: [{ type: 'image', mediaType, data }] });
+    }
+  }
+});
+
 test('missing, duplicated, unexpected and mismatched file fields fail before dispatch', async () => {
   const image = { type: 'image', mediaType: 'image/png' };
   const body = JSON.stringify({ message: { content: [image] } });
@@ -94,6 +138,11 @@ test('invalid inputs never reach fetch', async () => {
   for (const content of [
     [],
     Array(33).fill(image),
+    [{ ...image, data: { [Symbol.toStringTag]: 'Blob', type: 'image/png', size: 1 } }],
+    [{ type: 'image', data: new Blob(['x']) }],
+    [{ ...image, data: new Blob([]) }],
+    [{ ...image, data: new Blob(['x'], { type: 'image/jpeg' }) }],
+    [image, { ...image, data: new Blob([new Uint8Array(10 * 1024 * 1024)]) }],
     [{ ...image, mediaType: 'audio/wav' }],
     [{ ...image, data: new Uint8Array(10 * 1024 * 1024 + 1) }],
   ]) {

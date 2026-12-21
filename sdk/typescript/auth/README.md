@@ -22,8 +22,9 @@ import { createAuth } from '@agent-inside/auth';
 import { createMcpServer } from '@agent-inside/mcp';
 import { membership, oauth, tools } from './app';
 
+const resource = 'https://shop.example/mcp';
 const auth = createAuth({
-  resource: 'https://shop.example/mcp',
+  resource,
   oauth,
   async authorize({ userId }) {
     const member = await membership(userId);
@@ -39,8 +40,14 @@ const auth = createAuth({
 const mcp = createMcpServer({ name: 'shop', version: '1', tools, auth });
 ```
 
-Serve `mcp.handle(request)` at the exact HTTPS resource URL and
-`auth.metadata()` at `auth.metadataUrl`. An unauthenticated MCP request returns
+Mount both routes on the resource origin. For example, in Hono:
+
+```ts
+app.get(new URL(auth.metadataUrl).pathname, () => auth.metadata());
+app.all(new URL(resource).pathname, c => mcp.handle(c.req.raw));
+```
+
+An unauthenticated MCP request returns
 401 with a Bearer challenge pointing to that metadata. A client with a stock
 read grant should see the lookup in `tools/list`. Removing the permission
 must hide it and block direct calls.
