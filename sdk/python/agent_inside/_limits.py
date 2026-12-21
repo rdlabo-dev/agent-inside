@@ -1,8 +1,15 @@
 import json
 
 
-def token_count(value):
-    return type(value) is int and 0 <= value < 2**53
+def usage(left, right):
+    from ._turn import Turn
+
+    if type(left) is not int or type(right) is not int:
+        return None
+    try:
+        return Turn.usage(left, right)
+    except OverflowError:
+        return None
 
 
 class Limit(Exception):

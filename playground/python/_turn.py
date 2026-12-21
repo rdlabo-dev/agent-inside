@@ -2,6 +2,15 @@ import turn_wasm as wasm
 
 
 class Turn:
+    catalog = staticmethod(wasm.Turn.catalog)
+    describe = staticmethod(wasm.Turn.describe)
+
+    @staticmethod
+    def usage(left, right):
+        # Pyodide otherwise sends large integers as BigInt to an f64 binding.
+        value = wasm.Turn.usage(float(left), float(right))
+        return int(value) if isinstance(value, (float, int)) else None
+
     image = staticmethod(wasm.Turn.image)
 
     @staticmethod

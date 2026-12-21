@@ -1,3 +1,4 @@
+import { loadTurn } from '#turn';
 import { usage } from './usage.js';
 import { prepareDecision, type DecisionProvider, type DecisionModel } from './decisions.js';
 import type { z } from 'zod';
@@ -7,16 +8,18 @@ import type { ModelTool } from './catalog.js';
 
 export type Call = { name: string; args: Record<string, JSONValue> };
 export type Image = { mediaType: string; data: Uint8Array };
-type Entry = { call: Call; result: JSONValue };
+type Entry = { call: Call; result: JSONValue } | { user: string; assistant: string };
 export type Inference = (
   | { generate: string; history: Entry[] }
-  | ({ review: string; history: Entry[]; criteria: Record<string, string> } & ({ call: Call } | { answer: string }))
-) & { screen?: string; prior?: [string, string][] };
+  | { review: string; history: Entry[]; criteria: Record<string, string>; proposal: Call | { answer: string } }
+) & { screen?: string };
 type Catalog = ReadonlyMap<string, ModelTool>;
 
-function prompt(system: string, question: string, history: Entry[], prior: [string, string][] = []) {
+function prompt(system: string, question: string, history: Entry[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
-  for (const [user, assistant] of prior) {
+  for (const entry of history) {
+    if (!('user' in entry)) break;
+    const { user, assistant } = entry;
     messages.push(
       { role: 'user', content: [{ type: 'text', text: user }] },
       { role: 'assistant', content: [{ type: 'text', text: assistant }] },
@@ -27,8 +30,11 @@ function prompt(system: string, question: string, history: Entry[], prior: [stri
     content: [{ type: 'text', text: question }],
   };
   messages.push(user);
-  for (const [index, { call, result }] of history.entries()) {
-    const ref = { toolCallId: 'read' + index, toolName: call.name };
+  let index = 0;
+  for (const entry of history) {
+    if (!('call' in entry)) continue;
+    const { call, result } = entry;
+    const ref = { toolCallId: 'read' + index++, toolName: call.name };
     messages.push(
       { role: 'assistant', content: [{ type: 'tool-call', ...ref, input: call.args }] },
       { role: 'tool', content: [{ type: 'tool-result', ...ref, output: { type: 'json', value: result } }] },
@@ -52,13 +58,13 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
   ) {
     if (images.length && !('doGenerate' in reviewer) && ('review' in cmd || visible.size)) return null;
     if (cmd.screen) question = cmd.screen + question;
-    const { messages, user } = prompt('review' in cmd ? cmd.review : cmd.generate, question, cmd.history, cmd.prior);
+    const { messages, user } = prompt('review' in cmd ? cmd.review : cmd.generate, question, cmd.history);
     const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
     if ('review' in cmd) {
       const proposal =
-        'call' in cmd
-          ? { proposal: cmd.call, description: visible.get(cmd.call.name)!.description }
-          : { answer: cmd.answer };
+        'name' in cmd.proposal
+          ? { proposal: cmd.proposal, description: visible.get(cmd.proposal.name)!.description }
+          : cmd.proposal;
       messages.push({ role: 'user', content: [{ type: 'text', text: JSON.stringify(proposal) }] });
     } else {
       if (output) {
@@ -71,9 +77,7 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
       options.tools = [...visible].map(([name, tool]) => ({
         type: 'function',
         name,
-        description:
-          tool.description +
-          (tool.outputSchema === null ? '' : '\nOutput: ' + JSON.stringify(tool.outputSchema.toJSONSchema())),
+        description: loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema())),
         inputSchema: tool.inputSchema.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
       }));
     }
