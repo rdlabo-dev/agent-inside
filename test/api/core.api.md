@@ -107,7 +107,7 @@ import { actionDefinition, type ToolServices, type ToolOperation, type Tools } f
 import type { ExecutionConfig } from '../types/approval.js';
 import { type AssistantStorage } from '../conversation/store.js';
 import { type ExactKeys } from '../utils/options.js';
-import type { StoredAgent, Agent } from '../types/agent.js';
+import type { StoredAgent } from '../types/agent.js';
 type Catalog = Record<string, object>;
 type PortableEntry<T extends Catalog> = Extract<T[keyof T], ToolOperation<never>>;
 type Services<T extends Catalog> = [
@@ -143,19 +143,39 @@ type HasAction<T> = T extends Catalog ? Tools<Services<T>> extends T ? boolean :
 type Capabilities<O, E extends ExecutionConfig> = HasAction<Entries<O>> extends false ? E : E & {
     interrupts: 'checkpoints' extends keyof E ? HasAction<Entries<O>> : true;
 };
+type ExecutionFor<O, E extends ExecutionConfig> = (keyof Entries<O> extends never ? never : unknown) & (E extends {
+    checkpoints: true;
+} ? Entries<O> extends Record<string, ToolOperation<never>> ? unknown : never : HasAction<Entries<O>> extends false ? never : unknown);
+export type StorageSettings = (ThreadStorage & {
+    [K in keyof ExecutionConfig]?: never;
+}) | (LockedStorage & ExecutionConfig);
+export type CheckStorage<O> = O extends {
+    storage: infer S;
+} ? {
+    storage: S & StorageSettings & ExactKeys<S, StorageSettings> & ([
+        S
+    ] extends [
+        ExecutionConfig
+    ] ? ExecutionFor<O, S> : {
+        version?: never;
+    });
+} : {
+    storage?: never;
+};
 type Threads<O> = {
     threads(storage: ThreadStorage): StoredAgent<ThreadContext<O>, undefined>;
-    threads<const E extends ExecutionConfig>(storage: LockedStorage, execution: E & ExactKeys<E, ExecutionConfig> & (keyof Entries<O> extends never ? never : unknown) & (E extends {
-        checkpoints: true;
-    } ? Entries<O> extends Record<string, ToolOperation<never>> ? unknown : never : unknown) & (HasAction<Entries<O>> extends false ? {
-        checkpoints: true;
-    } : unknown)): StoredAgent<ThreadContext<O>, Capabilities<O, E>>;
+    threads<const E extends ExecutionConfig>(storage: LockedStorage, execution: E & ExactKeys<E, ExecutionConfig> & ExecutionFor<O, E>): StoredAgent<ThreadContext<O>, Capabilities<O, E>>;
 };
-export type AgentOf<O> = Agent<ThreadContext<O>> & Threads<O>;
+type ModeFor<O> = O extends {
+    storage: infer S extends ExecutionConfig;
+} ? Capabilities<O, S> : undefined;
+export type AgentOf<O> = StoredAgent<ThreadContext<O>, ModeFor<O>> & (O extends {
+    storage: unknown;
+} ? unknown : Threads<O>);
 
 // agent/create.d.ts
 import { type SdkSettings, type SdkOptions, type Models } from '../providers/ai-sdk/agent.js';
-import { type AgentOf } from './assemble.js';
+import { type AgentOf, type CheckStorage, type StorageSettings } from './assemble.js';
 import type { Provider } from './structured.js';
 import { type ExactKeys } from '../utils/options.js';
 import type { ModelFacts } from '../types/runtime.js';
@@ -164,11 +184,20 @@ type PortableOptions<C extends object> = {
     model: AgentOptions['model'];
     tools?: Record<string, ToolOperation<C>>;
 };
-type ToolOptions<O> = O extends {
+type WithStorage = {
+    storage?: StorageSettings;
+};
+type AgentShape<O> = (O extends {
     tools: infer T;
 } ? {
     tools: T;
-} : object;
+} : object) & (O extends {
+    storage: infer S;
+} ? {
+    storage: {
+        [K in keyof S as K extends 'version' | 'checkpoints' ? K : never]: S[K];
+    };
+} : object);
 type DirectOptions<C extends object = object, N extends string = string> = {
     model: Provider & ModelFacts;
 } & (object extends C ? {
@@ -176,20 +205,22 @@ type DirectOptions<C extends object = object, N extends string = string> = {
 } : {
     tools: Record<N, ToolOperation<C>>;
 });
-export type AgentOptions<C extends object = object, N extends string = string> = DirectOptions<C, N> | SdkOptions<C, N>;
+export type AgentOptions<C extends object = object, N extends string = string, S extends StorageSettings | undefined = undefined> = (DirectOptions<C, N> | SdkOptions<C, N>) & (S extends undefined ? object : {
+    storage: S;
+});
 export declare function createAgent<const O extends {
     model: AgentOptions['model'];
     tools?: object;
     decide?: never;
-}>(input: O & (object extends O['tools'] ? unknown : O extends PortableOptions<object> | PortableOptions<never> ? unknown : never) & ExactKeys<O, DirectOptions> & (O['model'] extends Models ? {
+}>(input: O & (object extends O['tools'] ? unknown : O extends PortableOptions<object> | PortableOptions<never> ? unknown : never) & CheckStorage<O> & ExactKeys<O, DirectOptions & WithStorage> & (O['model'] extends Models ? {
     model: ExactKeys<O['model'], Models>;
-} : unknown)): AgentOf<ToolOptions<O>>;
+} : unknown)): AgentOf<AgentShape<O>>;
 export declare function createAgent<const O extends SdkSettings & {
     tools?: object;
-}>(input: O & (object extends O['tools'] ? unknown : O extends SdkOptions | SdkOptions<never> ? unknown : never) & ExactKeys<O, SdkOptions> & (O['model'] extends Models ? {
+}>(input: O & (object extends O['tools'] ? unknown : O extends SdkOptions | SdkOptions<never> ? unknown : never) & CheckStorage<O> & ExactKeys<O, SdkOptions & WithStorage> & (O['model'] extends Models ? {
     model: ExactKeys<O['model'], Models>;
-} : unknown)): AgentOf<ToolOptions<O>>;
-export declare function createAgent<const O extends AgentOptions | AgentOptions<never>>(input: O & ExactKeys<O, AgentOptions> & ExactKeys<Exclude<O, SdkSettings>, DirectOptions> & (AgentOptions['model'] extends O['model'] ? unknown : never)): AgentOf<ToolOptions<O>>;
+} : unknown)): AgentOf<AgentShape<O>>;
+export declare function createAgent<const O extends AgentOptions | AgentOptions<never>>(input: O & CheckStorage<O> & ExactKeys<O, AgentOptions & WithStorage> & ExactKeys<Exclude<O, SdkSettings>, DirectOptions & WithStorage> & (AgentOptions['model'] extends O['model'] ? unknown : never)): AgentOf<AgentShape<O>>;
 
 // agent/request.d.ts
 import type { ModelSchema } from '../schema.js';

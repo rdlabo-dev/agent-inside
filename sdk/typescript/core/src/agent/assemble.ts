@@ -1,14 +1,14 @@
 import { actionDefinition, chatTools, type ToolServices, type ToolOperation, type Tools } from '../tools/registry.js';
 import { stateStore } from '../conversation/thread-store.js';
 import type { ExecutionConfig } from '../types/approval.js';
-import { executionFor } from './interrupt.js';
+import { executionFor, executionKeys } from './interrupt.js';
 import { resolveStorage, type AssistantStorage } from '../conversation/store.js';
 import { checkKeys, type ExactKeys } from '../utils/options.js';
 import { toolAvailability } from '../tools/access.js';
 
 import { bindAgent } from './conversation.js';
 import type { Runtime } from '../types/runtime.js';
-import type { StoredAgent, Agent } from '../types/agent.js';
+import type { StoredAgent } from '../types/agent.js';
 
 type Catalog = Record<string, object>;
 type PortableEntry<T extends Catalog> = Extract<T[keyof T], ToolOperation<never>>;
@@ -50,6 +50,24 @@ type Capabilities<O, E extends ExecutionConfig> =
     : E & {
         interrupts: 'checkpoints' extends keyof E ? HasAction<Entries<O>> : true;
       };
+type ExecutionFor<O, E extends ExecutionConfig> = (keyof Entries<O> extends never ? never : unknown) &
+  (E extends { checkpoints: true }
+    ? Entries<O> extends Record<string, ToolOperation<never>>
+      ? unknown
+      : never
+    : HasAction<Entries<O>> extends false
+      ? never
+      : unknown);
+export type StorageSettings =
+  (ThreadStorage & { [K in keyof ExecutionConfig]?: never }) | (LockedStorage & ExecutionConfig);
+export type CheckStorage<O> = O extends { storage: infer S }
+  ? {
+      storage: S &
+        StorageSettings &
+        ExactKeys<S, StorageSettings> &
+        ([S] extends [ExecutionConfig] ? ExecutionFor<O, S> : { version?: never });
+    }
+  : { storage?: never };
 type Threads<O> = {
   /**
    * Attach a conversation store for authorized thread IDs.
@@ -65,31 +83,33 @@ type Threads<O> = {
    */
   threads<const E extends ExecutionConfig>(
     storage: LockedStorage,
-    execution: E &
-      ExactKeys<E, ExecutionConfig> &
-      (keyof Entries<O> extends never ? never : unknown) &
-      (E extends { checkpoints: true }
-        ? Entries<O> extends Record<string, ToolOperation<never>>
-          ? unknown
-          : never
-        : unknown) &
-      (HasAction<Entries<O>> extends false ? { checkpoints: true } : unknown),
+    execution: E & ExactKeys<E, ExecutionConfig> & ExecutionFor<O, E>,
   ): StoredAgent<ThreadContext<O>, Capabilities<O, E>>;
 };
+type ModeFor<O> = O extends { storage: infer S extends ExecutionConfig } ? Capabilities<O, S> : undefined;
 /**
  * Agent with the context requirements and thread capabilities inferred from its tool definitions.
- * @interface
+ * An unbound agent can attach different stores with `threads`. A stored agent cannot rebind its store.
+ * @example
+ * ```ts
+ * const agent = createAgent({ model, tools });
+ * const history = agent.threads({ conversations });
+ * const recovery = agent.threads({ conversations }, { version: 'v1', checkpoints: true });
+ * ```
  */
-export type AgentOf<O> = Agent<ThreadContext<O>> & Threads<O>;
-export function assembleAgent<O>(
+export type AgentOf<O> = StoredAgent<ThreadContext<O>, ModeFor<O>> &
+  (O extends { storage: unknown } ? unknown : Threads<O>);
+export function assembleAgent(
   tools: object | undefined,
+  storage: StorageSettings | undefined,
   connect: (entries?: Record<string, ToolOperation<object>>) => Runtime,
-): AgentOf<O> {
+) {
   const entries = tools === undefined ? undefined : chatTools(tools as Record<string, ToolOperation<object>>);
   const availableTools = toolAvailability(entries ?? {});
   const runtime = connect(entries);
+  const storageKeys = ['conversations', 'artifacts'];
   function threads(storage: ThreadStorage, execution?: ExecutionConfig) {
-    checkKeys(storage, ['conversations', 'artifacts'], 'thread storage');
+    checkKeys(storage, storageKeys, 'thread storage');
     const checked = resolveStorage(storage);
     if (!checked.conversations) throw new TypeError('Expected conversation storage');
     return attach(checked, execution);
@@ -103,5 +123,12 @@ export function assembleAgent<O>(
       availableTools,
     });
   }
-  return Object.assign(attach(), { threads }) as unknown as AgentOf<O>;
+  if (storage === undefined) return Object.assign(attach(), { threads });
+  const keys = Object.keys(executionKeys);
+  checkKeys(storage, [...storageKeys, ...keys], 'thread storage');
+  const { conversations, artifacts, version, checkpoints, ttlMs } = storage;
+  return threads(
+    { conversations, artifacts },
+    keys.some(key => key in storage) ? { version: version!, checkpoints, ttlMs } : undefined,
+  );
 }

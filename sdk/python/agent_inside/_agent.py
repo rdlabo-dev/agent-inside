@@ -9,29 +9,34 @@ from ._utils import _deadline
 
 
 class Agent:
-    """Bind a model to application tools. Plain functions are reads."""
+    """Bind a model and tools, optionally with conversation storage. Supply a version for recovery and approvals."""
 
     from ._http import handle
 
-    def __init__(self, model, *, tools=()):
-        self._storage = None
-        self._threads = OrderedDict()
-        self._running = {}
+    def __init__(self, model, *, tools=(), storage=None, version=None):
         self._model = model
         self._operations = _Operations(tools)
+        self._configure(storage, version)
+
+    def _configure(self, storage, version):
+        if storage is not None and not callable(storage):
+            raise TypeError("Expected a thread store")
+        if version is not None:
+            if storage is None:
+                raise ValueError("A contract version requires a thread store")
+            self._operations = self._operations.with_version(version)
+        self._storage = storage
+        self._threads = OrderedDict()
+        self._running = {}
 
     def threads(self, storage, *, version=None):
         """Store completed turns. Supply a version to checkpoint reads and journal actions."""
         if self._storage is not None:
             raise ValueError("Bind storage on the original agent")
-        if not callable(storage):
+        if storage is None:
             raise TypeError("Expected a thread store")
         agent = copy(self)
-        agent._storage = storage
-        if version is not None:
-            agent._operations = self._operations.with_version(version)
-        agent._threads = OrderedDict()
-        agent._running = {}
+        agent._configure(storage, version)
         return agent
 
     def thread(self, *, id=None):

@@ -22,7 +22,7 @@ supplies the action's keyword-only `idempotency_key`. Your `show_confirmation`
 function displays the preview and returns the guest’s explicit yes or no.
 
 ```python
-agent = Agent(model, tools=booking_tools).threads(conversations, version="booking-v1")
+agent = Agent(model, tools=booking_tools, storage=conversations, version="booking-v1")
 thread = agent.thread()
 turn = await thread.run("Change my booking to three", context=ctx)
 while turn.interrupt is not None:

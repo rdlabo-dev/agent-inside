@@ -243,197 +243,7 @@ Reopen only IDs authorized by the application for the current caller and resourc
 
 ###### Returns
 
-[`Thread`](#thread-3)\<`C`, `undefined`\>
-
----
-
-### AgentOf
-
-Agent with the context requirements and thread capabilities inferred from its tool definitions.
-
-#### Type Parameters
-
-| Type Parameter                    |
-| --------------------------------- |
-| <a id="type-parameter-o"></a> `O` |
-
-#### Properties
-
-##### run
-
-```ts
-run: (<S, T>(
-  message: AgentInput | Request,
-  options: T &
-    ExactKeys<T, Omit<RunOptions<Services<Entries<O>>>, 'output'> & object> &
-    (T extends object ? object : unknown) &
-    object,
-) => Promise<RunResult<InferOutput<S>, null>>) &
-  (<T>(
-    message: AgentInput | Request,
-    ...args: Args<Services<Entries<O>>, RunSettings<T, RunOptions<Services<Entries<O>>>>>
-  ) => Promise<RunResult<never, null>>);
-```
-
-Run a turn with an output schema. Read output only when finishReason is completed.
-
-###### Param
-
-**message**
-
-User input or an HTTP request containing the message.
-
-###### Param
-
-**options**
-
-Context and turn settings, including the schema for the final answer.
-
-###### Since
-
-0.1.0
-
-##### runStreamed
-
-```ts
-runStreamed: (<S, T>(
-  message: AgentInput | Request,
-  options: T &
-    ExactKeys<T, Omit<RunOptions<Services<Entries<O>>>, 'output'> & object> &
-    (T extends object ? object : unknown) &
-    object,
-) => StreamedRun<InferOutput<S>, null>) &
-  (<T>(
-    message: AgentInput | Request,
-    ...args: Args<Services<Entries<O>>, RunSettings<T, RunOptions<Services<Entries<O>>>>>
-  ) => StreamedRun<never, null>);
-```
-
-Start a turn and follow progress while waiting for the validated output or a stop reason.
-
-###### Param
-
-**message**
-
-User input or an HTTP request containing the message.
-
-###### Param
-
-**options**
-
-Context and turn settings, including the schema for the final answer.
-
-###### Since
-
-0.1.0
-
-#### Methods
-
-##### handle()
-
-```ts
-handle<T extends HttpOptions<Services<Entries<O>>> = HttpOptions<Services<Entries<O>>>>(request: Request, ...args: Args<Services<Entries<O>>, RunSettings<T, HttpOptions<Services<Entries<O>>>>>): Promise<Response>;
-```
-
-Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
-
-###### Type Parameters
-
-| Type Parameter                                                                                | Default type                                    |
-| --------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| <a id="type-parameter-t-2"></a> `T` _extends_ `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\> | `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\> |
-
-###### Parameters
-
-| Parameter | Type                                                                                                            | Description                                                                                                                  |
-| --------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `request` | `Request`                                                                                                       | A message or an explicit decision for a pending action on an existing thread. Request text/event-stream for progress events. |
-| ...`args` | `Args`\<`Services`\<`Entries`\<`O`\>\>, `RunSettings`\<`T`, `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\>\>\> | Turn options. Supply context when required by your tools.                                                                    |
-
-###### Returns
-
-`Promise`\<`Response`\>
-
-###### Since
-
-0.3.0
-
-##### thread()
-
-```ts
-thread<T extends object = ThreadOptions>(options?: T & ThreadOptions & ExactKeys<T, ThreadOptions>): Thread<Services<Entries<O>>, undefined>;
-```
-
-Reopen only IDs authorized by the application for the current caller and resource.
-
-###### Type Parameters
-
-| Type Parameter                                         | Default type    |
-| ------------------------------------------------------ | --------------- |
-| <a id="type-parameter-t-3"></a> `T` _extends_ `object` | `ThreadOptions` |
-
-###### Parameters
-
-| Parameter  | Type                                                        |
-| ---------- | ----------------------------------------------------------- |
-| `options?` | `T` & `ThreadOptions` & `ExactKeys`\<`T`, `ThreadOptions`\> |
-
-###### Returns
-
-[`Thread`](#thread-3)\<`Services`\<`Entries`\<`O`\>\>, `undefined`\>
-
-##### threads()
-
-###### Call Signature
-
-```ts
-threads(storage: AgentStorage): StoredAgent<Services<Entries<O>>, undefined>;
-```
-
-Attach a conversation store for authorized thread IDs.
-
-###### Parameters
-
-| Parameter | Type                            | Description                                        |
-| --------- | ------------------------------- | -------------------------------------------------- |
-| `storage` | [`AgentStorage`](#agentstorage) | A thread store or a store with attachment storage. |
-
-###### Returns
-
-[`StoredAgent`](#storedagent)\<`Services`\<`Entries`\<`O`\>\>, `undefined`\>
-
-###### Since
-
-0.3.0
-
-###### Call Signature
-
-```ts
-threads<E extends ExecutionConfig>(storage: LockedStorage, execution: E & ExactKeys<E, ExecutionConfig> & (keyof Entries<O> extends never ? never : unknown) & (E extends object ? Entries<O> extends Record<string, ToolOperation<never>> ? unknown : never : unknown) & (HasAction<Entries<O>> extends false ? object : unknown)): StoredAgent<Services<Entries<O>>, Capabilities<O, E>>;
-```
-
-Use a store with exclusive locking to support action approvals or checkpoint recovery.
-
-###### Type Parameters
-
-| Type Parameter                                                                    |
-| --------------------------------------------------------------------------------- |
-| <a id="type-parameter-e"></a> `E` _extends_ [`ExecutionConfig`](#executionconfig) |
-
-###### Parameters
-
-| Parameter   | Type                                                                                                                                                                                                                                                                                                                                                                         | Description                                                       |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `storage`   | `LockedStorage`                                                                                                                                                                                                                                                                                                                                                              | A store that locks the conversation during each turn.             |
-| `execution` | `E` & `ExactKeys`\<`E`, [`ExecutionConfig`](#executionconfig)\> & (keyof `Entries`\<`O`\> _extends_ `never` ? `never` : `unknown`) & (`E` _extends_ `object` ? `Entries`\<`O`\> _extends_ `Record`\<`string`, [`ToolOperation`](#tooloperation)\<`never`\>\> ? `unknown` : `never` : `unknown`) & (`HasAction`\<`Entries`\<`O`\>\> _extends_ `false` ? `object` : `unknown`) | Versioning, approval and checkpoint settings for durable actions. |
-
-###### Returns
-
-[`StoredAgent`](#storedagent)\<`Services`\<`Entries`\<`O`\>\>, `Capabilities`\<`O`, `E`\>\>
-
-###### Since
-
-0.3.0
+[`Thread`](#thread-2)\<`C`, `undefined`\>
 
 ---
 
@@ -961,7 +771,7 @@ A configured conversation store can also support resumable operations.
 | Type Parameter                                         | Default type                          |
 | ------------------------------------------------------ | ------------------------------------- |
 | <a id="type-parameter-c-3"></a> `C` _extends_ `object` | -                                     |
-| <a id="type-parameter-e-1"></a> `E` _extends_ `Mode`   | [`ExecutionConfig`](#executionconfig) |
+| <a id="type-parameter-e"></a> `E` _extends_ `Mode`     | [`ExecutionConfig`](#executionconfig) |
 
 #### Methods
 
@@ -979,7 +789,7 @@ Handle a POST request and return JSON or a stream of server-sent events based on
 
 | Type Parameter                                                                                                                                                                            | Default type                                                              |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| <a id="type-parameter-t-4"></a> `T` _extends_ \| `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` \| `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` | `HttpOptions`\<`C`\> & (`E` _extends_ `undefined` ? `unknown` : `object`) |
+| <a id="type-parameter-t-2"></a> `T` _extends_ \| `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` \| `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` | `HttpOptions`\<`C`\> & (`E` _extends_ `undefined` ? `unknown` : `object`) |
 
 ###### Parameters
 
@@ -1008,7 +818,7 @@ Reopen only IDs authorized by the application for the current caller and resourc
 
 | Type Parameter                                         | Default type    |
 | ------------------------------------------------------ | --------------- |
-| <a id="type-parameter-t-5"></a> `T` _extends_ `object` | `ThreadOptions` |
+| <a id="type-parameter-t-3"></a> `T` _extends_ `object` | `ThreadOptions` |
 
 ###### Parameters
 
@@ -1018,7 +828,7 @@ Reopen only IDs authorized by the application for the current caller and resourc
 
 ###### Returns
 
-[`Thread`](#thread-3)\<`C`, `E`\>
+[`Thread`](#thread-2)\<`C`, `E`\>
 
 ---
 
@@ -1030,7 +840,7 @@ A running turn with optional progress events, controls and an independently awai
 
 | Type Parameter                                   | Default type |
 | ------------------------------------------------ | ------------ |
-| <a id="type-parameter-t-6"></a> `T`              | `never`      |
+| <a id="type-parameter-t-4"></a> `T`              | `never`      |
 | <a id="type-parameter-i"></a> `I` _extends_ `Id` | `Id`         |
 
 #### Properties
@@ -1136,7 +946,7 @@ await thread.discard(runId, options);
 | Type Parameter                                         | Default type |
 | ------------------------------------------------------ | ------------ |
 | <a id="type-parameter-c-4"></a> `C` _extends_ `object` | `object`     |
-| <a id="type-parameter-e-2"></a> `E` _extends_ `Mode`   | `undefined`  |
+| <a id="type-parameter-e-1"></a> `E` _extends_ `Mode`   | `undefined`  |
 
 #### Properties
 
@@ -1759,20 +1569,50 @@ A user message supplied as plain text or an ordered sequence of text and media p
 
 ---
 
+### AgentOf
+
+```ts
+type AgentOf<O> = StoredAgent<ThreadContext<O>, ModeFor<O>> & (O extends object ? unknown : Threads<O>);
+```
+
+Agent with the context requirements and thread capabilities inferred from its tool definitions.
+An unbound agent can attach different stores with `threads`. A stored agent cannot rebind its store.
+
+#### Type Parameters
+
+| Type Parameter                    |
+| --------------------------------- |
+| <a id="type-parameter-o"></a> `O` |
+
+#### Example
+
+```ts
+const agent = createAgent({ model, tools });
+const history = agent.threads({ conversations });
+const recovery = agent.threads({ conversations }, { version: 'v1', checkpoints: true });
+```
+
+---
+
 ### AgentOptions
 
 ```ts
-type AgentOptions<C extends object = object, N extends string = string> = DirectOptions<C, N> | SdkOptions<C, N>;
+type AgentOptions<
+  C extends object = object,
+  N extends string = string,
+  S extends StorageSettings | undefined = undefined,
+> = (DirectOptions<C, N> | SdkOptions<C, N>) & (S extends undefined ? object : object);
 ```
 
 Configure an AI SDK model or a direct transport with the same application tools.
 
 #### Type Parameters
 
-| Type Parameter                                         | Default type |
-| ------------------------------------------------------ | ------------ |
-| <a id="type-parameter-c-7"></a> `C` _extends_ `object` | `object`     |
-| <a id="type-parameter-n"></a> `N` _extends_ `string`   | `string`     |
+| Type Parameter                                                                 | Default type |
+| ------------------------------------------------------------------------------ | ------------ |
+| <a id="type-parameter-c-7"></a> `C` _extends_ `object`                         | `object`     |
+| <a id="type-parameter-n"></a> `N` _extends_ `string`                           | `string`     |
+| <a id="type-parameter-s-1"></a> `S` _extends_ `StorageSettings` \| `undefined` | `undefined`  |
 
 ---
 
@@ -1803,7 +1643,7 @@ Successful JSON body or terminal SSE reply, before client validation.
 
 | Type Parameter                      | Default type |
 | ----------------------------------- | ------------ |
-| <a id="type-parameter-t-7"></a> `T` | `object`     |
+| <a id="type-parameter-t-5"></a> `T` | `object`     |
 
 ---
 
@@ -1887,7 +1727,7 @@ An action registered with tool() that retains its input schema and required appl
 | Type Parameter                                                    | Default type |
 | ----------------------------------------------------------------- | ------------ |
 | <a id="type-parameter-c-8"></a> `C` _extends_ `object`            | -            |
-| <a id="type-parameter-s-1"></a> `S` _extends_ `ToolInput`         | `ToolInput`  |
+| <a id="type-parameter-s-2"></a> `S` _extends_ `ToolInput`         | `ToolInput`  |
 | <a id="type-parameter-output"></a> `Output`                       | `unknown`    |
 | <a id="type-parameter-preview"></a> `Preview` _extends_ `boolean` | `boolean`    |
 
@@ -1955,7 +1795,7 @@ A streamed progress update or the final run.completed event carrying the result.
 
 | Type Parameter                                     | Default type |
 | -------------------------------------------------- | ------------ |
-| <a id="type-parameter-t-8"></a> `T`                | `never`      |
+| <a id="type-parameter-t-6"></a> `T`                | `never`      |
 | <a id="type-parameter-i-1"></a> `I` _extends_ `Id` | `Id`         |
 
 ---
@@ -1999,7 +1839,7 @@ Inspect finishReason to distinguish a completed reply, a pending decision or a s
 
 | Type Parameter                                                   | Default type       |
 | ---------------------------------------------------------------- | ------------------ |
-| <a id="type-parameter-t-9"></a> `T`                              | `never`            |
+| <a id="type-parameter-t-7"></a> `T`                              | `never`            |
 | <a id="type-parameter-i-2"></a> `I` _extends_ `string` \| `null` | `string` \| `null` |
 
 ---
@@ -2064,9 +1904,9 @@ The combined application context required by every tool in a map.
 
 #### Type Parameters
 
-| Type Parameter                                                   |
-| ---------------------------------------------------------------- |
-| <a id="type-parameter-t-10"></a> `T` _extends_ [`Tools`](#tools) |
+| Type Parameter                                                  |
+| --------------------------------------------------------------- |
+| <a id="type-parameter-t-8"></a> `T` _extends_ [`Tools`](#tools) |
 
 ---
 
@@ -2183,9 +2023,10 @@ function createAgent<O extends object>(
       : O extends PortableOptions<object> | PortableOptions<never>
         ? unknown
         : never) &
-    ExactKeys<O, DirectOptions<object, string>> &
+    CheckStorage<O> &
+    ExactKeys<O, object & object & WithStorage> &
     (O['model'] extends Readonly<Record<Tier, Model>> ? object : unknown),
-): AgentOf<ToolOptions<O>>;
+): AgentOf<AgentShape<O>>;
 ```
 
 Connect a model to optional tools once, then reuse the agent with each caller's context.
@@ -2198,13 +2039,13 @@ Connect a model to optional tools once, then reuse the agent with each caller's 
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                                                                                    | Description                                           |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `PortableOptions`\<`object`\> \| `PortableOptions`\<`never`\> ? `unknown` : `never`) & `ExactKeys`\<`O`, `DirectOptions`\<`object`, `string`\>\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) | The model and the named tools available to the agent. |
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                          | Description                                                                                          |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `PortableOptions`\<`object`\> \| `PortableOptions`\<`never`\> ? `unknown` : `never`) & `CheckStorage`\<`O`\> & `ExactKeys`\<`O`, `object` & `object` & `WithStorage`\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) | The model, named tools and optional storage for conversations. Supply a version for durable actions. |
 
 ##### Returns
 
-[`AgentOf`](#agentof)\<`ToolOptions`\<`O`\>\>
+[`AgentOf`](#agentof)\<`AgentShape`\<`O`\>\>
 
 ##### Since
 
@@ -2216,9 +2057,10 @@ Connect a model to optional tools once, then reuse the agent with each caller's 
 function createAgent<O extends ModelFacts & object & object>(
   input: O &
     (object extends O['tools'] ? unknown : O extends SdkOptions | SdkOptions<never> ? unknown : never) &
-    ExactKeys<O, SdkOptions> &
+    CheckStorage<O> &
+    ExactKeys<O, ModelFacts & object & object & WithStorage> &
     (O['model'] extends Readonly<Record<Tier, Model>> ? object : unknown),
-): AgentOf<ToolOptions<O>>;
+): AgentOf<AgentShape<O>>;
 ```
 
 Connect an AI SDK model or three tiers. Omit decide to use the routine model for judgments.
@@ -2231,42 +2073,43 @@ Connect an AI SDK model or three tiers. Omit decide to use the routine model for
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                                     |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `SdkOptions` \| `SdkOptions`\<`never`\> ? `unknown` : `never`) & `ExactKeys`\<`O`, `SdkOptions`\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) |
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                   |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `SdkOptions` \| `SdkOptions`\<`never`\> ? `unknown` : `never`) & `CheckStorage`\<`O`\> & `ExactKeys`\<`O`, `ModelFacts` & `object` & `object` & `WithStorage`\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) |
 
 ##### Returns
 
-[`AgentOf`](#agentof)\<`ToolOptions`\<`O`\>\>
+[`AgentOf`](#agentof)\<`AgentShape`\<`O`\>\>
 
 #### Call Signature
 
 ```ts
-function createAgent<O extends AgentOptions<object, string> | AgentOptions<never, string>>(
+function createAgent<O extends AgentOptions<object, string, undefined> | AgentOptions<never, string, undefined>>(
   input: O &
-    ExactKeys<O, AgentOptions<object, string>> &
-    ExactKeys<Exclude<O, SdkSettings>, DirectOptions<object, string>> &
+    CheckStorage<O> &
+    ExactKeys<O, AgentOptions<object, string, undefined> & WithStorage> &
+    ExactKeys<Exclude<O, SdkSettings>, object & object & WithStorage> &
     ((Provider & ModelFacts) | Model | Readonly<Record<Tier, Model>> extends O['model'] ? unknown : never),
-): AgentOf<ToolOptions<O>>;
+): AgentOf<AgentShape<O>>;
 ```
 
 Connect a model to optional tools once, then reuse the agent with each caller's context.
 
 ##### Type Parameters
 
-| Type Parameter                                                                                                                                                 |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="type-parameter-o-3"></a> `O` _extends_ \| [`AgentOptions`](#agentoptions)\<`object`, `string`\> \| [`AgentOptions`](#agentoptions)\<`never`, `string`\> |
+| Type Parameter                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="type-parameter-o-3"></a> `O` _extends_ \| [`AgentOptions`](#agentoptions)\<`object`, `string`, `undefined`\> \| [`AgentOptions`](#agentoptions)\<`never`, `string`, `undefined`\> |
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                                                                       | Description                                           |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `input`   | `O` & `ExactKeys`\<`O`, [`AgentOptions`](#agentoptions)\<`object`, `string`\>\> & `ExactKeys`\<`Exclude`\<`O`, `SdkSettings`\>, `DirectOptions`\<`object`, `string`\>\> & (Provider & ModelFacts \| `Model` \| `Readonly`\<`Record`\<`Tier`, `Model`\>\> _extends_ `O`\[`"model"`\] ? `unknown` : `never`) | The model and the named tools available to the agent. |
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                                          | Description                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `input`   | `O` & `CheckStorage`\<`O`\> & `ExactKeys`\<`O`, [`AgentOptions`](#agentoptions)\<`object`, `string`, `undefined`\> & `WithStorage`\> & `ExactKeys`\<`Exclude`\<`O`, `SdkSettings`\>, `object` & `object` & `WithStorage`\> & (Provider & ModelFacts \| `Model` \| `Readonly`\<`Record`\<`Tier`, `Model`\>\> _extends_ `O`\[`"model"`\] ? `unknown` : `never`) | The model, named tools and optional storage for conversations. Supply a version for durable actions. |
 
 ##### Returns
 
-[`AgentOf`](#agentof)\<`ToolOptions`\<`O`\>\>
+[`AgentOf`](#agentof)\<`AgentShape`\<`O`\>\>
 
 ##### Since
 
@@ -2367,12 +2210,12 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 | Type Parameter                                                           | Default type              |
 | ------------------------------------------------------------------------ | ------------------------- |
-| <a id="type-parameter-s-2"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`               |
+| <a id="type-parameter-s-3"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`               |
 | <a id="type-parameter-result"></a> `Result`                              | `unknown`                 |
 | <a id="type-parameter-c-12"></a> `C` _extends_ `object` \| `undefined`   | `undefined`               |
 | <a id="type-parameter-output-1"></a> `Output`                            | `FinalOutput`\<`Result`\> |
 | <a id="type-parameter-raw"></a> `Raw`                                    | `unknown`                 |
-| <a id="type-parameter-t-11"></a> `T` _extends_ `object`                  | `object`                  |
+| <a id="type-parameter-t-9"></a> `T` _extends_ `object`                   | `object`                  |
 
 ##### Parameters
 
@@ -2409,12 +2252,12 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 | Type Parameter                                                           | Default type              |
 | ------------------------------------------------------------------------ | ------------------------- |
-| <a id="type-parameter-s-3"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`               |
+| <a id="type-parameter-s-4"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`               |
 | <a id="type-parameter-result-1"></a> `Result`                            | `unknown`                 |
 | <a id="type-parameter-c-13"></a> `C` _extends_ `object` \| `undefined`   | `undefined`               |
 | <a id="type-parameter-output-2"></a> `Output`                            | `FinalOutput`\<`Result`\> |
 | <a id="type-parameter-raw-1"></a> `Raw`                                  | `unknown`                 |
-| <a id="type-parameter-t-12"></a> `T` _extends_ `object`                  | `object`                  |
+| <a id="type-parameter-t-10"></a> `T` _extends_ `object`                  | `object`                  |
 
 ##### Parameters
 
@@ -2442,11 +2285,11 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 | Type Parameter                                                           | Default type |
 | ------------------------------------------------------------------------ | ------------ |
-| <a id="type-parameter-s-4"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
+| <a id="type-parameter-s-5"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
 | <a id="type-parameter-result-2"></a> `Result`                            | `unknown`    |
 | <a id="type-parameter-c-14"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
 | <a id="type-parameter-raw-2"></a> `Raw`                                  | `Fields`     |
-| <a id="type-parameter-t-13"></a> `T` _extends_ `object`                  | `object`     |
+| <a id="type-parameter-t-11"></a> `T` _extends_ `object`                  | `object`     |
 
 ##### Parameters
 
@@ -2487,11 +2330,11 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 | Type Parameter                                                           | Default type |
 | ------------------------------------------------------------------------ | ------------ |
-| <a id="type-parameter-s-5"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
+| <a id="type-parameter-s-6"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
 | <a id="type-parameter-result-3"></a> `Result`                            | `unknown`    |
 | <a id="type-parameter-c-15"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
 | <a id="type-parameter-raw-3"></a> `Raw`                                  | `Fields`     |
-| <a id="type-parameter-t-14"></a> `T` _extends_ `object`                  | `object`     |
+| <a id="type-parameter-t-12"></a> `T` _extends_ `object`                  | `object`     |
 
 ##### Parameters
 
@@ -2519,11 +2362,11 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 | Type Parameter                                                           | Default type |
 | ------------------------------------------------------------------------ | ------------ |
-| <a id="type-parameter-s-6"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
+| <a id="type-parameter-s-7"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
 | <a id="type-parameter-result-4"></a> `Result`                            | `unknown`    |
 | <a id="type-parameter-c-16"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
 | <a id="type-parameter-raw-4"></a> `Raw`                                  | `Fields`     |
-| <a id="type-parameter-t-15"></a> `T` _extends_ `object`                  | `object`     |
+| <a id="type-parameter-t-13"></a> `T` _extends_ `object`                  | `object`     |
 
 ##### Parameters
 

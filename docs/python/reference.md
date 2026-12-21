@@ -7,10 +7,10 @@ Generated from source comments by `npm run api:update`.
 ### `Agent`
 
 ```python
-Agent(model, *, tools=())
+Agent(model, *, tools=(), storage=None, version=None)
 ```
 
-Bind a model to application tools. Plain functions are reads.
+Bind a model and tools, optionally with conversation storage. Supply a version for recovery and approvals.
 
 #### `handle`
 

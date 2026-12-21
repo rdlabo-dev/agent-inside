@@ -181,12 +181,18 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         change = {"calls": [{"name": "update", "args": {"guests": 4}}]}
         model = Model(change, change, change)
         base = Agent(model, tools=[update])
-        agent = base.threads(store, version="booking-v1")
+        agent = Agent(model, tools=[update], storage=store, version="booking-v1")
+        with self.assertRaises(ValueError):
+            agent.threads(store)
+        with self.assertRaises(ValueError):
+            Agent(model, version="1")
+        with self.assertRaises(TypeError):
+            Agent(model, storage={})
         ctx = dict(revision="v1", writes=[])
         pending = await agent.thread().run("change", context=ctx)
         self.assertEqual(pending.status, "interrupted")
         self.assertFalse(ctx["writes"])
-        thread = agent.thread(id=pending.thread_id)
+        thread = base.threads(store, version="booking-v1").thread(id=pending.thread_id)
         result = await thread.resume(interrupt_id=pending.interrupt.id, approved=True, context=ctx)
         self.assertEqual(result.status, "completed")
         self.assertEqual(len(journals), 1)
@@ -1031,7 +1037,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         denied = await other.recover("lookup", context={})
         self.assertEqual(denied.error_code, "thread_conflict")
         model = Model(read, {"text": "one"})
-        agent = Agent(model, tools=tools).threads(store, version="1")
+        agent = Agent(model, tools=tools, storage=store, version="1")
         result = await agent.thread(id=thread.id).recover("lookup", context={})
         self.assertEqual(result.text, "one")
         self.assertEqual(calls, ["red"])
@@ -1169,7 +1175,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
     async def test_durable_history_supports_typed_answers_without_a_checkpoint(self):
         store = memory_store()
         model = Model({"text": '{"count":4}'}, {"text": "four"})
-        agent = Agent(model).threads(store)
+        agent = Agent(model, storage=store)
         thread = agent.thread()
         result = await thread.run("count", output=Stock)
         self.assertEqual(result.output, {"count": 4})

@@ -11,6 +11,11 @@ from `@agent-inside/core` for [all providers](providers/README.md).
 Core reviews proposed operations and conversation summaries. Ordinary text
 replies skip review. Confirm writes against business receipts.
 
+For a [persistent conversation](conversations.md#persist-a-conversation), pass
+`storage: { conversations }` at creation. Add a contract `version` inside
+`storage` for [approvals](confirmation.md) and `checkpoints: true` for
+[read recovery](execution.md). Both require a locking store.
+
 The tool map determines which services each run requires. Declare them on the
 handler with `ToolContext<Services>` and supply them as `context` on each run.
 Use `satisfies` to preserve tool names and `AgentOf<typeof options>` for injection.
@@ -35,7 +40,7 @@ groups turns for one owner and conversation.
 | `thread.recover(runId, options?)` | `Promise<RunResult>` | With checkpoints enabled. [Recover a saved execution](execution.md) |
 | `thread.discard(runId, options?)` | `Promise<boolean>` | With checkpoints enabled. Abandon an unfinished read or pending approval. |
 
-Use the agent returned by `threads` with a server-authorized thread ID.
+Use a server-authorized thread ID. To reuse one configuration with different stores, call `threads` on the original agent created without storage.
 A versioned agent requires a thread for programmatic runs. Direct runs
 on an unversioned agent skip storage and return `threadId: null`.
 For [HTTP](http.md), omit `threadId` for a new chat, supply an ID to continue,

@@ -26,7 +26,7 @@ For separate requests, save `thread.id` in the authenticated session after a suc
 Omit `id` for a new conversation and supply it to continue.
 
 ```ts
-const saved = agent.threads({ conversations });
+const saved = createAgent({ model, tools, storage: { conversations } });
 const thread = saved.thread({ id: session.threadId });
 const turn = await thread.run(question, { context });
 if (turn.finishReason === 'completed') session.threadId = thread.id;

@@ -36,7 +36,7 @@ Attach a [store](store-recipes.md) once. For separate requests, save
 Use `None` for a new conversation and supply its ID to continue.
 
 ```python
-saved = agent.threads(store)
+saved = Agent(model, tools=tools, storage=store)
 
 async def reply(session, question, shop):
     thread = saved.thread(id=session.thread_id)

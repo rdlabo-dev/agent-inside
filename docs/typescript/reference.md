@@ -87,7 +87,7 @@ Generated from source comments by `npm run api:update`.
   - `thread` Reopen only IDs authorized by the application for the current caller and resource.
 - `AgentEvent` A sequenced observation delivered to the host's onEvent callback during a run.
 - `AgentInput` A user message supplied as plain text or an ordered sequence of text and media parts.
-- `AgentOf` Agent with the context requirements and thread capabilities inferred from its tool definitions.
+- `AgentOf` Agent with the context requirements and thread capabilities inferred from its tool definitions. An unbound agent can attach different stores with `threads`. A stored agent cannot rebind its store.
   - `run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
   - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
   - `handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.

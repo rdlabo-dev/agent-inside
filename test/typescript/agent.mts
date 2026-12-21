@@ -142,7 +142,32 @@ const protectedOptions = {
     ...{ reserve: tool(action) },
   },
 };
-const approvalAgent = createAgent(protectedOptions).threads(storage, interrupts);
+const storedOptions = { ...protectedOptions, storage: { ...storage, ...interrupts } };
+declare const mixedStorage: typeof storage | typeof storedOptions.storage;
+// @ts-expect-error A versioned store cannot promise a single-turn run.
+createAgent({ ...protectedOptions, storage: mixedStorage });
+// @ts-expect-error A read-only tool set needs checkpoints when a version is present.
+createAgent({ ...options, storage: mixedStorage });
+declare const uncertain: typeof protectedOptions & { storage?: typeof storedOptions.storage };
+// @ts-expect-error Choose the storage mode before using mode-specific methods.
+createAgent(uncertain);
+declare const readOnly: typeof options | (typeof options & { storage: typeof storedOptions.storage });
+// @ts-expect-error A versioned read-only agent must enable checkpoints in every branch.
+createAgent(readOnly);
+export const approvalAgent = createAgent(storedOptions) satisfies AgentOf<typeof storedOptions>;
+// @ts-expect-error An agent with a store cannot install a second one.
+approvalAgent.threads(storage);
+// @ts-expect-error The approved action needs its original service context.
+approvalAgent.thread().resume(decision);
+// @ts-expect-error Approval requires a locked conversation store.
+createAgent({
+  ...protectedOptions,
+  storage: { conversations: { load: storage.conversations.load, save: storage.conversations.save }, version: '1' },
+});
+// @ts-expect-error Checkpoint settings require a version.
+createAgent({ ...options, storage: { ...storage, checkpoints: true } });
+// @ts-expect-error Unknown settings cannot silently select the default deadline.
+createAgent({ ...protectedOptions, storage: { ...storage, version: '1', ttl: 1 } });
 const approval = approvalAgent.thread();
 approvalAgent.handle(new Request('https://app.test'), { context, threadId });
 function forward(...args: Parameters<typeof screenClient.send>) {
@@ -160,7 +185,7 @@ approval.resume(decision, { context });
 approval.run('red', { context, ...shape });
 // @ts-expect-error Approval only.
 approval.discard('r');
-const durable = createAgent(options).threads(storage, checkpoints);
+const durable = createAgent({ ...options, storage: { ...storage, ...checkpoints } });
 const recovery = durable.thread({ id: 't' });
 recovery.discard('r', { context });
 recovery.recover('r', { context });

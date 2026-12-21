@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Supply conversation storage when creating an agent with `createAgent({ model, tools, storage: { conversations } })` or `Agent(model, tools=tools, storage=store)`. Existing `.threads()` calls keep working.
+
 - Restore an approval screen with `thread.pending()` in both SDKs. A claimed write returns an unresolved marker. Retry the exact approval to check its receipt.
 - TypeScript actions with a preview and no approval override infer required `expectedVersion` and `idempotencyKey`. Python actions can request both keyword-only arguments.
 - **Breaking MCP and Auth change.** Update TypeScript `consumeApproval(name, input, preview)` to `consumeApproval({ key, name, input, preview })`. Change Python `consume_approval(request, name, args, preview)` to `consume_approval(request, offer)`. Both adapters supply a matching key for the versioned offer. Keep the authenticated resource binding, expiry and atomic one-time consumption in the app.

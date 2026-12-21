@@ -1,3 +1,4 @@
+import { scenarioAgent, sdkOptions } from '../../../../test/model-fixture.mjs';
 import { openAiModels } from '../../../../examples/typescript/support/models.mjs';
 import { createAgentClient } from '@agent-inside/core/client';
 import assert from 'node:assert/strict';
@@ -141,7 +142,12 @@ for (const kind of ['direct', 'sdk'])
     const { runId, totalTokens } = checkpoint(store);
     assert.equal(first.runId, runId);
     assert.ok(totalTokens > 0);
-    const reopen = create().thread({ id: thread.id });
+    // Reopen a checkpoint from .threads() with the same store on a fresh agent.
+    const reopen = scenarioAgent({
+      model: kind === 'direct' ? direct(log, 'stock') : sdkOptions(localProvider),
+      tools,
+      storage: { conversations: store, version: '1', checkpoints: true },
+    }).thread({ id: thread.id });
     assert.equal((await reopen.run('replace')).errorCode, 'thread_conflict');
     assert.equal((await reopen.recover('other')).errorCode, 'thread_conflict');
     assert.equal((await create().thread({ id: crypto.randomUUID() }).recover(runId)).errorCode, 'thread_not_found');

@@ -43,7 +43,7 @@ test('new and reopened handles serialize through the same stored history', async
       },
     },
   };
-  const agent = createAgent({ ...sdkOptions(provider), tools }).threads(storage);
+  const agent = createAgent({ ...sdkOptions(provider), tools, storage });
   assert.equal(agent.threads, undefined, 'a stored agent cannot rebind its store');
 
   const thread = agent.thread();
@@ -376,6 +376,17 @@ test('locked threads expose resume only for catalogs with actions', async () => 
     execute: assert.fail,
   });
   const agent = createAgent({ ...options, tools: { reserve } });
+  const configured = storage => createAgent({ ...options, tools: { reserve }, storage });
+  assert.throws(() => configured({ ...storage, ttlMs: 30 }), /version/);
+  assert.throws(() => configured({ ...storage, version: '1', ttl: 30 }), /ttl/);
+  assert.throws(
+    () => configured({ conversations: { load: assert.fail, save: assert.fail }, version: '1' }),
+    /withLock/,
+  );
+  const durable = configured({ ...storage, version: '1', checkpoints: true });
+  assert.equal(typeof durable.thread().recover, 'function');
+  assert.equal(durable.run, undefined);
+  assert.equal(durable.threads, undefined);
   for (const settings of [{ version: 'v1' }, { version: 'v1', checkpoints: true }])
     assert.equal(typeof agent.threads(storage, settings).thread(owner).resume, 'function');
   const read = createAgent({

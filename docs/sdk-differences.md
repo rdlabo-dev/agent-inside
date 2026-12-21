@@ -57,6 +57,12 @@ reply, `not_executed` confirms no change. A new request can proceed.
 For `outcome_unknown`, verify the receipt first. Never replay either write automatically.
 Both SDKs leave resource and prompt pagination to the host.
 
+The [direct call](typescript/direct-tools.md#preview-a-direct-action) `hash` compares
+a preview across app requests. The [MCP](typescript/mcp.md#offer-a-change) `key`
+identifies a versioned offer. Neither grants consent. After checking the caller,
+resource and expiry, the host consumes an approval once and returns a separate
+idempotency key for the business write.
+
 ## Interpret a run
 
 Use TypeScript `finishReason` or Python `status` to branch on the outcome.
@@ -85,8 +91,8 @@ These controls are specific to the execution environment.
 
 | Goal | TypeScript | Python |
 | --- | --- | --- |
-| Store completed text or typed answers | `agent.threads({ conversations })` | `agent.threads(store)` |
-| Save intermediate reads for recovery | `agent.threads({ conversations }, { version, checkpoints: true })` | `agent.threads(store, version=version)` |
+| Store completed text or typed answers | `createAgent({ model, tools, storage: { conversations } })` | `Agent(model, tools=tools, storage=store)` |
+| Save intermediate reads for recovery | `storage: { conversations, version, checkpoints: true }` | `storage=store, version=version` |
 | Restore a saved turn | `thread.recover(runId, { context })` | `thread.recover(run_id, context=shop)` |
 | Restore a preview | `thread.pending({ context })` | `thread.pending(context=shop)` |
 | Answer a preview | `thread.resume({ interruptId, approved }, { context })` | `thread.resume(interrupt_id=key, approved=approved, context=shop)` |
