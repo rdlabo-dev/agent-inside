@@ -1,5 +1,7 @@
 # Core
 
-tool.ts owns schemas and host callbacks. catalog.ts derives the available operations and model descriptions from tool definitions. agent.ts rechecks access and drives the shared Rust turn. provider.ts translates AI SDK requests and responses. thread.ts serializes access to a conversation. result.ts defines the shared turn result. http.ts adapts Fetch requests. index.ts is the public entry point.
+tool.ts owns schemas and host callbacks. catalog.ts derives the available operations and model descriptions from tool definitions. agent/index.ts exposes createAgent. runtime.ts rechecks access and drives the shared Rust turn. provider.ts translates AI SDK requests and responses. thread.ts serializes access to a conversation. http.ts adapts Fetch requests. index.ts is the public entry point.
+
+types.ts defines shared contracts, including the turn result. handlers.ts owns the internal action symbol. agent/types.ts derives the public agent shapes from runtime.ts so the runtime only depends on shared types.
 
 decisions.ts adapts AI SDK choice models, translates review questions and checks the original response. Rust supplies the criteria. openrouter.ts, vercel.ts and cloudflare.ts connect optional providers. The MCP package uses the same model-free agent as an application form. The shared Rust turn owns review outcomes and approval transitions.

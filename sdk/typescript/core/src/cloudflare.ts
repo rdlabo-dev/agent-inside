@@ -1,14 +1,8 @@
 import type { LanguageModelV4 } from '@ai-sdk/provider';
-import { type DecisionProvider, decisionResult, choiceInput } from './decisions.js';
+import { decisionResult, choiceInput } from './decisions.js';
+import type { DecisionProvider, Binding } from './types.js';
 
 const jev = 'typesafe/jev-1.14.0';
-type Binding<Model extends string> = {
-  run(
-    model: Model,
-    input: Record<string, unknown>,
-    options: { gateway: { id: string; skipCache: boolean; collectLog: boolean } },
-  ): Promise<unknown>;
-};
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object';

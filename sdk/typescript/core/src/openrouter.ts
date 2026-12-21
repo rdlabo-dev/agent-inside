@@ -1,4 +1,5 @@
-import { type DecisionProvider, decisionResult, choiceInput } from './decisions.js';
+import { decisionResult, choiceInput } from './decisions.js';
+import type { DecisionProvider } from './types.js';
 
 // The caller owns the official client's credentials and transport.
 export function openRouterJev(decisions: {

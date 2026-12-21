@@ -1,18 +1,9 @@
 import { usage } from './usage.js';
-import { prepareDecision, type DecisionProvider, type DecisionModel } from './decisions.js';
+import { prepareDecision } from './decisions.js';
 import type { z } from 'zod';
 import type { JSONSchema7 } from 'json-schema';
-import type { LanguageModelV4, LanguageModelV4Prompt, JSONValue } from '@ai-sdk/provider';
-import type { ModelTool } from './catalog.js';
-
-export type Call = { name: string; args: Record<string, JSONValue> };
-export type Image = { mediaType: string; data: Uint8Array };
-type Entry = { call: Call; result: JSONValue };
-export type Inference = (
-  | { generate: string; history: Entry[] }
-  | ({ review: string; history: Entry[]; criteria: Record<string, string> } & ({ call: Call } | { answer: string }))
-) & { screen?: string; prior?: [string, string][] };
-type Catalog = ReadonlyMap<string, ModelTool>;
+import type { LanguageModelV4Prompt, LanguageModelV4 } from '@ai-sdk/provider';
+import type { Image, Entry, Inference, Catalog, Model, Reviewer } from './types.js';
 
 function prompt(system: string, question: string, history: Entry[], prior: [string, string][] = []) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
@@ -40,9 +31,6 @@ function prompt(system: string, question: string, history: Entry[], prior: [stri
 function jsonBytes(value: unknown) {
   return new TextEncoder().encode(JSON.stringify(value)).length;
 }
-
-export type Model = (LanguageModelV4 | Pick<LanguageModelV4, 'doGenerate'>) & { reviewer?: DecisionProvider };
-export type Reviewer = DecisionProvider | DecisionModel | Model;
 export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? model) {
   return function prepare(
     cmd: Inference,

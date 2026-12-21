@@ -1,25 +1,5 @@
-import type { z } from 'zod';
-import { handlers, type Action, type Read } from './tool.js';
-
-export type Tools<C> = Record<string, Read<C> | Action<C>>;
-
-// A key can be known even when the app chooses its tool at runtime.
-type ProposalFor<K, Tool> = Tool extends Action<never, infer I> ? { name: K; args: z.input<I> } : never;
-export type Proposal<T> = string extends keyof T
-  ? { name: string; args: unknown }
-  : { [K in keyof T & string]: ProposalFor<K, T[K]> }[keyof T & string];
-
-// An open dictionary may be empty. Only a required action guarantees approval methods.
-type ActionKeys<T> = {
-  [K in keyof T & string]: T[K] extends Action<never> ? K : never;
-}[keyof T & string];
-export type HasKnownAction<T> = string extends keyof T ? false : [ActionKeys<T>] extends [never] ? false : true;
-
-export type ModelTool = {
-  description: string;
-  inputSchema: z.ZodObject;
-  outputSchema: z.ZodType | null;
-};
+import { handlers } from './handlers.js';
+import type { Read, Action, Tools, ModelTool } from './types.js';
 
 export function indexTools<C>(tools: Tools<C>) {
   const catalog = new Map<string, ModelTool & { tool: Read<C> | Action<C> }>();

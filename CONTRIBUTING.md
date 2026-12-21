@@ -14,6 +14,8 @@ Keep portable turn and approval policy in [Rust](runtime/BOUNDARIES.md). Put I/O
 
 Use named functions for reusable operations. Keep public types inferred from definitions and adapter details local. Run `npm run format` to apply Prettier and `npm run lint` to check ESLint rules and TypeScript import boundaries. Use `.venv/bin/ruff format` for Python and `cargo fmt --manifest-path runtime/Cargo.toml` for Rust.
 
+In TypeScript SDK source, put type aliases and interfaces in `types.ts`. Use only type declarations, `import type` and `export type` there. Keep dependencies acyclic even when deriving types from functions. ESLint exempts `*.spec.ts` and `*.d.ts` from the placement rule.
+
 Both local development and CI use `./check.sh`. It checks formatting, lint rules and dependency cycles in all three languages before testing the installed packages. TypeScript checks include type-only imports. Core must not depend on the MCP or auth adapters.
 
 ## Playground development
