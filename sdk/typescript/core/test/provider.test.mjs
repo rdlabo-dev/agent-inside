@@ -68,6 +68,7 @@ test('per-run output limits use only compatible models after overrides', async (
   });
   const limits = { maxOutputTokens: 32 };
   const mixed = createAgent({ model: provider });
+  assert.equal(Reflect.set(provider.limitedModels, 'routine', 'small'), false);
   await mixed.run('Stock?');
   await mixed.run('Stock?', { limits });
   const restricted = createAgent({
