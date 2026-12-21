@@ -239,7 +239,7 @@ export function bindAgent(
       );
     }
     async function pending(settings: Pick<ExecutionOptions, 'context' | 'signal'> = {}) {
-      checkKeys(settings, ['context', 'signal'], 'pending');
+      checkKeys(settings, ['context', 'signal', 'threadId'], 'pending');
       const execution = options.execution;
       if (!lock || !execution) return;
       const request = resolve(settings);
@@ -248,7 +248,12 @@ export function bindAgent(
         if (session?.state) return execution.pending(session);
       });
     }
-    return { submit, pending };
+    function resume(input: InterruptDecision, settings: ThreadRunOptions) {
+      if ('output' in settings || 'prior' in settings || 'session' in settings)
+        throw new TypeError('Invalid resume options');
+      return submit({ kind: 'resume', decision: decision(input) }, settings);
+    }
+    return { submit, pending, resume };
   }
 
   function thread(identity: ThreadOptions = {}) {
@@ -257,7 +262,7 @@ export function bindAgent(
     const existing = identity.id;
     const id = existing === undefined ? crypto.randomUUID() : existing;
     if (id === null) throw new TypeError('A thread requires an ID');
-    const { submit, pending } = open(id, existing === undefined);
+    const { submit, pending, resume: decide } = open(id, existing === undefined);
     function checkThreadOptions(settings: ThreadRunOptions) {
       if ('session' in settings || 'threadId' in settings || 'prior' in settings)
         throw new TypeError('A thread already owns its ID and history');
@@ -274,11 +279,13 @@ export function bindAgent(
     return {
       id,
       ...(options.execution && {
-        pending,
+        async pending(settings: ThreadRunOptions = {}) {
+          checkThreadOptions(settings);
+          return pending(settings);
+        },
         resume(input: InterruptDecision, settings: ThreadRunOptions = {}) {
           checkThreadOptions(settings);
-          if ('output' in settings) throw new TypeError('Invalid resume options');
-          return submit({ kind: 'resume', decision: decision(input) }, settings);
+          return decide(input, settings);
         },
       }),
       run: (message: AgentInput | Request, settings?: ThreadRunOptions) => run(message, settings),
@@ -294,9 +301,19 @@ export function bindAgent(
     emit?: (event: StreamSignal) => void,
     control?: Control,
   ) {
-    if ('session' in settings || 'threadId' in settings)
-      throw new TypeError('Use agent.thread({ id }) to continue a conversation');
-    return open(null, true, priorDialogue(settings.prior)).submit(commandFor(message), settings, emit, control);
+    if ('session' in settings) throw new TypeError('Use handle with a session');
+    const { threadId } = settings;
+    if (threadId === null) throw new TypeError('A thread requires an ID');
+    const stored = threadId !== undefined || !!options.execution;
+    if (stored && 'prior' in settings) throw new TypeError('A thread owns its history');
+    const target = stored
+      ? open(threadId ?? crypto.randomUUID(), threadId === undefined)
+      : open(null, true, priorDialogue(settings.prior));
+    return target.submit(commandFor(message), settings, emit, control);
+  }
+  function existing({ threadId }: { threadId: string }) {
+    if (threadId == null) throw new TypeError('A thread requires an ID');
+    return open(threadId, false);
   }
   async function handle(request: Request, settings: HttpOptions = {}) {
     if ('output' in settings) throw new TypeError('Use run with an explicit output projection');
@@ -331,10 +348,18 @@ export function bindAgent(
     }
     return response;
   }
-  if (options.execution) return { handle, thread };
+
   return {
     handle,
     thread,
+    ...(options.execution && {
+      async pending(settings: Pick<ExecutionOptions, 'context' | 'signal'> & { threadId: string }) {
+        return existing(settings).pending(settings);
+      },
+      async resume(input: InterruptDecision, settings: ThreadRunOptions & { threadId: string }) {
+        return existing(settings).resume(input, settings);
+      },
+    }),
     run: (message: AgentInput | Request, settings?: RunOptions) => run(message, settings),
     runStreamed: (message: AgentInput | Request, settings?: RunOptions) =>
       controlled((emit, control) => run(message, settings, emit, control)),

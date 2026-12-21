@@ -29,20 +29,18 @@ const agent = createAgent({
   tools: bookingTools,
   storage: { conversations, version: 'booking-v1', ttlMs: 300_000 },
 });
-const thread = agent.thread();
-let turn = await thread.run('Change my booking to three', { context });
+let turn = await agent.run('Change my booking to three', { context });
 while (turn.finishReason === 'interrupted') {
   const { interruptId, ...preview } = turn.interrupt;
   const approved = await showConfirmation(preview);
-  turn = await thread.resume({ interruptId, approved }, { context });
+  turn = await agent.resume({ interruptId, approved }, { threadId: turn.threadId, context });
 }
 console.log(turn.finishReason, turn.text);
 ```
 
 Derive [access and context](http.md#per-user-tool-permissions) from the current
 server session. [Send both inputs to the same endpoint](headless-ui.md#connect-one-endpoint)
-with `agent.handle`. For a custom approval route, reopen the saved thread with
-`agent.thread({ id: threadId })` and pass fresh context to `resume`.
+with `agent.handle`. For a custom approval route, pass the authorized thread ID and fresh context to `resume`.
 Forward only `{ interruptId, approved }` from the explicit decision UI. The runtime
 rejects extra fields. Never treat a free-text reply as approval.
 
@@ -57,7 +55,7 @@ if configured. Repeated approvals return `Action completed.`
 
 ## Restore the approval screen
 
-Reopen the authorized thread and call `await thread.pending({ context })`. Show the returned
+Reopen the authorized thread and call `await agent.pending({ threadId, context })`. Show the returned
 interrupt exactly as on the first response. No model, preview function or
 write runs. A missing, expired or inaccessible offer returns `undefined`.
 A claimed write returns a marker with `status` set to `outcome_unknown` and

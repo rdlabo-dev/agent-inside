@@ -5,14 +5,19 @@ Keep those turns together even if they arrive in separate HTTP requests.
 
 ## Continue a thread
 
-Use `agent.run(message)` for one question without saving history. For
+On an unversioned agent, use `agent.run(message)` for one question without saving history. For
 follow-ups, create a thread before the first question and reuse it.
+
+`agent.thread()` allocates an ID and a handle without writing to storage.
+Use that handle for the first turn. Its ID alone cannot reopen an unsaved conversation.
+With a versioned store, `agent.run` also starts a thread automatically. Keep the
+handle before running if you need the ID even when the first response is lost.
 
 ```js
 const thread = agent.thread();
 const first = await thread.run('A table for four tonight?');
 if (first.finishReason === 'completed') {
-  const next = await thread.run('For six?');
+  const next = await agent.run('For six?', { threadId: thread.id });
   if (next.finishReason === 'completed') console.log(next.text);
 }
 ```

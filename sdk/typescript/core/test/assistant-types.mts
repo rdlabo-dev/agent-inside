@@ -204,7 +204,6 @@ forwarded.thread().run(req);
 // @ts-expect-error An unrelated context cannot provide inventory.
 forwarded.thread().run(req, { context: { db: 'other' } });
 const scopedAgent = createAgent(scopedConfig);
-// @ts-expect-error Annotated options may include versioned storage.
 scopedAgent.run(req, { ...runOptions });
 scopedAgent.thread().run(req, { ...runOptions });
 scopedAgent.handle(new Request('https://app.test'), { ...runOptions, session: {} });
@@ -308,9 +307,7 @@ const ownerSettings = {};
 const services = { context: { prices: { red: 2 } } };
 const retargeted = { ...ownerSettings, ...services, threadId: 'id' };
 secured.handle(new Request('https://app.test'), retargeted);
-// @ts-expect-error Only HTTP options accept a thread ID, even through a variable.
 secured.run(req, retargeted);
-// @ts-expect-error Streamed one-off runs cannot select history.
 secured.runStreamed(req, retargeted);
 secured.thread(ownerSettings).run('red', services);
 secured.thread({ id: 'id', ...ownerSettings }).runStreamed('red', services);
@@ -432,8 +429,7 @@ const storedAgent = createAgent({
   },
 });
 storedAgent.thread();
-// @ts-expect-error An arbitrary conversation ID is not an owner.
-storedAgent.runStreamed('red', { threadId: 'other' });
+(await storedAgent.runStreamed('red', { threadId: crypto.randomUUID() }).result).threadId satisfies string;
 (await storedAgent.run('red')).threadId satisfies null;
 (await storedAgent.runStreamed('red').result).threadId satisfies null;
 // @ts-expect-error Single turns cannot select a history owner.

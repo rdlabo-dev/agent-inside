@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { ToolKind, createAgent, tool, type Provider, type ToolContext } from '@agent-inside/core';
+import { ToolKind, createAgent, tool, type Provider, type RunOptions, type ToolContext } from '@agent-inside/core';
 import { z } from 'zod';
 
 declare const provider: Provider;
@@ -106,9 +106,7 @@ void [readRecovery, invalid];
 
 declare const threadId: string | undefined;
 agent.handle(new Request('https://app.test'), { ...settings, threadId });
-// @ts-expect-error One-off runs cannot be routed to a thread.
 agent.run('red', { ...settings, threadId });
-// @ts-expect-error Streamed runs use the same options.
 agent.runStreamed('red', { ...settings, threadId });
 const misplaced = { ...settings, maxTokens: 0 };
 // @ts-expect-error A top-level cap must not disappear through structural typing.
@@ -157,8 +155,16 @@ approval.run('red', { context, ...shape });
 approval.recover('r', { context });
 // @ts-expect-error Only an explicit decision can decline an approval.
 approval.discard('r', { context });
-// @ts-expect-error Versioned agents require a thread for streaming.
 approvalAgent.runStreamed('red', { ...settings, ...shape });
+(await approvalAgent.run('red', { context })).threadId satisfies string;
+approvalAgent.pending({ context, threadId: 'id' });
+approvalAgent.resume(decision, { context, threadId: 'id' });
+// @ts-expect-error A decision requires an existing ID.
+approvalAgent.resume(decision, { context });
+// @ts-expect-error Pending inspection requires an existing ID.
+approvalAgent.pending({ context });
+// @ts-expect-error History must have a single source.
+agent.run('red', { ...settings, threadId: 'id', prior: [], output: z.string() });
 const plain = {
   model: provider,
   tools: { stock: tool({ kind: ToolKind.Read, description: 'stock', inputSchema: z.object({}), execute: () => 1 }) },
@@ -222,9 +228,7 @@ const preset = {
 
 export function forwarded(options: import('@agent-inside/core').AgentOptions) {
   const agent = createAgent(options);
-  // @ts-expect-error A wrapper must not assume storage is unversioned.
-  agent.run('red');
-  return agent.thread().run('red');
+  return agent.run('red');
 }
 
 const staleSettings = { model: provider, onUsage() {} };
@@ -270,12 +274,13 @@ createAgent({ model: provider, storage: { conversations, version: undefined } })
 const versioned = { conversations, version: '1' };
 const registered: import('@agent-inside/core').AgentStorage = versioned;
 const stored = createAgent({ ...protectedOptions, storage: registered });
-// @ts-expect-error An approved write must go through a thread.
-stored.run('red', { context });
+(await stored.run('red', { context })).threadId satisfies string;
 stored.thread().resume(decision, { context });
 declare const uncertain: import('@agent-inside/core').AgentStorage;
-// @ts-expect-error Unknown storage mode cannot guarantee single-turn execution.
-createAgent({ ...protectedOptions, storage: uncertain }).run('red', { context });
+const mixed = createAgent({ ...protectedOptions, storage: uncertain });
+(await mixed.run('red', { context })).threadId satisfies string | null;
+// @ts-expect-error A versioned agent owns its history.
+mixed.run('red', { context, prior: [] });
 createAgent({ ...protectedOptions, storage: uncertain }).handle(new Request('https://app.test'), {
   context,
   // @ts-expect-error A versioned request cannot opt out of a thread.
@@ -322,13 +327,16 @@ if (projected.finishReason === 'completed') {
 (await ordinary.run('red', { context })).threadId satisfies string;
 (await agent.run('red', settings)).threadId satisfies null;
 const prior = [['Which bottle?', 'Red']] as const;
+// @ts-expect-error A reusable options object must also have a single history source.
+const _mixedHistory: RunOptions = { threadId: 'id', prior };
+(await agent.run('red', { ...settings, threadId: undefined, prior })).threadId satisfies null;
 (await agent.runStreamed('red', { ...settings, prior }).result).threadId satisfies null;
 // @ts-expect-error A thread already owns its history.
 ordinary.run('red', { context, prior });
 // @ts-expect-error History entries must be pairs.
 agent.run('red', { ...settings, prior: [['Red']] });
 const maybeTemporary: { threadId?: null } = {};
-// @ts-expect-error Even an optional threadId cannot be supplied to run.
+// @ts-expect-error Only handle accepts null to opt out of history.
 (await agent.run('red', { ...settings, ...maybeTemporary })).threadId satisfies null;
 // @ts-expect-error A thread always owns its ID.
 ordinary.run<null>('red');

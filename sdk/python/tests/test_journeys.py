@@ -184,11 +184,15 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         model = Model(change, change, change)
         agent = Agent(model, tools=[update], storage=store, version="booking-v1")
         ctx = dict(revision="v1", writes=[])
-        pending = await agent.thread().run("change", context=ctx)
+        pending = await agent.run("change", context=ctx)
         self.assertEqual(pending.status, "interrupted")
         self.assertFalse(ctx["writes"])
+        with self.assertRaises(ValueError):
+            await agent.pending(thread_id=None, context=ctx)
+        with self.assertRaises(ValueError):
+            await agent.run("change", thread_id=False, context=ctx)
         thread = agent.thread(id=pending.thread_id)
-        result = await thread.resume(interrupt_id=pending.interrupt.id, approved=True, context=ctx)
+        result = await agent.resume(thread_id=thread.id, interrupt_id=pending.interrupt.id, approved=True, context=ctx)
         self.assertEqual(result.status, "completed")
         self.assertEqual(len(journals), 1)
         self.assertEqual(ctx["keys"], [pending.run_id])
@@ -200,7 +204,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(journals[(thread.id, pending.run_id)].saved["state"], "declined")
         self.assertEqual(ctx["writes"], [4])
         with self.assertRaises(ValueError):
-            await agent.run("unbound", context=ctx)
+            await agent.run("unbound", prior=[("a", "b")], context=ctx)
         with self.assertRaises(ValueError):
             Agent(model, tools=[update], storage=store, version=" ")
         with self.assertRaises(ValueError):

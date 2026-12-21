@@ -25,7 +25,7 @@ try {
   if (first.finishReason !== 'completed') throw new Error(first.finishReason);
   console.log(first.text);
   const restarted = await connect();
-  const next = await restarted.thread({ id: thread.id }).run('Was that four?');
+  const next = await restarted.run('Was that four?', { threadId: thread.id });
   if (next.finishReason !== 'completed') throw new Error(next.finishReason);
   console.log(next.text);
 } finally {

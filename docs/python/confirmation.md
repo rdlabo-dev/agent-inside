@@ -23,12 +23,11 @@ function displays the preview and returns the guest’s explicit yes or no.
 
 ```python
 agent = Agent(model, tools=booking_tools, storage=conversations, version="booking-v1")
-thread = agent.thread()
-turn = await thread.run("Change my booking to three", context=ctx)
+turn = await agent.run("Change my booking to three", context=ctx)
 while turn.interrupt is not None:
     approved = await show_confirmation(turn.interrupt.preview)
-    turn = await thread.resume(
-        interrupt_id=turn.interrupt.id, approved=approved, context=ctx,
+    turn = await agent.resume(
+        thread_id=turn.thread_id, interrupt_id=turn.interrupt.id, approved=approved, context=ctx,
     )
 print(turn.finish_reason, turn.text)
 ```
@@ -46,7 +45,7 @@ another decision. The service must enforce the approved revision at commit.
 
 ## Restore the approval screen
 
-Reopen the authorized thread and call `await thread.pending(context=ctx)`. Show the returned
+Reopen the authorized thread and call `await agent.pending(thread_id=thread_id, context=ctx)`. Show the returned
 interrupt exactly as on the first response. No model, preview function or
 write runs. A missing, expired or inaccessible offer returns `None`.
 A claimed write returns a marker with `status` set to `outcome_unknown` and

@@ -30,20 +30,22 @@ groups turns for one owner and conversation.
 
 | Method                                  | Returns         | When to use it                                      |
 | --------------------------------------- | --------------- | --------------------------------------------------- |
-| `agent.run(message, options?)`          | `Promise<RunResult>` | Ask once without saving history                   |
+| `agent.run(message, options?)`          | `Promise<RunResult>` | Run a turn or continue by ID                   |
 | `agent.runStreamed(message, options?)`  | `StreamedRun`  | Observe live progress and await the final result    |
 | `agent.handle(request, options?)` | `Promise<Response>` | Serve [JSON or progress events](http.md) |
 | `agent.thread({ id }?)` | `Thread` | Start a [conversation](conversations.md) or reopen one by ID after checking access |
 | `thread.run(message, options?)`         | `Promise<RunResult>` | Continue with the handle’s ID             |
 | `thread.runStreamed(message, options?)` | `StreamedRun`  | Continue with progress events                       |
+| `agent.pending({ threadId, context })` | Promise of an interrupt, unresolved marker or `undefined` | Inspect a saved approval on a versioned agent |
+| `agent.resume(decision, { threadId, context })` | `Promise<RunResult>` | Apply an explicit decision on a versioned agent |
 | `thread.pending(options?)` | Promise of an interrupt, unresolved marker or `undefined` | [Restore the approval screen](confirmation.md#restore-the-approval-screen) without running a turn. |
 | `thread.resume(decision, options?)` | `Promise<RunResult>` | With a versioned portable action. [Approve or decline a stored action](confirmation.md) |
 
-Use a server-authorized thread ID.
-A versioned agent requires a thread for programmatic runs. Direct runs
-on an unversioned agent skip storage and return `threadId: null`.
+Use a server-authorized thread ID to continue a conversation. Without an ID,
+a versioned agent starts a new thread. An unversioned agent skips storage
+and returns `threadId: null`.
 For [HTTP](http.md), omit `threadId` for a new chat, supply an ID to continue,
-or pass `null` for one request.
+or pass `null` for one request on an unversioned agent.
 
 ### Authenticated agents
 
@@ -59,7 +61,8 @@ approval. Never spread user JSON into these options.
 
 | Option         | Default                                    | Meaning                                                                                                          |
 | -------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `prior` | None | On a direct run, pass authorized [question and answer pairs](context.md) in chronological order. |
+| `threadId` | Omitted | Continue an authorized conversation by ID, including streamed runs. Omit for a single unsaved turn on ordinary agents or a new thread on versioned agents. Cannot be combined with `prior`. |
+| `prior` | None | On an unversioned run without an ID, pass authorized [question and answer pairs](context.md) in chronological order. |
 | `ephemeral` | None | [Model-visible screen data](invocation.md#supply-temporary-screen-data) for this turn. |
 | `context`      | No services                                | Private object or function returning the current context or null. Required for tools typed with a required context.                        |
 | `limits` | Runtime defaults | [Narrow steps, retries, output or timeout](invocation.md) for this call. |

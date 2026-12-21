@@ -30,16 +30,14 @@ const decision = { interruptId: 'i', approved: true };
 thread.resume(decision, { context });
 thread.run('stock', { context, output: z.object({ total: z.number() }) });
 
-// @ts-expect-error Versioned agents require a thread even after the host authorizes access.
-agent.run('reserve', { context });
 // @ts-expect-error The tool requires inventory context.
 thread.run('reserve');
 
-const turn = await thread.run('Reserve six bottles', { context, limits: { maxSteps: 4 } });
+const turn = await agent.run('Reserve six bottles', { context, limits: { maxSteps: 4 } });
 if (turn.finishReason === 'interrupted') {
   const { interruptId } = turn.interrupt;
   const approved = await requestApproval(turn.interrupt);
-  await thread.resume({ interruptId, approved }, { context });
+  await agent.resume({ interruptId, approved }, { threadId: turn.threadId, context });
   // @ts-expect-error Only the stored operation can be executed.
   await thread.resume({ interruptId, approved, args: { quantity: 12 } }, { context });
 }

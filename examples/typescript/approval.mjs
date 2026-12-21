@@ -176,8 +176,10 @@ try {
     db.close();
     db.open();
     const agent = await openAgent();
-    const thread = agent.thread({ id: meta.threadId });
-    const confirmed = await thread.resume({ interruptId: interrupt.interruptId, approved: true }, { context });
+    const confirmed = await agent.resume(
+      { interruptId: interrupt.interruptId, approved: true },
+      { threadId: meta.threadId, context },
+    );
     assert.equal(confirmed.finishReason, 'completed');
     assert.equal(confirmed.usage.totalTokens, 0);
     assert.equal(current().version, 2);

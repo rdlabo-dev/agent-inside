@@ -96,13 +96,12 @@ async def main(path):
         db.execute("INSERT INTO booking VALUES (1, 2, NULL)")
         db.commit()
         agent = Agent(Provider(), tools=[update], storage=sqlite_store(db), version="booking-v1")
-        thread = agent.thread()
-        quote = await thread.run("What would four cost?", context=db)
+        quote = await agent.run("What would four cost?", context=db)
         assert quote.text == "Quote for four: ¥19,500." and quote.interrupt is None
         assert current(db) == (1, 2)
         print(quote.text, "Booking still for two.")
 
-        turn = await thread.run("Change my booking to three", context=db)
+        turn = await agent.run("Change my booking to three", thread_id=quote.thread_id, context=db)
         assert turn.interrupt.preview["changes"] == {
             "guests": {"before": 2, "after": 3},
             "totalJPY": {"before": 11500, "after": 15500},
@@ -116,7 +115,7 @@ async def main(path):
         )
         # Simulate the guest approving this exact preview.
         try:
-            await thread.resume(interrupt_id=turn.interrupt.id, approved=True, context=db)
+            await agent.resume(thread_id=turn.thread_id, interrupt_id=turn.interrupt.id, approved=True, context=db)
         except OSError:
             pass
         else:
@@ -124,14 +123,17 @@ async def main(path):
 
     with closing(sqlite3.connect(path)) as db:
         agent = Agent(None, tools=[update], storage=sqlite_store(db), version="booking-v1")
-        restored = agent.thread(id=thread.id)
-        blocked = await restored.run("Change to five", context=db)
+        blocked = await agent.run("Change to five", thread_id=turn.thread_id, context=db)
         assert blocked.error_code == "thread_conflict"
-        result = await restored.resume(
-            interrupt_id=turn.interrupt.id, approved=True, context=db, limits={"token_budget": 0}
+        result = await agent.resume(
+            thread_id=turn.thread_id,
+            interrupt_id=turn.interrupt.id,
+            approved=True,
+            context=db,
+            limits={"token_budget": 0},
         )
         assert result.text == "Booking updated for 3 guests. Total ¥15,500." and result.usage.total_tokens == 0
-        replay = await restored.resume(interrupt_id=turn.interrupt.id, approved=True, context=db)
+        replay = await agent.resume(thread_id=turn.thread_id, interrupt_id=turn.interrupt.id, approved=True, context=db)
         assert replay.finish_reason == "completed" and replay.run_id == turn.run_id and replay.usage.total_tokens == 0
         assert current(db) == (2, 3)
         assert db.execute("SELECT COUNT(receipt) FROM booking").fetchone()[0] == 1

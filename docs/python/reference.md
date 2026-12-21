@@ -26,7 +26,7 @@ Pass a mutable session per chat, or use thread_id to manage history manually (Fa
 thread(*, id=None)
 ```
 
-Start a conversation, or reopen one by a host-authorized ID.
+Bind a new or authorized existing ID. Storage is accessed only on use.
 
 #### `run_streamed`
 
@@ -39,10 +39,26 @@ Yield progress events and a final run.completed event with the Result. Closing c
 #### `run`
 
 ```python
-run(question: str, *, prior=(), **options) -> Result
+run(question: str, *, thread_id: str | None = None, prior=(), **options) -> Result
 ```
 
-Run one turn without retaining history. Supply completed pairs as prior.
+Continue an authorized thread by ID. Without one, only versioned agents start a thread.
+
+#### `pending`
+
+```python
+pending(*, thread_id: str, context=None)
+```
+
+Inspect an authorized thread's live approval without dispatch.
+
+#### `resume`
+
+```python
+resume(*, thread_id: str, interrupt_id, approved: bool, context=None, limits=None)
+```
+
+Apply an explicit decision to an authorized thread.
 
 ### `Interrupt`
 
