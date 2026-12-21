@@ -1,5 +1,5 @@
 import { indexTools } from '../tools/access.js';
-import { toolEntries, type ToolOperation } from '../tools/registry.js';
+import { toolEntries } from '../tools/registry.js';
 import type { DecisionProvider } from '../types/provider.js';
 import type { ModelFacts, Runtime } from '../types/runtime.js';
 import { modelIds } from '../providers/models.js';
@@ -12,7 +12,7 @@ export function isDirect(provider: unknown): provider is Provider {
 
 export function directAssistant(
   provider: Provider,
-  tools: Record<string, ToolOperation<object>> = {},
+  tools: Record<string, object> = {},
   override?: { decide: DecisionProvider; automatic: boolean },
   modelInputBytes?: ModelFacts['modelInputBytes'],
 ): Runtime {

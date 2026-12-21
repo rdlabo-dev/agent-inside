@@ -71,7 +71,7 @@ export interface Runtime {
   measure(): number;
   valid_preview(withRevision: boolean): 0 | 1;
   can_expire(deadline: number, now: number): 0 | 1;
-  resume(approved: boolean, sameTarget: boolean, expired: boolean): number;
+  resume(approved: boolean, expired: boolean): number;
   failure_index(status: number): number;
   retry_after(): number;
   page_slice(utf16_len: number): number;
@@ -80,7 +80,7 @@ export interface Runtime {
   token_sum(total: number, next: number): number;
   token_stop(known: number, limit: number): 0 | 1;
   classify_turn(automatic: boolean, single_model: boolean, has_reads: boolean, keep_choices: boolean): 0 | 1;
-  initial_read(steered: boolean, restored: boolean, observed: boolean): 0 | 1;
+  initial_read(steered: boolean, observed: boolean): 0 | 1;
   route_begin(classified: boolean, routine: boolean, advanced: boolean, confidence: number): number;
   route_offer(tier: number): void;
   route_next(): number;

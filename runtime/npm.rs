@@ -67,7 +67,7 @@ macro_rules! binding {
             println!("  measure(): number;");
             println!("  valid_preview(withRevision: boolean): 0 | 1;");
             println!("  can_expire(deadline: number, now: number): 0 | 1;");
-            println!("  resume(approved: boolean, sameTarget: boolean, expired: boolean): number;");
+            println!("  resume(approved: boolean, expired: boolean): number;");
             println!("  failure_index(status: number): number;");
             println!("  retry_after(): number;");
             println!("  page_slice(utf16_len: number): number;");
@@ -97,7 +97,7 @@ binding! {
     fn token_sum(total: f64, next: f64) -> f64;
     fn token_stop(known: f64, limit: f64) -> bool;
     fn classify_turn(automatic: bool, single_model: bool, has_reads: bool, keep_choices: bool) -> bool;
-    fn initial_read(steered: bool, restored: bool, observed: bool) -> bool;
+    fn initial_read(steered: bool, observed: bool) -> bool;
     fn route_begin(classified: bool, routine: bool, advanced: bool, confidence: f64) -> u32;
     fn route_offer(tier: usize) -> ();
     fn route_next() -> u32;

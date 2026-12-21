@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { chatTools } from './registry.js';
+import { toolEntries } from './registry.js';
 import * as core from '../index.js';
 import { bindTools } from '../tools.js';
 import { tool, ToolKind } from '../index.js';
@@ -24,17 +24,17 @@ test('only an explicit previewInChat shares an approval preview', async () => {
   } as const;
   // @ts-expect-error Static approval is required by default.
   expect(() => tool({ ...options, approval: 'required' })).toThrow(/approval/);
-  expect(Object.keys(chatTools({ book: tool(options) }))).toEqual(['book']);
+  expect(toolEntries({ book: tool(options) }).map(t => t.name)).toEqual(['book']);
   expect(() => tool({ ...options, previewInChat: true } as never)).toThrow();
   const { preview, ...rest } = options;
   const book = tool({ ...rest, previewInChat: preview });
-  expect(Object.keys(chatTools({ book }))).toEqual(['preview_book', 'book']);
+  expect(toolEntries({ book }).map(t => t.name)).toEqual(['preview_book', 'book']);
   const prefix = 'a'.repeat(56);
-  expect(() => core.createAgent({ model: {} as never, tools: { [prefix + 'a']: book, [prefix + 'b']: book } })).toThrow(
+  expect(() => core.createAgent({ model: 'test', tools: { [prefix + 'a']: book, [prefix + 'b']: book } })).toThrow(
     /Duplicate tool/,
   );
   const { book: action } = bindTools({ book });
   expect(await action({}, { context: {} })).toMatchObject({ status: 'confirmation_required' });
   expect(() => tool({ ...options, approval: undefined } as never)).toThrow(/approval/);
-  expect(() => core.createAgent({ model: {} as never, tools: { book, preview_book: book } })).toThrow(/Duplicate tool/);
+  expect(() => core.createAgent({ model: 'test', tools: { book, preview_book: book } })).toThrow(/Duplicate tool/);
 });

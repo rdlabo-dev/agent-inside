@@ -69,5 +69,5 @@ export function turnClassifier(
 }
 
 export function initialRead(observation: Observation, read?: string, observed = false) {
-  if (read && policy().initial_read(!!observation.control?.instructions.length, false, observed)) return read;
+  if (read && policy().initial_read(!!observation.control?.instructions.length, observed)) return read;
 }

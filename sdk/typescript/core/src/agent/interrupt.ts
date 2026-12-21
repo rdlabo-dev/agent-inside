@@ -198,11 +198,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { tools }: R
       const command = state.interrupt;
       const { interruptId, approved } = answer;
       function fail(errorCode: 'invalid_request' | 'forbidden' | 'thread_conflict' | 'internal_error' | 'cancelled') {
-        return finishTurn(
-          id,
-          { usage: { totalTokens: 0, cost: 0, calls: [] }, trace: observation.trace() },
-          { errorCode },
-        );
+        return finishTurn(id, undefined, { errorCode });
       }
       if (!command || command.interruptId !== interruptId) return fail('invalid_request');
       if (command.state === 'claimed')
@@ -214,14 +210,9 @@ export function executionFor(settings: ExecutionConfig | undefined, { tools }: R
       const expired =
         command.state === 'pending' && (!Number.isSafeInteger(command.expiresAt) || command.expiresAt <= Date.now());
       const core = runtimePolicy(command.state);
-      const decision = policyText(core, core.resume(approved, command.interruptId === interruptId, expired));
-      if (decision === 'mismatch') return fail('invalid_request');
+      const decision = policyText(core, core.resume(approved, expired));
       const done = (text: string) =>
-        finishTurn(
-          id,
-          { usage: { totalTokens: 0, cost: 0, calls: [] }, trace: observation.trace() },
-          { text, actionStatus: approved ? 'completed' : 'declined' },
-        );
+        finishTurn(id, undefined, { text, actionStatus: approved ? 'completed' : 'declined' });
       const declined = 'Action declined. No action taken.';
       if (decision === 'acknowledge') return done(approved ? completedAction : declined);
       if (command.state !== 'pending' || !['approve', 'decline', 'expired'].includes(decision))
@@ -323,11 +314,9 @@ export function executionFor(settings: ExecutionConfig | undefined, { tools }: R
               previewJson: encode(error.preview),
             },
           });
-          return finishTurn(
-            id,
-            { usage: { totalTokens: 0, cost: 0, calls: [] }, trace: observation.trace() },
-            { interrupt: { ...interrupt, ...displayPreview(command.name, error.preview) } },
-          );
+          return finishTurn(id, undefined, {
+            interrupt: { ...interrupt, ...displayPreview(command.name, error.preview) },
+          });
         }
         if (error instanceof AccessRevoked) {
           await save('invalidated');

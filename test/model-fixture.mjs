@@ -9,3 +9,16 @@ export function scenarioAgent({ model, ...options }) {
     return createAgent({ ...model, ...options });
   return createAgent({ model, ...options });
 }
+
+// Each evaluation owns a single conversation, including across agent restarts.
+export function singleConversation() {
+  let wire;
+  return {
+    async load() {
+      return wire;
+    },
+    async save(_, state) {
+      wire = state;
+    },
+  };
+}

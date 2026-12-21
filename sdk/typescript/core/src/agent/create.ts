@@ -65,7 +65,7 @@ export function createAgent(input: AgentOptions): unknown {
       input.decide === undefined
         ? undefined
         : { decide: decision(input.decide), automatic: typeof input.decide !== 'function' };
-    return assembleAgent(tools, input, entries => directAssistant(model, entries, override, input.modelInputBytes));
+    return assembleAgent(directAssistant(model, tools, override, input.modelInputBytes), input);
   }
-  return assembleAgent(tools, input, entries => sdkRuntime(input as SdkSettings, entries));
+  return assembleAgent(sdkRuntime(input as SdkSettings, tools), input);
 }

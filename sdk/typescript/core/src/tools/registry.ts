@@ -22,7 +22,6 @@ import { bindOperation, previewRead, ToolKind, type Operation } from './define.j
 
 // Only actions that opt into chat consultation have a derived read.
 const consultations = new WeakMap<object, Resolved>();
-const chatPairs = new WeakMap<object, Map<string, PreviewPair>>();
 type PreviewPair = { read: string; action: string; description: string; pairedRead: string; pairedAction: string };
 
 export const publicOutput = Symbol('public output schema');
@@ -268,47 +267,6 @@ function original<T extends object>(name: string, entry: T): T {
   if (bound.name !== name) throw new TypeError('Cannot rename a bound tool: ' + bound.name);
   return bound.source as T;
 }
-// Derive reads only in the chat snapshot, never for direct binding or MCP.
-export function chatTools(tools: Tools<object>): Tools<object> {
-  const entries = namedTools(tools).map(({ name, entry }) => ({ name, entry, source: consultations.get(entry[bind]) }));
-  const result: Tools<object> = Object.create(null);
-  if (!entries.some(({ source }) => source)) {
-    for (const { name, entry } of entries) result[name] = entry;
-    return result;
-  }
-  const core = policy(JSON.stringify(entries.map(({ name, source }) => [name, source?.description])));
-  const generated: PreviewPair[] | string = JSON.parse(policyText(core, core.chat_previews()));
-  if (typeof generated === 'string') throw new TypeError('Duplicate tool: ' + generated);
-  const pairs = new Map<string, PreviewPair>();
-  for (const pair of generated) {
-    pairs.set(pair.read, pair);
-    pairs.set(pair.action, pair);
-  }
-  for (const { name, entry, source } of entries) {
-    if (source?.kind === ToolKind.Action) {
-      const { read, description } = pairs.get(name)!;
-      result[read] = register(
-        {
-          kind: ToolKind.Read,
-          [previewRead]: true,
-          enabled: source.enabled,
-          description,
-          inputSchema: source.inputSchema,
-          async execute(input: ArgumentsOf<ToolInput>, request: ToolContext<unknown>) {
-            const { preview } = await inspectAction(source, input, request);
-            const { revision: _, ...display } = preview!;
-            return display;
-          },
-        },
-        displaySchema,
-      );
-    }
-    result[name] = entry;
-  }
-  chatPairs.set(result, pairs);
-  return result;
-}
-
 function register(options: Resolved, output?: ToolOperation[typeof publicOutput]): ToolOperation {
   if (bind in options) throw new TypeError('Cannot redefine a registered operation');
   if ('paginate' in options && (options.kind !== ToolKind.Read || typeof options.paginate !== 'boolean'))
@@ -407,12 +365,42 @@ export function namedTools<T extends object>(tools: Record<string, T>) {
   });
 }
 
+// Derive reads only in the chat snapshot, never for direct binding or MCP.
 export function toolEntries<T extends object>(tools: Record<string, T>) {
-  const pairs = chatPairs.get(tools);
-  return namedTools(tools).map(({ name, entry }) => {
+  const entries = namedTools(tools).map(({ name, entry }) => {
+    const key = bind in entry ? entry[bind] : undefined;
+    return { name, entry, action: typeof key === 'function' ? consultations.get(key) : undefined };
+  });
+  function resolve(name: string, entry: T | ToolOperation, pair?: PreviewPair) {
     const operation = bindTool(name, entry, 'model');
-    const pair = pairs?.get(name);
     if (operation && pair) linkDescriptions(operation, pair);
     return { name, entry, operation };
+  }
+  if (!entries.some(({ action }) => action)) return entries.map(({ name, entry }) => resolve(name, entry));
+
+  const core = policy(JSON.stringify(entries.map(({ name, action }) => [name, action?.description])));
+  const generated: PreviewPair[] | string = JSON.parse(policyText(core, core.chat_previews()));
+  if (typeof generated === 'string') throw new TypeError('Duplicate tool: ' + generated);
+  const pairs = new Map(generated.map(pair => [pair.action, pair]));
+  return entries.flatMap(({ name, entry, action }) => {
+    const pair = pairs.get(name);
+    if (!pair || action?.kind !== ToolKind.Action) return [resolve(name, entry)];
+    const { read, description } = pair;
+    const previewReadTool = register(
+      {
+        kind: ToolKind.Read,
+        [previewRead]: true,
+        enabled: action.enabled,
+        description,
+        inputSchema: action.inputSchema,
+        async execute(input: ArgumentsOf<ToolInput>, request: ToolContext<unknown>) {
+          const { preview } = await inspectAction(action, input, request);
+          const { revision: _, ...display } = preview!;
+          return display;
+        },
+      },
+      displaySchema,
+    );
+    return [resolve(read, previewReadTool, pair), resolve(name, entry, pair)];
   });
 }
