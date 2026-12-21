@@ -7,7 +7,7 @@ object Replay {
     private external fun autoClassify(handle: Long, single: Boolean, publicOutput: Boolean, steered: Boolean): Boolean
     private external fun policy(): ByteArray
     private external fun usage(handle: Long): ByteArray
-    private external fun submit(handle: Long, receipt: ByteArray, cancel: Boolean): ByteArray?
+    private external fun submit(handle: Long, receipt: ByteArray?, cancel: Boolean): ByteArray?
     private external fun batchLength(total: Int, measured: Int, bytes: Int): Int
     private external fun summarySpace(before: Int, empty: Int): Int
     private external fun summaryTarget(available: Int): Int
@@ -22,8 +22,8 @@ object Replay {
         val turn = if (probe) configured(args.last().encodeToByteArray(), catalog) else open(args.single().toLong(), catalog)
         check(turn != 0L)
         try {
-            fun send(input: String, cancel: Boolean = false) {
-                val reply = submit(turn, input.encodeToByteArray(), cancel)
+            fun send(input: String?, cancel: Boolean = false) {
+                val reply = submit(turn, input?.encodeToByteArray(), cancel)
                 println(checkNotNull(reply).decodeToString(throwOnInvalidSequence = true))
             }
             if (probe) {
@@ -39,8 +39,11 @@ object Replay {
                 check(autoClassify(turn, false, false, false) == allowed)
                 println(policy().decodeToString(throwOnInvalidSequence = true))
                 println(allowed)
-                send(source.readLine())
-                source.readLine()?.let { send(it, cancel = true) }
+                // EOF before a step or while waiting means there is no unrecorded receipt.
+                source.readLine()?.let { send(it) }
+                val pending = source.readLine()
+                send(pending, cancel = true)
+                send(pending, cancel = true)
                 println(usage(turn).decodeToString(throwOnInvalidSequence = true))
             } else {
                 source.forEachLine { send(it) }

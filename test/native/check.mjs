@@ -110,22 +110,21 @@ for (const limit of [0, 2 ** 31, 2 ** 32 - 1]) {
 // JNI must stop before classification at zero budget and retain the last
 // provider charge when a caller cancels before submitting the response.
 if (host === 'Kotlin') {
-  for (const maxTokens of [0, 10]) {
+  const start = JSON.stringify({ value: null });
+  const receipt = JSON.stringify({ tokens: 3, charge: { cost: 0.02 } });
+  for (const [maxTokens, first, pending] of [[0, start], [10], [10, start], [10, start, receipt]]) {
     const limits = JSON.stringify({ maxTokens });
-    const start = JSON.stringify({ value: null });
-    const pending = JSON.stringify({ tokens: 3, charge: { cost: 0.02 } });
     const probe = Turn.configured(limits, catalog);
     try {
       probe.watch();
-      const lines = [catalog, start];
-      const expected = [probe.canClassify(), JSON.parse(probe.step(start))];
-      if (maxTokens) {
-        lines.push(pending);
-        expected.push(JSON.parse(probe.finish(true, pending)));
-      }
+      const lines = [catalog, first, pending].filter(line => line !== undefined);
+      const expected = [probe.canClassify()];
+      if (first) expected.push(JSON.parse(probe.step(first)));
+      expected.push(JSON.parse(probe.finish(true, pending)));
+      expected.push([]); // Repeated cancellation must not emit events or charge the receipt again.
       expected.push({ ...JSON.parse(probe.usage_summary()), attempts: JSON.parse(probe.attempts()) });
       assert.equal(expected[0], maxTokens > 0);
-      assert.equal(expected.at(-1).totalTokens, maxTokens ? 3 : 0);
+      assert.equal(expected.at(-1).totalTokens, pending ? 3 : 0);
       expected.unshift({ ...policy, classification: prompts.classification, handoff: prompts.handoff });
       assert.deepEqual(run(['--interrupt', limits], lines), expected);
     } finally {

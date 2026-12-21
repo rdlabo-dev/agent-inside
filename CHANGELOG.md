@@ -18,6 +18,10 @@ start with [TypeScript](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/d
    against business records before retrying. A new thread cannot establish
    whether an old write committed.
 2. Keep old snapshots separate. Start new threads in a fresh storage namespace.
+   TypeScript v1 snapshots now allow 1,024 Unicode code points per retained
+   constraint. Older readers count UTF-16 code units and may reject these
+   snapshots. Do not share the new namespace with older builds during
+   rollout or rollback. [Plan a rollback](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/history-internals.md#snapshot-compatibility).
    Do not merge partitions by ID or strip owner fields. Authorize each thread
    ID against the current user and resource before every use. Allocate a fresh
    ID when ownership changes. Conversation scope is gone. OAuth scopes still apply.

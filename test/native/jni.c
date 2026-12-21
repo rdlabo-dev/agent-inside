@@ -76,10 +76,10 @@ JNIEXPORT jbyteArray JNICALL Java_Replay_usage(JNIEnv *env, jobject owner, jlong
 }
 
 JNIEXPORT jbyteArray JNICALL Java_Replay_submit(JNIEnv *env, jobject owner, jlong handle, jbyteArray json, jboolean cancel) {
-    if (!json) return NULL;
+    TurnHandle *turn = (TurnHandle *)(intptr_t)handle;
+    if (!json) return cancel ? copy_json(env, turn_finish(turn, true, NULL, 0)) : NULL;
     jbyte *bytes = (*env)->GetByteArrayElements(env, json, NULL);
     if (!bytes) return NULL;
-    TurnHandle *turn = (TurnHandle *)(intptr_t)handle;
     size_t length = (*env)->GetArrayLength(env, json);
     const char *reply = cancel ? turn_finish(turn, true, (const char *)bytes, length)
                                : turn_step(turn, (const char *)bytes, length);
