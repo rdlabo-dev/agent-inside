@@ -168,168 +168,27 @@ import { actionSdk, lockedStore } from './action-fixture.mjs';
 import { ToolKind, tool } from '@agent-inside/core';
 import { z } from 'zod';
 
-for (const mode of ['valid', 'missing', 'changed', 'expired', 'denied', 'declined', 'recover', 'reconcile']) {
-  test('durable media after a restart: ' + mode, async () => {
-    const conversations = lockedStore(),
-      log = [],
-      files = new Map();
-    let writes = 0,
-      reads = 0;
-    const artifacts = {
-      async put(key, parts, expiresAt) {
-        assert.ok(expiresAt > Date.now());
-        files.set(key, parts);
-      },
-      async get(key) {
-        reads++;
-        return files.get(key);
-      },
-    };
-    const provider = { ...actionSdk(log), media: { stock: { mediaTypes: ['image/png'], maxBytes: 32 } } };
-    const reserve = tool({
-      kind: ToolKind.Action,
-      description: 'Reserve',
-      inputSchema: z.object({ sku: z.string() }),
-      ...((mode === 'reconcile' || mode === 'recover') && { approval: 'not_required' }),
-      preview: () => ({ summary: 'Confirm reserve', revision: 'v1', changes: {} }),
-      execute() {
-        writes++;
-        if (mode === 'reconcile') throw Error('lost receipt');
-        return { ok: true };
-      },
-      reconcile: async () => 'completed',
-    });
-    function create() {
-      return createAgent({
-        provider,
-        tools: { reserve },
-        storage: { conversations, artifacts },
-        execution: { version: 'v1', checkpoints: true },
-      });
-    }
-
-    if (mode === 'recover') {
-      const save = conversations.save;
-      let lost = true;
-      conversations.save = async (key, snapshot) => {
-        if (lost && !JSON.parse(snapshot).state.execution) {
-          lost = false;
-          throw Error('lost final save');
-        }
-        return save(key, snapshot);
-      };
-    }
-    const first = await create()
-      .thread()
-      .run({ content: [{ type: 'text', text: 'Reserve' }, image()] });
-    const row = [...conversations.rows.values()][0];
-    if (mode === 'reconcile' || mode === 'recover') {
-      const thread = create().thread({ id: first.threadId });
-      const runId = row.execution.runId;
-      const original = new Map(files);
-      files.clear();
-      if (mode === 'recover') {
-        assert.equal((await thread.recover(runId)).errorCode, 'thread_conflict');
-        for (const [key, value] of original) files.set(key, value);
-      }
-      assert.equal((await thread.recover(runId)).finishReason, 'completed');
-      assert.equal(writes, 1);
-      assert.equal(reads, mode === 'recover' ? 2 : 0);
-      return;
-    }
-    assert.equal(first.finishReason, 'interrupted');
-    assert.doesNotMatch(JSON.stringify(row), /image\/png|V1hZWg|87,88,89/);
-    if (mode === 'changed') [...files.values()][0][1].data.fill(1);
-    if (mode === 'missing') files.clear();
-    if (mode === 'expired') row.execution.attachment.expiresAt = 0;
-    const thread = create().thread({ id: mode === 'denied' ? crypto.randomUUID() : first.threadId });
-    const before = log.length;
-    const decision = { interruptId: first.interrupt.interruptId, approved: mode !== 'declined' };
-    const result = await thread.resume(decision);
-    if (mode === 'valid') {
-      assert.equal(result.finishReason, 'completed');
-      assert.equal(reads, 1);
-      assert.equal(log.length, before);
-      assert.equal(result.text, 'Action completed.');
-      await thread.resume(decision);
-      assert.equal(writes, 1);
-    } else {
-      assert.equal(reads, ['missing', 'changed'].includes(mode) ? 1 : 0);
-      assert.equal(log.length, before);
-      assert.equal(writes, 0);
-      if (mode !== 'declined') assert.notEqual(result.finishReason, 'completed');
-    }
+test('versioned actions reject attachments before generation or dispatch', async () => {
+  const log = [];
+  const reserve = tool({
+    kind: ToolKind.Action,
+    inputSchema: z.object({ sku: z.string() }),
+    description: 'Reserve',
+    approval: 'not_required',
+    execute: assert.fail,
   });
-}
-
-for (const phase of ['proposal', 'save', 'write', 'immediate write']) {
-  test('expire attachments during ' + phase, async t => {
-    t.mock.timers.enable({ apis: ['Date'], now: 100000 });
-    const log = [],
-      events = [],
-      conversations = lockedStore();
-    let content,
-      writes = 0;
-    if (phase === 'save') {
-      const save = conversations.save;
-      conversations.save = async (key, value) => {
-        await save(key, value);
-        t.mock.timers.tick(61000);
-      };
-    }
-    const reserve = tool({
-      kind: ToolKind.Action,
-      description: 'Reserve',
-      inputSchema: z.object({ sku: z.string() }),
-      ...(phase === 'immediate write' && { approval: 'not_required' }),
-      preview() {
-        if (phase === 'proposal') t.mock.timers.tick(61000);
-        return { summary: 'Reserve', revision: 'v1', changes: {} };
-      },
-      execute() {
-        writes++;
-        t.mock.timers.tick(61000);
-        return { ok: true };
-      },
-    });
-    const thread = createAgent({
-      tools: { reserve },
-
-      provider: { ...actionSdk(log), media: { stock: { mediaTypes: ['image/png'], maxBytes: 32 } } },
-      storage: {
-        conversations,
-        artifacts: {
-          async put(_, parts) {
-            content = parts;
-          },
-          async get() {
-            return content;
-          },
-        },
-      },
-      execution: { checkpoints: true, version: 'v1', ttlMs: 60000 },
-    }).thread();
-    const result = await thread.run({ content: [image()] }, { onEvent: e => events.push(e.type) });
-    if (phase === 'proposal' || phase === 'save') {
-      assert.equal(result.errorCode, 'thread_conflict');
-      assert.equal(events.includes('interrupt.created'), false);
-      assert.equal(conversations.rows.size, phase === 'save' ? 1 : 0);
-      if (phase === 'save') {
-        const next = await thread.run('Next');
-        assert.equal(next.finishReason, 'completed');
-      }
-    } else {
-      const final =
-        phase === 'write' ? await thread.resume({ interruptId: result.interrupt.interruptId, approved: true }) : result;
-      assert.equal(final.finishReason, 'completed');
-      assert.equal(final.text, 'Action completed.');
-      assert.equal(writes, 1);
-      assert.equal([...conversations.rows.values()][0].execution, undefined);
-      assert.equal(log.filter(Array.isArray).length, 1);
-    }
-  });
-}
-
+  const thread = createAgent({
+    provider: actionSdk(log),
+    tools: { reserve },
+    storage: { conversations: lockedStore() },
+    execution: { version: '1' },
+  }).thread();
+  await assert.rejects(
+    thread.run({ content: [{ type: 'text', text: 'Reserve' }, image()] }),
+    /text input|media-capable/,
+  );
+  assert.deepEqual(log, []);
+});
 class MockLanguageModelV2 extends MockLanguageModelV4 {
   specificationVersion = 'v2';
 }

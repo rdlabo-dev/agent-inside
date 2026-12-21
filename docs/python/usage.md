@@ -24,7 +24,6 @@ An unknown total is `None`. Reconcile it with the provider before reusing
 capacity. A missing price is independent of a missing count.
 
 For concurrent requests, [reserve tokens atomically in your application](../architecture.md#account-for-usage-across-requests).
-Pass a fresh allowance when a recovery can call the model again.
 Use `limits={"max_output_tokens": 800}` to cap the output of each generation.
 Custom providers should [report token counts with Metered](providers/README.md#implement-the-provider).
 

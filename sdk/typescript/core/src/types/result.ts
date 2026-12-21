@@ -22,7 +22,7 @@ export interface TurnAccounting<U = TurnUsage> {
 }
 
 interface TurnDetails<I> extends TurnAccounting<Usage> {
-  /** Original execution ID. Keep server-side for recovery. */
+  /** Run ID for server-side tracing and usage accounting. */
   runId: string;
   text: string;
   threadId: I;

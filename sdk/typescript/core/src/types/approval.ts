@@ -6,10 +6,8 @@ export interface InterruptDecision {
   readonly approved: boolean;
 }
 
-/** Configure versioned action approvals and optional recovery checkpoints on a locked thread store. */
+/** Configure versioned action approvals on a locked thread store. */
 export type ExecutionConfig = {
-  /** Persist intermediate results for recovery. */
-  readonly checkpoints?: true;
   /** Change on incompatible handler or schema updates. */
   readonly version: string;
   readonly ttlMs?: number;

@@ -94,7 +94,6 @@ handles both formats.
 The [booking action](tools.md#preview-a-change) receives the stable
 `idempotency_key` for the saved operation. Retry the exact decision after
 a lost response. A claimed write requires receipt reconciliation.
-If you need both IDs before dispatch, [start the thread explicitly](execution.md).
 
 Apply approval permissions to this route. If your app requires additional
 checks on a separate route, accept messages only on the chat route and
@@ -110,7 +109,7 @@ includes both fields and a numeric `status`. Handle the code directly.
 | Status | Code | Next step |
 | --- | --- | --- |
 | 404 | `thread_not_found` | Clear the stale ID for this chat. Let the user start a new conversation. |
-| 409 | `thread_conflict` | Check for a pending decision or a turn to recover. |
+| 409 | `thread_conflict` | Check for a pending decision or an unresolved write. |
 | 422 | `exhausted` | Ask for clarification or review the step limit. |
 | 429 | `budget_exceeded` | Check the available allowance. |
 | 429 | `rate_limited` | Wait before trying again. |
@@ -120,7 +119,7 @@ includes both fields and a numeric `status`. Handle the code directly.
 An unknown ID and a conversation belonging to an unknown conversation both
 return 404. An application exception such as a storage permission failure
 returns 500 without disclosing the exception message. Keep the session ID
-on these failures so the host can recover the turn.
+on these failures so the host can check for a pending decision.
 
 ## Choose public fields
 

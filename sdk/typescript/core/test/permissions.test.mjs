@@ -214,7 +214,7 @@ for (const when of ['generation', 'approval', 'resume']) {
       provider,
       tools: { reserve },
       storage: { conversations: lockedStore() },
-      execution: { version: '1', checkpoints: true },
+      execution: { version: '1' },
     });
     const thread = agent.thread();
     const first = await thread.run('Reserve red', { context });

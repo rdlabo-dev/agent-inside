@@ -33,7 +33,6 @@ export function decisions(
       if (!ledger.canStart()) return undefined;
       return observation.stage(stage, turnSignal, async () => {
         if (turnSignal?.aborted) return undefined;
-        if (input.media) observation.journal?.checkAttachments();
         let result;
         try {
           result = await (turnSignal ? decide(input, turnSignal) : decide(input));
@@ -83,7 +82,7 @@ export function decisions(
       observation.reviewed(verdict);
     }
   }
-  const progress = turnProgress(!!observation.journal?.restored.length);
+  const progress = turnProgress();
   return {
     progress,
     ledger,

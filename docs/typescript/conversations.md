@@ -49,7 +49,7 @@ An evicted ID returns `thread_not_found` before inference.
 
 For persistence use a `ThreadStore` with `load(key)` and
 `save(key, snapshot)`. Treat the key as opaque and persist the opaque string,
-including checkpoints. Runs sharing a store object and key serialize in
+including pending approvals. Runs sharing a store object and key serialize in
 one isolate. Across workers, implement `ThreadStore.withLock` on every
 instance sharing the same backing store. For example, a store backed by
 a service with a keyed exclusive lock can delegate to it.
@@ -66,7 +66,7 @@ const saved = agent.threads({ conversations });
 const thread = saved.thread();
 ```
 
-Use a shared lock for writes, recovery or multiple workers.
+Use a shared lock for writes or multiple workers.
 [Test a restart](store-recipes.md#test-a-restart) locally, then
 [verify locking across workers](store-recipes.md#shared-storage).
 Persist [usage](usage.md) separately.

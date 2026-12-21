@@ -119,15 +119,13 @@ const scenarios = [
 
   ['other', 'retry', 'sales'],
   ['other', 'retry', 'update'],
-  ['other', 'retry', 'sales', true],
-  ['other', 'retry', 'update', true],
   ['other', 'lookup', 'sales'],
   ['stock', 'arguments'],
 ];
 for (const path of ['direct', 'sdk'])
-  for (const [route, repair, rejectedTool, recover] of scenarios) {
+  for (const [route, repair, rejectedTool] of scenarios) {
     const scenario = repair === 'arguments' ? 'after a corrected read returns undefined' : (repair ?? 'without repair');
-    const action = recover ? ' recovers' : ' completes';
+    const action = ' completes';
     test(
       path +
         action +
@@ -196,19 +194,13 @@ for (const path of ['direct', 'sdk'])
         }
         const config = {
           tools,
-          ...(recover && {
-            storage: { conversations: lockedStore() },
-            execution: { version: '1', checkpoints: true },
-          }),
         };
         const agent = scriptedAgent(path, config, decide, next);
-        const thread = recover ? agent.thread() : agent;
-        const first = await thread.run(
+        const thread = agent;
+        const result = await thread.run(
           'How many red bottles are available and how many sold?',
-          recover ? { limits: { maxSteps: 1 } } : repair === 'arguments' ? { limits: { maxSteps: 5 } } : undefined,
+          repair === 'arguments' ? { limits: { maxSteps: 5 } } : undefined,
         );
-        if (recover) assert.equal(first.finishReason, 'max_steps');
-        const result = recover ? await thread.recover(first.runId) : first;
         assert.ok(classified);
         assert.equal(rejected, !!repair);
         const restricted = route === 'other' ? offers.slice(2) : offers;
@@ -289,12 +281,11 @@ for (const path of ['direct', 'sdk']) {
 }
 
 for (const path of ['direct', 'sdk'])
-  for (const scenario of ['clarify', 'blocked', 'refresh', 'recover', 'change date']) {
+  for (const scenario of ['clarify', 'blocked', 'refresh', 'change date']) {
     test(path + ' applies steering before continuing a stale ' + scenario + ' plan', async () => {
       const reads = [];
       const change = scenario === 'change date';
-      const refresh = scenario === 'refresh' || scenario === 'recover' || change;
-      let offline = scenario === 'recover';
+      const refresh = scenario === 'refresh' || change;
       const choice = choice => ({ type: 'choice', choice, confidence: 1 });
       let execution;
       let corrected = false;
@@ -315,7 +306,6 @@ for (const path of ['direct', 'sdk'])
         {
           tools: { stock },
           storage: { conversations: lockedStore() },
-          execution: { version: '1', checkpoints: true },
         },
         async ({ questions }) => {
           if (questions.difficulty)
@@ -328,10 +318,6 @@ for (const path of ['direct', 'sdk'])
         },
         (tools, input) => {
           const content = JSON.stringify(input).replaceAll('\\', '');
-          if (offline && corrected) {
-            offline = false;
-            throw new Error('Disconnected before refreshing');
-          }
           const fresh = content.includes('"quantity":9');
           if (!fresh && (!corrected || refresh || content.includes('Friday')) && tools.some(t => t.name === 'stock'))
             return {
@@ -343,12 +329,10 @@ for (const path of ['direct', 'sdk'])
       );
       const thread = agent.thread();
       execution = thread.runStreamed(refresh ? 'Friday stock?' : 'Stock?', {
-        limits: { maxSteps: scenario === 'recover' ? 2 : 4 },
+        limits: { maxSteps: 4 },
       });
-      const first = await execution.result;
+      const result = await execution.result;
       assert.ok(corrected);
-      if (scenario === 'recover') assert.notEqual(first.finishReason, 'completed');
-      const result = scenario === 'recover' ? await thread.recover(first.runId) : first;
       assert.deepEqual(reads, refresh ? ['Friday', change ? 'Saturday' : 'Friday'] : ['Friday']);
       assert.equal(result.text, '9 bottles');
     });

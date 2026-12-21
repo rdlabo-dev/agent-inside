@@ -277,13 +277,11 @@ class Operations:
             return json.loads(Turn.public_preview(_wire(value)))
         return _page(value, cursor) if paginate else value
 
-    async def action_step(self, request, journal, context, before_execute=None, *, operation, restored_preview=None):
+    async def action_step(self, request, journal, context, before_execute=None, *, operation):
         if "preview" in request:
             call = request["preview"]
             name = call["name"]
             await self.require(name, context)
-            if restored_preview is not None:
-                return restored_preview
             fn = self._handlers[name].preview
             if fn:
                 return await _invoke(fn, **call["args"], **_context_args(fn, context))

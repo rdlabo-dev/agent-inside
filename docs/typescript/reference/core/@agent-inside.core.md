@@ -394,9 +394,9 @@ Attach a conversation store for authorized thread IDs.
 
 ###### Parameters
 
-| Parameter | Type                            | Description                                        |
-| --------- | ------------------------------- | -------------------------------------------------- |
-| `storage` | [`AgentStorage`](#agentstorage) | A thread store or a store with attachment storage. |
+| Parameter | Type                            | Description     |
+| --------- | ------------------------------- | --------------- |
+| `storage` | [`AgentStorage`](#agentstorage) | A thread store. |
 
 ###### Returns
 
@@ -409,10 +409,10 @@ Attach a conversation store for authorized thread IDs.
 ###### Call Signature
 
 ```ts
-threads<E extends ExecutionConfig>(storage: LockedStorage, execution: E & ExactKeys<E, ExecutionConfig> & (keyof Entries<O> extends never ? never : unknown) & (E extends object ? Entries<O> extends Record<string, ToolOperation<never>> ? unknown : never : unknown) & (HasAction<Entries<O>> extends false ? object : unknown)): StoredAgent<Services<Entries<O>>, Capabilities<O, E>>;
+threads<E extends ExecutionConfig>(storage: LockedStorage, execution: E & ExactKeys<E, ExecutionConfig> & (HasAction<Entries<O>> extends false ? never : unknown)): StoredAgent<Services<Entries<O>>, E>;
 ```
 
-Use a store with exclusive locking to support action approvals or checkpoint recovery.
+Use a store with exclusive locking to support action approvals.
 
 ###### Type Parameters
 
@@ -422,14 +422,14 @@ Use a store with exclusive locking to support action approvals or checkpoint rec
 
 ###### Parameters
 
-| Parameter   | Type                                                                                                                                                                                                                                                                                                                                                                         | Description                                                       |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `storage`   | `LockedStorage`                                                                                                                                                                                                                                                                                                                                                              | A store that locks the conversation during each turn.             |
-| `execution` | `E` & `ExactKeys`\<`E`, [`ExecutionConfig`](#executionconfig)\> & (keyof `Entries`\<`O`\> _extends_ `never` ? `never` : `unknown`) & (`E` _extends_ `object` ? `Entries`\<`O`\> _extends_ `Record`\<`string`, [`ToolOperation`](#tooloperation)\<`never`\>\> ? `unknown` : `never` : `unknown`) & (`HasAction`\<`Entries`\<`O`\>\> _extends_ `false` ? `object` : `unknown`) | Versioning, approval and checkpoint settings for durable actions. |
+| Parameter   | Type                                                                                                                                        | Description                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `storage`   | `LockedStorage`                                                                                                                             | A store that locks the conversation during each turn. |
+| `execution` | `E` & `ExactKeys`\<`E`, [`ExecutionConfig`](#executionconfig)\> & (`HasAction`\<`Entries`\<`O`\>\> _extends_ `false` ? `never` : `unknown`) | Versioning and approval settings for durable actions. |
 
 ###### Returns
 
-[`StoredAgent`](#storedagent)\<`Services`\<`Entries`\<`O`\>\>, `Capabilities`\<`O`, `E`\>\>
+[`StoredAgent`](#storedagent)\<`Services`\<`Entries`\<`O`\>\>, `E`\>
 
 ###### Since
 
@@ -1126,9 +1126,6 @@ A conversation handle that keeps the same ID across turns.
 ```ts
 // With interrupts enabled, submit the decision for the displayed preview.
 await thread.resume({ interruptId, approved }, options);
-// With checkpoints enabled, recover after a lost response or discard a safe checkpoint.
-await thread.recover(runId, options);
-await thread.discard(runId, options);
 ```
 
 #### Type Parameters
@@ -1149,12 +1146,18 @@ readonly id: string;
 ##### run
 
 ```ts
-run:
-  | (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, ThreadRunOptions<C>>>) => Promise<RunResult<never, string>>)
-  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<ThreadRunOptions<C>, "output"> & object> & (T extends object ? object : unknown) & object) => Promise<RunResult<InferOutput<S>, string>>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, ThreadRunOptions<C>>>) => Promise<RunResult<never, string>>);
+run: (<S, T>(
+  message: AgentInput | Request,
+  options: T &
+    ExactKeys<T, Omit<ThreadRunOptions<C>, 'output'> & object> &
+    (T extends object ? object : unknown) &
+    object,
+) => Promise<RunResult<InferOutput<S>, string>>) &
+  (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, ThreadRunOptions<C>>>) =>
+    Promise<RunResult<never, string>>);
 ```
 
-Run one turn and inspect finishReason before displaying the reply or requesting approval.
+Run a turn with an output schema. Read output only when finishReason is completed.
 
 ###### Param
 
@@ -1164,9 +1167,9 @@ User input or an HTTP request containing the message.
 
 ###### Param
 
-**args**
+**options**
 
-Turn options. Supply context when required by your tools.
+Context and turn settings, including the schema for the final answer.
 
 ###### Since
 
@@ -1175,12 +1178,18 @@ Turn options. Supply context when required by your tools.
 ##### runStreamed
 
 ```ts
-runStreamed:
-  | (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, ThreadRunOptions<C>>>) => StreamedRun<never, string>)
-  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<ThreadRunOptions<C>, "output"> & object> & (T extends object ? object : unknown) & object) => StreamedRun<InferOutput<S>, string>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, ThreadRunOptions<C>>>) => StreamedRun<never, string>);
+runStreamed: (<S, T>(
+  message: AgentInput | Request,
+  options: T &
+    ExactKeys<T, Omit<ThreadRunOptions<C>, 'output'> & object> &
+    (T extends object ? object : unknown) &
+    object,
+) => StreamedRun<InferOutput<S>, string>) &
+  (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, ThreadRunOptions<C>>>) =>
+    StreamedRun<never, string>);
 ```
 
-Start a turn immediately and return controls for progress, corrections and cancellation.
+Start a turn and follow progress while waiting for the validated output or a stop reason.
 
 ###### Param
 
@@ -1190,9 +1199,9 @@ User input or an HTTP request containing the message.
 
 ###### Param
 
-**args**
+**options**
 
-Turn options. Supply context when required by your tools.
+Context and turn settings, including the schema for the final answer.
 
 ###### Since
 
@@ -1810,12 +1819,12 @@ Successful JSON body or terminal SSE reply, before client validation.
 ### AgentStorage
 
 ```ts
-type AgentStorage = Pick<AssistantStorage, 'artifacts'> & object;
+type AgentStorage = object;
 ```
 
-Conversation storage and optional attachment storage for an agent's threads.
+Conversation storage for an agent's threads.
 
-#### Type Declaration
+#### Properties
 
 ##### conversations
 
@@ -1831,17 +1840,9 @@ conversations: ThreadStore;
 type ExecutionConfig = object;
 ```
 
-Configure versioned action approvals and optional recovery checkpoints on a locked thread store.
+Configure versioned action approvals on a locked thread store.
 
 #### Properties
-
-##### checkpoints?
-
-```ts
-readonly checkpoints?: true;
-```
-
-Persist intermediate results for recovery.
 
 ##### ttlMs?
 

@@ -27,7 +27,7 @@ test('usage records distinguish unknown from zero and survive repeated snapshots
   assert.deepEqual(entries, ledger.total().entries);
 });
 
-test('resume retains logical run ID and never reuses a charge ID', async () => {
+test('resume meters its own run and never reuses a charge ID', async () => {
   const reserve = tool({
     kind: ToolKind.Action,
     description: 'Reserve',
@@ -36,7 +36,7 @@ test('resume retains logical run ID and never reuses a charge ID', async () => {
     execute: () => ({ secret: true }),
   });
   const thread = createAgent({ ...sdkOptions(actionSdk([])), tools: { reserve } })
-    .threads({ conversations: lockedStore() }, { checkpoints: true, version: 'v1' })
+    .threads({ conversations: lockedStore() }, { version: 'v1' })
     .thread();
   const first = await thread.run('Reserve', {
     onEvent() {
@@ -49,7 +49,7 @@ test('resume retains logical run ID and never reuses a charge ID', async () => {
   const entries = [...first.usage.entries, ...next.usage.entries];
   assert.ok(entries.some(e => e.metric === 'tool.dispatch' && e.source === 'reserve'));
   assert.equal(new Set(entries.map(e => e.id)).size, entries.length);
-  assert.ok(entries.every(e => e.runId === first.runId));
+  for (const run of [first, next]) assert.ok(run.usage.entries.every(e => e.runId === run.runId));
   assert.equal(
     entries.filter(e => e.unit === 'token').reduce((sum, e) => sum + e.quantity, 0),
     first.usage.totalTokens + next.usage.totalTokens,

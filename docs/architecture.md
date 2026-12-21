@@ -55,12 +55,11 @@ saving chat history. Each run returns a `RunResult`.
 | Run → usage | Report observed usage even after cancellation, a failed save or a closed stream. Observers never authorize work or settle charges. |
 | Run → transport | Project public responses explicitly. Keep prompts, arguments and execution IDs server-side. |
 
-A checkpoint identifies the original operation. Each new attempt accounts
-only for new work. Give each attempt a unique ID in your application. Recovery rechecks ownership,
-execution version and access. Reconcile uncertain writes before continuing.
+Each attempt accounts for its own work. Recheck ownership, execution
+version and access when resuming. Reconcile uncertain writes before continuing.
 The lifetime includes persistence and lock release even after HTTP headers are sent.
 
-See [recovery](typescript/execution.md), [usage](typescript/usage.md) and [distribution tests](../test/README.md).
+See [approvals](typescript/confirmation.md), [usage](typescript/usage.md) and [distribution tests](../test/README.md).
 The runtime should depend on operation and provider contracts. SDK bindings,
 schema conversion and telemetry export belong at the edges. The current
 [peer matrix](typescript/api.md#compatibility-before-10) describes installed dependencies.

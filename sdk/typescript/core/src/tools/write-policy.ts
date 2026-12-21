@@ -15,13 +15,5 @@ export default {
     "completed": "completed",
     "not_executed": "invalidated",
     "unknown": "conflict"
-  },
-  "recover": {
-    "claimed": "reconcile",
-    "completed": "acknowledge",
-    "declined": "conflict",
-    "expired": "conflict",
-    "invalidated": "conflict",
-    "pending": "approve"
   }
 } as const;

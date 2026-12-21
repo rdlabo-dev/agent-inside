@@ -26,7 +26,7 @@ Pass a mutable session per chat, or use thread_id to manage history manually (Fa
 threads(storage, *, version=None)
 ```
 
-Store completed turns. Supply a version to checkpoint reads and journal actions.
+Store completed turns. Supply a version to enable action approvals.
 
 #### `thread`
 
@@ -119,22 +119,6 @@ resume(*, interrupt_id, approved: bool, context=None, limits=None)
 ```
 
 Approve or decline the exact pending action in this stored conversation. The host rechecks approval.
-
-#### `recover`
-
-```python
-recover(run_id, **options)
-```
-
-Recover a checkpoint by run ID with its original journal. Recovery never grants approval.
-
-#### `discard`
-
-```python
-discard(run_id)
-```
-
-Return True when the matching checkpoint is cleared. A claimed write requires reconciliation.
 
 #### `run_streamed`
 

@@ -48,7 +48,7 @@ Use `limits.timeoutMs` for a fresh time budget on each run.
 With under 1000 ms left, the adapter cancels the run before sending another request.
 Generation, decisions and retries share the remaining time. `timeoutMs`
 caps each generation request and must be at least 1000 ms. The app resolves private tool context after
-checking membership. The core handles JSON, streaming and checkpoint
+checking membership. The core handles JSON, streaming and approval
 delivery. The app selects its accepted HTTP format and maps application
 errors. Supply `limits.tokenBudget` once per run to cover classification, retries, review
 and any summary update.

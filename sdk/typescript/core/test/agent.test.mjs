@@ -376,14 +376,13 @@ test('locked threads expose resume only for catalogs with actions', async () => 
     execute: assert.fail,
   });
   const agent = createAgent({ ...options, tools: { reserve } });
-  for (const settings of [{ version: 'v1' }, { version: 'v1', checkpoints: true }])
-    assert.equal(typeof agent.threads(storage, settings).thread(owner).resume, 'function');
+  assert.equal(typeof agent.threads(storage, { version: 'v1' }).thread(owner).resume, 'function');
+  assert.throws(() => agent.threads(storage, { version: 'v1', checkpoints: true }), /checkpoints/);
   const read = createAgent({
     ...options,
     tools: { stock: tool({ description: 'Stock', execute: () => 1 }) },
   });
-  assert.equal(read.threads(storage, { version: 'v1', checkpoints: true }).thread(owner).resume, undefined);
-  assert.throws(() => read.threads(storage, { version: 'v1' }), /checkpoints/);
+  assert.throws(() => read.threads(storage, { version: 'v1' }), /action/);
 });
 
 test('one agent accepts a new run budget and refuses a misplaced allowance', async () => {

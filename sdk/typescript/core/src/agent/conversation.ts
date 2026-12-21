@@ -2,8 +2,6 @@ import type { ConversationResult, Runtime, ThreadExecution } from '../types/runt
 import type { StreamSignal } from '../types/events.js';
 import { acceptsEvents } from '../transport/delivery.js';
 import { readTurn } from '../transport/input.js';
-import { ExpiredAttachment } from '../conversation/checkpoint.js';
-import { persistInput, restoreInput } from '../conversation/artifacts.js';
 import { checkKeys } from '../utils/options.js';
 import { checkLimitPlacement } from '../usage/invocation.js';
 import { Pause } from '../tools/confirmation.js';
@@ -11,16 +9,15 @@ import type { InterruptDecision } from '../types/approval.js';
 import { decision } from '../utils/decision.js';
 import type { ExecutionServices } from './interrupt.js';
 import { observeRun, RunContext } from './run-context.js';
-import { openCheckpoint, discardCheckpoint, prepareTurn, type RunCommand } from './transition.js';
+import { prepareTurn, type RunCommand } from './transition.js';
 import { start } from '../utils/input.js';
 import type { AgentInput } from '../types/input.js';
 
 import { AccessRevoked } from '../tools/contract.js';
 import { loadAuthorized } from './authorization.js';
 import {
+  type StateStore,
   enqueue,
-  memoryThreadStore,
-  stateStore,
   serialize,
   threadKey,
   validThreadId,
@@ -28,7 +25,6 @@ import {
 } from '../conversation/thread-store.js';
 
 import { Control, controlled } from '../conversation/control.js';
-import type { AssistantStorage } from '../conversation/store.js';
 import {
   resolve,
   priorDialogue,
@@ -48,7 +44,8 @@ function isRequest(message: AgentInput | Request): message is Request {
   return typeof Request !== 'undefined' && message instanceof Request;
 }
 
-type Submission = RunCommand | { kind: 'http'; request: Request; canResume?: boolean };
+type Submission =
+  RunCommand | { kind: 'http'; request: Request; canResume?: boolean; session?: HttpOptions['session'] };
 
 function commandFor(message: AgentInput | Request): Submission {
   return isRequest(message) ? { kind: 'http', request: message } : start(message);
@@ -58,11 +55,11 @@ export function bindAgent(
   runtime: Runtime,
   options: {
     execution?: ExecutionServices;
-    storage?: AssistantStorage;
+    store: StateStore;
     availableTools: ReturnType<typeof import('../tools/access.js').toolAvailability>;
   },
 ) {
-  const store = stateStore(options.storage?.conversations ?? memoryThreadStore());
+  const { store } = options;
   const titles = new Map(runtime.catalog.flatMap(t => (t.title ? [[t.name, t.title] as const] : [])));
 
   function open(id: string | null, fresh: boolean, prior?: ReturnType<typeof priorDialogue>) {
@@ -74,8 +71,6 @@ export function bindAgent(
       emit?: (event: StreamSignal) => void,
       control?: Control,
     ): Promise<RunResult> {
-      if (options.execution?.checkpoints && settings.output !== undefined)
-        throw new InvalidAdmission('Durable execution requires a text turn');
       const request = resolve(settings);
       // Capture limits before awaiting an untrusted request body.
       request.signal = runSignal(
@@ -119,13 +114,11 @@ export function bindAgent(
       if (command.kind === 'start' && !command.input.trim())
         return finishTurn(id, undefined, { errorCode: 'invalid_request' });
       const attachments = command.kind === 'start' ? command.media : undefined;
-      const artifacts = options.storage?.artifacts;
       let tiers: NonNullable<ThreadExecution['media']>['tiers'] | undefined;
       try {
+        if (attachments && execution) throw new UnsupportedMedia('Versioned actions require text input');
         tiers = attachments && (await runtime.mediaTiers?.(attachments));
         if (attachments && !tiers) throw new UnsupportedMedia('Attachments require a media-capable provider');
-        if (attachments && execution && (!execution.checkpoints || !artifacts))
-          throw new UnsupportedMedia('Durable attachments require checkpoints and storage.artifacts');
       } catch (error) {
         if (input.kind === 'http' && error instanceof UnsupportedMedia)
           return finishTurn(id, undefined, { errorCode: 'unsupported_media_type' });
@@ -136,13 +129,12 @@ export function bindAgent(
       async function execute(run: RunContext): Promise<RunResult> {
         const { observation, request } = run;
         observation.titles = titles;
-        observation.interrupts = !!execution?.interrupts;
+        observation.interrupts = !!execution;
         const session = await loadAuthorized(
           lock ? store : undefined,
           lock ?? run.runId,
           request,
           options.availableTools,
-          execution?.checkpoints ? 'checkpoint' : undefined,
         );
         if (!session) return finishTurn(id, undefined, { errorCode: 'forbidden' });
         observation.maxParallelReads = request.limits?.maxParallelReads;
@@ -151,30 +143,17 @@ export function bindAgent(
         if (!fresh && !session.state) return finishTurn(id, undefined, { errorCode: 'thread_not_found' });
         if (fresh && session.state) return finishTurn(id, undefined, { errorCode: 'thread_conflict' });
         observation.reauthorize = session.reauthorize;
-        const policy = execution?.checkpoints;
-        run.restoreIdentity(session.state);
-        let media = attachments && tiers ? { ...attachments, tiers } : undefined;
-        const ready = await prepareTurn(id, command, session, store, execution, observation, async row => {
-          if (!row.attachment) return true;
-          if (!artifacts || !runtime.mediaTiers) return false;
-          const input = await restoreInput(artifacts, session.history, row.attachment, row.message);
-          if (!input) return false;
-          media = { ...input, tiers: await runtime.mediaTiers(input) };
-          return true;
-        });
+        const media = attachments && tiers ? { ...attachments, tiers } : undefined;
+        const ready = await prepareTurn(id, command, session, store, execution, observation);
         if ('finishReason' in ready) return ready;
         const { state = prior, message } = ready;
         signal.throwIfAborted();
-        if (policy)
-          openCheckpoint(policy, store, session, ready, observation, () => {
+        if (execution)
+          observation.boundary = execution.boundary(key, state, () => {
+            // A saved claim must remain reachable even if the first response fails.
+            if (fresh && id && input.kind === 'http' && input.session) input.session.threadId = id;
             fresh = false;
           });
-        if (attachments && artifacts && observation.journal) {
-          const row = observation.journal.row;
-          row.attachment = await persistInput(artifacts, session.history, attachments, row.expiresAt);
-          signal.throwIfAborted();
-          if (row.expiresAt <= Date.now()) return finishTurn(id, undefined, { errorCode: 'thread_conflict' });
-        }
         try {
           result = await runtime.run(
             message,
@@ -190,12 +169,10 @@ export function bindAgent(
         } catch (error) {
           if (error instanceof TurnError && error.cause instanceof AccessRevoked)
             return finishTurn(id, error, { errorCode: 'forbidden' });
-          if (error instanceof TurnError && error.cause instanceof ExpiredAttachment)
-            return finishTurn(id, error, { errorCode: 'thread_conflict' });
           if (error instanceof TurnError && error.cause instanceof Pause) {
             interrupted = error;
             signal.throwIfAborted();
-            if (id === null || !execution?.interrupts) return finishTurn(id, error, { errorCode: 'forbidden' });
+            if (id === null || !execution) return finishTurn(id, error, { errorCode: 'forbidden' });
             try {
               if (observation.reauthorize) await observation.reauthorize();
             } catch (denial) {
@@ -210,7 +187,6 @@ export function bindAgent(
               control?.question(message) ?? message,
               error.cause,
               error,
-              observation.journal,
             );
             if (paused.finishReason !== 'interrupted') return paused;
             fresh = false;
@@ -244,7 +220,7 @@ export function bindAgent(
         request.onEvent,
         signal,
         async observation => {
-          const run = new RunContext(id, observation, request, command, control);
+          const run = new RunContext(id, observation, request, control);
           emit?.(observation.streamStart(run.threadId));
           try {
             const schedule = input.kind === 'http' ? withThreadLock : serialize;
@@ -262,39 +238,17 @@ export function bindAgent(
         emit,
       );
     }
-    async function discard(runId: string, settings: Pick<ExecutionOptions, 'context' | 'signal'> = {}) {
-      checkLimitPlacement(settings);
-      const policy = options.execution?.checkpoints;
-      if (!lock || !policy || !runId || typeof runId !== 'string') return false;
-      checkKeys(settings, ['context', 'signal'], 'discard');
-      const request = resolve(settings);
-      const { signal } = request;
-      return serialize(store, lock, async () => {
-        signal?.throwIfAborted();
-        if (fresh) return false;
-        const session = await loadAuthorized(store, lock, request, options.availableTools, 'discard');
-        if (!session) return false;
-
-        return discardCheckpoint(policy, store, session, runId);
-      });
-    }
     async function pending(settings: Pick<ExecutionOptions, 'context' | 'signal'> = {}) {
       checkKeys(settings, ['context', 'signal'], 'pending');
       const execution = options.execution;
-      if (!lock || !execution?.interrupts) return;
+      if (!lock || !execution) return;
       const request = resolve(settings);
       return serialize(store, lock, async () => {
-        const session = await loadAuthorized(
-          store,
-          lock,
-          request,
-          options.availableTools,
-          execution.checkpoints ? 'checkpoint' : undefined,
-        );
+        const session = await loadAuthorized(store, lock, request, options.availableTools);
         if (session?.state) return execution.pending(session);
       });
     }
-    return { submit, discard, pending };
+    return { submit, pending };
   }
 
   function thread(identity: ThreadOptions = {}) {
@@ -303,7 +257,7 @@ export function bindAgent(
     const existing = identity.id;
     const id = existing === undefined ? crypto.randomUUID() : existing;
     if (id === null) throw new TypeError('A thread requires an ID');
-    const { submit, discard, pending } = open(id, existing === undefined);
+    const { submit, pending } = open(id, existing === undefined);
     function checkThreadOptions(settings: ThreadRunOptions) {
       if ('session' in settings || 'threadId' in settings || 'prior' in settings)
         throw new TypeError('A thread already owns its ID and history');
@@ -319,16 +273,7 @@ export function bindAgent(
     }
     return {
       id,
-      ...(options.execution?.checkpoints && {
-        discard,
-        recover(runId: string, settings: ThreadRunOptions = {}) {
-          checkThreadOptions(settings);
-          if (typeof runId !== 'string' || !runId || 'output' in settings)
-            throw new TypeError('Invalid recovery options');
-          return submit({ kind: 'recover', runId }, settings);
-        },
-      }),
-      ...(options.execution?.interrupts && {
+      ...(options.execution && {
         pending,
         resume(input: InterruptDecision, settings: ThreadRunOptions = {}) {
           checkThreadOptions(settings);
@@ -369,8 +314,8 @@ export function bindAgent(
       if (threadId != null && !validThreadId(threadId))
         return finishTurn(crypto.randomUUID(), undefined, { errorCode: 'thread_not_found' });
       const { submit } = open(threadId === undefined ? crypto.randomUUID() : threadId, threadId == null);
-      const canResume = threadId != null && !!options.execution?.interrupts;
-      return submit({ kind: 'http', request, canResume }, settings, emit, control);
+      const canResume = threadId != null && !!options.execution;
+      return submit({ kind: 'http', request, canResume, session }, settings, emit, control);
     }
     // A streaming response can expose a provisional ID before the first save.
     const response =
@@ -379,7 +324,7 @@ export function bindAgent(
         : (await deliver()).toResponse();
     if (session) {
       if (response.status === 404) delete session.threadId;
-      else if (threadId === undefined && response.ok) {
+      else if (session.threadId === undefined && response.ok) {
         const id = response.headers.get('X-Thread-Id');
         if (id) session.threadId = id;
       }

@@ -43,9 +43,7 @@ with `agent.handle`. For a custom approval route, reopen the saved thread with
 Forward only `{ interruptId, approved }` from the explicit decision UI. The runtime
 rejects extra fields. Never treat a free-text reply as approval.
 
-Use `satisfies Tools<Context>` to preserve each tool’s kind. When checkpoints
-are enabled and the tools might contain only reads, check for `thread.resume`
-before calling it. A read-only map supports recovery alone.
+Use `satisfies Tools<Context>` to preserve each tool’s kind. Versioned threads require at least one action.
 
 The default TTL is five minutes. Change `execution.version` when the
 tool implementation or schema changes incompatibly. Arguments must round-trip
@@ -136,8 +134,7 @@ authoritative business ledger using the same key you forwarded in `execute`.
 Return `completed`, `not_executed` (definitively no effect, including in-flight
 work), or `unknown`. Absence from an eventually consistent index is unknown.
 
-For a claimed operation, submit the original approval again or use
-`thread.recover(runId)` with checkpoints. Under the thread lock, the runtime
+For a claimed approval, submit the original decision again. Under the thread lock, the runtime
 rechecks authorization and the execution version.
 
 Even after expiry, reconciliation only queries the operation status.
@@ -145,6 +142,13 @@ It never invokes the model or retries the write.
 Confirmed outcomes replace the claim with a deterministic receipt. A fresh
 request is required after non-execution. Unknown outcomes, exceptions and
 missing handlers leave the claim blocked. The lookup itself must be safe to repeat.
+
+For an immediate action on a versioned thread, forward the generated
+`idempotencyKey` and implement `reconcile` if the response can be lost.
+If a claim survives a failure, the next message only checks the previous
+outcome. It returns `thread_conflict` and leaves the new request unprocessed.
+Display the outcome before asking for a fresh request. A completed claim
+left by a failed history save needs no lookup.
 
 ## Action replies
 

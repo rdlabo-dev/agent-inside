@@ -28,7 +28,7 @@ Allow up to three generation attempts and 30 seconds for this lookup.
 | `max_retries` | Retries after a retryable generation failure. Zero disables transport retries. Review corrections still count toward `max_steps`. |
 
 Cancellation does not undo a dispatched write.
-[Recover the original run](execution.md) before trying again.
+[Check the original operation](confirmation.md) before trying again.
 
 ## Parallel reads
 

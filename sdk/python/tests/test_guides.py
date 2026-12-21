@@ -180,8 +180,8 @@ class Guides(unittest.IsolatedAsyncioTestCase):
             ((saved_id, operation),) = store.journals
             self.assertEqual(saved_id, session["thread_id"])
             thread = agent.thread(id=session["thread_id"])
-            recovered = await thread.recover(operation, context=ctx)
-            self.assertEqual(recovered.interrupt.id, pending["interruptId"])
+            offer = await thread.pending(context=ctx)
+            self.assertEqual(offer.id, pending["interruptId"])
             booking.commit.assert_not_called()
             decision = {"interruptId": pending["interruptId"], "approved": True}
             for field in ("venue_id", "booking_id", "membership_revision"):

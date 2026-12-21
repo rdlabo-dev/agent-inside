@@ -21,7 +21,7 @@ class Agent:
         self._operations = _Operations(tools)
 
     def threads(self, storage, *, version=None):
-        """Store completed turns. Supply a version to checkpoint reads and journal actions."""
+        """Store completed turns. Supply a version to enable action approvals."""
         if self._storage is not None:
             raise ValueError("Bind storage on the original agent")
         if not callable(storage):
