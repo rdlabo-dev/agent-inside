@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Personal token listings expose only id, label, scopes, optional resourceIds and expiresAt. Auth and MCP now use one verifier contract.
+- **Breaking Auth change.** `auth.tokens.list()` omits `principal`, `credentialVersion` and `resource`. Use the signed-in owner and configured resource to identify the list. Custom `ResourceAuth` implementations must apply scopes when building `context` and omit top-level `scopes`.
 
 - Use AgentStorage for storage and approval configuration. Removed the separate ExecutionConfig export. Runs and usage records share one ID source.
 
