@@ -17,7 +17,8 @@ def chat(create, *, model):
                         {"role": "assistant", "content": entry["assistant"]},
                     ]
                 )
-        rows.append({"role": "user", "content": question})
+        user = {"role": "user", "content": question}
+        rows.append(user)
         for i, entry in enumerate(history):
             if "call" not in entry:
                 continue
@@ -25,18 +26,18 @@ def chat(create, *, model):
             fn = {"name": entry["call"]["name"], "arguments": json.dumps(entry["call"]["args"])}
             rows.append({"role": "assistant", "tool_calls": [{"type": "function", "id": ref, "function": fn}]})
             rows.append({"role": "tool", "tool_call_id": ref, "content": json.dumps(entry["result"])})
-        return rows
+        return rows, user
 
-    async def request(rows, images, *, review=None, **options):
+    async def request(system, question, history, images, *, review=None, **options):
         from ._turn import Turn
 
-        payload = dict(model=model, messages=rows, **options)
+        rows, user = messages(system, question, history)
         if review is not None:
             rows.append(review)
+        payload = dict(model=model, messages=rows, **options)
         if not Turn.allows(0, len(json.dumps(payload).encode()), None, None):
             raise _Limit
         if images:
-            user = next(row for row in reversed(rows) if row["role"] == "user" and row is not review)
             user["content"] = [{"type": "text", "text": user["content"]}] + [
                 {"type": "image_url", "image_url": {"url": f"data:{media};base64,{b64encode(data).decode()}"}}
                 for media, data in images
@@ -70,7 +71,7 @@ def chat(create, *, model):
                     "type": "json_schema",
                     "json_schema": {"name": "answer", "schema": output},
                 }
-            reply, tokens = await request(messages(system, question, history), images, **options)
+            reply, tokens = await request(system, question, history, images, **options)
             if reply is None:
                 return None, tokens
             if not reply.tool_calls:
@@ -85,9 +86,8 @@ def chat(create, *, model):
                 return None, tokens
 
         async def review(self, question, proposal, *, system, history, description, images=()):
-            rows = messages(system, question, history)
             review = {"role": "user", "content": json.dumps({"proposal": proposal, "description": description})}
-            message, tokens = await request(rows, images, review=review)
+            message, tokens = await request(system, question, history, images, review=review)
             verdict = None if message is None or message.tool_calls else (message.content or "").strip()
             return verdict, tokens
 

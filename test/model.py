@@ -18,21 +18,24 @@ async def main():
     def create(*, model, messages, tools=None, response_format=None):
         nonlocal count
         count += 1
-        if count == 4:
+        if count in (1, 5):
             assert "image_url" not in json.dumps(messages) and not response_format
             return Item(choices=[Item(message=Item(content="next", tool_calls=[]))])
-        assert messages[1]["content"][1]["image_url"]["url"] == "data:image/png;base64,AQID"
+        (attached,) = [row["content"] for row in messages if isinstance(row.get("content"), list)]
+        assert attached[0]["text"] == "How much?"
+        assert attached[1]["image_url"]["url"] == "data:image/png;base64,AQID"
         if tools:
             assert response_format["json_schema"]["schema"]["properties"]["total"]["type"] == "integer"
         else:
             assert response_format is None
         fn = Item(name="tables", arguments='{"guests":4}')
         reply = Item(
-            tool_calls=[Item(function=fn)] if count == 1 else [], content='{"total":20000}' if tools else "accept"
+            tool_calls=[Item(function=fn)] if count == 2 else [], content='{"total":20000}' if tools else "accept"
         )
         return Item(choices=[Item(message=reply)], usage=Item(total_tokens=3))
 
     thread = Agent(chat(create, model="local"), tools=[tables]).thread()
+    assert (await thread.run("Hello")).text == "next"
     result = await thread.run("How much?", output=Answer, images=[("image/png", bytes([1, 2, 3]))])
     assert result.output == {"total": 20000} and result.total_tokens == 9
     assert calls == [4]
@@ -49,7 +52,7 @@ async def main():
         pass
     else:
         raise AssertionError("oversize image")
-    assert count == 4
+    assert count == 5
 
     class Price(TypedDict):
         price: float

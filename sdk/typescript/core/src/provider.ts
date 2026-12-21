@@ -4,6 +4,7 @@ import type { LanguageModelV4, LanguageModelV4Prompt, JSONValue } from '@ai-sdk/
 import { handlers, type Read, type Action } from './tool.js'
 
 export type Call = { name: string; args: Record<string, JSONValue> }
+export type Image = { mediaType: string; data: Uint8Array }
 type Entry = { call: Call; result: JSONValue }
 export type Inference = (
   | { generate: string; history: Entry[] }
@@ -20,7 +21,11 @@ function prompt(system: string, question: string, history: Entry[], prior: [stri
       { role: 'assistant', content: [{ type: 'text', text: assistant }] },
     )
   }
-  messages.push({ role: 'user', content: [{ type: 'text', text: question }] })
+  const user: Extract<LanguageModelV4Prompt[number], { role: 'user' }> = {
+    role: 'user',
+    content: [{ type: 'text', text: question }],
+  }
+  messages.push(user)
   for (const [index, { call, result }] of history.entries()) {
     const ref = { toolCallId: 'read' + index, toolName: call.name }
     messages.push(
@@ -28,7 +33,7 @@ function prompt(system: string, question: string, history: Entry[], prior: [stri
       { role: 'tool', content: [{ type: 'tool-result', ...ref, output: { type: 'json', value: result } }] },
     )
   }
-  return messages
+  return { messages, user }
 }
 
 export function modelRequest<C extends object>(
@@ -36,8 +41,9 @@ export function modelRequest<C extends object>(
   question: string,
   visible: Catalog<C>,
   actions: ReadonlyMap<string, Action<C>>,
+  images: readonly Image[],
   output?: z.ZodObject,
-): Parameters<LanguageModelV4['doGenerate']>[0] {
+) {
   const describe = (name: string, tool: Read<C> | Action<C>) => {
     if (handlers in tool)
       return actions.has(name)
@@ -48,25 +54,23 @@ export function modelRequest<C extends object>(
     return tool.description
   }
 
-  const messages = prompt('review' in cmd ? cmd.review : cmd.generate, question, cmd.history, cmd.prior)
+  const { messages, user } = prompt('review' in cmd ? cmd.review : cmd.generate, question, cmd.history, cmd.prior)
+  const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages }
   if ('review' in cmd) {
     const proposal =
       'call' in cmd
         ? { proposal: cmd.call, description: describe(cmd.call.name, visible.get(cmd.call.name)!) }
         : { answer: cmd.answer }
     messages.push({ role: 'user', content: [{ type: 'text', text: JSON.stringify(proposal) }] })
-    return { prompt: messages }
-  }
-  return {
-    prompt: messages,
-    ...(output && {
-      responseFormat: {
-        type: 'json' as const,
+  } else {
+    if (output) {
+      options.responseFormat = {
+        type: 'json',
         name: 'answer',
         schema: output.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
-      },
-    }),
-    tools: [...visible].map(([name, tool]) => ({
+      }
+    }
+    options.tools = [...visible].map(([name, tool]) => ({
       type: 'function',
       name,
       description:
@@ -75,8 +79,14 @@ export function modelRequest<C extends object>(
           ? ''
           : '\nOutput: ' + JSON.stringify(tool.outputSchema.toJSONSchema())),
       inputSchema: tool.inputSchema.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
-    })),
+    }))
   }
+  // Rust budgets binary attachments separately from the serialized text request.
+  const bytes = new TextEncoder().encode(JSON.stringify(options)).length
+  for (const { mediaType, data } of images) {
+    user.content.push({ type: 'file', mediaType, data: { type: 'data', data: data.slice() } })
+  }
+  return { options, bytes }
 }
 
 export function modelResponse<C extends object>(

@@ -70,17 +70,9 @@ class Agent:
         return "Estimate only, without changing anything: " + (fn.__doc__ or name)
 
     async def run(self, question, *, context=None, token_budget=None, on_progress=None, output=None, images=()):
-        if self.actions:
-            return await self.thread().run(
-                question,
-                context=context,
-                token_budget=token_budget,
-                on_progress=on_progress,
-                output=output,
-                images=images,
-            )
-        return await self._drive(
-            question, context, token_budget=token_budget, on_progress=on_progress, output=output, images=images
+        run = self.thread().run if self.actions else self._drive
+        return await run(
+            question, context=context, token_budget=token_budget, on_progress=on_progress, output=output, images=images
         )
 
     async def handle(self, scope, receive, send, *, context=None, token_budget=None):
@@ -278,6 +270,16 @@ class Thread:
 
     async def restore(self, *, context=None):
         return await self._request("restore", context)
+
+    async def _propose(self, name, args, context, approve):
+        offer = await self._request("propose", context, proposal={"name": name, "args": args})
+        if not offer.interrupt:
+            return offer
+        interrupt_id = offer.interrupt.id
+        approved = await resolve(approve(thread_id=self.id, interrupt=offer.interrupt, context=context))
+        if type(approved) is not bool:
+            raise TypeError("Expected a host decision")
+        return await self.resume(interrupt_id=interrupt_id, approved=approved, context=context)
 
     async def _request(self, op, context, question=None, decision=None, proposal=None, **controls):
         async with self._row() as (saved, write):

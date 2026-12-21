@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { LanguageModelV4 } from '@ai-sdk/provider'
-import { modelRequest, modelResponse, type Call, type Inference } from './provider.js'
+import { modelRequest, modelResponse, type Call, type Image, type Inference } from './provider.js'
 import { serve } from './http.js'
 import { handlers } from './tool.js'
 import { conversation, type ThreadStorage } from './thread.js'
@@ -30,8 +30,13 @@ export type Interrupt = {
 }
 type Status = 'completed' | 'declined' | 'not_executed'
 type Decision = { interruptId: string; approved: boolean }
+type Operation =
+  | { op: 'run'; question: string }
+  | { op: 'resume'; decision: Decision }
+  | { op: 'restore' }
+  | { op: 'propose'; proposal: { name: string; args: unknown } }
 type Controls<O extends z.ZodObject = z.ZodObject> = {
-  images?: readonly { mediaType: string; data: Uint8Array }[]
+  images?: readonly Image[]
   output?: O
   tokenBudget?: number
   signal?: AbortSignal
@@ -108,23 +113,17 @@ function runtime<C extends object>({ model, tools = {}, storage, version }: Part
     let { signal } = controls
     if (tokenBudget !== undefined && !tokenCount(tokenBudget)) throw new TypeError('Invalid token budget')
     const { Turn } = await import('../dist/turn.js')
+    const images: Image[] = []
     let imageBytes = 0
-    const images = controls.images
-    for (const { mediaType, data } of images ?? []) {
-      if (
-        !(data instanceof Uint8Array) ||
-        !Turn.image(mediaType, data.byteLength, (imageBytes += data.byteLength), images!.length)
-      )
+    for (const { mediaType, data } of controls.images ?? []) {
+      if (!(data instanceof Uint8Array)) throw new TypeError('Invalid or oversized image')
+      imageBytes += data.byteLength
+      if (!Turn.image(mediaType, data.byteLength, imageBytes, images.length + 1))
         throw new TypeError('Invalid or oversized image')
+      images.push({ mediaType, data: new Uint8Array(data) })
     }
-    const parts = images?.map(({ mediaType, data }) => ({
-      type: 'file' as const,
-      mediaType,
-      data: { type: 'data' as const, data: new Uint8Array(data) },
-    }))
     let output: unknown
-    const encoder = new TextEncoder()
-    const questionBytes = encoder.encode(question).length
+    const questionBytes = new TextEncoder().encode(question).length
     async function loop(): Promise<Result> {
       const turn = new Turn()
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined
@@ -184,23 +183,17 @@ function runtime<C extends object>({ model, tools = {}, storage, version }: Part
           if ('call' in cmd && !catalog.get(cmd.call.name)?.allowed(context)) throw new Error('Access denied')
           const visible =
             'generate' in cmd ? new Map([...catalog].filter(([, tool]) => tool.allowed(context))) : catalog
-          const options = modelRequest(cmd, question, visible, actions, controls.output)
+          const { options, bytes } = modelRequest(cmd, question, visible, actions, images, controls.output)
           signal?.throwIfAborted()
-          const bytes = encoder.encode(JSON.stringify(options)).length
           if (!Turn.allows(questionBytes, bytes, total, tokenBudget))
             return { finishReason: 'limit', text: null }
-          if (parts?.length) {
-            const user = options.prompt[1 + 2 * (cmd.prior?.length ?? 0)]
-            if (user.role !== 'user') throw new TypeError('Missing question')
-            user.content.push(...structuredClone(parts))
-          }
           onProgress?.('generate' in cmd ? 'generate' : 'review')
           signal?.throwIfAborted()
           if (!model) throw new Error('Unexpected inference')
           const result = await model.doGenerate({ ...options, abortSignal: signal })
           total = addUsage(total, result.usage)
           if (
-            images?.length &&
+            images.length &&
             result.warnings?.some(w => w.type === 'unsupported' && /image|file/i.test(w.feature))
           )
             return { finishReason: 'error', text: null }
@@ -230,24 +223,15 @@ function runtime<C extends object>({ model, tools = {}, storage, version }: Part
   }
   function thread(id?: string, signal?: AbortSignal) {
     const row = conversation(storage, id)
-    async function request(
-      op: string,
-      context: C,
-      question?: string,
-      decision?: Decision,
-      controls: Controls = { signal },
-      proposal?: { name: string; args: unknown },
-    ) {
+    async function request(operation: Operation, context: C, controls: Controls = { signal }) {
+      const question = operation.op === 'run' ? operation.question : ''
       return row.locked(async (saved, fresh, save) => {
         const tools = names(context)
         const open = {
           id: row.id,
           saved,
           fresh,
-          op,
-          question,
-          decision,
-          proposal,
+          ...operation,
           tools,
           version,
           actions: Object.fromEntries(
@@ -256,22 +240,19 @@ function runtime<C extends object>({ model, tools = {}, storage, version }: Part
           now: Date.now(),
           nextId: crypto.randomUUID(),
         }
-        const result = await drive(question ?? '', context, controls, { open, save })
+        const result = await drive(question, context, controls, { open, save })
         return row.saved ? { ...result, threadId: row.id } : result
       })
     }
     const propose = (name: string, args: unknown, context: C) =>
-      request('propose', context, undefined, undefined, { signal }, { name, args })
+      request({ op: 'propose', proposal: { name, args } }, context)
     const session = {
       id: row.id,
       run: <O extends z.ZodObject = z.ZodObject>(question: string, ...[options]: RunAccess<C, Controls<O>>) =>
-        request('run', options?.context as C, question, undefined, options) as Promise<Result<z.output<O>>>,
-      resume: (decision: Decision, ...[options]: Access<C>) =>
-        request('resume', options?.context as C, undefined, {
-          interruptId: decision.interruptId,
-          approved: decision.approved,
-        }),
-      restore: (...[options]: Access<C>) => request('restore', options?.context as C),
+        request({ op: 'run', question }, options?.context as C, options) as Promise<Result<z.output<O>>>,
+      resume: ({ interruptId, approved }: Decision, ...[options]: Access<C>) =>
+        request({ op: 'resume', decision: { interruptId, approved } }, options?.context as C),
+      restore: (...[options]: Access<C>) => request({ op: 'restore' }, options?.context as C),
     }
     return { session, propose }
   }

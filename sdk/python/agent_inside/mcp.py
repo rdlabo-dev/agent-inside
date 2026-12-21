@@ -71,17 +71,7 @@ def create_mcp_server(
             raise MCPError(types.INVALID_PARAMS, "Unknown tool")
         try:
             if params.name in actions:
-                thread = agent.thread()
-                offer = await thread._request(
-                    "propose", host, proposal={"name": params.name, "args": params.arguments or {}}
-                )
-                if not offer.interrupt:
-                    raise ValueError("Invalid proposal")
-                interrupt_id = offer.interrupt.id
-                approved = await resolve(approve(thread_id=thread.id, interrupt=offer.interrupt, context=host))
-                if type(approved) is not bool:
-                    raise TypeError("Expected a host decision")
-                outcome = await thread.resume(interrupt_id=interrupt_id, approved=approved, context=host)
+                outcome = await agent.thread()._propose(params.name, params.arguments or {}, host, approve)
                 if not outcome.action_status:
                     raise ValueError("Check the original thread")
                 result = {"status": outcome.action_status, "text": outcome.text}
