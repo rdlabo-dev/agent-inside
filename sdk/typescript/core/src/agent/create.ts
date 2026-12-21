@@ -57,7 +57,6 @@ export function createAgent<const O extends AgentOptions | AgentOptions<never>>(
 ): Agent<ThreadContext<O>, StorageMode<O>>;
 export function createAgent(input: AgentOptions): unknown {
   const { model, tools } = input;
-  const entries = tools as Record<string, ToolOperation<object>> | undefined;
   if (model && (typeof model === 'object' || typeof model === 'function') && 'modelInputBytes' in model)
     throw new TypeError('Set modelInputBytes on createAgent options');
   if (isDirect(model)) {
@@ -66,7 +65,7 @@ export function createAgent(input: AgentOptions): unknown {
       input.decide === undefined
         ? undefined
         : { decide: decision(input.decide), automatic: typeof input.decide !== 'function' };
-    return assembleAgent(directAssistant(model, entries, override, input.modelInputBytes), input);
+    return assembleAgent(directAssistant(model, tools, override, input.modelInputBytes), input);
   }
-  return assembleAgent(sdkRuntime(input as SdkSettings, entries), input);
+  return assembleAgent(sdkRuntime(input as SdkSettings, tools), input);
 }
