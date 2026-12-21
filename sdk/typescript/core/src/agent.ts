@@ -44,31 +44,49 @@ type Command =
   | { complete: string; status: NonNullable<Result['actionStatus']>; actionId: string }
   | { stop: 'error' | 'max_steps' | 'limit' | 'thread_conflict' | 'outcome_unknown' };
 
+type Tools<C> = Record<string, Read<C> | Action<C>>;
 type AgentOptions<C extends object> = {
   version?: string;
   storage?: ThreadStorage;
   model: Model;
   reviewer?: Reviewer;
-  tools?: Record<string, Read<C> | Action<C>>;
+  tools?: Tools<C>;
 };
 
 type ActionOptions<C extends object> = Required<Pick<AgentOptions<C>, 'tools' | 'storage' | 'version'>>;
 type Runtime<C extends object> = ReturnType<typeof runtime<C>>;
-type Chat<C extends object> = Pick<Runtime<C>, 'run' | 'handle'> & {
-  thread(options?: { id?: string }): Pick<ReturnType<Runtime<C>['thread']>, 'id' | 'run'>;
+type Thread<C extends object> = ReturnType<Runtime<C>['thread']>;
+type Chat<C extends object, T = Pick<Thread<C>, 'id' | 'run'>> = Pick<Runtime<C>, 'run' | 'handle'> & {
+  thread(options?: { id?: string }): T;
 };
-type Direct<C extends object> = {
-  run: Runtime<C>['direct'];
-  thread(options: { id: string }): Omit<ReturnType<Runtime<C>['thread']>, 'run'>;
+// A key can be known even when the app chooses its tool at runtime.
+type ProposalFor<K, Tool> = Tool extends Action<never, infer I> ? { name: K; args: z.input<I> } : never;
+type Proposal<T> = { [K in keyof T & string]: ProposalFor<K, T[K]> }[keyof T & string];
+// An open dictionary may be empty. Only a required action guarantees approval methods.
+type KnownAction<T> = string extends keyof T
+  ? never
+  : {
+      [K in keyof T & string]: T[K] extends Action<never> ? K : never;
+    }[keyof T & string];
+type Direct<C extends object, T> = {
+  run(
+    proposal: string extends keyof T ? { name: string; args: unknown } : Proposal<T>,
+    ...options: RunAccess<C, Cancellation>
+  ): Promise<Result>;
+  thread(options: { id: string }): Omit<Thread<C>, 'run'>;
 };
-export function createAgent<C extends object = object>(options: ActionOptions<C> & { model?: never }): Direct<C>;
-export function createAgent<C extends object = object>(
-  options: AgentOptions<C> & { tools?: Record<string, Read<C>> },
+type ChatThread<C extends object, T> = [KnownAction<T>] extends [never]
+  ? Pick<Thread<C>, 'id' | 'run'> & Partial<Thread<C>>
+  : Thread<C>;
+export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
+  options: ActionOptions<C> & { model?: never; tools: T } & (T extends Record<string, Read<C>> ? never : unknown),
+): Direct<C, T>;
+export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
+  options: AgentOptions<C> & ActionOptions<C> & { tools: T },
+): Chat<C, ChatThread<C, T>>;
+export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
+  options: AgentOptions<C> & { tools?: T } & ([KnownAction<T>] extends [never] ? unknown : never),
 ): Chat<C>;
-export function createAgent<C extends object = object>(
-  options: AgentOptions<C> & ActionOptions<C>,
-): Pick<Runtime<C>, 'run' | 'thread' | 'handle'>;
-export function createAgent<C extends object = object>(options: AgentOptions<C>): Chat<C>;
 export function createAgent<C extends object = object>(options: AgentOptions<C> | ActionOptions<C>) {
   const model = 'model' in options ? options.model : undefined;
   if ('decide' in options || (model && 'decide' in model)) throw new TypeError('Use reviewer instead of decide');
@@ -133,7 +151,7 @@ function runtime<C extends object>({ model, reviewer, tools = {}, storage, versi
     const { tokenBudget, onProgress } = controls;
     let { signal } = controls;
     if (tokenBudget !== undefined && !tokenCount(tokenBudget)) throw new TypeError('Invalid token budget');
-    const { Turn } = await import('../dist/turn.js');
+    const { Turn } = await import('#turn');
     const images: Image[] = [];
     let imageBytes = 0;
     for (const { mediaType, data } of controls.images ?? []) {

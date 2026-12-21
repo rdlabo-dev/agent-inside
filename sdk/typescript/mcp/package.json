@@ -14,8 +14,10 @@
   ],
   "dependencies": {
     "@agent-inside/core": "0.0.0",
-    "@modelcontextprotocol/server": "2.5.0",
-    "zod": "4.6.7"
+    "@modelcontextprotocol/server": "2.5.0"
   },
-  "private": false
+  "private": false,
+  "peerDependencies": {
+    "zod": "^4.5.4"
+  }
 }

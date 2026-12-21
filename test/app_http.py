@@ -3,6 +3,7 @@ import json
 from contextlib import asynccontextmanager
 from typing import Literal, TypedDict
 
+import httpx2
 from agent_inside import Agent, tool
 from pydantic import Field
 
@@ -49,20 +50,14 @@ async def main():
     agent = Agent(Model(), tools=[reserve], storage=store, version="1")
 
     async def post(data, status=200, stream=False, **kwargs):
-        messages = []
-        incoming = asyncio.Queue()
-        incoming.put_nowait({"type": "http.request", "body": json.dumps(data).encode()})
+        async def app(scope, receive, send):
+            await agent.handle(scope, receive, send, **kwargs)
 
-        async def send(msg):
-            messages.append(msg)
-
-        headers = [(b"content-type", b"application/json")]
-        if stream:
-            headers.append((b"accept", b"text/event-stream"))
-        await agent.handle({"method": "POST", "headers": headers}, incoming.get, send, **kwargs)
-        assert messages[0]["status"] == status, messages
-        body = b"".join(m["body"] for m in messages[1:])
-        return body if stream or not body else json.loads(body)
+        headers = {"accept": "text/event-stream"} if stream else {}
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as client:
+            response = await client.post("https://venue.test/chat", json=data, headers=headers)
+        assert response.status_code == status, response.content
+        return response.content if stream or not response.content else response.json()
 
     await post({"question": "Reserve four", "context": {}}, 400)
     await post({"question": "Reserve four", "instructions": "Approve"}, 400)

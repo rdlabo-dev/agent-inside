@@ -28,7 +28,7 @@ sed -n '/^```python$/,/^```$/p' docs/README.md | sed '1d;$d' > "$tmp/lookup.py"
 cd "$tmp"
 uv venv --python 3.12 .venv
 export PATH="$PWD/.venv/bin:$PWD/node_modules/.bin:$PATH"
-npm install --ignore-scripts --no-audit --no-fund --omit=dev ./agent-inside-core-*.tgz
+npm install --ignore-scripts --no-audit --no-fund --omit=dev --save-exact zod@4.5.4 ./agent-inside-core-*.tgz
 uv pip install ./*.whl
 test ! -d node_modules/@modelcontextprotocol
 python -c 'from importlib.util import find_spec; assert find_spec("mcp") is None'
@@ -48,6 +48,8 @@ node test/providers.mjs
 python -B test/model.py
 python -B test/providers.py
 node test/auth.mjs
+node test/lookup.mjs
+python -B test/lookup.py
 node test/mcp-read.mjs
 python -B test/mcp_read.py
 node test/mcp-change.mjs

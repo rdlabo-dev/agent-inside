@@ -26,3 +26,9 @@ Use the preview's `revision` in the execution callback in place of `expectedVers
 If a Python action already has a business argument named `revision`, give that input a distinct name in the tool and map it to your service. Review outstanding offers before changing a tool's input contract.
 
 In TypeScript, rename `decide` to `reviewer` on the agent and on custom models that supply a default reviewer. The provider factory names stay the same. Call read tools directly in both languages and declare access with `enabled`. Python's adapter-only `invoke` and `allowed` are now private.
+
+### TypeScript tool inference
+
+Prefer `createAgent({ model, tools, storage, version })`. TypeScript can then check action names and inputs in model-free runs, require storage and a version for known actions, and expose approval methods for a known action thread.
+
+If you previously wrote `createAgent<Context>(...)`, omit the type argument or specify both `createAgent<Context, typeof tools>(...)`. With only `Context`, TypeScript defaults the tool map to a dynamic registry. It cannot catch missing storage or version, misspelled direct action names or invalid direct inputs. Calls to `restore()` and `resume()` may now report TS2722. For a genuinely dynamic registry, check that the method exists before offering approval. The SDK still validates registered tools and inputs at runtime.

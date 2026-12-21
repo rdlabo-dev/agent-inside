@@ -101,3 +101,40 @@ const standard: ReturnType<typeof createAgent> = createAgent({ model: { ...model
 standard.run('Hello');
 standard.handle(request);
 createAgent({ model: connection });
+
+// A registry assembled at runtime may contain only reads.
+declare const registry: Record<
+  string,
+  import('@agent-inside/core').Read<object> | import('@agent-inside/core').Action<object>
+>;
+const dynamic = createAgent({ model, tools: registry, storage, version }).thread();
+// @ts-expect-error check that the registry actually supplied actions first
+dynamic.restore();
+dynamic.restore?.();
+// @ts-expect-error actions need a durable store and a contract version
+createAgent({ model, tools });
+// @ts-expect-error a read-only registry needs a model
+createAgent({ tools: { tables }, storage, version });
+// @ts-expect-error only actions can be proposed
+direct.run({ name: 'booking', args: {} }, { context: guest });
+// @ts-expect-error unknown action
+direct.run({ name: 'typo', args: { guests: 3 } }, { context: guest });
+// @ts-expect-error guests must be numeric
+direct.run({ name: 'update', args: { guests: '3' } }, { context: guest });
+// An application can assemble a read-only registry at runtime.
+createAgent({ model, tools: registry }).run('Tonight?');
+const mixed = { single: registry.single };
+createAgent({ model, tools: mixed, storage, version }).thread().restore?.();
+createAgent({ tools: mixed, storage, version }).run({ name: 'single', args: {} });
+
+// Supplying just the context leaves the registry dynamic.
+const contextual = createAgent<typeof guest>({ model, tools, storage, version }).thread();
+// @ts-expect-error explicit context alone cannot guarantee an action
+contextual.restore({ context: guest });
+const explicit = createAgent<typeof guest, typeof tools>({ model, tools, storage, version });
+explicit.thread().restore({ context: guest });
+// @ts-expect-error a known action needs storage and version even with explicit types
+createAgent<typeof guest, typeof tools>({ model, tools });
+const form = createAgent<typeof guest, typeof tools>({ tools, storage, version });
+// @ts-expect-error an explicitly typed registration still checks the action input
+form.run({ name: 'update', args: { guests: '3' } }, { context: guest });

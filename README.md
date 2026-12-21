@@ -10,7 +10,7 @@ Let users preview changes and approve exactly what gets saved.
 
 This branch is a development build. [Build locally](BUILD.md) or [review migration differences](docs/migration.md).
 
-Run a local lookup without an API key or server in [TypeScript](docs/README.md#typescript) or [Python](docs/README.md#python).
+[Try one lookup in your app, chat and MCP](docs/README.md#compare-chat-and-mcp-offline) without a model key or server.
 
 > This repository began as [Serverless NestJS](https://github.com/rdlabo-dev/agent-inside/tree/3d41b0a/examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
 

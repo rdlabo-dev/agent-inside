@@ -1,10 +1,25 @@
-# Start with a lookup
+# One lookup in your app, chat and MCP
 
 Build the [standalone packages](../BUILD.md) first. These examples work locally with no credentials. The packages at version 0.0.0 are development artifacts. Run Node 24 from the checkout, or use its Python 3.12 virtual environment.
 
+## Compare chat and MCP offline
+
+Run either command from the checkout after setup.
+
+| Language | Command | Change the lookup here |
+| --- | --- | --- |
+| TypeScript | `node test/lookup.mjs` | [tools.ts](../test/tools.ts) |
+| Python | `.venv/bin/python test/lookup.py` | [tools.py](../test/tools.py) |
+
+For four guests, all three paths return **19:00 and 20:00, ¥20,000**. Change the price per guest in the linked function and rerun. The app, the chat answer and the MCP client all pick up the change. The private note stays inside the service.
+
+Only the model is scripted. [TypeScript](../test/lookup.mjs) and [Python](../test/lookup.py) call the tool directly, run the agent and connect a local MCP client. MCP requires an explicit `enabled` policy. Use `true` (Python `True`) only for public data.
+
+## Wrap your own function
+
 ### TypeScript
 
-Save as `lookup.mjs` and run `node lookup.mjs`.
+Use the same Zod 4 installation as your app (4.5.4 or later in the 4.x series). Save as `lookup.mjs` and run `node lookup.mjs`.
 
 ```js
 import { tool } from '@agent-inside/core'
@@ -39,12 +54,6 @@ print(total(4))
 
 Both print **20000**. Call the tool like any function. For a private read, derive the permission from authenticated host context on every call. The [TypeScript](../test/tools.ts) and [Python](../test/tools.py) examples also remove a private note through the public result type.
 
-## Compare chat and MCP offline
-
-Before exposing a read through MCP, explicitly set `enabled` on the tool. Use `true` (Python `True`) only for public data. See the [same lookup in chat and MCP](../README.md#one-lookup-three-ways-to-use-it).
-
-Run `./check.sh` from the root. The same tables tool is invoked directly, through the chat loop and through official MCP clients. The clients verify the public schema and revoke access before a second call. See the [Playground](../playground/README.md) to inspect each step.
-
 ## Continue a conversation
 
 Use `agent.run(question)` for a single question. For follow-ups, start with `thread = agent.thread()` and call `await thread.run(question)` for every turn. Add storage to reopen a thread across requests.
@@ -56,6 +65,14 @@ Start with the [TypeScript](../test/booking.ts) or [Python](../test/booking.py) 
 The thread ID identifies the conversation. The action ID identifies one proposal. Keep the ID shown with the offer and send it back with the decision. A revised offer has a new ID. After a completed change, use the SDK result’s `actionId` (Python `action_id`) to find the service receipt, even after reopening the thread before the next turn.
 
 The [restart tests](../test/journey.py) stop the app before and after a write, then reopen the same thread. If a receipt is missing, resolve the outcome with the original service before retrying. Never infer a booking from generated text.
+
+## Use your existing server
+
+For a Hono app on Workers, mount the agent inside the authenticated route. For example, with the public lookup above, use `app.post('/chat', c => agent.handle(c.req.raw))`. The `workerd` package condition selects a static Wasm import. If you bundle manually, enable that condition and include the imported `.wasm` as a compiled module.
+
+In Python, mount `agent.handle` as an ASGI handler for HTTP requests. For private tools, pass the signed-in user's context on every request. See the [ASGI example](../test/app_http.py) for JSON and streaming responses.
+
+To persist approvals in Node, see the [SQLite implementation](../test/worker.mjs). Each save commits independently under an exclusive lock. The [restart test](../test/journey.py) shows how to recover a lost response without repeating the write.
 
 ## Next steps
 
