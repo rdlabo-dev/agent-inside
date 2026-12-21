@@ -73,7 +73,7 @@ async def _timeout(milliseconds):
     deadline = asyncio.timeout(milliseconds / 1000)
     try:
         async with deadline:
-            yield
+            yield deadline.when()
     except TimeoutError as error:
         if not deadline.expired() or not isinstance(error.__cause__, asyncio.CancelledError):
             raise

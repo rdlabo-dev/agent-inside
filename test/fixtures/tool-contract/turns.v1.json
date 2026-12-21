@@ -167,6 +167,7 @@
       "id": "revoked-decisions",
       "script": "booking",
       "expected": {
+        "wrongId": ["thread_not_found", "thread_not_found"],
         "approve": "thread_not_found",
         "decline": "thread_not_found",
         "preserved": true,

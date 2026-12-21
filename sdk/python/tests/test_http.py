@@ -119,6 +119,17 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(TypeError):
                 await client.post("/chat", json={"message": "table"})
 
+    async def test_deadline_includes_waiting_for_the_request_body(self):
+        async def slow_body():
+            await asyncio.sleep(1)
+            yield b'{"message":"late"}'
+
+        model = Model({"text": "unexpected"})
+        async with self.client(Agent(model), {"limits": {"timeout_ms": 20}}) as client:
+            response = await client.post("/chat", content=slow_body(), headers={"content-type": "application/json"})
+            self.assertEqual(dict(status=response.status_code, code=response.json()["code"]), RECOVERY["deadline"])
+            self.assertFalse(model.requests)
+
     async def test_public_interrupt_and_session_decision(self):
         for accept in ("application/json", "text/event-stream"):
             model = Model({"calls": [{"name": "update", "args": {"guests": 4}}]})

@@ -181,6 +181,10 @@ async def observe(case):
     trace.append("interrupted")
     if name == "revoked-decisions":
         allowed = False
+        wrong = []
+        for approved in (True, False):
+            result = await thread.resume(interrupt_id=uuid.uuid4().hex, approved=approved, context=context)
+            wrong.append(result.error_code)
         approve = await thread.resume(interrupt_id=pending.interrupt.id, approved=True, context=context)
         decline = await thread.resume(interrupt_id=pending.interrupt.id, approved=False, context=context)
         allowed = True
@@ -189,6 +193,7 @@ async def observe(case):
         allowed = False
         replay = await thread.resume(interrupt_id=pending.interrupt.id, approved=False, context=context)
         return dict(
+            wrongId=wrong,
             approve=approve.error_code,
             decline=decline.error_code,
             preserved=preserved,

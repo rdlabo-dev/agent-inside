@@ -156,6 +156,9 @@ class Thread:
         if action and (row is None or not operations.supports_approvals):
             raise _ThreadError("thread_conflict")
         if decision:
+            # Check access before matching an ID, even for refusals.
+            if action:
+                await self._require_current_tools(options.get("context"))
             if action and action.get("next_id") == decision[0]:
                 action.update(pending=action.pop("next_pending"), interrupt_id=action.pop("next_id"))
             if not action or action.get("interrupt_id") != decision[0]:
@@ -289,7 +292,6 @@ class Thread:
             ), None
         messages, journal = await self._prepare(row, question, options, decision)
         if decision and not decision[1]:
-            await self._require_current_tools(options.get("context"))
             record = await journal.load()
             if record["state"] == "pending" and not await _cancel_record(journal, record, "declined"):
                 raise _ThreadError("thread_conflict")

@@ -119,7 +119,7 @@ includes both fields and a numeric `status`. Handle the code directly.
 | 503 | `unavailable` | Check provider availability. |
 | 500 | `internal_error` | Inspect the application and check for a pending operation before retrying. |
 
-A blank or unknown conversation ID returns 404 and clears the session ID. An application exception such as a storage permission failure
+The turn deadline includes reading the request body. A blank or unknown conversation ID returns 404 and clears the session ID. An application exception such as a storage permission failure
 returns 500 without disclosing the exception message. Keep the session ID
 on these failures so the host can check for a pending decision.
 

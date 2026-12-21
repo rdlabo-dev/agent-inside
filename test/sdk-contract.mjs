@@ -312,6 +312,11 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
   assert.deepEqual(writes, []);
   if (id === 'revoked-decisions') {
     allowed = false;
+    const wrongId = [];
+    for (const approved of [true, false]) {
+      const result = await thread.resume({ interruptId: crypto.randomUUID(), approved });
+      wrongId.push(result.errorCode);
+    }
     const approve = await thread.resume({ interruptId, approved: true });
     const decline = await thread.resume({ interruptId, approved: false });
     allowed = true;
@@ -320,6 +325,7 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
     allowed = false;
     const replay = await thread.resume({ interruptId, approved: false });
     return {
+      wrongId,
       approve: approve.errorCode,
       decline: decline.errorCode,
       preserved,
