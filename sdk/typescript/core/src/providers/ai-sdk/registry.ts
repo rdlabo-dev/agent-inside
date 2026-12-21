@@ -3,7 +3,7 @@ import type { AssistantTool } from '../../types/ai-sdk.js';
 import type { AssistantToolSpec } from './projections.js';
 import { checkKeys } from '../../utils/options.js';
 import { checkReads, isRead } from '../../tools/reads.js';
-import { toolEntries, type ToolOperation } from '../../tools/registry.js';
+import { namedTools, bindTool, toolEntries, type ToolOperation } from '../../tools/registry.js';
 
 type HostedTool = Extract<Tool, { type: 'provider'; isProviderExecuted: true }>;
 export type ManagedEntry<C extends object> = ToolOperation<C> | HostedTool | AssistantToolSpec;
@@ -57,10 +57,10 @@ export function registerTools(tools: AssistantTools = {}) {
     } else if ('tool' in entry) {
       checkKeys(entry, ['tool', 'retain', 'references'], 'read');
       const { tool, retain, references } = entry;
-      const [read] = toolEntries({ [name]: tool });
-      if (!read?.operation || !isRead(read.operation))
-        throw new TypeError('Retention requires a public read defined with tool(): ' + name);
-      catalog.push({ ...read.operation, retain, references });
+      const [definition] = namedTools({ [name]: tool });
+      const read = bindTool(name, definition!.entry, 'model');
+      if (!read || !isRead(read)) throw new TypeError('Retention requires a public read defined with tool(): ' + name);
+      catalog.push({ ...read, retain, references });
     } else {
       hosted[name] = hostedTool(name, entry as HostedTool);
     }

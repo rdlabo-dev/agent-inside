@@ -1,6 +1,5 @@
 import { lookup } from '../tools/reads.js';
 import prompts from '../loop/prompts.js';
-import { checkBoundTool } from '../tools/contract.js';
 import { lookupQuestion } from '../routing/questions.js';
 import { replyKind } from '../tools/replies.js';
 import type { StructuredPlan } from '../types/structured-plan.js';
@@ -18,7 +17,6 @@ export function preparePlan(plan: StructuredPlan) {
   const byName = new Map(candidates.map(tool => [tool.name, tool]));
   const readOnly = plan.tools.every(t => lookup in t || replyKind(t));
   const readQuestion = lookupQuestion(candidates, readOnly);
-  for (const tool of plan.tools) checkBoundTool(tool);
   const alternative = candidates.length
     ? {
         tools: candidates,

@@ -52,8 +52,8 @@ function validRequest(input: TokenInput) {
   );
 }
 
-function ownsToken(token: PersonalToken, owner: Principal, resource: string) {
-  return token.resource === resource && JSON.stringify(snapshot(token.principal)) === JSON.stringify(owner);
+function ownsToken(token: PersonalToken, ownerKey: string, resource: string) {
+  return token.resource === resource && JSON.stringify(snapshot(token.principal)) === ownerKey;
 }
 
 export function personalTokens<C extends object>(storage: TokenStore, resource: string, policy: Policy<C>) {
@@ -82,8 +82,9 @@ export function personalTokens<C extends object>(storage: TokenStore, resource: 
     /** List personal tokens for this principal and resource. */
     async list(principal: Principal) {
       const owner = snapshot(principal);
+      const ownerKey = JSON.stringify(owner);
       return (await storage.list(owner))
-        .filter(t => ownsToken(t, owner, resource))
+        .filter(t => ownsToken(t, ownerKey, resource))
         .map(({ id, label, scopes, resourceIds, expiresAt }) => ({
           id,
           label,
@@ -94,9 +95,9 @@ export function personalTokens<C extends object>(storage: TokenStore, resource: 
     },
     /** Remove a token only when it belongs to this principal and resource. */
     async revoke(principal: Principal, id: string) {
-      const owner = snapshot(principal);
+      const ownerKey = JSON.stringify(snapshot(principal));
       const token = await storage.get(id);
-      if (token && ownsToken(token, owner, resource)) await storage.delete(id);
+      if (token && ownsToken(token, ownerKey, resource)) await storage.delete(id);
     },
     async verify(secret: string) {
       const id = await digest(secret);

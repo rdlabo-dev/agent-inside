@@ -81,8 +81,8 @@ export function snapshot(input: Principal): Principal {
   fields.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return Object.freeze(Object.fromEntries(fields)) as Principal;
 }
-export async function resolveAccess<C extends object>(policy: Policy<C>, input: Principal) {
-  const access = await policy.authorize(snapshot(input));
+export async function resolveAccess<C extends object>(policy: Policy<C>, principal: Principal) {
+  const access = await policy.authorize(principal);
   if (!access) return null;
   const { scopes, resourceIds, accessVersion, credentialVersion = accessVersion } = access;
   if (
@@ -93,7 +93,13 @@ export async function resolveAccess<C extends object>(policy: Policy<C>, input: 
     !validId(credentialVersion)
   )
     throw new TypeError('Invalid application access');
-  return { access, scopes: [...new Set(scopes)], resourceIds, accessVersion, credentialVersion };
+  return {
+    access,
+    scopes: [...new Set(scopes)],
+    resourceIds: resourceIds && [...resourceIds],
+    accessVersion,
+    credentialVersion,
+  };
 }
 
 export function bearerChallenge(
@@ -111,28 +117,33 @@ export async function grant<C extends object>(
   identity: Identity,
   metadataUrl?: string,
 ): Promise<AuthenticatedAccess<C> | Response> {
-  if (!validScopes(identity.scopes) || (identity.expiresAt !== undefined && !validExpiry(identity.expiresAt)))
+  const { scopes: issued, expiresAt, credentialVersion, resourceIds: selection } = identity;
+  const granted = Array.isArray(issued) ? [...issued] : undefined;
+  if (!validScopes(granted) || (expiresAt !== undefined && !validExpiry(expiresAt)))
     return new Response('Unauthorized', {
       status: 401,
       headers: { 'WWW-Authenticate': bearerChallenge(metadataUrl, 'invalid_token') },
     });
   const forbidden = () => new Response('Forbidden', { status: 403 });
   try {
-    const current = await resolveAccess(policy, identity.principal);
-    const { resourceIds } = identity;
+    // The verifier may reuse its objects while the host resolves current access.
+    if (selection !== undefined && !Array.isArray(selection)) return forbidden();
+    const principal = snapshot(identity.principal);
+    const resourceIds = selection && Object.freeze([...selection]);
+    const current = await resolveAccess(policy, principal);
     if (
       !current ||
-      current.credentialVersion !== identity.credentialVersion ||
+      current.credentialVersion !== credentialVersion ||
       !validSelection(current.resourceIds, resourceIds)
     )
       return forbidden();
     const available = current.scopes;
-    const scopes = available.filter(scope => identity.scopes.includes(scope));
-    function requestScopes(needed: readonly string[] | undefined) {
+    const scopes = available.filter(scope => granted.includes(scope));
+    const requestScopes = (needed: readonly string[] | undefined) => {
       if (
         !metadataUrl ||
         !validScopes(needed) ||
-        !needed.some(scope => !identity.scopes.includes(scope)) ||
+        !needed.some(scope => !granted.includes(scope)) ||
         !needed.every(scope => available.includes(scope))
       )
         return;
@@ -144,11 +155,11 @@ export async function grant<C extends object>(
           'Cache-Control': 'no-store',
         },
       });
-    }
+    };
     const access = current.access;
     const context = await access.context({
       scopes: Object.freeze(scopes),
-      resourceIds: resourceIds && Object.freeze([...resourceIds]),
+      resourceIds,
     });
     if (!context || typeof context !== 'object') return forbidden();
     const stepUp = metadataUrl ? access.stepUp : undefined;
@@ -156,7 +167,7 @@ export async function grant<C extends object>(
       context,
       ...(access.consumeApproval && { consumeApproval: access.consumeApproval.bind(access) }),
       accessVersion: JSON.stringify([
-        snapshot(identity.principal),
+        principal,
         current.accessVersion,
         current.credentialVersion,
         resourceIds && [...resourceIds].sort(),

@@ -1,4 +1,4 @@
-import { sdkOptions, scenarioAgent as createAgent } from '../test/model-fixture.mjs';
+import { singleConversation, sdkOptions, scenarioAgent as createAgent } from '../test/model-fixture.mjs';
 import { challenges } from './challenges.mjs';
 
 import { tasks } from './cases.mjs';
@@ -48,15 +48,7 @@ export function scenarios(suite) {
 
 // Seed the same synthetic conversation without charging the evaluated provider.
 export async function seed(task) {
-  let wire;
-  const conversations = {
-    async load() {
-      return wire;
-    },
-    async save(_, state) {
-      wire = state;
-    },
-  };
+  const conversations = singleConversation();
   const replies = task.history.map(([, text]) => text);
   const model = sdkOptions(replay({ next: () => ({ text: replies.shift() }) }));
   const thread = createAgent({ model, storage: conversations }).thread();
@@ -66,9 +58,7 @@ export async function seed(task) {
   return {
     id: thread.id,
     storage: {
-      async load() {
-        return wire;
-      },
+      load: conversations.load,
       async save() {},
     },
   };

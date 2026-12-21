@@ -5,6 +5,7 @@ import type { ToolOperation } from '../../tools/registry.js';
 import type { MediaRule, ModelFacts } from '../../types/runtime.js';
 import type { DecisionProvider, Tier } from '../../types/provider.js';
 import { managedRuntime } from './managed.js';
+import type { AssistantTools } from './registry.js';
 import type { AssistantToolSpec } from './projections.js';
 
 // Only the model boundary is structural. Direct clients can emit declarations
@@ -60,7 +61,7 @@ export function decision(value: Judge): DecisionProvider {
   };
 }
 
-export function sdkRuntime(input: SdkSettings, entries?: Record<string, ToolOperation<object>>) {
+export function sdkRuntime(input: SdkSettings, entries?: SdkOptions['tools']) {
   checkKeys(
     input,
     ['model', 'decide', 'media', 'reviewMedia', 'modelInputBytes', 'tools', 'storage', 'version', 'ttlMs'],
@@ -82,5 +83,8 @@ export function sdkRuntime(input: SdkSettings, entries?: Record<string, ToolOper
             decide: decision(reviewMedia.decide),
           },
   };
-  return managedRuntime({ tools: entries, provider, modelInputBytes }, typeof decide !== 'function');
+  return managedRuntime(
+    { tools: entries as AssistantTools | undefined, provider, modelInputBytes },
+    typeof decide !== 'function',
+  );
 }

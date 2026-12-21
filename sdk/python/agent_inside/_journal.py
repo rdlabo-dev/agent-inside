@@ -72,7 +72,7 @@ class _LockedJournal:
         return deepcopy(self._action.get("record"))
 
     async def _replace(self, expected, record):
-        if self.load() != expected:
+        if self._action.get("record") != expected:
             return False
         self._action["record"] = deepcopy(record)
         await self._save()
@@ -81,7 +81,7 @@ class _LockedJournal:
     cancel = _replace
 
     async def pending(self, record):
-        old = self.load()
+        old = self._action.get("record")
         if old and old["state"] != "pending":
             return False
         # The offer and its interrupt ID commit together in Thread._finish.
