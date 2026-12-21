@@ -99,6 +99,13 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(model.requests[2]["history"])
                 self.assertEqual(len(store.records), 1)
 
+    async def test_external_history_requires_an_explicit_run(self):
+        model = Model({"text": "unexpected"})
+        async with self.client(Agent(model), {"prior": [("private", "answer")]}) as client:
+            with self.assertRaises(TypeError):
+                await client.post("/chat", json={"message": "hello"})
+        self.assertFalse(model.requests)
+
     async def test_host_session_commits_first_id_and_drops_stale_ids_without_replay(self):
         model = Model({"text": "four"}, {"text": "six"})
         session = {}

@@ -62,6 +62,8 @@ async def handle(
     **options,
 ):
     """Pass a session to start a chat or an authorized ID to continue one. Versioned agents always use a thread."""
+    if "prior" in options:
+        raise TypeError("Use run with external history")
     if "scope" in options:
         raise TypeError("Authorize the thread ID before calling handle")
     from starlette.responses import JSONResponse, StreamingResponse
