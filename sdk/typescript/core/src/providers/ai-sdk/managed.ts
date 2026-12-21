@@ -118,7 +118,7 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
           live,
           limits,
           routine: models.routine,
-          maxOutputTokens: invocation?.maxOutputTokens,
+          invocation,
           signal,
         });
 
@@ -126,15 +126,11 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
         checkpoint = await advance(memory, signal, inference.summarize);
         const { reply, history } = await runModelTurn(question, restored, {
           progress,
-          observation,
-          signal,
-          media: thread.media,
+          thread,
           start: dialogueStart(checkpoint),
           project: (first, bytes) => projectHistory(first, bytes, checkpoint),
           tools: active,
           hosted: activeHosted,
-          context: thread.context,
-          maxToolOutputBytes: invocation?.maxToolOutputBytes,
           routing: {
             models,
             eligible: thread.media?.tiers,

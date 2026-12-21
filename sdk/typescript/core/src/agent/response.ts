@@ -65,6 +65,7 @@ export function responseRunner(plan: BoundPlan): Runtime['run'] {
       ...plan,
       tools: activeTools,
       invocationLimits: request.limits,
+      ephemeral: request.ephemeral,
       outputContract: request.output,
       instructions:
         [
