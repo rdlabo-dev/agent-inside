@@ -164,3 +164,9 @@ Three repetitions rotate the execution order. A pass requires both the requested
 Scripted calls each report five input and two output tokens to check accounting. The medians include all model calls, serialized prompt/tool/response-format bytes and local elapsed milliseconds. These fixtures measure control flow only. To opt into **paid** measurements, append `--live ./model.mjs` to the three-way command. Supply a trusted local module exporting one configured LanguageModelV4 instance as default. Use a spending-limited key. The two distinct prompts run three times per target, without forced errors. Missing usage yields null. No live credentials are needed in CI.
 
 After the SDK build, run `cd playground && npm ci && npm test && npm run build`. Pyodide loads its matching Pydantic wheels at build time. The browser bundle serves them locally. The walkthrough keeps the reservation on the current thread. Choose **Decline** to continue without a write.
+
+### Application journeys
+
+Run `node test/app-journeys.mjs` after building. These in-memory fixtures cover a booking quote followed by a changed decision, an order on a selected item, and an editable draft with and without screen data. They exercise the SDK without touching a production app or database. The stores only support sequential tests. Use the [host guarantees](#what-the-host-guarantees) in a real application.
+
+For an optional paid pass, run `node test/app-journeys.mjs --live ./model.mjs` with a trusted module exporting a default model and a spending limit enforced by your provider or adapter. This sends synthetic Japanese requests to the model. The same assertions check the approved quantity, saved record, stale decisions and cross-store isolation. The offline suite uses scripted responses and measures no model accuracy.

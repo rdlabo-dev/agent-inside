@@ -35,6 +35,7 @@ python -c 'from importlib.util import find_spec; assert find_spec("mcp") is None
 test "$(node lookup.mjs)" = 20000
 test "$(python lookup.py)" = 20000
 node test/direct.mjs
+node test/app-journeys.mjs
 python -B test/direct.py
 
 npm install --ignore-scripts --no-audit --no-fund ./agent-inside-mcp-*.tgz ./agent-inside-auth-*.tgz

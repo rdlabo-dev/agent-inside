@@ -271,7 +271,10 @@ function runtime<C extends object>({ model, decide, tools = {}, storage, version
   return {
     hasActions: actions.size > 0,
     direct: ({ name, args }: { name: string; args: unknown }, ...[options]: RunAccess<C, { signal?: AbortSignal }>) =>
-      thread(undefined, options?.signal).request({ op: 'propose', proposal: { name, args } }, options?.context as C),
+      thread(undefined, options?.signal).request(
+        { op: 'propose', proposal: { name, args: structuredClone(args) } },
+        options?.context as C,
+      ),
     thread({ id }: { id?: string } = {}) {
       const { id: key, run, resume, restore } = thread(id);
       return { id: key, run, resume, restore };

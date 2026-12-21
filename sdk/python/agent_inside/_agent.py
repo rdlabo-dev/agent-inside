@@ -3,6 +3,7 @@ import json
 import time
 from collections.abc import Callable, Sequence
 from contextlib import asynccontextmanager
+from copy import deepcopy
 from dataclasses import dataclass, replace
 from typing import TypedDict, Unpack
 from uuid import uuid4
@@ -77,7 +78,7 @@ class Agent:
         if self.model is None:
             if not isinstance(question, dict) or set(question) != {"name", "args"} or options or prior is not None:
                 raise TypeError("Expected a direct action with name and args")
-            return await _Thread(self, None)._request({"op": "propose", "proposal": question}, context)
+            return await _Thread(self, None)._request({"op": "propose", "proposal": deepcopy(question)}, context)
         if not isinstance(question, str):
             raise TypeError("Expected a question")
         if self.actions:

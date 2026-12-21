@@ -71,6 +71,7 @@ async def edit_draft():
     @asynccontextmanager
     async def storage(key):
         async def load():
+            edited["guests"] = 4  # Another edit while the original submission waits for storage.
             return rows.get(key)
 
         async def save(data):

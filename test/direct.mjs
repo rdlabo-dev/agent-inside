@@ -52,7 +52,9 @@ await assert.rejects(bad({}));
     },
   };
   const options = { tools: bookingTools, storage, version: '1' };
-  const offer = await createAgent(options).run({ name: 'update', args: edited }, { context });
+  const submitted = createAgent(options).run({ name: 'update', args: edited }, { context });
+  edited.guests = 4; // The form stays editable while storage is loading.
+  const offer = await submitted;
   assert.ok(offer.actionId);
   assert.deepEqual(offer.interrupt.changes.guests, { before: 2, after: 3 });
   const reopened = createAgent(options).thread({ id: offer.threadId });

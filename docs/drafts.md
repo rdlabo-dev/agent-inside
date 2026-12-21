@@ -34,3 +34,40 @@ offer = await actions.run({"name": "update", "args": form.values()}, context=con
 The host selects the action and supplies the authenticated guest's booking context and [scoped store](../BUILD.md#what-the-host-guarantees). Running a named action starts a fresh thread. Reopen it with the returned thread ID to restore or resume the offer. Show its preview of three guests and the new price. No model runs during approval. Only resume after an explicit decision on that preview.
 
 Run the [TypeScript](../test/direct.mjs) and [Python](../test/direct.py) examples with `./check.sh`. Both reopen the saved thread, restore the offer and verify that approval writes three guests exactly once.
+
+## Edit an offer and refresh the screen
+
+An app can keep the form editable while the store loads. A direct action captures its arguments when the SDK starts processing the call. In Python, await the call or schedule the coroutine before continuing. Use a fresh authorized context for each operation.
+
+If the user explicitly chooses to discard the current offer and edit it, decline that offer first. A new chat message alone is ambiguous. Keep the original offer pending until the user makes a decision.
+
+```ts
+const discarded = await thread.resume(
+  { actionId: offer.actionId, approved: false },
+  { context },
+)
+if (discarded.actionStatus === 'declined') {
+  const next = await thread.run('Change it to three guests instead.', { context })
+  // Present the new preview and wait for a separate decision.
+}
+```
+
+Only a confirmed action should trigger a success indicator. After a decision or recovery, refresh the view through the same authorized read the assistant uses.
+
+```ts
+if (result.actionStatus === 'completed') {
+  const current = await bookingTools.booking({}, { context })
+  renderBooking(current)
+}
+```
+
+```python
+if result.action_status == "completed":
+    render_booking(booking(context=context))
+```
+
+A completed conversation turn can be an answer, a question or a refusal. Generated text and draft fields cannot prove that a write occurred. If the refresh fails, retry the read. Never repeat the write to refresh the screen.
+
+Keep the authenticated record in the host context. Scope the thread store to the owner and record, even when two records have identical labels and permissions. Use a revision bound to the target and check it atomically at commit. A screen switch must never retarget an existing approval. For an order, refresh outstanding orders. Inventory changes when goods arrive.
+
+See the [application journeys](../test/app-journeys.mjs) for full examples with synthetic records.
