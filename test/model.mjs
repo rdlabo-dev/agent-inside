@@ -59,6 +59,21 @@ const repair = createAgent({
   },
 });
 assert.deepEqual((await repair.run('price', { output })).output, { total: 20000 });
+// A host validator failure cannot be repaired by another model call.
+let attempts = 0;
+const valid = createAgent({
+  model: {
+    async doGenerate() {
+      attempts++;
+      return { content: [{ type: 'text', text: '{"total":1}' }] };
+    },
+  },
+});
+const broken = output.refine(() => {
+  throw new Error('validator failed');
+});
+assert.equal((await valid.run('price', { output: broken })).finishReason, 'error');
+assert.equal(attempts, 1);
 for (const text of ['{"total":"1"}', 'bad', '']) {
   const agent = createAgent({
     model: {

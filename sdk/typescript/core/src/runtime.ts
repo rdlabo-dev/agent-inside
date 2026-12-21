@@ -152,12 +152,23 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
           if (response === undefined || (controls.output && 'generate' in cmd && !response))
             return { finishReason: 'error', text: null };
           if (controls.output && response && typeof response === 'object' && typeof response.text === 'string') {
+            let raw: unknown;
             try {
-              output = controls.output.parse(JSON.parse(response.text));
-              response.text = JSON.stringify(output);
+              raw = JSON.parse(response.text);
             } catch {
               input = { invalidOutput: true };
               continue;
+            }
+            try {
+              const parsed = controls.output.safeParse(raw);
+              if (!parsed.success) {
+                input = { invalidOutput: true };
+                continue;
+              }
+              output = parsed.data;
+              response.text = JSON.stringify(output);
+            } catch {
+              return { finishReason: 'error', text: null };
             }
           }
           input = response;

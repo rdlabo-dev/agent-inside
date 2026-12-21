@@ -3,6 +3,8 @@ import json
 from types import SimpleNamespace as Item
 from typing import TypedDict
 
+from pydantic import BaseModel, field_validator
+
 from agent_inside import Agent
 from agent_inside.providers import chat
 from tools import calls, tables
@@ -49,6 +51,24 @@ async def main():
 
     fixed = await Agent(chat(repair, model="local"), tools=[tables]).run("price", output=Answer)
     assert fixed.output == {"total": 20000}
+
+    class Broken(BaseModel):
+        total: int
+
+        @field_validator("total")
+        @classmethod
+        def validate_total(cls, value):
+            raise TypeError("validator failed")
+
+    attempts = 0
+
+    def valid(**kwargs):
+        nonlocal attempts
+        attempts += 1
+        return Item(choices=[Item(message=Item(content='{"total":1}', tool_calls=[]))])
+
+    assert (await Agent(chat(valid, model="local")).run("price", output=Broken)).finish_reason == "error"
+    assert attempts == 1
 
     for text in ('{"total":"1"}', "bad", ""):
 

@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import Unpack
 from uuid import uuid4
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from ._callbacks import ChoiceReviewer, resolve
 from ._limits import Limit, check_request, usage
@@ -220,10 +220,16 @@ class Agent:
                     try:
                         # Pydantic accepts non-finite literals and can serialize them as null.
                         raw = json.dumps(json.loads(value["text"]), allow_nan=False)
-                        output = adapter.validate_json(raw, strict=True)
-                        value = {"text": adapter.dump_json(output).decode()}
                     except (TypeError, ValueError):
                         value = {"invalidOutput": True}
+                        continue
+                    try:
+                        output = adapter.validate_json(raw, strict=True)
+                        value = {"text": adapter.dump_json(output).decode()}
+                    except ValidationError:
+                        value = {"invalidOutput": True}
+                    except (TypeError, ValueError):
+                        return Result("error")
 
     async def _model_step(self, cmd, question, context, infer):
         if "screen" in cmd:
