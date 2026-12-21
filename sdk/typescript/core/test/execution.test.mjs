@@ -210,6 +210,40 @@ for (const mode of ['abort', 'expire'])
     assert.equal([...store.rows.values()][0].write, undefined);
   });
 
+test('cancelling a queued pending check skips its storage lock without advancing the queue', async () => {
+  const store = lockedStore();
+  const gate = Promise.withResolvers();
+  let locks = 0;
+  store.withLock = async (_, work) => {
+    locks++;
+    await gate.promise;
+    return work();
+  };
+  const reserve = tool({
+    kind: ToolKind.Action,
+    description: 'Reserve',
+    inputSchema,
+    preview: () => ({ summary: 'Reserve', revision: '1', changes: {} }),
+    execute: () => true,
+  });
+  const thread = register(actionSdk([]), { reserve }, store).thread();
+  const first = thread.pending();
+  const controller = new AbortController();
+  const waiting = thread.pending({ signal: controller.signal }).catch(error => error);
+  controller.abort();
+  const last = thread.pending();
+  try {
+    const result = await Promise.race([waiting, new Promise(resolve => setImmediate(resolve))]);
+    assert.equal(result, controller.signal.reason);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(locks, 1);
+  } finally {
+    gate.resolve();
+    await Promise.all([first, waiting, last]);
+  }
+  assert.equal(locks, 2);
+});
+
 for (const approved of [true, false])
   test('approval ends without inference: ' + approved, async () => {
     const store = lockedStore(),
