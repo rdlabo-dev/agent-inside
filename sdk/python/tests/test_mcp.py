@@ -142,6 +142,8 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             {"tool_metadata": {stock: {"readOnlyHint": False}}},
             {"tool_metadata": {lambda: 0: {}}},
             {"page_size": 0},
+            {"operation": self.fail},
+            {"consume_approval": self.fail, "version": None},
             {"max_result_bytes": 255},
             {"tool_metadata": {stock: {"title": "duplicate"}}},
         ):
@@ -348,8 +350,8 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
             self.fail("writes require the host journal")
 
         tools = [tables, reserve]
-        Agent(None, tools=tools)
-        app = create_mcp_server("restaurant", tools=lambda request: tools, allowed_hosts=["test"])
+        Agent(None, tools=tools, storage=lambda _: None, version="agent-v1")
+        app = create_mcp_server("restaurant", tools=lambda request: tools, allowed_hosts=["test"], version="server-v2")
         async with (
             app.router.lifespan_context(app),
             httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as client,

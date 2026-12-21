@@ -142,7 +142,7 @@ class Thread:
         version = operations.version
         action = self._action
         journal = None
-        if action and (row is None or version is None or not operations.has_actions):
+        if action and (row is None or not operations.supports_approvals):
             raise _ThreadError("thread_conflict")
         if decision:
             if action and action.get("next_id") == decision[0]:
@@ -153,7 +153,7 @@ class Thread:
                 raise _ThreadError("thread_conflict")
             options["run_id"] = action["run_id"]
             question = action["question"]
-        elif row is not None and version is not None and operations.has_actions:
+        elif row is not None and operations.supports_approvals:
             if not isinstance(question, str) or not question.strip():
                 raise ValueError("Expected a question")
             run_id = options.setdefault("run_id", str(uuid.uuid4()))

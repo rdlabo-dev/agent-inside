@@ -25,11 +25,9 @@ class Agent:
                 raise TypeError("Expected a reviewer with a review method")
             model = SimpleNamespace(generate=model.generate, classify=getattr(model, "classify", None), review=review)
         self._model = model
-        self._operations = _Operations(tools)
-        if version is not None:
-            if storage is None:
-                raise ValueError("A contract version requires a thread store")
-            self._operations = self._operations.with_version(version)
+        if version is not None and storage is None:
+            raise ValueError("A contract version requires a thread store")
+        self._operations = _Operations(tools, version=version)
 
     def thread(self, *, id=None) -> Thread:
         """Bind a new or authorized existing ID. Storage is accessed only on use."""
