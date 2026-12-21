@@ -7,7 +7,7 @@ import { inputLimits } from '../../context/live-history.js';
 import { repairs } from '../../loop/repair.js';
 import { languageInstructions } from '../../tools/replies.js';
 import { isRead, evidenceInstructions } from '../../tools/reads.js';
-import { lookupQuestion, readOptions, initialRead } from '../../routing/questions.js';
+import { lookupQuestion, initialRead } from '../../routing/questions.js';
 import { registerTools, type AssistantTools } from './registry.js';
 import { prepareConversation, snapshot, recentWindow } from '../../context/conversation.js';
 import type { Conversation } from '../../context/conversation.js';
@@ -94,13 +94,13 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
         tools: active,
         hosted: activeHosted,
         async route(hasPriorContext) {
-          const { metadata, modelForAttempt } = await driver.route(
+          const { read, modelForAttempt } = await driver.route(
             models,
             automatic,
             {
               hasPriorContext,
               options: {
-                ...readOptions(readQuestion),
+                read: readQuestion,
                 context: state?.recent.length
                   ? { recent: state.recent.slice(-recentWindow).map(classifierMessage) }
                   : undefined,
@@ -108,8 +108,7 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
             },
             thread.media?.tiers,
           );
-          if (!thread.media)
-            progress.selectRead(initialRead(observation, metadata?.read), readQuestion?.keepReadChoices);
+          if (!thread.media) progress.selectRead(initialRead(observation, read), readQuestion?.keepReadChoices);
           return modelForAttempt;
         },
         // The SDK sends system guidance separately from the message history.

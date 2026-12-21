@@ -3,14 +3,14 @@ import { runtime } from '../wasm.js';
 import { routeForTurn } from './route-model.js';
 
 const models = { routine: 'small', reasoning: 'medium', advanced: 'large' };
-it('uses the shared routine threshold and keeps auxiliary decisions', async () => {
+it('uses the shared routine threshold and keeps the selected read', async () => {
   for (const [confidence, expected] of [
     [0.79, 'medium'],
     [0.8, 'small'],
   ] as const) {
-    const classify = async () => ({ choice: 'routine' as const, confidence, metadata: 'stock' });
+    const classify = async () => ({ choice: 'routine' as const, confidence, read: 'stock' });
     const route = await routeForTurn(runtime().core, { models, classify }, 'Compare', true);
-    expect(route.metadata).toBe('stock');
+    expect(route.read).toBe('stock');
     expect(route.modelForAttempt(0)).toBe(expected);
   }
 });

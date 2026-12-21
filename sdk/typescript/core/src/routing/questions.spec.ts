@@ -1,6 +1,6 @@
 import { publicOutput } from '../tools/registry.js';
 import { expect, it } from 'vitest';
-import { lookupQuestion, readOptions, turnClassifier, turnQuestions } from './questions.js';
+import { lookupQuestion, turnClassifier, turnQuestions } from './questions.js';
 
 function read(context: object | undefined) {
   return (context as { dialogue?: { role: string; content: string }[] })?.dialogue;
@@ -27,7 +27,6 @@ it('treats a single question as fresh', () => {
   const { options, hasPriorContext } = turnQuestions(undefined, [{ role: 'user', content: 'hello' }]);
   expect(hasPriorContext).toBe(false);
   expect(options.context).toBeUndefined();
-  expect(options.questions).toEqual({});
 });
 
 it('only projects role and text and never splits an emoji at the boundary', () => {
@@ -58,10 +57,10 @@ it('keeps the fallback local even when other is a selectable read', async () => 
       async () => ({ tokens: 1, answers: { read: { type: 'choice', choice: label, confidence: 1 } } }),
       models,
       true,
-      readOptions(question),
+      { read: question },
     );
     const result = await classify!('choose', false);
-    expect(result?.metadata.read).toBe(label === 'other__' ? undefined : label);
+    expect(result?.read).toBe(label === 'other__' ? undefined : label);
   }
 });
 
@@ -69,14 +68,14 @@ it('preserves explicit decisions and automatic multi-model routing', () => {
   const single = { routine: 'one', reasoning: 'one', advanced: 'one' };
   const decide = async () => undefined;
   const reads = ['stock', 'sales'].map(name => ({ name, description: name, parameters: {} }));
-  expect(turnClassifier(decide, single, true, readOptions(lookupQuestion(reads, true)))).toBeTypeOf('function');
+  expect(turnClassifier(decide, single, true, { read: lookupQuestion(reads, true) })).toBeTypeOf('function');
   const typed = reads.map(read => ({ ...read, [publicOutput]: { type: 'object' } }));
-  const multiple = readOptions(lookupQuestion(typed, true));
+  const multiple = { read: lookupQuestion(typed, true) };
   expect(turnClassifier(decide, single, true, multiple)).toBeUndefined();
   expect(turnClassifier(decide, single, false, multiple)).toBeTypeOf('function');
   expect(turnClassifier(decide, { ...single, advanced: 'two' }, true, multiple)).toBeTypeOf('function');
-  expect(turnClassifier(decide, single, true, readOptions(lookupQuestion(typed, false)))).toBeTypeOf('function');
-  const options = readOptions(undefined);
+  expect(turnClassifier(decide, single, true, { read: lookupQuestion(typed, false) })).toBeTypeOf('function');
+  const options = {};
   expect(turnClassifier(decide, single, true, options)).toBeUndefined();
   expect(turnClassifier(decide, single, false, options)).toBeTypeOf('function');
   expect(turnClassifier(decide, { ...single, advanced: 'two' }, true, options)).toBeTypeOf('function');
