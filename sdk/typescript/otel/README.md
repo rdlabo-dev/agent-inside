@@ -17,10 +17,11 @@ import { createAgent } from '@agent-inside/core';
 import { openTelemetry } from '@agent-inside/otel';
 
 const agent = createAgent({ model, tools });
-await agent.run(message, { onEvent: openTelemetry() });
+const onEvent = openTelemetry();
+await agent.run(message, { onEvent });
 ```
 
-Pass `{ tracer, meter }` to use specific instruments. The observer captures the active context at run start. Run and tool histograms use `gen_ai.invoke_agent.duration` and `gen_ai.execute_tool.duration` in seconds. Inspect stage spans for timing and the `agent.tokens` span attribute for combined token counts. Cancellation closes remaining spans. Tool and model names are visible. Keep identifiers free of user data. Prompts, responses, tenant IDs, arguments and exception messages are omitted.
+Reuse `onEvent` across runs, including concurrent requests. Pass `{ tracer, meter }` to use specific instruments. The observer captures the active context at run start. Run and tool histograms use `gen_ai.invoke_agent.duration` and `gen_ai.execute_tool.duration` in seconds. Inspect stage spans for timing and the `agent.tokens` span attribute for combined token counts. Cancellation closes remaining spans. Tool and model names are visible. Keep identifiers free of user data. Prompts, responses, tenant IDs, arguments and exception messages are omitted.
 
 Telemetry is best effort. Use `turn.usage` for billing and reconcile missing counts with the provider.
 

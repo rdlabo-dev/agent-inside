@@ -2,7 +2,7 @@ import { decision } from '../utils/decision.js';
 import { record } from '../utils/json.js';
 import { withSignal } from './abort.js';
 import { maxAttachmentBytes, maxInputParts, start } from '../utils/input.js';
-import type { AgentInput, InputPart, MediaInput } from '../types/input.js';
+import type { AgentInput, InputPart, UploadMedia } from '../types/input.js';
 
 function requestFormat(request: Request) {
   switch (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()) {
@@ -15,7 +15,7 @@ function requestFormat(request: Request) {
   }
 }
 
-export function requestBody(headers: Headers, body: object, media?: MediaInput) {
+export function requestBody(headers: Headers, body: object, media?: UploadMedia) {
   if (!media) {
     headers.set('Content-Type', 'application/json');
     return JSON.stringify(body);
@@ -27,7 +27,7 @@ export function requestBody(headers: Headers, body: object, media?: MediaInput) 
     if (part.type === 'text') return part;
     const { type, mediaType, data } = part;
     const name = 'part-' + index;
-    form.append(name, new Blob([new Uint8Array(data)], { type: mediaType }), name);
+    form.append(name, data, name);
     return { type, mediaType };
   });
   form.append('body', JSON.stringify({ ...body, message: { content } }));

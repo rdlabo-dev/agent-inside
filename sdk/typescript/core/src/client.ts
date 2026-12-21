@@ -3,7 +3,7 @@ import { withSignal } from './transport/abort.js';
 import type { InterruptDecision } from './types/approval.js';
 import { decision } from './utils/decision.js';
 import { start } from './utils/input.js';
-import type { AgentInput } from './types/input.js';
+import type { ClientInput } from './types/input.js';
 import { requestBody } from './transport/input.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { ClientResult } from './types/wire.js';
@@ -153,12 +153,12 @@ interface ClientOptions {
   headers?: HeadersInit;
 }
 
-function encodeRequest(headers: Headers, input: AgentInput | InterruptDecision, fields?: object) {
+function encodeRequest(headers: Headers, input: ClientInput | InterruptDecision, fields?: object) {
   if (typeof input === 'object' && input && 'interruptId' in input) {
     if (fields !== undefined) throw new TypeError('Expected a decision without extra fields');
     return requestBody(headers, decision(input));
   }
-  const { input: message, media } = start(input);
+  const { input: message, media } = start(input, 'upload');
   if (typeof input !== 'string' && !message) throw new TypeError('Invalid agent input');
   return requestBody(headers, { ...fields, message }, media);
 }
@@ -171,10 +171,12 @@ type SendOptions = {
 };
 /** Send requests to an agent endpoint and receive its replies. */
 export interface AgentClient<R = ClientResult> {
-  /** Send a message or an explicit decision for the displayed preview. */
+  /** Send a message or an explicit decision for the displayed preview. Pass a File or Blob directly.
+   * Supply mediaType for raw bytes or files without a MIME type. See the [attachment guide](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/client-input.md).
+   */
   send(
     ...args:
-      [message: AgentInput, options?: SendOptions] | [decision: InterruptDecision, options?: Omit<SendOptions, 'body'>]
+      [message: ClientInput, options?: SendOptions] | [decision: InterruptDecision, options?: Omit<SendOptions, 'body'>]
   ): Promise<R>;
 }
 /** Create an HTTP client for an agent endpoint. */
@@ -185,7 +187,7 @@ export function createAgentClient<R>(
 export function createAgentClient(options: ClientOptions & { replySchema?: StandardSchemaV1<unknown, unknown> }) {
   checkKeys(options, ['endpoint', 'headers', 'fetch', 'replySchema'], 'agent client');
   return {
-    async send(input: AgentInput | InterruptDecision, settings: SendOptions = {}): Promise<ClientResult<unknown>> {
+    async send(input: ClientInput | InterruptDecision, settings: SendOptions = {}): Promise<ClientResult<unknown>> {
       checkKeys(settings, ['body', 'onProgress', 'signal'], 'send');
       const { body: fields, onProgress, signal } = settings;
       const headers = new Headers(options.headers);

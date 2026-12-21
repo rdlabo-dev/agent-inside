@@ -10,3 +10,15 @@ export interface MediaInput {
   parts: InputPart[];
   bytes: number;
 }
+
+type BlobPart = {
+  readonly type: Exclude<InputPart['type'], 'text'>;
+  readonly data: Blob;
+  readonly mediaType?: string;
+};
+export type ClientInput = string | { readonly content: readonly (InputPart | BlobPart)[] };
+export type UploadPart = Extract<InputPart, { type: 'text' }> | Required<BlobPart>;
+export interface UploadMedia {
+  parts: UploadPart[];
+  bytes: number;
+}

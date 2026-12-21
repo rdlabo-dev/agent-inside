@@ -60,6 +60,10 @@ const replySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ask'), question: z.string() }),
 ]);
 export const screenClient = createAgentClient({ endpoint, replySchema });
+declare const photo: File;
+screenClient.send({ content: [{ type: 'image', data: photo }] });
+// @ts-expect-error Raw bytes have no MIME type.
+screenClient.send({ content: [{ type: 'image', data: new Uint8Array([1]) }] });
 const screen = await screenClient.send('stock?', { body: { store: 'central' } });
 // @ts-expect-error Private context is never a send option.
 screenClient.send('stock?', { context: { store: 'central' } });

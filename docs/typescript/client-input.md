@@ -15,10 +15,15 @@ const client = createAgentClient({ endpoint: '/agent' });
 const reply = await client.send({
   content: [
     { type: 'text', text: 'Read the label.' },
-    { type: 'image', mediaType: 'image/png', data: new Uint8Array(await file.arrayBuffer()) },
+    { type: 'image', data: file },
   ],
 });
 ```
+
+Pass the selected `File` or a `Blob` directly. The client uses its MIME type
+and replaces its filename with a part index. Supply `mediaType` when the
+type is empty or when sending a `Uint8Array`. A conflicting type is rejected
+before upload.
 
 Use `readAgentRequest` from `@agent-inside/core` for a custom endpoint.
 It reads a Fetch `Request` once and returns `{ message, body }`. Pass

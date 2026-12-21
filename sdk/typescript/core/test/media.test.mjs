@@ -27,7 +27,7 @@ function setup(configure = () => {}) {
   const provider = {
     models: { routine: model('small'), reasoning: model('vision'), advanced: model('mixed') },
     media: {
-      vision: { mediaTypes: ['image/png'], maxBytes: 8 },
+      vision: { mediaTypes: ['IMAGE/PNG'], maxBytes: 8 },
       mixed: { mediaTypes: ['image/png', 'audio/wav', 'application/pdf'], maxBytes: 16 },
     },
     decide(input) {
