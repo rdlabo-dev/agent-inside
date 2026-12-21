@@ -29,7 +29,7 @@ export function directAssistant(
   return {
     catalog,
     availableTools: toolAvailability(catalog),
-    supportsMaxOutputTokens: connection.supportsMaxOutputTokens,
+    supportsMaxOutputTokens: !!connection.limitedModels,
     run: responseRunner({ connection, tools: replies }),
   };
 }
