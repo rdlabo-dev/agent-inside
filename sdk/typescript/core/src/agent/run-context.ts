@@ -2,38 +2,19 @@ import type { Observer, StreamSignal } from '../types/events.js';
 import { failureReason, type TurnResult } from './turn.js';
 import { agentError } from '../transport/errors.js';
 import type { AgentErrorCode } from '../types/errors.js';
-import type { Control } from '../conversation/control.js';
 import { Observation } from '../conversation/observation.js';
-import type { ResolvedRequest } from './request.js';
 import type { RunResult } from '../types/result.js';
 
-export class RunContext {
-  readonly request: ResolvedRequest & { signal: AbortSignal };
-  get signal() {
-    return this.request.signal;
-  }
-
-  constructor(
-    readonly threadId: string | null,
-    readonly observation: Observation,
-    request: ResolvedRequest,
-    control?: Control,
-  ) {
-    this.request = { ...request, signal: request.signal ?? new AbortController().signal };
-    observation.control = control;
-  }
-
-  finish(result: TurnResult): RunResult {
-    const usage = { ...result.usage, entries: this.observation.meter.snapshot() };
-    // Approval can dispatch a tool without starting a model ledger.
-    const trace = result.trace.length ? result.trace : this.observation.trace();
-    const run = { ...result, usage, trace, runId: this.observation.runId };
-    // A failed response or save must not erase a dispatched operation.
-    const code = result.errorCode;
-    const text = this.observation.receipt;
-    if (!code || !text) return run;
-    return { ...run, text, toResponse: () => agentError(code, text) };
-  }
+function finish(observation: Observation, result: TurnResult): RunResult {
+  const usage = { ...result.usage, entries: observation.meter.snapshot() };
+  // Approval can dispatch a tool without starting a model ledger.
+  const trace = result.trace.length ? result.trace : observation.trace();
+  const run = { ...result, usage, trace, runId: observation.runId };
+  // A failed response or save must not erase a dispatched operation.
+  const code = result.errorCode;
+  const text = observation.receipt;
+  if (!code || !text) return run;
+  return { ...run, text, toResponse: () => agentError(code, text) };
 }
 
 // Own the entire operation, including the durable write and lock release.
@@ -41,7 +22,7 @@ export class RunContext {
 export async function observeRun(
   observer: Observer | undefined,
   signal: AbortSignal | undefined,
-  work: (run: Observation) => Promise<RunResult>,
+  work: (run: Observation) => Promise<TurnResult>,
   stream?: (event: StreamSignal) => void,
 ): Promise<RunResult> {
   const run = new Observation(observer, stream);
@@ -50,7 +31,7 @@ export async function observeRun(
   let result: RunResult | undefined;
   let errorCode: AgentErrorCode | undefined;
   try {
-    result = await work(run);
+    result = finish(run, await work(run));
     errorCode = result.errorCode;
     return result;
   } catch (error) {

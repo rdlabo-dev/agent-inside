@@ -2,7 +2,7 @@
 // the final permission check. Only Rust can advance from consent to dispatch.
 import { dispatchCall, signature } from '../../sdk/typescript/core/dist/tools/arguments.js';
 import { toolOutcomes } from '../../sdk/typescript/core/dist/tools/outcomes.js';
-import { reconcilers } from '../../sdk/typescript/core/dist/tools/confirmation.js';
+import { operationDetails } from '../../sdk/typescript/core/dist/tools/confirmation.js';
 import { completedAction, operationReceipt } from '../../sdk/typescript/core/dist/tools/receipt.js';
 import { consumeApproval, actionStart } from '../../sdk/typescript/core/dist/tools/terminal.js';
 
@@ -19,7 +19,7 @@ export async function workerAction(request, tools, pending, journal, signal, ste
   }
   if (!(await authorize())) return denied();
   if (request.reconcile) {
-    const reconcile = reconcilers.get(tool);
+    const reconcile = operationDetails.get(tool)?.reconcile;
     if (!reconcile) return conflict();
     const status = await reconcile({ idempotencyKey: journal.operation, abortSignal: signal });
     signal.throwIfAborted();

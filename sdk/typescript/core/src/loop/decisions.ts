@@ -1,3 +1,5 @@
+import { routeForTurn } from '../routing/route-model.js';
+import { turnClassifier } from '../routing/questions.js';
 import { readSummaries, type Read } from '../tools/read-summaries.js';
 import { modelUsage } from '../providers/inference.js';
 import { reviewParameters } from '../tools/arguments.js';
@@ -13,7 +15,7 @@ import type { Memory } from '../context/compaction.js';
 import { retention } from '../context/retention.js';
 import { measureHandoff, summaryInstructions, summaryParts, maxSummaryLength } from '../context/compaction.js';
 import { readChoice } from '../routing/classifier.js';
-import type { DecisionProvider } from '../types/provider.js';
+import type { DecisionProvider, Tier } from '../types/provider.js';
 import { usageLedger } from '../usage/accounting.js';
 import type { Sample } from '../types/usage.js';
 
@@ -89,7 +91,20 @@ export function decisions(
     maxSteps,
     progress,
     ledger,
-    classify: decision('classify'),
+    route<Model>(
+      models: Record<Tier, Model>,
+      automatic: boolean,
+      classification: { options: Parameters<typeof turnClassifier>[3]; hasPriorContext: boolean },
+      eligible?: readonly Tier[],
+    ) {
+      const classify = turnClassifier(decision('classify'), models, automatic, classification.options);
+      return routeForTurn(
+        progress.core,
+        { models, eligible, classify, onRoute: ledger.route },
+        question,
+        classification.hasPriorContext,
+      );
+    },
     generation(input: Pick<Parameters<typeof turnGeneration>[0], 'live' | 'limits'>) {
       return turnGeneration({
         ...input,

@@ -1,4 +1,5 @@
-import { implicitInputs, bindEntry, type ReadCall } from './call.js';
+import { operationDetails } from './confirmation.js';
+import { bindEntry, type ReadCall } from './call.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import {
   finalOutput,
@@ -350,7 +351,8 @@ function register(options: Resolved, output?: ToolOperation[typeof publicOutput]
     [bind](name: string, io: SchemaView) {
       const operation = bindOperation({ ...definition, name }, io);
       if (definition.enabled !== undefined) Object.assign(operation, { [availability]: definition.enabled });
-      if (implicit) implicitInputs.add(operation);
+      if (implicit && io === 'input')
+        operationDetails.set(operation, { ...operationDetails.get(operation), implicit: true });
       if (definition.title) Object.assign(operation, { title: definition.title });
       // Chat summaries describe a single record shape, never a page union.
       if (io === 'model' && !paginate && definition.kind === ToolKind.Read && output) {

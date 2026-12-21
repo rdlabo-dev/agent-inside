@@ -1,7 +1,7 @@
 import type { Pending } from '../types/approval.js';
 import { jsonSnapshot, canonicalJson } from '../utils/json.js';
 import writePolicy from './write-policy.js';
-import type { ToolContext } from '../types/tool.js';
+import type { ToolCall, ToolContext } from '../types/tool.js';
 import type { ToolPreview } from './preview.js';
 
 export class RenewApproval extends Error {
@@ -58,13 +58,16 @@ export type Reconcile<C> = (request: {
   context: C;
   abortSignal?: AbortSignal;
 }) => Receipt | Promise<Receipt>;
-export const reconcilers = new WeakMap<object, Reconcile<unknown>>();
-export const resumable = new WeakMap<
-  object,
-  (
+// Only the registered operation itself carries these host capabilities.
+export interface OperationDetails {
+  implicit?: true;
+  preview?: (call: ToolCall, ctx: unknown) => Promise<{ preview: Omit<ToolPreview, 'revision'>; hash: string }>;
+  reconcile?: Reconcile<unknown>;
+  resume?: (
     command: Pending & { preview: ToolPreview },
     context: ToolContext<unknown>,
     claim: () => Promise<void>,
     start: () => void,
-  ) => Promise<string | false>
->();
+  ) => Promise<string | false>;
+}
+export const operationDetails = new WeakMap<object, OperationDetails>();

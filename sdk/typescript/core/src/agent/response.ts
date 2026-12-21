@@ -1,9 +1,9 @@
+import { failedTurn } from '../loop/provider-turn.js';
 import { descriptionOf, pairedDescription } from '../tools/contract.js';
 import { operationReceipt } from '../tools/receipt.js';
 import type { bindOperation } from '../tools/define.js';
 import { snapshot } from '../context/conversation.js';
 import type { Runtime } from '../types/runtime.js';
-import { errorMessage, type AgentErrorCode } from '../types/errors.js';
 import { observations } from '../tools/reads.js';
 import type { Fact, Observer } from '../tools/reads.js';
 import { prepareDialogue } from '../conversation/store.js';
@@ -11,13 +11,12 @@ import { isOperation } from '../tools/terminal.js';
 import type { ReadTool } from '../types/tool.js';
 import { answerRead, lookup, checkReads, isRead, evidenceInstructions } from '../tools/reads.js';
 import { isBuiltinReply, jsonReplies, replyKind, replyTools } from '../tools/replies.js';
-import type { TextReply } from '../tools/replies.js';
-import { structuredRuntime } from './structured.js';
+import { runStructuredTurn } from './structured.js';
 import type { ConnectedPlan } from './structured.js';
 
 type Context = Observer & { context?: object };
 
-type BoundPlan = Pick<ConnectedPlan<TextReply | AgentErrorCode, Context>, 'connection' | 'tools'>;
+type BoundPlan = Pick<ConnectedPlan<Context>, 'connection' | 'tools'>;
 
 export function responseTools(catalog: readonly ReturnType<typeof bindOperation>[]) {
   const tools = replyTools();
@@ -79,36 +78,25 @@ export function responseRunner(plan: BoundPlan): Runtime['run'] {
     };
     const { next, ...history } = prepareDialogue(state, question);
     const facts: Fact[] = [];
-    const { reply, usage, trace, checkpoint, maxStepsReached } = await structuredRuntime<
-      TextReply | AgentErrorCode,
-      Context
-    >({
-      ...active,
-      ...history,
-      context: { [observations]: facts, context },
-      declined(message) {
-        observation.receipt = message;
-        return { message };
+    const result = await runStructuredTurn<Context>(
+      {
+        ...active,
+        ...history,
+        context: { [observations]: facts, context },
       },
-      aborted: () => 'cancelled',
-      exhausted: reason => (reason === 'budget' ? 'budget_exceeded' : 'exhausted'),
-      unavailable: () => 'unavailable',
-    }).ask(question, observation, signal);
-    const previous = () => state ?? snapshot({ messages: [] });
-    if (typeof reply === 'string')
-      return { usage, trace, state: previous(), errorCode: reply, reply: errorMessage(reply), maxStepsReached };
-    if (usage.budgetStopped)
-      return {
-        usage,
-        trace,
-        state: previous(),
-        errorCode: 'budget_exceeded',
-        reply: 'The turn reached its token budget.',
-      };
+      question,
+      observation,
+      signal,
+    );
+    if (result.errorCode) return failedTurn(result, state);
+    const { reply, usage, trace, checkpoint } = result;
     return {
       usage,
       trace,
-      state: signal.aborted || !usage.calls.length ? previous() : next(reply.message, checkpoint, facts),
+      state:
+        signal.aborted || !usage.calls.length
+          ? (state ?? snapshot({ messages: [] }))
+          : next(reply.message, checkpoint, facts),
       reply: reply.message,
     };
   };

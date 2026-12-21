@@ -131,7 +131,7 @@ it('fails closed on a missing review and does not send a rejected reply', async 
   }).run('red', execution({ limits: { maxSteps: 2 } }));
   expect(h.read).not.toHaveBeenCalled();
   expect(h.seen).toEqual(['medium']);
-  expect(result.reply).toBe('The assistant is unavailable.');
+  expect(result.errorCode).toBe('unavailable');
   expect(result.reply).not.toContain('invented');
   expect(result.state.history.messages).not.toContain('invented');
 });
@@ -193,7 +193,7 @@ it('retains metered work on errors and never dispatches after cancellation durin
   });
   const canceled = await agent.run('red', execution({ signal: controller.signal }));
   expect(canceled.usage.totalTokens).toBe(11);
-  expect(canceled.reply).toMatch(/aborted/);
+  expect(canceled.errorCode).toBe('cancelled');
   expect(h.read).not.toHaveBeenCalled();
   const failed = setup([[call('red')]]);
   const agent2 = managedRuntime({
