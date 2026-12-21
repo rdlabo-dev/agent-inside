@@ -932,9 +932,13 @@ type RunSettings<T, O> = T & ExactKeys<T, O> & (T extends {
 } ? {
     limits: L & ExactKeys<L, import('../usage/invocation.js').InvocationLimits>;
 } : unknown);
-type Args<C, O> = O extends {
-    threadId: string;
-} ? [
+type Args<C, O> = [
+    O
+] extends [
+    {
+        threadId: string;
+    }
+] ? [
     options: O
 ] : object extends C ? [
     options?: O

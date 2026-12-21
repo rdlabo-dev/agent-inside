@@ -34,7 +34,7 @@ type RunSettings<T, O> = T &
   (T extends { limits: infer L }
     ? { limits: L & ExactKeys<L, import('../usage/invocation.js').InvocationLimits> }
     : unknown);
-type Args<C, O> = O extends { threadId: string } ? [options: O] : object extends C ? [options?: O] : [options: O];
+type Args<C, O> = [O] extends [{ threadId: string }] ? [options: O] : object extends C ? [options?: O] : [options: O];
 type Mode = ExecutionConfig | undefined;
 type Id = string | null;
 type ResultId<T, I> = I extends string
