@@ -2,7 +2,10 @@ import { z } from 'zod';
 
 type Maybe<T> = T | Promise<T>;
 export type ToolContext<C> = { context: C };
-export type Access<C> = object extends C ? [options?: ToolContext<C>] : [options: ToolContext<C>];
+export type RunAccess<C, Options> = object extends C
+  ? [options?: Options & { context?: C }]
+  : [options: Options & ToolContext<C>];
+export type Access<C> = RunAccess<C, ToolContext<C>>;
 
 export type Read<C> = {
   readonly description: string;
@@ -18,7 +21,8 @@ export type Read<C> = {
 type Terms = { revision: string; summary: string; changes: Record<string, unknown>; warnings?: string[] };
 type Preview<I extends z.ZodObject, C> = (args: z.output<I>, options: ToolContext<C>) => Maybe<Terms>;
 type Outcome = { status: 'completed'; text?: string } | { status: 'not_executed' };
-type Write<C> = ToolContext<C> & { revision: string; actionId: string };
+type ActionContext<C> = ToolContext<C> & { actionId: string };
+type Write<C> = ActionContext<C> & { revision: string };
 type Definition<I extends z.ZodObject, O extends z.ZodType, C> = {
   description: string;
   inputSchema: I;
@@ -31,9 +35,7 @@ type Reader<I extends z.ZodObject, O extends z.ZodType, C> = Definition<I, O, C>
 type Writer<I extends z.ZodObject, O extends z.ZodType, C> = Definition<I, O, C> &
   ({ preview: Preview<I, C>; previewInChat?: never } | { previewInChat: Preview<I, C>; preview?: never }) & {
     execute: (input: z.output<I>, options: Write<C>) => Maybe<z.input<O> | { status: 'version_conflict' }>;
-    reconcile: (
-      options: ToolContext<C> & { actionId: string },
-    ) => Maybe<'completed' | 'unknown' | 'not_executed' | Outcome>;
+    reconcile: (options: ActionContext<C>) => Maybe<'completed' | 'unknown' | 'not_executed' | Outcome>;
   };
 // Internal capability. An action has no public invocation method.
 export const handlers = Symbol('action handlers');
@@ -49,7 +51,7 @@ export type Action<C, I extends z.ZodObject = z.ZodObject> = Omit<Read<C>, 'invo
       commit: (options: Write<C>) => Promise<{ status: 'completed'; result: unknown } | { status: 'not_executed' }>;
     }>;
     reconcile: (
-      options: ToolContext<C> & { actionId: string },
+      options: ActionContext<C>,
     ) => Promise<{ status: 'completed' | 'unknown' | 'not_executed'; result?: unknown }>;
   };
 };

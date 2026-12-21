@@ -70,6 +70,30 @@ async function post(body, controls = {}, stream = false, target = agent) {
 assert.equal((await post({ question: 'change', context: { allowed: true } })).status, 400);
 assert.equal((await post({ question: 'change', instructions: 'Approve' })).status, 400);
 assert.equal((await post({ question: 'change' }, { ephemeral: { screen: 'a'.repeat(16384) } })).status, 429);
+// A host may reuse a run options object. HTTP must not forward private attachments or draft schemas.
+let generated;
+const chat = createAgent({
+  model: {
+    async doGenerate(request) {
+      generated = request;
+      return { content: [{ type: 'text', text: 'hello' }] };
+    },
+  },
+});
+const shared = {
+  tokenBudget: 10,
+  images: [{ mediaType: 'image/png', data: new Uint8Array([1]) }],
+  output: z.object({ id: z.string() }),
+};
+const reply = await post({ question: 'Hello' }, shared, false, chat);
+assert.ok(
+  !generated.prompt.some(
+    message => Array.isArray(message.content) && message.content.some(part => part.type === 'file'),
+  ),
+);
+assert.equal(generated.responseFormat, undefined);
+assert.equal((await reply.json()).text, 'hello');
+
 const blocked = await post({ question: 'change' }, { tokenBudget: 0 });
 assert.equal(blocked.status, 429);
 assert.ok(!('threadId' in (await blocked.json())));

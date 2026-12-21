@@ -4,9 +4,8 @@ import { tokenCount, usage } from './usage.js';
 import type { JSONValue } from '@ai-sdk/provider';
 import { connect, type Model, type Reviewer, type Call, type Image, type Inference } from './provider.js';
 import { serve } from './http.js';
-import { handlers } from './tool.js';
+import { handlers, type Read, type Access, type Action, type RunAccess } from './tool.js';
 import { conversation, type ThreadStorage } from './thread.js';
-import type { Read, Access, Action } from './tool.js';
 
 type Decision = { actionId: string; approved: boolean };
 type Operation =
@@ -18,19 +17,20 @@ function resumeOperation({ actionId, approved }: Decision): Operation {
   return { op: 'resume', decision: { actionId, approved } };
 }
 
-type Controls<O extends z.ZodObject = z.ZodObject> = {
+type HttpControls = {
   instructions?: string;
   ephemeral?: Record<string, JSONValue>;
-  images?: readonly Image[];
-  output?: O;
   tokenBudget?: number;
-  signal?: AbortSignal;
-  onProgress?: (stage: string) => void;
 };
+type Cancellation = { signal?: AbortSignal };
+type Controls<O extends z.ZodObject = z.ZodObject> = HttpControls &
+  Cancellation & {
+    images?: readonly Image[];
+    output?: O;
+    onProgress?: (stage: string) => void;
+  };
 type Initial<O extends z.ZodObject = z.ZodObject> = Controls<O> & { prior?: readonly (readonly [string, string])[] };
-type RunAccess<C, Options = Controls> = object extends C
-  ? [options?: Options & { context?: C }]
-  : [options: Options & { context: C }];
+
 type Command =
   | { preview: Call }
   | { lookup: string; actionId: string }
@@ -52,7 +52,7 @@ type AgentOptions<C extends object> = {
   tools?: Record<string, Read<C> | Action<C>>;
 };
 
-type WithoutModel<C extends object> = Required<Pick<AgentOptions<C>, 'tools' | 'storage' | 'version'>>;
+type ActionOptions<C extends object> = Required<Pick<AgentOptions<C>, 'tools' | 'storage' | 'version'>>;
 type Runtime<C extends object> = ReturnType<typeof runtime<C>>;
 type Chat<C extends object> = Pick<Runtime<C>, 'run' | 'handle'> & {
   thread(options?: { id?: string }): Pick<ReturnType<Runtime<C>['thread']>, 'id' | 'run'>;
@@ -61,15 +61,15 @@ type Direct<C extends object> = {
   run: Runtime<C>['direct'];
   thread(options: { id: string }): Omit<ReturnType<Runtime<C>['thread']>, 'run'>;
 };
-export function createAgent<C extends object = object>(options: WithoutModel<C> & { model?: never }): Direct<C>;
+export function createAgent<C extends object = object>(options: ActionOptions<C> & { model?: never }): Direct<C>;
 export function createAgent<C extends object = object>(
   options: AgentOptions<C> & { tools?: Record<string, Read<C>> },
 ): Chat<C>;
 export function createAgent<C extends object = object>(
-  options: AgentOptions<C> & WithoutModel<C>,
+  options: AgentOptions<C> & ActionOptions<C>,
 ): Pick<Runtime<C>, 'run' | 'thread' | 'handle'>;
 export function createAgent<C extends object = object>(options: AgentOptions<C>): Chat<C>;
-export function createAgent<C extends object = object>(options: AgentOptions<C> | WithoutModel<C>) {
+export function createAgent<C extends object = object>(options: AgentOptions<C> | ActionOptions<C>) {
   const model = 'model' in options ? options.model : undefined;
   if ('decide' in options || (model && 'decide' in model)) throw new TypeError('Use reviewer instead of decide');
   const { direct, thread, run, handle, hasActions } = runtime(options);
@@ -278,14 +278,14 @@ function runtime<C extends object>({ model, reviewer, tools = {}, storage, versi
         options && 'prior' in options
           ? Promise.resolve<Result<z.output<O>>>({ finishReason: 'thread_conflict', text: null })
           : (dispatch(row, { op: 'run', question }, options?.context as C, options) as Promise<Result<z.output<O>>>),
-      resume: (decision: Decision, ...[options]: RunAccess<C, { signal?: AbortSignal }>) =>
+      resume: (decision: Decision, ...[options]: RunAccess<C, Cancellation>) =>
         dispatch(row, resumeOperation(decision), options?.context as C, { signal: options?.signal }),
       restore: (...[options]: Access<C>) => dispatch(row, { op: 'restore' }, options?.context as C),
     };
   }
   return {
     hasActions: actions.size > 0,
-    direct: ({ name, args }: { name: string; args: unknown }, ...[options]: RunAccess<C, { signal?: AbortSignal }>) =>
+    direct: ({ name, args }: { name: string; args: unknown }, ...[options]: RunAccess<C, Cancellation>) =>
       dispatch(
         conversation(storage),
         { op: 'propose', proposal: { name, args: structuredClone(args) } },
@@ -293,14 +293,15 @@ function runtime<C extends object>({ model, reviewer, tools = {}, storage, versi
         { signal: options?.signal },
       ),
     thread,
-    handle(request: Request, ...[options]: RunAccess<C, Pick<Controls, 'tokenBudget' | 'instructions' | 'ephemeral'>>) {
+    handle(request: Request, ...[options]: RunAccess<C, HttpControls>) {
       const context = options?.context as C;
       return serve(request, async (input, signal, onProgress) => {
         if (options && 'prior' in options) return { finishReason: 'thread_conflict', text: null };
         if (!actions.size && !('question' in input)) return { finishReason: 'thread_conflict', text: null };
         if (input.threadId && !storage) return { finishReason: 'thread_conflict', text: null };
         if ('question' in input) {
-          const controls = { ...options, signal, onProgress };
+          const { instructions, ephemeral, tokenBudget } = options ?? {};
+          const controls = { instructions, ephemeral, tokenBudget, signal, onProgress };
           if (!storage) return drive(input.question, context, controls);
           const row = conversation(storage, input.threadId);
           return dispatch(row, { op: 'run', question: input.question }, context, controls);
