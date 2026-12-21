@@ -71,6 +71,34 @@ for (const [connect, response] of responses) {
   assert.equal(result.totalTokens, 7);
 }
 
+// Exercise the provider serializer, including distinct files of the same type.
+{
+  const model = createGoogleGenerativeAI({
+    apiKey: 'local',
+    async fetch(_, init) {
+      const parts = JSON.parse(String(init.body)).contents[0].parts;
+      assert.deepEqual(
+        parts.slice(1).map(p => p.inlineData),
+        [
+          { mimeType: 'audio/wav', data: 'YQ==' },
+          { mimeType: 'audio/wav', data: 'Yg==' },
+          { mimeType: 'application/pdf', data: 'Yw==' },
+        ],
+      );
+      return Response.json(responses.at(-1)[1]);
+    },
+  })('gemini-2.5-flash');
+  const result = await createAgent({ model }).run('Compare', {
+    files: [
+      new File(['a'], 'a.wav', { type: 'audio/wav' }),
+      new Blob(['b'], { type: 'audio/wav' }),
+      new File(['c'], 'c.pdf', { type: 'application/pdf' }),
+    ],
+    output,
+  });
+  assert.deepEqual(result.output, { count: 4 });
+}
+
 // Every decision binding must pass through the same reviewed lookup.
 const review = { type: 'choice', choice: 'accept' };
 const usage = { input_tokens: 2, output_tokens: 1, total_tokens: 3 };

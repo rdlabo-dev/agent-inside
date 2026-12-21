@@ -98,9 +98,8 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
       async send(signal?: AbortSignal) {
         const result = await provider.doGenerate({ ...options, abortSignal: signal });
         const tokens = usage(result.usage?.inputTokens?.total, result.usage?.outputTokens?.total);
-        const unsupported =
-          files.length &&
-          result.warnings?.some(w => w.type === 'unsupported' && /image|audio|file|document|pdf/i.test(w.feature));
+        // Feature labels are free text. An unsupported request cannot prove the files were considered.
+        const unsupported = files.length && result.warnings?.some(w => w.type === 'unsupported');
         return { tokens, response: unsupported ? undefined : modelResponse(cmd, result, visible) };
       },
     };

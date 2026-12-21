@@ -60,7 +60,7 @@ await agent.run("Compare the two recordings with the agenda.", files=[
 ])
 ```
 
-Enforce file counts, sizes and allowed content in your app before calling the SDK. Check that the model and reviewer both support every format. The Python Chat Completions adapter sends images, WAV, MP3 and PDF. The Google adapter sends inline bytes. Provider limits still apply.
+Enforce file counts, sizes and allowed content in your app before calling the SDK. Check that the model and reviewer both support every format. The Python Chat Completions adapter sends images, WAV, MP3 and PDF. The Google adapter sends inline bytes. Provider limits still apply. With attachments, an AI SDK unsupported-feature warning stops the turn because the warning may refer to a missing file.
 
 Generation and review receive the files on every inference in this turn. The thread stores dialogue and can contain details inferred from the files. It never stores the attachments themselves. Supply them again if needed. The JSON chat endpoint accepts text only.
 

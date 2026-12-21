@@ -162,6 +162,17 @@ await assert.rejects(bulk.run('bad', { files: [new Blob(['x'])] }), /media type/
   const blocked = await createAgent({ model, reviewer, tools: { tables } }).run('How many?', { tokenBudget: 5 });
   assert.equal(blocked.finishReason, 'limit');
   assert.equal(blocked.totalTokens, 5);
+  const incomplete = createAgent({
+    model,
+    tools: { tables },
+    reviewer: {
+      async doGenerate() {
+        return { content: [{ type: 'text', text: 'accept' }], warnings: [{ type: 'unsupported', feature: 'mp3' }] };
+      },
+    },
+  });
+  assert.equal((await incomplete.run('Seats?', { files })).finishReason, 'error');
+  assert.deepEqual(calls, []);
   const textReview = async () => assert.fail('Image was sent to a text reviewer');
   const vision = createAgent({
     model: {
