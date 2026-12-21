@@ -44,7 +44,8 @@ function isRequest(message: AgentInput | Request): message is Request {
   return typeof Request !== 'undefined' && message instanceof Request;
 }
 
-type Submission = RunCommand | { kind: 'http'; request: Request; canResume?: boolean };
+type Submission =
+  RunCommand | { kind: 'http'; request: Request; canResume?: boolean; session?: HttpOptions['session'] };
 
 function commandFor(message: AgentInput | Request): Submission {
   return isRequest(message) ? { kind: 'http', request: message } : start(message);
@@ -149,6 +150,8 @@ export function bindAgent(
         signal.throwIfAborted();
         if (execution)
           observation.boundary = execution.boundary(key, state, () => {
+            // A saved claim must remain reachable even if the first response fails.
+            if (fresh && id && input.kind === 'http' && input.session) input.session.threadId = id;
             fresh = false;
           });
         try {
@@ -312,7 +315,7 @@ export function bindAgent(
         return finishTurn(crypto.randomUUID(), undefined, { errorCode: 'thread_not_found' });
       const { submit } = open(threadId === undefined ? crypto.randomUUID() : threadId, threadId == null);
       const canResume = threadId != null && !!options.execution;
-      return submit({ kind: 'http', request, canResume }, settings, emit, control);
+      return submit({ kind: 'http', request, canResume, session }, settings, emit, control);
     }
     // A streaming response can expose a provisional ID before the first save.
     const response =
@@ -321,7 +324,7 @@ export function bindAgent(
         : (await deliver()).toResponse();
     if (session) {
       if (response.status === 404) delete session.threadId;
-      else if (threadId === undefined && response.ok) {
+      else if (session.threadId === undefined && response.ok) {
         const id = response.headers.get('X-Thread-Id');
         if (id) session.threadId = id;
       }

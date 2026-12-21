@@ -1232,4 +1232,22 @@ test('a new request only checks an uncertain immediate write and never repeats i
   assert.ok(writes[0]);
   assert.deepEqual(checks, writes);
   assert.equal(log.length, count);
+
+  const session = {};
+  const send = () =>
+    open().handle(
+      new Request('https://app.test/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: 'reserve' }),
+      }),
+      { session },
+    );
+  assert.equal((await send()).status, 500);
+  assert.ok(session.threadId);
+  assert.equal(writes.length, 2);
+  const retry = await send();
+  assert.equal(retry.status, 409);
+  assert.deepEqual(checks, writes);
+  assert.equal(writes.length, 2);
 });
