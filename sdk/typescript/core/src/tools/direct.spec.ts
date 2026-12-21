@@ -154,3 +154,12 @@ it('only defaults omitted input on implicit reads and previews', async () => {
   };
   void invalid;
 });
+
+it('preserves omitted input when paging adds an optional cursor', async () => {
+  const list = tool({ description: 'List', paginate: true, execute: () => [1, 2] });
+  const bound = bindTools({ list });
+  expect(await list()).toEqual([1, 2]);
+  expect(await bound.list()).toEqual(await list({}));
+  // @ts-expect-error an explicit undefined is still invalid
+  await expect(bound.list(undefined)).rejects.toThrow();
+});

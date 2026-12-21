@@ -321,6 +321,7 @@ function register(options: Resolved, output?: ToolOperation[typeof publicOutput]
     } else throw new TypeError('Only reads and projected actions accept outputSchema');
   }
   const { paginate, ...definition } = options;
+  const implicit = definition.inputSchema === emptyInput;
   if (paginate) {
     const { inputSchema, execute } = definition;
     if (typeof execute !== 'function') throw new TypeError('A tool needs an execute handler');
@@ -340,7 +341,7 @@ function register(options: Resolved, output?: ToolOperation[typeof publicOutput]
     ...(definition.title && { title: definition.title }),
     [bind](name: string, io: SchemaView) {
       const operation = bindOperation({ ...definition, name }, io);
-      if (definition.inputSchema === emptyInput) implicitInputs.add(operation);
+      if (implicit) implicitInputs.add(operation);
       if (definition.title) Object.assign(operation, { title: definition.title });
       // Chat summaries describe a single record shape, never a page union.
       if (io === 'model' && !paginate && definition.kind === ToolKind.Read && output) {
