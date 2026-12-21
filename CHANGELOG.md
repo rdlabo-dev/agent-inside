@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking Cloudflare auth change.** Replace `cloudflare({ resource, issuer, binding, authorize })` with `createAuth({ resource, oauth: cloudflare({ issuer, binding }), authorize })`. Add `storage` to accept personal tokens alongside OAuth. See the [Worker example](sdk/typescript/auth/README.md#cloudflare-workers).
+
 - **Breaking SDK change.** Replace `.threads()` with `createAgent({ model, tools, storage: { conversations } })` or `Agent(model, tools=tools, storage=store)`. For approvals, include `version` inside TypeScript storage or pass it alongside Python storage. Reuse one agent per store.
 
 - Restore an approval screen with `thread.pending()` in both SDKs. A claimed write returns an unresolved marker. Retry the exact approval to check its receipt.

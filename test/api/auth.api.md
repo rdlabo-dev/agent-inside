@@ -45,8 +45,7 @@ export interface AuthenticatedAccess<C> extends RequestAccess<C> {
 }
 
 // cloudflare.d.ts
-import { type Identity } from './index.js';
-import type { Policy } from './policy.js';
+import type { Identity, OAuthVerifier } from './index.js';
 type Consent = {
     tenantId?: string;
     scopeId?: string | null;
@@ -60,16 +59,10 @@ interface Binding {
         props: Consent;
     } | null>;
 }
-export declare function cloudflare<C extends object>(options: {
-    authorize: Policy<C>['authorize'];
-    resource: string;
+export declare function cloudflare(options: {
     issuer: string;
     binding: Binding;
-}): {
-    authenticate(request: Request): Promise<import("./access.js").AuthenticatedAccess<C> | Response>;
-    metadataUrl: string;
-    metadata(): Response;
-};
+}): OAuthVerifier;
 
 // index.d.ts
 import type { AuthenticatedAccess } from './access.js';

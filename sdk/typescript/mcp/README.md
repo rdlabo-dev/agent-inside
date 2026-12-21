@@ -145,6 +145,10 @@ evidence out of these fields. Tool results cannot set protocol metadata.
 
 ## Resources, prompts and completion
 
+For tools alone, the [HTTP route](#connect-a-route) is enough. Use `sdk` to
+customize each authorized HTTP request. If your app already manages an SDK
+server and its transport, [register the tools on that instance](#sdk-transports-and-subscriptions).
+
 For an app with resources or prompts, add the official SDK to the app
 (`npm install @modelcontextprotocol/server@^2.5.0`). Use the same installation
 as the adapter. The optional `sdk` factory runs for each authorized HTTP

@@ -80,8 +80,7 @@ let writes = 0;
 let canApprove = false;
 let revoked = false;
 let revokeOnApproval = false;
-const workers = cloudflare({
-  resource,
+const oauth = cloudflare({
   issuer,
   binding: {
     async validateToken(target, token) {
@@ -91,11 +90,15 @@ const workers = cloudflare({
         userId: token,
         scope: token === 'writer' ? ['write'] : ['read'],
         audience: token === 'wrong' ? issuer : resource,
-        expiresAt: Math.floor(Date.now() / 1000) + (token === 'expired' ? -1 : 60),
+        expiresAt: token === 'invalid' ? NaN : Math.floor(Date.now() / 1000) + (token === 'expired' ? -1 : 60),
         props: { credentialVersion: '1', tenantId: 'north', resourceIds: ['a'] },
       };
     },
   },
+});
+const workers = createAuth({
+  resource,
+  oauth,
   async authorize({ userId, tenantId }) {
     assert.equal(tenantId, 'north');
     return {
@@ -122,7 +125,8 @@ await Promise.all(
     assert.deepEqual(access.context, { userId, scopes: ['read'], resourceIds: ['a'] });
   }),
 );
-for (const token of ['wrong', 'expired']) {
+for (const token of ['wrong', 'expired', 'invalid']) {
+  assert.equal(await oauth.verify(token, resource), null);
   const denial = await check(token);
   assert.ok(denial instanceof Response && denial.status === 401);
 }

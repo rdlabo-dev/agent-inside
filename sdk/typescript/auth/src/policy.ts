@@ -46,6 +46,10 @@ export interface Policy<C extends object> {
 export function validId(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.trim() === value;
 }
+export function validExpiry(expiresAt: number) {
+  return Number.isSafeInteger(expiresAt) && expiresAt > Date.now();
+}
+
 export function validScopes(scopes: unknown): scopes is readonly string[] {
   return (
     Array.isArray(scopes) &&
@@ -107,11 +111,7 @@ export async function grant<C extends object>(
   identity: Identity,
   metadataUrl?: string,
 ): Promise<AuthenticatedAccess<C> | Response> {
-  if (
-    !validScopes(identity.scopes) ||
-    (identity.expiresAt !== undefined &&
-      (!Number.isSafeInteger(identity.expiresAt) || identity.expiresAt <= Date.now()))
-  )
+  if (!validScopes(identity.scopes) || (identity.expiresAt !== undefined && !validExpiry(identity.expiresAt)))
     return new Response('Unauthorized', {
       status: 401,
       headers: { 'WWW-Authenticate': bearerChallenge(metadataUrl, 'invalid_token') },

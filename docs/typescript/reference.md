@@ -54,11 +54,8 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `cloudflare` Connect an MCP resource to a Cloudflare authorization server over a private Service Binding. Store credentialVersion and any tenantId, scopeId and resourceIds in props at consent. Actions stay hidden without a host approval consumer.
-  - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
-  - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
-  - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
-  - `metadata` Return the protected resource metadata response.
+- `cloudflare` Verify OAuth tokens through a private Cloudflare Service Binding. Pass the result to createAuth as oauth. Store credentialVersion and any tenantId, scopeId and resourceIds in props at consent.
+  - `verify` Use the issuer SDK to validate signature, issuer, expiration and resource.
 
 [Full @agent-inside/core reference](reference/core/README.md)
 

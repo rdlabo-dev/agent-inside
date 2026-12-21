@@ -68,19 +68,23 @@ resource Worker only needs the packages above.
 
 ```ts
 import { env } from 'cloudflare:workers';
+import { createAuth } from '@agent-inside/auth';
 import { cloudflare } from '@agent-inside/auth/cloudflare';
 import { createMcpServer } from '@agent-inside/mcp';
 import { authorize, tools } from './app';
 
-const auth = cloudflare({
+const auth = createAuth({
   resource: 'https://shop.example/mcp',
-  issuer: 'https://id.example',
-  binding: env.AUTH_SERVER,
+  oauth: cloudflare({ issuer: 'https://id.example', binding: env.AUTH_SERVER }),
   authorize,
 });
 
 const mcp = createMcpServer({ name: 'shop', version: '1', tools, auth });
 ```
+
+To accept [personal tokens](#personal-tokens) on the same endpoint, add `storage`
+to `createAuth`. With storage enabled, reserve the `ai_pat_` prefix for personal
+tokens. These credentials never go to the OAuth verifier.
 
 Serve `auth.metadata()` at
 `auth.metadataUrl` and `mcp.handle(request)` at the exact registered resource.
@@ -133,6 +137,7 @@ const { id, secret } = await auth.tokens.issue({
 Show the secret once. Persist the complete token record by digest with
 `get`, `put`, `delete` and `list`. Use consistent reads after revocation.
 Use `auth.tokens.list(principal)` and `auth.tokens.revoke(principal, id)`.
+
 ## Moving an existing deployment
 
 Stop serving the old OAuth-to-PAT exchange. Revoke delegated tokens and

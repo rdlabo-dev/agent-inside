@@ -1,6 +1,6 @@
-import { createAuth, type Identity } from './index.js';
+import type { Identity, OAuthVerifier } from './index.js';
+import { validExpiry } from './policy.js';
 import { checkKeys } from './options.generated.js';
-import type { Policy } from './policy.js';
 
 type Consent = { tenantId?: string; scopeId?: string | null } & Pick<Identity, 'credentialVersion' | 'resourceIds'>;
 
@@ -19,38 +19,30 @@ interface Binding {
   } | null>;
 }
 
-/** Connect an MCP resource to a Cloudflare authorization server over a private Service Binding.
+/** Verify OAuth tokens through a private Cloudflare Service Binding. Pass the result to createAuth as oauth.
  * Store credentialVersion and any tenantId, scopeId and resourceIds in props at consent.
- * Actions stay hidden without a host approval consumer.
  */
-export function cloudflare<C extends object>(options: {
-  authorize: Policy<C>['authorize'];
-  resource: string;
-  issuer: string;
-  binding: Binding;
-}) {
-  checkKeys(options, ['resource', 'issuer', 'binding', 'authorize'], 'cloudflare');
-  const { resource, issuer, binding } = options;
+export function cloudflare(options: { issuer: string; binding: Binding }): OAuthVerifier {
+  checkKeys(options, ['issuer', 'binding'], 'cloudflare');
+  const { issuer, binding } = options;
   if (typeof binding?.validateToken !== 'function') throw new TypeError('Expected binding.validateToken');
-  const auth = createAuth({
-    resource,
-    authorize: options.authorize.bind(options),
-    oauth: {
-      issuer,
-      async verify(token, target) {
-        const verified = await binding.validateToken(target, token);
-        if (!verified?.props || verified.audience !== target) return null;
-        const { userId, scope, expiresAt, props } = verified;
-        const { tenantId, scopeId, credentialVersion, resourceIds } = props;
-        return {
-          principal: { userId, tenantId, scopeId },
-          credentialVersion,
-          scopes: scope,
-          resourceIds,
-          expiresAt: expiresAt * 1000,
-        };
-      },
+  return {
+    issuer,
+    async verify(token, target) {
+      const verified = await binding.validateToken(target, token);
+      if (!verified?.props || verified.audience !== target) return null;
+      const { userId, scope, props } = verified;
+      if (typeof verified.expiresAt !== 'number') return null;
+      const expiresAt = verified.expiresAt * 1000;
+      if (!validExpiry(expiresAt)) return null;
+      const { tenantId, scopeId, credentialVersion, resourceIds } = props;
+      return {
+        principal: { userId, tenantId, scopeId },
+        credentialVersion,
+        scopes: scope,
+        resourceIds,
+        expiresAt,
+      };
     },
-  });
-  return { ...auth };
+  };
 }
