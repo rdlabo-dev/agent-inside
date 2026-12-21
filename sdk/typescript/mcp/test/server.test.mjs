@@ -2118,7 +2118,9 @@ test('a registered SDK reflects permission changes without reconnecting', async 
     ctx => ctx.open,
   );
   const sdk = new McpServer(info);
-  createMcpServer({ ...info, tools: { stock } }).register(sdk, { context });
+  const app = createMcpServer({ ...info, tools: { stock } });
+  assert.throws(() => app.register(sdk, { context, challenge: async () => undefined }), /manual MCP grant/);
+  app.register(sdk, { context });
   const client = new Client(info);
   const [left, right] = InMemoryTransport.createLinkedPair();
   t.after(async () => {

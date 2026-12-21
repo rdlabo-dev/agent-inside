@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking options change.** Pass `modelInputBytes` to `createAgent` for all connections. Direct `resume` rejects `instructions` and `ephemeral`. MCP `register` rejects HTTP-only `challenge`. Python approvals accept shared generation limits without requiring a generation call.
+
 - **Breaking Python change.** Open conversations with `agent.thread(id=key)`. The standalone `Thread` constructor is no longer exported.
 - **Breaking Workers type change.** `workersProvider` returns a `DirectProvider<string>`. The factory no longer exposes `supportsMaxOutputTokens`. Keep passing `limits.maxOutputTokens` to runs. Workers still enforces the cap.
 - Override a provider's decisions per agent with `createAgent({ model, tools, decide })` or select a separate Python reviewer with `Agent(model, tools=tools, reviewer=reviewer)`. Single-model Workers skip unnecessary difficulty calls and retain operation reviews.

@@ -376,7 +376,8 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
   if (auth) return { handle };
   const register: McpServer<T>['register'] = (sdk, access) => {
     if (!(sdk instanceof SdkServer)) throw new TypeError('Expected an official MCP SDK McpServer');
-    if (!access || !validAccess(access, false)) throw new TypeError('Expected a manual MCP grant');
+    if (!access || !validAccess(access, false) || 'challenge' in access)
+      throw new TypeError('Expected a manual MCP grant');
     attach(access, undefined, undefined, sdk);
     return sdk;
   };

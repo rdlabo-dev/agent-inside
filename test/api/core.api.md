@@ -151,9 +151,9 @@ type PortableOptions<C extends object> = {
     model: AgentOptions['model'];
     tools?: Record<string, ToolOperation<C>>;
 };
-type Options = ThreadStorage;
+type Options = ThreadStorage & ModelFacts;
 type DirectOptions<C extends object = object, N extends string = string> = {
-    model: Provider & ModelFacts;
+    model: Provider;
     decide?: SdkSettings['decide'];
 } & (object extends C ? {
     tools?: Record<N, ToolOperation<C>>;
@@ -1015,12 +1015,12 @@ interface TextRunner<C, O, I extends Id> {
         threadId?: never;
     } : unknown)>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, O>>) => StreamedRun<never, ResultId<T, I>>;
 }
-type Resume<C, O> = {
+type Resume<C, O, R = Pick<O, keyof O & ('context' | 'signal' | 'threadId' | 'limits' | 'onEvent')>> = {
     pending(...args: Args<C, PendingOptions<O>>): Promise<import('./wire.js').Interrupt | {
         status: 'outcome_unknown';
         interruptId: string;
     } | undefined>;
-    resume: <T extends O = O>(input: InterruptDecision, ...args: Args<C, RunSettings<T, O>>) => Promise<RunResult<never, string>>;
+    resume: <T extends R = R>(input: InterruptDecision, ...args: Args<C, RunSettings<T, R>>) => Promise<RunResult<never, string>>;
 };
 type PendingOptions<O> = Pick<O, keyof O & ('context' | 'signal' | 'threadId')>;
 type ThreadMethods<C, O, E extends Mode> = {

@@ -93,7 +93,7 @@ interface TextRunner<C, O, I extends Id> {
     ...args: Args<C, RunSettings<T, O>>
   ) => StreamedRun<never, ResultId<T, I>>;
 }
-type Resume<C, O> = {
+type Resume<C, O, R = Pick<O, keyof O & ('context' | 'signal' | 'threadId' | 'limits' | 'onEvent')>> = {
   /** Inspect a live approval without running a model or tool. A claimed write may only be reconciled. */
   pending(
     ...args: Args<C, PendingOptions<O>>
@@ -104,9 +104,9 @@ type Resume<C, O> = {
    * @param args - Turn options. Supply context when required by your tools.
    * @since 0.1.0
    */
-  resume: <T extends O = O>(
+  resume: <T extends R = R>(
     input: InterruptDecision,
-    ...args: Args<C, RunSettings<T, O>>
+    ...args: Args<C, RunSettings<T, R>>
   ) => Promise<RunResult<never, string>>;
 };
 type PendingOptions<O> = Pick<O, keyof O & ('context' | 'signal' | 'threadId')>;

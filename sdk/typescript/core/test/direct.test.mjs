@@ -436,7 +436,8 @@ test('direct connection and limits are resolved once at registration', async () 
   assert.throws(
     () =>
       createAgent({
-        model: Object.assign(models => factory(models), { models: factory.models, modelInputBytes: { small: 0 } }),
+        model: Object.assign(models => factory(models), { models: factory.models }),
+        modelInputBytes: { small: 0 },
       }),
     /input byte limit/,
   );

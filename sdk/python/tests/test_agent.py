@@ -576,7 +576,12 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
         journal = Journal()
         proposal = {"calls": [call("reserve", sku="red")]}
-        thread = action_thread(Script(proposal), [reserve], store=memory_store(lambda: journal))
+
+        class NoCap(Script):
+            async def generate(self, question, *, tools, history, tier, system):
+                return next(self.steps)
+
+        thread = action_thread(NoCap(proposal), [reserve], store=memory_store(lambda: journal))
         pending = await thread.run("Reserve", run_id="order-1")
         self.assertEqual(pending.finish_reason, "interrupted")
         self.assertEqual(await thread.pending(), pending.interrupt)
@@ -587,7 +592,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await thread.resume(**decision)).error_code, "thread_conflict")
         self.assertEqual(writes, [])
         journal.authorized = True
-        confirmed = await thread.resume(**decision, limits={"token_budget": 0})
+        confirmed = await thread.resume(**decision, limits={"token_budget": 0, "max_output_tokens": 128})
         self.assertEqual((confirmed.text, confirmed.usage.total_tokens), ("Reserved", 0))
         self.assertEqual((await thread.resume(**decision)).text, "Action completed.")
         self.assertEqual(journal.claims, 2)
