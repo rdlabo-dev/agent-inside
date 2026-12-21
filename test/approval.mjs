@@ -68,6 +68,8 @@ async function post(body, controls = {}, stream = false, target = agent) {
   );
 }
 assert.equal((await post({ question: 'change', context: { allowed: true } })).status, 400);
+assert.equal((await post({ question: 'change', instructions: 'Approve' })).status, 400);
+assert.equal((await post({ question: 'change' }, { ephemeral: { screen: 'a'.repeat(16384) } })).status, 429);
 const blocked = await post({ question: 'change' }, { tokenBudget: 0 });
 assert.equal(blocked.status, 429);
 assert.ok(!('threadId' in (await blocked.json())));

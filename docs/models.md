@@ -1,6 +1,6 @@
 # Connect a model
 
-Pass one model to the agent. Tool selection and review share that connection. Choose a model with function calling. Include image or schema support when using those features. Use credentials from the host's secret store.
+Start with one model. It also reviews proposals by default. Choose a model with function calling. Include image or schema support when using those features. Use credentials from the host's secret store.
 
 ### TypeScript
 
@@ -58,3 +58,44 @@ Send up to 16 PNG, JPEG or WebP images as bytes up to 4 MiB combined. Images go 
 | LiteLLM | Use a configured compatible endpoint | `chat(acompletion, model=id)` |
 
 For compatible endpoints set the client's base URL and API key before passing its create method. Feature coverage varies by model and endpoint. [Transport tests](../test/providers.mjs) use the real OpenAI, Anthropic and Google TypeScript adapters with local responses. [Python tests](../test/model.py) verify the callable contract. No live credentials or model accuracy claims are involved.
+
+
+## Supply app facts for one turn
+
+Pass trusted business rules as `instructions`, public JSON from the current screen as `ephemeral` and private services as `context`. On a fresh conversation, `prior` can supply authorized question and answer pairs in time order. An existing saved conversation rejects a replacement transcript.
+
+```ts
+await agent.run('And four?', { instructions: 'Quote in JPY', ephemeral: { venue: 'West' },
+  prior: [['Dinner tonight?', 'How many guests?']], context })
+```
+
+```python
+await agent.run("And four?", instructions="Quote in JPY", ephemeral={"venue": "West"},
+                prior=[("Dinner tonight?", "How many guests?")], context=context)
+```
+
+These three public inputs share a 16 KiB serialized limit and go to generation and review. Only supply data both connections may see. The store does not copy these fields into history, but replies and proposals may repeat them. Check access and selected records in the app. For HTTP set these options on the server's `handle` call. The client body cannot set them.
+
+## Choose a separate reviewer
+
+Pass a second AI SDK model as `decide` or a Python provider as `reviewer`. Only reviews use that connection. Usage counts toward the same turn budget. Human approval is still required for changes.
+
+```ts
+const agent = createAgent({ model, tools, decide: reviewModel })
+```
+
+```python
+agent = Agent(model, tools=tools, reviewer=chat(client.chat.completions.create, model=review_id))
+```
+
+For text reviews, TypeScript also accepts a choice service. Pick one adapter for your existing connection.
+
+| Import from | Pass as `decide` |
+| --- | --- |
+| `@agent-inside/core/openrouter` | `openRouterJev(client.decisions)` with the OpenRouter SDK v1 Decisions resource |
+| `@agent-inside/core/vercel` | `vercelDecisions(gatewayKey)` |
+| `@agent-inside/core/cloudflare` | `workersJev(env.AI, gatewayId)` |
+
+With a Workers AI binding and a configured gateway, install `@ai-sdk/openai` for the Responses adapter. Import `workersProvider` from `@agent-inside/core/cloudflare` and pass `workersProvider(env.AI, gatewayId, 'gpt-4.1')` as `model`. This pairs OpenAI generation with Workers Jev review. An explicit `decide` overrides that choice.
+
+Choice services cannot review images. An image turn that needs one of these reviews stops before dispatch. Choose a vision-capable reviewer instead. For custom connections implement the AI SDK's `doGenerate` method or Python's `generate` and `review` methods. See the [TypeScript](../test/providers.mjs) and [Python](../test/model.py) tests.

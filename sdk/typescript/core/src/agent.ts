@@ -1,23 +1,12 @@
 import type { Result, Interrupt } from './result.js';
 import type { z } from 'zod';
-import type { LanguageModelV4 } from '@ai-sdk/provider';
+import { tokenCount, usage, decisionInput, verdict, type DecisionProvider } from './decisions.js';
+import type { JSONValue, LanguageModelV4 } from '@ai-sdk/provider';
 import { modelRequest, modelResponse, type Call, type Image, type Inference } from './provider.js';
 import { serve } from './http.js';
 import { handlers } from './tool.js';
 import { conversation, type ThreadStorage } from './thread.js';
 import type { Read, Access, Action } from './tool.js';
-
-function tokenCount(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-}
-
-function addUsage(total: number | undefined, usage: Awaited<ReturnType<LanguageModelV4['doGenerate']>>['usage']) {
-  const incoming = usage?.inputTokens?.total;
-  const outgoing = usage?.outputTokens?.total;
-  if (total === undefined || !tokenCount(incoming) || !tokenCount(outgoing)) return undefined;
-  const next = total + incoming + outgoing;
-  return tokenCount(next) ? next : undefined;
-}
 
 type Decision = { interruptId: string; approved: boolean };
 type Operation =
@@ -26,6 +15,9 @@ type Operation =
   | { op: 'restore' }
   | { op: 'propose'; proposal: { name: string; args: unknown } };
 type Controls<O extends z.ZodObject = z.ZodObject> = {
+  instructions?: string;
+  ephemeral?: Record<string, JSONValue>;
+  prior?: readonly (readonly [string, string])[];
   images?: readonly Image[];
   output?: O;
   tokenBudget?: number;
@@ -50,20 +42,43 @@ type Command =
 type AgentOptions<C extends object> = {
   version?: string;
   storage?: ThreadStorage;
-  model: LanguageModelV4;
+  model: (LanguageModelV4 | Pick<LanguageModelV4, 'doGenerate'>) & { decide?: DecisionProvider };
+  decide?: DecisionProvider | LanguageModelV4;
   tools?: Record<string, Read<C> | Action<C>>;
 };
 
-export function createAgent<C extends object = object>(options: AgentOptions<C>) {
+type WithoutModel<C extends object> = Required<Pick<AgentOptions<C>, 'tools' | 'storage' | 'version'>>;
+type Runtime<C extends object> = ReturnType<typeof runtime<C>>;
+type DirectThread<C extends object> = Omit<ReturnType<Runtime<C>['thread']>, 'run'>;
+export function createAgent<C extends object = object>(
+  options: WithoutModel<C> & { model?: never },
+): { thread: (options?: { id?: string }) => DirectThread<C> };
+export function createAgent<C extends object = object>(
+  options: AgentOptions<C>,
+): Pick<Runtime<C>, 'thread' | 'handle' | 'run'>;
+export function createAgent<C extends object = object>(options: AgentOptions<C> | WithoutModel<C>) {
   const { thread, handle, run } = runtime(options);
+  if (!('model' in options))
+    return {
+      thread(args?: { id?: string }) {
+        const { id, propose, restore, resume } = thread(args);
+        return { id, propose, restore, resume };
+      },
+    };
   return { thread, handle, run };
 }
 
-export function createProposals<C extends object>(options: Required<Omit<AgentOptions<C>, 'model'>>) {
+export function createProposals<C extends object>(options: WithoutModel<C>) {
   return runtime(options).propose;
 }
 
-function runtime<C extends object>({ model, tools = {}, storage, version }: Partial<AgentOptions<C>>) {
+function runtime<C extends object>({
+  model,
+  decide = model?.decide,
+  tools = {},
+  storage,
+  version,
+}: Partial<AgentOptions<C>>) {
   const catalog = new Map(Object.entries(tools));
   const actions = new Map<string, Action<C>>();
   for (const [name, tool] of Object.entries(tools)) {
@@ -107,7 +122,12 @@ function runtime<C extends object>({ model, tools = {}, storage, version }: Part
     async function loop(): Promise<Result> {
       const turn = new Turn();
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
-      let input: unknown = session?.open ?? null;
+      const { instructions, ephemeral, prior } = controls;
+      const open = session?.open ?? null;
+      let input: unknown =
+        instructions === undefined && ephemeral === undefined && prior === undefined
+          ? open
+          : { open, guidance: { instructions, ephemeral, prior } };
       try {
         for (;;) {
           signal?.throwIfAborted();
@@ -164,13 +184,29 @@ function runtime<C extends object>({ model, tools = {}, storage, version }: Part
           const visible =
             'generate' in cmd ? new Map([...catalog].filter(([, tool]) => tool.allowed(context))) : catalog;
           const { options, bytes } = modelRequest(cmd, question, visible, actions, images, controls.output);
+          const review = 'review' in cmd ? decide : undefined;
+          if (typeof review === 'function' && images.length) return { finishReason: 'error', text: null };
+          const decision =
+            typeof review === 'function'
+              ? { request: decisionInput(options.prompt, 'answer' in cmd), send: review }
+              : undefined;
+          const size = decision ? new TextEncoder().encode(JSON.stringify(decision.request)).length : bytes;
           signal?.throwIfAborted();
-          if (!Turn.allows(questionBytes, bytes, total, tokenBudget)) return { finishReason: 'limit', text: null };
+          if (!Turn.allows(questionBytes, size, total, tokenBudget)) return { finishReason: 'limit', text: null };
           onProgress?.('generate' in cmd ? 'generate' : 'review');
           signal?.throwIfAborted();
           if (!model) throw new Error('Unexpected inference');
-          const result = await model.doGenerate({ ...options, abortSignal: signal });
-          total = addUsage(total, result.usage);
+          if (decision) {
+            const result = await decision.send(decision.request, signal);
+            total = usage(total, result?.tokens);
+            input = verdict(result?.answers);
+            continue;
+          }
+          const result = await (review && typeof review !== 'function' ? review : model).doGenerate({
+            ...options,
+            abortSignal: signal,
+          });
+          total = usage(total, usage(result.usage?.inputTokens?.total, result.usage?.outputTokens?.total));
           if (images.length && result.warnings?.some(w => w.type === 'unsupported' && /image|file/i.test(w.feature)))
             return { finishReason: 'error', text: null };
           const response = modelResponse(cmd, result, visible);
@@ -215,17 +251,16 @@ function runtime<C extends object>({ model, tools = {}, storage, version }: Part
         return row.saved ? { ...result, threadId: row.id } : result;
       });
     }
-    const propose = (name: string, args: unknown, context: C) =>
-      request({ op: 'propose', proposal: { name, args } }, context);
-    const session = {
+    return {
       id: row.id,
+      propose: (name: string, args: unknown, ...[options]: Access<C>) =>
+        request({ op: 'propose', proposal: { name, args } }, options?.context as C),
       run: <O extends z.ZodObject = z.ZodObject>(question: string, ...[options]: RunAccess<C, Controls<O>>) =>
         request({ op: 'run', question }, options?.context as C, options) as Promise<Result<z.output<O>>>,
       resume: ({ interruptId, approved }: Decision, ...[options]: Access<C>) =>
         request({ op: 'resume', decision: { interruptId, approved } }, options?.context as C),
       restore: (...[options]: Access<C>) => request({ op: 'restore' }, options?.context as C),
     };
-    return { session, propose };
   }
   return {
     async propose(
@@ -235,25 +270,28 @@ function runtime<C extends object>({ model, tools = {}, storage, version }: Part
       approve: (offer: Interrupt & { threadId: string; context: C }) => Promise<boolean>,
       signal: AbortSignal,
     ) {
-      const { session, propose } = thread(undefined, signal);
-      const offer = await propose(name, args, context);
+      const session = thread(undefined, signal);
+      const offer = await session.propose(name, args, { context });
       if (!offer.interrupt) return offer;
       const interruptId = offer.interrupt.interruptId;
       const approved = await approve({ ...offer.interrupt, threadId: session.id, context });
       if (typeof approved !== 'boolean') throw new TypeError('Expected a host decision');
       return session.resume({ interruptId, approved }, { context });
     },
-    thread: ({ id }: { id?: string } = {}) => thread(id).session,
-    handle(request: Request, ...[options]: RunAccess<C, Pick<Controls, 'tokenBudget'>>) {
+    thread: ({ id }: { id?: string } = {}) => thread(id),
+    handle(
+      request: Request,
+      ...[options]: RunAccess<C, Pick<Controls, 'tokenBudget' | 'instructions' | 'ephemeral' | 'prior'>>
+    ) {
       const context = options?.context as C;
       return serve(request, async (input, signal, onProgress) => {
         if (input.threadId && !storage) return { finishReason: 'thread_conflict', text: null };
         if ('question' in input && !storage) return drive(input.question, context, { ...options, signal, onProgress });
-        const { session } = thread(input.threadId, signal);
+        const session = thread(input.threadId, signal);
         if ('question' in input)
           return session.run(input.question, {
             context,
-            tokenBudget: options?.tokenBudget,
+            ...options,
             signal,
             onProgress,
           });
@@ -263,7 +301,7 @@ function runtime<C extends object>({ model, tools = {}, storage, version }: Part
     },
     run: <O extends z.ZodObject = z.ZodObject>(question: string, ...options: RunAccess<C, Controls<O>>) =>
       (actions.size
-        ? thread().session.run(question, ...options)
+        ? thread().run(question, ...options)
         : drive(question, options[0]?.context as C, options[0])) as Promise<Result<z.output<O>>>,
   };
 }

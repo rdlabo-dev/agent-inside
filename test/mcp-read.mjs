@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { McpServer, InMemoryTransport } from '@modelcontextprotocol/server';
 import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { createMcpServer } from '@agent-inside/mcp';
@@ -26,7 +27,7 @@ const invalid = tool({
 for (const mode of ['legacy', { pin: '2026-07-28' }]) {
   calls.length = 0;
   const context = { allowed: true };
-  const app = createMcpServer({ name: 'venue', version: '1', tools: { tables, booking, invalid, converted } });
+  let app = createMcpServer({ name: 'venue', version: '1', tools: { tables, booking, invalid, converted } });
   const url = new URL('https://demo.test/mcp');
   const client = new Client({ name: 'local', version: '1' }, { versionNegotiation: { mode } });
   try {
@@ -57,6 +58,9 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     context.allowed = false;
     await assert.rejects(current, { code: -32602 });
     assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(), ['converted', 'invalid', 'tables']);
+    app = createMcpServer({ name: 'venue', version: '1', tools: { booking } });
+    assert.deepEqual((await client.listTools()).tools, []);
+    await assert.rejects(current, { code: -32602 });
     const denied = await app.handle(new Request(url, { headers: { origin: 'https://wrong.test' } }), {
       context,
     });
@@ -65,4 +69,31 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     await client.close();
   }
   console.log('TypeScript MCP passed', mode);
+}
+
+// Register before connecting a caller-scoped server. The host keeps its own tools.
+{
+  const context = { allowed: true };
+  const server = new McpServer({ name: 'existing', version: '1' });
+  server.registerTool('native', {}, () => ({ content: [{ type: 'text', text: 'original' }] }));
+  const app = createMcpServer({ name: 'venue', version: '1', tools: { converted, booking } });
+  app.register(server, { context });
+  assert.throws(() => app.register(server, { context }), /already registered/);
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'local', version: '1' });
+  try {
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(), ['booking', 'converted', 'native']);
+    assert.equal((await client.callTool({ name: 'native', arguments: {} })).content[0].text, 'original');
+    assert.deepEqual(
+      (await client.callTool({ name: 'converted', arguments: { guests: 2 } })).structuredContent,
+      direct,
+    );
+    context.allowed = false;
+    assert.ok((await client.callTool({ name: 'booking', arguments: {} })).isError);
+  } finally {
+    await client.close();
+    await server.close();
+  }
 }

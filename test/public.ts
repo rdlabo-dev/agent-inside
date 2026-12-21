@@ -57,3 +57,26 @@ createMcpServer({
     return offer.context.canChange;
   },
 });
+
+const direct = createAgent({ tools: bookingTools, storage, version: '1' }).thread();
+direct.propose('update', { guests: 3 }, { context: guest });
+// @ts-expect-error proposal requires the authenticated host context
+direct.propose('update', { guests: 3 });
+// @ts-expect-error no model is configured
+direct.run('Change to four', { context: guest });
+const draft = await createAgent({ model }).run('Add two guests', {
+  output: bookingTools.update.inputSchema,
+  ephemeral: { guests: 2 },
+});
+if (draft.output) draft.output.guests.toFixed();
+createAgent({ model, decide: model, tools: { tables } }).run('Which?', {
+  instructions: 'Use JPY',
+  prior: [['When?', 'Tonight']],
+});
+
+// Consumers can still type their own factories and specialize an existing model.
+const connection: Parameters<typeof createAgent>[0]['model'] = model;
+const standard: ReturnType<typeof createAgent> = createAgent({ model: { ...model, modelId: 'custom' } });
+standard.run('Hello');
+standard.handle(request);
+createAgent({ model: connection });

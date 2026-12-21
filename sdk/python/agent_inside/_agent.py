@@ -44,10 +44,11 @@ class _Limit(Exception):
 
 
 class Agent:
-    def __init__(self, model, *, tools=(), storage=None, version=None):
+    def __init__(self, model=None, *, reviewer=None, tools=(), storage=None, version=None):
         self.version = version
         self.storage = storage
         self.model = model
+        self.reviewer = model if reviewer is None else reviewer
         self.tools = {fn.__name__: fn for fn in tools}
         if len(self.tools) != len(tools):
             raise ValueError("Duplicate tool name")
@@ -69,16 +70,48 @@ class Agent:
             return "Request a change requiring approval: " + (fn.__doc__ or name)
         return "Estimate only, without changing anything: " + (fn.__doc__ or name)
 
-    async def run(self, question, *, context=None, token_budget=None, on_progress=None, output=None, images=()):
+    async def run(
+        self,
+        question,
+        *,
+        context=None,
+        token_budget=None,
+        on_progress=None,
+        output=None,
+        images=(),
+        instructions=None,
+        ephemeral=None,
+        prior=None,
+    ):
         run = self.thread().run if self.actions else self._drive
         return await run(
-            question, context=context, token_budget=token_budget, on_progress=on_progress, output=output, images=images
+            question,
+            context=context,
+            token_budget=token_budget,
+            on_progress=on_progress,
+            output=output,
+            images=images,
+            instructions=instructions,
+            ephemeral=ephemeral,
+            prior=prior,
         )
 
-    async def handle(self, scope, receive, send, *, context=None, token_budget=None):
+    async def handle(
+        self, scope, receive, send, *, context=None, token_budget=None, instructions=None, ephemeral=None, prior=None
+    ):
         from ._http import serve
 
-        await serve(self, scope, receive, send, context, token_budget)
+        await serve(
+            self,
+            scope,
+            receive,
+            send,
+            context,
+            token_budget=token_budget,
+            instructions=instructions,
+            ephemeral=ephemeral,
+            prior=prior,
+        )
 
     def thread(self, *, id=None):
         return Thread(self, id)
@@ -87,8 +120,21 @@ class Agent:
         return [name for name, fn in self.tools.items() if fn.allowed(context)]
 
     async def _drive(
-        self, question, context, opening=None, save=None, token_budget=None, on_progress=None, output=None, images=()
+        self,
+        question,
+        context,
+        opening=None,
+        save=None,
+        token_budget=None,
+        on_progress=None,
+        output=None,
+        images=(),
+        instructions=None,
+        ephemeral=None,
+        prior=None,
     ):
+        if self.model is None and (not opening or opening["op"] == "run"):
+            raise TypeError("A model is required to run a question")
         if token_budget is not None and not _token_count(token_budget):
             raise ValueError("Invalid token budget")
         from ._turn import Turn
@@ -127,17 +173,19 @@ class Agent:
             total = updated if _token_count(updated) else None
             return value
 
+        fields = dict(instructions=instructions, ephemeral=ephemeral, prior=prior)
+        guidance = {key: value for key, value in fields.items() if value is not None}
         try:
-            result = await self._loop(question, context, opening, save, infer, on_progress, adapter)
+            result = await self._loop(question, context, opening, save, infer, on_progress, adapter, guidance)
         except _Limit:
             result = Result("limit")
         return replace(result, total_tokens=total)
 
-    async def _loop(self, question, context, opening, save, infer, on_progress, adapter):
+    async def _loop(self, question, context, opening, save, infer, on_progress, adapter, guidance):
         from ._turn import Turn
 
         turn = Turn()
-        value = opening
+        value = {"open": opening, "guidance": guidance} if guidance else opening
         output = None
         while True:
             if opening and self._names(context) != opening["tools"]:
@@ -193,6 +241,8 @@ class Agent:
                         return Result("error")
 
     async def _model_step(self, cmd, question, context, infer):
+        if "screen" in cmd:
+            question = cmd["screen"] + "\nUser request: " + question
         history = cmd["history"]
         if any(not self.tools[row["call"]["name"]].allowed(context) for row in history):
             raise PermissionError("Access denied")
@@ -207,7 +257,7 @@ class Agent:
                     raise PermissionError("Access denied")
                 description = self._description(proposal["name"], fn)
             return await infer(
-                self.model.review,
+                self.reviewer.review,
                 question,
                 proposal,
                 history=history,
@@ -260,9 +310,30 @@ class Thread:
             async with self._lock:
                 yield self._memory, save
 
-    async def run(self, question, *, context=None, token_budget=None, on_progress=None, output=None, images=()):
+    async def run(
+        self,
+        question,
+        *,
+        context=None,
+        token_budget=None,
+        on_progress=None,
+        output=None,
+        images=(),
+        instructions=None,
+        ephemeral=None,
+        prior=None,
+    ):
         return await self._request(
-            "run", context, question, token_budget=token_budget, on_progress=on_progress, output=output, images=images
+            "run",
+            context,
+            question,
+            token_budget=token_budget,
+            on_progress=on_progress,
+            output=output,
+            images=images,
+            instructions=instructions,
+            ephemeral=ephemeral,
+            prior=prior,
         )
 
     async def resume(self, *, interrupt_id, approved, context=None):
@@ -271,8 +342,11 @@ class Thread:
     async def restore(self, *, context=None):
         return await self._request("restore", context)
 
+    async def propose(self, name, args, *, context=None):
+        return await self._request("propose", context, proposal={"name": name, "args": args})
+
     async def _propose(self, name, args, context, approve):
-        offer = await self._request("propose", context, proposal={"name": name, "args": args})
+        offer = await self.propose(name, args, context=context)
         if not offer.interrupt:
             return offer
         interrupt_id = offer.interrupt.id

@@ -78,3 +78,52 @@ async def main():
 
 
 asyncio.run(main())
+
+
+async def guidance():
+    seen = []
+
+    def generate(question, **kwargs):
+        seen.append(str((question, kwargs)))
+        if len(seen) == 1:
+            return {"calls": [{"name": "tables", "args": {"guests": 4}}]}
+        return {"text": "20000"}
+
+    def review(question, proposal, **kwargs):
+        seen.append(str((question, kwargs)))
+        return "accept", 2
+
+    agent = Agent(Item(generate=generate), reviewer=Item(review=review), tools=[tables])
+    thread = agent.thread()
+    result = await thread.run(
+        "For these guests?",
+        instructions="Quote in JPY",
+        ephemeral={"screen": "Table-42"},
+        context={"key": "private-key"},
+    )
+    assert result.text == "20000" and len(seen) == 3
+    assert all("Quote in JPY" in s and "Table-42" in s and "private-key" not in s for s in seen)
+    assert (await thread.run("Again", prior=[("spoof", "history")])).finish_reason == "thread_conflict"
+    assert (await thread.run("Again", ephemeral={"text": "a" * 16384})).finish_reason == "limit"
+    assert len(seen) == 3
+    await thread.run("Again")
+    assert "Table-42" not in seen[-1] and "Quote in JPY" not in seen[-1]
+    await agent.run("And me?", prior=[("Prior request", "Prior answer")])
+    assert "Prior answer" in seen[-1]
+    room = 16384 - len('{"instructions":""}')
+    assert (await agent.run("Near limit", instructions="a" * room)).finish_reason == "completed"
+    assert (await agent.run("Too long", instructions="a" * (room + 1))).finish_reason == "limit"
+
+
+asyncio.run(guidance())
+
+
+async def rejected():
+    calls.clear()
+    model = Item(generate=lambda *a, **kw: ({"calls": [{"name": "tables", "args": {"guests": 4}}]}, 2))
+    reviewer = Item(review=lambda *a, **kw: ("arguments", 3))
+    result = await Agent(model, reviewer=reviewer, tools=[tables]).run("How many?", token_budget=5)
+    assert result.finish_reason == "limit" and result.total_tokens == 5 and not calls
+
+
+asyncio.run(rejected())

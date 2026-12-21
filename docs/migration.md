@@ -5,8 +5,8 @@ Resolve pending writes with the original service before switching. Start a new s
 | Previous experience | Standalone experience |
 | --- | --- |
 | A function exposed in the app, chat and MCP | One typed read. Explicitly enable MCP exposure. |
-| Model selection and separate review services | Pass one model. The same connection generates and reviews proposals. |
-| Direct action execution or a host approval journal | Preview, explicit approval and receipt recovery share the Rust turn. |
+| Model selection and separate review services | One model by default. Override review with `decide` or `reviewer`. No tier selection. |
+| Direct action execution or a host approval journal | Start a fresh thread and call [propose](drafts.md) for preview, explicit approval and receipt recovery. |
 | Chat and resume HTTP handlers | One authenticated endpoint for a question, decision or restore. |
 | Separate authentication or personal token stores | Reuse verified host identity or an existing OAuth issuer. No token administration. |
 | Typed replies and attachments | Per-turn schema and transient image inputs. Audio and file management are outside this build. |

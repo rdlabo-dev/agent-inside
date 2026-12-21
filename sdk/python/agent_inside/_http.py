@@ -35,7 +35,7 @@ def wire(result):
     return response
 
 
-async def serve(agent, scope, receive, send, context, token_budget):
+async def serve(agent, scope, receive, send, context, **controls):
     headers = dict(scope["headers"])
 
     async def start(status, mime=b"application/json"):
@@ -81,7 +81,7 @@ async def serve(agent, scope, receive, send, context, token_budget):
             result = await target.run(
                 item["question"].strip(),
                 context=context,
-                token_budget=token_budget,
+                **controls,
                 on_progress=queue.put_nowait if stream else None,
             )
         elif "restore" in item:

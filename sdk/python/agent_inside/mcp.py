@@ -19,13 +19,30 @@ def create_mcp_server(
             for url in (auth.issuer_url, auth.resource_server_url)
         ):
             raise ValueError("Expected HTTPS OAuth URLs")
+    server = Server(name, version=version, get_tool_input_schema=lambda name: {})
+    register_tools(server, tools=tools, context=context, storage=storage, approve=approve)
+    return server.streamable_http_app(
+        streamable_http_path=(auth.resource_server_url.path or "/") if auth else "/mcp",
+        auth=auth,
+        token_verifier=token_verifier,
+        stateless_http=True,
+        json_response=True,
+        json_cancel_on_disconnect=True,
+        transport_security=TransportSecuritySettings(allowed_hosts=allowed_hosts),
+    )
+
+
+def register_tools(server: Server, *, tools, context=None, storage=None, approve=None):
+    """Install the tool handlers on a host's server before connecting a transport."""
+    if any(server.get_request_handler(method) is not None for method in ("tools/list", "tools/call")):
+        raise ValueError("Server already handles tools")
     catalog = {fn.__name__: fn for fn in tools}
     if len(catalog) != len(tools):
         raise ValueError("Duplicate tool name")
     actions = {key for key, fn in catalog.items() if hasattr(fn, "_prepare")}
     if actions and (not callable(approve) or storage is None):
         raise ValueError("MCP actions need storage and host approval")
-    agent = Agent(None, tools=tools, storage=storage, version=version) if actions else None
+    agent = Agent(tools=tools, storage=storage, version=server.version) if actions else None
     for key, fn in catalog.items():
         if fn.enabled is None:
             raise ValueError(f"Declare enabled on MCP tool: {key}")
@@ -85,19 +102,6 @@ def create_mcp_server(
             message = "Check the original change in the app. Do not retry." if params.name in actions else "Tool failed"
             return types.CallToolResult(is_error=True, content=[types.TextContent(type="text", text=message)])
 
-    server = Server(
-        name,
-        version=version,
-        on_list_tools=list_tools,
-        on_call_tool=call_tool,
-        get_tool_input_schema=lambda name: {},
-    )
-    return server.streamable_http_app(
-        streamable_http_path=(auth.resource_server_url.path or "/") if auth else "/mcp",
-        auth=auth,
-        token_verifier=token_verifier,
-        stateless_http=True,
-        json_response=True,
-        json_cancel_on_disconnect=True,
-        transport_security=TransportSecuritySettings(allowed_hosts=allowed_hosts),
-    )
+    server.add_request_handler("tools/list", types.PaginatedRequestParams, list_tools)
+    server.add_request_handler("tools/call", types.CallToolRequestParams, call_tool)
+    return server

@@ -1,14 +1,7 @@
 import type { Access, Read, Action, Interrupt, ThreadStorage } from '@agent-inside/core';
 import { createProposals } from '@agent-inside/core/mcp';
 import { z } from 'zod';
-import {
-  createMcpHandler,
-  fromJsonSchema,
-  type JsonSchemaType,
-  McpServer,
-  ProtocolError,
-  ProtocolErrorCode,
-} from '@modelcontextprotocol/server';
+import { createMcpHandler, fromJsonSchema, type JsonSchemaType, McpServer } from '@modelcontextprotocol/server';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/server/validators/cf-worker';
 
 // Use the SDK interpreter so hosts can disable dynamic code generation.
@@ -51,45 +44,48 @@ export function createMcpServer<C extends object = object>(
     };
     return { key, tool, definition };
   });
+
+  function mount(server: McpServer, context: C, requestSignal?: AbortSignal) {
+    for (const { key, tool, definition } of catalog) {
+      if (!tool.allowed(context)) continue;
+      server.registerTool(key, definition, async (args, { mcpReq }) => {
+        try {
+          let structuredContent;
+          if ('invoke' in tool) structuredContent = await tool.invoke(args, context);
+          else {
+            const signal = requestSignal ? AbortSignal.any([requestSignal, mcpReq.signal]) : mcpReq.signal;
+            const outcome = await propose!(key, args, context, options.approve!, signal);
+            if (!outcome.actionStatus) throw new Error('Check the original thread');
+            structuredContent = { status: outcome.actionStatus, text: outcome.text };
+          }
+          return {
+            structuredContent,
+            content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
+          };
+        } catch {
+          const text = 'invoke' in tool ? 'Tool failed' : 'Check the original change in the app. Do not retry.';
+          return { isError: true, content: [{ type: 'text', text }] };
+        }
+      });
+    }
+
+    return server;
+  }
   return {
+    /** Bind a caller-scoped server before it connects to its transport. */
+    register(server: McpServer, ...[access]: Access<C>) {
+      return mount(server, access?.context as C);
+    },
     async handle(request: Request, ...[access]: Access<C>) {
       const origin = request.headers.get('origin');
       if (origin !== null && origin !== new URL(request.url).origin) return new Response('Forbidden', { status: 403 });
-      const context = access?.context as C;
-      return createMcpHandler(() => {
-        const server = new McpServer({ name, version });
-        server.server.registerCapabilities({ tools: { listChanged: false } });
-        let count = 0;
-        for (const { key, tool, definition } of catalog) {
-          if (!tool.allowed(context)) continue;
-          count++;
-          server.registerTool(key, definition, async args => {
-            try {
-              let structuredContent;
-              if ('invoke' in tool) structuredContent = await tool.invoke(args, context);
-              else {
-                const outcome = await propose!(key, args, context, options.approve!, request.signal);
-                if (!outcome.actionStatus) throw new Error('Check the original thread');
-                structuredContent = { status: outcome.actionStatus, text: outcome.text };
-              }
-              return {
-                structuredContent,
-                content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
-              };
-            } catch {
-              const text = 'invoke' in tool ? 'Tool failed' : 'Check the original change in the app. Do not retry.';
-              return { isError: true, content: [{ type: 'text', text }] };
-            }
-          });
-        }
-        if (!count) {
-          server.server.setRequestHandler('tools/list', () => ({ tools: [] }));
-          server.server.setRequestHandler('tools/call', () => {
-            throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Unknown tool');
-          });
-        }
-        return server;
-      }).fetch(request);
+      return createMcpHandler(() =>
+        mount(
+          new McpServer({ name, version }, { capabilities: { tools: { listChanged: false } } }),
+          access?.context as C,
+          request.signal,
+        ),
+      ).fetch(request);
     },
   };
 }

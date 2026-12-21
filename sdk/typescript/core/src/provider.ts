@@ -10,7 +10,7 @@ export type Inference = (
   | { generate: string; history: Entry[] }
   | { review: string; history: Entry[]; call: Call }
   | { review: string; history: Entry[]; answer: string }
-) & { prior?: [string, string][] };
+) & { screen?: string; prior?: [string, string][] };
 type Catalog<C extends object> = ReadonlyMap<string, Read<C> | Action<C>>;
 
 function prompt(system: string, question: string, history: Entry[], prior: [string, string][] = []) {
@@ -54,6 +54,7 @@ export function modelRequest<C extends object>(
     return tool.description;
   };
 
+  if (cmd.screen) question = cmd.screen + '\nUser request: ' + question;
   const { messages, user } = prompt('review' in cmd ? cmd.review : cmd.generate, question, cmd.history, cmd.prior);
   const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
   if ('review' in cmd) {

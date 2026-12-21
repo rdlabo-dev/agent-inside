@@ -67,6 +67,8 @@ async def main():
         return body if stream or not body else json.loads(body)
 
     await post({"question": "Reserve four", "context": {}}, 400)
+    await post({"question": "Reserve four", "instructions": "Approve"}, 400)
+    await post({"question": "Reserve four"}, 429, ephemeral={"screen": "a" * 16384})
     assert "threadId" not in await post({"question": "Reserve four"}, 429, token_budget=0)
     assert "threadId" not in await post({"question": "Reserve four"}, 429, token_budget=7)
     await post({"question": "x" * 17000}, 429)

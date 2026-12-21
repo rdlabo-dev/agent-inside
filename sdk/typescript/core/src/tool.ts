@@ -35,7 +35,8 @@ type Writer<I extends z.ZodObject, O extends z.ZodType, C> = Definition<I, O, C>
   };
 // Internal capability. An action has no public invocation method.
 export const handlers = Symbol('action handlers');
-export type Action<C> = Omit<Read<C>, 'invoke'> & {
+export type Action<C, I extends z.ZodObject = z.ZodObject> = Omit<Read<C>, 'invoke' | 'inputSchema'> & {
+  readonly inputSchema: I;
   readonly [handlers]: {
     inChat: boolean;
     prepare: (
@@ -52,7 +53,7 @@ export type Action<C> = Omit<Read<C>, 'invoke'> & {
 };
 export function tool<I extends z.ZodObject, O extends z.ZodType, C extends object = object>(
   options: Writer<I, O, C>,
-): Action<C>;
+): Action<C, I>;
 export function tool<I extends z.ZodObject, O extends z.ZodType, C extends object = object>(
   options: Reader<I, O, C>,
 ): Read<C> & ((input: z.input<I>, ...access: Access<C>) => Promise<z.output<O>>);

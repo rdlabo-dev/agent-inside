@@ -52,6 +52,7 @@ The [restart tests](../test/journey.py) stop the app before and after a write, t
 
 ## Next steps
 
+- [Draft, edit and approve a change in an existing form](drafts.md)
 - [Model connections, images and typed replies](models.md)
 - [Protect MCP and approve changes](mcp.md)
 - [Page through results and understand conversation limits](../BUILD.md#paging-and-conversation-limits)

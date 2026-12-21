@@ -11,6 +11,18 @@
     "./mcp": {
       "types": "./dist/mcp.d.ts",
       "default": "./dist/mcp.js"
+    },
+    "./openrouter": {
+      "types": "./dist/openrouter.d.ts",
+      "default": "./dist/openrouter.js"
+    },
+    "./vercel": {
+      "types": "./dist/vercel.d.ts",
+      "default": "./dist/vercel.js"
+    },
+    "./cloudflare": {
+      "types": "./dist/cloudflare.d.ts",
+      "default": "./dist/cloudflare.js"
     }
   },
   "files": [
@@ -21,5 +33,13 @@
     "@types/json-schema": "7.0.15",
     "zod": "4.6.7"
   },
-  "private": false
+  "private": false,
+  "peerDependencies": {
+    "@ai-sdk/openai": "^4.0.141"
+  },
+  "peerDependenciesMeta": {
+    "@ai-sdk/openai": {
+      "optional": true
+    }
+  }
 }

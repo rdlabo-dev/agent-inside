@@ -33,7 +33,7 @@ const answer = await agent.run('A table for four tonight?')
 const mcp = createMcpServer({ name: 'venue', version: '1', tools })
 ```
 
-Supply an AI SDK `LanguageModelV4` implementation with function calling. The adapter uses the same model for review. See [test/agent.mjs](test/agent.mjs) for the offline example.
+Supply an AI SDK `LanguageModelV4` implementation with function calling. By default the same model reviews calls. See [review options](docs/models.md#choose-a-separate-reviewer). See [test/agent.mjs](test/agent.mjs) for the offline example.
 
 ```python
 from agent_inside import Agent

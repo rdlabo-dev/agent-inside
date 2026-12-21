@@ -64,3 +64,12 @@ app = create_mcp_server("venue", version="1", tools=tools, storage=storage,
 The host must record the thread ID before waiting, present the complete offer in a trusted UI and return a boolean for that specific authenticated user's decision. Never accept an approval flag in MCP arguments. No model runs in this path. A decline returns a declined receipt. An approved change rechecks permission, revision, terms and expiry and saves the claim before dispatch. Only status and public receipt text cross MCP.
 
 On an error or disconnect, **do not issue another tools/call**. Reopen the recorded thread using the [host's agent](../BUILD.md#from-a-question-to-a-confirmed-change). A changed quote needs a new decision. A lost reply needs a receipt lookup. An unresolved write must remain blocked. A new MCP call creates a separate offer. No MCP client response, including elicitation alone, counts as identity-bound approval. The host owns confirmation and recovery.
+
+## Add tools to an existing server
+
+Register before connecting a transport. The host owns authentication, rate limiting, origin checks and any resources or prompts.
+
+- TypeScript — Call `server.register(existingMcpServer, { context })` on the adapter above. Use one SDK server per authorized scope. Visible tools are selected at registration and access is checked again on use. Rebuild on scope changes. Use unique names alongside native tools.
+- Python — Import `register_tools` from `agent_inside.mcp`. Call `register_tools(server, tools=tools, context=resolve_guest)` on a low-level SDK Server. The callback receives the request, which may be absent on a local transport. The adapter takes ownership of both tool handlers and rejects a server already handling tools. For actions supply `storage` and `approve` as above and set the server version to the contract version.
+
+See the [TypeScript](../test/mcp-read.mjs) and [Python](../test/mcp_read.py) examples for registration alongside existing server features.
