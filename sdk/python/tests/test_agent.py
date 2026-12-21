@@ -121,6 +121,21 @@ class TurnReplayTests(unittest.TestCase):
 
 
 class AgentTests(unittest.IsolatedAsyncioTestCase):
+    async def test_misplaced_thread_id_never_starts_a_new_conversation(self):
+        from unittest.mock import AsyncMock
+
+        store = memory_store()
+        model = Script()
+        model.generate = AsyncMock(return_value={"text": "unexpected"})
+        agent = Agent(model, storage=store, version="1")
+        with self.assertRaises(TypeError):
+            await agent.run("continue", thread_id="existing")
+        with self.assertRaises(TypeError):
+            async for _ in agent.run_streamed("continue", thread_id="existing"):
+                self.fail("Unexpected progress")
+        model.generate.assert_not_called()
+        self.assertEqual(store.records, {})
+
     def test_invalid_thread_ids_are_rejected(self):
         for key in ("", "  ", 42):
             with self.assertRaises(ValueError):

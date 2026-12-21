@@ -48,16 +48,12 @@ export async function handleInventory(agent, request, user, session) {
     limits: user.limits,
   });
   async function work() {
-    const { threadId } = session;
-    if (threadId && session.owner !== owner) {
+    if (session.threadId !== undefined && session.owner !== owner) {
       delete session.threadId;
       return Response.json({ code: 'thread_not_found' }, { status: 404 });
     }
     session.owner = owner;
-    const response = await agent.handle(request, { ...options, threadId });
-    if (response.status === 404 && session.threadId === threadId) delete session.threadId;
-    if (response.ok) session.threadId = response.headers.get('X-Thread-Id');
-    return response;
+    return agent.handle(request, { ...options, session });
   }
   const previous = queues.get(session);
   const pending = previous ? previous.then(work, work) : work();
