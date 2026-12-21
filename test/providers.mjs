@@ -18,6 +18,15 @@ const images = [{ data: Buffer.from(image, 'base64'), mediaType: 'image/png' }];
 const output = z.strictObject({ count: z.int() });
 const responses = [
   [
+    opts => createOpenAI(opts)('gpt-4.1'),
+    {
+      output: [
+        { type: 'message', id: 'm', role: 'assistant', content: [{ type: 'output_text', text, annotations: [] }] },
+      ],
+      usage: { input_tokens: 5, output_tokens: 2, total_tokens: 7 },
+    },
+  ],
+  [
     opts => createOpenAI(opts).chat('gpt-4.1'),
     {
       choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }],
@@ -93,10 +102,17 @@ async function lookup(options, finish = 'completed') {
 }
 const model = createOpenAI({
   apiKey: 'local',
-  async fetch(_, init) {
-    return Response.json(generate(JSON.parse(init.body)));
+  async fetch(url, init) {
+    assert.ok(url.endsWith('/v1/responses'));
+    const body = JSON.parse(init.body);
+    if (!body.tools?.length) {
+      assert.match(JSON.stringify(body.input), /tables/);
+      return Response.json({ output: [{ ...answer, content: [{ ...answer.content[0], text: 'accept' }] }], usage });
+    }
+    return Response.json(generate(body));
   },
-}).responses('gpt-4.1');
+})('gpt-4.1');
+await lookup({ model });
 let truncated = false;
 const reviewer = openRouterJev({
   async create({ decisionsV1Request: input }) {

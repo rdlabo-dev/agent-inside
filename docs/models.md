@@ -11,7 +11,7 @@ import { openai } from '@ai-sdk/openai'
 import { createAgent } from '@agent-inside/core'
 import { z } from 'zod'
 
-const agent = createAgent({ model: openai.chat('gpt-4.1'), tools })
+const agent = createAgent({ model: openai('gpt-4.1'), tools })
 const answer = await agent.run('How many seats are in this photo?', {
   images: [{ mediaType: 'image/jpeg', data: photoBytes }],
   output: z.strictObject({ count: z.int() }),
@@ -49,7 +49,7 @@ Send up to 16 PNG, JPEG or WebP images as bytes up to 4 MiB combined. Images go 
 
 | Provider | TypeScript model | Python connection |
 | --- | --- | --- |
-| OpenAI | `openai.chat(id)` | `chat(client.chat.completions.create, model=id)` |
+| OpenAI | `openai(id)` | `chat(client.chat.completions.create, model=id)` |
 | Anthropic | `anthropic(id)` from `@ai-sdk/anthropic` | [Compatibility endpoint](https://platform.claude.com/docs/en/api/openai-sdk) |
 | Google | `google(id)` from `@ai-sdk/google` | [Gemini compatibility endpoint](https://ai.google.dev/gemini-api/docs/openai) |
 | OpenRouter | [Playground provider](../playground) | `base_url="https://openrouter.ai/api/v1"` |
@@ -57,7 +57,7 @@ Send up to 16 PNG, JPEG or WebP images as bytes up to 4 MiB combined. Images go 
 | Workers AI | `createOpenAI({baseURL, apiKey}).chat(id)` | [Workers AI account endpoint](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/) |
 | LiteLLM | Use a configured compatible endpoint | `chat(acompletion, model=id)` |
 
-For compatible endpoints set the client's base URL and API key before passing its create method. Feature coverage varies by model and endpoint. [Transport tests](../test/providers.mjs) use the real OpenAI, Anthropic and Google TypeScript adapters with local responses. [Python tests](../test/model.py) verify the callable contract. No live credentials or model accuracy claims are involved.
+In TypeScript, `openai(id)` uses the Responses API. Use `openai.chat(id)` for Chat Completions endpoints. In Python, configure the client's base URL and API key before passing its create method. Feature coverage varies by model and endpoint. [Transport tests](../test/providers.mjs) use the real OpenAI, Anthropic and Google TypeScript adapters with local responses. [Python tests](../test/model.py) verify the callable contract. No live credentials or model accuracy claims are involved.
 
 
 ## Supply app facts for one turn
@@ -85,7 +85,9 @@ These three inputs share a 16 KiB serialized limit. Both generation and review c
 Pass the second model or provider as `reviewer`. Only reviews use that connection. Usage counts toward the same turn budget. Human approval is still required for changes.
 
 ```ts
-const agent = createAgent({ model, tools, reviewer: reviewModel })
+import { google } from '@ai-sdk/google'
+
+const agent = createAgent({ model, reviewer: google('gemini-2.5-flash'), tools })
 ```
 
 ```python
@@ -97,7 +99,7 @@ For text reviews you can also use a dedicated decision model. The agent supplies
 ```ts
 import { google } from '@ai-sdk/google'
 
-const agent = createAgent({ model, tools, reviewer: google.decisionModel('gemini-decision-2') })
+const agent = createAgent({ model, reviewer: google.decisionModel('gemini-decision-2'), tools })
 ```
 
 ```python

@@ -1,9 +1,11 @@
 import { createAgent } from '@agent-inside/core';
+import { openai } from '@ai-sdk/openai';
 import { google } from '@ai-sdk/google';
 import type { LanguageModelV4 } from '@ai-sdk/provider';
 import { booking, tables } from './tools.ts';
 
 declare const model: LanguageModelV4;
+createAgent({ model: openai('gpt-4.1'), reviewer: google('gemini-2.5-flash'), tools: { tables } });
 createAgent({ model, reviewer: google.decisionModel('gemini-decision-2'), tools: { tables } });
 const _result: Promise<{ times: string[]; totalJPY: number }> = tables({ guests: 4 });
 createAgent({ model, tools: { tables } }).run('four?');
