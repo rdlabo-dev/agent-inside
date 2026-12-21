@@ -5,6 +5,9 @@ before connecting a server. Both should return `7 pm or 8 pm` for four guests.
 The external assistant supplies its own model. Your app serves the same
 `tables` lookup over Streamable HTTP. See the [MCP package](../../sdk/typescript/mcp/README.md).
 
+Each MCP server instance allows 100 visible tool calls per rolling second by default.
+Set `maxCallsPerSecond` to a positive integer for local capacity. Enforce shared quotas across instances at the gateway.
+
 ## Share a lookup
 
 In `first.mjs`, add `enabled: true` inside `tables: tool({ ... })` for this public venue. Chat alone needs no MCP grant. Add `outputSchema: z.array(z.string())` to publish the return schema.

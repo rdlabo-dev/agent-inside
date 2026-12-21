@@ -130,6 +130,13 @@ to check the receipt. Never start a second write to find out what happened.
 
 ### HTTP, MCP and access control
 
+- MCP servers now admit 100 visible calls per rolling second per instance
+  by default. Set `maxCallsPerSecond` or `max_calls_per_second` to a positive
+  safe integer to adjust capacity. In Python, omit the argument instead of
+  passing `None`. Keep shared limits at the gateway.
+- The TypeScript authenticator rejects malformed Bearer credentials and
+  `access_token` URL parameters with HTTP 400 before verification.
+
 - Unversioned `agent.handle(request)` now runs without saving history. Remove
   `threadId: null` and `thread_id=False`. To keep a chat, pass a server-side
   `session` from the first message or supply an authorized `threadId` / `thread_id`

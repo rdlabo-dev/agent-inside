@@ -81,7 +81,7 @@ Check ownership in the service. Clients see docstrings, schemas and
 | --- | --- |
 | `allowed_hosts`, `allowed_origins` | Include nonstandard ports and only trusted browser origins. |
 | `max_result_bytes` | Default 1 MiB, minimum 256 bytes. |
-| `max_calls_per_second` | Optional per-instance limit across callers. Apply distributed quotas at the gateway. |
+| `max_calls_per_second` | Rolling limit across callers, 100 per server instance by default. Pass a positive integer. Apply distributed quotas at the gateway. |
 | `page_size` | Paginates tools. Other callbacks own their cursors. |
 
 To [limit booking changes across chat and MCP](../architecture.md#account-for-usage-across-requests),

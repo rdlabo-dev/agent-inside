@@ -54,6 +54,10 @@ against the approved revision and handle duplicate delivery.
 
 ## Publish actions over MCP
 
+Both servers limit visible calls to 100 per rolling second per instance by default.
+Configure `maxCallsPerSecond` or `max_calls_per_second` with a positive integer.
+Keep the instance alive between requests. Apply cross-instance quotas at the gateway.
+
 Both SDKs require explicit `enabled` on MCP tools and hide writes without a
 host approval path. TypeScript requires a preview and `consumeApproval`,
 even for actions that run immediately in chat. Python accepts `consume_approval` with `version` for one-time decisions, or `operation`

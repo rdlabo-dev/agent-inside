@@ -389,3 +389,33 @@ test('Cloudflare accepts only the selected identity fields and keeps the verifie
     assert.equal((await auth.authenticate(request('oauth'))).status, 401);
   }
 });
+
+test('reject malformed bearer credentials and URL tokens before calling the verifier', async () => {
+  const checked = [];
+  const auth = createAuth({
+    resource,
+    oauth: {
+      issuer: 'https://issuer.example',
+      async verify(secret) {
+        checked.push(secret);
+        return null;
+      },
+    },
+    authorize: async () => null,
+  });
+  for (const req of [
+    request('a=b'),
+    request('abc:xyz'),
+    request('==='),
+    request('valid', resource + '?access_token=other'),
+    new Request(resource + '?access%5Ftoken=other'),
+  ]) {
+    const denied = await auth.authenticate(req);
+    assert.equal(denied.status, 400);
+    assert.match(denied.headers.get('www-authenticate'), /error="invalid_request"/);
+  }
+  assert.deepEqual(checked, []);
+  const valid = 'A0-._~+/==';
+  assert.equal((await auth.authenticate(request(valid))).status, 401);
+  assert.deepEqual(checked, [valid]);
+});

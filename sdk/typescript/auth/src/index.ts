@@ -71,14 +71,17 @@ export function createAuth<C extends object>(
   async function authenticate(request: Request) {
     const target = new URL(request.url);
     if (target.origin !== url.origin || target.pathname !== url.pathname) return unauthorized();
-    const header = request.headers.get('authorization');
-    if (!header || !/^Bearer(?:\s|$)/i.test(header)) return unauthorized();
-    const secret = /^Bearer +([^,\s]+)$/i.exec(header)?.[1];
-    if (!secret)
-      return new Response('Bad Request', {
+    const malformed = () =>
+      new Response('Bad Request', {
         status: 400,
         headers: { 'WWW-Authenticate': bearerChallenge(metadata?.href, 'invalid_request') },
       });
+    if (target.searchParams.has('access_token')) return malformed();
+    const header = request.headers.get('authorization');
+    if (!header || !/^Bearer(?:\s|$)/i.test(header)) return unauthorized();
+    // RFC 6750 §2.1 allows padding only at the end of a nonempty credential.
+    const secret = /^Bearer +([a-z0-9._~+/-]+=*)$/i.exec(header)?.[1];
+    if (!secret) return malformed();
     try {
       const pat = tokens && secret.startsWith('ai_pat_');
       const identity = pat ? await tokens?.verify(secret) : await oauth?.verify(secret, resource);

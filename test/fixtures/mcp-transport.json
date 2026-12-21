@@ -1,7 +1,16 @@
 {
   "approvalKey": "221bd624aea7d1452df7dec83fa0101f57d372bf710b44e8c8290dd282ec9437",
   "nullable": [null, 0, 12],
+  "modern": {
+    "version": "2026-07-28",
+    "reject": [
+      { "method": "tools/list", "headers": { "Mcp-Method": "tools/call" }, "status": 400, "code": -32020 },
+      { "method": "tools/list", "headers": { "MCP-Protocol-Version": "2099-01-01" }, "bodyVersion": "2099-01-01", "status": 400, "code": -32022 },
+      { "method": "unimplemented/test", "headers": {}, "status": 404, "code": -32601 }
+    ]
+  },
   "pageSize": 1,
+  "defaultCallsPerSecond": 100,
   "maxResultBytes": 256,
   "pages": [["stock"], ["report"]],
   "hostCursor": "more",

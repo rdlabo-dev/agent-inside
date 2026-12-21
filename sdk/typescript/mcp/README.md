@@ -288,7 +288,7 @@ Follow [MCP Tools 2026-07-28](https://modelcontextprotocol.io/specification/2026
 and [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).
 
 **Server requirements.** Validate inputs and enforce access on each call.
-The host owns quotas. Local capacity limits are opt-in and count visible calls across callers, including batches.
+Each server instance admits up to 100 visible tool calls in a rolling second by default, shared across callers and batches.
 Set `maxCallsPerSecond` to a positive integer to match local capacity.
 Excess calls return `isError` before validation, approval consumption or dispatch.
 Apply tenant and account quotas at the gateway for distributed deployments.

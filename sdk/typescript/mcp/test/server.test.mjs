@@ -2298,3 +2298,45 @@ test('approval match agrees with Python and binds the contract, normalized input
   assert.equal(keys[0], keys[1]);
   assert.equal(new Set(keys).size, 6);
 });
+
+test('default MCP quota spans callers and releases slots after one second', async t => {
+  let calls = 0;
+  const tools = { stock: read(() => ++calls) };
+  const server = createMcpServer({ name: 'shop', version: '1', tools });
+  const first = await connect(t, server, { context: {} }, { pin: '2026-07-28' });
+  const second = await connect(t, server, { context: {} }, { pin: '2026-07-28' });
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const limit = transport.defaultCallsPerSecond;
+  for (let i = 1; i <= limit; i++) assert.equal((await call(first, 'stock')).structuredContent, i);
+  now = 999;
+  assert.equal((await call(second, 'stock')).isError, true);
+  assert.equal(calls, limit);
+  now = 1000;
+  assert.equal((await call(second, 'stock')).structuredContent, limit + 1);
+});
+
+test('modern transport errors preserve the HTTP status and JSON-RPC code', async () => {
+  const { version, reject } = transport.modern;
+  const server = createMcpServer({ name: 'shop', version: '1', tools: { stock: read(assert.fail) } });
+  for (const row of reject) {
+    const headers = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': version,
+      'Mcp-Method': row.method,
+      ...row.headers,
+    };
+    const _meta = {
+      'io.modelcontextprotocol/protocolVersion': row.bodyVersion ?? version,
+      'io.modelcontextprotocol/clientInfo': { name: 'test', version: '1' },
+      'io.modelcontextprotocol/clientCapabilities': {},
+    };
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: row.method, params: { _meta } });
+    const response = await server.handle(new Request(url, { method: 'POST', headers, body }), { context: {} });
+    assert.equal(response.status, row.status, row.method);
+    const { error } = await response.json();
+    assert.equal(error.code, row.code);
+    if (row.bodyVersion) assert.ok(error.data.supported.includes(version));
+  }
+});

@@ -108,8 +108,8 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
   if (factory !== undefined && typeof factory !== 'function') throw new TypeError('Invalid MCP server factory');
   if (!Number.isSafeInteger(maxResultBytes) || maxResultBytes < 256)
     throw new RangeError('maxResultBytes must be at least 256');
-  const { maxCallsPerSecond } = options;
-  if (maxCallsPerSecond !== undefined && (!Number.isSafeInteger(maxCallsPerSecond) || maxCallsPerSecond < 1))
+  const { maxCallsPerSecond = 100 } = options;
+  if (!Number.isSafeInteger(maxCallsPerSecond) || maxCallsPerSecond < 1)
     throw new RangeError('maxCallsPerSecond must be a positive safe integer');
   // Keep only the last N admissions, including concurrent and batched calls.
   const admitted: number[] = [];
@@ -198,13 +198,11 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
       return operation;
     }
     async function invoke(operation: (typeof catalog)[number], args: unknown, { mcpReq }: ServerContext) {
-      if (maxCallsPerSecond !== undefined) {
-        const now = performance.now();
-        if (admitted.length === maxCallsPerSecond && now - admitted[oldest]! < 1000)
-          return failure('Tool call rate limit reached. Try again later.');
-        admitted[oldest] = now;
-        oldest = (oldest + 1) % maxCallsPerSecond;
-      }
+      const now = performance.now();
+      if (admitted.length === maxCallsPerSecond && now - admitted[oldest]! < 1000)
+        return failure('Tool call rate limit reached. Try again later.');
+      admitted[oldest] = now;
+      oldest = (oldest + 1) % maxCallsPerSecond;
       const { action } = operation;
       const { context, consumeApproval } = access;
       if (action && (!operation.hasPreview || typeof consumeApproval !== 'function'))

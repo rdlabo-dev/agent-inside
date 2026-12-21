@@ -724,6 +724,42 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         self.grants.clear()
         self.assertEqual(self.tools_for("North", ["read"]), [])
 
+    async def test_modern_transport_errors(self):
+        modern = TRANSPORT["modern"]
+        async with self.app.router.lifespan_context(self.app):
+            for case in modern["reject"]:
+                with self.subTest(case=case):
+                    headers = {
+                        "MCP-Protocol-Version": modern["version"],
+                        "Mcp-Method": case["method"],
+                        **case["headers"],
+                    }
+                    meta = {
+                        "io.modelcontextprotocol/protocolVersion": case.get("bodyVersion", modern["version"]),
+                        "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "1"},
+                        "io.modelcontextprotocol/clientCapabilities": {},
+                    }
+                    response = await self.send(case["method"], {"_meta": meta}, **headers)
+                    self.assertEqual(response.status_code, case["status"], response.text)
+                    error = response.json()["error"]
+                    self.assertEqual(error["code"], case["code"])
+                    if "bodyVersion" in case:
+                        self.assertIn(modern["version"], error["data"]["supported"])
+            self.assertEqual(self.calls, [])
+
+    async def test_default_quota_spans_callers_and_recovers(self):
+        limit = TRANSPORT["defaultCallsPerSecond"]
+        async with self.app.router.lifespan_context(self.app):
+            with patch("agent_inside.mcp.monotonic", return_value=0) as clock:
+                for _ in range(limit):
+                    self.assertFalse((await self.call("tables", {"guests": 4})).get("isError"))
+                clock.return_value = 0.999
+                self.assertTrue((await self.call("tables", {"guests": 4}, "b"))["isError"])
+                self.assertEqual(len(self.calls), limit)
+                clock.return_value = 1
+                await self.call("tables", {"guests": 4}, "b")
+                self.assertEqual(len(self.calls), limit + 1)
+
     async def test_private_failures_and_shared_rate_limit(self):
         @tool(kind=ToolKind.READ, enabled=True)
         def lookup(key: str):

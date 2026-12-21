@@ -8,6 +8,11 @@ Using a Cloudflare authorization Worker? [Connect its Service Binding](#cloudfla
 
 ## Connect an existing issuer
 
+Send the access token in the Authorization header on each request. A malformed
+Bearer credential or an `access_token` query parameter returns HTTP 400 before
+verification. A missing, expired or invalid token returns HTTP 401. See the
+[MCP authorization requirements](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).
+
 ```sh
 npm install @agent-inside/core @agent-inside/mcp @agent-inside/auth
 ```
