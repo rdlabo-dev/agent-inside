@@ -53,17 +53,25 @@ const typed = await createAgent({ model })
 const _total: number | undefined = typed.output?.total;
 // @ts-expect-error preserve the inferred schema
 void typed.output?.unknown;
+const version = '1';
+const tools = bookingTools;
+declare function confirmInApp(
+  context: typeof guest,
+  threadId: string,
+  actionId: string,
+  interrupt: import('@agent-inside/core').Interrupt,
+): Promise<boolean>;
 createMcpServer({
   name: 'venue',
-  version: '1',
-  tools: bookingTools,
+  tools,
   storage,
-  async approve(offer) {
-    return offer.context.canChange;
+  version,
+  async approve({ threadId, actionId, context, ...interrupt }) {
+    return await confirmInApp(context, threadId, actionId, interrupt);
   },
 });
 
-const direct = createAgent({ tools: bookingTools, storage, version: '1' });
+const direct = createAgent({ tools, storage, version });
 direct.run({ name: 'update', args: { guests: 3 } }, { context: guest });
 // @ts-expect-error proposal requires the authenticated host context
 direct.run({ name: 'update', args: { guests: 3 } });

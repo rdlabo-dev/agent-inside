@@ -52,7 +52,7 @@ await assert.rejects(bad({}));
     },
   };
   const options = { tools: bookingTools, storage, version: '1' };
-  const submitted = createAgent(options).run({ name: 'update', args: edited }, { context });
+  const submitted = createAgent({ ...options, model: undefined }).run({ name: 'update', args: edited }, { context });
   edited.guests = 4; // The form stays editable while storage is loading.
   const offer = await submitted;
   assert.ok(offer.actionId);

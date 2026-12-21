@@ -21,6 +21,8 @@ The [earlier source](https://github.com/rdlabo-dev/agent-inside/tree/3d41b0a2198
 
 Use the top-level `result.actionId` in place of `result.interrupt.interruptId`. Pass `actionId` to `resume` and use it in place of `idempotencyKey` in the tool and receipt lookup. In Python, replace `result.interrupt.id`, `interrupt_id` and `idempotency_key` with `result.action_id` and the `action_id` keyword. The MCP host approval callback receives the ID alongside the preview. Update HTTP clients and handlers together. This rename keeps the standalone storage format.
 
-Use the preview's `revision` in the execution callback in place of `expectedVersion` or `expected_version`. If a Python action already has a business argument named `revision`, give that input a distinct name in the tool and map it to your service. Review outstanding offers before changing a tool's input contract.
+Use the preview's `revision` in the execution callback in place of `expectedVersion` or `expected_version`. In JavaScript, update the callback and any code that copies its options. Reading the old property directly throws. A copy may simply omit it. Check that the service rejects a missing or stale revision without writing. If a callback fails after approval, restore the original thread before retrying.
+
+If a Python action already has a business argument named `revision`, give that input a distinct name in the tool and map it to your service. Review outstanding offers before changing a tool's input contract.
 
 In TypeScript, rename `decide` to `reviewer` on the agent and on custom models that supply a default reviewer. The provider factory names stay the same. Call read tools directly in both languages and declare access with `enabled`. Python's adapter-only `invoke` and `allowed` are now private.

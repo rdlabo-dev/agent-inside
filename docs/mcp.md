@@ -42,28 +42,28 @@ Use a single trusted issuer and reject absent user identity for guest-specific a
 
 ## Approve a change in the host
 
-Register the same enabled booking action and reads as chat. In addition to the read setup supply the host's scoped storage and approval function. Share the tool set, version and scoped store with the agent that recovers the operation.
+Register the same enabled booking action and reads as chat. In addition to the read setup supply the host's scoped storage and approval function. Share the tool set, version and scoped store with the agent that recovers the operation. Your app supplies the confirmation UI.
 
 ```ts
-const options = { tools, storage, version: '1' }
+const version = '1'
 const server = createMcpServer({
-  name: 'venue', ...options,
+  name: 'venue', tools, storage, version,
   async approve({ threadId, actionId, context, ...interrupt }) {
-    return await context.confirmInApp(threadId, actionId, interrupt)
+    return await confirmInApp(context, threadId, actionId, interrupt)
   },
 })
 ```
 
 ```python
 async def approve(*, thread_id, action_id, interrupt, context):
-    return await context.confirm_in_app(thread_id, action_id, interrupt)
+    return await confirm_in_app(context, thread_id, action_id, interrupt)
 
 options = dict(tools=tools, storage=storage, version="1")
 app = create_mcp_server("venue", **options,
     approve=approve, context=authenticated_guest, allowed_hosts=["example.org"])
 ```
 
-To recover, use `createAgent(options).thread({ id: threadId })` or `Agent(**options).thread(id=thread_id)` with the same authorized owner. The MCP server version also identifies the stored contract. A different version returns `thread_conflict`. Resolve outstanding operations with the original version before switching.
+To recover, use `createAgent({ tools, storage, version }).thread({ id: threadId })` or `Agent(**options).thread(id=thread_id)` with the same authorized owner. The MCP server version also identifies the stored contract. A different version returns `thread_conflict`. Resolve outstanding operations with the original version before switching.
 
 The host must record the thread ID before waiting, present the complete offer in a trusted UI and return a boolean for that specific authenticated user's decision. Never accept an approval flag in MCP arguments. No model runs in this path. A decline returns a declined receipt. An approved change rechecks permission, revision, terms and expiry and saves the claim before dispatch. Only status and public receipt text cross MCP.
 

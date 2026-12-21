@@ -222,3 +222,24 @@ for (const during of ['load', 'claim', 'execute']) {
   assert.ok(!rows.get(recovery.id).includes('Private service note'));
   assert.equal(attempts, 1);
 }
+
+// A stale JavaScript callback must not dispatch a write with an undefined revision.
+{
+  let attempts = 0;
+  const legacy = tool({
+    description: 'Reserve seats',
+    inputSchema: z.object({}),
+    outputSchema: z.string(),
+    preview: () => ({ revision: 'v1', summary: 'Reserve?', changes: { guests: 4 } }),
+    execute(_, { expectedVersion }) {
+      attempts++;
+      return String(expectedVersion);
+    },
+    reconcile: () => 'unknown',
+  });
+  const session = createAgent({ ...options, tools: { change: legacy } }).thread();
+  const { actionId } = await session.run('Reserve four');
+  await assert.rejects(session.resume({ actionId, approved: true }), /revision/);
+  assert.equal((await session.restore()).finishReason, 'outcome_unknown');
+  assert.equal(attempts, 0);
+}

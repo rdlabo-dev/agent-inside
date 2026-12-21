@@ -100,6 +100,12 @@ export function tool<I extends z.ZodObject, O extends z.ZodType, C extends objec
             terms,
             async commit(write) {
               if (!allowed(write.context)) throw new Error('Access denied');
+              // An old JS callback must not silently drop the approved revision.
+              Object.defineProperty(write, 'expectedVersion', {
+                get() {
+                  throw new TypeError('Use revision instead of expectedVersion');
+                },
+              });
               const result = await execute(args, write);
               if (result && typeof result === 'object' && 'status' in result && result.status === 'version_conflict')
                 return { status: 'not_executed' };

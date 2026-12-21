@@ -66,10 +66,10 @@ export function createAgent<C extends object = object>(
 ): Pick<Runtime<C>, 'run' | 'thread' | 'handle'>;
 export function createAgent<C extends object = object>(options: AgentOptions<C>): Chat<C>;
 export function createAgent<C extends object = object>(options: AgentOptions<C> | WithoutModel<C>) {
-  if ('decide' in options || ('model' in options && 'decide' in options.model))
-    throw new TypeError('Use reviewer instead of decide');
+  const model = 'model' in options ? options.model : undefined;
+  if ('decide' in options || (model && 'decide' in model)) throw new TypeError('Use reviewer instead of decide');
   const { direct, thread, run, handle, hasActions } = runtime(options);
-  if (!('model' in options)) {
+  if (model === undefined) {
     if (!hasActions) throw new TypeError('A model or action is required');
     return {
       run: direct,
