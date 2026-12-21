@@ -89,12 +89,12 @@ export function inventory(ai: WorkersProviderBinding, gateway: string, currentAc
   return async (request: Request) => {
     const access = await currentAccess();
     if (!access) return new Response('Forbidden', { status: 403 });
-    return agent.handle(request, { context: access.shop });
+    return agent.handle(request, { threadId: null, context: access.shop });
   };
 }
 ```
 
-The authenticated shop service owns the lookup. Only register it when the
+Each lookup runs without saving a conversation. The authenticated shop service owns the lookup. Only register it when the
 current shop is the intended target. If the request can name another shop,
 use the application's existing target check before returning stock.
 

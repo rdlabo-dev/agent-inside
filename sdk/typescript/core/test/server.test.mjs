@@ -234,6 +234,29 @@ test('the HTTP example queues a follow-up during SSE and isolates changed grants
   assert.equal(session.threadId, undefined);
 });
 
+test('revoking stock access while a follow-up waits behind SSE prevents the lookup', async () => {
+  const agent = inventoryAgent(sdkOptions(localProvider));
+  const stock = Promise.withResolvers();
+  const user = { tenantId: 'shop', userId: 'alice', inventory: { count: () => 12 }, canReadStock: true };
+  const session = {};
+  await handleInventory(agent, post(), user, session);
+  const request = post();
+  request.headers.set('Accept', 'text/event-stream');
+  user.inventory.count = () => stock.promise;
+  const stream = await handleInventory(agent, request, user, session);
+
+  let reads = 0;
+  const waiting = { ...user, inventory: { count: () => ++reads } };
+  const followUp = handleInventory(agent, post(), waiting, session);
+  await new Promise(resolve => setImmediate(resolve));
+  waiting.canReadStock = false;
+  stock.resolve(10);
+  assert.match(await stream.text(), /red: 10 bottles/);
+  assert.equal((await followUp).status, 404);
+  assert.equal(reads, 0);
+  assert.equal(session.threadId, undefined);
+});
+
 test('a lost session ID from an older SSE response requires an explicit new request', async () => {
   const agent = inventoryAgent(sdkOptions(localProvider));
   const user = { tenantId: 'shop', userId: 'alice', inventory: { count: () => 12 }, canReadStock: true };

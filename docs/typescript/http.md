@@ -103,8 +103,10 @@ body is still being read. The client need not finish reading the stream first.
 Across workers, share the session lock and implement
 [`ThreadStore.withLock`](conversations.md#persist-a-conversation) for saved threads.
 
-Cancelling the stream signals the running turn. Cancelling a queued POST returns HTTP
-499 without reading its body or advancing the queue. Set a body read
+Cancelling the stream signals the running turn. If a POST is waiting in the
+SDK’s local thread queue, cancellation returns HTTP 499 without reading its
+body or letting later turns overtake the running turn. A request still waiting
+for your application’s session lock follows your server’s cancellation policy. Set a body read
 timeout on your server to bound how long the first request can wait.
 
 For [attachments](client-input.md), verify the actual bytes before model use.
@@ -124,6 +126,11 @@ Core calls the function after acquiring the lock, then rechecks availability
 before dispatch. Return `null` to deny the turn if access changes while
 the request is waiting. The original services stay bound for
 the turn.
+
+The [inventory example](../../examples/typescript/server.mjs) checks the
+authenticated user’s stock permission again after waiting. This only sees
+changes reflected in the supplied user object. If your authentication layer
+returns a snapshot, query current membership inside the function as below.
 
 ```ts
 const { tenantId, userId, venueId, bookingId, membershipRevision } = session;
