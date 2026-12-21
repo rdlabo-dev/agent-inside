@@ -24,20 +24,21 @@ or a [custom provider](providers/README.md#implement-the-provider). The provider
 - `agent.threads(store)` returns a new agent for [durable threads](conversations.md#recover-after-a-restart) with host locking.
 - Every action takes a keyword-only `expected_version`. For writes, use
   `agent.threads(store, version="booking-v1")` with a [locked row](confirmation.md). A separate journal is optional.
-  Use `thread.run` or `thread.run_streamed` on this versioned agent. Direct
-  runs and local threads can quote changes without offering writes.
+  Versioned agents automatically start a thread on the first run.
 
 ## Methods
 
 | Method | When to use it |
 | --- | --- |
-| `agent.run(question, **options)` | Ask once without saving history |
+| `agent.run(question, **options)` | Run a turn or continue by ID |
 | `agent.run_streamed(question, **options)` | Iterate over progress and the final result |
 | `agent.handle(request, **options)` | Serve [JSON or progress events](http.md) |
 | `agent.threads(store, version=...)` | Attach [persistent storage](store-recipes.md) and a version for actions |
 | `agent.thread(id=None)` | Start a [conversation](conversations.md) or reopen one by ID after checking access |
 | `thread.run(question, **options)` | Continue with the handle’s ID |
 | `thread.run_streamed(question, **options)` | Continue with progress events |
+| `agent.pending(thread_id=key, context=ctx)` | Inspect a saved approval on a versioned agent |
+| `agent.resume(thread_id=key, interrupt_id=..., approved=...)` | Apply an explicit decision on a versioned agent |
 | `thread.pending(context=ctx)` | [Restore the approval screen](confirmation.md#restore-the-approval-screen). Returns an interrupt, unresolved marker or `None`. |
 | `thread.resume(interrupt_id=..., approved=...)` | [Approve or decline a saved action](confirmation.md) |
 
@@ -47,21 +48,19 @@ or a [custom provider](providers/README.md#implement-the-provider). The provider
 
 ```python
 result = await agent.run(
-    question, context=None, instructions=None, output=None, prior=(),
+    question, thread_id=None, context=None, instructions=None, output=None, prior=(),
     limits=None, ephemeral=None,
     steering=None, on_event=None, run_id=None,
 )
 ```
 
 Pass a question as text. All other arguments are keyword-only.
-`agent.run` and `agent.run_streamed` skip conversation storage.
-Use `agent.thread()` before the first turn to keep history.
-
 | Option                                          | Purpose                                                                                                                         |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `context`                                       | Host services for this run. A keyword-only `context` parameter on a tool or preview receives this value.     |
 | `instructions` | Trusted text for generation and review on this turn only. Keep private services in `context`. |
 | `output`                                        | A [public result type](tools.md#validate-a-read-result) for the final model answer.                                             |
+| `thread_id` | Continue an authorized conversation by ID, including streamed runs. Omit for a single unsaved turn on ordinary agents or a new thread on versioned agents. Cannot be combined with `prior`. |
 | `prior`                                         | Supply earlier `(question, answer)` pairs from this conversation.                                                               |
 | `limits` | Set [per-run limits](invocation.md#set-limits-for-one-run) for generation, retries, time and tool calls. |
 | `ephemeral` | Supply model-visible JSON data for this invocation. Keep private services in `context`. |
@@ -93,7 +92,7 @@ Use [Starlette](http.md) for JSON and server-sent events. For a custom screen, [
 
 ## Result
 
-`result.thread_id` is `None` on a direct run. On a thread, save its ID for follow-ups. Check `result.status` before displaying `result.text`. A pending confirmation
+`result.thread_id` is `None` on an unversioned run without an ID. On a thread, save its ID for follow-ups. Check `result.status` before displaying `result.text`. A pending confirmation
 has status `interrupted` and `finish_reason` of `confirmation_required`.
 For failures, inspect `finish_reason`, `error_code` and `retry_after_ms`.
 Use `run_id` to correlate the result with progress events.

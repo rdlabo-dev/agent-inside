@@ -106,9 +106,7 @@ void [readRecovery, invalid];
 
 declare const threadId: string | undefined;
 agent.handle(new Request('https://app.test'), { ...settings, threadId });
-// @ts-expect-error One-off runs cannot be routed to a thread.
 agent.run('red', { ...settings, threadId });
-// @ts-expect-error Streamed runs use the same options.
 agent.runStreamed('red', { ...settings, threadId });
 const misplaced = { ...settings, maxTokens: 0 };
 // @ts-expect-error A top-level cap must not disappear through structural typing.
@@ -157,8 +155,16 @@ approval.run('red', { context, ...shape });
 approval.recover('r', { context });
 // @ts-expect-error Only an explicit decision can decline an approval.
 approval.discard('r', { context });
-// @ts-expect-error Versioned agents require a thread for streaming.
 approvalAgent.runStreamed('red', { ...settings, ...shape });
+(await approvalAgent.run('red', { context })).threadId satisfies string;
+approvalAgent.pending({ context, threadId: 'id' });
+approvalAgent.resume(decision, { context, threadId: 'id' });
+// @ts-expect-error A decision requires an existing ID.
+approvalAgent.resume(decision, { context });
+// @ts-expect-error Pending inspection requires an existing ID.
+approvalAgent.pending({ context });
+// @ts-expect-error History must have a single source.
+agent.run('red', { ...settings, threadId: 'id', prior: [] });
 const plain = {
   model: provider,
   tools: { stock: tool({ kind: ToolKind.Read, description: 'stock', inputSchema: z.object({}), execute: () => 1 }) },
@@ -299,7 +305,7 @@ ordinary.run('red', { context, prior });
 // @ts-expect-error History entries must be pairs.
 agent.run('red', { ...settings, prior: [['Red']] });
 const maybeTemporary: { threadId?: null } = {};
-// @ts-expect-error Even an optional threadId cannot be supplied to run.
+// @ts-expect-error Only handle accepts null to opt out of history.
 (await agent.run('red', { ...settings, ...maybeTemporary })).threadId satisfies null;
 // @ts-expect-error A thread always owns its ID.
 ordinary.run<null>('red');

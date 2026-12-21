@@ -12,9 +12,11 @@ access and preview matching to the application.
 
 | Goal | TypeScript | Python |
 | --- | --- | --- |
-| Ask once without saving history | `agent.run(message)` | `agent.run(message)` |
+| Ask once on an unversioned agent | `agent.run(message)` | `agent.run(message)` |
 | Start a conversation | `agent.thread()` | `agent.thread()` |
-| Reopen a conversation | `agent.thread({ id })` | `agent.thread(id=key)` |
+| Continue by ID | `agent.run(message, { threadId })` | `agent.run(message, thread_id=key)` |
+| Inspect an approval | `agent.pending({ threadId })` | `agent.pending(thread_id=key)` |
+| Reopen a conversation handle | `agent.thread({ id })` | `agent.thread(id=key)` |
 | Ask a follow-up | `thread.run(message)` | `thread.run(message)` |
 | Pass the remaining tokens for one run | `{ limits: { tokenBudget: remaining } }` | `limits={"token_budget": remaining}` |
 | Limit attempts | `{ limits: { maxSteps: 3 } }` | `limits={"max_steps": 3}` |
@@ -23,8 +25,7 @@ access and preview matching to the application.
 | Continue over HTTP | `agent.handle(request, { threadId: id })` | `agent.handle(request, thread_id=key)` |
 | Skip HTTP history | `agent.handle(request, { threadId: null })` | `agent.handle(request, thread_id=False)` |
 
-Await the run and HTTP calls. With a versioned store, use a thread for
-every turn. Both SDKs retain up to 100 local conversations per agent. On a server, bind
+Await the run and HTTP calls. With a versioned store, omitting the ID starts a new thread. Both SDKs retain up to 100 local conversations per agent. On a server, bind
 the authenticated owner when starting and resuming a thread. Each SDK
 uses its own storage format. Keep outstanding operations with their
 original binding and store.
@@ -36,7 +37,7 @@ Refresh tool context for the current venue. History is not live inventory.
 Resume a pending operation only against its original
 authorized target. Bind the preview revision to the venue, record and
 terms, even when two records have the same local version number.
-Direct runs skip conversation storage.
+On ordinary agents, omitting the ID skips storage. Use `agent.thread()` to start a conversation.
 Keep the [user’s balance](architecture.md#account-for-usage-across-requests)
 in the application, independently of conversation IDs.
 

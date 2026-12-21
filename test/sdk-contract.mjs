@@ -169,8 +169,8 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
     const thread = agent.thread();
     if (id.startsWith('lifecycle-')) {
       const failed = await thread.run('count', { limits: { tokenBudget: 0 } });
-      const reopen = await agent.thread({ id: thread.id }).run('retry');
-      const missing = await agent.thread({ id: crypto.randomUUID() }).run('retry');
+      const reopen = await agent.run('retry', { threadId: thread.id });
+      const missing = await agent.run('retry', { threadId: crypto.randomUUID() });
       const saved = await thread.run('count');
       const other = storage === 'local' ? createAgent({ model }) : base.threads({ conversations: lockedStore() });
       const foreign = await other.thread({ id: thread.id }).run('repeat');
@@ -185,7 +185,7 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
       };
     }
     const turn = await thread.run('count', { output: z.object({ count: z.number() }) });
-    const next = await agent.thread({ id: thread.id }).run('repeat');
+    const next = await agent.runStreamed('repeat', { threadId: thread.id }).result;
     const history = prompts[1]
       .filter(m => m.role !== 'system')
       .map(m => [m.role, typeof m.content === 'string' ? m.content : m.content.map(c => c.text).join('')]);
@@ -287,8 +287,8 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
     };
   }
   const connect = () => createAgent({ model, tools: { update } }).threads({ conversations }, { version: '1' });
-  const thread = connect().thread();
-  const pending = await thread.run('change').finally(() => {
+  const agent = connect();
+  const pending = await agent.run('change').finally(() => {
     Date.now = now;
   });
   if (id === 'expiry-during-save')
@@ -308,7 +308,9 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
   trace.push('interrupted');
   const tokens = [pending.usage.totalTokens];
   const { interruptId, expiresAt } = pending.interrupt;
-  assert.deepEqual(await thread.pending(), pending.interrupt);
+  const { threadId } = pending;
+  const thread = agent.thread({ id: threadId });
+  assert.deepEqual(await agent.pending({ threadId }), pending.interrupt);
   assert.deepEqual(writes, []);
   if (id === 'changed-price') price = 1500;
   try {
@@ -324,7 +326,10 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
     }
     if (id === 'expiry') Date.now = () => expiresAt;
     if (id === 'expiry') assert.equal(await thread.pending(), undefined);
-    const turn = await thread.resume({ interruptId, approved: id !== 'decline' }, { limits: { tokenBudget: 0 } });
+    const turn = await agent.resume(
+      { interruptId, approved: id !== 'decline' },
+      { threadId, limits: { tokenBudget: 0 } },
+    );
     tokens.push(turn.usage.totalTokens);
     if (id === 'lost-response') {
       assert.equal(turn.errorCode, 'internal_error');

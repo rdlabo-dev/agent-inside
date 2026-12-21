@@ -131,6 +131,8 @@ async def handle(
             data = {"text": result.text, "finishReason": result.finish_reason}
         return {"data": data, "meta": meta}
 
+    if thread_id is False and self._operations.version is not None:
+        raise ValueError("Versioned actions require a stored thread")
     target = self if thread_id is False else self.thread(id=thread_id)
 
     def reply(result):

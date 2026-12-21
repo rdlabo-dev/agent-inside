@@ -138,10 +138,37 @@ Run individual turns, handle HTTP requests or continue a conversation through a 
 ```ts
 run: (<S, T>(
   message: AgentInput | Request,
-  options: T & ExactKeys<T, Omit<RunOptions<C>, 'output'> & object> & (T extends object ? object : unknown) & object,
-) => Promise<RunResult<InferOutput<S>, null>>) &
+  options: T &
+    ExactKeys<T, Omit<RunOptions<C>, 'output'> & object> &
+    (T extends object ? never : unknown) &
+    (T extends object ? object : unknown) &
+    object,
+) =>
+  Promise<
+    RunResult<
+      InferOutput<S>,
+      T extends object
+        ? string
+        : 'threadId' extends keyof T
+          ? T[keyof T & 'threadId'] extends undefined
+            ? null
+            : Id
+          : null
+    >
+  >) &
   (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, RunOptions<C>>>) =>
-    Promise<RunResult<never, null>>);
+    Promise<
+      RunResult<
+        never,
+        T extends object
+          ? string
+          : 'threadId' extends keyof T
+            ? T[keyof T & 'threadId'] extends undefined
+              ? null
+              : Id
+            : null
+      >
+    >);
 ```
 
 Run a turn with an output schema. Read output only when finishReason is completed.
@@ -167,9 +194,33 @@ Context and turn settings, including the schema for the final answer.
 ```ts
 runStreamed: (<S, T>(
   message: AgentInput | Request,
-  options: T & ExactKeys<T, Omit<RunOptions<C>, 'output'> & object> & (T extends object ? object : unknown) & object,
-) => StreamedRun<InferOutput<S>, null>) &
-  (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, RunOptions<C>>>) => StreamedRun<never, null>);
+  options: T &
+    ExactKeys<T, Omit<RunOptions<C>, 'output'> & object> &
+    (T extends object ? never : unknown) &
+    (T extends object ? object : unknown) &
+    object,
+) =>
+  StreamedRun<
+    InferOutput<S>,
+    T extends object
+      ? string
+      : 'threadId' extends keyof T
+        ? T[keyof T & 'threadId'] extends undefined
+          ? null
+          : Id
+        : null
+  >) &
+  (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, RunOptions<C>>>) =>
+    StreamedRun<
+      never,
+      T extends object
+        ? string
+        : 'threadId' extends keyof T
+          ? T[keyof T & 'threadId'] extends undefined
+            ? null
+            : Id
+          : null
+    >);
 ```
 
 Start a turn and follow progress while waiting for the validated output or a stop reason.
@@ -195,16 +246,18 @@ Context and turn settings, including the schema for the final answer.
 ##### handle()
 
 ```ts
-handle<T extends HttpOptions<C> = HttpOptions<C>>(request: Request, ...args: Args<C, RunSettings<T, HttpOptions<C>>>): Promise<Response>;
+handle<T extends
+  | NoTopLevelLimits & { instructions?: string | undefined; onEvent?: Observer | undefined; limits?: InvocationLimits | undefined; ephemeral?: Readonly<...> | undefined; output?: ModelSchema | undefined; signal?: AbortSignal | undefined; } & (({ ...; } | { ...; }) & ... 1 more ... & { ...; })
+| NoTopLevelLimits & { instructions?: string | undefined; onEvent?: Observer | undefined; limits?: InvocationLimits | undefined; ephemeral?: Readonly<...> | undefined; output?: ModelSchema | undefined; signal?: AbortSignal | undefined; } & (({ ...; } | { ...; }) & ... 1 more ... & { ...; }) = HttpOptions<C>>(request: Request, ...args: Args<C, RunSettings<T, HttpOptions<C>>>): Promise<Response>;
 ```
 
 Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
 
 ###### Type Parameters
 
-| Type Parameter                                                   | Default type         |
-| ---------------------------------------------------------------- | -------------------- |
-| <a id="type-parameter-t"></a> `T` _extends_ `HttpOptions`\<`C`\> | `HttpOptions`\<`C`\> |
+| Type Parameter                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Default type         |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| <a id="type-parameter-t"></a> `T` _extends_ \| NoTopLevelLimits & \{ instructions?: string \| undefined; onEvent?: Observer \| undefined; limits?: InvocationLimits \| undefined; ephemeral?: Readonly\<...\> \| undefined; output?: ModelSchema \| undefined; signal?: AbortSignal \| undefined; \} & ((\{ ...; \} \| \{ ...; \}) & ... 1 more ... & \{ ...; \}) \| NoTopLevelLimits & \{ instructions?: string \| undefined; onEvent?: Observer \| undefined; limits?: InvocationLimits \| undefined; ephemeral?: Readonly\<...\> \| undefined; output?: ModelSchema \| undefined; signal?: AbortSignal \| undefined; \} & ((\{ ...; \} \| \{ ...; \}) & ... 1 more ... & \{ ...; \}) | `HttpOptions`\<`C`\> |
 
 ###### Parameters
 
@@ -227,7 +280,7 @@ Handle a POST request and return JSON or a stream of server-sent events based on
 thread<T extends object = ThreadOptions>(options?: T & ThreadOptions & ExactKeys<T, ThreadOptions>): Thread<C, undefined>;
 ```
 
-Reopen only IDs authorized by the application for the current caller and resource.
+Allocate a handle without saving, or reopen an ID authorized by the application.
 
 ###### Type Parameters
 
@@ -266,13 +319,38 @@ run: (<S, T>(
   message: AgentInput | Request,
   options: T &
     ExactKeys<T, Omit<RunOptions<Services<Entries<O>>>, 'output'> & object> &
+    (T extends object ? never : unknown) &
     (T extends object ? object : unknown) &
     object,
-) => Promise<RunResult<InferOutput<S>, null>>) &
+) =>
+  Promise<
+    RunResult<
+      InferOutput<S>,
+      T extends object
+        ? string
+        : 'threadId' extends keyof T
+          ? T[keyof T & 'threadId'] extends undefined
+            ? null
+            : Id
+          : null
+    >
+  >) &
   (<T>(
     message: AgentInput | Request,
     ...args: Args<Services<Entries<O>>, RunSettings<T, RunOptions<Services<Entries<O>>>>>
-  ) => Promise<RunResult<never, null>>);
+  ) =>
+    Promise<
+      RunResult<
+        never,
+        T extends object
+          ? string
+          : 'threadId' extends keyof T
+            ? T[keyof T & 'threadId'] extends undefined
+              ? null
+              : Id
+            : null
+      >
+    >);
 ```
 
 Run a turn with an output schema. Read output only when finishReason is completed.
@@ -300,13 +378,34 @@ runStreamed: (<S, T>(
   message: AgentInput | Request,
   options: T &
     ExactKeys<T, Omit<RunOptions<Services<Entries<O>>>, 'output'> & object> &
+    (T extends object ? never : unknown) &
     (T extends object ? object : unknown) &
     object,
-) => StreamedRun<InferOutput<S>, null>) &
+) =>
+  StreamedRun<
+    InferOutput<S>,
+    T extends object
+      ? string
+      : 'threadId' extends keyof T
+        ? T[keyof T & 'threadId'] extends undefined
+          ? null
+          : Id
+        : null
+  >) &
   (<T>(
     message: AgentInput | Request,
     ...args: Args<Services<Entries<O>>, RunSettings<T, RunOptions<Services<Entries<O>>>>>
-  ) => StreamedRun<never, null>);
+  ) =>
+    StreamedRun<
+      never,
+      T extends object
+        ? string
+        : 'threadId' extends keyof T
+          ? T[keyof T & 'threadId'] extends undefined
+            ? null
+            : Id
+          : null
+    >);
 ```
 
 Start a turn and follow progress while waiting for the validated output or a stop reason.
@@ -332,16 +431,18 @@ Context and turn settings, including the schema for the final answer.
 ##### handle()
 
 ```ts
-handle<T extends HttpOptions<Services<Entries<O>>> = HttpOptions<Services<Entries<O>>>>(request: Request, ...args: Args<Services<Entries<O>>, RunSettings<T, HttpOptions<Services<Entries<O>>>>>): Promise<Response>;
+handle<T extends
+  | NoTopLevelLimits & { instructions?: string | undefined; onEvent?: Observer | undefined; limits?: InvocationLimits | undefined; ephemeral?: Readonly<...> | undefined; output?: ModelSchema | undefined; signal?: AbortSignal | undefined; } & (({ ...; } | { ...; }) & ... 1 more ... & { ...; })
+| NoTopLevelLimits & { instructions?: string | undefined; onEvent?: Observer | undefined; limits?: InvocationLimits | undefined; ephemeral?: Readonly<...> | undefined; output?: ModelSchema | undefined; signal?: AbortSignal | undefined; } & (({ ...; } | { ...; }) & ... 1 more ... & { ...; }) = HttpOptions<Services<Entries<O>>>>(request: Request, ...args: Args<Services<Entries<O>>, RunSettings<T, HttpOptions<Services<Entries<O>>>>>): Promise<Response>;
 ```
 
 Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
 
 ###### Type Parameters
 
-| Type Parameter                                                                                | Default type                                    |
-| --------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| <a id="type-parameter-t-2"></a> `T` _extends_ `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\> | `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\> |
+| Type Parameter                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Default type                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| <a id="type-parameter-t-2"></a> `T` _extends_ \| NoTopLevelLimits & \{ instructions?: string \| undefined; onEvent?: Observer \| undefined; limits?: InvocationLimits \| undefined; ephemeral?: Readonly\<...\> \| undefined; output?: ModelSchema \| undefined; signal?: AbortSignal \| undefined; \} & ((\{ ...; \} \| \{ ...; \}) & ... 1 more ... & \{ ...; \}) \| NoTopLevelLimits & \{ instructions?: string \| undefined; onEvent?: Observer \| undefined; limits?: InvocationLimits \| undefined; ephemeral?: Readonly\<...\> \| undefined; output?: ModelSchema \| undefined; signal?: AbortSignal \| undefined; \} & ((\{ ...; \} \| \{ ...; \}) & ... 1 more ... & \{ ...; \}) | `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\> |
 
 ###### Parameters
 
@@ -364,7 +465,7 @@ Handle a POST request and return JSON or a stream of server-sent events based on
 thread<T extends object = ThreadOptions>(options?: T & ThreadOptions & ExactKeys<T, ThreadOptions>): Thread<Services<Entries<O>>, undefined>;
 ```
 
-Reopen only IDs authorized by the application for the current caller and resource.
+Allocate a handle without saving, or reopen an ID authorized by the application.
 
 ###### Type Parameters
 
@@ -963,23 +1064,77 @@ A configured conversation store can also support resumable operations.
 | <a id="type-parameter-c-3"></a> `C` _extends_ `object` | -                                     |
 | <a id="type-parameter-e-1"></a> `E` _extends_ `Mode`   | [`ExecutionConfig`](#executionconfig) |
 
+#### Properties
+
+##### run
+
+```ts
+run:
+  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<RunOptions<C>, "output"> & object> & (T extends object ? never : unknown) & (T extends object ? object : unknown) & object) => Promise<RunResult<InferOutput<S>, T extends object ? string : "threadId" extends keyof T ? T[keyof ... & "threadId"] extends undefined ? null : Id : null>>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, RunOptions<C>>>) => Promise<RunResult<never, T extends object ? string : "threadId" extends keyof T ? T[keyof ... & "threadId"] extends undefined ? null : Id : null>>)
+  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<Omit<RunOptions<C>, "prior">, "output"> & object> & (T extends object ? never : unknown) & (T extends object ? object : unknown) & object) => Promise<RunResult<InferOutput<S>, string>>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, Omit<RunOptions<C>, "prior">>>) => Promise<RunResult<never, string>>);
+```
+
+Run a turn with an output schema. Read output only when finishReason is completed.
+
+###### Param
+
+**message**
+
+User input or an HTTP request containing the message.
+
+###### Param
+
+**options**
+
+Context and turn settings, including the schema for the final answer.
+
+###### Since
+
+0.1.0
+
+##### runStreamed
+
+```ts
+runStreamed:
+  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<RunOptions<C>, "output"> & object> & (T extends object ? never : unknown) & (T extends object ? object : unknown) & object) => StreamedRun<InferOutput<S>, T extends object ? string : "threadId" extends keyof T ? T[keyof T & "threadId"] extends undefined ? null : Id : null>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, RunOptions<C>>>) => StreamedRun<never, T extends object ? string : "threadId" extends keyof T ? T[keyof T & "threadId"] extends undefined ? null : Id : null>)
+  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<Omit<RunOptions<C>, "prior">, "output"> & object> & (T extends object ? never : unknown) & (T extends object ? object : unknown) & object) => StreamedRun<InferOutput<S>, string>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, Omit<RunOptions<C>, "prior">>>) => StreamedRun<never, string>);
+```
+
+Start a turn and follow progress while waiting for the validated output or a stop reason.
+
+###### Param
+
+**message**
+
+User input or an HTTP request containing the message.
+
+###### Param
+
+**options**
+
+Context and turn settings, including the schema for the final answer.
+
+###### Since
+
+0.1.0
+
 #### Methods
 
 ##### handle()
 
 ```ts
 handle<T extends
-  | Omit<RunOptions<C>, "prior"> & object
-| Omit<RunOptions<C>, "prior"> & object = HttpOptions<C> & (E extends undefined ? unknown : object)>(request: Request, ...args: Args<C, RunSettings<T, HttpOptions<C> & (E extends undefined ? unknown : object)>>): Promise<Response>;
+  | NoTopLevelLimits & { instructions?: string | undefined; onEvent?: Observer | undefined; limits?: InvocationLimits | undefined; ephemeral?: Readonly<...> | undefined; output?: ModelSchema | undefined; signal?: AbortSignal | undefined; } & (({ ...; } | { ...; }) & ... 1 more ... & { ...; })
+| NoTopLevelLimits & { instructions?: string | undefined; onEvent?: Observer | undefined; limits?: InvocationLimits | undefined; ephemeral?: Readonly<...> | undefined; output?: ModelSchema | undefined; signal?: AbortSignal | undefined; } & (({ ...; } | { ...; }) & ... 1 more ... & { ...; }) = HttpOptions<C> & (E extends undefined ? unknown : object)>(request: Request, ...args: Args<C, RunSettings<T, HttpOptions<C> & (E extends undefined ? unknown : object)>>): Promise<Response>;
 ```
 
 Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
 
 ###### Type Parameters
 
-| Type Parameter                                                                                                                                                                            | Default type                                                              |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| <a id="type-parameter-t-4"></a> `T` _extends_ \| `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` \| `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` | `HttpOptions`\<`C`\> & (`E` _extends_ `undefined` ? `unknown` : `object`) |
+| Type Parameter                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Default type                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| <a id="type-parameter-t-4"></a> `T` _extends_ \| NoTopLevelLimits & \{ instructions?: string \| undefined; onEvent?: Observer \| undefined; limits?: InvocationLimits \| undefined; ephemeral?: Readonly\<...\> \| undefined; output?: ModelSchema \| undefined; signal?: AbortSignal \| undefined; \} & ((\{ ...; \} \| \{ ...; \}) & ... 1 more ... & \{ ...; \}) \| NoTopLevelLimits & \{ instructions?: string \| undefined; onEvent?: Observer \| undefined; limits?: InvocationLimits \| undefined; ephemeral?: Readonly\<...\> \| undefined; output?: ModelSchema \| undefined; signal?: AbortSignal \| undefined; \} & ((\{ ...; \} \| \{ ...; \}) & ... 1 more ... & \{ ...; \}) | `HttpOptions`\<`C`\> & (`E` _extends_ `undefined` ? `unknown` : `object`) |
 
 ###### Parameters
 
@@ -1002,7 +1157,7 @@ Handle a POST request and return JSON or a stream of server-sent events based on
 thread<T extends object = ThreadOptions>(options?: T & ThreadOptions & ExactKeys<T, ThreadOptions>): Thread<C, E>;
 ```
 
-Reopen only IDs authorized by the application for the current caller and resource.
+Allocate a handle without saving, or reopen an ID authorized by the application.
 
 ###### Type Parameters
 
@@ -1150,6 +1305,7 @@ run: (<S, T>(
   message: AgentInput | Request,
   options: T &
     ExactKeys<T, Omit<ThreadRunOptions<C>, 'output'> & object> &
+    (T extends object ? never : unknown) &
     (T extends object ? object : unknown) &
     object,
 ) => Promise<RunResult<InferOutput<S>, string>>) &
@@ -1182,6 +1338,7 @@ runStreamed: (<S, T>(
   message: AgentInput | Request,
   options: T &
     ExactKeys<T, Omit<ThreadRunOptions<C>, 'output'> & object> &
+    (T extends object ? never : unknown) &
     (T extends object ? object : unknown) &
     object,
 ) => StreamedRun<InferOutput<S>, string>) &
@@ -1967,7 +2124,7 @@ A streamed progress update or the final run.completed event carrying the result.
 type RunOptions<C extends object = object> = ThreadRunOptions<C> & object;
 ```
 
-Settings for one turn without stored history.
+Settings for a single turn or an authorized existing conversation.
 
 #### Type Parameters
 
@@ -1984,6 +2141,14 @@ prior?: readonly (readonly [string, string])[];
 ```
 
 Authorized [user, assistant] pairs in chronological order, used only during this turn.
+
+##### threadId?
+
+```ts
+threadId?: string;
+```
+
+Reopen an existing conversation. Cannot be combined with prior.
 
 ---
 

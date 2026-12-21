@@ -203,12 +203,13 @@ export type ThreadRunOptions<C extends object = object> = ExecutionOptions<C> & 
     output?: never;
 };
 export type RunOptions<C extends object = object> = ThreadRunOptions<C> & {
+    threadId?: string | undefined;
     prior?: readonly (readonly [
         string,
         string
     ])[];
 };
-export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior'> & ({
+export type HttpOptions<C extends object = object> = ThreadRunOptions<C> & ({
     session: {
         threadId?: string | undefined;
     };
@@ -924,17 +925,27 @@ export interface StreamedRun<T = never, I extends Id = Id> {
     result: Promise<RunResult<T, I>>;
 }
 type RunSettings<T, O> = T & ExactKeys<T, O> & (T extends {
+    threadId: unknown;
+    prior: unknown;
+} ? never : unknown) & (T extends {
     limits: infer L;
 } ? {
     limits: L & ExactKeys<L, import('../usage/invocation.js').InvocationLimits>;
 } : unknown);
-type Args<C, O> = object extends C ? [
+type Args<C, O> = O extends {
+    threadId: string;
+} ? [
+    options: O
+] : object extends C ? [
     options?: O
 ] : [
     options: O
 ];
 type Mode = ExecutionConfig | undefined;
 type Id = string | null;
+type ResultId<T, I> = I extends string ? string : T extends {
+    threadId: string;
+} ? string : 'threadId' extends keyof T ? T['threadId'] extends undefined ? null : Id : null;
 type RunMethods<C, O, I extends Id> = StructuredRunner<Omit<O, 'output'>, I> & TextRunner<C, O, I>;
 interface StructuredRunner<O, I extends Id> {
     run: <S extends ModelSchema, T extends O & {
@@ -945,7 +956,7 @@ interface StructuredRunner<O, I extends Id> {
         output: S;
     }> & {
         output: S;
-    }) => Promise<RunResult<StandardSchemaV1.InferOutput<S>, I>>;
+    }) => Promise<RunResult<StandardSchemaV1.InferOutput<S>, ResultId<T, I>>>;
     runStreamed: <S extends ModelSchema, T extends O & {
         output: S;
     } = O & {
@@ -954,11 +965,15 @@ interface StructuredRunner<O, I extends Id> {
         output: S;
     }> & {
         output: S;
-    }) => StreamedRun<StandardSchemaV1.InferOutput<S>, I>;
+    }) => StreamedRun<StandardSchemaV1.InferOutput<S>, ResultId<T, I>>;
 }
 interface TextRunner<C, O, I extends Id> {
-    run: <T extends O = O>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, O>>) => Promise<RunResult<never, I>>;
-    runStreamed: <T extends O = O>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, O>>) => StreamedRun<never, I>;
+    run: <T extends O = O & ('threadId' extends keyof O ? {
+        threadId?: never;
+    } : unknown)>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, O>>) => Promise<RunResult<never, ResultId<T, I>>>;
+    runStreamed: <T extends O = O & ('threadId' extends keyof O ? {
+        threadId?: never;
+    } : unknown)>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, O>>) => StreamedRun<never, ResultId<T, I>>;
 }
 type Resume<C, O> = {
     pending(...args: Args<C, PendingOptions<O>>): Promise<import('./wire.js').Interrupt | {
@@ -967,7 +982,7 @@ type Resume<C, O> = {
     } | undefined>;
     resume: <T extends O = O>(input: InterruptDecision, ...args: Args<C, RunSettings<T, O>>) => Promise<RunResult<never, string>>;
 };
-type PendingOptions<O> = Pick<O, keyof O & ('context' | 'signal')>;
+type PendingOptions<O> = Pick<O, keyof O & ('context' | 'signal' | 'threadId')>;
 type ThreadMethods<C, O, E extends Mode> = {
     readonly id: string;
 } & (E extends ExecutionConfig ? Resume<C, O> : unknown);
@@ -975,12 +990,14 @@ export type Thread<C extends object = object, E extends Mode = undefined> = RunM
 type Http<C, O> = {
     handle<T extends O = O>(request: Request, ...args: Args<C, RunSettings<T, O>>): Promise<Response>;
 };
-type SingleTurn<C extends object> = RunMethods<C, RunOptions<C>, null>;
+type AgentRuns<C extends object> = RunMethods<C, RunOptions<C>, null>;
 type Conversations<C extends object, E extends Mode> = {
     thread<T extends object = ThreadOptions>(options?: T & ThreadOptions & ExactKeys<T, ThreadOptions>): Thread<C, E>;
 };
-export type Agent<C extends object = object> = SingleTurn<C> & Http<C, HttpOptions<C>> & Conversations<C, undefined>;
-export type StoredAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined ? SingleTurn<C> : unknown) & Http<C, HttpOptions<C> & (E extends undefined ? unknown : {
+export type Agent<C extends object = object> = AgentRuns<C> & Http<C, HttpOptions<C>> & Conversations<C, undefined>;
+export type StoredAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined ? AgentRuns<C> : RunMethods<C, Omit<RunOptions<C>, 'prior'>, string> & Resume<C, ThreadRunOptions<C> & {
+    threadId: string;
+}>) & Http<C, HttpOptions<C> & (E extends undefined ? unknown : {
     threadId?: string | undefined;
 })> & Conversations<C, E>;
 

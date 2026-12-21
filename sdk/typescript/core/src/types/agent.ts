@@ -31,12 +31,22 @@ export interface StreamedRun<T = never, I extends Id = Id> {
 }
 type RunSettings<T, O> = T &
   ExactKeys<T, O> &
+  (T extends { threadId: unknown; prior: unknown } ? never : unknown) &
   (T extends { limits: infer L }
     ? { limits: L & ExactKeys<L, import('../usage/invocation.js').InvocationLimits> }
     : unknown);
-type Args<C, O> = object extends C ? [options?: O] : [options: O];
+type Args<C, O> = O extends { threadId: string } ? [options: O] : object extends C ? [options?: O] : [options: O];
 type Mode = ExecutionConfig | undefined;
 type Id = string | null;
+type ResultId<T, I> = I extends string
+  ? string
+  : T extends { threadId: string }
+    ? string
+    : 'threadId' extends keyof T
+      ? T['threadId'] extends undefined
+        ? null
+        : Id
+      : null;
 type RunMethods<C, O, I extends Id> = StructuredRunner<Omit<O, 'output'>, I> & TextRunner<C, O, I>;
 interface StructuredRunner<O, I extends Id> {
   /**
@@ -48,7 +58,7 @@ interface StructuredRunner<O, I extends Id> {
   run: <S extends ModelSchema, T extends O & { output: S } = O & { output: S }>(
     message: AgentInput | Request,
     options: RunSettings<T, O & { output: S }> & { output: S },
-  ) => Promise<RunResult<StandardSchemaV1.InferOutput<S>, I>>;
+  ) => Promise<RunResult<StandardSchemaV1.InferOutput<S>, ResultId<T, I>>>;
   /**
    * Start a turn and follow progress while waiting for the validated output or a stop reason.
    * @param message - User input or an HTTP request containing the message.
@@ -58,7 +68,7 @@ interface StructuredRunner<O, I extends Id> {
   runStreamed: <S extends ModelSchema, T extends O & { output: S } = O & { output: S }>(
     message: AgentInput | Request,
     options: RunSettings<T, O & { output: S }> & { output: S },
-  ) => StreamedRun<StandardSchemaV1.InferOutput<S>, I>;
+  ) => StreamedRun<StandardSchemaV1.InferOutput<S>, ResultId<T, I>>;
 }
 interface TextRunner<C, O, I extends Id> {
   /**
@@ -67,20 +77,20 @@ interface TextRunner<C, O, I extends Id> {
    * @param args - Turn options. Supply context when required by your tools.
    * @since 0.1.0
    */
-  run: <T extends O = O>(
+  run: <T extends O = O & ('threadId' extends keyof O ? { threadId?: never } : unknown)>(
     message: AgentInput | Request,
     ...args: Args<C, RunSettings<T, O>>
-  ) => Promise<RunResult<never, I>>;
+  ) => Promise<RunResult<never, ResultId<T, I>>>;
   /**
    * Start a turn immediately and return controls for progress, corrections and cancellation.
    * @param message - User input or an HTTP request containing the message.
    * @param args - Turn options. Supply context when required by your tools.
    * @since 0.1.0
    */
-  runStreamed: <T extends O = O>(
+  runStreamed: <T extends O = O & ('threadId' extends keyof O ? { threadId?: never } : unknown)>(
     message: AgentInput | Request,
     ...args: Args<C, RunSettings<T, O>>
-  ) => StreamedRun<never, I>;
+  ) => StreamedRun<never, ResultId<T, I>>;
 }
 type Resume<C, O> = {
   /** Inspect a live approval without running a model or tool. A claimed write may only be reconciled. */
@@ -98,7 +108,7 @@ type Resume<C, O> = {
     ...args: Args<C, RunSettings<T, O>>
   ) => Promise<RunResult<never, string>>;
 };
-type PendingOptions<O> = Pick<O, keyof O & ('context' | 'signal')>;
+type PendingOptions<O> = Pick<O, keyof O & ('context' | 'signal' | 'threadId')>;
 type ThreadMethods<C, O, E extends Mode> = { readonly id: string } & (E extends ExecutionConfig
   ? Resume<C, O>
   : unknown);
@@ -122,22 +132,22 @@ type Http<C, O> = {
    */
   handle<T extends O = O>(request: Request, ...args: Args<C, RunSettings<T, O>>): Promise<Response>;
 };
-type SingleTurn<C extends object> = RunMethods<C, RunOptions<C>, null>;
+type AgentRuns<C extends object> = RunMethods<C, RunOptions<C>, null>;
 type Conversations<C extends object, E extends Mode> = {
-  /** Reopen only IDs authorized by the application for the current caller and resource. */
+  /** Allocate a handle without saving, or reopen an ID authorized by the application. */
   thread<T extends object = ThreadOptions>(options?: T & ThreadOptions & ExactKeys<T, ThreadOptions>): Thread<C, E>;
 };
 /**
  * Run individual turns, handle HTTP requests or continue a conversation through a thread.
  * @interface
  */
-export type Agent<C extends object = object> = SingleTurn<C> & Http<C, HttpOptions<C>> & Conversations<C, undefined>;
+export type Agent<C extends object = object> = AgentRuns<C> & Http<C, HttpOptions<C>> & Conversations<C, undefined>;
 /**
  * A configured conversation store can also support resumable operations.
  * @interface
  */
 export type StoredAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined
-  ? SingleTurn<C>
-  : unknown) &
+  ? AgentRuns<C>
+  : RunMethods<C, Omit<RunOptions<C>, 'prior'>, string> & Resume<C, ThreadRunOptions<C> & { threadId: string }>) &
   Http<C, HttpOptions<C> & (E extends undefined ? unknown : { threadId?: string | undefined })> &
   Conversations<C, E>;

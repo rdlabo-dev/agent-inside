@@ -5,14 +5,19 @@ Keep those turns together even if they arrive in separate HTTP requests.
 
 ## Continue a conversation
 
-Use `agent.run(question)` for one question without saving history. For
+On an unversioned agent, use `agent.run(question)` for one question without saving history. For
 follow-ups, create a thread before the first question and reuse it.
+
+`agent.thread()` allocates an ID and a handle without writing to storage.
+Use that handle for the first turn. Its ID alone cannot reopen an unsaved conversation.
+With a versioned store, `agent.run` also starts a thread automatically. Keep the
+handle before running if you need the ID even when the first response is lost.
 
 ```python
 thread = agent.thread()
 first = await thread.run("A table for four tonight?")
 if first.finish_reason == "completed":
-    next_turn = await thread.run("For six?")
+    next_turn = await agent.run("For six?", thread_id=thread.id)
     if next_turn.finish_reason == "completed":
         print(next_turn.text)
 ```
@@ -61,15 +66,14 @@ guest’s explicit decision with the ID of the preview they saw.
 
 ```python
 saved = agent.threads(store, version="booking-v1")
-thread = saved.thread(id=thread_id)
-turn = await thread.resume(interrupt_id=interrupt_id, approved=approved, context=ctx)
+turn = await saved.resume(thread_id=thread_id, interrupt_id=interrupt_id, approved=approved, context=ctx)
 ```
 
 A changed preview requires a new decision.
 
 ## Recover after a restart
 
-Reopen the authorized thread. Use `await thread.pending(context=ctx)` to
+Reopen the authorized thread. Use `await saved.pending(thread_id=thread_id, context=ctx)` to
 display an outstanding quote. If the reply to an approval was lost, repeat
 that same decision to [check the outcome](confirmation.md#resume-the-operation).
 Resubmit interrupted reads with `run`. The model and lookups run again.

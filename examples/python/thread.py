@@ -51,8 +51,8 @@ async def main():
         agent = Agent(Online()).threads(sqlite_store(path))
         thread = agent.thread()
         print((await thread.run("How many seats?")).text)
-        restored = Agent(Online()).threads(sqlite_store(path)).thread(id=thread.id)
-        print((await restored.run("Was that four?")).text)
+        restored = Agent(Online()).threads(sqlite_store(path))
+        print((await restored.run("Was that four?", thread_id=thread.id)).text)
 
 
 if __name__ == "__main__":
