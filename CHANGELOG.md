@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Use AgentStorage for storage and approval configuration. Removed the separate ExecutionConfig export. Runs and usage records share one ID source.
+- **Breaking TypeScript change.** Runs, events and usage records share one run ID. The SDK no longer exports `ExecutionConfig`. Infer the agent type from `createAgent` or use `{ version: string }` as the second type argument of `Agent` or `Thread`. Use `{ readonly version: string; readonly ttlMs?: number }` for standalone approval settings and `AgentStorage` when including the store.
 
 - Direct providers now return a ready connection. Use provider.transport and provider.decide directly and select tiers at construction.
 
