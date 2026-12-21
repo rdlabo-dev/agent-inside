@@ -5,6 +5,7 @@ export enum Offer {
   Reads,
   Named,
   Replies,
+  ReplyOnly,
 }
 export enum Command {
   Infer,
@@ -57,7 +58,6 @@ export enum Outcome {
   Unavailable,
   Exhausted,
 }
-export const maxBatchTurns = 8;
 export const batchBytes = 12288;
 export interface Runtime {
   readonly memory: WebAssembly.Memory;
@@ -66,7 +66,7 @@ export interface Runtime {
   temporary(): number;
   comparable_reads(onlyReads: boolean, count: number, publicOutput: boolean): 0 | 1;
   read_summaries(): number;
-  batch_length(): number;
+  batch_length(total: number, measured: number, bytes: number): number;
   admit_checkpoint(advanced: boolean, before: number, after: number): 0 | 1;
   measure(): number;
   valid_preview(withRevision: boolean): 0 | 1;
@@ -79,8 +79,8 @@ export interface Runtime {
   complete_tokens(known: number, missing: boolean): number;
   token_sum(total: number, next: number): number;
   token_stop(known: number, limit: number): 0 | 1;
-  classify_turn(automatic: boolean, single_model: boolean, has_reads: boolean, keep_choices: boolean): 0 | 1;
-  initial_read(steered: boolean, restored: boolean, observed: boolean): 0 | 1;
+  classify_turn(automatic: boolean, single_model: boolean, has_reads: boolean, keep_choices: boolean, steered: boolean): 0 | 1;
+  initial_read(steered: boolean, observed: boolean): 0 | 1;
   route_begin(classified: boolean, routine: boolean, advanced: boolean, confidence: number): number;
   route_offer(tier: number): void;
   route_next(): number;

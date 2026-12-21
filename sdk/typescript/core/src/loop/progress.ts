@@ -55,7 +55,7 @@ export function turnProgress() {
       };
     },
     get replyOnly() {
-      return !(core.selection() & ((1 << Offer.Reads) | (1 << Offer.Named)));
+      return !!(core.selection() & (1 << Offer.ReplyOnly));
     },
     get repair() {
       const reason = repairs[core.outcome()];

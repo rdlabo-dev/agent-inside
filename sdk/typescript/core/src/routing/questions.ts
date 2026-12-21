@@ -55,6 +55,7 @@ export function turnClassifier(
   models: Record<Tier, unknown>,
   automatic: boolean,
   options: { read?: ReturnType<typeof lookupQuestion>; context?: object },
+  steered = false,
 ) {
   if (
     !policy().classify_turn(
@@ -62,6 +63,7 @@ export function turnClassifier(
       new Set(Object.values(models)).size === 1,
       !!options.read,
       !!options.read?.keepReadChoices,
+      steered,
     )
   )
     return;
@@ -69,5 +71,5 @@ export function turnClassifier(
 }
 
 export function initialRead(observation: Observation, read?: string, observed = false) {
-  if (read && policy().initial_read(!!observation.control?.instructions.length, false, observed)) return read;
+  if (read && policy().initial_read(!!observation.control?.instructions.length, observed)) return read;
 }

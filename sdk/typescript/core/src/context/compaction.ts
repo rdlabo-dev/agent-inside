@@ -1,4 +1,4 @@
-import { batchBytes, maxBatchTurns } from '../loop/abi.js';
+import { batchBytes } from '../loop/abi.js';
 import { policy as runtimePolicy } from '../wasm.js';
 import policy from '../loop/policy.js';
 
@@ -39,9 +39,13 @@ const encoder = new TextEncoder();
 // Count escaped UTF-8 bytes including each delimiter. A single oversized
 // turn is split at generation time.
 function batchLength(older: readonly PendingTurn[]) {
-  if (!older.length) return 0;
-  const sizes = older.slice(0, maxBatchTurns).map(turn => encoder.encode(JSON.stringify(turn.text)).length + 1);
-  return runtimePolicy(JSON.stringify(sizes)).batch_length();
+  let bytes = 0;
+  for (const [index, turn] of older.entries()) {
+    bytes += encoder.encode(JSON.stringify(turn.text)).length + 1;
+    const length = runtimePolicy().batch_length(older.length, index + 1, bytes);
+    if (length >= 0) return length;
+  }
+  return 0;
 }
 
 export function planCompaction(turns: readonly PendingTurn[], checkpoint?: Checkpoint): Memory {
@@ -87,12 +91,12 @@ export function* summaryParts(turns: readonly string[]) {
 }
 
 // Compare the actual escaped model message, including its JSON envelope.
-export function measureHandoff(memory: Memory, candidate: Checkpoint) {
-  const wire = (checkpoint?: Checkpoint) => JSON.stringify(background(resumeMemory(memory, checkpoint)) ?? null);
-  const before = wire(memory.checkpoint),
-    after = wire(candidate);
-  const beforeBytes = encoder.encode(before).length,
-    afterBytes = encoder.encode(after).length;
+export function handoffBytes(memory: Memory, checkpoint = memory.checkpoint) {
+  return encoder.encode(JSON.stringify(background(resumeMemory(memory, checkpoint)) ?? null)).length;
+}
+
+export function measureHandoff(memory: Memory, candidate: Checkpoint, beforeBytes: number) {
+  const afterBytes = handoffBytes(memory, candidate);
   const shrinks = !!runtimePolicy().admit_checkpoint(
     candidate.through !== memory.checkpoint?.through,
     beforeBytes,
@@ -104,8 +108,8 @@ export function measureHandoff(memory: Memory, candidate: Checkpoint) {
 // Size the draft before generation using the same wire format as admission.
 // Leave room for escaping and newly retained statements. The final check still
 // measures the reviewed candidate, including any changes to those statements.
-export function summaryInstructions(memory: Memory, through: string) {
-  const { beforeBytes, afterBytes } = measureHandoff(memory, { ...memory.checkpoint, through, summary: '' });
+export function summaryInstructions(memory: Memory, through: string, beforeBytes: number) {
+  const afterBytes = handoffBytes(memory, { ...memory.checkpoint, through, summary: '' });
   const available = beforeBytes - afterBytes - 1;
   if (available < 1) return;
   const target = Math.max(1, Math.min(900, Math.floor(available / 4)));

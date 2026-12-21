@@ -61,11 +61,14 @@ impl State {
         single_model: bool,
         has_reads: bool,
         keep_choices: bool,
+        steered: bool,
     ) -> bool {
-        !automatic || !single_model || (has_reads && !keep_choices)
+        !automatic
+            || !single_model
+            || (has_reads && !keep_choices && self.initial_read(steered, false))
     }
-    pub fn initial_read(&self, steered: bool, restored: bool, observed: bool) -> bool {
-        !steered && !restored && !observed
+    pub fn initial_read(&self, steered: bool, observed: bool) -> bool {
+        !steered && !observed
     }
     pub fn route_begin(
         &mut self,
@@ -394,6 +397,7 @@ impl State {
             | ((s.reads as u32) << Offer::Reads as u32)
             | ((s.named as u32) << Offer::Named as u32)
             | ((s.replies as u32) << Offer::Replies as u32)
+            | (((!s.reads && !s.named) as u32) << Offer::ReplyOnly as u32)
     }
     pub fn select(&mut self, multiple_reads_only: bool) -> bool {
         if self.flow.scope != Access::All {
