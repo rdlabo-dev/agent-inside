@@ -1,3 +1,4 @@
+import type { JSONSchema7 } from 'json-schema'
 import { serve } from './http.js'
 import { handlers } from './tool.js'
 import { conversation, type ThreadStorage } from './thread.js'
@@ -132,6 +133,8 @@ export function createAgent<C extends object = object>({
         b = result.usage?.outputTokens?.total
       const next = total !== undefined && tokenCount(a) && tokenCount(b) ? total + a + b : undefined
       total = tokenCount(next) ? next : undefined
+      const reason = result.finishReason?.unified
+      if (reason && reason !== 'stop' && !(options.tools && reason === 'tool-calls')) return []
       return result.content
     }
     async function loop(): Promise<Result> {
@@ -225,7 +228,7 @@ export function createAgent<C extends object = object>({
                 (handlers in tool && !actions.has(name)
                   ? ''
                   : '\nOutput: ' + JSON.stringify(tool.outputSchema.toJSONSchema())),
-              inputSchema: tool.inputSchema.toJSONSchema(),
+              inputSchema: tool.inputSchema.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
             })),
           })
           if (!content) return { finishReason: 'limit', text: null }
@@ -238,7 +241,7 @@ export function createAgent<C extends object = object>({
                 .map(p => p.text)
                 .join(''),
             }
-          else if (calls.length === 1) {
+          else if (calls.length === 1 && !calls[0].providerExecuted) {
             const { toolName: name, input: raw } = calls[0]
             let args: unknown
             try {

@@ -34,12 +34,21 @@ for (const { question, steps, text, stop, allowed = true, calls: expected } of c
         const result = prompt.at(-1).content[0].output.value
         step = String(result.totalJPY ?? result[0])
       }
+      const truncated = step === '$truncatedAccept'
+      const malformed = step === '$invalidJson'
+      if (truncated) step = 'accept'
+      if (malformed) step = ['tables']
       const part = Array.isArray(step)
-        ? { type: 'tool-call', toolCallId: 't', toolName: step[0], input: JSON.stringify(step[1]) }
+        ? {
+            type: 'tool-call',
+            toolCallId: 't',
+            toolName: step[0],
+            input: malformed ? '{' : JSON.stringify(step[1]),
+          }
         : { type: 'text', text: step }
       return {
         content: tools ? [part] : [{ type: 'reasoning', text: 'private' }, part],
-        finishReason: { unified: Array.isArray(step) ? 'tool-calls' : 'stop' },
+        finishReason: { unified: truncated ? 'length' : Array.isArray(step) ? 'tool-calls' : 'stop' },
         usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
         warnings: [],
       }
@@ -88,9 +97,10 @@ assert.equal(generations, 1)
       async doGenerate() {
         requests++
         return {
-          content: requests === 1
-            ? [{ type: 'tool-call', toolName: 'tables', input: '{"guests":4}' }]
-            : [{ type: 'text', text: 'intent' }],
+          content:
+            requests === 1
+              ? [{ type: 'tool-call', toolName: 'tables', input: '{"guests":4}' }]
+              : [{ type: 'text', text: 'intent' }],
           usage: { inputTokens: { total: requests === 1 ? 5 : -4 }, outputTokens: { total: 0 } },
         }
       },

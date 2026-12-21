@@ -29,7 +29,11 @@ async def check(case):
         if step == "$result":
             result = json.loads(messages[-1]["content"])
             step = str(result["totalJPY"] if isinstance(result, dict) else result[0])
-        if isinstance(step, list):
+        if step == "$truncatedAccept":
+            return Item(choices=[Item(message=Item(content="accept", tool_calls=[]), finish_reason="length")])
+        if step == "$invalidJson":
+            reply = Item(tool_calls=[Item(function=Item(name="tables", arguments="{"))])
+        elif isinstance(step, list):
             reply = Item(tool_calls=[Item(function=Item(name=step[0], arguments=json.dumps(step[1])))])
         else:
             reply = Item(content=step, tool_calls=[])

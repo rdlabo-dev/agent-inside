@@ -32,7 +32,15 @@ def chat(create, *, model):
         payload = dict(model=model, messages=rows, **options)
         if not Turn.allows(0, len(json.dumps(payload).encode()), None, None):
             raise _Limit
-        return await resolve(create(**payload))
+        response = await resolve(create(**payload))
+        tokens = getattr(getattr(response, "usage", None), "total_tokens", None)
+        if not response.choices:
+            return None, tokens
+        choice = response.choices[0]
+        reason = getattr(choice, "finish_reason", None)
+        if reason not in (None, "stop") and not (options.get("tools") and reason == "tool_calls"):
+            return None, tokens
+        return choice.message, tokens
 
     class Chat:
         async def generate(self, question, *, tools, system, history):
@@ -47,9 +55,11 @@ def chat(create, *, model):
                 }
                 for name, spec in tools.items()
             ]
-            response = await request(messages(system, question, history), **({"tools": functions} if functions else {}))
-            tokens = getattr(getattr(response, "usage", None), "total_tokens", None)
-            reply = response.choices[0].message
+            reply, tokens = await request(
+                messages(system, question, history), **({"tools": functions} if functions else {})
+            )
+            if reply is None:
+                return None, tokens
             if not reply.tool_calls:
                 return {"text": reply.content}, tokens
             try:
@@ -64,9 +74,8 @@ def chat(create, *, model):
         async def review(self, question, proposal, *, system, history, description):
             rows = messages(system, question, history)
             rows.append({"role": "user", "content": json.dumps({"proposal": proposal, "description": description})})
-            response = await request(rows)
-            message = response.choices[0].message
-            verdict = None if message.tool_calls else (message.content or "").strip()
-            return verdict, getattr(getattr(response, "usage", None), "total_tokens", None)
+            message, tokens = await request(rows)
+            verdict = None if message is None or message.tool_calls else (message.content or "").strip()
+            return verdict, tokens
 
     return Chat()

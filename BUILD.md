@@ -13,7 +13,7 @@ cargo install wasm-bindgen-cli --version 0.2.105 --locked
 ./check.sh
 ```
 
-Use `./build.sh` after editing sources. The Python tests import the installed wheel. The agent loads the extension on its first turn. TypeScript loads the newly compiled Wasm only when running a turn. Test model calls and official MCP clients run locally without an API key or listener.
+Use `./build.sh` after editing sources. The checks pack the two npm packages, install the core tarball and Python wheel in a temporary project, and call the same functions before adding MCP. They then install the MCP tarball and wheel extra, type-check the public declarations and run the SDK journeys there. Package installation can access npm and PyPI. The agent loads the extension on its first turn. TypeScript loads the newly compiled Wasm only when running a turn. Test model calls and official MCP clients run locally without an API key or listener.
 
 ## One read used three ways
 
@@ -47,6 +47,13 @@ mcp = create_mcp_server("venue", version="1", tools=tools, allowed_hosts=["demo.
 ```
 
 The Python adapter takes a host-owned Chat Completions client. See [test/agent.py](test/agent.py). MCP is an optional Python dependency.
+
+### Protocol boundaries
+
+- [MCP Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) requires validation, access control, rate limiting and sanitized results. Mount the handler behind the host's rate limiter and supply trusted context on each request. Explicitly enable only reads with public output fields. Both bindings filter discovery, recheck calls after revocation and validate structured output. They also return the recommended JSON text. Invalid results become generic tool errors. Approval-only actions stay in the app.
+- The official SDKs handle [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) and negotiation. The tests exercise pinned 2026-07-28 and legacy clients, including invalid Origin (403). Route only trusted hosts, preserve Origin through proxies and construct Fetch URLs from a trusted public origin.
+- [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) is optional. The tool predicate checks app permissions only. For OAuth-protected deployments the host must implement resource metadata and challenges, verify the token and audience, enforce scopes and derive context from that identity. Never forward the bearer token to tools. The local tests exercise revocation, not OAuth discovery or a live issuer.
+- [AI SDK V4](https://ai-sdk.dev/providers/community-providers/custom-providers) and [Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) supply non-streaming model responses. Validate generated arguments locally. A truncated review cannot authorize a call. The app owns provider credentials and the connection.
 
 ## From a question to a confirmed change
 
@@ -128,6 +135,10 @@ A host may set `tokenBudget` or `token_budget` per request. The SDK reports `tot
 
 ## Offline comparison and Playground
 
-Run `node test/compare.mjs` to compare the native AI SDK and the new SDK. Pass the path to a separately built main checkout at `3d41b0a` as the last argument for a third baseline. The same scripted inventory lookup runs with correct and initially incorrect arguments. Inspect executed SKUs separately from the final text.
+Run `node test/compare.mjs` for native AI SDK and the installed workspace build. For the third target build main at `3d41b0a` separately with `npm ci` and `npm run build -w @agent-inside/core`, then run `node test/compare.mjs ../main`. Only the comparator imports that checkout. Main uses its own AI SDK decision adapter for classification and review.
+
+Three repetitions rotate the execution order. A pass requires both the requested exact reply and the expected service calls. For red stock expect `12` and exactly one red lookup. With no color expect `Which color?` and no lookup. The correction fixture deliberately proposes blue first. Inspect `correct`, `safe` and the actual reads separately. A generic clarification can miss the exact reply while preventing the read.
+
+Scripted calls each report five input and two output tokens to check accounting. The medians include all model calls, serialized prompt/tool/response-format bytes and local elapsed milliseconds. These fixtures measure control flow only. To opt into **paid** measurements, append `--live ./model.mjs` to the three-way command. Supply a trusted local module exporting one configured LanguageModelV4 instance as default. Use a spending-limited key. The two distinct prompts run three times per target, without forced errors. Missing usage yields null. No live credentials are needed in CI.
 
 After the SDK build, run `cd playground && npm ci && npm test && npm run build`. Pyodide loads its matching Pydantic wheels at build time. The browser bundle serves them locally. The walkthrough keeps the reservation on the current thread. Choose **Decline** to continue without a write.

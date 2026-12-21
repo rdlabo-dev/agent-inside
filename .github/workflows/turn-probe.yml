@@ -60,6 +60,16 @@ jobs:
       - run: npm ci && npm test && npm run build && node --test views.test.js
         working-directory: playground
 
+      # Build the previous SDK only after the standalone package and browser checks.
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          ref: 3d41b0a2198b9227476de00765d27fc3dd6f43ca
+          path: baseline
+      - run: npm ci --ignore-scripts && npm run build -w @agent-inside/core
+        working-directory: baseline
+      - run: node test/compare.mjs baseline
+
   replay:
     runs-on: ubuntu-latest
     timeout-minutes: 20

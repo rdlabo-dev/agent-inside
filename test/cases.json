@@ -1,4 +1,16 @@
 [
+  {
+    "question": "A table for four?",
+    "steps": [["tables", { "guests": 4 }], "$truncatedAccept"],
+    "stop": "error",
+    "calls": []
+  },
+  {
+    "question": "A table for four?",
+    "steps": ["$invalidJson", ["tables", { "guests": 4 }], "accept", "$result"],
+    "text": "20000",
+    "calls": [4]
+  },
   { "question": "Hello", "steps": ["Hello!"], "text": "Hello!", "calls": [] },
   { "question": "Find a table", "steps": ["How many guests?"], "text": "How many guests?", "calls": [] },
   {
