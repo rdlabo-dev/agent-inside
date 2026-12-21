@@ -6,7 +6,7 @@ import { currentFacts, omittedOutputs, isPage } from '../context/page-evidence.j
 import { precedingReads } from '../loop/parallel.js';
 import { compactResult, compressible } from '../context/live-evidence.js';
 import type { decisions } from '../loop/decisions.js';
-import { lookup, observations, type Observer } from '../tools/reads.js';
+import { lookup, type Fact } from '../tools/reads.js';
 import { ReplyTool, replyKind, languageInstructions, isBuiltinReply } from '../tools/replies.js';
 import type { preparePlan } from './structured-plan.js';
 import type { StructuredStep } from '../types/structured-plan.js';
@@ -14,23 +14,21 @@ import type { StructuredQuery } from '../types/provider.js';
 
 // The active selection, evidence and repair requests belong to one turn.
 // Only registered lookups can supply facts for a subsequent step.
-export function structuredTools<Context extends object>(options: {
+export function structuredTools(options: {
   observation: import('../conversation/observation.js').Observation;
-  plan: ReturnType<typeof preparePlan<Context>>;
-  metadata?: Record<string, string | undefined>;
+  plan: ReturnType<typeof preparePlan>;
+  read?: string;
+  evidence: Fact[];
   progress: ReturnType<typeof decisions>['progress'];
   review: ReturnType<typeof decisions>['review'];
   withMemory(input: unknown[]): unknown[];
   outputBytes: number;
   signal?: AbortSignal;
 }) {
-  const { plan, progress, review, withMemory, outputBytes, signal } = options;
-  const catalog = plan.tools.some(t => lookup in t) ? plan.tools : undefined;
-  const evidence: { name: string; args: unknown; result: unknown }[] = [];
-
+  const { evidence, plan, progress, review, withMemory, outputBytes, signal } = options;
   const successfulSteps = new Set<number>();
-  function routing() {
-    return { read: initialRead(options.observation, options.metadata?.read, successfulSteps.size > 0) };
+  function selectedRead() {
+    return initialRead(options.observation, options.read, successfulSteps.size > 0);
   }
   function query(step: number) {
     if (progress.stopped) return { tools: [], input: [], required: undefined };
@@ -39,11 +37,10 @@ export function structuredTools<Context extends object>(options: {
     const rejected = repair?.reason === 'arguments' ? repair.call : undefined;
     const revision = repair?.reason === 'retry' ? repair.call?.name : undefined;
     const replyRevision = revision === ReplyTool.Ask || revision === ReplyTool.Blocker ? revision : undefined;
-    const metadata = routing();
-    const prepared = plan.prepare(step - successfulSteps.size, metadata);
+    const read = selectedRead();
+    const prepared = plan.prepare(step - successfulSteps.size, read);
     let { tools, required } = prepared;
-    if (catalog && !repair && required && required === metadata.read)
-      progress.selectRead(required, plan.readQuestion?.keepReadChoices);
+    if (!repair && required && required === read) progress.selectRead(required, plan.readQuestion?.keepReadChoices);
     const input: StructuredQuery['input'] = [...prepared.input];
     const combined = currentFacts(evidence);
     if (combined.length) {
@@ -85,7 +82,7 @@ export function structuredTools<Context extends object>(options: {
         role: 'system',
         content: prompts.repairs[progress.core.unexecuted_read() ? 'unexecutedRead' : correction],
       });
-    const available = catalog ?? tools;
+    const available = plan.tools;
     const reply = correction === 'clarify' ? ReplyTool.Ask : correction === 'blocked' ? ReplyTool.Blocker : undefined;
     const selection = progress.selection;
     const lookupOnly = selection.reads && !selection.replies;
@@ -97,9 +94,9 @@ export function structuredTools<Context extends object>(options: {
     }
     const target = selection.required ?? (selection.replies ? (reply ?? replyRevision) : undefined);
     if (target) {
-      const allowed =
-        available.find(t => t.name === target && (selection.required !== undefined || replyKind(t) !== undefined)) ??
-        (reply || replyRevision ? plan.replyForRead(target, required) : undefined);
+      const allowed = available.find(
+        t => t.name === target && (selection.required !== undefined || replyKind(t) !== undefined),
+      );
       if (allowed) {
         tools = [allowed];
         required = target;
@@ -121,14 +118,12 @@ export function structuredTools<Context extends object>(options: {
             terminal: !(lookup in tool),
             reviewKind: replyKind(tool),
             validate: tool.validate?.bind(tool),
-            async execute(call: Parameters<typeof tool.execute>[0], ctx: Context & StructuredStep) {
+            async execute(call: Parameters<typeof tool.execute>[0], ctx: StructuredStep) {
               const result = await tool.execute(call, ctx);
               if (lookup in tool && result !== undefined) {
                 const before = precedingReads(call);
                 if (before) await before();
-                const fact = { name: call.name, args: call.args, result };
-                evidence.push(fact);
-                (ctx as Observer)[observations]?.push(fact);
+                evidence.push({ name: call.name, args: call.args, result });
               }
               return result;
             },
@@ -150,7 +145,11 @@ export function structuredTools<Context extends object>(options: {
   async function reviewProposal(proposal: Parameters<typeof review>[0], queryInput: ReturnType<typeof query>) {
     const call = 'calls' in proposal ? proposal.calls[0] : undefined;
     const checked =
-      catalog && call?.name === ReplyTool.Answer && call.args && typeof call.args === 'object' && 'message' in call.args
+      plan.readQuestion &&
+      call?.name === ReplyTool.Answer &&
+      call.args &&
+      typeof call.args === 'object' &&
+      'message' in call.args
         ? { answer: call.args.message }
         : proposal;
     const tool = queryInput.tools.find(tool => tool.name === call?.name);
@@ -163,14 +162,14 @@ export function structuredTools<Context extends object>(options: {
         read: tool && lookup in tool ? tool.parameters : undefined,
         offeredReads: () => queryInput.tools.filter(t => lookup in t),
         clarifyRead(name) {
-          if (!plan.replyForRead(ReplyTool.Ask, name)) return false;
+          if (!plan.canClarifyRead(name)) return false;
           plan.reconsiderRead(name);
           return true;
         },
       },
     );
     const reason = progress.repair?.reason;
-    if ((reason === 'retry' || reason === 'lookup') && queryInput.required === routing().read)
+    if ((reason === 'retry' || reason === 'lookup') && queryInput.required === selectedRead())
       plan.reconsiderRead(queryInput.required);
     return accepted;
   }

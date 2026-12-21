@@ -12,9 +12,8 @@ function data(value: object) {
   return { role: 'user' as const, content: JSON.stringify(value) };
 }
 
-export function preparePlan<C>(plan: StructuredPlan<C>, question: string) {
-  const dialogue = plan.dialogue?.length ? plan.dialogue : [{ role: 'user' as const, content: question }];
-  const current = dialogue.at(-1);
+export function preparePlan(plan: StructuredPlan) {
+  const { dialogue } = plan;
   const candidates = plan.tools.filter(tool => lookup in tool);
   const byName = new Map(candidates.map(tool => [tool.name, tool]));
   const readOnly = plan.tools.every(t => lookup in t || replyKind(t));
@@ -38,13 +37,13 @@ export function preparePlan<C>(plan: StructuredPlan<C>, question: string) {
       }
     : undefined;
   let rejectedRead: string | undefined;
-  function prepare(attempt: number, metadata: Record<string, string | undefined>) {
+  function prepare(attempt: number, selected?: string) {
     if (rejectedRead && alternative)
       return {
         ...alternative,
         input: [...alternative.input, data({ rejectedRead })],
       };
-    const read = metadata.read ? byName.get(metadata.read) : undefined;
+    const read = selected ? byName.get(selected) : undefined;
     const correction = attempt ? prompts.retryStep : '';
     const text = [plan.instructions, correction].filter(Boolean).join(' ');
     return {
@@ -56,11 +55,10 @@ export function preparePlan<C>(plan: StructuredPlan<C>, question: string) {
   return {
     prepare,
     tools: plan.tools,
-    currentQuestion: current?.role === 'user' && current.content === question ? current : undefined,
+    currentQuestion: dialogue.at(-1),
     readQuestion,
-    replyForRead(target: string, required?: string) {
-      const read = required ?? rejectedRead;
-      return read && byName.has(read) ? plan.tools.find(tool => tool.name === target && replyKind(tool)) : undefined;
+    canClarifyRead(name: string) {
+      return byName.has(name) && plan.tools.some(tool => replyKind(tool) === 'question');
     },
     readCompleted() {
       rejectedRead = undefined;

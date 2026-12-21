@@ -4,9 +4,7 @@ import type { ReadTool } from '../types/tool.js';
 import { ReplyTool } from './replies.js';
 
 export const lookup = Symbol('authorized lookup');
-export const observations = Symbol('observations');
 export type Fact = { name: string; args: unknown; result: unknown };
-export type Observer = { [observations]?: Fact[] };
 
 export function isRead(tool: { name: string }): tool is ReadTool {
   return 'read' in tool && typeof tool.read === 'function';

@@ -4,8 +4,7 @@ import { operationReceipt } from '../tools/receipt.js';
 import type { bindOperation } from '../tools/define.js';
 import { snapshot } from '../context/conversation.js';
 import type { Runtime } from '../types/runtime.js';
-import { observations } from '../tools/reads.js';
-import type { Fact, Observer } from '../tools/reads.js';
+import type { Fact } from '../tools/reads.js';
 import { prepareDialogue } from '../conversation/store.js';
 import { isOperation } from '../tools/terminal.js';
 import type { ReadTool } from '../types/tool.js';
@@ -14,9 +13,7 @@ import { isBuiltinReply, jsonReplies, replyKind, replyTools } from '../tools/rep
 import { runStructuredTurn } from './structured.js';
 import type { ConnectedPlan } from './structured.js';
 
-type Context = Observer & { context?: object };
-
-type BoundPlan = Pick<ConnectedPlan<Context>, 'connection' | 'tools'>;
+type BoundPlan = Pick<ConnectedPlan, 'connection' | 'tools'>;
 
 export function responseTools(catalog: readonly ReturnType<typeof bindOperation>[]) {
   const tools = replyTools();
@@ -78,11 +75,12 @@ export function responseRunner(plan: BoundPlan): Runtime['run'] {
     };
     const { next, ...history } = prepareDialogue(state, question);
     const facts: Fact[] = [];
-    const result = await runStructuredTurn<Context>(
+    const result = await runStructuredTurn(
       {
         ...active,
         ...history,
-        context: { [observations]: facts, context },
+        facts,
+        context,
       },
       question,
       observation,

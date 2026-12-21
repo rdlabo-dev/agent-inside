@@ -2,7 +2,7 @@ import type { Runtime } from '../loop/abi.js';
 import type { Tier } from '../types/provider.js';
 
 /** How each generation picks its model: a tier catalog plus optional classification. */
-export interface RoutingPolicy<Model, Metadata = unknown> {
+export interface RoutingPolicy<Model> {
   /** One model per tier. */
   models: Record<Tier, Model>;
   eligible?: readonly Tier[];
@@ -16,7 +16,7 @@ export interface RoutingPolicy<Model, Metadata = unknown> {
     | {
         choice?: Tier;
         confidence?: number;
-        metadata?: Metadata;
+        read?: string;
       }
     | undefined
   >;
@@ -31,9 +31,9 @@ function number(value: unknown) {
 }
 
 /** Pick a model from the tier catalog using classification and availability. */
-export async function routeForTurn<Model, Metadata>(
+export async function routeForTurn<Model>(
   core: Runtime,
-  policy: RoutingPolicy<Model, Metadata>,
+  policy: RoutingPolicy<Model>,
   question: string,
   hasPriorContext: boolean,
 ) {
@@ -56,7 +56,7 @@ export async function routeForTurn<Model, Metadata>(
   if (!tier) throw new Error('No eligible model meets the required tier');
   policy.onRoute?.(allTiers[minimum]!, tier, confidence);
   return {
-    metadata: result?.metadata,
+    read: result?.read,
     modelForAttempt(attempt: number) {
       if (!Number.isSafeInteger(attempt) || attempt < 0) throw new RangeError('Expected a zero-based attempt');
       return policy.models[attempts[Math.min(attempt, attempts.length - 1)]!];

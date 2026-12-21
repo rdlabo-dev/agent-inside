@@ -5,10 +5,8 @@ import { createClassifier, classifierMessage } from './classifier.js';
 import type { Observation } from '../conversation/observation.js';
 import type { DecisionProvider, Tier } from '../types/provider.js';
 
-const routingConfidence = { read: 0.8 };
-
 export function needsConfidence(key: string) {
-  return key === 'difficulty' || Object.hasOwn(routingConfidence, key);
+  return key === 'difficulty' || key === 'read';
 }
 
 export function lookupQuestion(
@@ -46,18 +44,9 @@ export function turnQuestions(
   return {
     hasPriorContext: !!dialogue?.length,
     options: {
-      ...readOptions(read),
+      read,
       context: dialogue?.length ? { dialogue } : undefined,
     },
-  };
-}
-
-export function readOptions(read: ReturnType<typeof lookupQuestion>) {
-  return {
-    questions: { ...(read && { read: read.question }) },
-    minimumConfidence: read ? routingConfidence : undefined,
-    none: read?.none,
-    keepReadChoices: read?.keepReadChoices,
   };
 }
 
@@ -65,23 +54,18 @@ export function turnClassifier(
   decide: DecisionProvider,
   models: Record<Tier, unknown>,
   automatic: boolean,
-  options: ReturnType<typeof readOptions> & { context?: object },
+  options: { read?: ReturnType<typeof lookupQuestion>; context?: object },
 ) {
   if (
     !policy().classify_turn(
       automatic,
       new Set(Object.values(models)).size === 1,
-      !!options.questions.read,
-      !!options.keepReadChoices,
+      !!options.read,
+      !!options.read?.keepReadChoices,
     )
   )
     return;
-  const classify = createClassifier(decide, options);
-  return async (question: string, prior: boolean) => {
-    const result = await classify(question, prior);
-    if (result && options.none && result.metadata.read === options.none) delete result.metadata.read;
-    return result;
-  };
+  return createClassifier(decide, options);
 }
 
 export function initialRead(observation: Observation, read?: string, observed = false) {

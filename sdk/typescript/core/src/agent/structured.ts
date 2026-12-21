@@ -18,16 +18,18 @@ import { runTurn } from '../loop/turn.js';
 
 import { structuredInference } from '../loop/structured-inference.js';
 import { turnQuestions } from '../routing/questions.js';
+import type { Fact } from '../tools/reads.js';
 
-export type ConnectedPlan<Context extends object> = StructuredPlan<Context> &
-  (Record<never, never> extends Context ? { context?: Context } : { context: Context }) & {
-    connection: ReturnType<typeof prepareStructured>;
-    invocationLimits?: InvocationLimits;
-    ephemeral?: import('./request.js').ResolvedRequest['ephemeral'];
-    outputContract?: OutputContract;
-    /** Packed conversation memory carried into each prompt. */
-    memory?: Memory;
-  };
+export type ConnectedPlan = StructuredPlan & {
+  context?: object;
+  facts: Fact[];
+  connection: ReturnType<typeof prepareStructured>;
+  invocationLimits?: InvocationLimits;
+  ephemeral?: import('./request.js').ResolvedRequest['ephemeral'];
+  outputContract?: OutputContract;
+  /** Packed conversation memory carried into each prompt. */
+  memory?: Memory;
+};
 
 type Transport = Connection & {
   /** The transport enforces query.maxOutputTokens for every generation, including summaries. */
@@ -58,8 +60,8 @@ export function prepareStructured(settings: {
   };
 }
 
-export async function runStructuredTurn<Context extends object = Record<never, never>>(
-  config: ConnectedPlan<Context>,
+export async function runStructuredTurn(
+  config: ConnectedPlan,
   question: string,
   observation: Observation,
   signal?: AbortSignal,
@@ -70,7 +72,7 @@ export async function runStructuredTurn<Context extends object = Record<never, n
   const outputBytes = outputLimit(invocation?.maxToolOutputBytes);
   const driver = decisions(question, { decide, invocation }, observation, signal, output);
   const { ledger, progress, review } = driver;
-  const plan = preparePlan(config, question);
+  const plan = preparePlan(config);
   const classification = turnQuestions(plan.readQuestion, config.dialogue);
 
   const inference = structuredInference(
@@ -115,9 +117,10 @@ export async function runStructuredTurn<Context extends object = Record<never, n
       if (ephemeral) messages.push(ephemeral);
       return messages.concat(input.slice(start), control?.instructions ?? []);
     }
-    const selection = structuredTools<Context>({
+    const selection = structuredTools({
       observation,
-      metadata: route.metadata,
+      read: route.read,
+      evidence: config.facts,
       plan,
       progress,
       review,
@@ -125,7 +128,7 @@ export async function runStructuredTurn<Context extends object = Record<never, n
       outputBytes,
       signal,
     });
-    return runTurn<Context & StructuredStep, TextReply | TurnStop, ReturnType<typeof selection.query>>({
+    return runTurn<StructuredStep, TextReply | TurnStop, ReturnType<typeof selection.query>>({
       ...control,
       maxParallelReads: invocation?.maxParallelReads,
       query(step) {
@@ -142,7 +145,7 @@ export async function runStructuredTurn<Context extends object = Record<never, n
       },
       review: selection.review,
       context() {
-        return { ...config.context, abortSignal: signal } as Context & StructuredStep;
+        return { context: config.context, abortSignal: signal };
       },
       declined(message) {
         observation.receipt = message;

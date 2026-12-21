@@ -5,53 +5,53 @@ import { runtime } from '../wasm.js';
 import { routeForTurn } from './route-model.js';
 
 const models = { routine: 'small', reasoning: 'medium', advanced: 'large' };
-const intent = {
+const question = {
   type: 'choice',
   instructions: 'Which task?',
   criteria: { stock: 'inventory', other: 'other' },
 } as const;
+const read = { question, none: 'other' };
 
-it('sends one OpenRouter Decisions request and accounts for both token counters', async () => {
+it('sends one OpenRouter Decisions request for difficulty and the read', async () => {
   const create = vi.fn(async () => ({
     answers: {
       difficulty: { type: 'choice', choice: 'routine', confidence: 0.9 },
-      intent: { type: 'choice', choice: 'stock' },
+      read: { type: 'choice', choice: 'stock', confidence: 1 },
     },
     usage: { inputTokens: 6, outputTokens: 3 },
   }));
   const classify = createClassifier(openRouterJev({ create }), {
     context: { sku: 'red' },
-    questions: { intent },
-    criteria: { routine: 'Inventory lookup' },
+    read,
   });
-  expect(await classify('stock?', true)).toMatchObject({ choice: 'routine', tokens: 9, metadata: { intent: 'stock' } });
+  expect(await classify('stock?', true)).toMatchObject({ choice: 'routine', read: 'stock' });
   expect(create).toHaveBeenCalledTimes(1);
   expect(create).toHaveBeenCalledWith({
     decisionsRequest: {
       model: 'typesafe/jev-1.14',
       state: { question: 'stock?', hasPriorContext: true, sku: 'red' },
       questions: {
-        intent,
+        read: question,
         difficulty: expect.objectContaining({
-          criteria: expect.objectContaining({ routine: 'Inventory lookup', advanced: expect.any(String) }),
+          criteria: expect.objectContaining({ routine: expect.any(String), advanced: expect.any(String) }),
         }),
       },
     },
   });
 });
 
-it('keeps usage and valid choices when another answer is malformed', async () => {
+it('keeps valid choices when another answer is malformed', async () => {
   const answers = {
     difficulty: { type: 'choice', choice: 'routine', confidence: 2 },
-    intent: { type: 'choice', choice: 'stock' },
+    read: { type: 'choice', choice: 'stock', confidence: 1 },
   };
-  const classify = createClassifier(async () => ({ answers, tokens: 17 }), { questions: { intent } });
-  expect(await classify('read', false)).toMatchObject({ tokens: 17, metadata: { intent: 'stock' } });
+  const classify = createClassifier(async () => ({ answers, tokens: 17 }), { read });
+  expect(await classify('read', false)).toMatchObject({ read: 'stock' });
   expect((await routeForTurn(runtime().core, { models, classify }, 'read', false)).modelForAttempt(0)).toBe('medium');
   answers.difficulty.confidence = 1;
-  answers.intent.choice = 'constructor';
+  answers.read.choice = 'constructor';
   const next = await classify('read', false);
-  expect(next?.metadata.intent).toBeUndefined();
+  expect(next?.read).toBeUndefined();
   expect(next?.choice).toBe('routine');
 });
 
@@ -70,13 +70,13 @@ it('does not force a tool on an uncertain decision or change the chosen model', 
         tokens: 4,
         answers: {
           difficulty: { type: 'choice', choice: 'routine', confidence: 1 },
-          intent: { type: 'choice', choice: 'stock', confidence },
+          read: { type: 'choice', choice: 'stock', confidence },
         },
       }),
-      { questions: { intent }, minimumConfidence: { intent: 0.8 } },
+      { read },
     );
     const result = await classify('Which one?', true);
     expect(result?.choice).toBe('routine');
-    expect(result?.metadata.intent).toBe(confidence === 0.8 ? 'stock' : undefined);
+    expect(result?.read).toBe(confidence === 0.8 ? 'stock' : undefined);
   }
 });

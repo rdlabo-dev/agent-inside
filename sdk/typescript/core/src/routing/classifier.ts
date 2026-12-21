@@ -46,40 +46,27 @@ export function readChoice<K extends string>(
   return { choice: answer.choice as K, confidence };
 }
 
-// Batch application questions with difficulty. Parse each independently:
-// malformed answers must neither erase usage nor authorize a cheaper tier.
+// Parse each answer independently. The decision provider accounts for usage
+// even when a malformed answer prevents routing.
 export function createClassifier(
   decide: DecisionProvider,
-  options: {
-    context?: object;
-    questions?: Record<string, ChoiceQuestion>;
-    minimumConfidence?: Record<string, number>;
-    instructions?: string;
-    criteria?: Partial<Record<Tier, string>>;
-  } = {},
+  { read, context }: { read?: { question: ChoiceQuestion; none: string }; context?: object } = {},
 ) {
   const questions = {
-    ...options.questions,
-    difficulty: {
-      ...difficulty,
-      instructions: options.instructions ?? difficulty.instructions,
-      criteria: { ...difficulty.criteria, ...options.criteria },
-    },
+    ...(read && { read: read.question }),
+    difficulty: { ...difficulty, criteria: { ...difficulty.criteria } },
   };
   return async (question: string, hasPriorContext: boolean) => {
-    const result = await decide({ state: { ...options.context, question, hasPriorContext }, questions });
+    const result = await decide({ state: { ...context, question, hasPriorContext }, questions });
     if (!result) return undefined;
-    const decision = readChoice(result.answers, 'difficulty', questions.difficulty);
-    const metadata: Record<string, string | undefined> = Object.create(null);
-    for (const [key, definition] of Object.entries(options.questions ?? {})) {
-      if (key === 'difficulty') continue;
-      const answer = readChoice(result.answers, key, definition);
-      const minimum = options.minimumConfidence?.[key];
-      metadata[key] =
-        minimum === undefined || (answer?.confidence !== undefined && answer.confidence >= minimum)
-          ? answer?.choice
-          : undefined;
-    }
-    return { ...decision, metadata, tokens: result.tokens };
+    const decision = readChoice(result.answers, 'difficulty', difficulty);
+    const answer = read && readChoice(result.answers, 'read', read.question);
+    return {
+      ...decision,
+      read:
+        answer?.confidence !== undefined && answer.confidence >= 0.8 && answer.choice !== read?.none
+          ? answer.choice
+          : undefined,
+    };
   };
 }
