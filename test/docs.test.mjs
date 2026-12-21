@@ -44,7 +44,7 @@ test('the first lookup in the README can be extended in place in both SDK guides
       .split('```' + language + '\n')[1]
       .split('```')[0];
   }
-  assert.equal(snippet('README.md', 'js'), snippet('docs/typescript/README.md', 'javascript'));
+  assert.equal(snippet('README.md', 'javascript'), snippet('docs/typescript/README.md', 'javascript'));
   assert.equal(snippet('README.md', 'python'), snippet('docs/python/README.md', 'python'));
 });
 

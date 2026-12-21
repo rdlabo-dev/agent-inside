@@ -17,7 +17,7 @@ without a model, server or API key.
 
 **TypeScript** · Install `@agent-inside/core` and run this as an ES module.
 
-```js
+```javascript
 import { tool } from '@agent-inside/core';
 
 const hours = tool({ description: 'Opening hours today', execute: () => '5 to 9 pm' });
