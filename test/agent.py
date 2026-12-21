@@ -71,3 +71,18 @@ async def oversized_review():
 
 
 asyncio.run(oversized_review())
+
+
+async def invalid_usage():
+    class Model:
+        def generate(self, *args, **kwargs):
+            return {"calls": [{"name": "tables", "args": {"guests": 4}}]}, 5
+
+        def review(self, *args, **kwargs):
+            return "intent", -4
+
+    result = await Agent(Model(), tools=[tables]).run("Table for four?", token_budget=6)
+    assert result.finish_reason == "limit" and result.total_tokens is None, result
+
+
+asyncio.run(invalid_usage())

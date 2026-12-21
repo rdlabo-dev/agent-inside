@@ -78,3 +78,26 @@ const large = createAgent({
 })
 assert.equal((await large.run('list')).finishReason, 'limit')
 assert.equal(generations, 1)
+
+// A malformed review charge must not buy another model request.
+{
+  let requests = 0
+  const agent = createAgent({
+    tools: { tables },
+    model: {
+      async doGenerate() {
+        requests++
+        return {
+          content: requests === 1
+            ? [{ type: 'tool-call', toolName: 'tables', input: '{"guests":4}' }]
+            : [{ type: 'text', text: 'intent' }],
+          usage: { inputTokens: { total: requests === 1 ? 5 : -4 }, outputTokens: { total: 0 } },
+        }
+      },
+    },
+  })
+  const result = await agent.run('Table for four?', { tokenBudget: 6 })
+  assert.equal(requests, 2)
+  assert.equal(result.finishReason, 'limit')
+  assert.equal(result.totalTokens, undefined)
+}

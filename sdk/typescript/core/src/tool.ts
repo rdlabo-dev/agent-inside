@@ -47,7 +47,8 @@ export type Action<C> = Omit<Read<C>, 'invoke'> & {
         options: Write<C>,
       ) => Promise<{ status: 'completed'; result: unknown } | { status: 'not_executed' }>
     }>
-    reconcile: Writer<z.ZodObject, z.ZodType, C>['reconcile']
+    reconcile: (options: ToolContext<C> & { idempotencyKey: string }) =>
+      Promise<{ status: 'completed' | 'unknown' | 'not_executed'; result?: unknown }>
   }
 }
 export function tool<I extends z.ZodObject, O extends z.ZodType, C extends object = object>(
@@ -79,11 +80,17 @@ export function tool<I extends z.ZodObject, O extends z.ZodType, C extends objec
       throw new TypeError('Expected one preview')
     const { execute, reconcile } = options
     if (typeof reconcile !== 'function') throw new TypeError('Actions need receipt lookup')
+    const completed = (value: unknown) => ({ status: 'completed' as const, result: outputSchema.parse(value) })
     const action: Action<C> = {
       ...fields,
       [handlers]: {
         inChat: 'previewInChat' in options,
-        reconcile,
+        async reconcile(options) {
+          const receipt = await reconcile(options)
+          if (typeof receipt === 'string') return { status: receipt }
+          if (receipt.status === 'completed' && receipt.text !== undefined) return completed(receipt)
+          return { status: receipt.status }
+        },
         async prepare(input, context) {
           const args = structuredClone(parse(input, context))
           const terms = await preview(structuredClone(args), { context })
@@ -99,8 +106,7 @@ export function tool<I extends z.ZodObject, O extends z.ZodType, C extends objec
                 result.status === 'version_conflict'
               )
                 return { status: 'not_executed' }
-              const output = outputSchema.parse(result)
-              return { status: 'completed', result: output }
+              return completed(result)
             },
           }
         },

@@ -18,8 +18,9 @@ const change = tool({
   inputSchema: z.object({ guests: z.int().default(() => n) }),
   outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
   preview: ({ guests }) => ({ revision: '1', summary: 'Seats?', changes: { guests } }),
-  execute: ({ guests }) => {
+  execute: ({ guests }, { context }) => {
     writes.push(guests)
+    context?.abort()
     return { status: 'completed', text: 'Reserved ' + guests }
   },
   reconcile: () => 'completed',
@@ -148,4 +149,69 @@ for (const enabled of [false, true]) {
   assert.equal(result.text, '4')
   assert.equal(result.totalTokens, 6)
   assert.deepEqual(history, ['generate', 'review', 'generate'])
+}
+
+// A disconnected client cannot authorize a queued write. Once dispatched,
+// preserve the receipt even if the client is gone.
+for (const during of ['load', 'claim', 'execute']) {
+  const controller = new AbortController()
+  const offer = await (await post({ question: 'Reserve five' })).json()
+  const target = createAgent({
+    ...options,
+    storage: {
+      ...storage,
+      load(key) {
+        if (during === 'load') controller.abort()
+        return storage.load(key)
+      },
+      save(key, value) {
+        storage.save(key, value)
+        if (during === 'claim' && JSON.parse(value).action?.state === 'claimed') controller.abort()
+      },
+    },
+  })
+  const before = writes.length
+  const request = new Request('https://booking.example/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    signal: controller.signal,
+    body: JSON.stringify({
+      threadId: offer.threadId,
+      interruptId: offer.interrupt.interruptId,
+      approved: true,
+    }),
+  })
+  await target.handle(request, { context: during === 'execute' ? controller : undefined })
+  const state = await agent.thread({ id: offer.threadId }).restore()
+  assert.equal(writes.length - before, during === 'execute' ? 1 : 0)
+  if (during === 'load') assert.deepEqual(state.interrupt, offer.interrupt)
+  else assert.equal(state.actionStatus, during === 'claim' ? 'not_executed' : 'completed')
+}
+
+// Losing the reply must not expand the public output contract on restore.
+{
+  let attempts = 0
+  const recovery = createAgent({
+    ...options,
+    tools: {
+      change: tool({
+        description: 'Reserve seats',
+        inputSchema: z.object({}),
+        outputSchema: z.object({ status: z.literal('completed') }),
+        preview: () => ({ revision: '1', summary: 'Reserve?', changes: { guests: 4 } }),
+        execute() {
+          attempts++
+          throw new Error('Lost reply')
+        },
+        reconcile: () => ({ status: 'completed', text: 'Private service note' }),
+      }),
+    },
+  }).thread()
+  const { interrupt } = await recovery.run('Reserve four')
+  await assert.rejects(recovery.resume({ interruptId: interrupt.interruptId, approved: true }), /Lost reply/)
+  const result = await recovery.restore()
+  assert.equal(result.actionStatus, 'completed')
+  assert.equal(result.text, 'Action completed.')
+  assert.ok(!rows.get(recovery.id).includes('Private service note'))
+  assert.equal(attempts, 1)
 }

@@ -335,7 +335,7 @@ impl Turn {
         if input["saved"] != true {
             return conflict();
         }
-        if !input["now"].as_u64().is_some_and(|now| now < expires) {
+        if input["cancelled"] == true || !input["now"].as_u64().is_some_and(|now| now < expires) {
             return s.resolve("not_executed", None);
         }
         self.phase = Phase::Outcome;
@@ -345,7 +345,7 @@ impl Turn {
     pub(super) fn outcome(&mut self, input: Value) -> Value {
         // Only an explicit public receipt may supply text. Never echo an arbitrary
         // tool result, even one containing a field named "text".
-        let receipt = input.get("result").unwrap_or(&input);
+        let receipt = &input["result"];
         let public = (receipt["status"] == "completed")
             .then(|| receipt["text"].as_str())
             .flatten();

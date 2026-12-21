@@ -4,6 +4,10 @@ import { conversation, type ThreadStorage } from './thread.js'
 import type { LanguageModelV4, LanguageModelV4Prompt, JSONValue } from '@ai-sdk/provider'
 import type { Read, Access, Action } from './tool.js'
 
+function tokenCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
 type Call = { name: string; args: Record<string, JSONValue> }
 type Entry = { call: Call; result: JSONValue }
 export type Interrupt = {
@@ -110,8 +114,9 @@ export function createAgent<C extends object = object>({
     session?: { open: { tools: string[] }; save: (row: unknown) => Promise<void> },
   ): Promise<Result> {
     let total: number | undefined = 0
-    const { signal, tokenBudget, onProgress } = controls
-    if (tokenBudget !== undefined && (!Number.isSafeInteger(tokenBudget) || tokenBudget < 0))
+    const { tokenBudget, onProgress } = controls
+    let { signal } = controls
+    if (tokenBudget !== undefined && !tokenCount(tokenBudget))
       throw new TypeError('Invalid token budget')
     const { Turn } = await import('../dist/turn.js')
     const encoder = new TextEncoder()
@@ -125,7 +130,8 @@ export function createAgent<C extends object = object>({
       const result = await model.doGenerate({ ...options, abortSignal: signal })
       const a = result.usage?.inputTokens?.total,
         b = result.usage?.outputTokens?.total
-      total = total === undefined || a == null || b == null ? undefined : total + a + b
+      const next = total !== undefined && tokenCount(a) && tokenCount(b) ? total + a + b : undefined
+      total = tokenCount(next) ? next : undefined
       return result.content
     }
     async function loop(): Promise<Result> {
@@ -143,12 +149,13 @@ export function createAgent<C extends object = object>({
           if (cmd.save) await session!.save(cmd.save)
           if ('lookup' in cmd) {
             const lookup = action(cmd.lookup, context).reconcile
-            const receipt = await lookup({ context, idempotencyKey: cmd.idempotencyKey })
-            input = typeof receipt === 'string' ? { status: receipt } : receipt
+            input = await lookup({ context, idempotencyKey: cmd.idempotencyKey })
             continue
           }
           if ('claim' in cmd) {
-            input = { saved: true, now: Date.now() }
+            // Settle the durable claim even if the client disconnected while saving it.
+            input = { saved: true, now: Date.now(), cancelled: signal?.aborted }
+            signal = undefined
             continue
           }
           if ('empty' in cmd) return { finishReason: 'completed', text: null }
@@ -249,14 +256,14 @@ export function createAgent<C extends object = object>({
     const result = await loop()
     return total === undefined ? result : { ...result, totalTokens: total }
   }
-  function thread({ id }: { id?: string } = {}) {
+  function thread(id?: string, signal?: AbortSignal) {
     const row = conversation(storage, id)
     async function request(
       op: string,
       context: C,
       question?: string,
       decision?: Decision,
-      controls?: Controls,
+      controls: Controls = { signal },
     ) {
       return row.locked(async (saved, fresh, save) => {
         const tools = names(context)
@@ -292,14 +299,14 @@ export function createAgent<C extends object = object>({
     }
   }
   return {
-    thread,
+    thread: ({ id }: { id?: string } = {}) => thread(id),
     handle(request: Request, ...[options]: RunAccess<C, Pick<Controls, 'tokenBudget'>>) {
       const context = options?.context as C
       return serve(request, async (input, signal, onProgress) => {
         if (input.threadId && !storage) return { finishReason: 'thread_conflict', text: null }
         if ('question' in input && !storage)
           return drive(input.question, context, { ...options, signal, onProgress })
-        const session = thread({ id: input.threadId })
+        const session = thread(input.threadId, signal)
         if ('question' in input)
           return session.run(input.question, {
             context,

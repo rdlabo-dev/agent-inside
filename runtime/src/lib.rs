@@ -62,7 +62,11 @@ impl Turn {
 
     // Hosts provide facts only. The exact proposal reviewed is the only one dispatched.
     pub fn step(&mut self, receipt: &str) -> String {
-        let input = serde_json::from_str(receipt).unwrap_or(Value::Null);
+        // Only an explicit JSON null starts a stateless turn.
+        let Ok(input) = serde_json::from_str(receipt) else {
+            self.phase = Phase::Done;
+            return json!({"stop":"error"}).to_string();
+        };
         let mut cmd = self.advance(input);
         if (cmd.get("generate").is_some() || cmd.get("review").is_some())
             && cmd.to_string().len() > LIMIT

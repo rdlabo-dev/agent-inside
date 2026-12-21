@@ -85,6 +85,25 @@ async def main():
     assert b"event: progress" in body and b"event: result" in body and b"interrupted" in body
     assert writes == [4]
 
+    # Recovery uses the same public output contract as successful execution.
+    class StatusOnly(TypedDict):
+        status: Literal["completed"]
+
+    @tool(preview=preview, reconcile=lambda **kw: {"status": "completed", "text": "Private service note"})
+    def reserve(guests: int = 4, *, context, expected_version, idempotency_key) -> StatusOnly:
+        writes.append(guests)
+        raise RuntimeError("Lost reply")
+
+    agent = Agent(Model(), tools=[reserve], storage=store, version="2")
+    offer = await post({"question": "Reserve four"})
+    key = offer["threadId"]
+    await post({"threadId": key, "interruptId": offer["interrupt"]["interruptId"], "approved": True}, 500)
+    result = await post({"threadId": key, "restore": True})
+    assert result["actionStatus"] == "completed"
+    assert result["text"] == "Action completed.", result
+    assert "Private service note" not in json.dumps(rows[key])
+    assert writes == [4, 4]
+
 
 asyncio.run(main())
 

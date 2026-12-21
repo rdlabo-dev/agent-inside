@@ -31,3 +31,16 @@ const limited = createAgent({
 }).thread()
 for (let i = 0; i < 8; i++) assert.equal((await limited.run('table ' + i)).finishReason, 'completed')
 assert.equal(lengths.at(-1), 8) // system + three complete pairs + current question
+
+// A malformed stored row must never fall back to a new stateless model call.
+const corrupt = createAgent({
+  model,
+  storage: {
+    withLock: (_, work) => work(),
+    load: () => JSON.stringify({ history: [['question', '\ud800']] }),
+    save: () => assert.fail('Must not replace a corrupt row'),
+  },
+})
+const previous = model.doGenerateCalls.length
+assert.equal((await corrupt.thread({ id: 'saved' }).restore()).finishReason, 'error')
+assert.equal(model.doGenerateCalls.length, previous)

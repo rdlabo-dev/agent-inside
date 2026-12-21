@@ -32,6 +32,10 @@ def now():
     return time.time_ns() // 1_000_000
 
 
+def _token_count(value):
+    return type(value) is int and 0 <= value < 2**53
+
+
 class _Limit(Exception):
     pass
 
@@ -81,7 +85,7 @@ class Agent:
         return sorted(name for name, fn in self.tools.items() if fn.allowed(context))
 
     async def _drive(self, question, context, opening=None, save=None, token_budget=None, on_progress=None):
-        if token_budget is not None and (type(token_budget) is not int or token_budget < 0):
+        if token_budget is not None and not _token_count(token_budget):
             raise ValueError("Invalid token budget")
         from ._turn import Turn
 
@@ -97,7 +101,8 @@ class Agent:
                 on_progress("generate" if "tools" in kwargs else "review")
             response = await resolve(method(*args, **kwargs))
             value, tokens = response if isinstance(response, tuple) else (response, None)
-            total = None if total is None or tokens is None else total + tokens
+            updated = total + tokens if total is not None and _token_count(tokens) else None
+            total = updated if _token_count(updated) else None
             return value
 
         try:
@@ -121,8 +126,7 @@ class Agent:
                 fn = self.actions[cmd["lookup"]]
                 if not fn.allowed(context):
                     raise PermissionError("Access denied")
-                status = await resolve(fn._reconcile(context=context, idempotency_key=cmd["idempotencyKey"]))
-                value = status if isinstance(status, dict) else {"status": status}
+                value = await fn._reconcile(context=context, idempotency_key=cmd["idempotencyKey"])
                 continue
             if "claim" in cmd:
                 value = {"saved": True, "now": now()}

@@ -45,6 +45,20 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
             if not required.issubset(params):
                 raise TypeError("Missing action parameters")
 
+            def completed(result):
+                output = outputs.validate_python(result, strict=True)
+                return {"status": "completed", "result": outputs.dump_python(output, mode="json")}
+
+            async def lookup(*, context, idempotency_key):
+                receipt = reconcile(context=context, idempotency_key=idempotency_key)
+                if isawaitable(receipt):
+                    receipt = await receipt
+                if isinstance(receipt, dict):
+                    if receipt.get("status") == "completed" and "text" in receipt:
+                        return completed(receipt)
+                    return {"status": receipt.get("status")}
+                return {"status": receipt}
+
             async def prepare(args, context):
                 data = inputs.model_validate(args)
                 values = deepcopy({name: getattr(data, name) for name in fields})
@@ -62,8 +76,7 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
                         result = await result
                     if isinstance(result, dict) and result.get("status") == "version_conflict":
                         return {"status": "not_executed"}
-                    output = outputs.validate_python(result, strict=True)
-                    return {"status": "completed", "result": outputs.dump_python(output, mode="json")}
+                    return completed(result)
 
                 return terms, commit
 
@@ -77,7 +90,7 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
             action.outputs = outputs
             action._prepare = prepare
             action.in_chat = preview_in_chat is not None
-            action._reconcile = reconcile
+            action._reconcile = lookup
             return action
 
         def validate(value, context):
