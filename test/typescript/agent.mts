@@ -4,6 +4,27 @@ import { z } from 'zod';
 
 declare const provider: Provider;
 
+const guests = z.object({ guests: z.int().min(1) });
+async function findTables(input: { guests: number }) {
+  return input.guests <= 4 ? ['7 pm'] : [];
+}
+const tables = tool({ description: 'Find tables', inputSchema: guests, execute: findTables });
+tables({ guests: 4 }) satisfies Promise<string[]>;
+// @ts-expect-error A scalar argument needs an adapter from the parsed object.
+tool({ description: 'Find tables', inputSchema: guests, execute: (size: number) => [size] });
+
+type Venue = { canRead: boolean; name: string };
+const venueTools = {
+  venue: tool({
+    description: 'Get venue name',
+    enabled: user => user.canRead,
+    execute: (_, { context }) => context.name,
+  }),
+} satisfies import('@agent-inside/core').Tools<Venue>;
+venueTools.venue({}, { context: { canRead: true, name: 'North' } }) satisfies Promise<string>;
+// @ts-expect-error Inferring services must not make them optional.
+venueTools.venue();
+
 export const tools = {
   inventory: tool({
     kind: ToolKind.Read,
@@ -69,7 +90,7 @@ const screen = await screenClient.send('stock?', { body: { store: 'central' } })
 screenClient.send('stock?', { context: { store: 'central' } });
 // @ts-expect-error A Date cannot represent a top-level JSON object.
 createAgentClient({ endpoint, replySchema: z.object({}).transform(() => new Date()) });
-if (screen.finishReason === 'interrupted') screen.interrupt.summary.toUpperCase();
+if (screen.interrupt) screen.interrupt.summary.toUpperCase();
 else if (screen.data.kind === 'stock') screen.data.count.toFixed();
 else screen.data.question.toUpperCase();
 interface Quote {
@@ -152,6 +173,13 @@ const protectedOptions = {
 };
 const approvalAgent = createAgent({ ...protectedOptions, storage, ...interrupts });
 const approval = approvalAgent.thread();
+const offer = await approval.run('change', { context });
+if (offer.interrupt) {
+  offer.finishReason satisfies 'interrupted';
+  offer.interrupt.summary satisfies string;
+  offer.threadId satisfies string;
+}
+if (offer.actionStatus === 'completed') offer.finishReason satisfies 'completed';
 approvalAgent.handle(new Request('https://app.test'), { context, threadId });
 function forward(...args: Parameters<typeof screenClient.send>) {
   return screenClient.send(...args);

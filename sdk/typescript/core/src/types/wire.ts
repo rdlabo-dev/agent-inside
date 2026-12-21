@@ -26,5 +26,5 @@ export type AgentResponse<T = { text: string; finishReason: 'completed' }> =
 
 /** Validated business data or a control message, never both. */
 export type ClientResult<T = { text: string }> =
-  | { finishReason: 'completed'; data: T; meta: ResponseMetadata }
+  | { finishReason: 'completed'; data: T; interrupt?: never; meta: ResponseMetadata }
   | { finishReason: 'interrupted'; interrupt: Interrupt; meta: ResponseMetadata & { threadId: string } };

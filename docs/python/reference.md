@@ -10,7 +10,7 @@ Generated from source comments by `npm run api:update`.
 Agent(model, *, reviewer=None, tools=(), storage=None, version=None)
 ```
 
-Bind a model to tools. Pass a separate reviewer for proposal review, storage for history and a version for approvals.
+Pass typed read functions in tools. Add storage for saved conversations and a version for approvals.
 
 #### `handle`
 
@@ -93,7 +93,7 @@ thread_id: str | None
 action_status: Literal['completed', 'declined', 'not_executed'] | None
 ```
 
-The outcome of one turn, including its finish reason, usage and any answer or proposal.
+Show interrupt when present. Only action_status of "completed" confirms a write. Use finish_reason for the turn itself.
 
 ### `Thread`
 

@@ -27,6 +27,11 @@ const tables = tool({
 });
 ```
 
+If your existing function already accepts `{ guests: number }`, pass
+`execute: findTables` directly. For a function taking a number, keep the
+one-line adapter above. For chat alone you can omit `enabled` and
+`outputSchema`. MCP requires an explicit access rule.
+
 Pass `tools: { tables }` to `createAgent` or [serve the same lookup over MCP](mcp.md).
 For a shared server, resolve the venue from the authenticated caller on every
 request. Return only the times the caller may see.
@@ -134,6 +139,8 @@ and apply the change once per idempotency key in the same transaction.
 The service returns the confirmed guest count and total in yen. Only those
 two fields of the receipt are projected for output validation.
 
+Use `preview: quote` for approval only. Choose `previewInChat: quote` instead
+when the same information may also be shared in response to a price question.
 With `previewInChat: quote`, a price question uses a read with the same input
 and `enabled` rule. It returns only `summary`, `changes` and `warnings`.
 The read never consumes approval or calls `execute`. Give the preview

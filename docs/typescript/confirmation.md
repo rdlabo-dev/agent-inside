@@ -32,13 +32,13 @@ const agent = createAgent({
 });
 const thread = agent.thread();
 let turn = await thread.run('Change my booking to three', { context });
-while (turn.finishReason === 'interrupted') {
+while (turn.interrupt) {
   const { interruptId, ...preview } = turn.interrupt;
   const approved = await showConfirmation(preview);
   turn = await thread.resume({ interruptId, approved }, { context });
 }
-if (turn.finishReason === 'completed') console.log(turn.actionStatus, turn.text);
-else console.log(turn.finishReason, turn.text);
+if (turn.actionStatus === 'completed') console.log('Booking saved');
+else console.log(turn.text);
 ```
 
 Derive [access and context](http.md#per-user-tool-permissions) from the current

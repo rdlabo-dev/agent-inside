@@ -28,6 +28,10 @@ groups turns for one owner and conversation.
 
 ## Methods
 
+Use `run` for a reply, including when you only need a progress callback
+(`onEvent`). Choose `runStreamed` for an async iterator, steering or explicit
+cancellation. For an HTTP endpoint, `handle` negotiates JSON and SSE.
+
 | Method                                  | Returns         | When to use it                                      |
 | --------------------------------------- | --------------- | --------------------------------------------------- |
 | `agent.run(message, options?)`          | `Promise<RunResult>` | Run a new turn                   |
@@ -69,6 +73,8 @@ approval. Never spread user JSON into these options.
 
 ## Result
 
+If `turn.interrupt` is present, show the [preview](confirmation.md) and ask for a decision.
+Only `turn.actionStatus === 'completed'` confirms a saved change.
 Use `turn.finishReason` to narrow `RunResult`.
 On success, read the answer from `turn.text`. For application-specific terminal
 objects see [structured replies](structured.md).

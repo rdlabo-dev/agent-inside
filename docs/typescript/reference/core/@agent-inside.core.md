@@ -196,7 +196,7 @@ handle<T extends
 | NoTopLevelLimits & { instructions?: string | undefined; onEvent?: Observer | undefined; limits?: InvocationLimits | undefined; ephemeral?: Readonly<...> | undefined; output?: ModelSchema | undefined; signal?: AbortSignal | undefined; } & (({ ...; } | { ...; }) & ... 1 more ... & { ...; }) = HttpOptions<C>>(request: Request, ...args: Args<C, RunSettings<T, HttpOptions<C>>>): Promise<Response>;
 ```
 
-Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
+Handle a single POST. Pass a server session to remember a conversation. Versioned actions always use storage.
 
 ###### Type Parameters
 
@@ -888,7 +888,7 @@ type RunResult<T = never, I extends string | null = string | null> = TurnDetails
   ((object & Completed<T>) | I extends null ? never : (object & PublicResponse) | (object & PublicResponse));
 ```
 
-Inspect finishReason to distinguish a completed reply, a pending decision or a stopped run.
+Show interrupt when present. Only actionStatus of "completed" confirms a write. Use finishReason for the turn itself.
 
 #### Type Parameters
 
@@ -1289,48 +1289,6 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 #### Call Signature
 
 ```ts
-function tool<
-  S extends ToolInput | undefined = undefined,
-  Result = unknown,
-  C extends object | undefined = undefined,
-  Output = FinalOutput<Result>,
-  Raw = unknown,
-  T extends object = object,
->(
-  options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read, ActionContext<C>>,
-): PortableRead<C extends object ? C : object, NoInfer<Output>, InputOf<S>, Paging<T>>;
-```
-
-Declare a portable read, proposal or confirmed action. The map key supplies its name.
-
-##### Type Parameters
-
-| Type Parameter                                                           | Default type              |
-| ------------------------------------------------------------------------ | ------------------------- |
-| <a id="type-parameter-s-3"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`               |
-| <a id="type-parameter-result-1"></a> `Result`                            | `unknown`                 |
-| <a id="type-parameter-c-12"></a> `C` _extends_ `object` \| `undefined`   | `undefined`               |
-| <a id="type-parameter-output-2"></a> `Output`                            | `FinalOutput`\<`Result`\> |
-| <a id="type-parameter-raw-1"></a> `Raw`                                  | `unknown`                 |
-| <a id="type-parameter-t-8"></a> `T` _extends_ `object`                   | `object`                  |
-
-##### Parameters
-
-| Parameter | Type                                                                                           | Description                                                                                                   |
-| --------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `options` | `T` & ToolKeys\<T\> & Explicit\<S, Result, C, Output, Raw, ToolKind.Read, ActionContext\<C\>\> | An execute handler declares a read. Preview or approval declares an action. Use ToolKind.Proposal for drafts. |
-
-##### Returns
-
-[`PortableRead`](#portableread)\<`C` _extends_ `object` ? `C` : `object`, `NoInfer`\<`Output`\>, `InputOf`\<`S`\>, `Paging`\<`T`\>\>
-
-##### Since
-
-0.1.0
-
-#### Call Signature
-
-```ts
 function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action, ActionContext<C> & { readonly expectedVersion: string; readonly idempotencyKey: string; }> & { ...; }): PortableAction<C extends object ? C : object, InputOf<S>, T extends object ? V : T extends object ? Awaited<V> : never, T extends
   | {
   preview: unknown;
@@ -1346,11 +1304,11 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 | Type Parameter                                                           | Default type |
 | ------------------------------------------------------------------------ | ------------ |
-| <a id="type-parameter-s-4"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
-| <a id="type-parameter-result-2"></a> `Result`                            | `unknown`    |
-| <a id="type-parameter-c-13"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
-| <a id="type-parameter-raw-2"></a> `Raw`                                  | `Fields`     |
-| <a id="type-parameter-t-9"></a> `T` _extends_ `object`                   | `object`     |
+| <a id="type-parameter-s-3"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
+| <a id="type-parameter-result-1"></a> `Result`                            | `unknown`    |
+| <a id="type-parameter-c-12"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
+| <a id="type-parameter-raw-1"></a> `Raw`                                  | `Fields`     |
+| <a id="type-parameter-t-8"></a> `T` _extends_ `object`                   | `object`     |
 
 ##### Parameters
 
@@ -1405,11 +1363,11 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 | Type Parameter                                                           | Default type |
 | ------------------------------------------------------------------------ | ------------ |
-| <a id="type-parameter-s-5"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
-| <a id="type-parameter-result-3"></a> `Result`                            | `unknown`    |
-| <a id="type-parameter-c-14"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
-| <a id="type-parameter-raw-3"></a> `Raw`                                  | `Fields`     |
-| <a id="type-parameter-t-10"></a> `T` _extends_ `object`                  | `object`     |
+| <a id="type-parameter-s-4"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
+| <a id="type-parameter-result-2"></a> `Result`                            | `unknown`    |
+| <a id="type-parameter-c-13"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
+| <a id="type-parameter-raw-2"></a> `Raw`                                  | `Fields`     |
+| <a id="type-parameter-t-9"></a> `T` _extends_ `object`                   | `object`     |
 
 ##### Parameters
 
@@ -1443,11 +1401,11 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 | Type Parameter                                                           | Default type |
 | ------------------------------------------------------------------------ | ------------ |
-| <a id="type-parameter-s-6"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
-| <a id="type-parameter-result-4"></a> `Result`                            | `unknown`    |
-| <a id="type-parameter-c-15"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
-| <a id="type-parameter-raw-4"></a> `Raw`                                  | `Fields`     |
-| <a id="type-parameter-t-11"></a> `T` _extends_ `object`                  | `object`     |
+| <a id="type-parameter-s-5"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
+| <a id="type-parameter-result-3"></a> `Result`                            | `unknown`    |
+| <a id="type-parameter-c-14"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
+| <a id="type-parameter-raw-3"></a> `Raw`                                  | `Fields`     |
+| <a id="type-parameter-t-10"></a> `T` _extends_ `object`                  | `object`     |
 
 ##### Parameters
 
@@ -1462,3 +1420,41 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 ##### Since
 
 0.1.0
+
+#### Call Signature
+
+```ts
+function tool<
+  S extends ToolInput | undefined = undefined,
+  Result = unknown,
+  C extends object | undefined = undefined,
+  T extends object = object,
+>(
+  options: T &
+    ToolKeys<T> &
+    Explicit<S, Result, C, FinalOutput<Result>, unknown, ToolKind.Read, ActionContext<C>> & {
+      outputSchema?: undefined;
+    },
+): PortableRead<C extends object ? C : object, NoInfer<FinalOutput<Result>>, InputOf<S>, Paging<T>>;
+```
+
+Register an existing read. Its argument is the object parsed by inputSchema.
+
+##### Type Parameters
+
+| Type Parameter                                                           | Default type |
+| ------------------------------------------------------------------------ | ------------ |
+| <a id="type-parameter-s-6"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
+| <a id="type-parameter-result-4"></a> `Result`                            | `unknown`    |
+| <a id="type-parameter-c-15"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
+| <a id="type-parameter-t-11"></a> `T` _extends_ `object`                  | `object`     |
+
+##### Parameters
+
+| Parameter | Type                                                                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options` | `T` & `ToolKeys`\<`T`\> & Explicit\<S, Result, C, FinalOutput\<Result\>, unknown, ToolKind.Read, ActionContext\<C\>\> & \{ outputSchema?: undefined; \} |
+
+##### Returns
+
+[`PortableRead`](#portableread)\<`C` _extends_ `object` ? `C` : `object`, `NoInfer`\<`FinalOutput`\<`Result`\>\>, `InputOf`\<`S`\>, `Paging`\<`T`\>\>

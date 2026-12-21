@@ -99,7 +99,9 @@ function checkFields(program, checker) {
     }
   }
 }
+// Start the index with the agent and its tools before optional integrations.
 const packages = readdirSync('sdk/typescript').sort();
+packages.unshift(...packages.splice(packages.indexOf('core'), 1));
 if (write) mkdirSync('test/api', { recursive: true });
 for (const name of packages) {
   const dir = resolve('sdk/typescript', name);

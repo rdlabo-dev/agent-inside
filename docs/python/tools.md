@@ -4,6 +4,10 @@ Plain functions are reads. A preview identifies an action. Import `ToolKind` fro
 
 ## Look up tables
 
+For chat alone, pass a typed read function directly in `tools=[tables]`.
+Add `@tool(enabled=True)` only for a public lookup shared with MCP, or
+supply a predicate for restricted access.
+
 Start with the [public lookup](README.md#ask-about-a-table). Replace the sample
 times with a call to your public venue’s availability service.
 

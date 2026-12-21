@@ -8,7 +8,7 @@ from ._utils import _deadline
 
 
 class Agent:
-    """Bind a model to tools. Pass a separate reviewer for proposal review, storage for history and a version for approvals."""
+    """Pass typed read functions in tools. Add storage for saved conversations and a version for approvals."""
 
     from ._http import handle
 

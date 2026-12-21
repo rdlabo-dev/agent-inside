@@ -28,6 +28,10 @@ or a [custom provider](providers/README.md#implement-the-provider). The provider
 
 ## Methods
 
+Use `agent.run` for one answer. For follow-ups, keep `thread = agent.thread()` and call `thread.run` each time.
+For HTTP, `handle(request)` uses the same single-turn default. Pass a server-side
+`session` from the first request to remember a chat. Versioned actions always use storage.
+
 | Method | When to use it |
 | --- | --- |
 | `agent.run(question, **options)` | Run one unsaved turn or start a new thread on a versioned agent |

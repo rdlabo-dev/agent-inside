@@ -884,7 +884,6 @@ type Paging<T> = 'paginate' extends keyof T ? Extract<T['paginate'], boolean> : 
 export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Output = FinalOutput<Result>, Raw = unknown, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read> & {
     outputSchema: StandardSchemaV1<Raw, Output>;
 }): PortableRead<C extends object ? C : object, Output, InputOf<S>, Paging<T>>;
-export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Output = FinalOutput<Result>, Raw = unknown, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read>): PortableRead<C extends object ? C : object, NoInfer<Output>, InputOf<S>, Paging<T>>;
 export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action, ActionContext<C> & {
     readonly expectedVersion: string;
     readonly idempotencyKey: string;
@@ -909,6 +908,9 @@ export declare function tool<S extends ToolInput | undefined = undefined, Result
     previewInChat: unknown;
 } ? true : false>;
 export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action | ToolKind.Proposal>): ToolOperation<C extends object ? C : object>;
+export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, FinalOutput<Result>, unknown, ToolKind.Read> & {
+    outputSchema?: never;
+}): PortableRead<C extends object ? C : object, NoInfer<FinalOutput<Result>>, InputOf<S>, Paging<T>>;
 
 // tools/result-page.d.ts
 export declare function pageToolResult<T>(value: T, cursor?: string | null): Promise<T | {
@@ -1306,15 +1308,19 @@ type Completed<T> = [
 };
 export type RunResult<T = never, I extends string | null = string | null> = TurnDetails<I> & (({
     finishReason: 'completed';
+    interrupt?: never;
     errorCode?: never;
     actionStatus?: ResponseMetadata['actionStatus'];
 } & Completed<T>) | (I extends null ? never : {
     finishReason: 'interrupted';
     threadId: string;
     interrupt: Interrupt;
+    actionStatus?: never;
     errorCode?: never;
 } & PublicResponse) | ({
     finishReason: Exclude<FinishReason, 'completed' | 'interrupted'>;
+    interrupt?: never;
+    actionStatus?: never;
     errorCode: AgentErrorCode;
 } & PublicResponse));
 
@@ -1443,6 +1449,7 @@ export type ClientResult<T = {
 }> = {
     finishReason: 'completed';
     data: T;
+    interrupt?: never;
     meta: ResponseMetadata;
 } | {
     finishReason: 'interrupted';

@@ -165,6 +165,7 @@ type ClientResult<
   | {
       data: T;
       finishReason: 'completed';
+      interrupt?: never;
       meta: ResponseMetadata;
     }
   | {

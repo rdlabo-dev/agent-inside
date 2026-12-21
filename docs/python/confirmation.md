@@ -28,7 +28,10 @@ turn = await thread.run("Change my booking to three", context=ctx)
 while turn.interrupt is not None:
     approved = await show_confirmation(turn.interrupt.preview)
     turn = await thread.resume(interrupt_id=turn.interrupt.id, approved=approved, context=ctx)
-print(turn.finish_reason, turn.action_status, turn.text)
+if turn.action_status == "completed":
+    print("Booking saved")
+else:
+    print(turn.text)
 ```
 
 A declined decision also finishes the turn. For this approval flow, show a
