@@ -2,6 +2,8 @@ import turn_wasm as wasm
 
 
 class Turn:
+    image = staticmethod(wasm.Turn.image)
+
     @staticmethod
     def allows(question_bytes, request_bytes, used, budget):
         return wasm.Turn.allows(question_bytes, request_bytes, used, budget)

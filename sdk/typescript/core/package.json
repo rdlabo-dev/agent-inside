@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp.d.ts",
+      "default": "./dist/mcp.js"
     }
   },
   "files": [
@@ -16,5 +20,6 @@
     "@ai-sdk/provider": "4.0.43",
     "@types/json-schema": "7.0.15",
     "zod": "4.6.7"
-  }
+  },
+  "private": false
 }

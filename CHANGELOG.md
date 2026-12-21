@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+See the [standalone migration guide](docs/migration.md).
+
+
 ## 0.3.0
 
 Use the same tools in chat and MCP. Ask what a change would do, show the

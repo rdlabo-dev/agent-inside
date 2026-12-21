@@ -1,6 +1,6 @@
 # Standalone Agent Inside SDK
 
-This branch starts with an empty tree. It builds a shared Rust turn engine, TypeScript core and MCP packages, and a Python wheel. It adds chat actions to the standalone read SDK at `ddaa533`. No older Agent Inside installation, checkout, patch or prebuilt Wasm is used.
+This branch starts with an empty tree. It builds a shared Rust turn engine, TypeScript core, MCP and auth packages, and a Python wheel. It adds chat actions to the standalone read SDK at `ddaa533`. No older Agent Inside installation, checkout, patch or prebuilt Wasm is used.
 
 ## Build and check
 
@@ -13,7 +13,7 @@ cargo install wasm-bindgen-cli --version 0.2.105 --locked
 ./check.sh
 ```
 
-Use `./build.sh` after editing sources. The checks pack the two npm packages, install the core tarball and Python wheel in a temporary project, and call the same functions before adding MCP. They then install the MCP tarball and wheel extra, type-check the public declarations and run the SDK journeys there. Package installation can access npm and PyPI. The agent loads the extension on its first turn. TypeScript loads the newly compiled Wasm only when running a turn. Test model calls and official MCP clients run locally without an API key or listener.
+Use `./build.sh` after editing sources. The checks pack the three npm packages, install the core tarball and Python wheel in a temporary project, and call the same functions before adding MCP. They then install the MCP and auth tarballs and the wheel extra, type-check the public declarations and run the SDK journeys there. Package installation can access npm and PyPI. The agent loads the extension on its first turn. TypeScript loads the newly compiled Wasm only when running a turn. Test model calls and official MCP clients run locally without an API key or listener.
 
 ## One read used three ways
 
@@ -50,9 +50,9 @@ The Python adapter takes a host-owned Chat Completions client. See [test/agent.p
 
 ### Protocol boundaries
 
-- [MCP Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) requires validation, access control, rate limiting and sanitized results. Mount the handler behind the host's rate limiter and supply trusted context on each request. Explicitly enable only reads with public output fields. Both bindings filter discovery, recheck calls after revocation and validate structured output. They also return the recommended JSON text. Invalid results become generic tool errors. Approval-only actions stay in the app.
+- [MCP Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) requires validation, access control, rate limiting and sanitized results. Mount the handler behind the host's rate limiter and supply trusted context on each request. Explicitly enable only reads with public output fields. Both bindings filter discovery, recheck calls after revocation and validate structured output. They also return the recommended JSON text. Invalid results become generic tool errors. Actions require a host approval handler and durable storage.
 - The official SDKs handle [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) and negotiation. The tests exercise pinned 2026-07-28 and legacy clients, including invalid Origin (403). Route only trusted hosts, preserve Origin through proxies and construct Fetch URLs from a trusted public origin.
-- [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) is optional. The tool predicate checks app permissions only. For OAuth-protected deployments the host must implement resource metadata and challenges, verify the token and audience, enforce scopes and derive context from that identity. Never forward the bearer token to tools. The local tests exercise revocation, not OAuth discovery or a live issuer.
+- [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) is optional. The tool predicate checks app permissions only. For OAuth-protected deployments the host must implement resource metadata and challenges, verify the token and audience, enforce scopes and derive context from that identity. Never forward the bearer token to tools. The local tests exercise discovery and revocation with test verifiers. See [MCP authorization](docs/mcp.md).
 - [AI SDK V4](https://ai-sdk.dev/providers/community-providers/custom-providers) and [Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) supply non-streaming model responses. Validate generated arguments locally. A truncated review cannot authorize a call. The app owns provider credentials and the connection.
 
 ## From a question to a confirmed change
@@ -118,9 +118,9 @@ Rust records completed question and answer pairs and the authorized catalog. App
 ## Ownership and limits
 
 - Rust owns single-turn progression, correction after rejection, duplicate read suppression and stopping after five generation requests. When actions are available, a final answer based only on reviewed ordinary reads skips a second check. Estimates and replies without tool evidence (including greetings) still undergo review for unsupported completion claims. Review is fallible. Only a verified receipt sets the action status. Each proposed read must pass input validation and review. Only accepted results become evidence.
-- The host owns identity and business authorization. Resolve trusted context for every request. Use a scoped service that enforces its own access rules. An enabled predicate controls visibility and is checked again around execution. MCP requires an explicit grant for every registered tool. The transport adapters do not issue or verify OAuth tokens.
-- The tests exercise legacy and 2026-07-28 Streamable HTTP clients, including private read revocation, bad inputs, array output and object output. The adapters cover read tools only. They do not implement a complete authorization server or certify every protocol feature.
-- The action path is private to chat. MCP accepts read tools only. The store uses the new snapshot format. No migration from previous SDK versions is included. The runtime keeps up to 32 complete question and answer pairs within 16 KiB and drops oldest pairs first. Oversized evidence stops the turn.
+- The host owns identity and business authorization. Resolve trusted context for every request. Use a scoped service that enforces its own access rules. An enabled predicate controls visibility and is checked again around execution. MCP requires an explicit grant for every registered tool. Optional OAuth middleware connects to the issuer’s verifier.
+- The tests exercise legacy and 2026-07-28 Streamable HTTP clients, including private read revocation, bad inputs, array output and object output. The MCP change tests also cover host approval, rejection, changed terms, revoked access and lost replies. They do not implement a complete authorization server or certify every protocol feature.
+- The store uses the new snapshot format. No migration from previous SDK versions is included. The runtime keeps up to 32 complete question and answer pairs within 16 KiB and drops oldest pairs first. Oversized evidence stops the turn.
 - [test/cases.json](test/cases.json) supplies the same scripted provider steps and expected service calls to both bindings. This measures control flow and forbidden dispatches. Live model accuracy, billed tokens and latency remain unmeasured.
 
 ## App HTTP endpoint
@@ -129,7 +129,7 @@ Use one authenticated POST route. In TypeScript return `agent.handle(request, { 
 
 Send JSON with `{ "question": "A table for four?" }`. Use the returned `threadId` with the next question. If a first request stops before saving anything, retry without an ID. Reopen with `{ "threadId": "...", "restore": true }` or submit the displayed choice with `{ "threadId": "...", "interruptId": "...", "approved": true }`. Clients cannot supply context or spending limits. Request `text/event-stream` for progress followed by a result. Disconnecting stops waiting for the answer. In Fetch, cancellation before dispatch prevents the write. Once execution starts, the server still records its receipt. Always restore an uncertain write before offering another change.
 
-Rust checks a 16 KiB question limit and a 64 KiB serialized request limit before generation and review. Each binding measures its own model input. The Python chat adapter checks the final JSON payload including encoded arguments.
+Rust limits questions to 16 KiB and serialized model requests to 64 KiB before adding image parts. Images have a separate limit of 16 files and 4 MiB combined per turn. See [models](docs/models.md).
 
 A host may set `tokenBudget` or `token_budget` per request. The SDK reports `totalTokens` or `total_tokens` when the provider supplies usage. Each generation and review counts. A configured budget stops the next model request when exhausted or when a provider reports missing, negative, fractional or unsafe token counts. An individual response may exceed the remaining allowance.
 

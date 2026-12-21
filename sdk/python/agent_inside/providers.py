@@ -1,6 +1,7 @@
 """Adapt a chat completions client's create method. The caller owns the connection."""
 
 import json
+from base64 import b64encode
 
 from ._agent import _Limit, resolve
 
@@ -26,12 +27,20 @@ def chat(create, *, model):
             rows.append({"role": "tool", "tool_call_id": ref, "content": json.dumps(entry["result"])})
         return rows
 
-    async def request(rows, **options):
+    async def request(rows, images, *, review=None, **options):
         from ._turn import Turn
 
         payload = dict(model=model, messages=rows, **options)
+        if review is not None:
+            rows.append(review)
         if not Turn.allows(0, len(json.dumps(payload).encode()), None, None):
             raise _Limit
+        if images:
+            user = next(row for row in reversed(rows) if row["role"] == "user" and row is not review)
+            user["content"] = [{"type": "text", "text": user["content"]}] + [
+                {"type": "image_url", "image_url": {"url": f"data:{media};base64,{b64encode(data).decode()}"}}
+                for media, data in images
+            ]
         response = await resolve(create(**payload))
         tokens = getattr(getattr(response, "usage", None), "total_tokens", None)
         if not response.choices:
@@ -40,10 +49,10 @@ def chat(create, *, model):
         reason = getattr(choice, "finish_reason", None)
         if reason not in (None, "stop") and not (options.get("tools") and reason == "tool_calls"):
             return None, tokens
-        return choice.message, tokens
+        return (None if getattr(choice.message, "refusal", None) else choice.message), tokens
 
     class Chat:
-        async def generate(self, question, *, tools, system, history):
+        async def generate(self, question, *, tools, system, history, output=None, images=()):
             functions = [
                 {
                     "type": "function",
@@ -55,9 +64,13 @@ def chat(create, *, model):
                 }
                 for name, spec in tools.items()
             ]
-            reply, tokens = await request(
-                messages(system, question, history), **({"tools": functions} if functions else {})
-            )
+            options = {"tools": functions} if functions else {}
+            if output:
+                options["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {"name": "answer", "schema": output},
+                }
+            reply, tokens = await request(messages(system, question, history), images, **options)
             if reply is None:
                 return None, tokens
             if not reply.tool_calls:
@@ -71,10 +84,10 @@ def chat(create, *, model):
             except (json.JSONDecodeError, TypeError):
                 return None, tokens
 
-        async def review(self, question, proposal, *, system, history, description):
+        async def review(self, question, proposal, *, system, history, description, images=()):
             rows = messages(system, question, history)
-            rows.append({"role": "user", "content": json.dumps({"proposal": proposal, "description": description})})
-            message, tokens = await request(rows)
+            review = {"role": "user", "content": json.dumps({"proposal": proposal, "description": description})}
+            message, tokens = await request(rows, images, review=review)
             verdict = None if message is None or message.tool_calls else (message.content or "").strip()
             return verdict, tokens
 

@@ -40,3 +40,20 @@ agent.handle(request, { context: { allowed: true }, signal: new AbortController(
 agent.handle(request, { context: { allowed: true }, onProgress: () => {} })
 // @ts-expect-error access still requires the host context
 agent.handle(request)
+
+import { z } from 'zod'
+const typed = await createAgent({ model })
+  .thread()
+  .run('price', { output: z.object({ total: z.int() }) })
+const total: number | undefined = typed.output?.total
+// @ts-expect-error preserve the inferred schema
+typed.output?.unknown
+createMcpServer({
+  name: 'venue',
+  version: '1',
+  tools: bookingTools,
+  storage,
+  async approve(offer) {
+    return offer.context.canChange
+  },
+})

@@ -1,0 +1,116 @@
+import asyncio
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+
+import httpx2
+from agent_inside import Agent
+from agent_inside.mcp import create_mcp_server
+from booking import booking_tools
+from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
+from mcp.server.auth.provider import AccessToken
+from mcp.server.auth.settings import AuthSettings
+
+resource = "https://demo.test/api/mcp"
+issuer = "https://issuer.test/auth"
+metadata = "https://demo.test/.well-known/oauth-protected-resource/api/mcp"
+
+
+class Verifier:
+    async def verify_token(self, token):
+        return AccessToken(
+            token=token,
+            client_id="app",
+            subject="guest",
+            resource=issuer if token == "other" else resource,
+            scopes=[] if token == "limited" else ["book"],
+            expires_at=1 if token == "expired" else 4000000000,
+        )
+
+
+async def main():
+    rows = {}
+    writes = []
+    calls = []
+    revision = 1
+
+    @asynccontextmanager
+    async def storage(key):
+        async def load():
+            return rows.get(key)
+
+        async def save(data):
+            rows[key] = data
+
+        yield SimpleNamespace(load=load, save=save)
+
+    def change(guests, expected, key):
+        assert guests == 4 and expected == str(revision)
+        writes.append(key)
+        if mode == "lost":
+            raise ValueError("secret")
+        return {"status": "completed", "text": "Done"}
+
+    def receipt(key):
+        assert key == writes[-1]
+        return {"status": "completed", "text": "Done"}
+
+    guest = SimpleNamespace(can_change=True, current=lambda: (revision, 2), change=change, receipt=receipt)
+
+    def approve(*, thread_id, interrupt, context):
+        nonlocal revision
+        calls.append(thread_id)
+        assert context is guest and interrupt.preview["changes"]["guests"]["after"] == 4
+        if mode == "changed":
+            revision += 1
+        if mode == "revoked":
+            guest.can_change = False
+        return mode != "decline"
+
+    def context(request):
+        assert request.user.access_token.subject == "guest"
+        return guest
+
+    options = dict(tools=booking_tools, storage=storage, version="1")
+    app = create_mcp_server(
+        "venue",
+        **options,
+        context=context,
+        approve=approve,
+        allowed_hosts=["demo.test"],
+        auth=AuthSettings(
+            issuer_url=issuer, resource_server_url=resource, validate_token_resource=True, required_scopes=["book"]
+        ),
+        token_verifier=Verifier(),
+    )
+    async with app.router.lifespan_context(app), httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
+        assert (await http.get(metadata)).json()["resource"] == resource
+        for token, status in [("", 401), ("other", 401), ("limited", 403), ("expired", 401)]:
+            reply = await http.post(resource, headers={"authorization": "Bearer " + token} if token else {}, json={})
+            assert reply.status_code == status and metadata in reply.headers["www-authenticate"], reply
+        http.headers["authorization"] = "Bearer valid"
+        async with Client(streamable_http_client(resource, http_client=http), mode="2026-07-28") as client:
+            assert (await client.call_tool("update", {"guests": 4, "approved": True})).is_error
+            assert not calls
+            for mode in ("decline", "changed", "revoked", "approve", "lost"):
+                guest.can_change = True
+                result = await client.call_tool("update", {"guests": 4})
+                if mode in ("decline", "approve"):
+                    assert result.structured_content["status"] == ("declined" if mode == "decline" else "completed"), (
+                        result
+                    )
+                else:
+                    assert result.is_error and "Do not retry" in result.content[0].text
+                assert "secret" not in str(result)
+                assert len(writes) == {"approve": 1, "lost": 2}.get(mode, 0)
+                if mode in ("lost", "changed"):
+                    thread = Agent(None, **options).thread(id=calls[-1])
+                    restored = await thread.restore(context=guest)
+                    if mode == "lost":
+                        assert restored.action_status == "completed"
+                    else:
+                        assert restored.finish_reason == "interrupted"
+            assert len(writes) == 2
+
+
+asyncio.run(main())

@@ -1,3 +1,4 @@
+import type { z } from 'zod'
 import type { JSONSchema7 } from 'json-schema'
 import type { LanguageModelV4, LanguageModelV4Prompt, JSONValue } from '@ai-sdk/provider'
 import { handlers, type Read, type Action } from './tool.js'
@@ -35,6 +36,7 @@ export function modelRequest<C extends object>(
   question: string,
   visible: Catalog<C>,
   actions: ReadonlyMap<string, Action<C>>,
+  output?: z.ZodObject,
 ): Parameters<LanguageModelV4['doGenerate']>[0] {
   const describe = (name: string, tool: Read<C> | Action<C>) => {
     if (handlers in tool)
@@ -48,19 +50,30 @@ export function modelRequest<C extends object>(
 
   const messages = prompt('review' in cmd ? cmd.review : cmd.generate, question, cmd.history, cmd.prior)
   if ('review' in cmd) {
-    const proposal = 'call' in cmd
-      ? { proposal: cmd.call, description: describe(cmd.call.name, visible.get(cmd.call.name)!) }
-      : { answer: cmd.answer }
+    const proposal =
+      'call' in cmd
+        ? { proposal: cmd.call, description: describe(cmd.call.name, visible.get(cmd.call.name)!) }
+        : { answer: cmd.answer }
     messages.push({ role: 'user', content: [{ type: 'text', text: JSON.stringify(proposal) }] })
     return { prompt: messages }
   }
   return {
     prompt: messages,
+    ...(output && {
+      responseFormat: {
+        type: 'json' as const,
+        name: 'answer',
+        schema: output.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
+      },
+    }),
     tools: [...visible].map(([name, tool]) => ({
       type: 'function',
       name,
-      description: describe(name, tool) + (handlers in tool && !actions.has(name)
-        ? '' : '\nOutput: ' + JSON.stringify(tool.outputSchema.toJSONSchema())),
+      description:
+        describe(name, tool) +
+        (handlers in tool && !actions.has(name)
+          ? ''
+          : '\nOutput: ' + JSON.stringify(tool.outputSchema.toJSONSchema())),
       inputSchema: tool.inputSchema.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
     })),
   }
@@ -79,7 +92,13 @@ export function modelResponse<C extends object>(
     return verdict.length === 1 && verdict[0].type === 'text' ? verdict[0].text.trim() : null
   }
   const calls = content.filter(part => part.type === 'tool-call')
-  if (!calls.length) return { text: content.filter(part => part.type === 'text').map(part => part.text).join('') }
+  if (!calls.length)
+    return {
+      text: content
+        .filter(part => part.type === 'text')
+        .map(part => part.text)
+        .join(''),
+    }
   if (calls.length !== 1 || calls[0].providerExecuted) return null
   const { toolName: name, input: raw } = calls[0]
   let args: unknown

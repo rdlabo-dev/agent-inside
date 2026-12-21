@@ -200,6 +200,22 @@ impl Turn {
         let Some(now) = input["now"].as_u64() else {
             return conflict();
         };
+        // An external client proposes an action directly. It can only create a fresh
+        // pending offer. Decisions and recovery use the same host-only transitions.
+        if input["op"] == "propose" {
+            let call = &input["proposal"];
+            let Some(name) = call["name"].as_str() else {
+                return conflict();
+            };
+            if input["fresh"] != true || !s.actions.contains_key(name) || !call["args"].is_object()
+            {
+                return conflict();
+            }
+            if call.to_string().len() > super::LIMIT {
+                return json!({"stop":"limit"});
+            }
+            return self.dispatch(call.clone());
+        }
         let restore = input["op"] == "restore";
         if input["op"] == "run" {
             if s.question.trim().is_empty() {

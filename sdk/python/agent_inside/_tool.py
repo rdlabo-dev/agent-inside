@@ -85,6 +85,7 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
 
             action.__name__ = fn.__name__
             action.__doc__ = fn.__doc__
+            action.enabled = enabled
             action.allowed = allowed
             action.inputs = inputs
             action.outputs = outputs

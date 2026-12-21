@@ -47,6 +47,15 @@ impl Turn {
         }
     }
 
+    // Binary attachments have a separate limit. They never enter thread state.
+    pub fn image(media: &str, size: usize, total: usize, count: usize) -> bool {
+        matches!(media, "image/jpeg" | "image/png" | "image/webp")
+            && (1..=16).contains(&count)
+            && size > 0
+            && size <= total
+            && total <= 4 * 1024 * 1024
+    }
+
     // Adapters measure their serialized requests. Budgets restrict inference only,
     // never a human decision or a receipt lookup.
     pub fn allows(
@@ -170,6 +179,12 @@ impl Turn {
     #[new]
     fn init() -> Self {
         Self::new()
+    }
+
+    #[staticmethod]
+    #[pyo3(name = "image")]
+    fn py_image(media: &str, size: usize, total: usize, count: usize) -> bool {
+        Self::image(media, size, total, count)
     }
 
     #[staticmethod]

@@ -1,0 +1,66 @@
+# Protect a tool and request a change
+
+Start with the [read-only server](../README.md#one-lookup-three-ways-to-use-it). Supply a trusted host context for each call. If your app already verifies callers, pass that context directly and skip the OAuth setup.
+
+## Use an existing OAuth issuer
+
+The issuer's verifier must validate signature or introspection, issuer, expiry and claims, and return the **actual** resource and scopes. Never fill in the expected audience for a token that lacks one. The MCP SDK checks the resource and required scopes. Map the verified identity to current app permissions. Do not put tokens in tool arguments, thread data or model inputs. Keep host rate limiting enabled.
+
+### TypeScript
+
+Install `@agent-inside/auth` only for protected MCP. Route both the resource and its metadata path to this Fetch handler. Use the official OAuthTokenVerifier contract. For invalid credentials return the SDK's invalid-token error from the verifier.
+
+```ts
+import { protectMcp } from '@agent-inside/auth'
+
+const fetch = protectMcp({
+  resource: new URL('https://example.org/mcp'),
+  issuer: new URL('https://login.example.org/oauth'),
+  verifier, scopes: ['booking'],
+}, async (request, identity) => {
+  const context = await resolveGuest(identity)
+  return server.handle(request, { context })
+})
+```
+
+### Python
+
+Use the wheel's MCP extra. The official Python SDK provides middleware and resource metadata. Supply its TokenVerifier and AuthSettings together.
+
+```python
+from mcp.server.auth.settings import AuthSettings
+from agent_inside.mcp import create_mcp_server
+
+app = create_mcp_server("venue", version="1", tools=tools,
+    allowed_hosts=["example.org"], context=lambda req: resolve_guest(req.user.access_token.subject),
+    auth=AuthSettings(issuer_url="https://login.example.org/oauth",
+        resource_server_url="https://example.org/mcp", validate_token_resource=True,
+        required_scopes=["booking"]), token_verifier=verifier)
+```
+
+Use a single trusted issuer and reject absent user identity for guest-specific access. Test discovery at `/.well-known/oauth-protected-resource/mcp`, invalid audience (401) and insufficient scope (403). See [Fetch](../test/auth.mjs) and [ASGI](../test/mcp_change.py).
+
+## Approve a change in the host
+
+Register the same enabled booking action and reads as chat. In addition to the read setup supply the host's scoped storage and approval function. Use the same tool set, contract version and owner when reopening.
+
+```ts
+const server = createMcpServer({
+  name: 'venue', version: '1', tools, storage,
+  async approve({ threadId, context, ...interrupt }) {
+    return await context.confirmInApp(threadId, interrupt)
+  },
+})
+```
+
+```python
+async def approve(*, thread_id, interrupt, context):
+    return await context.confirm_in_app(thread_id, interrupt)
+
+app = create_mcp_server("venue", version="1", tools=tools, storage=storage,
+    approve=approve, context=authenticated_guest, allowed_hosts=["example.org"])
+```
+
+The host must record the thread ID before waiting, present the complete offer in a trusted UI and return a boolean for that specific authenticated user's decision. Never accept an approval flag in MCP arguments. No model runs in this path. A decline returns a declined receipt. An approved change rechecks permission, revision, terms and expiry and saves the claim before dispatch. Only status and public receipt text cross MCP.
+
+On an error or disconnect, **do not issue another tools/call**. Reopen the recorded thread using the [host's agent](../BUILD.md#from-a-question-to-a-confirmed-change). A changed quote needs a new decision. A lost reply needs a receipt lookup. An unresolved write must remain blocked. A new MCP call creates a separate offer. No MCP client response, including elicitation alone, counts as identity-bound approval. The host owns confirmation and recovery.

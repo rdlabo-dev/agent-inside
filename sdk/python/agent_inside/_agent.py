@@ -6,6 +6,8 @@ from dataclasses import dataclass, replace
 from inspect import isawaitable
 from uuid import uuid4
 
+from pydantic import TypeAdapter
+
 
 @dataclass(frozen=True)
 class Interrupt:
@@ -22,6 +24,7 @@ class Result:
     interrupt: Interrupt | None = None
     action_status: str | None = None
     total_tokens: int | None = None
+    output: object = None
 
 
 async def resolve(value):
@@ -66,12 +69,19 @@ class Agent:
             return "Request a change requiring approval: " + (fn.__doc__ or name)
         return "Estimate only, without changing anything: " + (fn.__doc__ or name)
 
-    async def run(self, question, *, context=None, token_budget=None, on_progress=None):
+    async def run(self, question, *, context=None, token_budget=None, on_progress=None, output=None, images=()):
         if self.actions:
             return await self.thread().run(
-                question, context=context, token_budget=token_budget, on_progress=on_progress
+                question,
+                context=context,
+                token_budget=token_budget,
+                on_progress=on_progress,
+                output=output,
+                images=images,
             )
-        return await self._drive(question, context, token_budget=token_budget, on_progress=on_progress)
+        return await self._drive(
+            question, context, token_budget=token_budget, on_progress=on_progress, output=output, images=images
+        )
 
     async def handle(self, scope, receive, send, *, context=None, token_budget=None):
         from ._http import serve
@@ -84,21 +94,41 @@ class Agent:
     def _names(self, context):
         return [name for name, fn in self.tools.items() if fn.allowed(context)]
 
-    async def _drive(self, question, context, opening=None, save=None, token_budget=None, on_progress=None):
+    async def _drive(
+        self, question, context, opening=None, save=None, token_budget=None, on_progress=None, output=None, images=()
+    ):
         if token_budget is not None and not _token_count(token_budget):
             raise ValueError("Invalid token budget")
         from ._turn import Turn
 
+        adapter = TypeAdapter(output) if output is not None else None
+        options = {}
+        if adapter:
+            options["output"] = adapter.json_schema()
+            if options["output"].get("type") != "object":
+                raise TypeError("Expected object output")
+        checked = []
+        total_bytes = 0
+        for media, data in images:
+            total_bytes += len(data)
+            if not isinstance(data, bytes) or not Turn.image(media, len(data), total_bytes, len(checked) + 1):
+                raise ValueError("Invalid or oversized image")
+            checked.append((media, data))
+        images = tuple(checked)
         question_bytes = len((question or "").encode())
         total = 0
 
         async def infer(method, *args, **kwargs):
             nonlocal total
+            if "tools" in kwargs:
+                kwargs.update(options)
             size = len(json.dumps([args, kwargs], ensure_ascii=False).encode())
             if not Turn.allows(question_bytes, size, total, token_budget):
                 raise _Limit
             if on_progress:
                 on_progress("generate" if "tools" in kwargs else "review")
+            if images:
+                kwargs["images"] = images
             response = await resolve(method(*args, **kwargs))
             value, tokens = response if isinstance(response, tuple) else (response, None)
             updated = total + tokens if total is not None and _token_count(tokens) else None
@@ -106,16 +136,17 @@ class Agent:
             return value
 
         try:
-            result = await self._loop(question, context, opening, save, infer, on_progress)
+            result = await self._loop(question, context, opening, save, infer, on_progress, adapter)
         except _Limit:
             result = Result("limit")
         return replace(result, total_tokens=total)
 
-    async def _loop(self, question, context, opening, save, infer, on_progress):
+    async def _loop(self, question, context, opening, save, infer, on_progress, adapter):
         from ._turn import Turn
 
         turn = Turn()
         value = opening
+        output = None
         while True:
             if opening and self._names(context) != opening["tools"]:
                 raise PermissionError("Access denied")
@@ -147,7 +178,7 @@ class Agent:
                 value = await commit(write)
                 continue
             if "complete" in cmd:
-                return Result("completed", cmd["complete"], action_status=cmd.get("status"))
+                return Result("completed", cmd["complete"], action_status=cmd.get("status"), output=output)
             if "stop" in cmd:
                 return Result(cmd["stop"])
             if "read" in cmd:
@@ -157,6 +188,17 @@ class Agent:
                 value = {"result": await self.tools[call["name"]].invoke(call["args"], context)}
                 continue
             value = await self._model_step(cmd, question, context, infer)
+            if adapter and "generate" in cmd:
+                if value is None:
+                    return Result("error")
+                if "text" in value:
+                    try:
+                        # Pydantic accepts non-finite literals and can serialize them as null.
+                        raw = json.dumps(json.loads(value["text"]), allow_nan=False)
+                        output = adapter.validate_json(raw, strict=True)
+                        value = {"text": adapter.dump_json(output).decode()}
+                    except (TypeError, ValueError):
+                        return Result("error")
 
     async def _model_step(self, cmd, question, context, infer):
         history = cmd["history"]
@@ -226,8 +268,10 @@ class Thread:
             async with self._lock:
                 yield self._memory, save
 
-    async def run(self, question, *, context=None, token_budget=None, on_progress=None):
-        return await self._request("run", context, question, token_budget=token_budget, on_progress=on_progress)
+    async def run(self, question, *, context=None, token_budget=None, on_progress=None, output=None, images=()):
+        return await self._request(
+            "run", context, question, token_budget=token_budget, on_progress=on_progress, output=output, images=images
+        )
 
     async def resume(self, *, interrupt_id, approved, context=None):
         return await self._request("resume", context, decision={"interruptId": interrupt_id, "approved": approved})
@@ -235,7 +279,7 @@ class Thread:
     async def restore(self, *, context=None):
         return await self._request("restore", context)
 
-    async def _request(self, op, context, question=None, decision=None, **controls):
+    async def _request(self, op, context, question=None, decision=None, proposal=None, **controls):
         async with self._row() as (saved, write):
 
             async def save(value):
@@ -246,6 +290,7 @@ class Thread:
             opening = {
                 "op": op,
                 "decision": decision,
+                "proposal": proposal,
                 "actions": {n: self._agent.actions[n].in_chat for n in names if n in self._agent.actions},
                 "version": self._agent.version,
                 "now": now(),
