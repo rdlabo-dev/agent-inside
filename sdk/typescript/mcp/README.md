@@ -238,11 +238,11 @@ authorization pass it to `handle` with the grant derived from the signed-in sess
 ```ts
 return mcp.handle(request, {
   context,
-  async consumeApproval(name, input, preview) {
+  async consumeApproval({ key, preview }) {
     return approvals.consumeOnce({
       tenantId: principal.tenantId,
       userId: principal.userId,
-      name, input, preview,
+      key, preview,
     });
   },
 });
@@ -258,7 +258,10 @@ For read-only access, pass `{ context }` without `consumeApproval`. The server
 hides actions before evaluating their predicates. For per-tool restrictions,
 use `enabled` with the current context, for example `enabled: ctx => ctx.canBook`.
 
-The host receives the tool name, normalized arguments and full validated preview.
+The host receives `{ key, name, input, preview }`. The SDK derives the match key
+from the server version, tool name, normalized arguments and full validated
+preview. Bind the key to the authenticated principal and selected resource.
+The match key is neither evidence of approval nor a business idempotency key.
 Without a decision, save the target for the trusted approval UI and return
 `undefined`. After the person approves, issue the same call again. Atomically
 consume one unexpired approval matching that user, tenant, operation version,

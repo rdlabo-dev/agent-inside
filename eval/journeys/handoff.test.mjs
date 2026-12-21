@@ -25,7 +25,7 @@ async function setup(t) {
       async authenticate() {
         return {
           ...session,
-          consumeApproval(name, input, preview) {
+          consumeApproval({ name, input, preview }) {
             if (!isDeepStrictEqual(approval, { ...actor, name, input, preview })) return;
             approval = undefined;
             return 'business-key';

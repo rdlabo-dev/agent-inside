@@ -20,7 +20,6 @@ const reserve = tool({
     };
   },
   async execute({ quantity }, { idempotencyKey, expectedVersion }) {
-    if (!idempotencyKey || !expectedVersion) throw Error('Missing confirmation');
     await reserveStock(quantity, idempotencyKey, expectedVersion);
   },
 });

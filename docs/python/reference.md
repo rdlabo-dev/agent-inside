@@ -104,6 +104,14 @@ run(question, **options) -> Result
 
 Run a question with the conversation history and save the exchange on completion.
 
+#### `pending`
+
+```python
+pending(*, context=None)
+```
+
+Read the live Interrupt, a claimed operation marker or None without dispatching a turn.
+
 #### `resume`
 
 ```python

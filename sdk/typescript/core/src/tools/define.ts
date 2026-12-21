@@ -11,7 +11,7 @@ export const previewRead = Symbol('preview read');
 
 export { ToolKind } from './contract.js';
 type Handle<S extends ToolInput, T, C> = (args: ArgumentsOf<S>, options: ToolContext<C>) => T | Promise<T>;
-export type Operation<S extends ToolInput, T, C = unknown, Value = T> =
+export type Operation<S extends ToolInput, T, C = unknown, Value = T, Action = ActionContext<C>> =
   | {
       kind?: typeof ToolKind.Read;
       execute: Handle<S, T, C>;
@@ -32,7 +32,7 @@ export type Operation<S extends ToolInput, T, C = unknown, Value = T> =
     }
   | (ActionPolicy<ArgumentsOf<S>, C> & {
       kind?: typeof ToolKind.Action;
-      execute: (args: ArgumentsOf<S>, options: ActionContext<C>) => T | Promise<T>;
+      execute: (args: ArgumentsOf<S>, options: Action) => T | Promise<T>;
       reconcile?: import('./confirmation.js').Reconcile<C>;
       /** Public chat receipt after successful execution. */
       reply?: (result: Value) => string;

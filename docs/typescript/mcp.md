@@ -68,16 +68,18 @@ the server hides actions.
 ```ts
 return mcp.handle(request, {
   context,
-  async consumeApproval(name, input, preview) {
+  async consumeApproval({ key, preview }) {
     return approvals.consumeOnce({
       tenantId: principal.tenantId,
       userId: principal.userId,
-      name, input, preview,
+      key, preview,
     });
   },
 });
 ```
 
+The SDK computes `key` from the server version, tool name, normalized input and
+complete preview. Bind it to the authenticated user and selected booking.
 Keep the pending preview in the app and return `undefined` while waiting.
 After the person approves, repeat the call. Atomically consume an unexpired
 decision for this user, tenant, operation version, input and complete preview.

@@ -546,3 +546,21 @@ createAgent({ model: { routine: single, reasoning: single } });
 createAgent({ model: single, decide: models });
 // @ts-expect-error A tier map cannot silently absorb a nested decision option.
 createAgent({ model: { ...models, decide: preset.decide } });
+
+tool({
+  ...base,
+  preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
+  execute({ sku }, { expectedVersion, idempotencyKey }) {
+    [sku, expectedVersion, idempotencyKey] satisfies [string, string, string];
+    return sku;
+  },
+});
+tool({
+  ...base,
+  approval: 'not_required',
+  execute(_, { expectedVersion, idempotencyKey }) {
+    // @ts-expect-error Immediate actions do not guarantee approval metadata.
+    [expectedVersion, idempotencyKey] satisfies [string, string];
+    return 'ok';
+  },
+});

@@ -85,22 +85,24 @@ check the allowance in the booking service. MCP clients run their own models.
 
 ## Offer a change
 
-If your application already consumes one-time approvals, pass
-`consume_approval` and a contract version. For example:
+Reuse the [action and preview](tools.md#preview-a-change) from chat. The MCP server needs no model.
+For one-time approvals, provide `version` and `consume_approval` when creating
+the server. Bind the approval store to the authenticated user and booking.
 
 ```python
-async def consume(request, name, args, preview):
-    return await request.state.approvals.consume_once("booking-v1", name, args, preview)
+async def consume(request, offer):
+    return await request.state.approvals.consume_once(offer["key"], offer["preview"])
 ```
 
-Bind the approval store to the authenticated caller and booking. Save the
-exact quote and return `None` while waiting. After explicit approval,
-atomically verify the caller, contract, input, complete preview and expiry.
-Consume once and return the private business idempotency key. The action
-receives it as `idempotency_key`. A retry needs a fresh grant. For durable
-cross-request reconciliation use the operation journal below instead.
+Pass `consume_approval=consume`. The SDK matches the server version, tool name,
+normalized input and complete preview. Save the preview and return `None` while
+waiting. Consume an unexpired, explicit approval atomically and return its
+private business idempotency key. The match key is never proof of consent.
+A changed preview needs a new decision. The handler can also inspect
+`offer["name"]` and `offer["input"]`. Use `operation` instead for durable recovery.
 
-Reuse the [action and preview](tools.md#preview-a-change) from chat. The MCP server needs no model.
+### Separate operation journal
+
 This server expects middleware to authenticate the request and provide
 a trusted operation ID, a journal and request-scoped services.
 

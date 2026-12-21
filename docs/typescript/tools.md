@@ -115,7 +115,6 @@ const updateBooking = tool({
     };
   },
   execute({ guests }, { context, expectedVersion, idempotencyKey }) {
-    if (!expectedVersion || !idempotencyKey) throw new Error('Missing approval data');
     return context.booking.change(guests, { expectedVersion, idempotencyKey });
   },
   toModelOutput: receipt => ({ guests: receipt.guests, totalJPY: receipt.totalJPY }),

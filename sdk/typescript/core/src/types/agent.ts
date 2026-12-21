@@ -87,6 +87,10 @@ interface TextRunner<C, O, I extends Id> {
   ) => StreamedRun<never, I>;
 }
 type Resume<C, O> = {
+  /** Inspect a live approval without running a model or tool. A claimed write may only be reconciled. */
+  pending(
+    ...args: Args<C, DiscardOptions<O>>
+  ): Promise<import('./wire.js').Interrupt | { status: 'outcome_unknown'; interruptId: string } | undefined>;
   /**
    * With interrupts enabled, submit the user's decision for a pending action.
    * @param input - The pending interrupt ID and the user’s approval or refusal.

@@ -6,7 +6,9 @@ export interface RequestAccess<C> {
   challenge?: ((tool: Tools[string]) => Promise<Response | undefined>) | undefined;
   context: C;
   /** Match this principal's exact, unexpired approval once and return its business idempotency key. */
-  consumeApproval?: undefined | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
+  consumeApproval?:
+    | undefined
+    | ((approval: { key: string; name: string; input: unknown; preview: ToolPreview }) => Promise<string | undefined>);
 }
 
 export interface AuthenticatedAccess<C> extends RequestAccess<C> {

@@ -71,7 +71,32 @@ function validAccess<C>(access: RequestAccess<C> & { accessVersion?: string }, b
   );
 }
 
-// Visit schema nodes without interpreting user property names or example data.
+// The same tagged JSON encoding in both bindings keeps object order and numeric
+// spelling out of the approval match. This key never authorizes a write.
+function canonical(value: unknown): unknown {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const bytes = new DataView(new ArrayBuffer(8));
+    bytes.setFloat64(0, value || 0);
+    return ['number', bytes.getBigUint64(0).toString(16)];
+  }
+  if (Array.isArray(value)) return ['array', value.map(canonical)];
+  if (value && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value)))
+    return [
+      'object',
+      Object.keys(value)
+        .sort()
+        .map(key => [key, canonical((value as Record<string, unknown>)[key])]),
+    ];
+  throw new TypeError('Approval requires JSON data');
+}
+
+async function approvalKey(version: string, name: string, input: unknown, preview: ToolPreview) {
+  const bytes = new TextEncoder().encode(JSON.stringify(canonical([version, name, input, preview])));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+}
+
 function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAuth<ToolServices<T>> }) {
   const { auth, pageSize, sdk: factory } = options;
   if (pageSize !== undefined && (!Number.isSafeInteger(pageSize) || pageSize < 1))
@@ -200,7 +225,13 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
       try {
         const value = await operation.execute(args, {
           context,
-          consumeApproval,
+          consumeApproval:
+            consumeApproval &&
+            (async (name, input, preview) => {
+              const key = await approvalKey(serverInfo.version, name, input, preview);
+              abortSignal.throwIfAborted();
+              return consumeApproval({ key, name, input, preview });
+            }),
           async reauthorize() {
             if (auth && request) {
               const current = await auth.authenticate(request);
