@@ -235,10 +235,15 @@ export function bindAgent(
       const execution = options.execution;
       if (!lock || !execution) return;
       const request = resolve(settings);
-      return serialize(store, lock, async () => {
-        const session = await loadAuthorized(store, lock, request, runtime.availableTools);
-        if (session?.state) return execution.pending(session);
-      });
+      return serialize(
+        store,
+        lock,
+        async () => {
+          const session = await loadAuthorized(store, lock, request, runtime.availableTools);
+          if (session?.state) return execution.pending(session);
+        },
+        request.signal,
+      );
     }
     return { id, submit, pending };
   }
