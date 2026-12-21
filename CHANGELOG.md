@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking TypeScript tool change.** Check for a `preview` method instead of reading `hasPreview`. Reads and previews without a schema or context accept an omitted input.
+
 - **Breaking options change.** Pass `modelInputBytes` to `createAgent` for all connections. Direct `resume` rejects `instructions` and `ephemeral`. MCP `register` rejects HTTP-only `challenge`. Python approvals accept shared generation limits without requiring a generation call.
 
 - **Breaking Python change.** Open conversations with `agent.thread(id=key)`. The standalone `Thread` constructor is no longer exported.

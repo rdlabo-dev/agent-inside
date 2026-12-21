@@ -286,7 +286,6 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
   const action = {
     ...tool,
     operationKind: ToolKind.Action as const,
-    ...(io === 'input' && { hasPreview: !!options.preview }),
     async execute(call: ToolCall, ctx: unknown) {
       const input = agentInput(call);
       const journal = writeBoundary.get(call);

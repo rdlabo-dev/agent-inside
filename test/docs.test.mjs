@@ -157,7 +157,10 @@ test('every SDK guide has a counterpart or an explicit platform-specific entry',
 test('both API guides explain every Agent and Thread method in the generated contract', () => {
   const reference = readFileSync('docs/python/reference.md', 'utf8');
   assert.doesNotMatch(reference, /_runtime_reason|uuid.uuid4/);
-  assert.match(reference, /run_id: str/);
+  const result = reference.split('### `Result`\n')[1].split('\n### ')[0];
+  assert.match(result, /run_id: str/);
+  const tools = readFileSync('docs/typescript/reference/core/@agent-inside.core.tools.md', 'utf8');
+  assert.doesNotMatch(tools, /\[boundTool\]|typeof bind/);
   const core = readFileSync('docs/typescript/reference/core/@agent-inside.core.md', 'utf8');
   assert.doesNotMatch(
     core,

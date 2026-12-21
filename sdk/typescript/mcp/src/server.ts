@@ -131,7 +131,8 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
     }
   }
   const catalog = Object.values(bindTools(tools)).map(entry => {
-    const { name, title, description, kind, parameters, outputSchema, enabled, hasPreview } = entry;
+    const { name, title, description, kind, parameters, outputSchema, enabled } = entry;
+    const hasPreview = 'preview' in entry && typeof entry.preview === 'function';
     const execute = adapterFor<ToolServices<T>, ToolPreview>(entry);
     if (!enabled) throw new TypeError('Declare enabled on MCP tool: ' + name);
     if (!/^[A-Za-z0-9._-]{1,128}$/.test(name)) throw new TypeError('Invalid MCP tool name: ' + name);

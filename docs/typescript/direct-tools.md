@@ -25,6 +25,9 @@ export function count(context: Services) {
 
 For the [table lookup](README.md), no services are required. Call
 `await tools.tables({ guests: 4 })` with just its input.
+With no input schema or required services, use `await ping()` or
+`await tools.save.preview()`. Pass `{}` before any options. An explicit
+schema still requires input, even when it accepts an empty object.
 Each call gets a fresh empty context when omitted. TypeScript requires
 `{ context }` for tools with required services, even in a mixed map.
 
