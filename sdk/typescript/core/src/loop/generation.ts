@@ -67,7 +67,6 @@ export function turnGeneration(options: {
             if (!live.fit(messages, limits.get(model), system)) return { status: 'unavailable', tokens: 0 };
             return ledger.observation.stage<Inference>('generate', signal, async () => {
               if (signal?.aborted) return { status: 'unavailable', tokens: 0 };
-              ledger.observation.journal?.checkAttachments();
               return infer();
             });
           },

@@ -451,7 +451,8 @@ test('a history-free request cannot bypass a revoked grant or opt out of durable
   assert.equal(denied.threadId, null);
   const storage = { conversations: { load: assert.fail, save: assert.fail, withLock: assert.fail } };
   const stock = tool({
-    kind: ToolKind.Read,
+    kind: ToolKind.Action,
+    approval: 'not_required',
     description: 'Stock',
     inputSchema: z.object({}),
     execute: () => 1,
@@ -460,7 +461,7 @@ test('a history-free request cannot bypass a revoked grant or opt out of durable
     provider,
     tools: { stock },
     storage,
-    execution: { version: '1', checkpoints: true },
+    execution: { version: '1' },
   });
   assert.equal(durable.run, undefined);
   assert.equal(durable.runStreamed, undefined);

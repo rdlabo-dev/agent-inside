@@ -135,7 +135,8 @@ async def run_turn(
     catalog = [entry async for entry in operations.available(context, writes=journal is not None)]
     native_limits = {v: limits[k] for k, v in _LIMITS.items() if v and k in limits}
     turn = Turn.configured(_wire(native_limits), _wire(catalog))
-    reads = await bind_catalog(catalog) if bind_catalog is not None else None
+    if bind_catalog is not None:
+        await bind_catalog(catalog)
     trace = []
     turn.watch()
 
@@ -299,8 +300,6 @@ async def run_turn(
             elif "execute" in request and operations.specs[request["execute"][0]["name"]]["kind"] == "read":
 
                 async def execute(call):
-                    if reads is not None:
-                        return await reads.read(operations, call, context)
                     return deepcopy(await operations.read(call["name"], call["args"], context))
 
                 response = await asyncio.gather(*(execute(call) for call in request["execute"]), return_exceptions=True)
@@ -311,8 +310,6 @@ async def run_turn(
                     if isinstance(result, BaseException):
                         raise result
                 usage["resultBytes"] = [len(_wire(value).encode()) for value in response]
-                if reads is not None:
-                    await reads.record(request["execute"], response)
             elif any(key in request for key in ("preview", "approve", "claim", "reconcile", "execute")):
                 try:
                     response = await operations.action_step(
@@ -321,7 +318,6 @@ async def run_turn(
                         context,
                         journal.check_deadline,
                         operation=run_id,
-                        restored_preview=journal.restored_preview,
                     )
                 except _AccessRevoked:
                     if saved is not None or not ("preview" in request or "approve" in request):

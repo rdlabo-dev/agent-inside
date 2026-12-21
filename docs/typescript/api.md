@@ -32,8 +32,6 @@ groups turns for one owner and conversation.
 | `thread.runStreamed(message, options?)` | `StreamedRun`  | Continue with progress events                       |
 | `thread.pending(options?)` | Promise of an interrupt, unresolved marker or `undefined` | [Restore the approval screen](confirmation.md#restore-the-approval-screen) without running a turn. |
 | `thread.resume(decision, options?)` | `Promise<RunResult>` | With a versioned portable action. [Approve or decline a stored action](confirmation.md) |
-| `thread.recover(runId, options?)` | `Promise<RunResult>` | With checkpoints enabled. [Recover a saved execution](execution.md) |
-| `thread.discard(runId, options?)` | `Promise<boolean>` | With checkpoints enabled. Abandon an unfinished read or pending approval. |
 
 Use the agent returned by `threads` with a server-authorized thread ID.
 A versioned agent requires a thread for programmatic runs. Direct runs
@@ -51,7 +49,7 @@ or pass authorized services from your middleware.
 ## Run options
 
 Supply fresh context, cancellation and limits for each invocation, including
-recovery. Never spread user JSON into these options.
+approval. Never spread user JSON into these options.
 
 | Option         | Default                                    | Meaning                                                                                                          |
 | -------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
@@ -73,7 +71,7 @@ objects see [structured replies](structured.md).
 | Field          | Contract                                                                                                |
 | -------------- | ------------------------------------------------------------------------------------------------------- |
 | `text`         | Accepted answer or English failure message                                                              |
-| `runId`        | Server-side execution ID. Use it for [checkpoint recovery](execution.md). |
+| `runId`        | Server-side execution ID. |
 | `output`       | Validated result on a completed [typed run](invocation.md#get-a-typed-result) only |
 | `threadId`     | ID attempted by this run. A failed first turn creates no saved conversation.                            |
 | `usage`        | This run's `totalTokens` and USD `cost` (each nullable independently), plus per-inference `calls`                   |
@@ -130,7 +128,7 @@ yield only `run.completed`. Execution errors reject both the iterator and
 the result. Pass a signal to cancel. Keep the final event on the server.
 
 Order events by `sequence` within each `runId`. Gaps can indicate private
-events. Recovery creates a new attempt. Group [charges](usage.md#per-attempt-usage-records)
+events. Each resume has its own run ID. Group [charges](usage.md#per-attempt-usage-records)
 by `usage.recorded.entry.runId` and deduplicate by `entry.id`.
 
 ## Observing a run

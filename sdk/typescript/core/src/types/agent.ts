@@ -37,11 +37,7 @@ type RunSettings<T, O> = T &
 type Args<C, O> = object extends C ? [options?: O] : [options: O];
 type Mode = ExecutionConfig | undefined;
 type Id = string | null;
-type RunMethods<C, O, E extends Mode, I extends Id> = true extends (
-  E extends { readonly checkpoints?: infer Enabled } ? Enabled : false
-)
-  ? TextRunner<C, O, I>
-  : StructuredRunner<Omit<O, 'output'>, I> & TextRunner<C, O, I>;
+type RunMethods<C, O, I extends Id> = StructuredRunner<Omit<O, 'output'>, I> & TextRunner<C, O, I>;
 interface StructuredRunner<O, I extends Id> {
   /**
    * Run a turn with an output schema. Read output only when finishReason is completed.
@@ -89,7 +85,7 @@ interface TextRunner<C, O, I extends Id> {
 type Resume<C, O> = {
   /** Inspect a live approval without running a model or tool. A claimed write may only be reconciled. */
   pending(
-    ...args: Args<C, DiscardOptions<O>>
+    ...args: Args<C, PendingOptions<O>>
   ): Promise<import('./wire.js').Interrupt | { status: 'outcome_unknown'; interruptId: string } | undefined>;
   /**
    * With interrupts enabled, submit the user's decision for a pending action.
@@ -102,37 +98,10 @@ type Resume<C, O> = {
     ...args: Args<C, RunSettings<T, O>>
   ) => Promise<RunResult<never, string>>;
 };
-type DiscardOptions<O> = Pick<O, keyof O & ('context' | 'signal')>;
-type ThreadMethods<C, O, E extends Mode> = { readonly id: string } & (E extends { interrupts: true }
+type PendingOptions<O> = Pick<O, keyof O & ('context' | 'signal')>;
+type ThreadMethods<C, O, E extends Mode> = { readonly id: string } & (E extends ExecutionConfig
   ? Resume<C, O>
-  : E extends { interrupts: boolean }
-    ? Partial<Resume<C, O>>
-    : unknown) &
-  (E extends { checkpoints: true }
-    ? {
-        /**
-         * With checkpoints enabled, continue a run by ID or check the outcome of a claimed write.
-         * @param runId - The run ID saved with the checkpoint.
-         * @param args - Turn options. Supply context when required by your tools.
-         * @since 0.1.0
-         */
-        recover: <T extends O = O>(
-          runId: string,
-          ...args: Args<C, RunSettings<T, O>>
-        ) => Promise<RunResult<never, string>>;
-        /**
-         * With checkpoints enabled, discard a read or pending approval checkpoint. Returns false if removal is unsafe.
-         * @param runId - The run ID saved with the checkpoint.
-         * @param args - Owner context for the stored run.
-         * @since 0.1.0
-         */
-        discard<T extends DiscardOptions<O> = DiscardOptions<O>>(
-          runId: string,
-          ...args: Args<C, T & ExactKeys<T, DiscardOptions<O>>>
-        ): Promise<boolean>;
-      }
-    : unknown);
-
+  : unknown);
 /**
  * A conversation handle that keeps the same ID across turns.
  * @interface
@@ -140,17 +109,9 @@ type ThreadMethods<C, O, E extends Mode> = { readonly id: string } & (E extends 
  * ```ts
  * // With interrupts enabled, submit the decision for the displayed preview.
  * await thread.resume({ interruptId, approved }, options);
- * // With checkpoints enabled, recover after a lost response or discard a safe checkpoint.
- * await thread.recover(runId, options);
- * await thread.discard(runId, options);
  * ```
  */
-export type Thread<C extends object = object, E extends Mode = undefined> = RunMethods<
-  C,
-  ThreadRunOptions<C>,
-  E,
-  string
-> &
+export type Thread<C extends object = object, E extends Mode = undefined> = RunMethods<C, ThreadRunOptions<C>, string> &
   ThreadMethods<C, ThreadRunOptions<C>, E>;
 type Http<C, O> = {
   /**
@@ -161,7 +122,7 @@ type Http<C, O> = {
    */
   handle<T extends O = O>(request: Request, ...args: Args<C, RunSettings<T, O>>): Promise<Response>;
 };
-type SingleTurn<C extends object> = RunMethods<C, RunOptions<C>, undefined, null>;
+type SingleTurn<C extends object> = RunMethods<C, RunOptions<C>, null>;
 type Conversations<C extends object, E extends Mode> = {
   /** Reopen only IDs authorized by the application for the current caller and resource. */
   thread<T extends object = ThreadOptions>(options?: T & ThreadOptions & ExactKeys<T, ThreadOptions>): Thread<C, E>;

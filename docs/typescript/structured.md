@@ -12,7 +12,6 @@ console.log(turn.output.options);
 
 Expect 7 pm and 8 pm in `options`. The schema checks the shape. Confirm availability
 with the booking service before saving. Use `thread.run` for follow-ups.
-Checkpointed turns require text output.
 
 For HTTP, [select the public fields](invocation.md#get-a-typed-result) with
 `toResponse({ serialize })`. For interactive controls, [validate the proposal](screen.md#optional-controls)

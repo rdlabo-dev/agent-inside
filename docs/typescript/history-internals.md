@@ -40,7 +40,7 @@ previous tool call again.
 | Authentication, invalid input or unknown failure | Stop. |
 
 Check `usage.calls` for each attempt. Treat missing charges as unknown.
-If a connection failed after dispatching a write, [recover the operation](execution.md)
+If a connection failed after dispatching a write, [recover the operation](confirmation.md)
 before considering a new request.
 
 ## Read a past observation

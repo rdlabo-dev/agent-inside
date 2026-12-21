@@ -1,4 +1,4 @@
-"""Resume a read after reopening SQLite. One process, no network or credentials."""
+"""Continue a conversation after reopening SQLite. One process, no network or credentials."""
 
 import asyncio
 import json
@@ -33,11 +33,6 @@ def sqlite_store(path):
     return store
 
 
-class Offline:
-    def generate(self, question, **options):
-        raise ConnectionError("lost connection")
-
-
 class Online:
     def generate(self, question, *, history, **options):
         if history:
@@ -53,14 +48,10 @@ class Online:
 async def main():
     with TemporaryDirectory() as directory:
         path = Path(directory) / "bookings.db"
-        thread = Agent(Offline()).threads(sqlite_store(path), version="1").thread()
-        try:
-            await thread.run("How many seats?", run_id="lookup")
-        except ConnectionError:
-            pass
-        agent = Agent(Online()).threads(sqlite_store(path), version="1")
-        restored = agent.thread(id=thread.id)
-        print((await restored.recover("lookup")).text)
+        agent = Agent(Online()).threads(sqlite_store(path))
+        thread = agent.thread()
+        print((await thread.run("How many seats?")).text)
+        restored = Agent(Online()).threads(sqlite_store(path)).thread(id=thread.id)
         print((await restored.run("Was that four?")).text)
 
 

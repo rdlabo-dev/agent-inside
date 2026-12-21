@@ -378,19 +378,15 @@ const durableMixed = {
       },
     },
   },
-  execution: { checkpoints: true, version: 'v1' },
+  execution: { version: 'v1' },
 } as const;
 // @ts-expect-error Register local tools with the portable tool API.
 createAgent({ model: durableMixed.model, tools: durableMixed.tools });
-const durable = createAgent({ model: durableMixed.model, tools: { scopedStock } }).threads(
+createAgent({ model: durableMixed.model, tools: { scopedStock } }).threads(
   durableMixed.storage,
+  // @ts-expect-error A read-only catalog does not support versioned approvals.
   durableMixed.execution,
 );
-
-// @ts-expect-error Checkpointed turns require a thread.
-durable.run(req, runOptions);
-// @ts-expect-error Streaming cannot bypass checkpoints.
-durable.runStreamed(req, scopeOptions);
 const dictionary = z.record(z.string(), z.string());
 createReplyDecoder({ replySchema: dictionary });
 createAgentClient({ endpoint: '/screen', replySchema: dictionary });

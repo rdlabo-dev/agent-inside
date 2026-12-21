@@ -1,6 +1,6 @@
 # Python Agent API
 
-Compare [conversation and recovery calls](../sdk-differences.md#shared-conversation-contract) across SDKs.
+Compare [conversation and approval calls](../sdk-differences.md#shared-conversation-contract) across SDKs.
 
 Start with the [table lookup](README.md#ask-about-a-table) for a runnable example.
 Browse the [generated API index](reference.md) for all public imports.
@@ -34,14 +34,12 @@ or a [custom provider](providers/README.md#implement-the-provider). The provider
 | `agent.run(question, **options)` | Ask once without saving history |
 | `agent.run_streamed(question, **options)` | Iterate over progress and the final result |
 | `agent.handle(request, **options)` | Serve [JSON or progress events](http.md) |
-| `agent.threads(store, version=...)` | Attach [persistent storage](store-recipes.md) and a version for recovery and actions |
+| `agent.threads(store, version=...)` | Attach [persistent storage](store-recipes.md) and a version for actions |
 | `agent.thread(id=None)` | Start a [conversation](conversations.md) or reopen one by ID after checking access |
 | `thread.run(question, **options)` | Continue with the handle’s ID |
 | `thread.run_streamed(question, **options)` | Continue with progress events |
 | `thread.pending(context=ctx)` | [Restore the approval screen](confirmation.md#restore-the-approval-screen). Returns an interrupt, unresolved marker or `None`. |
 | `thread.resume(interrupt_id=..., approved=...)` | [Approve or decline a saved action](confirmation.md) |
-| `thread.recover(run_id, **options)` | [Check a saved execution](execution.md) |
-| `thread.discard(run_id, **options)` | Abandon an unfinished read or pending approval |
 
 ## Run options
 
@@ -68,7 +66,7 @@ Use `agent.thread()` before the first turn to keep history.
 | `limits` | Set [per-run limits](invocation.md#set-limits-for-one-run) for generation, retries, time and tool calls. |
 | `ephemeral` | Supply model-visible JSON data for this invocation. Keep private services in `context`. |
 | `steering`                                      | Supply corrections during a run. See the [queue protocol](../../runtime/README.md#context-and-corrections).            |
-| `on_event`, `run_id`                            | Observe progress and correlate events. A run ID identifies an invocation. Keep the run ID for recovery.                   |
+| `on_event`, `run_id`                            | Observe progress and correlate events. A run ID identifies an invocation.                   |
 
 A turn defaults to five generation attempts, including drafts, corrections
 and transport retries. Set `limits={"max_steps": 0}` to skip model calls. A saved
@@ -116,7 +114,7 @@ runtime events. Keep these server-side. A missing value (`None`) means the amoun
 | `cancelled` | Stop progress and check for work already dispatched. Cancelling an asyncio task can also raise `CancelledError`. |
 | `error` | Check `error_code`. Clear stale IDs on `thread_not_found`. Keep the authorized session intact. |
 
-After a disconnect, [recover the original run](execution.md) before retrying
+After a disconnect, [check the original operation](confirmation.md) before retrying
 a change. An interrupted approval still needs the guest’s decision.
 
 ## Streaming

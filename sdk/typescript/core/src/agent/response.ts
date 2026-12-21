@@ -77,7 +77,7 @@ export function responseRunner(plan: BoundPlan): Runtime['run'] {
           .join('\n') || undefined,
     };
     const { next, ...history } = prepareDialogue(state, question);
-    const facts: Fact[] = [...(observation.journal?.restored ?? [])];
+    const facts: Fact[] = [];
     const { reply, usage, trace, checkpoint, maxStepsReached } = await structuredRuntime<
       TextReply | AgentErrorCode,
       Context

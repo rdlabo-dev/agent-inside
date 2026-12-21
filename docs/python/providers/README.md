@@ -40,7 +40,7 @@ async def ask(model, reviewer, question):
 
 Only the final stream event contains the result. Earlier events expose
 progress metadata. Use `contextlib.aclosing` if you may exit iteration early.
-Python task cancellation still raises `CancelledError`. Keep the trusted `run_id` for [recovery](../execution.md).
+Python task cancellation still raises `CancelledError`.
 Check `status` for `interrupted` when confirmation is needed or `error` for
 provider failures. The detailed `finish_reason` remains available. Check `error_code` and `retry_after_ms` for details.
 
@@ -71,7 +71,7 @@ Keep them separate from user messages.
   `"arguments"` for calls. A live adapter needs an independent review.
 
 For tier selection, a provider can implement `classify(question)`. The runtime
-skips classification during recovery and when the turn has no remaining tokens.
+skips classification during receipt checks and when the turn has no remaining tokens.
 Retries advance through eligible tiers in capability order. Supply actual charges in `Metered`.
 
 For a token limit, wrap each classification, generation and review in

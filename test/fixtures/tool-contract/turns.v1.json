@@ -170,8 +170,7 @@
           ["execute", 4, "v1"]
         ],
         "tokens": [71, 0, 0],
-        "replay": "completed",
-        "recovered": "interrupted"
+        "replay": "completed"
       },
       "script": "booking"
     },
@@ -195,29 +194,6 @@
         ],
         "tokens": [71, 0, 0],
         "replay": "completed"
-      },
-      "script": "booking"
-    },
-    {
-      "id": "discard",
-      "expected": {
-        "writes": [],
-        "trace": [
-          "classify",
-          "generate",
-          [
-            "review",
-            "update",
-            {
-              "guests": 4
-            }
-          ],
-          ["preview", 4],
-          "interrupted"
-        ],
-        "tokens": [71, 0],
-        "status": "error",
-        "code": "invalid_request"
       },
       "script": "booking"
     },
