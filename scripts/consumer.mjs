@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { build } from 'esbuild';
 import { checkAuthBundle, checkWorker } from './worker-consumer.mjs';
 import { checkPackage, packWorkspaces, pinned } from './packages.mjs';
 
@@ -213,6 +214,26 @@ try {
         join(cwd, 'client.mts'),
         "import {createAgentClient} from '@agent-inside/core/client'; const client=createAgentClient({endpoint:'/chat'}); const reply=await client.send('red'); if(reply.finishReason==='completed') reply.data.text.toUpperCase(); else reply.interrupt.summary.toUpperCase();",
       );
+      // Bundle only the initial browser request, excluding on-demand imports.
+      const { metafile } = await build({
+        absWorkingDir: cwd,
+        entryPoints: ['client.mts'],
+        bundle: true,
+        format: 'esm',
+        splitting: true,
+        outdir: 'browser',
+        metafile: true,
+        write: false,
+      });
+      const initial = new Set(['browser/client.js']);
+      for (const path of initial) {
+        const { inputs, imports } = metafile.outputs[path];
+        assert.ok(
+          !Object.keys(inputs).some(file => file.endsWith('/embedded.js') || file.endsWith('.wasm')),
+          'Ordinary chat loaded the approval runtime',
+        );
+        for (const dependency of imports) if (dependency.kind === 'import-statement') initial.add(dependency.path);
+      }
       compile(
         cwd,
         '--exactOptionalPropertyTypes',

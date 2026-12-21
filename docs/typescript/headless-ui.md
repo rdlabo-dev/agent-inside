@@ -32,6 +32,11 @@ before continuing. Call `unsubscribe()` when the view closes.
 
 ## Connect one endpoint
 
+With ESM code splitting, the browser loads the approval validator on
+the first approval request. Deploy the generated chunks with your app.
+If validation or loading fails, the client rejects the reply. Keep the
+approval buttons hidden until you receive a validated interrupt.
+
 Use the same authenticated fetch wrapper with CSRF protection for messages
 and decisions. Pass it as `fetch` to the controller. If you build your own
 UI, keep showing each revised preview until the turn completes.
