@@ -1,16 +1,20 @@
-import { z } from 'zod';
+import type { ObjectSchema, Schema, Input, Output } from './types.js';
+import { CheckedInput, validate } from './schema.js';
 import { handlers } from './handlers.js';
 import type { Access, Read, Reader, Writer, Action } from './types.js';
 
-export function tool<I extends z.ZodObject, O extends z.ZodType, C extends object = object>(
+export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
   options: Writer<I, O, C>,
 ): Action<C, I>;
 
-export function tool<I extends z.ZodObject, O extends z.ZodType, C extends object = object>(
+export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
   options: Reader<I, O, C>,
-): Read<C> & ((input: z.input<I>, ...access: Access<C>) => Promise<z.output<O>>);
+): Omit<Read<C>, 'inputSchema' | 'outputSchema'> & { readonly inputSchema: I; readonly outputSchema: O } & ((
+    input: Input<I>,
+    ...access: Access<C>
+  ) => Promise<Output<O>>);
 
-export function tool<I extends z.ZodObject, O extends z.ZodType, C extends object = object>(
+export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
   options: Reader<I, O, C> | Writer<I, O, C>,
 ): Read<C> | Action<C> {
   const { description, outputSchema, enabled } = options;
@@ -20,13 +24,23 @@ export function tool<I extends z.ZodObject, O extends z.ZodType, C extends objec
   if (Object.keys(options).some(key => !keys.includes(key))) throw new TypeError('Unsupported tool option');
   const allowed = (context: C) =>
     enabled === undefined || (typeof enabled === 'function' ? enabled(context) : enabled) === true;
-  const inputSchema = options.inputSchema.strict();
-  if (typeof outputSchema?.parse !== 'function') throw new TypeError('Expected an outputSchema');
+  const schema = options.inputSchema;
+  if (typeof schema?.['~standard']?.validate !== 'function') throw new TypeError('Expected an inputSchema');
+  // Preserve strict argument checking for Zod objects, which otherwise strip unknown keys.
+  const inputSchema: I =
+    schema['~standard'].vendor === 'zod' && 'strict' in schema && typeof schema.strict === 'function'
+      ? schema.strict()
+      : schema;
+  if (typeof outputSchema?.['~standard']?.validate !== 'function') throw new TypeError('Expected an outputSchema');
   const fields = { description, inputSchema, outputSchema, enabled, allowed };
-  function parse(input: unknown, context: C) {
-    const args = inputSchema.parse(input) as z.output<I>;
+  function parse(input: unknown) {
+    return input instanceof CheckedInput && input.schema === inputSchema
+      ? (input.value as Output<I>)
+      : validate(inputSchema, input);
+  }
+
+  function authorize(context: C) {
     if (!allowed(context)) throw new Error('Access denied');
-    return args;
   }
   if (writing) {
     const preview = options.previewInChat ?? options.preview;
@@ -34,7 +48,10 @@ export function tool<I extends z.ZodObject, O extends z.ZodType, C extends objec
       throw new TypeError('Expected one preview');
     const { execute, reconcile } = options;
     if (typeof reconcile !== 'function') throw new TypeError('Actions need receipt lookup');
-    const completed = (value: unknown) => ({ status: 'completed' as const, result: outputSchema.parse(value) });
+    const completed = async (value: unknown) => ({
+      status: 'completed' as const,
+      result: await validate(outputSchema, value),
+    });
     const action: Action<C> = {
       ...fields,
       [handlers]: {
@@ -46,12 +63,13 @@ export function tool<I extends z.ZodObject, O extends z.ZodType, C extends objec
           return { status: receipt.status };
         },
         async prepare(input, context) {
-          const args = structuredClone(parse(input, context));
+          const args = structuredClone(await parse(input));
+          authorize(context);
           const terms = await preview(structuredClone(args), { context });
           return {
             terms,
             async commit(write) {
-              if (!allowed(write.context)) throw new Error('Access denied');
+              authorize(write.context);
               // An old JS callback must not silently drop the approved revision.
               Object.defineProperty(write, 'expectedVersion', {
                 get() {
@@ -72,10 +90,14 @@ export function tool<I extends z.ZodObject, O extends z.ZodType, C extends objec
   }
   const { execute } = options;
   async function invoke(input: unknown, context: C) {
-    const result = await execute(parse(input, context), { context });
-    if (!allowed(context)) throw new Error('Access denied');
-    return outputSchema.parse(result);
+    const args = await parse(input);
+    authorize(context);
+    const result = await execute(args, { context });
+    authorize(context);
+    const output = await validate(outputSchema, result);
+    authorize(context);
+    return output;
   }
-  const call = (input: z.input<I>, ...[options]: Access<C>) => invoke(input, options?.context as C);
+  const call = (input: Input<I>, ...[options]: Access<C>) => invoke(input, options?.context as C);
   return Object.freeze(Object.assign(call, fields, { invoke }));
 }

@@ -1,14 +1,16 @@
 import type { Access, Read, Action, Interrupt, ThreadStorage } from '@agent-inside/core';
 import { createAgent } from '@agent-inside/core';
-import { z } from 'zod';
+
 import { createMcpHandler, fromJsonSchema, type JsonSchemaType, McpServer } from '@modelcontextprotocol/server';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/server/validators/cf-worker';
 
 // Use the SDK interpreter so hosts can disable dynamic code generation.
 const validator = new CfWorkerJsonSchemaValidator();
 
-function wireSchema(schema: z.ZodType, io: 'input' | 'output') {
-  return fromJsonSchema(schema.toJSONSchema({ io }) as JsonSchemaType, validator);
+function wireSchema(schema: Read<never>['outputSchema'], io: 'input' | 'output') {
+  const converter = schema['~standard'].jsonSchema;
+  if (!converter) throw new TypeError('MCP requires Standard JSON Schema');
+  return fromJsonSchema(converter[io]({ target: 'draft-2020-12' }) as JsonSchemaType, validator);
 }
 
 export function createMcpServer<C extends object = object>(
@@ -35,11 +37,20 @@ export function createMcpServer<C extends object = object>(
     const read = 'invoke' in tool;
     if (tool.enabled === undefined) throw new TypeError('Declare enabled on MCP tool: ' + key);
     if (!read && !agent) throw new TypeError('MCP actions need storage and approval: ' + key);
-    // Validate the wire format here. Only Core applies the application's Zod transforms.
+    // Validate the wire format here. Only Core applies the application's transforms.
     const definition = {
       description: tool.description,
       inputSchema: wireSchema(tool.inputSchema, 'input'),
-      outputSchema: read ? wireSchema(tool.outputSchema, 'output') : z.object({ status: z.string(), text: z.string() }),
+      outputSchema: read
+        ? wireSchema(tool.outputSchema, 'output')
+        : fromJsonSchema(
+            {
+              type: 'object',
+              properties: { status: { type: 'string' }, text: { type: 'string' } },
+              required: ['status', 'text'],
+            },
+            validator,
+          ),
       annotations: { readOnlyHint: read },
     };
     return { key, tool, definition };

@@ -22,14 +22,19 @@ unset NODE_PATH PYTHONPATH
 packs=$(npm pack ./sdk/typescript/core ./sdk/typescript/mcp ./sdk/typescript/auth --pack-destination dist --silent)
 for pack in $packs; do cp "dist/$pack" "$tmp/"; done
 cp -R test tsconfig.json dist/agent_inside-*.whl "$tmp/"
-node -p 'JSON.stringify({private:true,type:"module",devDependencies:require("./package.json").devDependencies})' > "$tmp/package.json"
+node -p 'JSON.stringify({private:true,type:"module"})' > "$tmp/package.json"
 # Run the two published quickstarts outside the checkout as consumers.
 sed -n '/^```js$/,/^```$/p' docs/README.md | sed '1d;$d' > "$tmp/lookup.mjs"
 sed -n '/^```python$/,/^```$/p' docs/README.md | sed '1d;$d' > "$tmp/lookup.py"
 cd "$tmp"
 uv venv --python 3.12 .venv
 export PATH="$PWD/.venv/bin:$PWD/node_modules/.bin:$PATH"
-npm install --ignore-scripts --no-audit --no-fund --omit=dev --save-exact zod@4.5.4 ./agent-inside-core-*.tgz
+npm install --ignore-scripts --no-audit --no-fund --omit=dev --save-exact arktype@3.0.11 ./agent-inside-core-*.tgz
+test ! -d node_modules/zod
+node test/standard.mjs
+node -p 'JSON.stringify({...require("./package.json"),devDependencies:require(process.argv[1]).devDependencies})' "$OLDPWD/package.json" > package.next
+mv package.next package.json
+npm install --ignore-scripts --no-audit --no-fund --omit=dev --save-exact zod@4.5.4
 uv pip install ./*.whl
 test ! -d node_modules/@modelcontextprotocol
 python -c 'from importlib.util import find_spec; assert find_spec("mcp") is None'
