@@ -198,7 +198,7 @@ test('denied reads and raw SDK tools stay out of routing, generation and dispatc
   assert.equal(calls, 0);
 });
 
-test('the HTTP example preserves history across JSON and SSE and isolates changed grants', async () => {
+test('the HTTP example queues a follow-up during SSE and isolates changed grants', async () => {
   const provider = skuProvider('stock', formatStock);
   const agent = inventoryAgent(sdkOptions(provider));
   const user = { tenantId: 'shop', userId: 'alice', inventory: { count: () => 12 }, canReadStock: true };
@@ -213,17 +213,22 @@ test('the HTTP example preserves history across JSON and SSE and isolates change
   assert.ok(threadId);
   assert.equal((await first.json()).data.text, 'red: 12 bottles');
 
-  user.inventory.count = () => 10;
+  const stock = Promise.withResolvers();
+  user.inventory.count = sku => (sku === 'red' ? stock.promise : 8);
   const streamed = await handleInventory(agent, streamRequest(), user, session);
   assert.match(streamed.headers.get('content-type'), /text\/event-stream/);
+  const request = post({ message: 'blue' });
+  const followUp = handleInventory(agent, request, user, session);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(request.bodyUsed, false);
+  stock.resolve(10);
   assert.match(await streamed.text(), /red: 10 bottles/);
   assert.equal(session.threadId, threadId);
 
-  const calls = provider.model.doGenerateCalls;
-  const before = calls.length;
-  const next = await handleInventory(agent, post({ message: 'blue' }), user, session);
-  assert.equal((await next.json()).meta.threadId, threadId);
-  assert.match(JSON.stringify(calls[before].prompt), /red: 10 bottles/);
+  const next = await (await followUp).json();
+  assert.equal(next.meta.threadId, threadId);
+  assert.equal(next.data.text, 'blue: 8 bottles');
+  assert.match(JSON.stringify(provider.model.doGenerateCalls.at(-1).prompt), /red: 10 bottles/);
   const denied = await handleInventory(agent, post(), { ...user, canReadStock: false }, session);
   assert.equal(denied.status, 404);
   assert.equal(session.threadId, undefined);

@@ -37,8 +37,8 @@ export function chat(request: Request) {
 ## Continue a chat
 
 Replace the handler below your agent definition. Keep one server session entry
-per chat and serialize requests. Start with no ID. Send the first question
-again, then `{"message":"For six?"}`. Expect only 8 pm and the same thread ID.
+per chat. Lock the session while reading and saving its ID. Start with no ID.
+Send the first question again, then `{"message":"For six?"}`. Expect only 8 pm and the same thread ID.
 Use JSON for both requests.
 
 ```ts
@@ -65,8 +65,8 @@ Apply approval permissions and CSRF protection to both. Derive the
 [access and context](#per-user-tool-permissions) on every request from the
 authenticated guest, selected venue, booking and current membership.
 
-For the booking example, run the following handler under a session lock.
-Hold the lock from reading the ID through saving it, even on the first request.
+Keep the session locked until `agent.handle` returns and you have persisted
+any ID changes. This prevents concurrent first requests from starting separate chats.
 The first response uses JSON so a failed stream cannot leave a provisional ID.
 
 ```ts
@@ -93,12 +93,17 @@ and [record usage](usage.md) on every outcome. Pass `limits.tokenBudget` on each
 
 Request `text/event-stream` for later messages. The client must also accept
 JSON errors before the stream opens. Once open, expect progress followed by
-a final `reply` or `error`. Keep the session lock until the stream settles.
-Cancellation signals the run. See the [route example](../../examples/typescript/server.mjs)
-and [shared response format](../sdk-differences.md#shared-http-contract).
+a final `reply` or `error`. See the [shared response format](../sdk-differences.md#shared-http-contract).
 
-Requests on the same thread wait in submission order, including while
-the first POST body is being read. Cancelling a queued POST returns HTTP
+The [route example](../../examples/typescript/server.mjs) releases its session
+lock when `handle` returns the response. You can send the next question while
+the stream is open. Within one isolate, requests sharing a store object and thread ID
+wait in submission order until the previous turn finishes, even if its POST
+body is still being read. The client need not finish reading the stream first.
+Across workers, share the session lock and implement
+[`ThreadStore.withLock`](conversations.md#persist-a-conversation) for saved threads.
+
+Cancelling the stream signals the running turn. Cancelling a queued POST returns HTTP
 499 without reading its body or advancing the queue. Set a body read
 timeout on your server to bound how long the first request can wait.
 
