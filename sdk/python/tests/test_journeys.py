@@ -122,6 +122,11 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                 await thread.resume(interrupt_id=offer.id, approved=False, context=ctx)
             else:
                 self.assertIsNone(offer)
+                with patch.object(resumed, "_save", side_effect=ConnectionError), self.assertRaises(ConnectionError):
+                    await resumed.run("hello", context=ctx)
+                self.assertEqual(journal.saved["state"], "cancelled")
+                with patch.dict(journal.saved, operation="other"):
+                    self.assertEqual((await resumed.run("hello", context=ctx)).error_code, "thread_conflict")
                 self.assertEqual((await current.thread(id=thread.id).run("hello", context=ctx)).text, "hi")
             self.assertFalse(ctx["writes"])
 

@@ -38,10 +38,13 @@ def _matching_key(action, record):
 
 
 async def _expire_offer(journal, action, record):
-    if record is None and not action.get("pending"):
+    if not action.get("pending"):
         # A failed first offer cannot have been approved. Reserve its ID atomically.
         cancelled = dict(operation=action["run_id"], question=action["question"], state="cancelled")
-        return await _invoke(journal.cancel, None, cancelled) is True
+        if record is None:
+            return await _invoke(journal.cancel, None, cancelled) is True
+        if record == cancelled:
+            return True
     if not isinstance(record, dict) or record.get("operation") != action["run_id"] or not _matching_key(action, record):
         return False
     state = record.get("state")
