@@ -1,105 +1,32 @@
-import type { Result, Interrupt } from './result.js';
 import type { z } from 'zod';
 import { loadTurn } from '#turn';
 import { usage } from './usage.js';
-import type { JSONValue } from '@ai-sdk/provider';
-import { connect, type Model, type Reviewer, type Call, type Image, type Inference } from './provider.js';
+import { connect } from './provider.js';
 import { serve } from './http.js';
-import { handlers, type Read, type Access, type Action, type RunAccess } from './tool.js';
-import { indexTools, type HasKnownAction, type Proposal, type Tools } from './catalog.js';
-import { conversation, type ThreadStorage } from './thread.js';
+import { handlers } from './handlers.js';
+import { indexTools } from './catalog.js';
+import { conversation } from './thread.js';
+import type {
+  RunAccess,
+  Access,
+  Action,
+  Result,
+  Image,
+  Decision,
+  Operation,
+  HttpControls,
+  Cancellation,
+  Controls,
+  Initial,
+  Command,
+  AgentOptions,
+} from './types.js';
 
-type Decision = { actionId: string; approved: boolean };
-type Operation =
-  | { op: 'run'; question: string }
-  | { op: 'resume'; decision: Decision }
-  | { op: 'restore' }
-  | { op: 'propose'; proposal: { name: string; args: unknown } };
 function resumeOperation({ actionId, approved }: Decision): Operation {
   return { op: 'resume', decision: { actionId, approved } };
 }
 
-type HttpControls = {
-  instructions?: string;
-  ephemeral?: Record<string, JSONValue>;
-  tokenBudget?: number;
-};
-type Cancellation = { signal?: AbortSignal };
-type Controls<O extends z.ZodObject = z.ZodObject> = HttpControls &
-  Cancellation & {
-    images?: readonly Image[];
-    output?: O;
-    onProgress?: (stage: string) => void;
-  };
-type Initial<O extends z.ZodObject = z.ZodObject> = Controls<O> & { prior?: readonly (readonly [string, string])[] };
-
-type Command =
-  | { preview: Call }
-  | { lookup: string; actionId: string }
-  | { claim: true }
-  | { execute: Call; revision: string; actionId: string }
-  | { interrupt: Interrupt; actionId: string }
-  | { empty: true }
-  | Inference
-  | { read: Call }
-  | { complete: string; status?: never }
-  | { complete: string; status: NonNullable<Result['actionStatus']>; actionId: string }
-  | { stop: Exclude<Result['finishReason'], 'completed' | 'interrupted'> };
-
-type ActionOptions<C extends object, T = Tools<C>> = {
-  version: string;
-  storage: ThreadStorage;
-  tools: Tools<C> & T;
-};
-type ModelOptions = { model: Model; reviewer?: Reviewer };
-type AgentOptions<C extends object, T = Tools<C>> = ModelOptions & Partial<ActionOptions<C, T>>;
-
-type Runtime<C extends object> = ReturnType<typeof runtime<C>>;
-type Thread<C extends object> = ReturnType<Runtime<C>['thread']>;
-type ReadThread<C extends object> = Pick<Thread<C>, 'id' | 'run'>;
-type Chat<C extends object, T = ReadThread<C>> = Pick<Runtime<C>, 'run' | 'handle'> & {
-  thread(options?: { id?: string }): T;
-};
-type Direct<C extends object, T> = {
-  run(proposal: Proposal<T>, ...options: RunAccess<C, Cancellation>): Promise<Result>;
-  thread(options: { id: string }): Omit<Thread<C>, 'run'>;
-};
-type ChatThread<C extends object, T> = HasKnownAction<T> extends true ? Thread<C> : ReadThread<C> & Partial<Thread<C>>;
-export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
-  options: ActionOptions<C, T> & { model?: never } & (T extends Record<string, Read<C>> ? never : unknown),
-): Direct<C, T>;
-export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
-  options: ModelOptions & ActionOptions<C, T>,
-): Chat<C, ChatThread<C, T>>;
-export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
-  options: AgentOptions<C, T> & (HasKnownAction<T> extends true ? never : unknown),
-): Chat<C>;
-export function createAgent<C extends object = object>(options: AgentOptions<C> | ActionOptions<C>) {
-  const model = 'model' in options ? options.model : undefined;
-  if ('decide' in options || (model && 'decide' in model)) throw new TypeError('Use reviewer instead of decide');
-  const { direct, thread, run, handle, hasActions } = runtime(options);
-  if (model === undefined) {
-    if (!hasActions) throw new TypeError('A model or action is required');
-    return {
-      run: direct,
-      thread({ id }: { id: string }) {
-        const { restore, resume } = thread({ id });
-        return { id, restore, resume };
-      },
-    };
-  }
-  if (hasActions) return { thread, run, handle };
-  return {
-    run,
-    handle,
-    thread(options?: { id?: string }) {
-      const { id, run } = thread(options);
-      return { id, run };
-    },
-  };
-}
-
-function runtime<C extends object>({ model, reviewer, tools = {}, storage, version }: Partial<AgentOptions<C>>) {
+export function runtime<C extends object>({ model, reviewer, tools = {}, storage, version }: Partial<AgentOptions<C>>) {
   const prepare = model && connect(model, reviewer);
   const { catalog, actions } = indexTools(tools);
   if (actions.size && (!storage || !version?.trim())) throw new TypeError('Actions need storage and a version');

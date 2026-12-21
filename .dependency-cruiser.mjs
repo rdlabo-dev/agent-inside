@@ -19,7 +19,7 @@ export default {
       name: 'mcp-uses-public-core',
       severity: 'error',
       from: { path: '^sdk/typescript/mcp/src/' },
-      to: { path: '^sdk/typescript/core/src/', pathNot: '/index[.]ts$' },
+      to: { path: '^sdk/typescript/core/src/', pathNot: '^sdk/typescript/core/src/index[.]ts$' },
     },
     {
       name: 'auth-without-agent',

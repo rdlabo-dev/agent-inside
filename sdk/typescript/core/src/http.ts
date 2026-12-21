@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Result } from './result.js';
+import type { Result } from './types.js';
 
 const id = z.uuid();
 const body = z.union([

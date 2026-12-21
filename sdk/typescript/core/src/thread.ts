@@ -1,8 +1,4 @@
-export interface ThreadStorage {
-  withLock<T>(id: string, work: () => Promise<T>): Promise<T>;
-  load(id: string): Promise<string | undefined>;
-  save(id: string, data: string): Promise<void>;
-}
+import type { ThreadStorage } from './types.js';
 
 export function conversation(storage?: ThreadStorage, id?: string) {
   if (id !== undefined && (!storage || !id.trim())) throw new Error('Cannot reopen thread');

@@ -1,13 +1,8 @@
+use super::types::Handle;
 // Private probe ABI. See test/native/turn.h for pointer ownership and lifetimes.
 use super::Turn;
 use std::ffi::{CString, c_char};
 use std::{ptr, slice, str};
-
-#[derive(Default)]
-struct Handle {
-    turn: Turn,
-    output: CString,
-}
 
 #[unsafe(no_mangle)]
 extern "C" fn turn_open() -> *mut Handle {

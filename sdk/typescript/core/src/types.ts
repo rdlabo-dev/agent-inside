@@ -1,0 +1,212 @@
+import type { z } from 'zod';
+import type { Experimental_DecisionModelV4, LanguageModelV4, LanguageModelV4Prompt, JSONValue } from '@ai-sdk/provider';
+import type { handlers } from './handlers.js';
+
+type Maybe<T> = T | Promise<T>;
+
+export type ToolContext<C> = { context: C };
+
+export type RunAccess<C, Options> = object extends C
+  ? [options?: Options & { context?: C }]
+  : [options: Options & ToolContext<C>];
+
+export type Access<C> = RunAccess<C, ToolContext<C>>;
+
+export type Read<C> = {
+  readonly description: string;
+  readonly inputSchema: z.ZodObject;
+  readonly outputSchema: z.ZodType;
+  readonly enabled?: boolean | ((context: C) => boolean);
+  /** @internal Core and MCP recheck the enabled policy at each boundary. */
+  allowed: (context: C) => boolean;
+  /** @internal Accept untrusted arguments from adapters. Apps call the typed function directly. */
+  invoke: (input: unknown, context: C) => Promise<unknown>;
+};
+
+type Terms = { revision: string; summary: string; changes: Record<string, unknown>; warnings?: string[] };
+
+type Preview<I extends z.ZodObject, C> = (args: z.output<I>, options: ToolContext<C>) => Maybe<Terms>;
+
+type Outcome = { status: 'completed'; text?: string } | { status: 'not_executed' };
+
+type ActionContext<C> = ToolContext<C> & { actionId: string };
+
+type Write<C> = ActionContext<C> & { revision: string };
+
+type Definition<I extends z.ZodObject, O extends z.ZodType, C> = {
+  description: string;
+  inputSchema: I;
+  outputSchema: O;
+  enabled?: boolean | ((context: C) => boolean);
+};
+
+export type Reader<I extends z.ZodObject, O extends z.ZodType, C> = Definition<I, O, C> & {
+  execute: (input: z.output<I>, options: ToolContext<C>) => Maybe<z.input<O>>;
+};
+
+export type Writer<I extends z.ZodObject, O extends z.ZodType, C> = Definition<I, O, C> &
+  ({ preview: Preview<I, C>; previewInChat?: never } | { previewInChat: Preview<I, C>; preview?: never }) & {
+    execute: (input: z.output<I>, options: Write<C>) => Maybe<z.input<O> | { status: 'version_conflict' }>;
+    reconcile: (options: ActionContext<C>) => Maybe<'completed' | 'unknown' | 'not_executed' | Outcome>;
+  };
+
+export type Action<C, I extends z.ZodObject = z.ZodObject> = Omit<Read<C>, 'invoke' | 'inputSchema'> & {
+  readonly inputSchema: I;
+  readonly [handlers]: {
+    inChat: boolean;
+    prepare: (
+      input: unknown,
+      context: C,
+    ) => Promise<{
+      terms: Terms;
+      commit: (options: Write<C>) => Promise<{ status: 'completed'; result: unknown } | { status: 'not_executed' }>;
+    }>;
+    reconcile: (
+      options: ActionContext<C>,
+    ) => Promise<{ status: 'completed' | 'unknown' | 'not_executed'; result?: unknown }>;
+  };
+};
+
+export type Tools<C> = Record<string, Read<C> | Action<C>>;
+
+// A key can be known even when the app chooses its tool at runtime.
+type ProposalFor<K, Tool> = Tool extends Action<never, infer I> ? { name: K; args: z.input<I> } : never;
+
+export type Proposal<T> = string extends keyof T
+  ? { name: string; args: unknown }
+  : { [K in keyof T & string]: ProposalFor<K, T[K]> }[keyof T & string];
+
+// An open dictionary may be empty. Only a required action guarantees approval methods.
+type ActionKeys<T> = {
+  [K in keyof T & string]: T[K] extends Action<never> ? K : never;
+}[keyof T & string];
+
+export type HasKnownAction<T> = string extends keyof T ? false : [ActionKeys<T>] extends [never] ? false : true;
+
+export type ModelTool = {
+  description: string;
+  inputSchema: z.ZodObject;
+  outputSchema: () => unknown;
+};
+
+export type Interrupt = {
+  expiresAt: number;
+  summary: string;
+  changes: Record<string, unknown>;
+  warnings?: string[];
+};
+
+export type Result<T = unknown> = {
+  output?: T;
+  totalTokens?: number;
+  threadId?: string;
+  text: string | null;
+} & (
+  | { finishReason: 'interrupted'; interrupt: Interrupt; actionId: string; actionStatus?: never }
+  | {
+      finishReason: 'completed';
+      interrupt?: never;
+      actionId: string;
+      actionStatus: 'completed' | 'declined' | 'not_executed';
+    }
+  | {
+      finishReason: 'completed' | 'thread_conflict' | 'outcome_unknown' | 'error' | 'max_steps' | 'limit';
+      interrupt?: never;
+      actionId?: never;
+      actionStatus?: never;
+    }
+);
+
+export interface ThreadStorage {
+  withLock<T>(id: string, work: () => Promise<T>): Promise<T>;
+  load(id: string): Promise<string | undefined>;
+  save(id: string, data: string): Promise<void>;
+}
+
+export type Review = {
+  instructions: string;
+  messages: LanguageModelV4Prompt;
+  criteria: Record<string, string>;
+};
+
+export type DecisionProvider = (
+  input: Review,
+  signal?: AbortSignal,
+) => Promise<{ choice: string | null; tokens?: number }>;
+
+export type DecisionModel = Experimental_DecisionModelV4;
+
+type Call = { name: string; args: Record<string, JSONValue> };
+
+export type Image = { mediaType: string; data: Uint8Array };
+
+export type Entry = { call: Call; result: JSONValue } | { user: string; assistant: string };
+
+export type Inference = (
+  | { generate: string; history: Entry[] }
+  | { review: string; history: Entry[]; criteria: Record<string, string>; proposal: Call | { answer: string } }
+) & { screen?: string };
+
+export type Catalog = ReadonlyMap<string, ModelTool>;
+
+export type Model = (LanguageModelV4 | Pick<LanguageModelV4, 'doGenerate'>) & { reviewer?: DecisionProvider };
+
+export type Reviewer = DecisionProvider | DecisionModel | Model;
+
+export type Binding<Model extends string> = {
+  run(
+    model: Model,
+    input: Record<string, unknown>,
+    options: { gateway: { id: string; skipCache: boolean; collectLog: boolean } },
+  ): Promise<unknown>;
+};
+
+export type Decision = { actionId: string; approved: boolean };
+
+export type Operation =
+  | { op: 'run'; question: string }
+  | { op: 'resume'; decision: Decision }
+  | { op: 'restore' }
+  | { op: 'propose'; proposal: { name: string; args: unknown } };
+
+export type HttpControls = {
+  instructions?: string;
+  ephemeral?: Record<string, JSONValue>;
+  tokenBudget?: number;
+};
+
+export type Cancellation = { signal?: AbortSignal };
+
+export type Controls<O extends z.ZodObject = z.ZodObject> = HttpControls &
+  Cancellation & {
+    images?: readonly Image[];
+    output?: O;
+    onProgress?: (stage: string) => void;
+  };
+
+export type Initial<O extends z.ZodObject = z.ZodObject> = Controls<O> & {
+  prior?: readonly (readonly [string, string])[];
+};
+
+export type Command =
+  | { preview: Call }
+  | { lookup: string; actionId: string }
+  | { claim: true }
+  | { execute: Call; revision: string; actionId: string }
+  | { interrupt: Interrupt; actionId: string }
+  | { empty: true }
+  | Inference
+  | { read: Call }
+  | { complete: string; status?: never }
+  | { complete: string; status: NonNullable<Result['actionStatus']>; actionId: string }
+  | { stop: Exclude<Result['finishReason'], 'completed' | 'interrupted'> };
+
+export type ActionOptions<C extends object, T = Tools<C>> = {
+  version: string;
+  storage: ThreadStorage;
+  tools: Tools<C> & T;
+};
+
+export type ModelOptions = { model: Model; reviewer?: Reviewer };
+
+export type AgentOptions<C extends object, T = Tools<C>> = ModelOptions & Partial<ActionOptions<C, T>>;

@@ -1,21 +1,6 @@
-import {
-  InvalidResponseDataError,
-  type Experimental_DecisionModelV4,
-  type LanguageModelV4Prompt,
-} from '@ai-sdk/provider';
+import { InvalidResponseDataError } from '@ai-sdk/provider';
 import { usage } from './usage.js';
-
-export type Review = {
-  instructions: string;
-  messages: LanguageModelV4Prompt;
-  criteria: Record<string, string>;
-};
-export type DecisionProvider = (
-  input: Review,
-  signal?: AbortSignal,
-) => Promise<{ choice: string | null; tokens?: number }>;
-
-export type DecisionModel = Experimental_DecisionModelV4;
+import type { Review, DecisionProvider, DecisionModel } from './types.js';
 
 // Normalization can discard truncation and collapse duplicate question names.
 function originalChoice(body: unknown) {

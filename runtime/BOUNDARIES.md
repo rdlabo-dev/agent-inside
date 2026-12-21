@@ -21,6 +21,9 @@ the shared runtime can make it from facts the host already has.
   subsequent operation. A saved claim can only be reconciled. Repeating a
   decision cannot dispatch another write.
 
+Keep data definitions in `types.rs`, inference policy in `lib.rs`, tool
+presentation in `catalog.rs` and durable transitions in `thread.rs`.
+
 ## Binding checks
 
 The default Rust build needs no Python. Maturin selects the python feature.

@@ -1,16 +1,8 @@
-use serde::Deserialize;
+use super::types::Tool;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
 pub(super) const PREFIX: &str = "preview_";
-
-#[derive(Deserialize)]
-struct Tool {
-    name: String,
-    description: Option<String>,
-    // Absent for a read. An action may opt into a separate chat estimate.
-    estimate: Option<bool>,
-}
 
 pub(super) fn catalog(input: &str) -> Option<String> {
     let tools: Vec<Tool> = serde_json::from_str(input).ok()?;
