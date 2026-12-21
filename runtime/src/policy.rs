@@ -1,11 +1,9 @@
 use serde::Serialize;
 
-#[cfg(any(test, target_arch = "wasm32", feature = "python"))]
 pub const DEFAULT_STEPS: u32 = 5;
 #[cfg(any(test, target_arch = "wasm32", feature = "python"))]
 pub const APPROVAL_TTL_MS: u32 = 300_000;
 pub const DEFAULT_RETRIES: u64 = 1;
-#[cfg(any(test, target_arch = "wasm32", feature = "python"))]
 pub const MIN_TOOL_OUTPUT_BYTES: u64 = 128;
 
 #[derive(Serialize, PartialEq)]
@@ -65,7 +63,13 @@ mod export {
             let rubric = crate::prompts::PROMPTS.rubric(kind, false);
             reviews.push_str(&format!("  {kind}: {rubric},\n"));
         }
-        for key in ["accepted", "instructions", "criteria", "questionRetry"] {
+        for key in [
+            "accepted",
+            "instructions",
+            "criteria",
+            "questionRetry",
+            "invalidOutput",
+        ] {
             prompts.as_object_mut().unwrap().remove(key);
         }
         check_source(
@@ -75,8 +79,14 @@ mod export {
             ),
         );
         let policy = json!({
-            "recentTurns": 3,
+            "recentTurns": crate::compaction::RECENT_TURNS,
+            "maxSummaryLength": crate::compaction::MAX_SUMMARY_LENGTH,
+            "maxStatements": crate::compaction::MAX_STATEMENTS,
+            "maxStatementLength": crate::compaction::MAX_STATEMENT_LENGTH,
             "defaultSteps": DEFAULT_STEPS,
+            "tiers": crate::routing::TIERS,
+            "minConfidence": crate::tiers::MIN_CONFIDENCE,
+            "classifierMessageUtf16": 512,
             "defaultRetries": DEFAULT_RETRIES,
             "maxSteps": u32::MAX,
             "defaultParallelReads": crate::limits::DEFAULT_PARALLEL_READS,

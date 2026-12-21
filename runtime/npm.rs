@@ -7,9 +7,12 @@ mod billing;
 #[path = "src/chat_previews.rs"]
 mod chat_previews;
 #[path = "src/compaction.rs"]
-mod compaction;
+pub mod compaction;
 #[path = "src/engine.rs"]
 mod engine;
+#[cfg(target_arch = "wasm32")]
+#[path = "src/handoff.rs"]
+mod handoff;
 #[cfg(target_arch = "wasm32")]
 #[path = "src/interrupt.rs"]
 mod interrupt;
@@ -61,8 +64,10 @@ macro_rules! binding {
             println!("  temporary(): number;");
             println!("  comparable_reads(onlyReads: boolean, count: number, publicOutput: boolean): 0 | 1;");
             println!("  read_summaries(): number;");
-            println!("  batch_length(total: number, measured: number, bytes: number): number;");
-            println!("  admit_checkpoint(advanced: boolean, before: number, after: number): 0 | 1;");
+            println!("  turn_batch_length(total: number, measured: number, bytes: number): number;");
+            println!("  turn_summary_target(available: number): number;");
+            println!("  retain_statements(): number;");
+            println!("  turn_admit_checkpoint(advanced: boolean, before: number, after: number): 0 | 1;");
             println!("  measure(): number;");
             println!("  valid_preview(withRevision: boolean): 0 | 1;");
             println!("  can_expire(deadline: number, now: number): 0 | 1;");

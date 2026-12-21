@@ -1,6 +1,6 @@
-import { isJson, record } from '../utils/json.js';
+import { fitsCharacters, isJson, record } from '../utils/json.js';
 import type { ThreadState } from '../conversation/thread-state.js';
-import { maxStatements, maxStatementLength } from './retention.js';
+import policy from '../loop/policy.js';
 
 // Keep each v1 wire constraint beside the check that enforces it. These shapes
 // are fixed at build time. Stored data never supplies a schema or executable code.
@@ -64,7 +64,8 @@ function states(...values: string[]): Field {
 function string(minLength = 0, maxLength?: number): Field {
   return {
     schema: { type: 'string', ...(minLength && { minLength }), ...(maxLength && { maxLength }) },
-    accepts: v => typeof v === 'string' && v.length >= minLength && (maxLength === undefined || v.length <= maxLength),
+    accepts: v =>
+      typeof v === 'string' && v.length >= minLength && (maxLength === undefined || fitsCharacters(v, maxLength)),
   };
 }
 
@@ -92,7 +93,7 @@ const checkpoint = object(
   {
     through: text,
     summary: text,
-    constraints: list(string(1, maxStatementLength), maxStatements),
+    constraints: list(string(1, policy.maxStatementLength), policy.maxStatements),
   },
   ['constraints'],
 );

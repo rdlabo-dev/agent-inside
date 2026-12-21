@@ -98,6 +98,15 @@ from Swift when `swiftc` is installed, and Kotlin/JVM over JNI when both
 path if needed. The script reports absent compilers as skipped. No mobile
 SDK, simulator or device is involved.
 
+The [private ABI](../test/native/turn.h) accepts a catalog and limits before
+classification. On cancellation, pass any unrecorded provider receipt to
+`turn_finish` once and read the totals with `turn_usage`. The Kotlin probe
+also exercises the [handoff policy](src/compaction.rs) used by npm.
+Bindings measure escaped UTF-8 bytes, preserve speaker boundaries and supply
+reviewed user statements in chronological order. Rust limits each retained
+statement to 1,024 Unicode code points and keeps the latest eight distinct
+statements. The host must keep the previous checkpoint if review fails.
+
 The C ABI uses one opaque handle per turn. Send UTF-8 bytes with their
 lengths and copy the returned JSON before the next call. Serialize access
 and release each handle once. The harness tests non-BMP text and an escaped

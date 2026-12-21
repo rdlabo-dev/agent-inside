@@ -1,3 +1,8 @@
+// JSON Schema counts code points. Avoid expanding unbounded inputs.
+export function fitsCharacters(text: string, limit: number) {
+  return text.length <= limit || (text.length <= 2 * limit && Array.from(text).length <= limit);
+}
+
 export function isNonArrayObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }

@@ -11,13 +11,16 @@ initSync({ module: readFileSync('../eval/turn/dist/turn_probe_bg.wasm') });
 // request to Wasm, including proposals, reviews, approvals and the final cost.
 const [host, command, ...args] = process.argv.slice(2);
 let steps = 0;
-function check(limit, receipts, expected, tools = catalog) {
-  const input = [tools, ...receipts, ''].join('\n');
-  const result = execFileSync(command, [...args, String(limit)], { input, encoding: 'utf8' });
-  const requests = result
+function run(options, lines) {
+  const input = [...lines, ''].join('\n');
+  return execFileSync(command, [...args, ...options], { input, encoding: 'utf8' })
     .trimEnd()
     .split('\n')
     .map(line => JSON.parse(line));
+}
+
+function check(limit, receipts, expected, tools = catalog) {
+  const requests = run([String(limit)], [tools, ...receipts]);
   assert.deepEqual(requests, expected);
   steps += requests.length;
 }
@@ -101,6 +104,31 @@ for (const limit of [0, 2 ** 31, 2 ** 32 - 1]) {
     check(limit, [receipts[0]], [JSON.parse(boundary.step(receipts[0]))]);
   } finally {
     boundary.free();
+  }
+}
+// JNI must stop before classification at zero budget and retain the last
+// provider charge when a caller cancels before submitting the response.
+if (host === 'Kotlin') {
+  for (const maxTokens of [0, 10]) {
+    const limits = JSON.stringify({ maxTokens });
+    const start = JSON.stringify({ value: null });
+    const pending = JSON.stringify({ tokens: 3, charge: { cost: 0.02 } });
+    const probe = Turn.configured(limits, catalog);
+    try {
+      probe.watch();
+      const lines = [catalog, start];
+      const expected = [probe.canClassify(), JSON.parse(probe.step(start))];
+      if (maxTokens) {
+        lines.push(pending);
+        expected.push(JSON.parse(probe.finish(true, pending)));
+      }
+      expected.push(JSON.parse(probe.usage_summary()));
+      assert.equal(expected[0], maxTokens > 0);
+      assert.equal(expected.at(-1).totalTokens, maxTokens ? 3 : 0);
+      assert.deepEqual(run(['--interrupt', limits], lines), expected);
+    } finally {
+      probe.free();
+    }
   }
 }
 console.log(host, reference.length, 'journeys + journal recovery + UTF-8 + step limits,', steps, 'matching requests');

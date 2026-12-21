@@ -1,3 +1,4 @@
+import policy from '../../loop/policy.js';
 import type { LanguageModel } from 'ai';
 import { checkKeys } from '../../utils/options.js';
 
@@ -44,7 +45,7 @@ function languageModel(value: unknown): value is Model {
 
 function tiers(model: SdkSettings['model']): Models {
   if (languageModel(model)) return { routine: model, reasoning: model, advanced: model };
-  checkKeys(model, ['routine', 'reasoning', 'advanced'], 'model tiers');
+  checkKeys(model, policy.tiers, 'model tiers');
   const { routine, reasoning, advanced } = model;
   const models = { routine, reasoning, advanced };
   for (const [tier, value] of Object.entries(models))

@@ -8,6 +8,7 @@ pub use temporary::temporary;
 #[serde(rename_all = "camelCase")]
 pub struct Prompts {
     pub declined_operation: HashMap<String, String>,
+    pub invalid_output: String,
     language: String,
     completed_read: String,
     retry_step: String,

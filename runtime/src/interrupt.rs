@@ -1,3 +1,4 @@
+use crate::engine::has_text;
 use serde_json::Value;
 
 // Expiry permits retiring the matching offer, never forgetting an in-flight write.
@@ -33,13 +34,6 @@ pub fn resume(
 }
 
 pub const MAX_BYTES: usize = 16 * 1024;
-
-// Match String.trim in the TypeScript contract, including the byte order mark.
-fn has_text(value: &str) -> bool {
-    value
-        .chars()
-        .any(|c| c != '\u{feff}' && (!c.is_whitespace() || c == '\u{85}'))
-}
 
 pub fn valid_preview(value: &Value, with_revision: bool, bytes: usize) -> bool {
     if bytes > MAX_BYTES {

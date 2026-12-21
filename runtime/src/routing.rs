@@ -2,7 +2,7 @@ use crate::tiers::Route;
 use serde::Deserialize;
 use serde_json::Value;
 
-const TIERS: [&str; 3] = ["routine", "reasoning", "advanced"];
+pub(crate) const TIERS: [&str; 3] = ["routine", "reasoning", "advanced"];
 
 // The host supplies classification results. An
 // inconclusive classification must not silently opt into the cheapest model.

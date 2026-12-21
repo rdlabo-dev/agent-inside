@@ -1,3 +1,4 @@
+import policy from '../../loop/policy.js';
 import type { MediaRule } from '../../types/runtime.js';
 import type { LanguageModel, ModelMessage, UserModelMessage } from 'ai';
 import type { DecisionProvider, Tier } from '../../types/provider.js';
@@ -27,9 +28,8 @@ function accepts(rule: MediaRule) {
 export function mediaRouter(models: Record<Tier, LanguageModel>, support?: MediaSupport, reviewer?: MediaReviewer) {
   const rules = new Map(Object.entries(support ?? {}).map(([id, rule]) => [id, accepts(rule)]));
   const review = reviewer === undefined ? undefined : accepts(reviewer);
-  const tiers: Tier[] = ['routine', 'reasoning', 'advanced'];
   const owners = new Map<string, string | undefined>();
-  const catalog = tiers.map(tier => {
+  const catalog = policy.tiers.map(tier => {
     const model = models[tier];
     const id = typeof model === 'string' ? model : model.modelId;
     const provider = typeof model === 'string' ? undefined : model.provider;

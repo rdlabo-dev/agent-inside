@@ -1,4 +1,33 @@
 // The binding measures escaped UTF-8 including one delimiter per turn.
+pub const RECENT_TURNS: usize = 3;
+// Text limits count Unicode scalar values. Transport budgets count escaped UTF-8 bytes.
+pub const MAX_SUMMARY_LENGTH: usize = 1200;
+pub const MAX_STATEMENTS: usize = 8;
+pub const MAX_STATEMENT_LENGTH: usize = 1024;
+
+pub fn summary_target(available: usize) -> usize {
+    if available == 0 {
+        0
+    } else {
+        (available / 4).clamp(1, 900)
+    }
+}
+
+// The host supplies only reviewed user statements, in transcript order.
+// Repeated corrections move to the end without rewriting the original text.
+pub fn retain(statements: &mut Vec<String>, candidates: Vec<String>) {
+    for text in candidates {
+        if !crate::engine::has_text(&text) || text.chars().count() > MAX_STATEMENT_LENGTH {
+            continue;
+        }
+        statements.retain(|old| old != &text);
+        statements.push(text);
+        if statements.len() > MAX_STATEMENTS {
+            statements.remove(0);
+        }
+    }
+}
+
 const MAX_TURNS: usize = 8;
 pub const BATCH_BYTES: usize = 12288;
 
@@ -23,6 +52,25 @@ pub fn admit(advanced: bool, before: usize, after: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn keep_latest_verbatim_corrections_within_character_limits() {
+        let mut prior = (0..MAX_STATEMENTS).map(|i| i.to_string()).collect();
+        let full = "🍷".repeat(MAX_STATEMENT_LENGTH);
+        retain(
+            &mut prior,
+            vec![
+                "1".into(),
+                full.clone(),
+                format!("{full}!"),
+                "  \u{feff}".into(),
+            ],
+        );
+        assert_eq!(prior.len(), MAX_STATEMENTS);
+        assert_eq!(prior[0], "2");
+        assert_eq!(prior[MAX_STATEMENTS - 2], "1");
+        assert_eq!(prior.last(), Some(&full));
+    }
+
     #[test]
     fn complete_turns_or_one_oversized_turn() {
         assert_eq!(batch_length(5, 5, 4095), Some(0));

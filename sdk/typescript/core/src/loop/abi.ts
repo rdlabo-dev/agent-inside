@@ -66,8 +66,10 @@ export interface Runtime {
   temporary(): number;
   comparable_reads(onlyReads: boolean, count: number, publicOutput: boolean): 0 | 1;
   read_summaries(): number;
-  batch_length(total: number, measured: number, bytes: number): number;
-  admit_checkpoint(advanced: boolean, before: number, after: number): 0 | 1;
+  turn_batch_length(total: number, measured: number, bytes: number): number;
+  turn_summary_target(available: number): number;
+  retain_statements(): number;
+  turn_admit_checkpoint(advanced: boolean, before: number, after: number): 0 | 1;
   measure(): number;
   valid_preview(withRevision: boolean): 0 | 1;
   can_expire(deadline: number, now: number): 0 | 1;
