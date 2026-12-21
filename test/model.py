@@ -132,3 +132,63 @@ async def rejected():
 
 
 asyncio.run(rejected())
+
+
+async def decisions():
+    from pathlib import Path
+
+    import httpx2
+    from agent_inside.providers import decision
+    from openai import AsyncOpenAI
+
+    def generate(question, *, history, **kwargs):
+        return ({"text": "20000"} if history else {"calls": [{"name": "tables", "args": {"guests": 4}}]}), 3
+
+    def respond(request):
+        assert request.url.path == "/v1/decisions"
+        body = json.loads(request.content)
+        assert body["model"] == "test" and "tables" in body["input"]
+        assert sorted(c["value"] for c in body["questions"][0]["choices"]) == ["accept", "arguments", "intent"]
+        answers = [
+            dict(
+                name="review",
+                type="choice",
+                choice=c,
+                confidence=case.get("confidence", 1),
+                probabilities=[dict(value=c, probability=1)],
+            )
+            if c
+            else dict(name="review", type="refusal")
+            for c in case["choices"]
+        ]
+        return httpx2.Response(
+            200,
+            json=dict(
+                model="test",
+                answers=answers,
+                truncated=case.get("truncated", False),
+                usage=dict(input_tokens=2, output_tokens=1, total_tokens=3),
+            ),
+        )
+
+    cases = json.loads(Path(__file__).with_name("decisions.json").read_text())
+    cases.append({"choices": ["accept"], "confidence": 2, "finish": "error"})
+    for base in ("https://api.openai.com/v1", "https://ai-gateway.vercel.sh/v1"):
+        http = httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
+        async with AsyncOpenAI(api_key="local", base_url=base, http_client=http) as client:
+            reviewer = decision(client.decisions, model="test")
+            agent = Agent(Item(generate=generate), reviewer=reviewer, tools=[tables])
+            for case in cases:
+                calls.clear()
+                result = await agent.run("A table for four?")
+                assert result.finish_reason == case["finish"]
+                assert calls == ([4] if case["finish"] == "completed" else [])
+                if calls:
+                    assert result.total_tokens == 9
+
+            blocked = Agent(Item(), reviewer=reviewer, tools=[tables])
+            result = await blocked.run("Seats?", images=[("image/png", b"x")])
+            assert result.finish_reason == "error"
+
+
+asyncio.run(decisions())

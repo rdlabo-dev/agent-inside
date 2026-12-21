@@ -92,7 +92,23 @@ const agent = createAgent({ model, tools, reviewer: reviewModel })
 agent = Agent(model, tools=tools, reviewer=chat(client.chat.completions.create, model=review_id))
 ```
 
-For text reviews, TypeScript also accepts a choice service. Pick one adapter for your existing connection.
+For text reviews you can also use a dedicated decision model. The agent supplies the questions and checks the answers.
+
+```ts
+import { google } from '@ai-sdk/google'
+
+const agent = createAgent({ model, tools, reviewer: google.decisionModel('gemini-decision-2') })
+```
+
+```python
+from agent_inside.providers import decision
+
+agent = Agent(model, tools=tools, reviewer=decision(client.decisions, model=review_id))
+```
+
+TypeScript accepts AI SDK v4 decision models that support choice questions and expose the original decision response, including OpenAI, Google and AI Gateway. Use a regular language model for Claude. Python uses an OpenAI-compatible Decisions resource, including Vercel AI Gateway. Use an async client to support cancellation. An incomplete or refused review stops the turn without switching models.
+
+For an existing TypeScript connection you can also use these adapters.
 
 | Import from | Pass as `reviewer` |
 | --- | --- |

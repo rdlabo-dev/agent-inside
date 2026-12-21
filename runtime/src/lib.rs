@@ -116,6 +116,15 @@ impl Turn {
         } else if let Some(session) = &self.session {
             cmd["prior"] = session.prior();
         }
+        if stage == "review" {
+            cmd["criteria"] = json!({
+                "accept": "Matches the request and verified facts",
+                "intent": "Wrong intent or false completion",
+            });
+            if cmd.get("call").is_some() {
+                cmd["criteria"]["arguments"] = json!("Missing or unsupported arguments");
+            }
+        }
         // Both imported and stored dialogue can contain unverified assistant replies.
         if self
             .session

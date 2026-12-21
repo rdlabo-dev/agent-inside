@@ -1,10 +1,10 @@
-"""Adapt a chat completions client's create method. The caller owns the connection."""
+"""Adapt client-owned chat and decision connections."""
 
 import json
 from base64 import b64encode
 
-from ._callbacks import resolve
-from ._limits import check_request
+from ._callbacks import ChoiceReviewer, resolve
+from ._limits import check_request, token_count
 
 
 def chat(create, *, model):
@@ -90,3 +90,33 @@ def chat(create, *, model):
             return verdict, tokens
 
     return Chat()
+
+
+def decision(resource, *, model):
+    """Review text proposals with an OpenAI-compatible Decisions resource."""
+
+    async def review(question, proposal, *, history, description, system, criteria, images=()):
+        if images:
+            return None
+        state = dict(question=question, history=history, proposal=proposal, description=description)
+        choices = [dict(value=k, description=v) for k, v in criteria.items()]
+        questions = [dict(name="review", type="choice", instructions=system, choices=choices)]
+        payload = dict(model=model, input=json.dumps(state, ensure_ascii=False), questions=questions)
+        check_request(payload)
+        result = await resolve(resource.create(**payload))
+        usage = getattr(result, "usage", None)
+        counts = (getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))
+        tokens = sum(counts) if all(map(token_count, counts)) else None
+        answers = getattr(result, "answers", None)
+        if getattr(result, "truncated", False) is not False or not isinstance(answers, list) or len(answers) != 1:
+            return None, tokens
+        answer = answers[0]
+        if getattr(answer, "name", None) != "review" or getattr(answer, "type", None) != "choice":
+            return None, tokens
+        confidence = getattr(answer, "confidence", None)
+        if confidence is not None and (type(confidence) not in (int, float) or not 0 <= confidence <= 1):
+            return None, tokens
+        choice = getattr(answer, "choice", None)
+        return (choice if isinstance(choice, str) else None), tokens
+
+    return ChoiceReviewer(review)

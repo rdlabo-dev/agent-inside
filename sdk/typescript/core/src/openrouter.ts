@@ -1,10 +1,9 @@
-import type { DecisionProvider } from './decisions.js';
-import { decisionResult, jevInput } from './jev.js';
+import { type DecisionProvider, decisionResult, choiceInput } from './decisions.js';
 
 // The caller owns the official client's credentials and transport.
 export function openRouterJev(decisions: {
   create(
-    input: { decisionsV1Request: ReturnType<typeof jevInput> & { model: string } },
+    input: { decisionsV1Request: ReturnType<typeof choiceInput> & { model: string } },
     options?: { signal: AbortSignal },
   ): Promise<{
     answers: unknown;
@@ -14,7 +13,7 @@ export function openRouterJev(decisions: {
 }): DecisionProvider {
   return async (input, signal) => {
     const result = await decisions.create(
-      { decisionsV1Request: { ...jevInput(input), model: 'typesafe/jev-1.14' } },
+      { decisionsV1Request: { ...choiceInput(input), model: 'typesafe/jev-1.14' } },
       signal ? { signal } : undefined,
     );
     return decisionResult(

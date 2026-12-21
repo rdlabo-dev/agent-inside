@@ -1,5 +1,4 @@
-import type { DecisionProvider } from './decisions.js';
-import { decisionResult } from './jev.js';
+import { type DecisionProvider, decisionResult } from './decisions.js';
 
 export function vercelDecisions(key: string): DecisionProvider {
   if (!key?.trim()) throw new TypeError('A Vercel AI Gateway API key is required');

@@ -1,6 +1,5 @@
 import type { LanguageModelV4 } from '@ai-sdk/provider';
-import type { DecisionProvider } from './decisions.js';
-import { decisionResult, jevInput } from './jev.js';
+import { type DecisionProvider, decisionResult, choiceInput } from './decisions.js';
 
 const jev = 'typesafe/jev-1.14.0';
 type Binding<Model extends string> = {
@@ -36,7 +35,7 @@ async function run<M extends string>(
 
 export function workersJev(ai: Binding<typeof jev>, gatewayId: string): DecisionProvider {
   return async (input, signal) => {
-    const result = await run(ai, gatewayId, jev, jevInput(input), signal);
+    const result = await run(ai, gatewayId, jev, choiceInput(input), signal);
     if (!record(result)) throw new Error('Invalid decision');
     const report = record(result.usage) ? result.usage : {};
     return decisionResult(result.truncated ? undefined : result.answers, report.input_tokens, report.output_tokens);

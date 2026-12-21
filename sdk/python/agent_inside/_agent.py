@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter
 
-from ._callbacks import resolve
+from ._callbacks import ChoiceReviewer, resolve
 from ._limits import Limit, check_request, token_count
 
 
@@ -156,6 +156,8 @@ class Agent:
                 raise ValueError("Invalid or oversized image")
             checked.append((media, data))
         images = tuple(checked)
+        if images and isinstance(self.reviewer, ChoiceReviewer) and any(self._visible_tools(context)):
+            return Result("error")
         question_bytes = len((question or "").encode())
         total = 0
 
@@ -272,6 +274,7 @@ class Agent:
                 history=history,
                 description=description,
                 system=cmd["review"],
+                **({"criteria": cmd["criteria"]} if isinstance(self.reviewer, ChoiceReviewer) else {}),
             )
 
         visible = dict(self._visible_tools(context))

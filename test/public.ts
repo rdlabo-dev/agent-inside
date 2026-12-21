@@ -1,8 +1,10 @@
 import { createAgent } from '@agent-inside/core';
+import { google } from '@ai-sdk/google';
 import type { LanguageModelV4 } from '@ai-sdk/provider';
 import { booking, tables } from './tools.ts';
 
 declare const model: LanguageModelV4;
+createAgent({ model, reviewer: google.decisionModel('gemini-decision-2'), tools: { tables } });
 const _result: Promise<{ times: string[]; totalJPY: number }> = tables({ guests: 4 });
 createAgent({ model, tools: { tables } }).run('four?');
 const agent = createAgent({ model, tools: { tables, booking } });

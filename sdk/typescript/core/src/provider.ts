@@ -1,5 +1,5 @@
 import { usage } from './usage.js';
-import { decisionInput, type DecisionProvider } from './decisions.js';
+import { prepareDecision, type DecisionProvider, type DecisionModel } from './decisions.js';
 import type { z } from 'zod';
 import type { JSONSchema7 } from 'json-schema';
 import type { LanguageModelV4, LanguageModelV4Prompt, JSONValue } from '@ai-sdk/provider';
@@ -10,8 +10,7 @@ export type Image = { mediaType: string; data: Uint8Array };
 type Entry = { call: Call; result: JSONValue };
 export type Inference = (
   | { generate: string; history: Entry[] }
-  | { review: string; history: Entry[]; call: Call }
-  | { review: string; history: Entry[]; answer: string }
+  | ({ review: string; history: Entry[]; criteria: Record<string, string> } & ({ call: Call } | { answer: string }))
 ) & { screen?: string; prior?: [string, string][] };
 type Catalog<C extends object> = ReadonlyMap<string, Read<C> | Action<C>>;
 
@@ -43,7 +42,7 @@ function jsonBytes(value: unknown) {
 }
 
 export type Model = (LanguageModelV4 | Pick<LanguageModelV4, 'doGenerate'>) & { reviewer?: DecisionProvider };
-export type Reviewer = DecisionProvider | Model;
+export type Reviewer = DecisionProvider | DecisionModel | Model;
 export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? model) {
   return function prepare<C extends object>(
     cmd: Inference,
@@ -52,8 +51,7 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
     actions: ReadonlyMap<string, Action<C>>,
     { images, output }: { images: readonly Image[]; output?: z.ZodObject },
   ) {
-    const provider = 'review' in cmd ? reviewer : model;
-    if (images.length && typeof reviewer === 'function' && ('review' in cmd || visible.size)) return null;
+    if (images.length && !('doGenerate' in reviewer) && ('review' in cmd || visible.size)) return null;
     const describe = (name: string, tool: Read<C> | Action<C>) => {
       if (handlers in tool)
         return actions.has(name)
@@ -93,12 +91,19 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
       }));
     }
     // Measure only the selected provider's payload. Rust budgets images separately.
-    if (typeof provider === 'function') {
-      const input = decisionInput(messages, 'answer' in cmd);
+    const provider = 'review' in cmd ? reviewer : model;
+    if (!('doGenerate' in provider)) {
+      if (!('review' in cmd)) return null;
+      const request = prepareDecision(provider, {
+        instructions: cmd.review,
+        messages: messages.slice(1),
+        criteria: cmd.criteria,
+      });
+      if (!request) return null;
       return {
-        bytes: jsonBytes(input),
+        bytes: jsonBytes(request.input),
         async send(signal?: AbortSignal) {
-          const result = await provider(input, signal);
+          const result = await request.send(signal);
           return { response: result?.choice ?? null, tokens: result?.tokens };
         },
       };

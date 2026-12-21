@@ -1,4 +1,6 @@
 // Check real provider serialization with a local HTTP substitute, never credentials.
+import decisions from './decisions.json' with { type: 'json' };
+import { createGateway } from 'ai';
 import assert from 'node:assert/strict';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createAnthropic } from '@ai-sdk/anthropic';
@@ -157,3 +159,82 @@ await lookup({
   },
 });
 assert.ok(overrides);
+
+for (const { choices, truncated, finish } of decisions) {
+  const reviewer = createOpenAI({
+    apiKey: 'local',
+    async fetch(url, init) {
+      assert.ok(url.endsWith('/v1/decisions'));
+      const { input, questions } = JSON.parse(init.body);
+      assert.match(JSON.stringify(input), /tables/);
+      assert.deepEqual(questions[0].choices.map(c => c.value).sort(), ['accept', 'arguments', 'intent']);
+      const answers = choices.map(choice =>
+        choice === null
+          ? { name: 'review', type: 'refusal' }
+          : { name: 'review', type: 'choice', choice, probabilities: [{ value: choice, probability: 1 }] },
+      );
+      return Response.json({ answers, truncated, usage });
+    },
+  }).decisionModel('test');
+  await lookup({ model, reviewer }, finish);
+}
+
+for (const [truncated, confidence] of [
+  [true, 1],
+  [false, 1],
+  [false, 2],
+]) {
+  const google = createGoogleGenerativeAI({
+    apiKey: 'local',
+    async fetch(url, init) {
+      assert.ok(url.includes('/v1beta/decisions'));
+      const { input, questions } = JSON.parse(init.body);
+      checkDecision({ state: input, questions });
+      return Response.json({
+        truncated,
+        answers: { review: { ...review, probabilities: { accept: 1, arguments: 0, intent: 0 } } },
+        usage: { total_input_tokens: 2, total_output_tokens: 1, total_tokens: 3 },
+      });
+    },
+  });
+  const gateway = createGateway({
+    apiKey: 'local',
+    async fetch(url, init) {
+      assert.ok(url.endsWith('/decision-model'));
+      const { stateParts, questions } = JSON.parse(init.body);
+      checkDecision({ state: stateParts, questions });
+      return Response.json({
+        truncated,
+        answers: { review: { ...review, confidence } },
+        usage: { inputTokens: 2, outputTokens: 1 },
+      });
+    },
+  });
+  if (confidence === 1)
+    await lookup({ model, reviewer: google.decisionModel('gemini-decision-2') }, truncated ? 'error' : 'completed');
+  const reviewer = gateway.decisionModel('typesafe-ai/jev');
+  await lookup({ model, reviewer }, truncated || confidence > 1 ? 'error' : 'completed');
+}
+
+// No fallback if the reviewer cannot verify the original decision or is cancelled.
+{
+  const reviewer = {
+    supportedQuestionTypes: ['choice'],
+    async doDecide() {
+      return { answers: { review } };
+    },
+  };
+  await lookup({ model, reviewer }, 'error');
+  await lookup({ model, reviewer: { supportedQuestionTypes: [], doDecide: assert.fail } }, 'error');
+  const controller = new AbortController();
+  reviewer.doDecide = async ({ abortSignal }) => {
+    assert.equal(abortSignal, controller.signal);
+    controller.abort();
+    return { answers: { review }, response: { body: { answers: { review } } } };
+  };
+  await assert.rejects(
+    createAgent({ model, reviewer, tools: { tables } }).run('Four?', { signal: controller.signal }),
+    { name: 'AbortError' },
+  );
+  assert.deepEqual(calls, []);
+}
