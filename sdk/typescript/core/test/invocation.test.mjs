@@ -456,8 +456,6 @@ test('a history-free request cannot bypass a revoked grant or opt out of durable
     storage,
     execution: { version: '1' },
   });
-  await assert.rejects(durable.pending({}), TypeError);
-  await assert.rejects(durable.resume({ interruptId: 'x', approved: true }, {}), TypeError);
   await assert.rejects(durable.run('red', { prior: [] }), TypeError);
   await assert.rejects(durable.handle(new Request('https://app.test'), { threadId: null }), /requires a thread/);
   assert.deepEqual(requests, []);

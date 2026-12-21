@@ -277,11 +277,11 @@ test('preflight failures complete the iterator without starting a metered run', 
   assert.deepEqual(observed, []);
 });
 
-test('malformed thread ids do not enter storage or inference', async () => {
+test('invalid thread IDs and attempts to redirect single turns fail before storage or inference', async () => {
   const agent = server();
   assert.throws(() => agent.thread({ id: 'bad' }), TypeError);
   assert.equal((await agent.handle(post(), { threadId: 'bad' })).status, 404);
-  for (const threadId of [null, '', 'bad']) {
+  for (const threadId of [crypto.randomUUID(), undefined]) {
     await assert.rejects(agent.run('red', { threadId }), TypeError);
     await assert.rejects(agent.runStreamed('red', Object.create({ threadId })).result, TypeError);
   }

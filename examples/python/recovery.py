@@ -95,12 +95,13 @@ async def main(path, approved):
         db.execute("INSERT INTO booking VALUES (1, 2, NULL)")
         db.commit()
         agent = Agent(Provider(), tools=[update], storage=sqlite_store(db), version="booking-v1")
-        quote = await agent.run("What would four cost?", context=db)
+        thread = agent.thread()
+        quote = await thread.run("What would four cost?", context=db)
         assert quote.text == "Quote for four: ¥19,500." and quote.interrupt is None
         assert current(db) == (1, 2)
         print(quote.text, "Booking still for two.")
 
-        turn = await agent.run("Change my booking to three", thread_id=quote.thread_id, context=db)
+        turn = await thread.run("Change my booking to three", context=db)
         assert turn.interrupt.preview["changes"] == {
             "guests": {"before": 2, "after": 3},
             "totalJPY": {"before": 11500, "after": 15500},
@@ -112,9 +113,9 @@ async def main(path, approved):
             f"Awaiting approval: {guests['before']} → {guests['after']} guests, "
             f"¥{total['before']:,} → ¥{total['after']:,}."
         )
-        decision = dict(thread_id=turn.thread_id, interrupt_id=turn.interrupt.id, approved=approved)
+        decision = dict(interrupt_id=turn.interrupt.id, approved=approved)
         if not approved:
-            result = await agent.resume(**decision, context=db)
+            result = await thread.resume(**decision, context=db)
             assert result.finish_reason == "completed" and result.action_status == "declined"
             assert current(db) == (1, 2)
             assert db.execute("SELECT COUNT(receipt) FROM booking").fetchone()[0] == 0
@@ -123,7 +124,7 @@ async def main(path, approved):
 
         # Simulate the guest approving this exact preview.
         try:
-            await agent.resume(**decision, context=db)
+            await thread.resume(**decision, context=db)
         except OSError:
             pass
         else:
@@ -131,15 +132,16 @@ async def main(path, approved):
 
     with closing(sqlite3.connect(path)) as db:
         agent = Agent(None, tools=[update], storage=sqlite_store(db), version="booking-v1")
-        blocked = await agent.run("Change to five", thread_id=turn.thread_id, context=db)
+        thread = agent.thread(id=turn.thread_id)
+        blocked = await thread.run("Change to five", context=db)
         assert blocked.error_code == "thread_conflict"
-        result = await agent.resume(
+        result = await thread.resume(
             **decision,
             context=db,
             limits={"token_budget": 0},
         )
         assert result.action_status == "completed" and result.usage.total_tokens == 0
-        replay = await agent.resume(**decision, context=db)
+        replay = await thread.resume(**decision, context=db)
         assert replay.finish_reason == "completed" and replay.run_id == turn.run_id and replay.usage.total_tokens == 0
         assert current(db) == (2, 3)
         assert db.execute("SELECT COUNT(receipt) FROM booking").fetchone()[0] == 1

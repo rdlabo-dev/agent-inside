@@ -39,26 +39,10 @@ Yield progress events and a final run.completed event with the Result. Closing c
 #### `run`
 
 ```python
-run(question: str, *, thread_id: str | None = None, prior=(), **options) -> Result
+run(question: str, *, prior=(), **options) -> Result
 ```
 
-Continue an authorized thread by ID. Without one, only versioned agents start a thread.
-
-#### `pending`
-
-```python
-pending(*, thread_id: str, context=None)
-```
-
-Inspect an authorized thread's live approval without dispatch.
-
-#### `resume`
-
-```python
-resume(*, thread_id: str, interrupt_id, approved: bool, context=None, limits=None)
-```
-
-Apply an explicit decision to an authorized thread.
+Run a single turn. Versioned agents automatically start a new thread.
 
 ### `Interrupt`
 

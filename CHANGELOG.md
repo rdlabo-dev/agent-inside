@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking conversation change in both SDKs.** To continue a conversation, open an authorized thread with `agent.thread({ id })` in TypeScript or `agent.thread(id=key)` in Python. Use that thread for runs, streamed runs, `pending` and `resume`. Agent runs no longer accept `threadId` or `thread_id`. HTTP handlers still accept these options.
+
 - TypeScript `client.send` accepts `File` and `Blob` attachments directly. Keep passing `mediaType` for untyped blobs and raw bytes.
 
 - **Breaking Auth change.** `auth.tokens.list()` omits `principal`, `credentialVersion` and `resource`. Use the signed-in owner and configured resource to identify the list. Custom `ResourceAuth` implementations must apply scopes when building `context` and omit top-level `scopes`.

@@ -181,10 +181,8 @@ try {
     db.close();
     db.open();
     const agent = await openAgent();
-    const result = await agent.resume(
-      { interruptId: interrupt.interruptId, approved },
-      { threadId: meta.threadId, context },
-    );
+    const thread = agent.thread({ id: meta.threadId });
+    const result = await thread.resume({ interruptId: interrupt.interruptId, approved }, { context });
     assert.equal(result.finishReason, 'completed');
     assert.equal(result.actionStatus, approved ? 'completed' : 'declined');
     assert.equal(result.usage.totalTokens, 0);

@@ -17,7 +17,7 @@ handle before running if you need the ID even when the first response is lost.
 thread = agent.thread()
 first = await thread.run("A table for four tonight?")
 if first.finish_reason == "completed":
-    next_turn = await agent.run("For six?", thread_id=thread.id)
+    next_turn = await thread.run("For six?")
     if next_turn.finish_reason == "completed":
         print(next_turn.text)
 ```
@@ -66,14 +66,15 @@ guest’s explicit decision with the ID of the preview they saw.
 
 ```python
 saved = Agent(model, tools=tools, storage=store, version="booking-v1")
-turn = await saved.resume(thread_id=thread_id, interrupt_id=interrupt_id, approved=approved, context=ctx)
+thread = saved.thread(id=thread_id)
+turn = await thread.resume(interrupt_id=interrupt_id, approved=approved, context=ctx)
 ```
 
 A changed preview requires a new decision.
 
 ## Recover after a restart
 
-Reopen the authorized thread. Use `await saved.pending(thread_id=thread_id, context=ctx)` to
+Reopen the authorized thread with `thread = saved.thread(id=thread_id)`. Use `await thread.pending(context=ctx)` to
 display an outstanding quote. If the reply to an approval was lost, repeat
 that same decision to [check the outcome](confirmation.md#resume-the-operation).
 Resubmit interrupted reads with `run`. The model and lookups run again.

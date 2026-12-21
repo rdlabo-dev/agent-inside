@@ -53,7 +53,8 @@ Restore the same public fields as the HTTP response without calling the model,
 preview function or write handler.
 
 ```python
-offer = await agent.pending(thread_id=thread_id, context=ctx)
+thread = agent.thread(id=thread_id)
+offer = await thread.pending(context=ctx)
 public_offer = offer.to_dict() if offer else None
 ```
 

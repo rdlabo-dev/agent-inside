@@ -65,8 +65,8 @@ async def observe(case):
         thread = agent.thread()
         if name.startswith("lifecycle-"):
             failed = await thread.run("count", limits={"token_budget": 0})
-            reopen = await agent.run("retry", thread_id=thread.id)
-            missing = await agent.run("retry", thread_id=str(uuid.uuid4()))
+            reopen = await agent.thread(id=thread.id).run("retry")
+            missing = await agent.thread(id=str(uuid.uuid4())).run("retry")
             saved = await thread.run("count")
             other = Agent(model, storage=None if case.get("storage") == "local" else memory_store())
             foreign = await other.thread(id=thread.id).run("repeat")
@@ -80,7 +80,7 @@ async def observe(case):
                 tokens=saved.usage.total_tokens,
             )
         turn = await thread.run("count", output=Stock)
-        follow = [event async for event in agent.run_streamed("repeat", thread_id=thread.id)][-1]["result"]
+        follow = [event async for event in agent.thread(id=thread.id).run_streamed("repeat")][-1]["result"]
         history = [[role, value] for row in prompts[1][1]["history"] for role, value in row.items()]
         history.append(["user", prompts[1][0]])
         return dict(
@@ -176,7 +176,7 @@ async def observe(case):
         raise AssertionError("Expected approval before any write")
     tokens = [pending.usage.total_tokens]
     thread = agent.thread(id=pending.thread_id)
-    if await agent.pending(thread_id=pending.thread_id, context=context) != pending.interrupt or writes:
+    if await thread.pending(context=context) != pending.interrupt or writes:
         raise AssertionError("Inspection must reproduce the offer without dispatch")
     trace.append("interrupted")
     if name == "replace-expired":
@@ -236,7 +236,7 @@ async def observe(case):
                 trace=trace,
                 tokens=tokens,
             )
-        turn = await agent.resume(thread_id=pending.thread_id, **decision, limits={"token_budget": 0})
+        turn = await thread.resume(**decision, limits={"token_budget": 0})
     tokens.append(turn.usage.total_tokens)
     if name == "changed-price":
         return dict(

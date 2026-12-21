@@ -80,8 +80,6 @@ Generated from source comments by `npm run api:update`.
 - `Agent` Run individual turns, handle HTTP requests or continue a conversation through a thread.
   - `run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
   - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
-  - `pending` Inspect a live approval without running a model or tool. A claimed write may only be reconciled.
-  - `resume` With interrupts enabled, submit the user's decision for a pending action.
   - `handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
   - `thread` Allocate a handle without saving, or reopen an ID authorized by the application.
 - `AgentEvent` A sequenced observation delivered to the host's onEvent callback during a run.
@@ -89,8 +87,6 @@ Generated from source comments by `npm run api:update`.
 - `AgentOf` Infer required services and approval capabilities from the agent options.
   - `run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
   - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
-  - `pending` Inspect a live approval without running a model or tool. A claimed write may only be reconciled.
-  - `resume` With interrupts enabled, submit the user's decision for a pending action.
   - `handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
   - `thread` Allocate a handle without saving, or reopen an ID authorized by the application.
 - `AgentOptions` Configure an AI SDK model or a direct transport with the same application tools.
@@ -109,7 +105,7 @@ Generated from source comments by `npm run api:update`.
   - `decide` Classify requests and review proposed responses.
   - `transport` Send a structured query to the selected model and return its response and usage.
 - `RunEvent` A streamed progress update or the final run.completed event carrying the result.
-- `RunOptions` Settings for a single turn or an authorized existing conversation.
+- `RunOptions` Settings for a single turn.
   - `onEvent` Observe events from this turn as they occur.
 - `RunResult` Inspect finishReason to distinguish a completed reply, a pending decision or a stopped run.
   - `toResponse` Convert the turn result to an HTTP response. Project structured output before returning it in an HTTP response.

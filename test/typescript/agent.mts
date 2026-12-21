@@ -116,7 +116,8 @@ createAgent({ model: provider, execution: { interrupts: true, version: '1' } });
 
 declare const threadId: string | undefined;
 agent.handle(new Request('https://app.test'), { ...settings, threadId });
-agent.run('red', { ...settings, threadId });
+agent.thread({ id: threadId }).run('red', settings);
+// @ts-expect-error Single turns cannot redirect to a stored conversation.
 agent.runStreamed('red', { ...settings, threadId });
 const misplaced = { ...settings, maxTokens: 0 };
 // @ts-expect-error A top-level cap must not disappear through structural typing.
@@ -171,14 +172,11 @@ approval.recover('r', { context });
 approval.discard('r', { context });
 approvalAgent.runStreamed('red', { ...settings, ...shape });
 (await approvalAgent.run('red', { context })).threadId satisfies string;
-approvalAgent.pending({ context, threadId: 'id' });
-approvalAgent.resume(decision, { context, threadId: 'id' });
-// @ts-expect-error A decision requires an existing ID.
-approvalAgent.resume(decision, { context });
-// @ts-expect-error Pending inspection requires an existing ID.
-approvalAgent.pending({ context });
-// @ts-expect-error History must have a single source.
-agent.run('red', { ...settings, threadId: 'id', prior: [], output: z.string() });
+const reopened = approvalAgent.thread({ id: 'id' });
+reopened.pending({ context });
+reopened.resume(decision, { context });
+// @ts-expect-error Pending inspection requires the same context as execution.
+reopened.pending();
 const plain = {
   model: provider,
   tools: { stock: tool({ kind: ToolKind.Read, description: 'stock', inputSchema: z.object({}), execute: () => 1 }) },
@@ -343,9 +341,8 @@ if (projected.finishReason === 'completed') {
 (await ordinary.run('red', { context })).threadId satisfies string;
 (await agent.run('red', settings)).threadId satisfies null;
 const prior = [['Which bottle?', 'Red']] as const;
-// @ts-expect-error A reusable options object must also have a single history source.
-const _mixedHistory: RunOptions = { threadId: 'id', prior };
-(await agent.run('red', { ...settings, threadId: undefined, prior })).threadId satisfies null;
+const history = { prior } satisfies RunOptions;
+(await agent.run('red', { ...settings, ...history })).threadId satisfies null;
 (await agent.runStreamed('red', { ...settings, prior }).result).threadId satisfies null;
 // @ts-expect-error A thread already owns its history.
 ordinary.run('red', { context, prior });

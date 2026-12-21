@@ -17,7 +17,7 @@ handle before running if you need the ID even when the first response is lost.
 const thread = agent.thread();
 const first = await thread.run('A table for four tonight?');
 if (first.finishReason === 'completed') {
-  const next = await agent.run('For six?', { threadId: thread.id });
+  const next = await thread.run('For six?');
   if (next.finishReason === 'completed') console.log(next.text);
 }
 ```
