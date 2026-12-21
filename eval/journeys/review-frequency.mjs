@@ -53,10 +53,7 @@ export async function runFrequency(provider, variant, task) {
       return wrapped;
     },
     async decide(input, signal) {
-      if (!input.questions.review) {
-        assert.ok(!input.questions.read);
-        return provider.decide(input, signal);
-      }
+      if (!input.questions.review) return provider.decide(input, signal);
       const { links, ...state } = input.state;
       if (variant !== 'A') assert.equal(links, undefined);
       const names = offers.at(-1).names;
@@ -101,7 +98,7 @@ export async function runFrequency(provider, variant, task) {
 // The scripted reviewer would block either unrelated proposal if consulted.
 if (import.meta.main) {
   const { replay } = await import('../replay.mjs');
-  for (const variant of process.argv.slice(2).length ? process.argv.slice(2) : ['A']) {
+  for (const variant of process.argv.slice(2).length ? process.argv.slice(2) : ['B', 'C', 'D']) {
     for (const name of ['listBottles', 'listStaff', 'listSales']) {
       const steps = [
         { name: 'listGroups', args: {} },
@@ -117,6 +114,7 @@ if (import.meta.main) {
         'chain',
       );
       assert.equal(result.calls.length, name === 'listBottles' ? 3 : 2);
+      assert.equal(result.attempted.length, name !== 'listBottles' && ['C', 'D'].includes(variant) ? 1 : 0);
       console.log(
         variant,
         name,

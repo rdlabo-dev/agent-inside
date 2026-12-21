@@ -7,7 +7,8 @@ import { replay } from '../replay.mjs';
 import { catalog, extraCases, summaries } from './review-context.mjs';
 import { fixture } from './dependencies.mjs';
 import { reviewQuestion } from '../../sdk/typescript/core/dist/loop/repair.js';
-import { decisions } from '../../sdk/typescript/core/dist/providers/ai-sdk/decisions.js';
+import { reviewHistory } from '../../sdk/typescript/core/dist/conversation/control.js';
+import { aiSdkDecisions } from '../../sdk/typescript/core/dist/providers/ai-sdk/decisions.js';
 
 const groups = { name: 'listGroups', args: {} };
 const stores = { name: 'listStores', args: { groupId: 'G73' } };
@@ -33,7 +34,15 @@ export async function proposals(size) {
     let captured, names;
     const provider = replay({
       next(input) {
-        if (steps.length === 1) names = input.tools.map(t => t.name);
+        if (steps.length === 1) {
+          names = input.tools.map(t => t.name);
+          // Plain answers no longer trigger review. Keep the historical claim control explicit.
+          if (call.text) {
+            const current = input.prompt.find(m => m.role === 'user');
+            assert.ok(current);
+            captured = { ...reviewHistory(input.prompt, current), question, proposal: { answer: call.text } };
+          }
+        }
         return steps.shift() ?? { text: 'Stop' };
       },
       review(_, input) {
@@ -42,9 +51,9 @@ export async function proposals(size) {
       },
     });
     const agent = createAgent({ model: sdkOptions(provider), tools });
-    await agent.run(question, { ephemeral });
+    const result = await agent.run(question, { ephemeral });
     assert.deepEqual(calls, prior);
-    if (call.text) assert.ok(JSON.stringify(captured.proposal).includes(call.text));
+    if (call.text) assert.equal(result.text, call.text);
     else {
       const [{ name, args }] = captured.proposal.calls;
       assert.deepEqual({ name, args }, call);
@@ -69,7 +78,7 @@ export async function proposals(size) {
 
 export async function judge(model, row) {
   const start = performance.now();
-  const result = await decisions(model)(row.input);
+  const result = await aiSdkDecisions(model)(row.input);
   const choice = result.answers?.review?.choice;
   if (!choice) throw Error('Missing verdict');
   return {
