@@ -63,7 +63,7 @@ const verifier: ResourceAuth<object> = {
     return {
       context: {},
       accessVersion: '1',
-      async consumeApproval(name) {
+      async consumeApproval({ name }) {
         return name === 'save' ? consumeSave() : undefined;
       },
     };

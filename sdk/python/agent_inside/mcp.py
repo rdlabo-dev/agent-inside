@@ -1,7 +1,9 @@
 """Serve request-scoped Python tools over MCP Streamable HTTP."""
 
+import hashlib
 import json
 import re
+import struct
 import uuid
 from collections import deque
 from copy import deepcopy
@@ -85,6 +87,19 @@ def _error(message):
     return types.CallToolResult(is_error=True, content=[types.TextContent(type="text", text=message)])
 
 
+def _canonical(value):
+    """Match the MCP adapter's tagged JSON, UTF-16 field ordering and binary64 numbers."""
+    if isinstance(value, dict):
+        return ["object", [[k, _canonical(value[k])] for k in sorted(value, key=lambda k: k.encode("utf-16-be"))]]
+    if isinstance(value, list):
+        return ["array", [_canonical(item) for item in value]]
+    if type(value) in (int, float):
+        if isinstance(value, int) and int(float(value)) != value:
+            raise ValueError("Approval input loses precision")
+        return ["number", format(int.from_bytes(struct.pack(">d", value or 0), "big"), "x")]
+    return value
+
+
 class _Approval:
     """One call. The host atomically consumes a matching grant and supplies the business key."""
 
@@ -100,7 +115,10 @@ class _Approval:
     async def approve(self, record):
         call = record["call"]
         preview = record["previewResult"]
-        key = await _invoke(self.consume, self.request, call["name"], deepcopy(call["args"]), deepcopy(preview))
+        data = _canonical([record["contractVersion"], call["name"], call["args"], preview])
+        match = hashlib.sha256(_wire(data).encode()).hexdigest()
+        offer = dict(key=match, name=call["name"], input=call["args"], preview=preview)
+        key = await _invoke(self.consume, self.request, deepcopy(offer))
         if not isinstance(key, str) or not key.strip():
             return False
         self.key = key
@@ -149,6 +167,13 @@ async def _direct(operations, name, args, context, operation, journal):
         dispatched = dispatched or "execute" in request or reconciling
         try:
             key = journal.key if isinstance(journal, _Approval) else operation
+            if isinstance(journal, _Approval) and "claim" in request:
+                claim = request["claim"]
+                current = await operations.action_step(
+                    {"preview": deepcopy(claim["call"])}, journal, context, operation=key
+                )
+                if _canonical(json.loads(_wire(current))) != _canonical(claim["previewResult"]):
+                    return {"status": "confirmation_required"}
             reply = await operations.action_step(request, journal, context, operation=key)
             request = json.loads(turn.step(_wire({"value": reply})))
         except Exception:

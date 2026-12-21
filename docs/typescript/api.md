@@ -30,6 +30,7 @@ groups turns for one owner and conversation.
 | `agent.thread({ id }?)` | `Thread` | Start a [conversation](conversations.md) or reopen one by ID after checking access |
 | `thread.run(message, options?)`         | `Promise<RunResult>` | Continue with the handle’s ID             |
 | `thread.runStreamed(message, options?)` | `StreamedRun`  | Continue with progress events                       |
+| `thread.pending(options?)` | Promise of an interrupt, unresolved marker or `undefined` | [Restore the approval screen](confirmation.md#restore-the-approval-screen) without running a turn. |
 | `thread.resume(decision, options?)` | `Promise<RunResult>` | With a versioned portable action. [Approve or decline a stored action](confirmation.md) |
 | `thread.recover(runId, options?)` | `Promise<RunResult>` | With checkpoints enabled. [Recover a saved execution](execution.md) |
 | `thread.discard(runId, options?)` | `Promise<boolean>` | With checkpoints enabled. Abandon an unfinished read or pending approval. |

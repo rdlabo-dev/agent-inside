@@ -1,5 +1,5 @@
-import type { AuthenticatedAccess } from './access.js';
-import type { Tools, ToolPreview } from '@agent-inside/core';
+import type { AuthenticatedAccess, RequestAccess } from './access.js';
+import type { Tools } from '@agent-inside/core';
 
 /** Verified user and stable, application-defined identity fields. Supply identifiers only. */
 export interface Principal {
@@ -35,7 +35,7 @@ export interface Access<C extends object> extends Grant {
   /** Only identify operations this member may discover and obtain through additional OAuth consent. */
   stepUp?(context: C, tool: Tool): readonly string[] | undefined;
   /** Use an existing approval journal. Core still requires confirmation when no approval is available. */
-  consumeApproval?(name: string, input: unknown, preview: ToolPreview): Promise<string | undefined>;
+  consumeApproval?: RequestAccess<C>['consumeApproval'];
 }
 
 export interface Policy<C extends object> {

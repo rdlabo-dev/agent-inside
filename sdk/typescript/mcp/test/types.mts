@@ -48,7 +48,7 @@ inventoryOnly.handle(request, { context });
 
 inventoryOnly.handle(request, {
   context,
-  async consumeApproval(name, input, preview) {
+  async consumeApproval({ name, input, preview }) {
     [name, input, preview.revision] satisfies [string, unknown, string];
     return undefined;
   },

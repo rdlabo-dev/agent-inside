@@ -38,6 +38,28 @@ canIssueTokens?: boolean;
 
 Permit the signed-in owner to issue personal tokens within their current scopes.
 
+##### consumeApproval?
+
+```ts
+consumeApproval?: (approval: object) => Promise<string | undefined>;
+```
+
+Use an existing approval journal. Core still requires confirmation when no approval is available.
+
+###### Parameters
+
+| Parameter          | Type                                                                                   |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| `approval`         | \{ `input`: `unknown`; `key`: `string`; `name`: `string`; `preview`: `ToolPreview`; \} |
+| `approval.input`   | `unknown`                                                                              |
+| `approval.key`     | `string`                                                                               |
+| `approval.name`    | `string`                                                                               |
+| `approval.preview` | `ToolPreview`                                                                          |
+
+###### Returns
+
+`Promise`\<`string` \| `undefined`\>
+
 ##### credentialVersion?
 
 ```ts
@@ -67,30 +89,6 @@ readonly scopes: readonly string[];
 [`Grant`](#grant).[`scopes`](#scopes-1)
 
 #### Methods
-
-##### consumeApproval()?
-
-```ts
-consumeApproval?(
-   name: string,
-   input: unknown,
-   preview: ToolPreview
-): Promise<string | undefined>;
-```
-
-Use an existing approval journal. Core still requires confirmation when no approval is available.
-
-###### Parameters
-
-| Parameter | Type          |
-| --------- | ------------- |
-| `name`    | `string`      |
-| `input`   | `unknown`     |
-| `preview` | `ToolPreview` |
-
-###### Returns
-
-`Promise`\<`string` \| `undefined`\>
 
 ##### context()
 

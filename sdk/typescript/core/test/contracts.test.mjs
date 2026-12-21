@@ -849,6 +849,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       if (phase === 'claimed') {
         const { name, version, interruptId } = command;
         conversations.rows.values().next().value.interrupt = { name, version, interruptId, state: phase };
+        assert.deepEqual(await thread.pending(), { status: 'outcome_unknown', interruptId });
       }
       const expected = structuredClone(conversations.rows.values().next().value.interrupt);
       const owner = {};

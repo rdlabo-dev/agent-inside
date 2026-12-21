@@ -192,7 +192,7 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     const client = await connect(
       t,
       createMcpServer({ ...options, maxResultBytes: 256 }),
-      { consumeApproval: async name => name, context: {} },
+      { consumeApproval: async ({ name }) => name, context: {} },
       mode,
     );
     const r = await call(client, 'stock');
@@ -387,7 +387,7 @@ test('modern clients can inspect the validated public output before calling', as
   const client = await connect(
     t,
     createMcpServer({ name: 'shop', version: '1', tools }),
-    { consumeApproval: async name => name, context: {} },
+    { consumeApproval: async ({ name }) => name, context: {} },
     { pin: '2026-07-28' },
   );
   const {
@@ -436,7 +436,7 @@ test('a stock lookup never returns a malformed result and a completed reservatio
   const client = await connect(
     t,
     createMcpServer({ name: 'shop', version: '1', tools }),
-    { consumeApproval: async name => name, context: {} },
+    { consumeApproval: async ({ name }) => name, context: {} },
     { pin: '2026-07-28' },
   );
   const list = await client.listTools();
@@ -479,7 +479,7 @@ test('numeric schema differences cannot hide a successful write or block a valid
   const client = await connect(
     t,
     createMcpServer({ name: 'shop', version: '1', tools }),
-    { consumeApproval: async name => name, context: {} },
+    { consumeApproval: async ({ name }) => name, context: {} },
     { pin: '2026-07-28' },
   );
   const list = await client.listTools();
@@ -528,7 +528,7 @@ test('elicitation only requests a fresh check of an independent host approval', 
       fetch: (u, init) =>
         server.handle(new Request(u, init), {
           context: {},
-          async consumeApproval(_, __, current) {
+          async consumeApproval({ preview: current }) {
             if (!isDeepStrictEqual(current, receipt)) return;
             receipt = undefined;
             return 'one-use';
@@ -718,7 +718,7 @@ test('errors stay private and failed projections never replay a write', async t 
     }),
   };
   const client = await connect(t, createMcpServer({ name: 'shop', version: '1', tools }), {
-    consumeApproval: async name => name,
+    consumeApproval: async ({ name }) => name,
     context: {},
   });
   for (const name of ['broken', 'empty', 'invalidNumber']) {
@@ -791,7 +791,7 @@ test('cancellation during preview prevents an otherwise automatic write', async 
         params: { name: 'reserve', arguments: { wine: 'red' } },
       }),
     }),
-    { consumeApproval: async name => name, context: {} },
+    { consumeApproval: async ({ name }) => name, context: {} },
   );
   const signal = await Promise.race([
     ready,
@@ -1182,7 +1182,7 @@ test('Valibot publishes the input contract and validates before approval on MCP'
   });
   const client = await connect(t, createMcpServer({ name: 'shop', version: '1', tools: { reserve } }), {
     context: {},
-    consumeApproval: async (_, input) => (input.quantity === 2 ? 'approved' : undefined),
+    consumeApproval: async ({ input }) => (input.quantity === 2 ? 'approved' : undefined),
   });
   const [offered] = (await client.listTools()).tools;
   assert.equal(offered.inputSchema.properties.bottles.minimum, 1);
@@ -1271,7 +1271,7 @@ test('validation runs once before paging and failed projections keep writes fina
     }),
   };
   const client = await connect(t, createMcpServer({ name: 'shop', version: '1', tools }), {
-    consumeApproval: async name => name,
+    consumeApproval: async ({ name }) => name,
     context: {},
   });
   assert.deepEqual((await call(client, 'stock')).structuredContent, { quantity: 12 });
@@ -1453,7 +1453,7 @@ test('a bearer action that loses its response after dispatch has an unknown outc
     version: '1',
     auth: {
       async authenticate() {
-        return { consumeApproval: async name => name, context: {}, accessVersion: '1' };
+        return { consumeApproval: async ({ name }) => name, context: {}, accessVersion: '1' };
       },
     },
     tools: {
@@ -1501,7 +1501,7 @@ test('manual MCP grants consume a single receipt for the normalized input and fu
   const approve = () => ({ target: inspected.at(-1), expires: now + 60 });
   const client = await connect(t, server, {
     context,
-    async consumeApproval(name, input, current) {
+    async consumeApproval({ name, input, preview: current }) {
       const target = { ...context, name, input, current };
       inspected.push(target);
       if (!approved || approved.expires <= now || !isDeepStrictEqual(approved.target, target)) return;
@@ -1667,7 +1667,7 @@ test('direct reservation writes recheck bearer access and survive a lost respons
         return {
           context: {},
           accessVersion: '1',
-          async consumeApproval(operation, args, preview) {
+          async consumeApproval({ name: operation, input: args, preview }) {
             if (operation !== name || !isDeepStrictEqual(args, input) || !isDeepStrictEqual(preview, initialPreview))
               return;
             const key = receipt;
@@ -1853,12 +1853,15 @@ test('independent estimates have their own grants even for immediate writes', as
   for (const name of ['reserve', 'preview_internal'])
     await assert.rejects(call(viewer, name), err => err.code === -32602);
   const writer = await connect(t, server, {
-    consumeApproval: async name => name,
+    consumeApproval: async ({ name }) => name,
     context: { write: true, view: false },
   });
   assert.deepEqual((await writer.listTools()).tools.map(x => x.name).sort(), ['reserve']);
   await assert.rejects(call(writer, 'preview_reserve'), err => err.code === -32602);
-  const both = await connect(t, server, { consumeApproval: async name => name, context: { write: true, view: true } });
+  const both = await connect(t, server, {
+    consumeApproval: async ({ name }) => name,
+    context: { write: true, view: true },
+  });
   const descriptions = Object.fromEntries((await both.listTools()).tools.map(x => [x.name, x.description]));
   assert.doesNotMatch(descriptions.preview_reserve, /call reserve directly/);
   assert.equal(descriptions.reserve, 'Reserve');
@@ -2057,7 +2060,7 @@ test('only explicitly projected receipt fields cross MCP', async t => {
         }),
       },
     }),
-    { consumeApproval: async name => (name === 'pending' ? undefined : name), context: {} },
+    { consumeApproval: async ({ name }) => (name === 'pending' ? undefined : name), context: {} },
   );
   for (const name of ['completed', 'projected'])
     assert.deepEqual((await call(client, name)).structuredContent, transport[name]);
@@ -2261,4 +2264,34 @@ test('a preview-enabled direct map preserves MCP access, approval and disclosure
     status: 'completed',
   });
   assert.equal(writes, 1);
+});
+
+test('approval match agrees with Python and binds the contract, normalized input and complete preview', async t => {
+  const keys = [];
+  let revision = 'r1';
+  const change = tool({
+    enabled: true,
+    description: 'Change',
+    inputSchema: z.strictObject({ guests: z.number().int() }),
+    preview: ({ guests }) => ({ summary: 'Change?', revision, changes: { guests: { after: guests } } }),
+    execute: assert.fail,
+  });
+  for (const version of ['1', '2']) {
+    const server = createMcpServer({ name: 'test', version, tools: { change } });
+    const client = await connect(t, server, {
+      context: {},
+      async consumeApproval({ key }) {
+        keys.push(key);
+      },
+    });
+    for (const guests of [3, 3, 4, 3]) {
+      revision = keys.length % 4 === 3 ? 'r2' : 'r1';
+      const result = await call(client, 'change', { guests });
+      assert.equal(result.structuredContent.status, 'confirmation_required');
+      assert.ok(!JSON.stringify(result).includes(keys.at(-1)));
+    }
+  }
+  assert.equal(keys[0], transport.approvalKey);
+  assert.equal(keys[0], keys[1]);
+  assert.equal(new Set(keys).size, 6);
 });

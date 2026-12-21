@@ -38,6 +38,7 @@ or a [custom provider](providers/README.md#implement-the-provider). The provider
 | `agent.thread(id=None)` | Start a [conversation](conversations.md) or reopen one by ID after checking access |
 | `thread.run(question, **options)` | Continue with the handle’s ID |
 | `thread.run_streamed(question, **options)` | Continue with progress events |
+| `thread.pending(context=ctx)` | [Restore the approval screen](confirmation.md#restore-the-approval-screen). Returns an interrupt, unresolved marker or `None`. |
 | `thread.resume(interrupt_id=..., approved=...)` | [Approve or decline a saved action](confirmation.md) |
 | `thread.recover(run_id, **options)` | [Check a saved execution](execution.md) |
 | `thread.discard(run_id, **options)` | Abandon an unfinished read or pending approval |

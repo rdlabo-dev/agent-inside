@@ -320,6 +320,35 @@ class Thread:
         """Run a question with the conversation history and save the exchange on completion."""
         return await self._run(question, options)
 
+    async def pending(self, *, context=None):
+        """Read the live Interrupt, a claimed operation marker or None without dispatching a turn."""
+        try:
+            async with self._session() as row:
+                checkpoint = self._checkpoint
+                operations = self._agent._operations
+                if (
+                    row is None
+                    or not checkpoint
+                    or not checkpoint.get("pending")
+                    or checkpoint.get("version") != operations.version
+                ):
+                    return None
+                names = sorted([entry["name"] async for entry in operations.available(context, writes=True)])
+                if names != self._tools:
+                    return None
+                journal = self._journal_for(row, checkpoint)
+                if journal is None:
+                    return None
+                record = await _invoke(journal.load)
+                if _matching_key(checkpoint, record) != checkpoint["pending"] or record["call"]["name"] not in names:
+                    return None
+                if record["state"] == "claimed":
+                    return {"status": "outcome_unknown", "interrupt_id": checkpoint["interrupt_id"]}
+                if record["state"] == "pending":
+                    return _RecoveryJournal(journal, checkpoint, lambda: self._save(row), None).public_interrupt(record)
+        except _ThreadError:
+            return None
+
     async def resume(self, *, interrupt_id, approved: bool, context=None, limits=None):
         """Approve or decline the exact pending action in this stored conversation. The host rechecks approval."""
         if not _valid_decision(interrupt_id, approved):

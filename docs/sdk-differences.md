@@ -88,6 +88,7 @@ These controls are specific to the execution environment.
 | Store completed text or typed answers | `agent.threads({ conversations })` | `agent.threads(store)` |
 | Save intermediate reads for recovery | `agent.threads({ conversations }, { version, checkpoints: true })` | `agent.threads(store, version=version)` |
 | Restore a saved turn | `thread.recover(runId, { context })` | `thread.recover(run_id, context=shop)` |
+| Restore a preview | `thread.pending({ context })` | `thread.pending(context=shop)` |
 | Answer a preview | `thread.resume({ interruptId, approved }, { context })` | `thread.resume(interrupt_id=key, approved=approved, context=shop)` |
 | Abandon an unfinished checkpoint | `thread.discard(runId, { context })` | `thread.discard(run_id)` |
 

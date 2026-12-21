@@ -23,7 +23,12 @@ import type { Tools, ToolPreview } from '@agent-inside/core';
 export interface RequestAccess<C> {
     challenge?: ((tool: Tools[string]) => Promise<Response | undefined>) | undefined;
     context: C;
-    consumeApproval?: undefined | ((name: string, input: unknown, preview: ToolPreview) => Promise<string | undefined>);
+    consumeApproval?: undefined | ((approval: {
+        key: string;
+        name: string;
+        input: unknown;
+        preview: ToolPreview;
+    }) => Promise<string | undefined>);
 }
 export interface AuthenticatedAccess<C> extends RequestAccess<C> {
     accessVersion: string;

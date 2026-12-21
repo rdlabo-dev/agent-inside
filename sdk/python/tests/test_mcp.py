@@ -69,19 +69,30 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
     async def test_host_consumption_uses_exact_preview_and_private_key(self):
         grants = []
         writes = []
+        revision = "r1"
+        details = {}
 
         @tool(
             enabled=True,
-            preview=lambda guests: dict(summary="Change?", revision="r1", changes={"guests": {"after": guests}}),
+            preview=lambda guests: dict(
+                summary="Change?", revision=revision, changes={"guests": {"after": guests}}, **details
+            ),
         )
         def change(guests: int, *, expected_version, idempotency_key):
             """Change the reservation."""
             writes.append((guests, expected_version, idempotency_key))
             return "saved"
 
-        def consume(request, name, args, preview):
+        keys = []
+
+        def consume(request, offer):
+            nonlocal revision
+            keys.append(offer["key"])
+            name, args, preview = offer["name"], offer["input"], offer["preview"]
             self.assertEqual((name, args, preview["revision"]), ("change", {"guests": 3}, "r1"))
             if grants:
+                if grants[-1] == "stale":
+                    revision = "r2"
                 return grants.pop()
 
         app = create_mcp_server("test", tools=[change], allowed_hosts=["test"], version="1", consume_approval=consume)
@@ -97,6 +108,16 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result["structuredContent"]["status"], expected)
                 self.assertNotIn("private-key", str(result))
             self.assertEqual(writes, [(3, "r1", "private-key")])
+            self.assertEqual(keys, [TRANSPORT["approvalKey"]] * 3)
+            details["warnings"] = ("Check seats",)
+            grants.append("second-key")
+            same = await self.call("change", {"guests": 3})
+            self.assertEqual(same["structuredContent"]["status"], "completed")
+            self.assertNotEqual(keys[-1], TRANSPORT["approvalKey"])
+            grants.append("stale")
+            changed = await self.call("change", {"guests": 3})
+            self.assertEqual(changed["structuredContent"]["status"], "confirmation_required")
+            self.assertEqual(writes, [(3, "r1", "private-key"), (3, "r1", "second-key")])
 
     async def test_unpaged_list_rejects_cursor(self):
         async with self.app.router.lifespan_context(self.app):
