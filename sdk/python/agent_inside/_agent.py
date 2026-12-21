@@ -82,7 +82,7 @@ class Agent:
         return Thread(self, id)
 
     def _names(self, context):
-        return sorted(name for name, fn in self.tools.items() if fn.allowed(context))
+        return [name for name, fn in self.tools.items() if fn.allowed(context)]
 
     async def _drive(self, question, context, opening=None, save=None, token_budget=None, on_progress=None):
         if token_budget is not None and not _token_count(token_budget):
@@ -156,48 +156,51 @@ class Agent:
                 call = cmd["read"]
                 value = {"result": await self.tools[call["name"]].invoke(call["args"], context)}
                 continue
-            history = cmd["history"]
-            if any(not self.tools[row["call"]["name"]].allowed(context) for row in history):
-                raise PermissionError("Access denied")
-            history = [{"user": q, "assistant": a} for q, a in cmd.get("prior", ())] + history
-            if "review" in cmd:
-                description = "Proposed answer"
-                proposal = {"answer": cmd.get("answer")}
-                if "call" in cmd:
-                    proposal = cmd["call"]
-                    fn = self.tools[proposal["name"]]
-                    if not fn.allowed(context):
-                        raise PermissionError("Access denied")
-                    description = self._description(proposal["name"], fn)
-                value = await infer(
-                    self.model.review,
-                    question,
-                    proposal,
-                    history=history,
-                    description=description,
-                    system=cmd["review"],
-                )
-                continue
+            value = await self._model_step(cmd, question, context, infer)
 
-            visible = {name: fn for name, fn in self.tools.items() if fn.allowed(context)}
-            specs = {
-                name: {
-                    "description": self._description(name, fn),
-                    "inputSchema": fn.inputs.model_json_schema(),
-                    "outputSchema": fn.outputs.json_schema(mode="serialization")
-                    if name == fn.__name__
-                    else {"type": "object", "required": ["summary", "changes"]},
-                }
-                for name, fn in visible.items()
+    async def _model_step(self, cmd, question, context, infer):
+        history = cmd["history"]
+        if any(not self.tools[row["call"]["name"]].allowed(context) for row in history):
+            raise PermissionError("Access denied")
+        history = [{"user": q, "assistant": a} for q, a in cmd.get("prior", ())] + history
+        if "review" in cmd:
+            description = "Proposed answer"
+            proposal = {"answer": cmd.get("answer")}
+            if "call" in cmd:
+                proposal = cmd["call"]
+                fn = self.tools[proposal["name"]]
+                if not fn.allowed(context):
+                    raise PermissionError("Access denied")
+                description = self._description(proposal["name"], fn)
+            return await infer(
+                self.model.review,
+                question,
+                proposal,
+                history=history,
+                description=description,
+                system=cmd["review"],
+            )
+
+        visible = {name: fn for name, fn in self.tools.items() if fn.allowed(context)}
+        specs = {
+            name: {
+                "description": self._description(name, fn),
+                "inputSchema": fn.inputs.model_json_schema(),
+                "outputSchema": fn.outputs.json_schema(mode="serialization")
+                if name == fn.__name__
+                else {"type": "object", "required": ["summary", "changes"]},
             }
-            value = await infer(self.model.generate, question, tools=specs, system=cmd["generate"], history=history)
-            if isinstance(value, dict) and "calls" in value:
-                try:
-                    (call,) = value["calls"]
-                    visible[call["name"]].inputs.model_validate(call["args"])
-                    value = {"calls": [{"name": call["name"], "args": call["args"]}]}
-                except (ValueError, TypeError, KeyError):
-                    value = None
+            for name, fn in visible.items()
+        }
+        value = await infer(self.model.generate, question, tools=specs, system=cmd["generate"], history=history)
+        if isinstance(value, dict) and "calls" in value:
+            try:
+                (call,) = value["calls"]
+                visible[call["name"]].inputs.model_validate(call["args"])
+                return {"calls": [{"name": call["name"], "args": call["args"]}]}
+            except (ValueError, TypeError, KeyError):
+                return None
+        return value
 
 
 class Thread:

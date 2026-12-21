@@ -83,7 +83,9 @@ fn conflict() -> Value {
 impl Session {
     fn load(input: &Value) -> Option<Self> {
         let id = input["id"].as_str()?.to_owned();
-        let tools: Vec<String> = serde_json::from_value(input["tools"].clone()).ok()?;
+        let mut tools: Vec<String> = serde_json::from_value(input["tools"].clone()).ok()?;
+        // Compare membership independently of host registration order and string collation.
+        tools.sort_unstable();
         let actions: std::collections::BTreeMap<String, bool> =
             serde_json::from_value(input["actions"].clone()).ok()?;
         let version = input["version"].as_str().map(str::to_owned);
@@ -99,7 +101,8 @@ impl Session {
                 action: None,
             },
             (data, false) => {
-                let saved: Row = serde_json::from_value(data.clone()).ok()?;
+                let mut saved: Row = serde_json::from_value(data.clone()).ok()?;
+                saved.tools.sort_unstable();
                 if saved.id != id || saved.tools != tools || saved.version != version {
                     return None;
                 }
@@ -115,14 +118,19 @@ impl Session {
         })
     }
 
+    fn preview_target<'a>(&self, name: &'a str) -> Option<&'a str> {
+        name.strip_prefix("preview_")
+            .filter(|n| self.actions.get(*n) == Some(&true))
+    }
+
     pub fn needs_answer_check(&self, history: &[Value]) -> bool {
         !self.actions.is_empty()
             && (history.is_empty()
                 || history.iter().any(|item| {
                     item["call"]["name"]
                         .as_str()
-                        .and_then(|name| name.strip_prefix("preview_"))
-                        .is_some_and(|name| self.actions.get(name) == Some(&true))
+                        .and_then(|name| self.preview_target(name))
+                        .is_some()
                 }))
     }
 
@@ -252,8 +260,7 @@ impl Turn {
             let target = if s.actions.contains_key(name) {
                 Some(name)
             } else {
-                name.strip_prefix("preview_")
-                    .filter(|n| s.actions.get(*n) == Some(&true))
+                s.preview_target(name)
             };
             if let Some(action) = target {
                 self.phase = Phase::Preview(call.clone(), name != action);
@@ -383,6 +390,16 @@ mod tests {
         open["nextId"] = json!("two");
         open["decision"] = json!({"approved":true,"interruptId":"one"});
         open
+    }
+
+    #[test]
+    fn reopening_checks_tool_membership_not_registration_order() {
+        let mut open = pending();
+        open["saved"]["tools"] = json!(["book", "stock"]);
+        open["tools"] = json!(["stock", "book"]);
+        assert!(Turn::new().advance(open.clone()).get("preview").is_some());
+        open["tools"] = json!(["sales", "book"]);
+        assert_eq!(Turn::new().advance(open), conflict());
     }
 
     #[test]

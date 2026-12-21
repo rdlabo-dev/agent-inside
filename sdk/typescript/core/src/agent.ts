@@ -1,16 +1,22 @@
-import type { JSONSchema7 } from 'json-schema'
+import type { LanguageModelV4 } from '@ai-sdk/provider'
+import { modelRequest, modelResponse, type Call, type Inference } from './provider.js'
 import { serve } from './http.js'
 import { handlers } from './tool.js'
 import { conversation, type ThreadStorage } from './thread.js'
-import type { LanguageModelV4, LanguageModelV4Prompt, JSONValue } from '@ai-sdk/provider'
 import type { Read, Access, Action } from './tool.js'
 
 function tokenCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
-type Call = { name: string; args: Record<string, JSONValue> }
-type Entry = { call: Call; result: JSONValue }
+function addUsage(total: number | undefined, usage: Awaited<ReturnType<LanguageModelV4['doGenerate']>>['usage']) {
+  const incoming = usage?.inputTokens?.total
+  const outgoing = usage?.outputTokens?.total
+  if (total === undefined || !tokenCount(incoming) || !tokenCount(outgoing)) return undefined
+  const next = total + incoming + outgoing
+  return tokenCount(next) ? next : undefined
+}
+
 export type Interrupt = {
   interruptId: string
   expiresAt: number
@@ -40,31 +46,10 @@ type Command =
   | { execute: Call; expectedVersion: string; idempotencyKey: string }
   | { interrupt: Interrupt }
   | { empty: true }
-  | { generate: string; history: Entry[] }
-  | { review: string; history: Entry[]; call: Call }
-  | { review: string; history: Entry[]; answer: string }
+  | Inference
   | { read: Call }
   | { complete: string; status?: Status }
   | { stop: 'error' | 'max_steps' | 'limit' | 'thread_conflict' | 'outcome_unknown' }
-
-function prompt(system: string, question: string, history: Entry[], prior: [string, string][] = []) {
-  const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }]
-  for (const [user, assistant] of prior) {
-    messages.push(
-      { role: 'user', content: [{ type: 'text', text: user }] },
-      { role: 'assistant', content: [{ type: 'text', text: assistant }] },
-    )
-  }
-  messages.push({ role: 'user', content: [{ type: 'text', text: question }] })
-  for (const [index, { call, result }] of history.entries()) {
-    const ref = { toolCallId: 'read' + index, toolName: call.name }
-    messages.push(
-      { role: 'assistant', content: [{ type: 'tool-call', ...ref, input: call.args }] },
-      { role: 'tool', content: [{ type: 'tool-result', ...ref, output: { type: 'json', value: result } }] },
-    )
-  }
-  return messages
-}
 
 export function createAgent<C extends object = object>({
   model,
@@ -94,20 +79,10 @@ export function createAgent<C extends object = object>({
     if (!tool?.allowed(context)) throw new Error('Access denied')
     return tool[handlers]
   }
-  const describe = (name: string, tool: Read<C> | Action<C>) => {
-    if (handlers in tool)
-      return actions.has(name)
-        ? 'Request a change requiring approval: ' + tool.description
-        : 'Estimate only, without changing anything: ' +
-            tool.description +
-            '; returns summary, changes and optional warnings'
-    return tool.description
-  }
   const names = (context: C) =>
     [...catalog]
       .filter(([, t]) => t.allowed(context))
       .map(([n]) => n)
-      .sort()
   async function drive(
     question: string,
     context: C,
@@ -122,21 +97,6 @@ export function createAgent<C extends object = object>({
     const { Turn } = await import('../dist/turn.js')
     const encoder = new TextEncoder()
     const questionBytes = encoder.encode(question).length
-    async function generate(options: Parameters<LanguageModelV4['doGenerate']>[0]) {
-      signal?.throwIfAborted()
-      if (!Turn.allows(questionBytes, encoder.encode(JSON.stringify(options)).length, total, tokenBudget))
-        return null
-      onProgress?.(options.tools ? 'generate' : 'review')
-      signal?.throwIfAborted()
-      const result = await model.doGenerate({ ...options, abortSignal: signal })
-      const a = result.usage?.inputTokens?.total,
-        b = result.usage?.outputTokens?.total
-      const next = total !== undefined && tokenCount(a) && tokenCount(b) ? total + a + b : undefined
-      total = tokenCount(next) ? next : undefined
-      const reason = result.finishReason?.unified
-      if (reason && reason !== 'stop' && !(options.tools && reason === 'tool-calls')) return []
-      return result.content
-    }
     async function loop(): Promise<Result> {
       const turn = new Turn()
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined
@@ -146,7 +106,7 @@ export function createAgent<C extends object = object>({
           signal?.throwIfAborted()
           if (session && JSON.stringify(names(context)) !== JSON.stringify(session.open.tools))
             throw new Error('Access denied')
-          const cmd: Command & { prior?: [string, string][]; save?: unknown } = JSON.parse(
+          const cmd: Command & { save?: unknown } = JSON.parse(
             turn.step(JSON.stringify(input)),
           )
           if (cmd.save) await session!.save(cmd.save)
@@ -194,63 +154,19 @@ export function createAgent<C extends object = object>({
           }
           if (cmd.history.some(({ call }) => !catalog.get(call.name)?.allowed(context)))
             throw new Error('Access denied')
-          if ('review' in cmd) {
-            const tool = 'call' in cmd ? catalog.get(cmd.call.name) : undefined
-            if ('call' in cmd && !tool?.allowed(context)) throw new Error('Access denied')
-            const messages = prompt(cmd.review, question, cmd.history, cmd.prior)
-            messages.push({
-              role: 'user',
-              content: [
-                {
-                  type: 'text',
-                  text: JSON.stringify(
-                    'call' in cmd
-                      ? { proposal: cmd.call, description: describe(cmd.call.name, tool!) }
-                      : { answer: cmd.answer },
-                  ),
-                },
-              ],
-            })
-            const content = await generate({ prompt: messages })
-            if (!content) return { finishReason: 'limit', text: null }
-            const verdict = content.filter(part => part.type !== 'reasoning')
-            input = verdict.length === 1 && verdict[0].type === 'text' ? verdict[0].text.trim() : null
-            continue
-          }
-          const visible = new Map([...catalog].filter(([, tool]) => tool.allowed(context)))
-          const content = await generate({
-            prompt: prompt(cmd.generate, question, cmd.history, cmd.prior),
-            tools: [...visible].map(([name, tool]) => ({
-              type: 'function',
-              name,
-              description:
-                describe(name, tool) +
-                (handlers in tool && !actions.has(name)
-                  ? ''
-                  : '\nOutput: ' + JSON.stringify(tool.outputSchema.toJSONSchema())),
-              inputSchema: tool.inputSchema.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
-            })),
-          })
-          if (!content) return { finishReason: 'limit', text: null }
-          const calls = content.filter(p => p.type === 'tool-call')
-          input = null
-          if (!calls.length)
-            input = {
-              text: content
-                .filter(p => p.type === 'text')
-                .map(p => p.text)
-                .join(''),
-            }
-          else if (calls.length === 1 && !calls[0].providerExecuted) {
-            const { toolName: name, input: raw } = calls[0]
-            let args: unknown
-            try {
-              args = JSON.parse(raw)
-            } catch {
-              continue
-            }
-            if (visible.get(name)?.inputSchema.safeParse(args).success) input = { calls: [{ name, args }] }
-          }
+          if ('call' in cmd && !catalog.get(cmd.call.name)?.allowed(context)) throw new Error('Access denied')
+          const visible = 'generate' in cmd
+            ? new Map([...catalog].filter(([, tool]) => tool.allowed(context)))
+            : catalog
+          const options = modelRequest(cmd, question, visible, actions)
+          signal?.throwIfAborted()
+          const bytes = encoder.encode(JSON.stringify(options)).length
+          if (!Turn.allows(questionBytes, bytes, total, tokenBudget)) return { finishReason: 'limit', text: null }
+          onProgress?.('generate' in cmd ? 'generate' : 'review')
+          signal?.throwIfAborted()
+          const result = await model.doGenerate({ ...options, abortSignal: signal })
+          total = addUsage(total, result.usage)
+          input = modelResponse(cmd, result, visible)
         }
       } finally {
         turn.free()

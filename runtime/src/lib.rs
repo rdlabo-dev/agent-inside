@@ -68,16 +68,18 @@ impl Turn {
             return json!({"stop":"error"}).to_string();
         };
         let mut cmd = self.advance(input);
-        if (cmd.get("generate").is_some() || cmd.get("review").is_some())
-            && cmd.to_string().len() > LIMIT
-        {
+        let wire = cmd.to_string();
+        if cmd.get("generate").is_none() && cmd.get("review").is_none() {
+            return wire;
+        }
+        if wire.len() > LIMIT {
+            self.phase = Phase::Done;
             return json!({"stop":"limit"}).to_string();
         }
-        if let Some(session) = &self.session
-            && (cmd.get("generate").is_some() || cmd.get("review").is_some())
-        {
-            cmd["prior"] = session.prior();
-        }
+        let Some(session) = &self.session else {
+            return wire;
+        };
+        cmd["prior"] = session.prior();
         cmd.to_string()
     }
 }
