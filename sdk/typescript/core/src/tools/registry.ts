@@ -14,7 +14,7 @@ import { displaySchema, inspectAction } from './preview.js';
 import { pageToolResult, pagedInput, pagedOutput } from './result-page.js';
 import type { SchemaView } from './schema.js';
 import type { ActionContext, ToolContext } from '../types/tool.js';
-import { policy, policyText } from '../wasm.js';
+import { chatPreviews, type PreviewPair } from './chat-previews.js';
 import { availability } from './access.js';
 import { checkKeys } from '../utils/options.js';
 import { AccessRevoked, available, type Availability, pairedDescription, operationKeys } from './contract.js';
@@ -22,7 +22,6 @@ import { bindOperation, previewRead, ToolKind, type Operation } from './define.j
 
 // Only actions that opt into chat consultation have a derived read.
 const consultations = new WeakMap<object, Resolved>();
-type PreviewPair = { read: string; action: string; description: string; pairedRead: string; pairedAction: string };
 
 export const publicOutput = Symbol('public output schema');
 export const bind = Symbol('bind operation');
@@ -378,10 +377,7 @@ export function toolEntries<T extends object>(tools: Record<string, T>) {
   }
   if (!entries.some(({ action }) => action)) return entries.map(({ name, entry }) => resolve(name, entry));
 
-  const core = policy(JSON.stringify(entries.map(({ name, action }) => [name, action?.description])));
-  const generated: PreviewPair[] | string = JSON.parse(policyText(core, core.chat_previews()));
-  if (typeof generated === 'string') throw new TypeError('Duplicate tool: ' + generated);
-  const pairs = new Map(generated.map(pair => [pair.action, pair]));
+  const pairs = chatPreviews(entries);
   return entries.flatMap(({ name, entry, action }) => {
     const pair = pairs.get(name);
     if (!pair || action?.kind !== ToolKind.Action) return [resolve(name, entry)];

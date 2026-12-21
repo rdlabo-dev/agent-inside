@@ -10,6 +10,13 @@ controlling what happens.
 
 **More capability, less to learn, less to do.**
 
+**Start small. Grow without rewriting.** Make the first useful example
+self-contained and runnable without credentials or network access. Reuse
+that code as the app grows. Prefer platform standards, native language
+conventions and types inferred from existing definitions. Keep optional
+features optional to install, load and learn. Measure what developers
+install, load, write and maintain. Keep shared decisions in Rust.
+
 When writing or reviewing **every PR**, ask what people can accomplish
 and what they need to learn or do before and after the change. Check both
 sides.

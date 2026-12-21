@@ -45,7 +45,7 @@ export async function parseReply(
     if (title !== undefined && (typeof title !== 'string' || !title.trim())) throw new TypeError();
     if (typeof interruptId !== 'string' || !interruptId.trim() || text !== fields.summary) throw new TypeError();
     // Only an approval needs the shared Rust display validator.
-    const { validateDisplay } = await import('../tools/preview.js');
+    const { validateDisplay } = await import('../tools/preview-validation.js');
     const { summary, changes, warnings } = validateDisplay({ changes: {}, ...fields });
     const interrupt = {
       interruptId,

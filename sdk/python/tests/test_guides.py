@@ -38,6 +38,12 @@ CONVERSATION = json.loads(
 
 
 class Guides(unittest.IsolatedAsyncioTestCase):
+    def test_offline_quickstart(self):
+        guide = (Path(__file__).resolve().parents[3] / "docs/python/README.md").read_text(encoding="utf-8")
+        lookup, agent = re.findall(r"^```python\n(.*?)^```", guide, re.M | re.S)[:2]
+        output = subprocess.check_output([sys.executable, "-I", "-c", lookup + agent], encoding="utf-8")
+        self.assertEqual(output.splitlines(), ["5 to 9 pm", "5 to 9 pm"])
+
     def test_offline_examples_match_shared_guide(self):
         root = Path(__file__).resolve().parents[3]
         guide = (root / "docs/README.md").read_text(encoding="utf-8")

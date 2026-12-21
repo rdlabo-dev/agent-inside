@@ -1,20 +1,8 @@
-import { policy } from '../wasm.js';
-import { canonicalJson, encode } from '../utils/json.js';
+import { canonicalJson } from '../utils/json.js';
 import { AccessRevoked, available, type Availability } from './contract.js';
 import type { ToolContext } from '../types/tool.js';
-
-type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
-type Change =
-  | { readonly before: JsonValue; readonly after?: JsonValue }
-  | { readonly before?: JsonValue; readonly after: JsonValue };
-
-/** A read-only account of the effects the host can commit at this revision. */
-export interface ToolPreview {
-  readonly revision: string;
-  readonly summary: string;
-  readonly changes: Readonly<Record<string, Change>>;
-  readonly warnings?: readonly string[];
-}
+import type { ToolPreview } from './preview-validation.js';
+export type { ToolPreview } from './preview-validation.js';
 
 export type HostApproval = NonNullable<import('./adapter.js').InvocationOptions<ToolPreview>['consumeApproval']>;
 
@@ -29,8 +17,6 @@ export type ActionPolicy<I, C> =
   | { approval?: Requirement<I, C>; preview: Preview<I, C>; previewInChat?: never }
   /** Explicitly share the display as a read-only chat tool. */
   | { approval?: Requirement<I, C>; previewInChat: Preview<I, C>; preview?: never };
-
-type Display = Omit<ToolPreview, 'revision'>;
 
 // The validated snapshot is already JSON. Only protocol bindings need its schema.
 export function displaySchema() {
@@ -61,27 +47,13 @@ export function displaySchema() {
   };
 }
 
-function snapshotPreview(value: unknown, withRevision: boolean) {
-  // Only inspect data descriptors. Never execute getters or toJSON during approval.
-  const json = encode(value);
-  if (!policy(json).valid_preview(withRevision))
-    throw new TypeError(withRevision ? 'Invalid tool preview' : 'Invalid preview display');
-  return JSON.parse(json);
-}
-
-export function validatePreview(value: unknown): ToolPreview {
-  return snapshotPreview(value, true);
-}
-
-export function validateDisplay(value: unknown): Display {
-  return snapshotPreview(value, false);
-}
-
 export async function inspectAction<I, C>(
   options: ActionPolicy<I, C> & { enabled?: Availability<C> },
   args: I,
   request: ToolContext<C>,
 ) {
+  const validator = options.preview && (await import('./preview-validation.js'));
+  request.abortSignal?.throwIfAborted();
   if (!available(options.enabled, request.context)) throw new AccessRevoked();
   const requirement =
     typeof options.approval === 'function'
@@ -89,7 +61,8 @@ export async function inspectAction<I, C>(
       : (options.approval ?? 'required');
   request.abortSignal?.throwIfAborted();
   if (requirement !== 'required' && requirement !== 'not_required') throw new TypeError('Invalid approval requirement');
-  const preview = options.preview && validatePreview(await options.preview(structuredClone(args), { ...request }));
+  const preview =
+    options.preview && validator!.validatePreview(await options.preview(structuredClone(args), { ...request }));
   request.abortSignal?.throwIfAborted();
   return { requirement, preview };
 }

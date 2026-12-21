@@ -749,8 +749,7 @@ export type Projection<Result, Input = Fields> = {
     toModelOutput: (result: Result) => NoInfer<Input> | Promise<NoInfer<Input>>;
 };
 
-// tools/preview.d.ts
-import type { ToolContext } from '../types/tool.js';
+// tools/preview-validation.d.ts
 type JsonValue = string | number | boolean | null | readonly JsonValue[] | {
     readonly [key: string]: JsonValue;
 };
@@ -767,6 +766,11 @@ export interface ToolPreview {
     readonly changes: Readonly<Record<string, Change>>;
     readonly warnings?: readonly string[];
 }
+
+// tools/preview.d.ts
+import type { ToolContext } from '../types/tool.js';
+import type { ToolPreview } from './preview-validation.js';
+export type { ToolPreview } from './preview-validation.js';
 type ApprovalRequirement = 'required' | 'not_required';
 type Requirement<I, C> = (input: I, context: ToolContext<C>) => ApprovalRequirement | Promise<ApprovalRequirement>;
 type Preview<I, C> = (input: I, context: ToolContext<C>) => ToolPreview | Promise<ToolPreview>;

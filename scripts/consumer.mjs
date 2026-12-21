@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { build } from 'esbuild';
+import { gzipSync } from 'node:zlib';
 import { checkAuthBundle, checkWorker } from './worker-consumer.mjs';
 import { checkPackage, packWorkspaces, pinned } from './packages.mjs';
 
@@ -82,6 +83,46 @@ function checkToolContract(cwd, sdk) {
     );
   }
   execFileSync(process.execPath, ['contract.mjs'], { cwd, stdio: 'inherit' });
+}
+
+// Follow static imports only. Approval and large pages may load Wasm later.
+async function checkInitialLoad(cwd, entry, target) {
+  const { metafile, outputFiles } = await build({
+    absWorkingDir: cwd,
+    entryPoints: [entry + '.mts'],
+    platform: target === 'workerd' ? 'neutral' : target,
+    conditions: target === 'workerd' ? ['workerd'] : [],
+    external: ['*.wasm', 'ai', 'zod', '@ai-sdk/*'],
+    bundle: true,
+    format: 'esm',
+    splitting: true,
+    minify: true,
+    outdir: 'out',
+    metafile: true,
+    write: false,
+  });
+  const initial = new Set(['out/' + entry + '.js']);
+  for (const path of initial) {
+    const { inputs, imports } = metafile.outputs[path];
+    assert.ok(
+      !Object.keys(inputs).some(file => file.endsWith('/embedded.js') || file.endsWith('.wasm')),
+      entry + ' loaded the turn runtime on ' + target,
+    );
+    for (const dep of imports) {
+      if (dep.kind !== 'import-statement') continue;
+      assert.ok(!dep.external, entry + ' requires ' + dep.path);
+      initial.add(dep.path);
+    }
+  }
+  let total = 0,
+    eager = 0;
+  for (const file of outputFiles) {
+    const size = gzipSync(file.contents).length;
+    total += size;
+    if (initial.has('out/' + basename(file.path))) eager += size;
+  }
+  assert.ok(eager > 0);
+  console.log(target, entry, 'gzip JS bytes (initial / total)', eager, total);
 }
 
 const consumers = {
@@ -225,26 +266,21 @@ try {
         join(cwd, 'client.mts'),
         "import {createAgentClient} from '@agent-inside/core/client'; const client=createAgentClient({endpoint:'/chat'}); const reply=await client.send('red'); if(reply.finishReason==='completed') reply.data.text.toUpperCase(); else reply.interrupt.summary.toUpperCase();",
       );
-      // Bundle only the initial browser request, excluding on-demand imports.
-      const { metafile } = await build({
-        absWorkingDir: cwd,
-        entryPoints: ['client.mts'],
-        bundle: true,
-        format: 'esm',
-        splitting: true,
-        outdir: 'browser',
-        metafile: true,
-        write: false,
-      });
-      const initial = new Set(['browser/client.js']);
-      for (const path of initial) {
-        const { inputs, imports } = metafile.outputs[path];
-        assert.ok(
-          !Object.keys(inputs).some(file => file.endsWith('/embedded.js') || file.endsWith('.wasm')),
-          'Ordinary chat loaded the approval runtime',
-        );
-        for (const dependency of imports) if (dependency.kind === 'import-statement') initial.add(dependency.path);
+      const offline = text => Array.from(text.matchAll(/^```javascript\r?\n([\s\S]*?)^```/gm), m => m[1]);
+      const [read, agent, http] = offline(readFileSync('docs/typescript/README.md', 'utf8'));
+      assert.equal(read, offline(readFileSync(join(cwd, 'node_modules/@agent-inside/core/README.md'), 'utf8'))[0]);
+      for (const example of [agent, agent.slice(0, agent.indexOf('const turn =')) + http]) {
+        const output = execFileSync(process.execPath, ['--input-type=module', '-e', read + example], {
+          cwd,
+          encoding: 'utf8',
+        });
+        assert.deepEqual(output.trim().split(/\r?\n/), ['5 to 9 pm', '5 to 9 pm']);
       }
+      writeFileSync(join(cwd, 'read.mts'), read);
+      for (const target of ['browser', 'node', 'workerd']) {
+        await checkInitialLoad(cwd, 'read', target);
+      }
+      await checkInitialLoad(cwd, 'client', 'browser');
       compile(
         cwd,
         '--exactOptionalPropertyTypes',
@@ -253,6 +289,7 @@ try {
         'provider.mts',
         'thread-store.ts',
         'client.mts',
+        'read.mts',
         'imports.mts',
       );
       execFileSync(process.execPath, ['core-only.mjs'], { cwd });
@@ -288,6 +325,20 @@ try {
       assert.ok(first, 'Document the first conversation in a JavaScript block');
       assert.doesNotMatch(first, /from ['"]\./, 'The first conversation must work outside the checkout');
       writeFileSync(join(cwd, 'first.mts'), first);
+      const [typed, client] = Array.from(
+        readFileSync('docs/typescript/structured.md', 'utf8').matchAll(/^```ts\r?\n([\s\S]*?)^```/gm),
+        m => m[1],
+      );
+      writeFileSync(
+        join(cwd, 'typed.mts'),
+        `
+        import { createAgentClient } from '@agent-inside/core/client';
+        ${first.slice(0, first.indexOf('const turn ='))}
+        ${typed}
+        ${client}
+        }
+      `,
+      );
       const toolsGuide = readFileSync('docs/typescript/tools.md', 'utf8');
       function toolExample(heading, guide = toolsGuide) {
         const section = guide.split('## ' + heading + '\n')[1]?.split('\n## ')[0];
@@ -480,6 +531,7 @@ try {
             'invocation.mts',
             'first.mts',
             'lookup.mts',
+            'typed.mts',
             'approval-client.mts',
             'http.mts',
             'once.mts',
