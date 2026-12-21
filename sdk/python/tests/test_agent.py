@@ -6,7 +6,8 @@ from enum import IntEnum
 from pathlib import Path
 from typing import Literal, NotRequired, TypedDict
 
-from agent_inside import Agent, Metered, ProviderFailure, Result, ToolKind, Usage, tool
+from agent_inside import Agent, Metered, ProviderFailure, ToolKind, tool
+from agent_inside._contracts import Result, Usage
 from thread_store import PendingJournal, action_thread, memory_store
 
 

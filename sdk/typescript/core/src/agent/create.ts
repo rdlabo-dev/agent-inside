@@ -8,7 +8,6 @@ import { checkKeys, type ExactKeys } from '../utils/options.js';
 import type { ModelFacts } from '../types/runtime.js';
 import type { ToolOperation } from '../tools/registry.js';
 export type { Provider };
-type PortableOptions<C extends object> = { model: AgentOptions['model']; tools?: Record<string, ToolOperation<C>> };
 type Options = ThreadStorage & ModelFacts;
 /** Direct model and named tools shared across runs. */
 type DirectOptions<C extends object = object, N extends string = string> = {
@@ -21,39 +20,26 @@ export type AgentOptions<C extends object = object, N extends string = string> =
   DirectOptions<C, N> | SdkOptions<C, N>
 ) &
   Options;
+type Connection = Options & {
+  model: AgentOptions['model'];
+  tools?: object;
+  decide?: SdkSettings['decide'];
+};
+type Catalog<C extends object> = { tools?: Record<string, ToolOperation<C>> };
+type SupportedTools = Catalog<object> | Catalog<never> | SdkOptions | SdkOptions<never>;
+
 /**
  * Connect a model to optional tools once, then reuse the agent with each caller's context.
  * @param input - The model, tools and optional conversation storage. Supply a storage version for approvals.
  * @since 0.1.0
  */
-export function createAgent<
-  const O extends Options & { model: AgentOptions['model']; tools?: object; decide?: SdkSettings['decide'] },
->(
+export function createAgent<const O extends Connection>(
   input: O &
-    (object extends O['tools']
-      ? unknown
-      : O extends PortableOptions<object> | PortableOptions<never>
-        ? unknown
-        : never) &
+    (object extends O['tools'] ? unknown : O extends SupportedTools ? unknown : never) &
     StorageFor<O> &
-    ExactKeys<O, DirectOptions & Options> &
-    (O['model'] extends Models ? { model: ExactKeys<O['model'], Models> } : unknown),
-): Agent<ThreadContext<O>, StorageMode<O>>;
-/** Connect an AI SDK model or three tiers. Omit decide to use the routine model for judgments. */
-export function createAgent<const O extends Options & SdkSettings & { tools?: object }>(
-  input: O &
-    (object extends O['tools'] ? unknown : O extends SdkOptions | SdkOptions<never> ? unknown : never) &
-    StorageFor<O> &
-    ExactKeys<O, SdkOptions & Options> &
-    (O['model'] extends Models ? { model: ExactKeys<O['model'], Models> } : unknown),
-): Agent<ThreadContext<O>, StorageMode<O>>;
-// Preserve forwarding through a library that accepts either connection.
-export function createAgent<const O extends AgentOptions | AgentOptions<never>>(
-  input: O &
     ExactKeys<O, AgentOptions> &
-    StorageFor<O> &
     ExactKeys<Exclude<O, SdkSettings>, DirectOptions & Options> &
-    (AgentOptions['model'] extends O['model'] ? unknown : never),
+    (O['model'] extends Models ? { model: ExactKeys<O['model'], Models> } : unknown),
 ): Agent<ThreadContext<O>, StorageMode<O>>;
 export function createAgent(input: AgentOptions): unknown {
   const { model, tools } = input;

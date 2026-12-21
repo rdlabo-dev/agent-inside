@@ -1,7 +1,7 @@
-"""Local Python host for the shared Rust turn core."""
+"""Applications register typed functions directly or attach a policy with tool."""
 
 from ._agent import Agent
-from ._contracts import Interrupt, Metered, ProviderFailure, Result, Usage
+from ._contracts import Metered, ProviderFailure
 from ._tools import ToolKind, tool
 
-__all__ = ["Agent", "Interrupt", "Metered", "ProviderFailure", "Result", "Usage", "ToolKind", "tool"]
+__all__ = ["Agent", "tool", "ToolKind", "Metered", "ProviderFailure"]
