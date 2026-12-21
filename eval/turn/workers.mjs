@@ -15,7 +15,7 @@ const instructions =
   'Read each requested count once. When the evidence is complete, call answer_question. ' +
   'Set message to a JSON string with only the requested integer fields (active, guests, pending, cancelled). ' +
   'If the date or week is unclear, skip all reads and call ask_user. Set message to the JSON string ' +
-  '{"ask":"date"} or {"ask":"week"} for the missing detail. Set options to [] and clarification to "none". ' +
+  '{"ask":"date"} or {"ask":"week"} for the missing detail. ' +
   'Use a compact JSON object in message even for a single number. Omit spaces, prose and Markdown.';
 
 // Invalid proposals can stop a turn before it returns a usage object.
@@ -44,8 +44,7 @@ function proposal({ name, args }) {
   };
   if (Object.values(ReplyTool).includes(name) && typeof args?.message === 'string')
     entry.message = args.message.slice(0, 1200);
-  if (name === ReplyTool.Ask)
-    entry.freeText = Array.isArray(args?.options) && !args.options.length && args.clarification === 'none';
+  if (name === ReplyTool.Ask) entry.freeText = typeof args?.message === 'string' && Object.keys(args).length === 1;
   return entry;
 }
 
@@ -125,7 +124,7 @@ async function runCase(task, engine, { binding, gateway, model, limits }, wire) 
           ? {
               next: () => ({
                 name: 'ask_user',
-                args: { message: JSON.stringify(task.expected), options: [], clarification: 'none' },
+                args: { message: JSON.stringify(task.expected) },
               }),
             }
           : script(task, calls, limits.maxParallelReads),

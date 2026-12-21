@@ -361,7 +361,6 @@ test('correct figures cannot hide a question or a blocker', async () => {
               usage: { input_tokens: 1, output_tokens: 1 },
             };
           const args = { message: '{"active":3}' };
-          if (name === 'ask_user') Object.assign(args, { options: [], clarification: 'none' });
           const call = read ? { name, arguments: JSON.stringify(args) } : { name: 'active', arguments: '{"day":0}' };
           read = true;
           return {
@@ -593,7 +592,6 @@ test('terminal questions and blockers complete without another review', async ()
           next(body) {
             trace.offered.push(body.tools.map(t => t.name));
             const args = { message: 'Which day?' };
-            if (name === 'ask_user') Object.assign(args, { options: [], clarification: 'none' });
             return { name, args };
           },
           review(_, { questions }) {
@@ -809,7 +807,7 @@ test('rejected steps add recovery guidance with or without a read catalog', asyn
             if (reason === 'clarify')
               return {
                 name: 'ask_user',
-                args: { message: 'Which day?', options: [], clarification: 'none' },
+                args: { message: 'Which day?' },
               };
             if (reason === 'blocked') return { name: 'explain_blocker', args: { message: 'Unavailable' } };
             return { text: 'Done' };

@@ -141,7 +141,7 @@ test('reply tools see only the current turn context on direct, HTTP and thread c
       return {
         status: 'calls',
         tokens: 2,
-        calls: [{ name: ReplyTool.Ask, args: { message: 'red or blue?', options: ['red', 'blue'] } }],
+        calls: [{ name: ReplyTool.Ask, args: { message: 'red or blue?' } }],
       };
     },
   };
@@ -201,7 +201,6 @@ test('typed clarification and blocker replies retry invalid JSON and preserve lo
         async transport() {
           const args = {
             message: answers.shift(),
-            ...(name === ReplyTool.Ask && { clarification: 'none', options: proposal.replyOptions }),
           };
           return { status: 'calls', tokens: 2, calls: [{ name, args }] };
         },

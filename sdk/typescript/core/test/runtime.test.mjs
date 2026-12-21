@@ -71,7 +71,7 @@ test('a bad argument stays on the same read, a missing detail asks without execu
     [
       ['stock', { day: 1 }],
       ['stock', { day: 2 }],
-      [ReplyTool.Ask, { message: 'Which day?', options: [] }],
+      [ReplyTool.Ask, { message: 'Which day?' }],
     ],
     ['arguments', 'clarify', 'accept'],
     'stock',

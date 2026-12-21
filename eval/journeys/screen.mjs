@@ -38,8 +38,6 @@ function script(id, workers) {
           name: 'ask_user',
           args: {
             message: '月丘の赤と白のどちらを発注しますか？',
-            options: [],
-            clarification: 'none',
           },
         };
       return { name: 'order', args: { bottles: 3 } };
