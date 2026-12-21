@@ -60,9 +60,9 @@ Both SDKs leave resource and prompt pagination to the host.
 
 ## Interpret a run
 
-Use TypeScript `finishReason` or Python `status` to branch on the outcome.
-Python also exposes the runtime's detailed `finish_reason`, a draft
-`proposal` and provider retry delay. TypeScript can turn a result into a
+Use `result.finishReason` in TypeScript and `result.finish_reason` in Python.
+Both report `interrupted` for a pending decision. Inspect `interrupt` to show the approval.
+Python also exposes a draft `proposal` and provider retry delay. TypeScript can turn a result into a
 Fetch response with `toResponse()`. Python hosts use the Starlette handler.
 
 Both report token totals, cost and calls. Unknown counts are `null` in

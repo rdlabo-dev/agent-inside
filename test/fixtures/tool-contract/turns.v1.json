@@ -490,6 +490,8 @@
       "script": "booking",
       "expected": {
         "status": "completed",
+        "actionStatus": "completed",
+        "text": "Action completed.",
         "writes": [4],
         "trace": [
           "classify",

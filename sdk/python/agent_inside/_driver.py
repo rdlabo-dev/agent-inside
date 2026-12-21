@@ -184,7 +184,7 @@ async def run_turn(
             if failure:
                 code = Turn.failure_reason(_wire(failure)) or reason
             usage = _usage(turn, request.get("usage"))
-            return Result(
+            return Result._from_runtime(
                 request.get("complete"),
                 reason,
                 usage,
@@ -319,7 +319,9 @@ async def run_turn(
                         journal.check_deadline,
                         operation=run_id,
                     )
-                except _AccessRevoked:
+                except _AccessRevoked as error:
+                    if "reconcile" in request:
+                        raise _ThreadError("forbidden") from error
                     if saved is not None or not ("preview" in request or "approve" in request):
                         raise
                     await publish(json.loads(turn.finish(False)))

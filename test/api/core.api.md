@@ -585,11 +585,15 @@ declare function bindEntry<C extends object>(name: string, entry: ToolOperation<
 // tools/confirmation.d.ts
 import writePolicy from './write-policy.js';
 type Resolution = keyof typeof writePolicy.reconcile;
+type Receipt = Resolution | {
+    status: 'completed';
+    text?: string;
+};
 export type Reconcile<C> = (request: {
     idempotencyKey: string;
     context: C;
     abortSignal?: AbortSignal;
-}) => Resolution | Promise<Resolution>;
+}) => Receipt | Promise<Receipt>;
 
 // tools/contract.d.ts
 export declare enum ToolKind {

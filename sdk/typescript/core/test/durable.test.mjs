@@ -136,6 +136,8 @@ for (const approval of [true, false])
       status = ['completed'];
       assert.equal((await retry()).errorCode, 'thread_conflict');
       if (approval) assert.equal((await thread.run('other')).errorCode, 'thread_conflict');
+      status = { status: 'completed', text: '   ' };
+      assert.equal((await retry()).errorCode, 'thread_conflict');
       status = outcome;
       const save = store.save;
       store.save = async () => {
@@ -161,7 +163,7 @@ for (const approval of [true, false])
         ]);
       assert.equal(keys.length, 1);
       assert.ok(keys[0]);
-      assert.deepEqual(lookups, Array(4).fill(keys[0]));
+      assert.deepEqual(lookups, Array(5).fill(keys[0]));
     });
   }
 
@@ -552,4 +554,34 @@ test('snapshot encoding rejects a recent list whose iterator hides an inconsiste
   const history = { messages: ['question', 'answer'] };
   const recent = new LatestFirst('answer', 'question');
   assert.throws(() => codec.encode({ history, recent }), /Inconsistent thread snapshot/);
+});
+
+test('a verified claim may supply public receipt text without another write', async () => {
+  let writes = 0;
+  let allowed = true;
+  let revoke = true;
+  const { thread, store } = setup({
+    execute() {
+      writes++;
+      throw Error('lost');
+    },
+    reconcile() {
+      if (revoke) allowed = false;
+      return { status: 'completed', text: 'Reserved four seats.' };
+    },
+  });
+  const first = await thread.run('reserve');
+  const decision = { interruptId: first.interrupt.interruptId, approved: true };
+  await thread.resume(decision);
+  const settings = { context: () => (allowed ? {} : null) };
+  const denied = await thread.resume(decision, settings);
+  assert.equal(denied.errorCode, 'forbidden');
+  assert.doesNotMatch(denied.text, /Reserved four seats/);
+  assert.doesNotMatch(JSON.stringify([...store.rows.values()]), /Reserved four seats/);
+  revoke = false;
+  allowed = true;
+  const turn = await thread.resume(decision, settings);
+  assert.equal(turn.actionStatus, 'completed');
+  assert.equal(turn.text, 'Reserved four seats.');
+  assert.equal(writes, 1);
 });

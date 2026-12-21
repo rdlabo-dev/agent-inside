@@ -96,12 +96,10 @@ for group, name in (("Result", "Result"), ("Accounting", "Usage")):
         if v.is_attribute and not k.startswith("_")
     }
     if name == "Result":
-        # Python exposes raw runtime diagnostics alongside the portable status.
-        del attributes["proposal"], attributes["retry_after_ms"], attributes["finish_reason"]
-        attributes["finish_reason"] = attributes.pop("status")
+        del attributes["proposal"], attributes["retry_after_ms"]
     fields(group, attributes)
 
-for status in literal_eval(str(package["Result.status"].annotation).removeprefix("Literal")):
+for status in literal_eval(str(package["Result.finish_reason"].annotation).removeprefix("Literal")):
     operations.add(f"Status.{status}")
 for code, (status, _) in literal_eval(str(package["_http_errors.HTTP_ERRORS"].value)).items():
     operations.add(f"HTTP.{code}={status}")

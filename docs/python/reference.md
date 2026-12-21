@@ -68,6 +68,14 @@ Interrupt(id: str, preview: dict, expires_at: int)
 
 A decision identifier and the public change shown to the person approving it.
 
+#### `to_dict`
+
+```python
+to_dict()
+```
+
+Return the same public preview as HTTP meta.interrupt.
+
 ### `Metered`
 
 ```python
@@ -87,14 +95,10 @@ Report a failed provider call. Set replay_safe only when the generation can safe
 ### `Result`
 
 ```python
-Result(text: str | None, finish_reason: str, usage: Usage, run_id: str = (lambda: str(uuid.uuid4()))(), error_code: str | None = None, retry_after_ms: int | None = None, output: object = None, proposal: dict | None = None, interrupt: Interrupt | None = None, trace: tuple = (), thread_id: str | None = None, action_status: Literal['completed', 'declined', 'not_executed'] | None = None)
+Result(text: str | None, finish_reason: Literal['completed', 'interrupted', 'max_steps', 'budget_exceeded', 'cancelled', 'error'], usage: Usage, run_id: str = (lambda: str(uuid.uuid4()))(), error_code: str | None = None, retry_after_ms: int | None = None, output: object = None, proposal: dict | None = None, interrupt: Interrupt | None = None, trace: tuple = (), thread_id: str | None = None, action_status: Literal['completed', 'declined', 'not_executed'] | None = None, _runtime_reason: str | None = None)
 ```
 
 The outcome of one turn, including its finish reason, usage and any answer or proposal.
-
-#### `status`
-
-Group finish reasons for display, reporting proposals and pending approvals as interrupted.
 
 ### `Thread`
 

@@ -31,12 +31,13 @@ export async function loadAuthorized(
     signal,
     context,
     activeNames,
-    reauthorize: refresh
-      ? async () => {
-          const current = await refresh();
-          signal?.throwIfAborted();
-          if (!current || historyKey(lock, select(current)) !== key) throw new AccessRevoked();
-        }
-      : undefined,
+    reauthorize:
+      refresh || state?.interrupt?.state === 'claimed' || state?.write?.state === 'claimed'
+        ? async () => {
+            const current = refresh ? await refresh() : context;
+            signal?.throwIfAborted();
+            if (current === null || historyKey(lock, select(current)) !== key) throw new AccessRevoked();
+          }
+        : undefined,
   };
 }

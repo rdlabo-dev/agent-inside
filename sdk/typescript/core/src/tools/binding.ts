@@ -202,14 +202,14 @@ function bindEntry<C extends object>(name: string, entry: ToolOperation<C>, requ
         abortSignal?.throwIfAborted();
         await options.reauthorize?.();
         abortSignal?.throwIfAborted();
-        const status = await reconcile({
+        const receipt = await reconcile({
           idempotencyKey: dispatchedKey,
           context: services,
           abortSignal,
         });
-        const resolution = resolveWrite(status);
+        const { state: resolution } = resolveWrite(receipt);
         if (resolution === 'conflict') throw error;
-        return resolution === 'completed' ? { status, outputOmitted: true } : { status };
+        return resolution === 'completed' ? { status: 'completed', outputOmitted: true } : { status: 'not_executed' };
       } catch (lookupError) {
         if (mode === 'direct') return { status: 'outcome_unknown' };
         throw lookupError;

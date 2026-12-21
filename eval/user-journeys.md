@@ -524,6 +524,7 @@ room for a reply within the original step limit.
 - Return an invalid count then 12. With three steps, repair before review and save only 12. With one, stop without saving. Keep usage for both attempts.
 - Page through a public inventory projection. A changed result invalidates the cursor. Never serialize supplier costs. A proposed edit must stop without dispatch.
 - Start a versioned booking with `agent.run`. Use its ID to inspect and decide on another request. Verify a follow-up by ID shares the original history. An unsaved ID must fail before inference.
+- Restore the same public preview after a restart. After a lost write response, show only the unresolved ID. A verified completion without display text must succeed with zero model calls and one total write. An unknown or malformed receipt must leave the claim unresolved.
 - Reopen an authorized thread. Display the current offer and reject stale decisions. Retrying an approval after a lost response looks up the original receipt without a second write.
 - Interrupt a metered lookup. Verify no intermediate facts were saved. A new request uses the current allowance and reads fresh data. A competing decision must lose the atomic claim.
 

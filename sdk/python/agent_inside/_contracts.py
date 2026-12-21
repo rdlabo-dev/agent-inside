@@ -4,6 +4,8 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Literal
 
+_COMPLETED_ACTION = "Action completed."
+
 
 @dataclass(frozen=True)
 class Usage:
@@ -32,13 +34,26 @@ class Interrupt:
     preview: dict
     expires_at: int
 
+    def to_dict(self):
+        """Return the same public preview as HTTP meta.interrupt."""
+        return {**self.preview, "interruptId": self.id, "expiresAt": self.expires_at}
+
+
+@dataclass(frozen=True)
+class _Claim:
+    id: str
+    status: Literal["outcome_unknown"] = "outcome_unknown"
+
+    def to_dict(self):
+        return {"status": self.status, "interruptId": self.id}
+
 
 @dataclass(frozen=True)
 class Result:
     """The outcome of one turn, including its finish reason, usage and any answer or proposal."""
 
     text: str | None
-    finish_reason: str
+    finish_reason: Literal["completed", "interrupted", "max_steps", "budget_exceeded", "cancelled", "error"]
     usage: Usage
     run_id: str = field(default_factory=lambda: str(uuid.uuid4()), compare=False)
     error_code: str | None = None
@@ -50,14 +65,22 @@ class Result:
     thread_id: str | None = field(default=None, compare=False)
     action_status: Literal["completed", "declined", "not_executed"] | None = None
 
-    @property
-    def status(self) -> Literal["completed", "interrupted", "max_steps", "budget_exceeded", "cancelled", "error"]:
-        """Group finish reasons for display, reporting proposals and pending approvals as interrupted."""
-        if self.finish_reason in ("confirmation_required", "proposal"):
-            return "interrupted"
-        if self.finish_reason in ("completed", "max_steps", "budget_exceeded", "cancelled"):
-            return self.finish_reason
-        return "error"
+    # Keep provider failures distinct from local faults even when error codes coincide.
+    _runtime_reason: str | None = field(default=None, repr=False, compare=False)
+
+    @classmethod
+    def _from_runtime(cls, text, reason, usage, **details):
+        if reason in ("confirmation_required", "proposal"):
+            finish = "interrupted"
+        elif reason in ("completed", "max_steps", "budget_exceeded", "cancelled"):
+            finish = reason
+        elif reason == "not_executed":
+            finish = "completed"
+            details.update(action_status="not_executed", error_code=None)
+            text = "Action was not executed. Submit a new request to proceed."
+        else:
+            finish = "error"
+        return cls(text, finish, usage, _runtime_reason=reason, **details)
 
 
 @dataclass(frozen=True)

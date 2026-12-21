@@ -65,7 +65,9 @@ async def replay(case):
             assert not result.usage.total_tokens
     if result.finish_reason == "max_steps":
         assert result.error_code == "exhausted"
-    outcome = {"complete": result.text} if result.finish_reason == "completed" else {"stop": result.finish_reason}
+    # This probe compares native runtime stop reasons across bindings.
+    reason = result._runtime_reason or result.finish_reason
+    outcome = {"complete": result.text} if reason == "completed" else {"stop": reason}
     return dict(
         approvals=approvals,
         prompts=prompts,
@@ -78,7 +80,7 @@ async def replay(case):
         totalTokens=usage.total_tokens,
         cost=usage.cost,
         outcome=outcome,
-        finishReason=result.finish_reason,
+        finishReason=reason,
         text=result.text,
     )
 

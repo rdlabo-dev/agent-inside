@@ -50,7 +50,7 @@ async def observe(case):
             )
         )
         return dict(
-            statuses=[t.status for t in turns], tokens=[t.usage.total_tokens for t in turns], calls=len(prompts)
+            statuses=[t.finish_reason for t in turns], tokens=[t.usage.total_tokens for t in turns], calls=len(prompts)
         )
     if "limits" in case:
         limits = {re.sub("[A-Z]", lambda m: "_" + m[0].lower(), k): v for k, v in case.get("limits", {}).items()}
@@ -59,7 +59,7 @@ async def observe(case):
             trace.append("executed")
 
         turn = await Agent(model, tools=[update] if name == "unmetered" else []).run("count", limits=limits)
-        return dict(status=turn.status, code=turn.error_code, trace=trace, tokens=turn.usage.total_tokens)
+        return dict(status=turn.finish_reason, code=turn.error_code, trace=trace, tokens=turn.usage.total_tokens)
     if "storage" in case:
         agent = Agent(model, storage=None if case.get("storage") == "local" else memory_store())
         thread = agent.thread()
@@ -74,7 +74,7 @@ async def observe(case):
                 failed=failed.error_code,
                 reopen=reopen.error_code,
                 missing=missing.error_code,
-                saved=saved.status,
+                saved=saved.finish_reason,
                 foreign=foreign.error_code,
                 trace=trace,
                 tokens=saved.usage.total_tokens,
@@ -84,7 +84,7 @@ async def observe(case):
         history = [[role, value] for row in prompts[1][1]["history"] for role, value in row.items()]
         history.append(["user", prompts[1][0]])
         return dict(
-            status=turn.status,
+            status=turn.finish_reason,
             output=turn.output,
             history=history,
             reply=follow.text,
@@ -97,7 +97,7 @@ async def observe(case):
             trace.append("executed")
 
         turn = await Agent(model, tools=[tables]).run("find seats")
-        return dict(status=turn.status, code=turn.error_code, trace=trace, tokens=turn.usage.total_tokens)
+        return dict(status=turn.finish_reason, code=turn.error_code, trace=trace, tokens=turn.usage.total_tokens)
     if name in ("repair", "revoked"):
 
         def enabled(ctx):
@@ -116,7 +116,7 @@ async def observe(case):
         tools = [tables, price] if name == "repair" else [tables]
         turn = await Agent(model, tools=tools).run("find seats and price for four", on_event=events.append)
         return dict(
-            status=turn.status,
+            status=turn.finish_reason,
             code=turn.error_code,
             trace=trace,
             tokens=turn.usage.total_tokens,
@@ -153,7 +153,7 @@ async def observe(case):
             thread = action_thread(model, [update], store=memory_store(SlowJournal))
             pending = await thread.run("change", context=context)
         return dict(
-            status=pending.status,
+            status=pending.finish_reason,
             code=pending.error_code,
             trace=trace,
             tokens=pending.usage.total_tokens,
@@ -166,13 +166,13 @@ async def observe(case):
     pending = await agent.run("change", context=context)
     if case.get("revokeOnReview"):
         return dict(
-            status=pending.status,
+            status=pending.finish_reason,
             code=pending.error_code,
             trace=trace,
             tokens=pending.usage.total_tokens,
             writes=writes,
         )
-    if pending.status != "interrupted" or writes:
+    if pending.finish_reason != "interrupted" or writes:
         raise AssertionError("Expected approval before any write")
     tokens = [pending.usage.total_tokens]
     thread = agent.thread(id=pending.thread_id)
@@ -190,7 +190,7 @@ async def observe(case):
         tokens.extend(turn.usage.total_tokens for turn in (before, following, stale))
         return dict(
             before=before.error_code,
-            status=following.status,
+            status=following.finish_reason,
             stale=stale.error_code,
             writes=writes,
             trace=trace,
@@ -211,7 +211,7 @@ async def observe(case):
 
             def reconcile(call):
                 trace.append("reconcile")
-                return {"status": "completed" if len(writes) == 1 else "unknown", "text": "saved"}
+                return {"status": "completed" if len(writes) == 1 else "unknown"}
 
             store.journals[thread.id, pending.run_id].reconcile = reconcile
             try:
@@ -221,19 +221,26 @@ async def observe(case):
             else:
                 raise AssertionError("Expected original application exception")
             restarted = Agent(model, tools=[update], storage=store, version="1").thread(id=thread.id)
-            if await restarted.pending(context=context) != {
+            if (await restarted.pending(context=context)).to_dict() != {
                 "status": "outcome_unknown",
-                "interrupt_id": pending.interrupt.id,
+                "interruptId": pending.interrupt.id,
             }:
                 raise AssertionError("A claim cannot be displayed as a new decision")
             recovered = await restarted.resume(**decision, limits={"token_budget": 0})
             tokens.append(recovered.usage.total_tokens)
-            return dict(status=recovered.status, writes=writes, trace=trace, tokens=tokens)
+            return dict(
+                status=recovered.finish_reason,
+                actionStatus=recovered.action_status,
+                text=recovered.text,
+                writes=writes,
+                trace=trace,
+                tokens=tokens,
+            )
         turn = await agent.resume(thread_id=pending.thread_id, **decision, limits={"token_budget": 0})
     tokens.append(turn.usage.total_tokens)
     if name == "changed-price":
         return dict(
-            status=turn.status,
+            status=turn.finish_reason,
             newApproval=turn.interrupt.id != pending.interrupt.id,
             price=turn.interrupt.preview["changes"]["totalJPY"]["after"],
             writes=writes,
@@ -241,14 +248,14 @@ async def observe(case):
             tokens=tokens,
         )
     if name == "expiry":
-        return dict(status=turn.status, code=turn.error_code, writes=writes, trace=trace, tokens=tokens)
+        return dict(status=turn.finish_reason, code=turn.error_code, writes=writes, trace=trace, tokens=tokens)
     if await thread.pending(context=context) is not None:
         raise AssertionError("Resolved approval must disappear")
     if name not in ("approve", "decline"):
         raise AssertionError(name)
     replayed = await thread.resume(**decision, limits={"token_budget": 0})
     tokens.append(replayed.usage.total_tokens)
-    return dict(status=turn.status, replay=replayed.status, writes=writes, trace=trace, tokens=tokens)
+    return dict(status=turn.finish_reason, replay=replayed.finish_reason, writes=writes, trace=trace, tokens=tokens)
 
 
 async def main():

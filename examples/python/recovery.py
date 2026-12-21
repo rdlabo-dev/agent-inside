@@ -11,10 +11,8 @@ from agent_inside import Agent, tool
 
 
 def lookup(*, idempotency_key, context):
-    row = context.execute("SELECT guests FROM booking WHERE receipt=?", (idempotency_key,)).fetchone()
-    if not row:
-        return {"status": "unknown"}
-    return {"status": "completed", "text": f"Booking updated for {row[0]} guests. Total ¥{total(row[0]):,}."}
+    row = context.execute("SELECT 1 FROM booking WHERE receipt=?", (idempotency_key,)).fetchone()
+    return "completed" if row else "unknown"
 
 
 def sqlite_store(db):
@@ -132,7 +130,7 @@ async def main(path):
             context=db,
             limits={"token_budget": 0},
         )
-        assert result.text == "Booking updated for 3 guests. Total ¥15,500." and result.usage.total_tokens == 0
+        assert result.action_status == "completed" and result.usage.total_tokens == 0
         replay = await agent.resume(thread_id=turn.thread_id, interrupt_id=turn.interrupt.id, approved=True, context=db)
         assert replay.finish_reason == "completed" and replay.run_id == turn.run_id and replay.usage.total_tokens == 0
         assert current(db) == (2, 3)

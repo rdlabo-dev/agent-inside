@@ -83,13 +83,13 @@ class ChatSDKTest(unittest.IsolatedAsyncioTestCase):
         self.verdict = "unknown"
         result = await self.stock_run(self.model)
         self.assertEqual(self.reads, [])
-        self.assertEqual(result.status, "error")
+        self.assertEqual(result.finish_reason, "error")
         self.assertEqual(result.usage.total_tokens, 20)
 
     async def test_malformed_review(self):
         self.verdict = "malformed"
         result = await self.stock_run(self.model)
-        self.assertEqual(result.status, "error")
+        self.assertEqual(result.finish_reason, "error")
         self.assertEqual(self.reads, [])
         self.assertIsNone(result.usage.cost)
         self.assertEqual(result.usage.calls[0]["usd"], "0.01")
@@ -99,7 +99,7 @@ class ChatSDKTest(unittest.IsolatedAsyncioTestCase):
         result = await self.stock_run(self.model)
         self.assertEqual(self.reads, [])
         self.assertEqual(len(self.requests), 2)
-        self.assertEqual(result.status, "error")
+        self.assertEqual(result.finish_reason, "error")
         self.assertEqual(result.error_code, "rate_limit")
         self.assertEqual(result.retry_after_ms, 250)
         self.assertIsNone(result.usage.total_tokens)

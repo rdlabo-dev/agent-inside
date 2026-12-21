@@ -115,6 +115,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog }:
       const immediate = 'key' in claim;
       const idempotencyKey = immediate ? claim.key : claim.interruptId;
       let status: 'completed' | 'not_executed' = 'completed';
+      let text = completedAction;
       if (claim.state === 'claimed') {
         const action = catalog.find(t => t.name === name);
         const reconcile = action && reconcilers.get(action);
@@ -122,8 +123,17 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog }:
         if (!reconcile) return conflict();
         signal?.throwIfAborted();
         const resolution = resolveWrite(await reconcile({ idempotencyKey, context, abortSignal: signal }));
-        if (resolution === 'conflict') return conflict();
-        if (resolution === 'invalidated') status = 'not_executed';
+        if (resolution.state === 'conflict') return conflict();
+        try {
+          await session.reauthorize?.();
+        } catch (error) {
+          if (!(error instanceof AccessRevoked)) throw error;
+          return finishTurn(id, undefined, { errorCode: 'forbidden' });
+        }
+        if (resolution.state === 'invalidated') {
+          status = 'not_executed';
+          text = notExecuted;
+        } else text = resolution.text ?? completedAction;
       }
       signal?.throwIfAborted();
       if (immediate) {
@@ -135,7 +145,6 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog }:
         await store.save(key, { ...state, write: undefined });
         return conflict();
       }
-      const text = status === 'completed' ? completedAction : notExecuted;
       observation.receipt = text;
       await store.save(key, {
         ...append(state, 'Confirmed.', text),

@@ -32,10 +32,8 @@ def _accepts_events(accept):
 
 def _failure(result):
     # Provider reasons are diagnostics. Never let one impersonate a local error.
-    if result.finish_reason == "unavailable":
+    if result._runtime_reason == "unavailable":
         return "rate_limited" if result.error_code == "rate_limit" else "unavailable"
-    if result.action_status == "not_executed":
-        return None
     if result.error_code is not None:
         return result.error_code if result.error_code in _ERRORS else "internal_error"
     return None
@@ -117,11 +115,9 @@ async def handle(
         meta = {"threadId": result.thread_id, "usage": {"totalTokens": result.usage.total_tokens}}
         if result.action_status:
             meta["actionStatus"] = result.action_status
-        if result.action_status == "not_executed":
-            data = {"text": "Action was not executed. Submit a new request to proceed.", "finishReason": "completed"}
-        elif result.interrupt is not None:
+        if result.interrupt is not None:
             interrupt = result.interrupt
-            meta["interrupt"] = {**interrupt.preview, "interruptId": interrupt.id, "expiresAt": interrupt.expires_at}
+            meta["interrupt"] = interrupt.to_dict()
             data = {"text": interrupt.preview["summary"]}
         elif result.proposal is not None:
             data = {"proposal": serialize_proposal(result.proposal) if serialize_proposal else None}

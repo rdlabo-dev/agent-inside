@@ -91,8 +91,7 @@ Use [Starlette](http.md) for JSON and server-sent events. For a custom screen, [
 
 ## Result
 
-`result.thread_id` is `None` on an unversioned run without an ID. On a thread, save its ID for follow-ups. Check `result.status` before displaying `result.text`. A pending confirmation
-has status `interrupted` and `finish_reason` of `confirmation_required`.
+`result.thread_id` is `None` on an unversioned run without an ID. On a thread, save its ID for follow-ups. Check `result.finish_reason` before displaying `result.text`. Use `result.interrupt` for a pending approval and `result.proposal` for a draft.
 For failures, inspect `finish_reason`, `error_code` and `retry_after_ms`.
 Use `run_id` to correlate the result with progress events.
 
@@ -103,10 +102,10 @@ runtime events. Keep these server-side. A missing value (`None`) means the amoun
 
 ## Completion and recovery
 
-| `result.status` | What to do |
+| `result.finish_reason` | What to do |
 | --- | --- |
 | `completed` | Display the answer and keep the thread ID for follow-ups. |
-| `interrupted` | Show the [draft](screen.md) for `proposal` or [collect a decision](confirmation.md) for `confirmation_required`. |
+| `interrupted` | Show the [draft](screen.md) in `result.proposal` or [collect a decision](confirmation.md) for `result.interrupt`. |
 | `max_steps` | Clarify the question or review the step limit. |
 | `budget_exceeded` | [Account for usage](usage.md) before another attempt. |
 | `cancelled` | Stop progress and check for work already dispatched. Cancelling an asyncio task can also raise `CancelledError`. |
