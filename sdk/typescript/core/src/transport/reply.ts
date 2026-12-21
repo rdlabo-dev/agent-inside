@@ -1,6 +1,5 @@
 import { isNonArrayObject } from '../utils/json.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { validateDisplay } from '../tools/preview.js';
 import { validateInput } from '../utils/validate.js';
 import type { ClientResult, ResponseMetadata } from '../types/wire.js';
 
@@ -45,6 +44,8 @@ export async function parseReply(
     const { interruptId, expiresAt, title, ...fields } = value;
     if (title !== undefined && (typeof title !== 'string' || !title.trim())) throw new TypeError();
     if (typeof interruptId !== 'string' || !interruptId.trim() || text !== fields.summary) throw new TypeError();
+    // Only an approval needs the shared Rust display validator.
+    const { validateDisplay } = await import('../tools/preview.js');
     const { summary, changes, warnings } = validateDisplay({ changes: {}, ...fields });
     const interrupt = {
       interruptId,
