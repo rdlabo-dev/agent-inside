@@ -267,7 +267,7 @@ class Operations:
         if project is not None:
             value = await _invoke(project, value, **_context_args(project, context))
         schema = self.specs[name].get("outputSchema")
-        if schema and not _matches(schema, value):
+        if schema and not _matches(_wire(schema), value):
             raise ValueError("Invalid read result")
         if name in self._chat_previews:
             return json.loads(Turn.public_preview(_wire(value)))
