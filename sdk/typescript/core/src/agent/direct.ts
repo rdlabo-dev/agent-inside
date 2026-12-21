@@ -6,11 +6,7 @@ import { responseRunner, responseTools } from './response.js';
 import { prepareStructured, type Provider } from './structured.js';
 
 export function isDirect(provider: unknown): provider is Provider {
-  return (
-    !!provider &&
-    (typeof provider === 'function' || (typeof provider === 'object' && 'transport' in provider)) &&
-    'models' in provider
-  );
+  return !!provider && typeof provider === 'object' && 'transport' in provider && 'models' in provider;
 }
 
 export function directAssistant(

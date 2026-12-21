@@ -1,4 +1,3 @@
-import { sdkOptions } from './support/models.mjs';
 // The app, chat and MCP share one public read without a network listener.
 import assert from 'node:assert/strict';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
@@ -25,7 +24,7 @@ const provider = offlineProvider('tables', prompt => {
   if (last.role === 'tool') return { type: 'text', text: last.content[0].output.value.join(' or ') };
   return { type: 'tool-call', toolCallId: crypto.randomUUID(), toolName: 'tables', input: '{"guests":4}' };
 });
-const result = await createAgent({ ...sdkOptions(provider), tools }).run('A table for four tonight?');
+const result = await createAgent({ ...provider, tools }).run('A table for four tonight?');
 assert.equal(result.finishReason, 'completed');
 console.log('Chat:', result.text);
 

@@ -259,7 +259,7 @@ function evidenceProvider(kind, log, reviews) {
   const provider = actionSdk(log);
   provider.models.routine.doGenerate = input => {
     log.push(input.prompt);
-    return localProvider.models.routine.doGenerate(input);
+    return localProvider.model.doGenerate(input);
   };
   provider.decide = input => {
     if (input.questions.review) reviews.push(input.state);

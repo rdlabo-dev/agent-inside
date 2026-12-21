@@ -446,7 +446,7 @@ try {
       import {inventoryAgent,handleInventory} from './server.mjs';
       import {inventory} from './support/inventory.mjs';
       import {localProvider} from './support/local-provider.mjs';
-      const response=await handleInventory(inventoryAgent({model:localProvider.models,decide:localProvider.decide}),new Request('https://example.test',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message:'red'})}),{tenantId:'shop',userId:'alice',inventory,canReadStock:true},{});
+      const response=await handleInventory(inventoryAgent({model:localProvider.model,decide:localProvider.decide}),new Request('https://example.test',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message:'red'})}),{tenantId:'shop',userId:'alice',inventory,canReadStock:true},{});
       assert.equal((await response.json()).data.text,'red: 12 bottles');
     `,
         ],

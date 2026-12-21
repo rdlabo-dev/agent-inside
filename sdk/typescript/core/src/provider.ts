@@ -49,19 +49,14 @@ export function defineProvider<const Id extends string>(options: ProviderOptions
   const advanced = select(configured.advanced);
   const reasoning = select(configured.reasoning, advanced);
   const routine = select(configured.routine, reasoning);
-  return directProvider({ routine, reasoning, advanced }, typeof decide !== 'function', selected => {
-    for (const id of Object.values(selected)) {
-      if (!eligible.has(id)) throw new TypeError('Unsupported provider model');
-    }
-    const limited = (id: string, higher?: string) => (eligible.get(id) ? id : higher);
-    const top = limited(selected.advanced);
-    const mid = limited(selected.reasoning, top);
-    const low = limited(selected.routine, mid);
-    const limitedModels = top && mid && low ? { routine: low, reasoning: mid, advanced: top } : undefined;
-    return {
-      decide: typeof decide === 'function' ? decide : modelDecisions(generate, decide ?? selected.routine),
-      transport: generate,
-      ...(limitedModels && { limitedModels }),
-    };
+  const limited = (id: string, higher?: string) => (eligible.get(id) ? id : higher);
+  const top = limited(advanced);
+  const mid = limited(reasoning, top);
+  const low = limited(routine, mid);
+  const limitedModels = top && mid && low ? Object.freeze({ routine: low, reasoning: mid, advanced: top }) : undefined;
+  return directProvider({ routine, reasoning, advanced }, typeof decide !== 'function', {
+    decide: typeof decide === 'function' ? decide : modelDecisions(generate, decide ?? routine),
+    transport: generate,
+    ...(limitedModels && { limitedModels }),
   });
 }

@@ -32,10 +32,7 @@ export type ConnectedPlan<Reply, Context extends object> = StructuredPlan<Contex
     aborted(): Reply;
   };
 
-/** Builds the `{decide, transport}` connection once per model-id set. */
-type StructuredFactory = (models: Record<Tier, string>) => Connection;
-/** A direct `{decide, transport}` connection or a factory that builds one per model set. */
-type Transport = (Connection | StructuredFactory) & {
+type Transport = Connection & {
   /** The transport enforces query.maxOutputTokens for every generation, including summaries. */
   supportsMaxOutputTokens?: true;
 };
@@ -49,13 +46,12 @@ export function prepareStructured(settings: {
   modelInputBytes?: ModelInputBytes;
 }) {
   const limits = inputLimits(settings.modelInputBytes);
-  const { provider, models } = settings;
-  const connection = typeof provider === 'function' ? provider(models) : provider;
+  const { provider: connection, models } = settings;
   if (typeof connection?.decide !== 'function' || typeof connection.transport !== 'function')
     throw new TypeError('A structured provider must supply decide and transport');
   return {
     models,
-    supportsMaxOutputTokens: !!connection.limitedModels || provider.supportsMaxOutputTokens === true,
+    supportsMaxOutputTokens: !!connection.limitedModels || connection.supportsMaxOutputTokens === true,
     limits,
     automatic: automaticClassification in connection && connection[automaticClassification] === true,
     limitedModels: connection.limitedModels,

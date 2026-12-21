@@ -111,7 +111,7 @@ test('exporter failures cannot alter a real run or expose its message', async ()
       throw Error('offline');
     },
   };
-  const agent = createAgent({ model: localProvider.models, decide: localProvider.decide });
+  const agent = createAgent({ model: localProvider.model, decide: localProvider.decide });
   const result = await agent.run('private question', { onEvent: openTelemetry({ tracer, meter }) });
   assert.equal(result.finishReason, 'completed');
   assert.ok(ended > 1);
@@ -131,7 +131,7 @@ test('telemetry observes the full response that crossed a per-run limit', async 
     },
   };
   let total;
-  const agent = createAgent({ model: localProvider.models, decide: localProvider.decide });
+  const agent = createAgent({ model: localProvider.model, decide: localProvider.decide });
   const turn = await agent.run('stock?', { limits: { tokenBudget: 2 }, onEvent: openTelemetry({ tracer }) });
   assert.equal(turn.finishReason, 'budget_exceeded');
   assert.ok(turn.usage.totalTokens > 2);

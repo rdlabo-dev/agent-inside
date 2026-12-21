@@ -223,8 +223,7 @@ export type HttpOptions<C extends object = object> = ThreadRunOptions<C> & ({
 // agent/structured.d.ts
 import { type Connection } from '../providers/models.js';
 import type { Tier } from '../types/provider.js';
-type StructuredFactory = (models: Record<Tier, string>) => Connection;
-type Transport = (Connection | StructuredFactory) & {
+type Transport = Connection & {
     supportsMaxOutputTokens?: true;
 };
 export type Provider = Transport & {
@@ -445,16 +444,14 @@ export declare function workersProvider(ai: WorkersProviderBinding, gatewayId: s
 
 // providers/models.d.ts
 import type { DecisionProvider, StructuredTransport, Tier } from '../types/provider.js';
-export interface DirectProvider<Id extends string> {
-    readonly models: Readonly<Record<Tier, Id>>;
-    (selected: Record<Tier, string>): {
-        decide: DecisionProvider;
-        transport: StructuredTransport;
-    };
-}
-export type Connection = ReturnType<DirectProvider<string>> & {
+export type Connection = Pick<DirectProvider<string>, 'decide' | 'transport'> & {
     limitedModels?: Record<Tier, string>;
 };
+export interface DirectProvider<Id extends string> {
+    readonly models: Readonly<Record<Tier, Id>>;
+    readonly decide: DecisionProvider;
+    readonly transport: StructuredTransport;
+}
 
 // providers/openrouter/decisions.d.ts
 import type { DecisionInput, DecisionProvider } from '../../types/provider.js';

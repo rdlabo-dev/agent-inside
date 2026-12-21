@@ -6,9 +6,9 @@
 
 ## Interfaces
 
-### DirectProvider()
+### DirectProvider
 
-Bind a transport to the provider's configured model tiers.
+A connection ready to use with the configured model tiers.
 
 #### Type Parameters
 
@@ -16,43 +16,29 @@ Bind a transport to the provider's configured model tiers.
 | ------------------------------------------------------ |
 | <a id="type-parameter-id"></a> `Id` _extends_ `string` |
 
-```ts
-DirectProvider(selected: Record<Tier, string>): object;
-```
-
-Bind a transport to the provider's configured model tiers.
-
-#### Parameters
-
-| Parameter  | Type                         |
-| ---------- | ---------------------------- |
-| `selected` | `Record`\<`Tier`, `string`\> |
-
-#### Returns
+#### Properties
 
 ##### decide
 
 ```ts
-decide: DecisionProvider;
+readonly decide: DecisionProvider;
 ```
 
 Classify requests and review proposed responses.
-
-##### transport
-
-```ts
-transport: StructuredTransport;
-```
-
-Send a structured query to the selected model and return its response and usage.
-
-#### Properties
 
 ##### models
 
 ```ts
 readonly models: Readonly<Record<Tier, Id>>;
 ```
+
+##### transport
+
+```ts
+readonly transport: StructuredTransport;
+```
+
+Send a structured query to the selected model and return its response and usage.
 
 ---
 

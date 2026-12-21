@@ -11,18 +11,18 @@ export function modelIds<Id extends string>(tiers: Readonly<Record<Tier, Id>>) {
   return { routine, reasoning, advanced };
 }
 
-/** Bind a transport to the provider's configured model tiers. */
+export type Connection = Pick<DirectProvider<string>, 'decide' | 'transport'> & {
+  limitedModels?: Record<Tier, string>;
+};
+
+/** A connection ready to use with the configured model tiers. */
 export interface DirectProvider<Id extends string> {
   readonly models: Readonly<Record<Tier, Id>>;
-  (selected: Record<Tier, string>): {
-    /** Classify requests and review proposed responses. */
-    decide: DecisionProvider;
-    /** Send a structured query to the selected model and return its response and usage. */
-    transport: StructuredTransport;
-  };
+  /** Classify requests and review proposed responses. */
+  readonly decide: DecisionProvider;
+  /** Send a structured query to the selected model and return its response and usage. */
+  readonly transport: StructuredTransport;
 }
-
-export type Connection = ReturnType<DirectProvider<string>> & { limitedModels?: Record<Tier, string> };
 
 // A provider default may skip routing. An explicit callback requests classification.
 export const automaticClassification = Symbol('automatic classification');
@@ -30,10 +30,7 @@ export const automaticClassification = Symbol('automatic classification');
 export function directProvider<Id extends string>(
   models: Record<Tier, Id>,
   automatic: boolean,
-  connect: (selected: Record<Tier, string>) => Connection,
+  connection: Connection,
 ): DirectProvider<Id> {
-  return Object.assign(
-    (selected: Record<Tier, string>) => ({ ...connect(selected), [automaticClassification]: automatic }),
-    { models: Object.freeze(models) },
-  );
+  return Object.freeze({ models: Object.freeze(models), ...connection, [automaticClassification]: automatic });
 }

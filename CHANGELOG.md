@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking TypeScript provider change.** Replace `provider(provider.models)` with `provider`. Choose tiers at construction. For custom providers, pass an object with `models`, `decide` and `transport` to `createAgent({ model: provider })`.
+
 - **Breaking TypeScript tool change.** Check for a `preview` method instead of reading `hasPreview`. Reads and previews without a schema or context accept an omitted input.
 
 - **Breaking options change.** Pass `modelInputBytes` to `createAgent` for all connections. Direct `resume` rejects `instructions` and `ephemeral`. MCP `register` rejects HTTP-only `challenge`. Python approvals accept shared generation limits without requiring a generation call.

@@ -18,7 +18,7 @@ for (const [size, selected] of [
   [119, false],
 ]) {
   const provider = skuProvider('stock', formatStock);
-  const model = provider.models.routine;
+  const model = provider.model;
   const generate = model.doGenerate;
   const decide = provider.decide;
   const stages = [];

@@ -126,10 +126,7 @@ test('input byte ceilings apply at agent registration for both transports', asyn
   for (const model of [defineProvider({ models: 'small', generate: assert.fail }), mock('small', ['bad'], calls)]) {
     const agent = createAgent({ model, modelInputBytes: { small: 1 } });
     assert.equal((await agent.run('hello')).errorCode, 'unavailable');
-    assert.throws(
-      () => createAgent({ model: Object.assign(model, { modelInputBytes: { small: 1 } }) }),
-      /modelInputBytes/,
-    );
+    assert.throws(() => createAgent({ model: { ...model, modelInputBytes: { small: 1 } } }), /modelInputBytes/);
   }
   assert.deepEqual(calls, []);
 });

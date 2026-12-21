@@ -1,4 +1,3 @@
-import { openAiModels } from '../../examples/typescript/support/models.mjs';
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -53,55 +52,50 @@ function proposal({ name, args }) {
 // One fixed model. Suppress automatic routing and read hints in Core.
 function fixed(base, model, events, wire) {
   const models = { routine: model, reasoning: model, advanced: model };
-  return Object.assign(
-    () => {
-      const client = base(models);
-      return {
-        async transport(query, selected) {
-          query = { ...query, tools: ledgerReplies(query.tools) };
-          wire?.push(
-            structuredClone({
-              input: query.input,
-              model: query.model,
-              required: query.required,
-              tools: query.tools.map(({ name, description, parameters }) => ({
-                name,
-                description,
-                parameters,
-              })),
-            }),
-          );
-          const result = await client.transport(query, selected);
-          events.push({
-            stage: 'generate',
-            ...reported(result),
-            status: result.status,
-            rejection: result.rejection,
-            failure: result.reason,
-            proposals: result.calls?.map(proposal),
-          });
-          return result;
-        },
-        async decide(input, signal) {
-          if (input.questions.difficulty)
-            return {
-              answers: { difficulty: { type: 'choice', choice: 'routine', confidence: 1 } },
-              tokens: 0,
-              cost: 0,
-            };
-          wire?.push(structuredClone(input));
-          const result = await client.decide(input, signal);
-          events.push({
-            stage: 'review',
-            ...reported(result),
-            verdict: result?.answers?.review?.choice ?? null,
-          });
-          return result;
-        },
-      };
+  return {
+    models,
+    async transport(query, selected) {
+      query = { ...query, tools: ledgerReplies(query.tools) };
+      wire?.push(
+        structuredClone({
+          input: query.input,
+          model: query.model,
+          required: query.required,
+          tools: query.tools.map(({ name, description, parameters }) => ({
+            name,
+            description,
+            parameters,
+          })),
+        }),
+      );
+      const result = await base.transport(query, selected);
+      events.push({
+        stage: 'generate',
+        ...reported(result),
+        status: result.status,
+        rejection: result.rejection,
+        failure: result.reason,
+        proposals: result.calls?.map(proposal),
+      });
+      return result;
     },
-    { models },
-  );
+    async decide(input, signal) {
+      if (input.questions.difficulty)
+        return {
+          answers: { difficulty: { type: 'choice', choice: 'routine', confidence: 1 } },
+          tokens: 0,
+          cost: 0,
+        };
+      wire?.push(structuredClone(input));
+      const result = await base.decide(input, signal);
+      events.push({
+        stage: 'review',
+        ...reported(result),
+        verdict: result?.answers?.review?.choice ?? null,
+      });
+      return result;
+    },
+  };
 }
 
 const engines = {
@@ -125,7 +119,7 @@ async function runCase(task, engine, { binding, gateway, model, limits }, wire) 
   const calls = [],
     events = [];
   const base = binding
-    ? workersProvider(binding, gateway, { models: openAiModels('') })
+    ? workersProvider(binding, gateway, { models: model })
     : replay(
         task.expected.ask
           ? {
