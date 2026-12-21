@@ -43,6 +43,7 @@ for (const line of lines) {
     continue;
   }
   const reply = await turn;
+  assert.equal(reply.meta.actionStatus, undefined);
   if (stream) assert.ok(stages.length);
   assert.equal(reply.meta.threadId === null, name !== 'approval');
   if (name === 'draft') {
@@ -53,6 +54,7 @@ for (const line of lines) {
     assert.equal(reply.interrupt.changes.guests.after, 4);
     const completed = await client.send({ interruptId: reply.interrupt.interruptId, approved: true });
     assert.equal(completed.finishReason, 'completed');
+    assert.equal(completed.meta.actionStatus, 'completed');
     assert.equal(completed.meta.threadId, reply.meta.threadId);
     assert.equal(completed.meta.usage.totalTokens, 0);
   } else {

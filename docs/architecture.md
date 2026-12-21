@@ -187,3 +187,23 @@ proposal. Only supply data authorized for both services. The tool's
 the current tool result.
 
 [Developer guide](README.md)
+
+## Following one request through the packages
+
+Start at the public call. A plain lookup needs a function. Chat adds a
+model and a question. A remote call adds a verified grant and a public
+result. Only a persistent operation needs a journal.
+
+| Responsibility | Where to follow it | What to check |
+| --- | --- | --- |
+| Register the app function | [TS registry](../sdk/typescript/core/src/tools/registry.ts) and [Python operations](../sdk/python/agent_inside/_tools.py) | The same operation supplies its schema and handler. The model receives a declaration without the handler. |
+| Prepare a turn | [TS connection](../sdk/typescript/core/src/agent/runtime.ts) and [Python driver](../sdk/python/agent_inside/_driver.py) | Each turn gets its own authorized view, conversation and usage. The provider translates model requests and receipts. |
+| Decide what happens next | [Runtime boundaries](../runtime/BOUNDARIES.md) and [journal](../runtime/src/journal.rs) | An approval matches the reviewed change. Recovery of a claimed write checks the business receipt first. |
+| Serve the same tool | [MCP catalog](../sdk/typescript/mcp/src/catalog.ts) and [Python MCP](../sdk/python/agent_inside/mcp.py) | Listing and dispatch use the caller's current grant. Recheck mutable access before committing. |
+| Verify identity and observe | [Auth](../sdk/typescript/auth/src/policy.ts) and [OpenTelemetry](../sdk/typescript/otel/src/index.ts) | Only the host can grant access. Metrics consume events and cannot authorize a call. |
+
+Run the [shared contracts](../test/README.md) to check both the output and
+the effects that must never occur. Use [journey replay](../eval/README.md)
+to compare actual calls, writes, retries and disclosure across revisions.
+The [native probes](../test/native/check.mjs) exercise the Rust boundary.
+They cover a smaller surface than the two shipping SDKs.

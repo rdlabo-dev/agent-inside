@@ -518,12 +518,19 @@ choices verify dispatch and grading only. They do not measure model accuracy.
 
 ## Follow one goal across turns
 
-Run these from the repository root after `npm ci`. Both commands work without credentials.
+From a built checkout, save the offline run before changing the implementation.
 
 ```sh
 node --test eval/journeys/*.test.mjs
 node eval/journeys/run.mjs > /tmp/journeys.jsonl
 ```
+
+After rebuilding the candidate, run
+`node eval/journeys/run.mjs --baseline /tmp/journeys.jsonl`.
+This checks all 110 scripted results in order, including calls, writes,
+receipts and disclosures. It ignores elapsed time and compares generated
+write keys by order of first use so a reused key still shows up. Missing
+or extra rows fail. The comparison never connects to a live provider.
 
 The [journey suite](journeys/README.md) keeps the same booking through
 price changes, corrections, approval and recovery. Each JSON line is one

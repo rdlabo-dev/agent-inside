@@ -39,10 +39,7 @@ const staff = shared ? await import('./support/staff.mjs') : undefined;
 const name = positional[0] ?? 'stock';
 const provider = staff && !mode ? staff.offlineRead(name).provider : await connect(mode);
 const agent = createAgent({ ...sdkOptions(provider), tools: staff?.tools ?? tools });
-function start() {
-  return agent.thread();
-}
-let thread = start();
+let thread = agent.thread();
 if (staff) console.log('Shared reads', mode ? Object.keys(staff.tools).join(', ') : name);
 console.log(
   mode
@@ -56,7 +53,7 @@ for await (const line of lines) {
   const message = line.trim();
   if (message === '/exit') break;
   if (message === '/new') {
-    thread = start();
+    thread = agent.thread();
     console.log('New conversation');
   } else if (message) {
     try {

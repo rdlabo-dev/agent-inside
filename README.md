@@ -10,7 +10,35 @@ Let users preview changes and approve exactly what gets saved.
 
 Upgrading from 0.2.0? [Check stored conversations, pending approvals and SDK changes](CHANGELOG.md#030).
 
-Run a local lookup without an API key or server in [TypeScript](docs/typescript/README.md#try-a-read-without-a-model) or [Python](docs/python/README.md#try-a-read-without-a-model).
+## Start with one lookup
+
+Find out when the restaurant opens. Both examples print `5 to 9 pm`
+without a model, server or API key.
+
+**TypeScript** · Install `@agent-inside/core` and run this as an ES module.
+
+```js
+import { tool } from '@agent-inside/core';
+
+const hours = tool({ description: 'Opening hours today', execute: () => '5 to 9 pm' });
+const tools = { hours };
+console.log(await tools.hours());
+```
+
+[Ask an offline agent using the same tools](docs/typescript/README.md#test-the-agent-offline).
+
+**Python** · Start with the function you already call in your app.
+
+```python
+def hours() -> str:
+    """Opening hours today."""
+    return "5 to 9 pm"
+
+
+print(hours())
+```
+
+[Install the SDK and pass the function to an offline agent](docs/python/README.md#try-a-read-without-a-model).
 
 > This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
 

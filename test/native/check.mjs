@@ -38,14 +38,14 @@ for (const { scenario } of reference) {
 
 // A stopped process leaves the acquired claim behind. Replay it in a new
 // process, including the same scope, without another model or write request.
-const { tool, input, parameters, initialPreview } = JSON.parse(
+const { tool, input, parameters, initialPreview, contractChange, cases } = JSON.parse(
   readFileSync('../test/fixtures/tool-contract/approval.v1.json'),
 );
 const actions = JSON.stringify([
   {
     name: tool,
     kind: 'action',
-    contractVersion: '1',
+    contractVersion: contractChange.after,
     parameters,
   },
 ]);
@@ -54,7 +54,7 @@ const pending = {
   operation: 'op',
   question: 'book',
   state: 'pending',
-  contractVersion: '1',
+  contractVersion: contractChange.after,
   call,
   previewResult: initialPreview,
 };
@@ -72,19 +72,44 @@ function resume(saved, ...values) {
   }
 }
 const facts = { authorized: true, valid: true, revision: initialPreview.revision };
-const [preview, approval, claim] = resume(pending, initialPreview, { approved: pending, ...facts });
-assert.deepEqual(preview.preview, call);
-assert.deepEqual(approval.pending, pending);
-assert.deepEqual(claim.claim, claimed);
+// Reuse the SDK's price, target, warning and revision changes. A new offer
+// must stop here, before even requesting the decision for the old offer.
+for (const { id, resumedPreview, versionAtWrite, expected } of cases) {
+  const values = [resumedPreview];
+  if (expected.executionCount) {
+    values.push({ approved: pending, ...facts }, { claimed, ...facts });
+    values.push((versionAtWrite ?? facts.revision) === facts.revision ? ['Updated'] : { status: 'version_conflict' });
+  }
+  const [preview, approval, claim, dispatch, reply] = resume(pending, ...values);
+  assert.deepEqual(preview.preview, call, id);
+  if (expected.executionCount) {
+    assert.deepEqual(approval.pending, pending, id);
+    assert.deepEqual(claim.claim, claimed, id);
+    assert.deepEqual(dispatch.execute, [call], id);
+    assert.equal(dispatch.expectedVersion, facts.revision, id);
+    if (expected.writeCount) assert.equal(reply.complete, 'Updated', id);
+    else assert.equal(reply.stop, 'version_conflict', id);
+  } else {
+    assert.equal(approval.stop, 'confirmation_required', id);
+    assert.deepEqual(approval.pending.previewResult, resumedPreview, id);
+    assert.ok(!approval.approve && !approval.execute && !approval.claim, id);
+  }
+}
 for (const saved of [pending, claimed]) {
+  const [stale] = resume({ ...saved, contractVersion: contractChange.before });
+  assert.equal(stale.stop, contractChange.errorCode);
+  assert.ok(!stale.execute && !stale.claim && !stale.reconcile);
   const incomplete = { ...saved };
   delete incomplete.previewResult;
   assert.equal(resume(incomplete)[0].stop, 'thread_conflict');
 }
-const recovery = resume(claimed, { status: 'completed', text: 'Updated' });
-assert.deepEqual(recovery[0].reconcile, call);
-assert.equal(recovery[1].complete, 'Updated');
-for (const request of recovery) assert.ok(!request.generate && !request.execute && !request.claim);
+for (const [status, stop] of [['completed'], ['not_executed', 'not_executed'], ['unknown', 'thread_conflict']]) {
+  const recovery = resume(claimed, { status, text: 'Updated' });
+  assert.deepEqual(recovery[0].reconcile, call);
+  assert.equal(recovery[1].stop, stop);
+  assert.equal(recovery[1].complete, stop ? undefined : 'Updated');
+  for (const request of recovery) assert.ok(!request.generate && !request.execute && !request.claim);
+}
 
 // JNI modified UTF-8 would corrupt non-BMP text. Include an escaped NUL.
 const receipts = [null, { text: '赤ワイン 🍷\u0000' }].map(value => JSON.stringify({ value }));

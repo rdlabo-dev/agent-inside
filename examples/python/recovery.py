@@ -87,6 +87,10 @@ class Provider:
         return "accept"
 
 
+def booking_agent(db, provider=None):
+    return Agent(provider, tools=[update], storage=sqlite_store(db), version="booking-v1")
+
+
 async def main(path, approved):
     # Fixed tenant, guest, venue, booking and membership revision for this demo.
     with closing(sqlite3.connect(path)) as db:
@@ -94,7 +98,7 @@ async def main(path, approved):
         db.execute("CREATE TABLE booking(version INTEGER PRIMARY KEY, guests INTEGER, receipt TEXT UNIQUE)")
         db.execute("INSERT INTO booking VALUES (1, 2, NULL)")
         db.commit()
-        agent = Agent(Provider(), tools=[update], storage=sqlite_store(db), version="booking-v1")
+        agent = booking_agent(db, Provider())
         thread = agent.thread()
         quote = await thread.run("What would four cost?", context=db)
         assert quote.text == "Quote for four: ¥19,500." and quote.interrupt is None
@@ -131,7 +135,7 @@ async def main(path, approved):
             raise AssertionError("expected a lost response")
 
     with closing(sqlite3.connect(path)) as db:
-        agent = Agent(None, tools=[update], storage=sqlite_store(db), version="booking-v1")
+        agent = booking_agent(db)
         thread = agent.thread(id=turn.thread_id)
         blocked = await thread.run("Change to five", context=db)
         assert blocked.error_code == "thread_conflict"

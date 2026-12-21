@@ -5,12 +5,9 @@ import { mount } from './mount.js';
 async function boot() {
   const py = await loadPyodide({ indexURL: new URL('../pyodide/', import.meta.url).href });
   await init();
-  await mount(py, core, async path => {
-    const response = await fetch('../' + path);
-    if (!response.ok) throw Error('Missing Python module');
-    return response.text();
-  });
-  return py.globals.get('Session');
+  const response = await fetch('../python-sources.json');
+  if (!response.ok) throw Error('Missing Python sources');
+  return mount(py, core, await response.json());
 }
 
 let create, session, thread, pending;

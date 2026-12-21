@@ -1,27 +1,7 @@
-export const modules = [
-  '__init__',
-  '_agent',
-  '_driver',
-  '_journal',
-  '_contracts',
-  '_schema',
-  '_utils',
-  '_limits',
-  '_thread',
-  '_http',
-  '_http_errors',
-  '_tools',
-  '_mcp_tools',
-];
-
-export async function mount(py, core, read) {
-  const pkg = 'agent_inside';
-  py.FS.mkdir(pkg);
+export function mount(py, core, { files, session }) {
+  py.FS.mkdir('agent_inside');
   py.registerJsModule('turn_wasm', core);
-  const sources = modules.map(name => [pkg + '/' + name + '.py', pkg + '/' + name + '.py']);
-  sources.push(['python/_turn.py', pkg + '/_turn.py']);
-  for (const name of ['stock', 'tables', 'shared', 'walkthrough'])
-    sources.push(['examples/' + name + '.py', name + '.py']);
-  await Promise.all(sources.map(async ([url, path]) => py.FS.writeFile(path, await read(url))));
-  py.runPython(await read('python/session.py'));
+  for (const [path, source] of Object.entries(files)) py.FS.writeFile(path, source);
+  py.runPython(session);
+  return py.globals.get('Session');
 }

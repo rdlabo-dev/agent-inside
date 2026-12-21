@@ -45,7 +45,7 @@ export function scriptedProvider() {
     });
   }
   const provider = {
-    models: { routine: model('routine'), reasoning: model('reasoning'), advanced: model('advanced') },
+    model: { routine: model('routine'), reasoning: model('reasoning'), advanced: model('advanced') },
     async decide({ questions }) {
       decisions++;
       if (questions.difficulty)

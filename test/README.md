@@ -25,6 +25,10 @@ active environment. Use `python` and `python3` from that environment.
 The Verify workflow checks the API. The Linux wheel job runs the public
 journeys and HTTP client tests. No provider credentials are needed.
 [Runtime replay](native/check.sh) checks Rust, Swift and Kotlin separately.
+It replays the [shared approval changes](fixtures/tool-contract/approval.v1.json)
+through each available native host and compares its requests with Wasm.
+A changed offer requires a fresh decision. Recovery of a claimed operation
+must never request another write, even when the receipt is unavailable.
 
 ### Compare decisions and outcomes
 

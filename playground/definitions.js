@@ -1,7 +1,6 @@
 // Build only. Ask the SDK for the wire schemas without a listener, client or tool call.
-import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { createMcpServer } from '@agent-inside/mcp';
-import { modules } from './python/mount.js';
 import { demos } from './demos.js';
 
 const definitions = {};
@@ -23,8 +22,9 @@ for (const [name, { tools, context }] of Object.entries(demos)) {
 await writeFile(new URL('./src/definitions.json', import.meta.url), JSON.stringify(definitions, null, 2));
 
 // Keep the Python previews independent of the TypeScript tool schemas.
-const { pythonRuntime } = await import('./python-node.js');
-const create = await pythonRuntime();
+const { pythonRuntime, pythonSources } = await import('./python-node.js');
+const sources = await pythonSources();
+const create = await pythonRuntime(undefined, sources);
 const python = {};
 for (const [id, demo] of Object.entries(demos)) {
   const session = create(demo.source);
@@ -35,9 +35,4 @@ for (const [id, demo] of Object.entries(demos)) {
   }
 }
 await writeFile(new URL('./src/python-definitions.json', import.meta.url), JSON.stringify(python));
-await rm('src/agent_inside', { recursive: true, force: true });
-await mkdir('src/agent_inside', { recursive: true });
-for (const name of modules) {
-  const file = name + '.py';
-  await copyFile('../sdk/python/agent_inside/' + file, 'src/agent_inside/' + file);
-}
+await writeFile(new URL('./src/python-sources.json', import.meta.url), JSON.stringify(sources));

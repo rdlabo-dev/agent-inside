@@ -4,8 +4,6 @@ import { readFileSync } from 'node:fs';
 import { checkDocs, pinDocs } from './package-docs.mjs';
 import { join, posix } from 'node:path';
 
-const corePeers = ['@agent-inside/auth', '@agent-inside/mcp', '@agent-inside/otel'];
-
 function checkCorePeer(manifest, version) {
   assert.equal(
     manifest.peerDependencies?.['@agent-inside/core'],
@@ -30,7 +28,7 @@ export function packWorkspaces(root, names) {
   // Check before npm can resolve an incompatible peer from the registry.
   const version = workspace('core').version;
   for (const { name } of packs) {
-    if (!corePeers.includes(name)) continue;
+    if (name === workspace('core').name) continue;
     const manifest = JSON.parse(readFileSync('sdk/typescript/' + posix.basename(name) + '/package.json', 'utf8'));
     checkCorePeer(manifest, version);
   }
@@ -46,7 +44,7 @@ export function checkPackage(pkg, cwd, coreVersion) {
   assert.equal(manifest.version, pkg.version);
   assert.notEqual(coreVersion, '0.0.0', 'Set a package version before packing');
   assert.equal(manifest.version, coreVersion, pkg.name + ' must match the Core version');
-  if (corePeers.includes(pkg.name)) checkCorePeer(manifest, coreVersion);
+  if (pkg.name !== '@agent-inside/core') checkCorePeer(manifest, coreVersion);
   const files = new Set(pkg.files.map(entry => entry.path));
   const requireFile = path => assert.ok(files.has(posix.normalize(path)), pkg.name + ' missing ' + path);
   requireFile('LICENSE');

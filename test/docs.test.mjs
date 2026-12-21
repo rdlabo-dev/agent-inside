@@ -38,6 +38,16 @@ test('local links in the guides resolve to files and headings in this checkout',
   assert.deepEqual(missing, []);
 });
 
+test('the first lookup in the README can be extended in place in both SDK guides', () => {
+  function snippet(path, language) {
+    return readFileSync(path, 'utf8')
+      .split('```' + language + '\n')[1]
+      .split('```')[0];
+  }
+  assert.equal(snippet('README.md', 'js'), snippet('docs/typescript/README.md', 'javascript'));
+  assert.equal(snippet('README.md', 'python'), snippet('docs/python/README.md', 'python'));
+});
+
 function quickstart() {
   const example = file => readFileSync(file, 'utf8').split('```js\n')[1].split('```')[0];
   const guide = example('docs/typescript/README.md');
