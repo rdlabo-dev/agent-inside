@@ -24,8 +24,7 @@ export interface Conversation {
   checkpoint?: Checkpoint;
 }
 
-export function restore(state?: Conversation) {
-  if (!state) return;
+export function historySuffixStart(state: Conversation) {
   const { history, recent } = state;
   if (recent.length > history.messages.length) throw new RangeError('Recent messages exceed history length');
   if (
@@ -34,9 +33,16 @@ export function restore(state?: Conversation) {
       String(Number(state.checkpoint.through)) !== state.checkpoint.through)
   )
     throw new RangeError('Missing conversation checkpoint target');
-  const pending = state.pending ?? [];
-  const end = history.messages.length - recent.length - pending.length;
+  const end = history.messages.length - recent.length - (state.pending?.length ?? 0);
   if (end < 0) throw new RangeError('Pending messages exceed history length');
+  return end;
+}
+
+export function restore(state?: Conversation) {
+  if (!state) return;
+  const end = historySuffixStart(state);
+  const { history, recent } = state;
+  const pending = state.pending ?? [];
   // A transcript restored from plain message pairs may have no observation
   // metadata. Preserve reply boundaries when selecting a suffix.
   const observations = indexObservations(history.observations);

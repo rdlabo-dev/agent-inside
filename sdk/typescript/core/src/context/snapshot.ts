@@ -2,11 +2,11 @@ import { isJsonRecord } from '../utils/json.js';
 import { wireValue } from './outputs.js';
 import { readSnapshot, snapshotSchema } from './snapshot-v1.js';
 import type { ThreadState } from '../conversation/thread-state.js';
-import { restore, compact } from './conversation.js';
+import { compact, historySuffixStart } from './conversation.js';
 
 function validateSnapshot(value: unknown): ThreadState {
   const state = readSnapshot(value);
-  const { history, checkpoint, interrupt: i, write } = state;
+  const { history, interrupt: i, write } = state;
   const length = history.messages.length;
   const seen = new Set<number>();
   function check(valid: unknown) {
@@ -17,13 +17,11 @@ function validateSnapshot(value: unknown): ThreadState {
     check(turn < length && !seen.has(turn));
     seen.add(turn);
   }
-  restore(state);
-  const suffix = [...(state.pending ?? []), ...state.recent];
-  check(suffix.every((s, i) => compact(s) === history.messages[length - suffix.length + i]));
-  if (checkpoint) {
-    const at = Number(checkpoint.through);
-    check(Number.isSafeInteger(at) && String(at) === checkpoint.through && at >= 0 && at % 2 === 1 && at < length);
+  let index = historySuffixStart(state);
+  for (const messages of [state.pending ?? [], state.recent]) {
+    for (const message of messages) check(compact(message) === history.messages[index++]);
   }
+  check(index === length);
   if (i?.state === 'pending') {
     for (const raw of [i.args, i.input]) check(isJsonRecord(JSON.parse(raw)));
   }
