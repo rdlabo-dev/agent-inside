@@ -70,7 +70,6 @@ export function finishTurn(
     usage: { totalTokens: details.usage.totalTokens },
   };
   const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
-  if (threadId !== null) headers['X-Thread-Id'] = threadId;
   if ('interrupt' in outcome) {
     if (threadId === null) throw new TypeError('Approval requires a thread');
     const interrupt = Object.freeze(outcome.interrupt);

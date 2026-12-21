@@ -22,7 +22,7 @@ const model = createOpenRouter({ apiKey: key })(id);
 ## Ask once
 
 Add this handler to that module. POST `{"message":"A table for four tonight?"}` as JSON. Expect 7 and 8 pm
-in `data.text` and `null` in `meta.threadId`. This lookup saves no history.
+in `data.text` and `null` in `meta.threadId`. An unversioned agent saves no history unless you pass a session or an existing conversation ID.
 
 ```ts
 import { createAgent } from '@agent-inside/core';
@@ -30,7 +30,7 @@ import { tools } from './first.mjs';
 
 const agent = createAgent({ model, tools });
 export function chat(request: Request) {
-  return agent.handle(request, { threadId: null });
+  return agent.handle(request);
 }
 ```
 
@@ -51,7 +51,7 @@ Pass a mutable server-side object per authenticated chat. Start with `{}`.
 The first reply uses JSON even when SSE is requested. Persist changes to `session.threadId` even on error. An immediate write can
 save its claim before the first response fails. Reuse that session to check
 the receipt. A 404 clears the ID. For manual ID
-management, pass the same authorized ID you use with `run`.
+management, read `meta.threadId` from the successful JSON response or final SSE `reply` and authorize it before reuse.
 For example, `agent.handle(request, { threadId, context })` continues that chat.
 Use either `session` or `threadId`. Never take the ID directly from the request body.
 Let the user start again. Do not replay the message. For persistence across
@@ -199,7 +199,7 @@ already provide authentication, use `createReplyDecoder` with the existing HTTP 
 
 For `agent.run()`, check `turn.finishReason` before displaying `turn.text`. On failure the returned conversation stays at its prior
 state and usage includes work already performed. The HTTP handler returns
-the corresponding error response and skips the session save. A missing
+the corresponding error response. Persist session changes even on failure so you can reconcile a claimed write. A missing
 review is `unavailable`. A rejected proposal that exhausts its attempts
 is `exhausted`.
 

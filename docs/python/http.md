@@ -10,7 +10,7 @@ See the [shared JSON and SSE contract](../sdk-differences.md#shared-http-contrac
 Save this beside `first.py`. The Starlette lifespan opens the model client
 once and closes it on shutdown. Mount the route behind your authentication
 middleware. POST `{"message":"A table for four tonight?"}` as JSON. Expect 7 and 8 pm
-in `data.text` and `null` in `meta.threadId`. This lookup saves no history.
+in `data.text` and `null` in `meta.threadId`. An unversioned agent saves no history unless you pass a session or an existing conversation ID.
 
 ```python
 from contextlib import asynccontextmanager
@@ -26,7 +26,7 @@ async def lifespan(app):
         yield
 
 async def chat(request):
-    return await request.app.state.agent.handle(request, thread_id=False)
+    return await request.app.state.agent.handle(request)
 
 app = Starlette(lifespan=lifespan, routes=[Route("/chat", chat, methods=["POST"])])
 ```
@@ -76,8 +76,8 @@ async def chat(request):
     )
 ```
 
-When managing IDs manually, wait for the final SSE `reply` before saving
-the provisional `X-Thread-Id`.
+When managing IDs manually, read `meta.threadId` from the successful JSON response
+or final SSE `reply`. Authorize it before reuse.
 
 Use the server's [remaining token count](usage.md) as `limits["token_budget"]`
 when limiting a run. Use `thread.run` or `thread.run_streamed` directly

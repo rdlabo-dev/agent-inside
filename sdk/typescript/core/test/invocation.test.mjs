@@ -250,7 +250,6 @@ for (const kind of ['sdk', 'workers']) {
       meta: { threadId: result.threadId, usage: { totalTokens: 12 } },
     });
     assert.equal(wire.headers.get('cache-control'), 'no-store');
-    assert.equal(wire.headers.get('x-thread-id'), result.threadId);
     const sse = await stream.toResponse({ serialize: ({ remaining }) => ({ available: remaining > 0 }) });
     const body = await sse.text();
     assert.match(body, /"available":true/);
@@ -423,7 +422,6 @@ for (const kind of ['workers', 'sdk']) {
     assert.equal(result.threadId, null);
     assert.equal(result.usage.totalTokens, 7);
     assert.throws(() => agent.thread({ id: null }), TypeError);
-    assert.equal(result.toResponse().headers.has('x-thread-id'), false);
     assert.equal((await result.toResponse().json()).meta.threadId, null);
     const progress = await Array.fromAsync(stream.events);
     assert.equal(progress[0].threadId, null);
@@ -457,7 +455,7 @@ test('a history-free request cannot bypass a revoked grant or opt out of durable
     execution: { version: '1' },
   });
   await assert.rejects(durable.run('red', { prior: [] }), TypeError);
-  await assert.rejects(durable.handle(new Request('https://app.test'), { threadId: null }), /requires a thread/);
+  await assert.rejects(durable.handle(new Request('https://app.test'), { threadId: null }), TypeError);
   assert.deepEqual(requests, []);
 });
 

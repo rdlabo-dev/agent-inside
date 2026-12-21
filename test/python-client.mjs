@@ -44,7 +44,7 @@ for (const line of lines) {
   }
   const reply = await turn;
   if (stream) assert.ok(stages.length);
-  assert.equal(reply.meta.threadId === null, name === 'text');
+  assert.equal(reply.meta.threadId === null, name !== 'approval');
   if (name === 'draft') {
     assert.deepEqual(reply.data, { proposal: { count: 4 } });
   } else if (name === 'approval') {

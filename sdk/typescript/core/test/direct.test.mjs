@@ -203,7 +203,8 @@ test('the shared server checks tenant and user before inference and rebinds auth
     await assert.rejects(handleInventory(assistant, post(), { ...alice, ...missing }, session), /owner/);
   const first = await handleInventory(assistant, post(), alice, session);
   assert.equal(first.status, 200);
-  assert.ok(session.threadId);
+  const firstId = (await first.json()).meta.threadId;
+  assert.ok(firstId);
   const before = requests.length;
   for (const foreign of [
     { ...alice, userId: 'bob' },
@@ -213,9 +214,8 @@ test('the shared server checks tenant and user before inference and rebinds auth
     const foreignSession = { ...session };
     const denied = await handleInventory(assistant, post(), foreign, foreignSession);
     assert.equal(foreignSession.threadId, undefined);
-    assert.equal(session.threadId, first.headers.get('X-Thread-Id'));
+    assert.equal(session.threadId, firstId);
     assert.equal(denied.status, 404);
-    assert.equal(denied.headers.get('X-Thread-Id'), null);
   }
   assert.equal(requests.length, before);
   const next = await handleInventory(
@@ -232,7 +232,7 @@ test('the shared server checks tenant and user before inference and rebinds auth
     },
     session,
   );
-  assert.equal(next.headers.get('X-Thread-Id'), first.headers.get('X-Thread-Id'));
+  assert.equal((await next.json()).meta.threadId, firstId);
   assert.equal(rows.size, 1);
   assert.deepEqual(reads, ['first', 'new']);
   assert.doesNotMatch(JSON.stringify(requests), /venue-1|alice/);
@@ -383,10 +383,10 @@ test('Workers narrows Jev and execution per request without rebuilding the regis
   };
   const agent = createAgent({ model: provider, tools });
   const session = { context: {} };
-  const first = await handleAgent(agent, post(), { ...session });
+  const first = await agent.handle(post(), { ...session, session: {} });
   assert.equal(first.status, 200);
   assert.match(JSON.stringify(requests[0].body.questions.read), /stock/);
-  const threadId = first.headers.get('X-Thread-Id');
+  const { threadId } = (await first.json()).meta;
   const next = await handleAgent(agent, post(), { ...session, threadId });
   assert.equal(next.status, 200);
   assert.deepEqual(seen, ['stock']);

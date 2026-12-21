@@ -73,10 +73,10 @@ test('parallel requests isolate tools, storage and spending even when callbacks 
     await pending;
     return 12;
   };
-  const first = handleAgent(assistant, post(), alice);
+  const first = assistant.handle(post(), { ...alice, session: {} });
   await entered;
   const [second, exhausted] = await Promise.all([
-    handleAgent(assistant, post(), session('bob', 30, 500)),
+    assistant.handle(post(), { ...session('bob', 30, 500), session: {} }),
     handleAgent(assistant, post(), session('charlie', 45, 10000)),
   ]);
   release();
@@ -87,12 +87,12 @@ test('parallel requests isolate tools, storage and spending even when callbacks 
   assert.deepEqual([aBody.meta.usage.totalTokens, bBody.meta.usage.totalTokens], [16, 16]);
   assert.equal(exhausted.status, 429);
   assert.equal((await exhausted.json()).code, 'budget_exceeded');
-  assert.notEqual(a.headers.get('X-Thread-Id'), second.headers.get('X-Thread-Id'));
+  assert.notEqual(aBody.meta.threadId, bBody.meta.threadId);
   assert.equal(rows.size, 2);
   assert.doesNotMatch(JSON.stringify([...rows.values()]), /do-not-publish|alice|bob/);
   const again = await handleAgent(assistant, post(), {
     ...session('alice', 21),
-    threadId: a.headers.get('X-Thread-Id'),
+    threadId: aBody.meta.threadId,
   });
   const next = await again.json();
   assert.equal(next.data.text, 'red: 21 bottles');
@@ -104,7 +104,6 @@ test('request data is host-only and cannot override fixed settings or supply leg
   for (const key of ['scope', 'context', 'threadId', 'limitTokens', 'budget']) {
     const response = await handleAgent(assistant, post({ message: 'red', [key]: 'fake' }), trusted);
     assert.equal(response.status, 400);
-    assert.equal(response.headers.has('X-Thread-Id'), false);
   }
   await assert.rejects(handleAgent(assistant, post(), { scope: ['removed'] }), /scope/);
   await assert.rejects(handleAgent(assistant, post(), { context: null }), /context/);
@@ -116,10 +115,10 @@ test('request data is host-only and cannot override fixed settings or supply leg
 test('a permission snapshot partitions history independently of the token limit', async () => {
   const assistant = server();
   const user = session('alice', 12);
-  const first = handleAgent(assistant, post(), user);
+  const first = assistant.handle(post(), { ...user, session: {} });
   const response = await first;
   assert.equal(response.status, 200);
-  const threadId = response.headers.get('X-Thread-Id');
+  const { threadId } = (await response.json()).meta;
   const same = await handleAgent(assistant, post(), { ...user, threadId });
   assert.equal(same.status, 200);
   const denied = await handleAgent(assistant, post(), {
@@ -312,7 +311,7 @@ test('the first concurrent turns of a session share one thread and a failed requ
   assert.ok(chat.threadId);
   for (const response of responses) {
     assert.equal(response.status, 200);
-    assert.equal(response.headers.get('X-Thread-Id'), chat.threadId);
+    assert.equal((await response.json()).meta.threadId, chat.threadId);
   }
 });
 test('preflight failures complete the iterator without starting a metered run', async () => {

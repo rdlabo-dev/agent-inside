@@ -15,10 +15,10 @@ Bind a model to tools. Pass a separate reviewer for proposal review, storage for
 #### `handle`
 
 ```python
-handle(self, request, *, thread_id: str | None | Literal[False] = None, session: dict | None = None, output=None, serialize=None, serialize_proposal=None, **options)
+handle(self, request, *, thread_id: str | None = None, session: dict | None = None, output=None, serialize=None, serialize_proposal=None, **options)
 ```
 
-Pass a mutable session per chat, or use thread_id to manage history manually (False skips it).
+Pass a session to start a chat or an authorized ID to continue one. Versioned agents always use a thread.
 
 #### `thread`
 

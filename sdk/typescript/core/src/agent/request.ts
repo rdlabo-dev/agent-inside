@@ -47,7 +47,7 @@ export type RunOptions<C extends object = object> = ThreadRunOptions<C> & {
   /** Authorized [user, assistant] pairs in chronological order, used only during this turn. */
   prior?: readonly (readonly [string, string])[];
 };
-/** HTTP requests can start a new thread, continue one by ID or opt out of persistence. */
+/** Pass a session to start a chat or an authorized ID to continue one. Versioned agents always use a thread. */
 export type HttpOptions<C extends object = object> = ThreadRunOptions<C> &
   (
     | {
@@ -57,8 +57,8 @@ export type HttpOptions<C extends object = object> = ThreadRunOptions<C> &
       }
     | {
         session?: never;
-        /** Omit for a new chat. Use null for a run without history. Unknown IDs never start a replacement conversation. */
-        threadId?: string | null | undefined;
+        /** Omit for a one-off request on an unversioned agent. Unknown IDs never start a replacement conversation. */
+        threadId?: string | undefined;
       }
   );
 export function priorDialogue(prior: RunOptions['prior']) {

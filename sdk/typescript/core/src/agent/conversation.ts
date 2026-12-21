@@ -306,27 +306,23 @@ export function bindAgent(
     )
       throw new TypeError('Supply a mutable chat session or a thread ID');
     const threadId = session ? session.threadId : settings.threadId;
-    if (session && threadId !== undefined && typeof threadId !== 'string')
-      throw new TypeError('Invalid session thread ID');
+    if (threadId !== undefined && typeof threadId !== 'string') throw new TypeError('Invalid thread ID');
     async function deliver(emit?: (event: StreamSignal) => void, control?: Control) {
       if (threadId != null && !validThreadId(threadId))
         return admissionFailure(crypto.randomUUID(), 'thread_not_found');
-      const { submit } = open(threadId);
+      const { submit } = open(session || options.execution ? threadId : (threadId ?? null));
       const canResume = threadId != null && !!options.execution;
       return submit({ kind: 'http', request, canResume, session }, settings, emit, control);
     }
-    // A streaming response can expose a provisional ID before the first save.
-    const response =
-      (!session || threadId !== undefined) && acceptsEvents(request)
-        ? await controlled(deliver).toResponse()
-        : (await deliver()).toResponse();
-    if (session) {
-      if (response.status === 404) delete session.threadId;
-      else if (session.threadId === undefined && response.ok) {
-        const id = response.headers.get('X-Thread-Id');
-        if (id) session.threadId = id;
-      }
+    if (session && threadId === undefined) {
+      // Commit the first ID before exposing a response to the host.
+      const result = await deliver();
+      const response = result.toResponse();
+      if (response.ok && result.threadId) session.threadId = result.threadId;
+      return response;
     }
+    const response = acceptsEvents(request) ? await controlled(deliver).toResponse() : (await deliver()).toResponse();
+    if (session && response.status === 404) delete session.threadId;
     return response;
   }
 

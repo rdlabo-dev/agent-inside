@@ -117,10 +117,12 @@ to check the receipt. Never start a second write to find out what happened.
 
 ### HTTP, MCP and access control
 
-- Use `agent.handle` for JSON and SSE. Pass a server-side `session` for one
-  chat or supply an authorized `threadId` / `thread_id` to continue. For a
-  stateless request on an unversioned agent, pass `threadId: null` or
-  `thread_id=False`. Check approval permissions on a route accepting decisions.
+- Unversioned `agent.handle(request)` now runs without saving history. Remove
+  `threadId: null` and `thread_id=False`. To keep a chat, pass a server-side
+  `session` from the first message or supply an authorized `threadId` / `thread_id`
+  to continue. Versioned agents still start a stored thread for approvals.
+  Replace reads of `X-Thread-Id` with the session ID or `meta.threadId` from
+  the successful JSON response or final SSE `reply`. Check approval permissions.
   For separate permissions, use a message-only route and authorize
   `thread.resume` separately. [TypeScript HTTP](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/http.md) ·
   [Python HTTP](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/python/http.md)

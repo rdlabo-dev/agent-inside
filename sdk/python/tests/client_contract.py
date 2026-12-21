@@ -41,7 +41,7 @@ async def responses():
                 Agent(Model({"calls": [{"name": "edit", "args": {"count": 4}}]}), tools=[edit]),
                 {"serialize_proposal": lambda draft: draft["args"]},
             ),
-            ("text", Agent(Model({"text": "four"})), {"thread_id": False}),
+            ("text", Agent(Model({"text": "four"})), {}),
             (
                 "structured",
                 Agent(Model({"text": '{"count":4}'}), storage=memory_store()),
@@ -65,12 +65,11 @@ async def responses():
                 assert response.headers["content-type"].startswith(accept)
                 follow_up = None
                 if name == "approval":
-                    options["thread_id"] = response.headers["x-thread-id"]
                     if accept == "application/json":
                         meta = response.json()["meta"]
                     else:
                         meta = json.loads(response.text.split("event: reply\ndata: ")[1])["meta"]
-                    assert options["thread_id"] == meta["threadId"]
+                    options["thread_id"] = meta["threadId"]
                     choice = {"interruptId": meta["interrupt"]["interruptId"], "approved": True}
                     resumed = await client.post("/chat", json=choice, headers={"accept": accept})
                     resumed.raise_for_status()
