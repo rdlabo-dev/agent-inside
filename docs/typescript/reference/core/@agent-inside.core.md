@@ -711,30 +711,52 @@ type AgentStorage =
       ttlMs?: undefined;
       version?: undefined;
     }
-  | (object & ExecutionConfig);
+  | {
+      storage: Required<ThreadStore>;
+      ttlMs?: number;
+      version: string;
+    };
 ```
 
 Store conversation history, or enable approvals with a locked store and a contract version.
 
----
+#### Union Members
 
-### ExecutionConfig
+##### Type Literal
 
 ```ts
-type ExecutionConfig = object;
+{
+  storage?: ThreadStore;
+  ttlMs?: undefined;
+  version?: undefined;
+}
 ```
 
-Configure versioned action approvals on a locked thread store.
+---
 
-#### Properties
+##### Type Literal
 
-##### ttlMs?
+```ts
+{
+  storage: Required<ThreadStore>;
+  ttlMs?: number;
+  version: string;
+}
+```
+
+###### storage
+
+```ts
+storage: Required<ThreadStore>;
+```
+
+###### ttlMs?
 
 ```ts
 readonly ttlMs?: number;
 ```
 
-##### version
+###### version
 
 ```ts
 readonly version: string;

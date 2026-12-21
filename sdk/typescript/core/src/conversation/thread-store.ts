@@ -14,6 +14,18 @@ interface Store<T> {
 
 /** Persist serialized conversations under the full opaque key. Durable execution also requires an exclusive lock. */
 export type ThreadStore = Store<string>;
+/** Store conversation history, or enable approvals with a locked store and a contract version. */
+export type ThreadStorage =
+  | { storage?: ThreadStore; version?: undefined; ttlMs?: undefined }
+  | {
+      storage: Required<ThreadStore>;
+      /** Change on incompatible handler or schema updates. */
+      readonly version: string;
+      readonly ttlMs?: number;
+    };
+
+export type ExecutionConfig = Omit<Extract<ThreadStorage, { version: string }>, 'storage'>;
+
 export type StateStore = Store<ThreadState>;
 
 export function historyKey(lock: string, tools: readonly string[]) {

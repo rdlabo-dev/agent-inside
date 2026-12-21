@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use AgentStorage for storage and approval configuration. Removed the separate ExecutionConfig export. Runs and usage records share one ID source.
+
 - Direct providers now return a ready connection. Use provider.transport and provider.decide directly and select tiers at construction.
 
 - Call reads and previews without an empty object when the schema and context are omitted. Check for a preview method instead of reading hasPreview.

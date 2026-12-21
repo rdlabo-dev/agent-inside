@@ -15,7 +15,6 @@ Public
 - AgentOptions
 - AgentResponse
 - AgentStorage
-- ExecutionConfig
 - FinishReason
 - Interrupt
 - PortableAction
@@ -104,8 +103,7 @@ Public
 
 // agent/assemble.d.ts
 import { actionDefinition, type ToolServices, type ToolOperation } from '../tools/registry.js';
-import { type ThreadStore } from '../conversation/thread-store.js';
-import type { ExecutionConfig } from '../types/approval.js';
+import { type ExecutionConfig, type ThreadStorage } from '../conversation/thread-store.js';
 import type { Agent } from '../types/agent.js';
 type Catalog = Record<string, object>;
 type PortableEntry<T extends Catalog> = Extract<T[keyof T], ToolOperation<never>>;
@@ -118,13 +116,6 @@ type Entries<O> = O extends {
     tools: infer T extends Catalog;
 } ? T : Record<never, never>;
 export type ThreadContext<O> = Services<Entries<O>>;
-export type ThreadStorage = {
-    storage?: ThreadStore;
-    version?: undefined;
-    ttlMs?: undefined;
-} | ({
-    storage: Required<ThreadStore>;
-} & ExecutionConfig);
 type Action = {
     readonly [actionDefinition]: true;
 };
@@ -136,13 +127,16 @@ type HasAction<T extends Catalog> = keyof T extends never ? false : ToolOperatio
 export type StorageFor<O> = O & (HasAction<Entries<Required<O>>> extends false ? {
     version?: undefined;
 } : unknown);
-export type StorageMode<O> = O extends ExecutionConfig ? ExecutionConfig : undefined;
+export type StorageMode<O> = O extends ExecutionConfig ? {
+    readonly version: string;
+} : undefined;
 export type AgentOf<O> = Agent<ThreadContext<O>, StorageMode<O>>;
 
 // agent/create.d.ts
 import { type SdkSettings, type SdkOptions, type Models } from '../providers/ai-sdk/agent.js';
 import type { Agent } from '../types/agent.js';
-import { type ThreadContext, type StorageMode, type StorageFor, type ThreadStorage } from './assemble.js';
+import { type ThreadContext, type StorageMode, type StorageFor } from './assemble.js';
+import type { ThreadStorage } from '../conversation/thread-store.js';
 import type { Provider } from './structured.js';
 import { type ExactKeys } from '../utils/options.js';
 import type { ModelFacts } from '../types/runtime.js';
@@ -320,13 +314,24 @@ interface Store<T> {
     save(key: string, snapshot: T): Promise<void>;
 }
 export type ThreadStore = Store<string>;
+export type ThreadStorage = {
+    storage?: ThreadStore;
+    version?: undefined;
+    ttlMs?: undefined;
+} | {
+    storage: Required<ThreadStore>;
+    readonly version: string;
+    readonly ttlMs?: number;
+};
+export type ExecutionConfig = Omit<Extract<ThreadStorage, {
+    version: string;
+}>, 'storage'>;
 export declare function memoryThreadStore(maxThreads?: number): ThreadStore;
 
 // index.d.ts
 export type { AgentResponse } from './types/wire.js';
 export type { AgentInput } from './types/input.js';
 export type { Interrupt } from './types/wire.js';
-export type { ExecutionConfig } from './types/approval.js';
 export type { ToolPreview } from './tools/preview.js';
 export { FinishReason, type AgentEvent } from './types/events.js';
 export { createAgent } from './agent/create.js';
@@ -344,7 +349,7 @@ export type { ThreadStore } from './conversation/thread-store.js';
 export { AgentErrorCode, errorMessage } from './types/errors.js';
 export { agentError } from './transport/errors.js';
 export { readAgentRequest } from './transport/input.js';
-export type { ThreadStorage as AgentStorage } from './agent/assemble.js';
+export type { ThreadStorage as AgentStorage } from './conversation/thread-store.js';
 
 // loop/repair.d.ts
 export type Repair = 'retry' | 'arguments' | 'lookup' | 'clarify' | 'blocked';
@@ -949,10 +954,11 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 export type ReplySchema<R> = StandardSchemaV1<unknown, R> & (Extract<R, PromiseLike<unknown> | CallableFunction | NewableFunction | Date> extends never ? unknown : never);
 
 // types/agent.d.ts
+import type { ExecutionConfig } from '../conversation/thread-store.js';
 import type { AgentInput } from './input.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { ModelSchema } from '../schema.js';
-import type { ExecutionConfig, InterruptDecision } from './approval.js';
+import type { InterruptDecision } from './approval.js';
 import type { StreamEvent } from './events.js';
 import type { ExactKeys } from '../utils/options.js';
 import type { HttpOptions, RunOptions, ThreadOptions, ThreadRunOptions } from '../agent/request.js';
@@ -1063,10 +1069,6 @@ export interface InterruptDecision {
     readonly interruptId: string;
     readonly approved: boolean;
 }
-export type ExecutionConfig = {
-    readonly version: string;
-    readonly ttlMs?: number;
-};
 
 // types/errors.d.ts
 export declare const AgentErrorCode: Readonly<{
