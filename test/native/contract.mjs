@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { loadTurn } from '../../sdk/typescript/core/dist/turn.js';
+
+const Turn = loadTurn();
+const tools = [{ name: 'book', description: '予約 🪑', estimate: true }];
+const factsJSON = JSON.stringify(tools);
+const catalog = JSON.parse(Turn.catalog(factsJSON));
+assert.deepEqual(
+  catalog.map(t => t.name),
+  ['book', 'preview_book'],
+);
+assert.deepEqual(catalog[1].outputSchema.required, ['summary', 'changes']);
+assert.equal(Turn.catalog(JSON.stringify([...tools, { name: 'preview_book' }])), undefined);
+assert.equal(Turn.usage(2, 3), 5);
+assert.equal(Turn.usage(undefined, 1), undefined);
+
+function replay(...facts) {
+  const lines = facts.map(value => JSON.stringify(value));
+  const turn = new Turn();
+  try {
+    const expected = lines.map(line => JSON.parse(turn.step(line)));
+    for (const [exe, ...args] of [
+      ['.venv/bin/python', 'test/native/replay.py'],
+      ['php', '-d', 'ffi.enable=1', '-d', 'zend.assertions=1', 'test/native/replay.php'],
+      ['java', '-cp', process.argv[2], 'Replay'],
+    ]) {
+      const output = execFileSync(exe, args, { input: [factsJSON, ...lines].join('\n') + '\n', encoding: 'utf8' });
+      assert.deepEqual(
+        output
+          .trim()
+          .split('\n')
+          .map(line => JSON.parse(line)),
+        [catalog, ...expected],
+        exe,
+      );
+    }
+    return expected;
+  } finally {
+    turn.free();
+  }
+}
+
+const open = {
+  id: 't',
+  fresh: true,
+  version: '1',
+  nextId: 'a',
+  question: '変更 🪑',
+  tools: ['book'],
+  actions: { book: false },
+  op: 'run',
+  now: 10,
+};
+const call = { name: 'book', args: { guests: 4 } };
+const quote = { terms: { revision: 'r', summary: '変更 🪑', changes: { seats: { before: 2, after: 4 } } }, now: 11 };
+const [, review, preview, offer] = replay(open, { calls: [call] }, 'accept', quote);
+assert.deepEqual(review.proposal, call);
+assert.deepEqual(preview.preview, call);
+assert.equal(offer.interrupt.summary, quote.terms.summary);
+const resume = {
+  ...open,
+  fresh: false,
+  saved: offer.save,
+  op: 'resume',
+  nextId: 'b',
+  decision: { approved: true, actionId: 'a' },
+  now: 11,
+};
+const [, claim, execute] = replay(resume, quote, { saved: true, now: 12 });
+assert.ok(claim.claim && claim.save && !claim.execute);
+assert.deepEqual(execute.execute, call);
+assert.equal(replay(resume, quote, { saved: false, now: 12 }).at(-1).stop, 'thread_conflict');
+const retry = { ...resume, saved: claim.save };
+assert.deepEqual(replay(retry), [{ stop: 'thread_conflict' }]);
+assert.deepEqual(replay({ ...retry, op: 'restore' }, { status: 'unknown' }), [
+  { lookup: 'book', actionId: 'a' },
+  { stop: 'outcome_unknown' },
+]);
+
+const estimate = { name: 'preview_book', args: call.args };
+const [, , , evidence] = replay(
+  {
+    open: { ...open, tools: ['book', 'preview_book'], actions: { book: true } },
+    guidance: { prior: [['Q', 'A']], ephemeral: { guests: 4 } },
+  },
+  { calls: [estimate] },
+  'accept',
+  quote,
+);
+assert.deepEqual(evidence.history, [
+  { user: 'Q', assistant: 'A' },
+  { call: estimate, result: { summary: quote.terms.summary, changes: quote.terms.changes } },
+]);
+assert.ok(evidence.screen.includes('guests'));

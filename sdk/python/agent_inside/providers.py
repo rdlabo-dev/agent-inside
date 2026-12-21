@@ -4,11 +4,16 @@ import json
 from base64 import b64encode
 
 from ._callbacks import ChoiceReviewer, resolve
-from ._limits import check_request, token_count
+from ._limits import check_request
+from ._limits import usage as add_tokens
 
 
 def _description(spec):
-    return (spec["description"] or "") + "\nOutput: " + json.dumps(spec["outputSchema"])
+    from ._turn import Turn
+
+    return Turn.describe(
+        spec["description"] or "", json.dumps(spec["outputSchema"], ensure_ascii=False, separators=(",", ":"))
+    )
 
 
 def chat(create, *, model):
@@ -107,7 +112,7 @@ def decision(resource, *, model):
         result = await resolve(resource.create(**payload))
         usage = getattr(result, "usage", None)
         counts = (getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))
-        tokens = sum(counts) if all(map(token_count, counts)) else None
+        tokens = add_tokens(*counts)
         answers = getattr(result, "answers", None)
         answer = answers[0] if isinstance(answers, list) and len(answers) == 1 else None
         return result, answer if getattr(answer, "name", None) == "review" else None, tokens

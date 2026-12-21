@@ -1,3 +1,4 @@
+import { loadTurn } from '#turn';
 import type { z } from 'zod';
 import { handlers, type Action, type Read } from './tool.js';
 
@@ -18,31 +19,26 @@ export type HasKnownAction<T> = string extends keyof T ? false : [ActionKeys<T>]
 export type ModelTool = {
   description: string;
   inputSchema: z.ZodObject;
-  outputSchema: z.ZodType | null;
+  outputSchema: () => unknown;
 };
 
 export function indexTools<C>(tools: Tools<C>) {
   const catalog = new Map<string, ModelTool & { tool: Read<C> | Action<C> }>();
   const actions = new Map<string, Action<C>>();
-  for (const [name, tool] of Object.entries(tools)) {
-    let description = tool.description;
-    if (handlers in tool) {
-      actions.set(name, tool);
-      description = 'Request a change requiring approval: ' + description;
-    }
-    catalog.set(name, { tool, description, inputSchema: tool.inputSchema, outputSchema: tool.outputSchema });
-  }
-
-  // Keep estimates after the registered tools. They never expose the write's output schema.
-  for (const [name, tool] of actions) {
-    if (!tool[handlers].inChat) continue;
-    const alias = 'preview_' + name;
-    if (catalog.has(alias)) throw new TypeError('Duplicate tool name');
-    catalog.set(alias, {
+  const registered = new Map(Object.entries(tools));
+  const facts = [...registered].map(([name, tool]) => {
+    if (handlers in tool) actions.set(name, tool);
+    return { name, description: tool.description, estimate: actions.get(name)?.[handlers].inChat };
+  });
+  const entries = loadTurn().catalog(JSON.stringify(facts));
+  if (!entries) throw new TypeError('Duplicate tool name');
+  for (const { name, source, description, outputSchema } of JSON.parse(entries)) {
+    const tool = registered.get(source)!;
+    catalog.set(name, {
       tool,
-      description: `Estimate only, without changing anything: ${tool.description}; returns summary, changes and optional warnings`,
+      description,
       inputSchema: tool.inputSchema,
-      outputSchema: null,
+      outputSchema: () => outputSchema ?? tool.outputSchema.toJSONSchema(),
     });
   }
   return { catalog, actions };

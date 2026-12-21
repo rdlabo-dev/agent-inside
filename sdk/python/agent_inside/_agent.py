@@ -11,7 +11,7 @@ from uuid import uuid4
 from pydantic import TypeAdapter
 
 from ._callbacks import ChoiceReviewer, resolve
-from ._limits import Limit, check_request, token_count
+from ._limits import Limit, check_request, usage
 
 
 @dataclass(frozen=True)
@@ -51,36 +51,31 @@ class Agent:
         self.storage = storage
         self.model = model
         self.reviewer = model if reviewer is None else reviewer
-        self.tools = {fn.__name__: fn for fn in tools}
-        if len(self.tools) != len(tools):
-            raise ValueError("Duplicate tool name")
+        from ._turn import Turn
 
+        tools = tuple(tools)
+        facts = [dict(name=fn.__name__, description=fn.__doc__, estimate=getattr(fn, "in_chat", None)) for fn in tools]
+        catalog = Turn.catalog(json.dumps(facts))
+        if not catalog:
+            raise ValueError("Duplicate tool name")
+        self._catalog = {entry["name"]: entry for entry in json.loads(catalog)}
+        self.tools = {fn.__name__: fn for fn in tools}
         self.actions = {name: fn for name, fn in self.tools.items() if hasattr(fn, "_prepare")}
         if model is None and not self.actions:
             raise ValueError("A model or action is required")
         if self.actions and (storage is None or not isinstance(version, str) or not version.strip()):
             raise ValueError("Actions need storage and a version")
-        for name, fn in self.actions.items():
-            if fn.in_chat:
-                alias = "preview_" + name
-                if alias in self.tools:
-                    raise ValueError("Duplicate tool name")
-                self.tools[alias] = fn
-
-    def _description(self, name, fn):
-        if not hasattr(fn, "_prepare"):
-            return fn.__doc__
-        if name in self.actions:
-            return "Request a change requiring approval: " + (fn.__doc__ or name)
-        return "Estimate only, without changing anything: " + (fn.__doc__ or name)
+        for name, entry in self._catalog.items():
+            self.tools[name] = self.tools[entry["source"]]
 
     def _spec(self, name, fn):
+        entry = self._catalog[name]
         return {
-            "description": self._description(name, fn),
+            "description": entry["description"],
             "inputSchema": fn.inputs.model_json_schema(),
-            "outputSchema": fn.outputs.json_schema(mode="serialization")
-            if name == fn.__name__
-            else {"type": "object", "required": ["summary", "changes"]},
+            "outputSchema": deepcopy(entry["outputSchema"])
+            if "outputSchema" in entry
+            else fn.outputs.json_schema(mode="serialization"),
         }
 
     async def run(self, question, *, context=None, prior=None, **options: Unpack[_RunOptions]):
@@ -138,7 +133,7 @@ class Agent:
     ):
         if self.model is None and (not opening or opening["op"] == "run"):
             raise TypeError("A model is required to run a question")
-        if token_budget is not None and not token_count(token_budget):
+        if token_budget is not None and usage(0, token_budget) is None:
             raise ValueError("Invalid token budget")
         from ._turn import Turn
 
@@ -174,8 +169,7 @@ class Agent:
                 kwargs["images"] = images
             response = await resolve(method(*args, **kwargs))
             value, tokens = response if isinstance(response, tuple) else (response, None)
-            updated = total + tokens if total is not None and token_count(tokens) else None
-            total = updated if token_count(updated) else None
+            total = usage(total, tokens)
             return value
 
         fields = dict(instructions=instructions, ephemeral=ephemeral, prior=prior)
@@ -255,18 +249,16 @@ class Agent:
         if "screen" in cmd:
             question = cmd["screen"] + question
         history = cmd["history"]
-        if any(not self.tools[row["call"]["name"]]._allowed(context) for row in history):
+        if any(not self.tools[row["call"]["name"]]._allowed(context) for row in history if "call" in row):
             raise PermissionError("Access denied")
-        history = [{"user": q, "assistant": a} for q, a in cmd.get("prior", ())] + history
         if "review" in cmd:
             description = "Proposed answer"
-            proposal = {"answer": cmd.get("answer")}
-            if "call" in cmd:
-                proposal = cmd["call"]
+            proposal = cmd["proposal"]
+            if "name" in proposal:
                 fn = self.tools[proposal["name"]]
                 if not fn._allowed(context):
                     raise PermissionError("Access denied")
-                description = self._description(proposal["name"], fn)
+                description = self._catalog[proposal["name"]]["description"]
             return await infer(
                 self.reviewer.review,
                 question,

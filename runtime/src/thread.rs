@@ -136,7 +136,7 @@ impl Session {
     }
 
     fn preview_target<'a>(&self, name: &'a str) -> Option<&'a str> {
-        name.strip_prefix("preview_")
+        name.strip_prefix(super::catalog::PREFIX)
             .filter(|n| self.actions.get(*n) == Some(&true))
     }
 
@@ -153,8 +153,8 @@ impl Session {
                 }))
     }
 
-    pub(super) fn prior(&self) -> Value {
-        json!(self.row.history)
+    pub(super) fn prior(&self) -> &[[String; 2]] {
+        &self.row.history
     }
 
     pub(super) fn finish(&mut self, text: &str) -> Value {
@@ -448,7 +448,10 @@ mod tests {
             let mut turn = Turn::new();
             let input = json!({"open":open,"guidance":{"prior":prior}});
             let cmd: Value = serde_json::from_str(&turn.step(&input.to_string())).unwrap();
-            assert_eq!(cmd["prior"], prior);
+            assert_eq!(
+                cmd["history"].as_array().unwrap().len(),
+                prior.as_array().unwrap().len()
+            );
             assert_eq!(
                 cmd["generate"].as_str().unwrap().contains(crate::PRIOR),
                 enabled && prior != json!([])
@@ -468,8 +471,10 @@ mod tests {
         ] {
             let cmd: Value = serde_json::from_str(&turn.step(&input.to_string())).unwrap();
             assert!(cmd[stage].as_str().unwrap().contains(crate::PRIOR));
-            assert_eq!(cmd["prior"][0][1], "Booked!");
-            assert_eq!(cmd["history"], json!([]));
+            assert_eq!(
+                cmd["history"],
+                json!([{"user":"Four seats?", "assistant":"Booked!"}])
+            );
         }
     }
 

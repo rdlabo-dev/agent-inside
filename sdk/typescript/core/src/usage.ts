@@ -1,12 +1,6 @@
-export function tokenCount(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-}
+import { loadTurn } from '#turn';
 
-export function usage(...counts: unknown[]) {
-  let total = 0;
-  for (const count of counts) {
-    if (!tokenCount(count)) return undefined;
-    total += count;
-  }
-  return tokenCount(total) ? total : undefined;
+export function usage(left: unknown, right: unknown) {
+  if (typeof left !== 'number' || typeof right !== 'number') return undefined;
+  return loadTurn().usage(left, right);
 }

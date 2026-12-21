@@ -37,6 +37,7 @@ jobs:
           cargo install wasm-bindgen-cli --version 0.2.105 --locked --bin wasm-bindgen
           cargo install cargo-arc --version 0.6.2 --locked --debug
       - run: ./setup.sh && ./check.sh
+      - run: test/native/check.sh
       - if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4
         with:
