@@ -14,7 +14,7 @@ import { tables, calls } from './tools.ts';
 
 const text = '{"count":4}';
 const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
-const images = [{ data: Buffer.from(image, 'base64'), mediaType: 'image/png' }];
+const files = [{ data: Buffer.from(image, 'base64'), mediaType: 'image/png' }];
 const output = z.strictObject({ count: z.int() });
 const responses = [
   [
@@ -65,7 +65,7 @@ for (const [connect, response] of responses) {
       return Response.json(response);
     },
   });
-  const result = await createAgent({ model }).run('Number of seats?', { images, output });
+  const result = await createAgent({ model }).run('Number of seats?', { files, output });
   assert.deepEqual(result.output, { count: 4 }, model.provider);
   assert.equal(calls, 1);
   assert.equal(result.totalTokens, 7);

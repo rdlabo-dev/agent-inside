@@ -11,7 +11,7 @@ import type {
   Access,
   Action,
   Result,
-  Image,
+  Attachment,
   Decision,
   Operation,
   HttpControls,
@@ -21,6 +21,18 @@ import type {
   Command,
   AgentOptions,
 } from './types.js';
+
+async function attachment(file: Attachment | Blob): Promise<Attachment> {
+  const raw = 'data' in file ? file.mediaType : file.type;
+  const mediaType = typeof raw === 'string' && loadTurn().media_type(raw);
+  if (!mediaType) throw new TypeError('Expected a file media type');
+  if ('data' in file) {
+    if (!(file.data instanceof Uint8Array)) throw new TypeError('Expected file bytes');
+    return { mediaType, data: new Uint8Array(file.data), filename: file.filename };
+  }
+  const filename = 'name' in file && typeof file.name === 'string' ? file.name : undefined;
+  return { mediaType, data: new Uint8Array(await file.arrayBuffer()), filename };
+}
 
 function resumeOperation({ actionId, approved }: Decision): Operation {
   return { op: 'resume', decision: { actionId, approved } };
@@ -57,15 +69,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
     let { signal } = controls;
     if (tokenBudget !== undefined && usage(0, tokenBudget) === undefined) throw new TypeError('Invalid token budget');
     const Turn = loadTurn();
-    const images: Image[] = [];
-    let imageBytes = 0;
-    for (const { mediaType, data } of controls.images ?? []) {
-      if (!(data instanceof Uint8Array)) throw new TypeError('Invalid or oversized image');
-      imageBytes += data.byteLength;
-      if (!Turn.image(mediaType, data.byteLength, imageBytes, images.length + 1))
-        throw new TypeError('Invalid or oversized image');
-      images.push({ mediaType, data: new Uint8Array(data) });
-    }
+    if ('images' in controls) throw new TypeError('Use files instead of images');
+    signal?.throwIfAborted();
+    const files = controls.files ? await Promise.all(controls.files.map(attachment)) : [];
     let output: unknown;
     const questionBytes = new TextEncoder().encode(question).length;
     async function loop(): Promise<Result> {
@@ -138,7 +144,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
           const visible = 'generate' in cmd ? new Map(visibleTools(context)) : catalog;
           if (!prepare) throw new Error('Unexpected inference');
           const request = prepare(cmd, question, visible, {
-            images,
+            files,
             output: controls.output,
           });
           if (!request) return { finishReason: 'error', text: null };

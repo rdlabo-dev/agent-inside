@@ -47,17 +47,6 @@ impl Handle {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn turn_image(
-    media: *const c_char,
-    len: usize,
-    size: usize,
-    total: usize,
-    count: usize,
-) -> bool {
-    Turn::image(unsafe { input(media, len) }, size, total, count)
-}
-
-#[unsafe(no_mangle)]
 extern "C" fn turn_allows(question: usize, request: usize, used: f64, budget: f64) -> bool {
     Turn::allows(
         question,
@@ -97,4 +86,21 @@ unsafe extern "C" fn turn_describe(
 #[unsafe(no_mangle)]
 extern "C" fn turn_usage(left: f64, right: f64) -> f64 {
     Turn::usage(Some(left), Some(right)).unwrap_or(f64::NAN)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn turn_media_type(
+    handle: *mut Handle,
+    data: *const c_char,
+    len: usize,
+) -> *const c_char {
+    let Some(handle) = (unsafe { handle.as_mut() }) else {
+        return ptr::null();
+    };
+    handle.reply(Turn::media_type(unsafe { input(data, len) }))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn turn_accepts_files(text_only: bool, has_tools: bool, reviewing: bool) -> bool {
+    Turn::accepts_files(text_only, has_tools, reviewing)
 }

@@ -82,7 +82,7 @@ const chat = createAgent({
 });
 const shared = {
   tokenBudget: 10,
-  images: [{ mediaType: 'image/png', data: new Uint8Array([1]) }],
+  files: [{ mediaType: 'image/png', data: new Uint8Array([1]) }],
   output: z.object({ id: z.string() }),
 };
 const reply = await post({ question: 'Hello' }, shared, false, chat);

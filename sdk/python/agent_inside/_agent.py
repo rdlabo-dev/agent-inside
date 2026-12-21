@@ -14,6 +14,10 @@ from ._limits import Limit, check_request, usage
 from ._types import Interrupt, Result, _RunOptions
 
 
+class _UnsupportedFiles(Exception):
+    pass
+
+
 def now():
     return time.time_ns() // 1_000_000
 
@@ -106,7 +110,7 @@ class Agent:
         token_budget=None,
         on_progress=None,
         output=None,
-        images=(),
+        files=(),
         instructions=None,
         ephemeral=None,
         prior=None,
@@ -115,29 +119,32 @@ class Agent:
             raise TypeError("A model is required to run a question")
         if token_budget is not None and usage(0, token_budget) is None:
             raise ValueError("Invalid token budget")
-        from ._turn import Turn
-
         adapter = TypeAdapter(output) if output is not None else None
         options = {}
         if adapter:
             options["output"] = adapter.json_schema()
             if options["output"].get("type") != "object":
                 raise TypeError("Expected object output")
+        from ._turn import Turn
+
         checked = []
-        total_bytes = 0
-        for media, data in images:
-            total_bytes += len(data)
-            if not isinstance(data, bytes) or not Turn.image(media, len(data), total_bytes, len(checked) + 1):
-                raise ValueError("Invalid or oversized image")
+        for media, data in files:
+            if not isinstance(media, str) or not isinstance(data, bytes):
+                raise TypeError("Expected a media type and file bytes")
+            media = Turn.media_type(media)
+            if not media:
+                raise ValueError("Expected a file media type")
             checked.append((media, data))
-        images = tuple(checked)
-        if images and isinstance(self.reviewer, ChoiceReviewer) and any(self._visible_tools(context)):
-            return Result("error")
+        files = tuple(checked)
         question_bytes = len((question or "").encode())
         total = 0
 
-        async def infer(method, *args, **kwargs):
+        async def infer(*args, **kwargs):
             nonlocal total
+            if files and not Turn.accepts_files(
+                isinstance(self.reviewer, ChoiceReviewer), bool(kwargs.get("tools")), "tools" not in kwargs
+            ):
+                raise _UnsupportedFiles
             if "tools" in kwargs:
                 kwargs.update(options)
             check_request(
@@ -145,8 +152,9 @@ class Agent:
             )
             if on_progress:
                 on_progress("generate" if "tools" in kwargs else "review")
-            if images:
-                kwargs["images"] = images
+            if files:
+                kwargs["files"] = files
+            method = self.model.generate if "tools" in kwargs else self.reviewer.review
             response = await resolve(method(*args, **kwargs))
             value, tokens = response if isinstance(response, tuple) else (response, None)
             total = usage(total, tokens)
@@ -156,6 +164,8 @@ class Agent:
         guidance = {key: value for key, value in fields.items() if value is not None}
         try:
             result = await self._loop(question, context, opening, save, infer, on_progress, adapter, guidance)
+        except _UnsupportedFiles:
+            result = Result("error")
         except Limit:
             result = Result("limit")
         return replace(result, total_tokens=total)
@@ -240,7 +250,6 @@ class Agent:
                     raise PermissionError("Access denied")
                 description = self._catalog[proposal["name"]]["description"]
             return await infer(
-                self.reviewer.review,
                 question,
                 proposal,
                 history=history,
@@ -251,7 +260,7 @@ class Agent:
 
         visible = dict(self._visible_tools(context))
         specs = {name: self._spec(name, fn) for name, fn in visible.items()}
-        value = await infer(self.model.generate, question, tools=specs, system=cmd["generate"], history=history)
+        value = await infer(question, tools=specs, system=cmd["generate"], history=history)
         if isinstance(value, dict) and "calls" in value:
             try:
                 (call,) = value["calls"]

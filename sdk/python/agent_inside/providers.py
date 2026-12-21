@@ -16,6 +16,21 @@ def _description(spec):
     )
 
 
+def _chat_file(media, data, index):
+    encoded = b64encode(data).decode("ascii")
+    if media.startswith("image/"):
+        return {"type": "image_url", "image_url": {"url": f"data:{media};base64,{encoded}"}}
+    if media in ("audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3"):
+        fmt = "wav" if media.endswith("wav") else "mp3"
+        return {"type": "input_audio", "input_audio": {"format": fmt, "data": encoded}}
+    if media == "application/pdf":
+        return {
+            "type": "file",
+            "file": {"filename": f"document-{index + 1}.pdf", "file_data": f"data:{media};base64,{encoded}"},
+        }
+    raise ValueError(f"Unsupported Chat Completions attachment: {media}")
+
+
 def chat(create, *, model):
     def messages(system, question, history):
         rows = [{"role": "system", "content": system}]
@@ -38,16 +53,15 @@ def chat(create, *, model):
             rows.append({"role": "tool", "tool_call_id": ref, "content": json.dumps(entry["result"])})
         return rows, user
 
-    async def request(system, question, history, images, *, review=None, **options):
+    async def request(system, question, history, files, *, review=None, **options):
         rows, user = messages(system, question, history)
         if review is not None:
             rows.append(review)
         payload = dict(model=model, messages=rows, **options)
         check_request(payload)
-        if images:
+        if files:
             user["content"] = [{"type": "text", "text": user["content"]}] + [
-                {"type": "image_url", "image_url": {"url": f"data:{media};base64,{b64encode(data).decode()}"}}
-                for media, data in images
+                _chat_file(media, data, i) for i, (media, data) in enumerate(files)
             ]
         response = await resolve(create(**payload))
         tokens = getattr(getattr(response, "usage", None), "total_tokens", None)
@@ -60,7 +74,7 @@ def chat(create, *, model):
         return (None if getattr(choice.message, "refusal", None) else choice.message), tokens
 
     class Chat:
-        async def generate(self, question, *, tools, system, history, output=None, images=()):
+        async def generate(self, question, *, tools, system, history, output=None, files=()):
             functions = [
                 {
                     "type": "function",
@@ -78,7 +92,7 @@ def chat(create, *, model):
                     "type": "json_schema",
                     "json_schema": {"name": "answer", "schema": output},
                 }
-            reply, tokens = await request(system, question, history, images, **options)
+            reply, tokens = await request(system, question, history, files, **options)
             if reply is None:
                 return None, tokens
             if not reply.tool_calls:
@@ -92,9 +106,9 @@ def chat(create, *, model):
             except (json.JSONDecodeError, TypeError):
                 return None, tokens
 
-        async def review(self, question, proposal, *, system, history, description, images=()):
+        async def review(self, question, proposal, *, system, history, description, files=()):
             review = {"role": "user", "content": json.dumps({"proposal": proposal, "description": description})}
-            message, tokens = await request(system, question, history, images, review=review)
+            message, tokens = await request(system, question, history, files, review=review)
             verdict = None if message is None or message.tool_calls else (message.content or "").strip()
             return verdict, tokens
 
@@ -121,8 +135,8 @@ def decision(resource, *, model):
 
 
 def _choice_reviewer(ask):
-    async def review(question, proposal, *, history, description, system, criteria, images=()):
-        if images:
+    async def review(question, proposal, *, history, description, system, criteria, files=()):
+        if files:
             return None
         state = dict(question=question, history=history, proposal=proposal, description=description)
         result, answer, tokens = await ask(json.dumps(state, ensure_ascii=False), system, criteria)
@@ -178,7 +192,7 @@ class _Gemini:
         self.models = models
         self.model = model
 
-    async def _request(self, system, question, history, images, *, review=None, **config):
+    async def _request(self, system, question, history, files, *, review=None, **config):
         contents = []
         for row in history:
             if "user" in row:
@@ -195,7 +209,7 @@ class _Gemini:
         config.update(system_instruction=system, automatic_function_calling={"disable": True})
         payload = dict(model=self.model, contents=contents, config=config)
         check_request(payload)
-        for media, data in images:
+        for media, data in files:
             parts.append(dict(inline_data=dict(mime_type=media, data=data)))
         result = await self.models.generate_content(**payload)
         tokens = getattr(result.usage_metadata, "total_token_count", None)
@@ -210,7 +224,7 @@ class _Gemini:
             return {"calls": calls}, tokens
         return {"text": "".join(p.text or "" for p in output)}, tokens
 
-    async def generate(self, question, *, tools, system, history, output=None, images=()):
+    async def generate(self, question, *, tools, system, history, output=None, files=()):
         config = {}
         if tools:
             functions = [
@@ -224,9 +238,9 @@ class _Gemini:
             config["tools"] = [{"function_declarations": functions}]
         if output:
             config.update(response_mime_type="application/json", response_json_schema=output)
-        return await self._request(system, question, history, images, **config)
+        return await self._request(system, question, history, files, **config)
 
-    async def review(self, question, proposal, *, system, history, description, images=()):
+    async def review(self, question, proposal, *, system, history, description, files=()):
         review = dict(proposal=proposal, description=description)
-        reply, tokens = await self._request(system, question, history, images, review=review)
+        reply, tokens = await self._request(system, question, history, files, review=review)
         return (reply["text"].strip() if reply and "text" in reply else None), tokens

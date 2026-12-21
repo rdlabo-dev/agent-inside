@@ -5,7 +5,6 @@ typedef struct Turn Turn;
 Turn *turn_open(void);
 void turn_close(Turn *turn);
 const char *turn_step(Turn *turn, const char *data, size_t length);
-_Bool turn_image(const char *media, size_t length, size_t size, size_t total, size_t count);
 // NaN denotes unknown usage or an absent budget.
 _Bool turn_allows(size_t question, size_t request, double used, double budget);
 // Catalog takes an array of tool facts. Null means malformed input or a name collision.
@@ -13,3 +12,5 @@ const char *turn_catalog(Turn *turn, const char *data, size_t length);
 const char *turn_describe(Turn *turn, const char *text, size_t length, const char *schema, size_t size);
 // Unknown or invalid counts propagate as NaN.
 double turn_usage(double left, double right);
+const char *turn_media_type(Turn *turn, const char *data, size_t length);
+_Bool turn_accepts_files(_Bool text_only, _Bool has_tools, _Bool reviewing);
