@@ -1,0 +1,18 @@
+<?php
+$abi = FFI::cdef(file_get_contents(__DIR__ . '/turn.h'), 'libinside_turn.so');
+assert($abi->turn_image('image/png', 9, 1, 1, 1));
+assert(!$abi->turn_allows(0, 0, NAN, 1));
+assert($abi->turn_allows(0, 0, NAN, NAN));
+$turn = $abi->turn_open();
+try {
+    assert($abi->turn_usage(2, 3) === 5.0);
+    assert(is_nan($abi->turn_usage(NAN, 1)));
+    assert($abi->turn_describe($turn, 'stock', 5, '{}', 2) === "stock\nOutput: {}");
+    $tools = fgets(STDIN);
+    echo $abi->turn_catalog($turn, $tools, strlen($tools)), PHP_EOL;
+    while (($line = fgets(STDIN)) !== false) {
+        echo $abi->turn_step($turn, $line, strlen($line)), PHP_EOL;
+    }
+} finally {
+    $abi->turn_close($turn);
+}

@@ -11,7 +11,7 @@ npm run format:check
 (
   cd runtime
   cargo fmt --check
-  cargo clippy --locked --all-targets -- -D warnings
+  cargo clippy --locked --all-targets --all-features -- -D warnings
   cargo arc --include-tests --include-reexports check
 )
 cargo test --locked --manifest-path runtime/Cargo.toml

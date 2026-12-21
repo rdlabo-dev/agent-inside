@@ -1,5 +1,6 @@
 import type { z } from 'zod';
-import { tokenCount, usage } from './usage.js';
+import { loadTurn } from '#turn';
+import { usage } from './usage.js';
 import { connect } from './provider.js';
 import { serve } from './http.js';
 import { handlers } from './handlers.js';
@@ -54,8 +55,8 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
     let total: number | undefined = 0;
     const { tokenBudget, onProgress } = controls;
     let { signal } = controls;
-    if (tokenBudget !== undefined && !tokenCount(tokenBudget)) throw new TypeError('Invalid token budget');
-    const { Turn } = await import('#turn');
+    if (tokenBudget !== undefined && usage(0, tokenBudget) === undefined) throw new TypeError('Invalid token budget');
+    const Turn = loadTurn();
     const images: Image[] = [];
     let imageBytes = 0;
     for (const { mediaType, data } of controls.images ?? []) {
@@ -130,9 +131,10 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
             input = { result: await tool.invoke(cmd.read.args, context) };
             continue;
           }
-          if (cmd.history.some(({ call }) => !catalog.get(call.name)?.tool.allowed(context)))
+          if (cmd.history.some(row => 'call' in row && !catalog.get(row.call.name)?.tool.allowed(context)))
             throw new Error('Access denied');
-          if ('call' in cmd && !catalog.get(cmd.call.name)?.tool.allowed(context)) throw new Error('Access denied');
+          if ('review' in cmd && 'name' in cmd.proposal && !catalog.get(cmd.proposal.name)?.tool.allowed(context))
+            throw new Error('Access denied');
           const visible = 'generate' in cmd ? new Map(visibleTools(context)) : catalog;
           if (!prepare) throw new Error('Unexpected inference');
           const request = prepare(cmd, question, visible, {

@@ -1,5 +1,37 @@
 # Shared turn
 
-The host sends JSON facts to Turn.step. Rust selects the next operation. types.rs defines the turn and stored session data. lib.rs owns generation, review, limits and retry. thread.rs owns the conversation, preview, approval, durable claim and recovery. Both native Python and WebAssembly use this implementation.
+When a new binding would have to repeat a decision, first check whether
+the shared runtime can make it from facts the host already has.
 
-Bindings validate application and model data, perform I/O, measure requests and hold the thread lock through each transition. Commit a requested save before executing the subsequent operation. A saved claim can only be reconciled. A repeated decision cannot dispatch another write.
+- At registration, pass names, descriptions and the optional estimate flag
+  to `Turn.catalog`. A missing flag means read, false means an approval-only
+  action, true also exposes a chat estimate. Bind each entry to its source.
+  Only render authorized entries. Use the estimate's output shape when
+  supplied, otherwise the host's serialization schema.
+- `Turn.step` consumes JSON facts and selects the next operation. The runtime
+  orders prior dialogue before read evidence and selects the proposal to
+  review. Render the current question between dialogue and reads. Send
+  images only via provider fields. Never persist screen data as dialogue.
+- Measure serialized requests in the host. Combine generation and review
+  counts with `Turn.usage`. Missing or invalid counts remain unknown.
+  `Turn.allows` blocks further budgeted inference in that case. Human
+  decisions and receipt lookups do not consume inference budget.
+- Validate native values, check live permissions, perform I/O and hold the
+  thread lock through each transition. Commit a requested save before the
+  subsequent operation. A saved claim can only be reconciled. Repeating a
+  decision cannot dispatch another write.
+
+Keep data definitions in `types.rs`, inference policy in `lib.rs`, tool
+presentation in `catalog.rs` and durable transitions in `thread.rs`.
+
+## Binding checks
+
+The default Rust build needs no Python. Maturin selects the python feature.
+The private native feature builds a C library for Linux probes. See
+[test/native/turn.h](../test/native/turn.h) for buffer ownership.
+
+After `./setup.sh`, run `test/native/check.sh` on Linux with PHP CLI and FFI,
+a JDK, kotlinc and a C compiler. One fixture compares the catalog and every
+turn command across Wasm, PyO3, PHP FFI and Kotlin/JNI, including a failed
+save and a lost write receipt. The probes perform no model or business I/O.
+PHP and Kotlin are internal interoperability tests only.

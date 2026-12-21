@@ -1,5 +1,3 @@
-#[cfg(not(target_arch = "wasm32"))]
-use pyo3::pyclass;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 #[cfg(target_arch = "wasm32")]
@@ -33,7 +31,7 @@ pub(super) enum Phase {
 }
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
-#[cfg_attr(not(target_arch = "wasm32"), pyclass)]
+#[cfg_attr(all(feature = "python", not(target_arch = "wasm32")), pyo3::pyclass)]
 pub struct Turn {
     pub(super) phase: Phase,
     pub(super) guidance: Guidance,
@@ -98,4 +96,19 @@ pub(super) struct Session {
     // Each permitted action specifies whether its preview is visible in chat.
     pub(super) actions: std::collections::BTreeMap<String, bool>,
     pub(super) next_id: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Tool {
+    pub(super) name: String,
+    pub(super) description: Option<String>,
+    // Absent for a read. An action may opt into a separate chat estimate.
+    pub(super) estimate: Option<bool>,
+}
+
+#[cfg(all(feature = "native", not(target_arch = "wasm32")))]
+#[derive(Default)]
+pub(super) struct Handle {
+    pub(super) turn: Turn,
+    pub(super) output: std::ffi::CString,
 }

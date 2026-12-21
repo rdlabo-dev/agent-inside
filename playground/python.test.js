@@ -24,6 +24,17 @@ function trackDeadlines(t) {
 const py = await loadPyodide();
 const create = await pythonRuntime(py);
 
+test('Python usage outside the shared integer range stays unknown in Wasm', () => {
+  py.runPython(`
+from agent_inside._limits import usage
+
+assert usage(2**53 - 1, 0) == 2**53 - 1
+assert usage(2**53 - 1, 1) is None
+assert usage(0, 2**53) is None
+assert usage(0, 10**400) is None
+`);
+});
+
 test('Python MCP preview includes the output shape and hides disabled reads', async () => {
   const definitions = JSON.parse(
     await py.runPythonAsync(`
