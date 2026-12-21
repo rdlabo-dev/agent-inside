@@ -58,7 +58,7 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
         host = await access(ctx)
         offered = []
         for key, fn in catalog.items():
-            if not fn.allowed(host):
+            if not fn._allowed(host):
                 continue
             schema = (
                 {
@@ -85,7 +85,7 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
     async def call_tool(ctx, params):
         host = await access(ctx)
         fn = catalog.get(params.name)
-        if fn is None or not fn.allowed(host):
+        if fn is None or not fn._allowed(host):
             raise MCPError(types.INVALID_PARAMS, "Unknown tool")
         try:
             if params.name in actions:
@@ -104,7 +104,7 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
                     raise ValueError("Check the original thread")
                 result = {"status": outcome.action_status, "text": outcome.text}
             else:
-                result = await fn.invoke(params.arguments or {}, host)
+                result = await fn._invoke(params.arguments or {}, host)
                 if legacy(ctx, fn.outputs.json_schema(mode="serialization")):
                     result = {"result": result}
             text = json.dumps(result, allow_nan=False)

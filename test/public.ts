@@ -26,7 +26,10 @@ declare const storage: ThreadStorage;
 declare const guest: Parameters<typeof bookingTools.booking>[1]['context'];
 const saved = createAgent({ model, tools: bookingTools, storage, version: '1' }).thread();
 const offer = await saved.run('Change my booking', { context: guest });
-if (offer.interrupt) saved.resume({ actionId: offer.actionId, approved: true }, { context: guest });
+if (offer.finishReason === 'interrupted') {
+  offer.interrupt.summary.toUpperCase();
+  saved.resume({ actionId: offer.actionId, approved: true }, { context: guest });
+}
 if (offer.actionStatus === 'completed') offer.actionId.toUpperCase();
 saved.resume({ actionId: 'abc', approved: true }, { context: guest });
 saved.restore({ context: guest });
@@ -75,7 +78,7 @@ const draft = await createAgent({ model }).run('Add two guests', {
   ephemeral: { guests: 2 },
 });
 if (draft.output) draft.output.guests.toFixed();
-createAgent({ model, decide: model, tools: { tables } }).run('Which?', {
+createAgent({ model, reviewer: model, tools: { tables } }).run('Which?', {
   instructions: 'Use JPY',
   prior: [['When?', 'Tonight']],
 });

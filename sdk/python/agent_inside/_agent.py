@@ -107,7 +107,7 @@ class Agent:
         return _ActionThread(self, id) if self.actions else Thread(self, id)
 
     def _names(self, context):
-        return [name for name, fn in self.tools.items() if fn.allowed(context)]
+        return [name for name, fn in self.tools.items() if fn._allowed(context)]
 
     async def _drive(
         self,
@@ -186,7 +186,7 @@ class Agent:
                 await save(cmd["save"])
             if "lookup" in cmd:
                 fn = self.actions[cmd["lookup"]]
-                if not fn.allowed(context):
+                if not fn._allowed(context):
                     raise PermissionError("Access denied")
                 value = await fn._reconcile(context=context, action_id=cmd["actionId"])
                 continue
@@ -205,7 +205,7 @@ class Agent:
                 value = {"terms": terms, "now": now()}
                 continue
             if "execute" in cmd:
-                write = {"expected_version": cmd["expectedVersion"], "action_id": cmd["actionId"]}
+                write = {"revision": cmd["revision"], "action_id": cmd["actionId"]}
                 value = await commit(write)
                 continue
             if "complete" in cmd:
@@ -222,7 +222,7 @@ class Agent:
                 if on_progress:
                     on_progress("read")
                 call = cmd["read"]
-                value = {"result": await self.tools[call["name"]].invoke(call["args"], context)}
+                value = {"result": await self.tools[call["name"]]._invoke(call["args"], context)}
                 continue
             value = await self._model_step(cmd, question, context, infer)
             if adapter and "generate" in cmd:
@@ -241,7 +241,7 @@ class Agent:
         if "screen" in cmd:
             question = cmd["screen"] + question
         history = cmd["history"]
-        if any(not self.tools[row["call"]["name"]].allowed(context) for row in history):
+        if any(not self.tools[row["call"]["name"]]._allowed(context) for row in history):
             raise PermissionError("Access denied")
         history = [{"user": q, "assistant": a} for q, a in cmd.get("prior", ())] + history
         if "review" in cmd:
@@ -250,7 +250,7 @@ class Agent:
             if "call" in cmd:
                 proposal = cmd["call"]
                 fn = self.tools[proposal["name"]]
-                if not fn.allowed(context):
+                if not fn._allowed(context):
                     raise PermissionError("Access denied")
                 description = self._description(proposal["name"], fn)
             return await infer(
@@ -262,7 +262,7 @@ class Agent:
                 system=cmd["review"],
             )
 
-        visible = {name: fn for name, fn in self.tools.items() if fn.allowed(context)}
+        visible = {name: fn for name, fn in self.tools.items() if fn._allowed(context)}
         specs = {
             name: {
                 "description": self._description(name, fn),

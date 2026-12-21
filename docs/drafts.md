@@ -1,6 +1,6 @@
 # Draft a change in an existing form
 
-A guest asks to add two seats to a booking for two. Give a model the visible count and reuse the action's input schema for the reply. The drafting agent has no tools. Show the validated draft of four in the form. The guest edits it to three and chooses **Review**.
+A guest asks to add two seats to a booking for two. Give a model the visible count and reuse the action's input schema for the reply. The drafting agent has no tools. The separate form handler has no model, so saving an edit cannot trigger another generation. Show the validated draft of four in the form. The guest edits it to three and chooses **Review**.
 
 Reuse an input schema only when validation preserves the editable values. If a schema transforms an input (for example, adding a host to a guest count), use a separate plain form schema for the draft. Apply the transformation once, when proposing the edited input.
 
@@ -54,7 +54,7 @@ if (discarded.actionStatus === 'declined') {
 
 ### Keep the operation notice separate from chat
 
-Build the notice from the SDK result, outside the model's answer. Clear any previous notice when starting another request. A turn may finish normally after a lookup or a refusal.
+Build the notice from the SDK result, outside the model's answer. Clear any previous notice when starting another request. Use `finishReason` (Python `finish_reason`) for the turn and `actionStatus` (`action_status`) for the write. A turn may finish normally after a lookup or a refusal.
 
 | SDK result | Host display |
 | --- | --- |

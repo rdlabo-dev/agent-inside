@@ -31,7 +31,7 @@ type Command =
   | { preview: Call }
   | { lookup: string; actionId: string }
   | { claim: true }
-  | { execute: Call; expectedVersion: string; actionId: string }
+  | { execute: Call; revision: string; actionId: string }
   | { interrupt: Interrupt; actionId: string }
   | { empty: true }
   | Inference
@@ -44,7 +44,7 @@ type AgentOptions<C extends object> = {
   version?: string;
   storage?: ThreadStorage;
   model: Model;
-  decide?: Reviewer;
+  reviewer?: Reviewer;
   tools?: Record<string, Read<C> | Action<C>>;
 };
 
@@ -66,6 +66,8 @@ export function createAgent<C extends object = object>(
 ): Pick<Runtime<C>, 'run' | 'thread' | 'handle'>;
 export function createAgent<C extends object = object>(options: AgentOptions<C>): Chat<C>;
 export function createAgent<C extends object = object>(options: AgentOptions<C> | WithoutModel<C>) {
+  if ('decide' in options || ('model' in options && 'decide' in options.model))
+    throw new TypeError('Use reviewer instead of decide');
   const { direct, thread, run, handle, hasActions } = runtime(options);
   if (!('model' in options)) {
     if (!hasActions) throw new TypeError('A model or action is required');
@@ -88,8 +90,8 @@ export function createAgent<C extends object = object>(options: AgentOptions<C> 
   };
 }
 
-function runtime<C extends object>({ model, decide, tools = {}, storage, version }: Partial<AgentOptions<C>>) {
-  const prepare = model && connect(model, decide);
+function runtime<C extends object>({ model, reviewer, tools = {}, storage, version }: Partial<AgentOptions<C>>) {
+  const prepare = model && connect(model, reviewer);
   const catalog = new Map(Object.entries(tools));
   const actions = new Map<string, Action<C>>();
   for (const [name, tool] of Object.entries(tools)) {
@@ -170,7 +172,7 @@ function runtime<C extends object>({ model, decide, tools = {}, storage, version
             if (!prepared) throw new Error('Missing preview');
             input = await prepared.commit({
               context,
-              expectedVersion: cmd.expectedVersion,
+              revision: cmd.revision,
               actionId: cmd.actionId,
             });
             continue;

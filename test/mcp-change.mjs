@@ -90,7 +90,9 @@ try {
     assert.ok(!JSON.stringify(result).includes('secret'));
     assert.equal(writes, mode === 'lost' ? 2 : mode === 'approve' ? 1 : 0);
     if (mode === 'lost' || mode === 'changed') {
-      const reopened = createAgent({ ...options, model: {} }).thread({ id });
+      const wrong = createAgent({ ...options, version: '2' }).thread({ id });
+      assert.equal((await wrong.restore({ context })).finishReason, 'thread_conflict');
+      const reopened = createAgent(options).thread({ id });
       const restored = await reopened.restore({ context });
       if (mode === 'changed') {
         assert.equal(restored.finishReason, 'interrupted');

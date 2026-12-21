@@ -35,7 +35,7 @@ async def main():
         return {"revision": "1", "summary": "Seats?", "changes": {"guests": guests}}
 
     @tool(preview=preview, reconcile=lambda **kw: "completed")
-    def reserve(guests: int = Field(default_factory=lambda: n), *, context, expected_version, action_id) -> Receipt:
+    def reserve(guests: int = Field(default_factory=lambda: n), *, context, revision, action_id) -> Receipt:
         writes.append(guests)
         return {"status": "completed", "text": f"Reserved {guests}"}
 
@@ -94,7 +94,7 @@ async def main():
         status: Literal["completed"]
 
     @tool(preview=preview, reconcile=lambda **kw: {"status": "completed", "text": "Private service note"})
-    def reserve(guests: int = 4, *, context, expected_version, action_id) -> StatusOnly:
+    def reserve(guests: int = 4, *, context, revision, action_id) -> StatusOnly:
         writes.append(guests)
         raise RuntimeError("Lost reply")
 

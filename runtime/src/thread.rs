@@ -405,7 +405,7 @@ impl Turn {
             return s.resolve(Status::NotExecuted, None);
         }
         self.phase = Phase::Outcome;
-        json!({"execute":call,"expectedVersion":revision,"actionId":id})
+        json!({"execute":call,"revision":revision,"actionId":id})
     }
 
     pub(super) fn outcome(&mut self, input: Value) -> Value {

@@ -9,14 +9,16 @@ export type Read<C> = {
   readonly inputSchema: z.ZodObject;
   readonly outputSchema: z.ZodType;
   readonly enabled?: boolean | ((context: C) => boolean);
+  /** @internal Core and MCP recheck the enabled policy at each boundary. */
   allowed: (context: C) => boolean;
+  /** @internal Accept untrusted arguments from adapters. Apps call the typed function directly. */
   invoke: (input: unknown, context: C) => Promise<unknown>;
 };
 
 type Terms = { revision: string; summary: string; changes: Record<string, unknown>; warnings?: string[] };
 type Preview<I extends z.ZodObject, C> = (args: z.output<I>, options: ToolContext<C>) => Maybe<Terms>;
 type Outcome = { status: 'completed'; text?: string } | { status: 'not_executed' };
-type Write<C> = ToolContext<C> & { expectedVersion: string; actionId: string };
+type Write<C> = ToolContext<C> & { revision: string; actionId: string };
 type Definition<I extends z.ZodObject, O extends z.ZodType, C> = {
   description: string;
   inputSchema: I;

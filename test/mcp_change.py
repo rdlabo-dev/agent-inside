@@ -109,7 +109,9 @@ async def main():
                 assert "secret" not in str(result) and displayed[-1] not in str(result)
                 assert len(writes) == {"approve": 1, "lost": 2}.get(mode, 0)
                 if mode in ("lost", "changed"):
-                    thread = Agent(None, **options).thread(id=calls[-1])
+                    wrong = Agent(**{**options, "version": "2"}).thread(id=calls[-1])
+                    assert (await wrong.restore(context=guest)).finish_reason == "thread_conflict"
+                    thread = Agent(**options).thread(id=calls[-1])
                     restored = await thread.restore(context=guest)
                     if mode == "lost":
                         assert restored.action_status == "completed" and restored.action_id == displayed[-1]

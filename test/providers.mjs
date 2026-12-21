@@ -96,16 +96,16 @@ const model = createOpenAI({
   },
 }).responses('gpt-4.1');
 let truncated = false;
-const decide = openRouterJev({
+const reviewer = openRouterJev({
   async create({ decisionsV1Request: input }) {
     assert.equal(input.model, 'typesafe/jev-1.14');
     checkDecision(input);
     return { answers: { review }, usage: { inputTokens: 2, outputTokens: 1 }, truncated };
   },
 });
-await lookup({ model, decide });
+await lookup({ model, reviewer });
 truncated = true;
-await lookup({ model, decide }, 'error');
+await lookup({ model, reviewer }, 'error');
 
 const originalFetch = globalThis.fetch;
 try {
@@ -124,7 +124,7 @@ try {
       assert.ok(body.questions[0].choices.some(c => c.value === 'intent'));
       return Response.json({ answers, usage });
     };
-    await lookup({ model, decide: vercelDecisions('local') }, finish);
+    await lookup({ model, reviewer: vercelDecisions('local') }, finish);
   }
 } finally {
   globalThis.fetch = originalFetch;
@@ -148,3 +148,12 @@ const workers = workersProvider(
   'gpt-4.1',
 );
 await lookup({ model: workers });
+let overrides = 0;
+await lookup({
+  model: workers,
+  async reviewer() {
+    overrides++;
+    return { choice: 'accept', tokens: 3 };
+  },
+});
+assert.ok(overrides);

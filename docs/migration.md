@@ -5,7 +5,7 @@ Resolve pending writes with the original service before switching. Start a new s
 | Previous experience | Standalone experience |
 | --- | --- |
 | A function exposed in the app, chat and MCP | One typed read. Explicitly enable MCP exposure. |
-| Model selection and separate review services | One model by default. Override review with `decide` or `reviewer`. No tier selection. |
+| Model selection and separate review services | One model by default. Override review with `reviewer`. No tier selection. |
 | Direct action execution or a host approval journal | Use [a model-free agent](drafts.md) for preview, explicit approval and receipt recovery. |
 | Chat and resume HTTP handlers | One authenticated endpoint for a question, decision or restore. |
 | Separate authentication or personal token stores | Reuse verified host identity or an existing OAuth issuer. No token administration. |
@@ -20,3 +20,7 @@ The [earlier source](https://github.com/rdlabo-dev/agent-inside/tree/3d41b0a2198
 ## Updating an earlier standalone build
 
 Use the top-level `result.actionId` in place of `result.interrupt.interruptId`. Pass `actionId` to `resume` and use it in place of `idempotencyKey` in the tool and receipt lookup. In Python, replace `result.interrupt.id`, `interrupt_id` and `idempotency_key` with `result.action_id` and the `action_id` keyword. The MCP host approval callback receives the ID alongside the preview. Update HTTP clients and handlers together. This rename keeps the standalone storage format.
+
+Use the preview's `revision` in the execution callback in place of `expectedVersion` or `expected_version`. If a Python action already has a business argument named `revision`, give that input a distinct name in the tool and map it to your service. Review outstanding offers before changing a tool's input contract.
+
+In TypeScript, rename `decide` to `reviewer` on the agent and on custom models that supply a default reviewer. The provider factory names stay the same. Call read tools directly in both languages and declare access with `enabled`. Python's adapter-only `invoke` and `allowed` are now private.

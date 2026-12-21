@@ -3,6 +3,10 @@ import { createAgent } from '@agent-inside/core';
 import { z } from 'zod';
 import { tables, calls } from './tools.ts';
 
+// An obsolete review override must never silently select a different provider.
+assert.throws(() => createAgent({ model: {}, async decide() {} }), /reviewer/);
+assert.throws(() => createAgent({ model: { async decide() {} } }), /reviewer/);
+
 const images = [{ mediaType: 'image/png', data: Uint8Array.of(1, 2, 3) }];
 const output = z.object({ total: z.int() });
 let count = 0;
@@ -72,7 +76,7 @@ await assert.rejects(thread.run('many', { images: Array(130000).fill(images[0]) 
         return { content: [{ type: 'text', text: '20000' }] };
       },
     },
-    async decide({ messages, instructions, criteria }) {
+    async reviewer({ messages, instructions, criteria }) {
       assert.ok(criteria.accept);
       seen.push(JSON.stringify({ messages, instructions }));
       return { choice: 'accept', tokens: 2 };
@@ -115,7 +119,7 @@ await assert.rejects(thread.run('many', { images: Array(130000).fill(images[0]) 
     },
   };
   calls.length = 0;
-  const decide = {
+  const reviewer = {
     async doGenerate({ tools }) {
       assert.equal(tools, undefined);
       return {
@@ -124,7 +128,7 @@ await assert.rejects(thread.run('many', { images: Array(130000).fill(images[0]) 
       };
     },
   };
-  const blocked = await createAgent({ model, decide, tools: { tables } }).run('How many?', { tokenBudget: 5 });
+  const blocked = await createAgent({ model, reviewer, tools: { tables } }).run('How many?', { tokenBudget: 5 });
   assert.equal(blocked.finishReason, 'limit');
   assert.equal(blocked.totalTokens, 5);
   const textReview = async () => assert.fail('Image was sent to a text reviewer');
@@ -134,7 +138,7 @@ await assert.rejects(thread.run('many', { images: Array(130000).fill(images[0]) 
         return { content: [{ type: 'text', text: 'four' }] };
       },
     },
-    decide: textReview,
+    reviewer: textReview,
   });
   assert.equal((await vision.run('Seats?', { images })).text, 'four');
   const textOnly = createAgent({
@@ -144,7 +148,7 @@ await assert.rejects(thread.run('many', { images: Array(130000).fill(images[0]) 
       },
     },
     tools: { tables },
-    decide: textReview,
+    reviewer: textReview,
   });
   assert.equal((await textOnly.run('Seats?', { images })).finishReason, 'error');
   assert.deepEqual(calls, []);

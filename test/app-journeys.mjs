@@ -60,8 +60,8 @@ const order = tool({
   preview({ quantity }, { context: wine }) {
     return { revision: wine.revision, summary: wine.label, changes: { ordered: quantity } };
   },
-  execute({ quantity }, { context: wine, expectedVersion, actionId }) {
-    assert.equal(wine.revision, expectedVersion);
+  execute({ quantity }, { context: wine, revision, actionId }) {
+    assert.equal(wine.revision, revision);
     assert.ok(!wine.orders.has(actionId));
     wine.orders.set(actionId, quantity);
     return { status: 'completed' };
@@ -119,8 +119,8 @@ export async function draft(model, screen = true) {
         changes: { quantity: { before: record.quantity, after: quantity } },
       };
     },
-    execute({ quantity }, { expectedVersion, actionId }) {
-      if (String(record.quantity) !== expectedVersion) return { status: 'version_conflict' };
+    execute({ quantity }, { revision, actionId }) {
+      if (String(record.quantity) !== revision) return { status: 'version_conflict' };
       Object.assign(record, { quantity, key: actionId });
       return { status: 'completed' };
     },

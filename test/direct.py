@@ -44,11 +44,21 @@ def read_id(action_id: str) -> str:
 
 
 assert read_id("business") == "business"
-assert "action_id" not in update.inputs.model_fields
+assert set(update.inputs.model_fields) == {"guests"}
 try:
 
     @tool(preview=lambda: None, reconcile=lambda: None)
-    def ambiguous(action_id: str, *, context, expected_version) -> str:
+    def legacy(*, revision: str, context, expected_version, action_id) -> str:
+        return revision
+except TypeError as error:
+    assert "expected_version" in str(error)
+else:
+    raise AssertionError("The previous host signature must not expose a host field or capture a business field")
+
+try:
+
+    @tool(preview=lambda: None, reconcile=lambda: None)
+    def ambiguous(action_id: str, *, context, revision) -> str:
         return action_id
 except TypeError as error:
     assert "action_id" in str(error)

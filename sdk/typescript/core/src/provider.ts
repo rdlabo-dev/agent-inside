@@ -42,9 +42,9 @@ function jsonBytes(value: unknown) {
   return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
-export type Model = (LanguageModelV4 | Pick<LanguageModelV4, 'doGenerate'>) & { decide?: DecisionProvider };
+export type Model = (LanguageModelV4 | Pick<LanguageModelV4, 'doGenerate'>) & { reviewer?: DecisionProvider };
 export type Reviewer = DecisionProvider | Model;
-export function connect(model: Model, reviewer: Reviewer = model.decide ?? model) {
+export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? model) {
   return function prepare<C extends object>(
     cmd: Inference,
     question: string,

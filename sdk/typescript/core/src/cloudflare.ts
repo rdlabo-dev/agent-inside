@@ -48,7 +48,7 @@ export function workersProvider(
   ai: Binding<typeof jev> & Binding<`openai/${string}`>,
   gatewayId: string,
   model: string,
-): Pick<LanguageModelV4, 'doGenerate'> & { decide: DecisionProvider } {
+): Pick<LanguageModelV4, 'doGenerate'> & { reviewer: DecisionProvider } {
   async function load() {
     const { createOpenAI } = await import('@ai-sdk/openai');
     const client = createOpenAI({
@@ -62,7 +62,7 @@ export function workersProvider(
   }
   let connection: ReturnType<typeof load> | undefined;
   return {
-    decide: workersJev(ai, gatewayId),
+    reviewer: workersJev(ai, gatewayId),
     async doGenerate(options) {
       connection ??= load();
       return (await connection).doGenerate(options);

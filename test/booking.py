@@ -31,9 +31,9 @@ def lookup(*, context, action_id):
 
 
 @tool(enabled=lambda booking: booking.can_change, preview_in_chat=preview, reconcile=lookup)
-def update(guests: int, *, context, expected_version, action_id) -> Receipt:
+def update(guests: int, *, context, revision, action_id) -> Receipt:
     """Change the number of guests on the selected booking"""
-    return context.change(guests, expected_version, action_id)
+    return context.change(guests, revision, action_id)
 
 
 class Current(TypedDict):

@@ -62,26 +62,30 @@ For compatible endpoints set the client's base URL and API key before passing it
 
 ## Supply app facts for one turn
 
-Pass trusted business rules as `instructions`, public JSON from the current screen as `ephemeral` and private services as `context`. Only `agent.run()` accepts `prior` for authorized question and answer pairs in time order. Threads and HTTP requests use their own stored history.
+Keep private services and permissions in `context`. To let the model see the current selection, pass just the public fields it needs.
 
 ```ts
-await agent.run('And four?', { instructions: 'Quote in JPY', ephemeral: { venue: 'West' },
-  prior: [['Dinner tonight?', 'How many guests?']], context })
+await agent.run('How many seats?', { context, ephemeral: { venue: 'West' } })
 ```
 
 ```python
-await agent.run("And four?", instructions="Quote in JPY", ephemeral={"venue": "West"},
-                prior=[("Dinner tonight?", "How many guests?")], context=context)
+await agent.run("How many seats?", context=context, ephemeral={"venue": "West"})
 ```
 
-These three public inputs share a 16 KiB serialized limit and go to generation and review. Only supply data both connections may see. The store does not copy these fields into history, but replies and proposals may repeat them. Check access and selected records in the app. For HTTP set `instructions` and `ephemeral` on the server's `handle` call. The client body cannot set them.
+| If you need to… | Supply |
+| --- | --- |
+| Give trusted rules to the model | `instructions`, such as `"Quote in JPY"` |
+| Share data for this request | `ephemeral`, such as the venue above |
+| Bring your own conversation to `agent.run()` | `prior`, ordered pairs such as `[["Dinner?", "How many guests?"]]` |
+
+These three inputs share a 16 KiB serialized limit. Both generation and review can see them. The store does not copy the fields into history, but replies and proposals may repeat them. Threads and HTTP use their own history. Set `instructions` and `ephemeral` on the server’s `handle` call. The client body cannot set them.
 
 ## Choose a separate reviewer
 
-Pass a second AI SDK model as `decide` or a Python provider as `reviewer`. Only reviews use that connection. Usage counts toward the same turn budget. Human approval is still required for changes.
+Pass the second model or provider as `reviewer`. Only reviews use that connection. Usage counts toward the same turn budget. Human approval is still required for changes.
 
 ```ts
-const agent = createAgent({ model, tools, decide: reviewModel })
+const agent = createAgent({ model, tools, reviewer: reviewModel })
 ```
 
 ```python
@@ -90,12 +94,12 @@ agent = Agent(model, tools=tools, reviewer=chat(client.chat.completions.create, 
 
 For text reviews, TypeScript also accepts a choice service. Pick one adapter for your existing connection.
 
-| Import from | Pass as `decide` |
+| Import from | Pass as `reviewer` |
 | --- | --- |
 | `@agent-inside/core/openrouter` | `openRouterJev(client.decisions)` with the OpenRouter SDK v1 Decisions resource |
 | `@agent-inside/core/vercel` | `vercelDecisions(gatewayKey)` |
 | `@agent-inside/core/cloudflare` | `workersJev(env.AI, gatewayId)` |
 
-With a Workers AI binding and a configured gateway, install `@ai-sdk/openai` for the Responses adapter. Import `workersProvider` from `@agent-inside/core/cloudflare` and pass `workersProvider(env.AI, gatewayId, 'gpt-4.1')` as `model`. This pairs OpenAI generation with Workers Jev review. An explicit `decide` overrides that choice.
+With a Workers AI binding and a configured gateway, install `@ai-sdk/openai` for the Responses adapter. Import `workersProvider` from `@agent-inside/core/cloudflare` and pass `workersProvider(env.AI, gatewayId, 'gpt-4.1')` as `model`. This pairs OpenAI generation with Workers Jev review. An explicit `reviewer` overrides that choice.
 
 Choice services cannot review images. When any tool is visible, the SDK rejects image input before generation with a text-only choice service. Image-only questions without tools still work. Choose a vision-capable reviewer instead. For custom connections implement the AI SDK's `doGenerate` method or Python's `generate` and `review` methods. See the [TypeScript](../test/providers.mjs) and [Python](../test/model.py) tests.

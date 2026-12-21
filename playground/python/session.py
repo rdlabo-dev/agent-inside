@@ -30,7 +30,7 @@ class Session:
     async def definitions(self):
         result = []
         for fn in self.tools:
-            if not hasattr(fn, "invoke") or fn.enabled is None or not fn.allowed(None):
+            if not hasattr(fn, "_invoke") or fn.enabled is None or not fn._allowed(None):
                 continue
             schema = fn.outputs.json_schema(mode="serialization")
             if schema.get("type") != "object":

@@ -13,7 +13,6 @@ import { z } from 'zod'
 const price = guests => guests * 5000
 const total = tool({
   description: 'Dinner price in yen',
-  enabled: true,
   inputSchema: z.object({ guests: z.int().positive() }),
   outputSchema: z.int(),
   execute: ({ guests }) => price(guests),
@@ -28,7 +27,7 @@ Save as `lookup.py` and run `.venv/bin/python lookup.py`.
 ```python
 from agent_inside import tool
 
-@tool(enabled=True)
+@tool()
 def total(guests: int) -> int:
     """Dinner price in yen"""
     if guests < 1:
@@ -38,11 +37,17 @@ def total(guests: int) -> int:
 print(total(4))
 ```
 
-Both print **20000**. For a private read, derive the permission from authenticated host context on every call. The [TypeScript](../test/tools.ts) and [Python](../test/tools.py) examples also remove a private note through the public result type.
+Both print **20000**. Call the tool like any function. For a private read, derive the permission from authenticated host context on every call. The [TypeScript](../test/tools.ts) and [Python](../test/tools.py) examples also remove a private note through the public result type.
 
 ## Compare chat and MCP offline
 
+Before exposing a read through MCP, explicitly set `enabled` on the tool. Use `true` (Python `True`) only for public data. See the [same lookup in chat and MCP](../README.md#one-lookup-three-ways-to-use-it).
+
 Run `./check.sh` from the root. The same tables tool is invoked directly, through the chat loop and through official MCP clients. The clients verify the public schema and revoke access before a second call. See the [Playground](../playground/README.md) to inspect each step.
+
+## Continue a conversation
+
+Use `agent.run(question)` for a single question. For follow-ups, start with `thread = agent.thread()` and call `await thread.run(question)` for every turn. Add storage to reopen a thread across requests.
 
 ## Approve and recover a change
 

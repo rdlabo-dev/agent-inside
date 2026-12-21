@@ -59,7 +59,16 @@ The Python adapter takes a host-owned Chat Completions client. See [test/agent.p
 
 ## From a question to a confirmed change
 
-An in-memory `agent.thread()` holds the conversation for that handle. Pass storage to reopen a conversation across requests. The booking examples use one side-effect-free calculation for a quote and a binding preview. Use `preview` to keep that calculation available only for confirmation. Use `previewInChat` or `preview_in_chat` when its public fields may also be returned to the model as an estimate.
+| Goal | Entry point | What gets saved |
+| --- | --- | --- |
+| Ask once with read-only tools | `agent.run(question)` | No thread, even with storage configured |
+| Keep talking | `thread.run(question)` | Conversation in memory, or in the configured store |
+| Serve chat over HTTP | `agent.handle(...)` | A conversation when storage is configured |
+| Propose an [edited form](docs/drafts.md) | `actions.run({ name, args })` on a model-free agent | A new thread for the proposal |
+
+An agent with change tools requires storage and a contract version. Even a question sent through its `agent.run()` starts a new thread so approval and recovery can survive a restart.
+
+Use `preview` for confirmation only. Choose `previewInChat` (Python `preview_in_chat`) when the model may also see the estimate. Both return a `revision` that identifies the target and its current state. The runtime keeps it private and passes it back to the tool as `revision` at execution.
 
 ### TypeScript
 
@@ -108,7 +117,7 @@ if result.action_status == "completed":
 
 The app supplies the confirmation UI. Bind each button to the action ID from the displayed result. Never fetch a newer ID on click. When `restore` returns a completed action, look up its receipt the same way. The ID alone does not establish success. The next saved turn replaces the previous decision.
 
-In Python actions, `action_id` is a keyword-only host argument alongside `context` and `expected_version`. Give a separate business field a distinct name in the tool and map it to the existing function.
+In Python actions, `action_id` is a keyword-only host argument alongside `context` and `revision`. Give a separate business field a distinct name in the tool and map it to the existing function.
 
 ### What the host guarantees
 

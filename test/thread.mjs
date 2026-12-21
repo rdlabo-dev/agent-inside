@@ -20,6 +20,23 @@ const [first, second] = await Promise.all([thread.run('Table'), thread.run('Four
 assert.equal(first.threadId, thread.id);
 assert.equal(second.text, 'Table/How many guests?');
 
+// Supplying storage alone must not retain one-off reads.
+const rows = new Map();
+const stored = createAgent({
+  model,
+  storage: {
+    withLock: (_, work) => work(),
+    load: id => rows.get(id),
+    save: (id, data) => rows.set(id, data),
+  },
+});
+const single = await stored.run('Private question');
+assert.equal(single.threadId, undefined);
+assert.equal(rows.size, 0);
+const started = await stored.thread().run('Table');
+assert.ok(rows.has(started.threadId));
+assert.equal((await stored.thread({ id: started.threadId }).run('Four')).text, 'Table/How many guests?');
+
 const lengths = [];
 const limited = createAgent({
   model: {

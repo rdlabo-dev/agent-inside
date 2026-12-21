@@ -28,8 +28,10 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
         fields = {}
         sig = signature(fn)
         params = sig.parameters
+        if quote is not None and "expected_version" in params:
+            raise TypeError("Use revision instead of expected_version. Rename any business field named revision.")
         for name, param in params.items():
-            if name == "context" or (quote is not None and name in ("expected_version", "action_id")):
+            if name == "context" or (quote is not None and name in ("revision", "action_id")):
                 if param.kind != Parameter.KEYWORD_ONLY:
                     raise TypeError(f"{name} must be keyword-only")
                 continue
@@ -43,7 +45,7 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
             return enabled is None or (enabled(context) if callable(enabled) else enabled) is True
 
         if quote is not None:
-            required = {"context", "expected_version", "action_id"}
+            required = {"context", "revision", "action_id"}
             if not required.issubset(params):
                 raise TypeError("Missing action parameters")
 
@@ -82,7 +84,7 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
             action.__name__ = fn.__name__
             action.__doc__ = fn.__doc__
             action.enabled = enabled
-            action.allowed = allowed
+            action._allowed = allowed
             action.inputs = inputs
             action.outputs = outputs
             action._prepare = prepare
@@ -120,9 +122,9 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
             result = await resolve(execute(args, context))
             return outputs.dump_python(result, mode="json")
 
-        call.allowed = allowed
+        call._allowed = allowed
         call.enabled = enabled
-        call.invoke = invoke
+        call._invoke = invoke
         call.inputs = inputs
         call.outputs = outputs
         return call

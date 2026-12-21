@@ -29,8 +29,8 @@ const update = tool({
     };
   },
   outputSchema: receipt,
-  execute({ guests }, { context, expectedVersion, actionId }) {
-    return context.change(guests, expectedVersion, actionId);
+  execute({ guests }, { context, revision, actionId }) {
+    return context.change(guests, revision, actionId);
   },
   reconcile: ({ context, actionId }) => context.receipt(actionId),
 });
