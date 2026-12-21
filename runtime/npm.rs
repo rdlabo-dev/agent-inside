@@ -6,6 +6,8 @@ mod billing;
 #[cfg(target_arch = "wasm32")]
 #[path = "src/chat_previews.rs"]
 mod chat_previews;
+#[path = "src/compaction.rs"]
+mod compaction;
 #[path = "src/engine.rs"]
 mod engine;
 #[cfg(target_arch = "wasm32")]
@@ -51,6 +53,8 @@ macro_rules! binding {
             $(println!("export enum {} {{",stringify!($name));
             $(println!("  {},",stringify!($variant));)*
             println!("}}");)*
+            println!("export const maxBatchTurns = {};", compaction::MAX_TURNS);
+            println!("export const batchBytes = {};", compaction::BATCH_BYTES);
             println!("export interface Runtime {{");
             println!("  readonly memory: WebAssembly.Memory;");
             println!("  buffer(size: number): number;");
@@ -58,6 +62,8 @@ macro_rules! binding {
             println!("  temporary(): number;");
             println!("  comparable_reads(onlyReads: boolean, count: number, publicOutput: boolean): 0 | 1;");
             println!("  read_summaries(): number;");
+            println!("  batch_length(): number;");
+            println!("  admit_checkpoint(advanced: boolean, before: number, after: number): 0 | 1;");
             println!("  measure(): number;");
             println!("  valid_preview(withRevision: boolean): 0 | 1;");
             println!("  can_expire(deadline: number, now: number): 0 | 1;");
@@ -81,6 +87,7 @@ use driver::State;
 thread_local! {static STATE:RefCell<State>=RefCell::new(State::new());}
 
 binding! {
+    enum Offer {All,Reads,Named,Replies}
     enum Command {Infer,Aborted,Exhausted,Unavailable,RecordAnswer,ReviewAnswer,DiscardAnswer,RejectAnswer,Answer,Validate,RemoteTerminal,Review,ReviewOne,RejectBatch,SkipBatch,Parallel,Record,Execute,Finalize,Done,Declined}
     enum Verdict {Execute,Invalid,NotOffered,Provider}
     enum Restriction {Allow,Empty,Multiple,Unavailable}
@@ -117,10 +124,7 @@ binding! {
     fn remaining() -> f64;
     fn admit(retry: bool,  allowed: bool) -> bool;
     fn recover(safe: bool, reason: usize, present: bool, ms: f64) -> f64;
-    fn offers_all() -> bool;
-    fn offers_reads() -> bool;
-    fn offers_named() -> bool;
-    fn offers_replies() -> bool;
+    fn selection() -> u32;
     fn select(multiple_reads_only: bool) -> bool;
     fn redirect() -> ();
     fn generation() -> u32;

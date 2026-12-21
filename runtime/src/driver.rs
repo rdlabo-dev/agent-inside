@@ -387,17 +387,13 @@ impl State {
             Recovery::Delay(ms) => ms as f64,
         }
     }
-    pub fn offers_all(&mut self) -> bool {
-        self.flow.scope.selection().all
-    }
-    pub fn offers_reads(&mut self) -> bool {
-        self.flow.scope.selection().reads
-    }
-    pub fn offers_named(&mut self) -> bool {
-        self.flow.scope.selection().named
-    }
-    pub fn offers_replies(&mut self) -> bool {
-        self.flow.scope.selection().replies
+    pub fn selection(&self) -> u32 {
+        use crate::Offer;
+        let s = self.flow.scope.selection();
+        ((s.all as u32) << Offer::All as u32)
+            | ((s.reads as u32) << Offer::Reads as u32)
+            | ((s.named as u32) << Offer::Named as u32)
+            | ((s.replies as u32) << Offer::Replies as u32)
     }
     pub fn select(&mut self, multiple_reads_only: bool) -> bool {
         if self.flow.scope != Access::All {
@@ -582,7 +578,7 @@ mod tests {
             Command::RecordAnswer
         );
         assert_eq!(turn.generation(), 0);
-        assert!(turn.offers_all());
+        assert_ne!(turn.selection() & (1 << crate::Offer::All as u32), 0);
     }
 
     #[test]

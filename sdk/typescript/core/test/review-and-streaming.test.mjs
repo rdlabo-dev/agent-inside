@@ -128,8 +128,8 @@ for (const choice of ['accept', 'retry']) {
       {
         async decide({ state, questions }) {
           assert.ok(questions.review);
-          assert.equal(state.summary, 'Stock was 12 bottles.');
           reviews++;
+          assert.equal(state.summary, 'Stock was 12 bottles.');
           return { tokens: 1, answers: { review: { type: 'choice', choice, confidence: 1 } } };
         },
       },
@@ -140,6 +140,9 @@ for (const choice of ['accept', 'retry']) {
       checkpoint: previous,
       batch: { through: 't1', ids: ['t1'], turns: ['User asked about stock and got 12 bottles.'.repeat(5)] },
     };
+    const oversized = await driver.checkpoint(memory, undefined, async () => '🍷'.repeat(200));
+    assert.equal(oversized, previous);
+    assert.equal(reviews, 0);
     const checkpoint = await driver.checkpoint(memory, undefined, async () => 'Stock was 12 bottles.');
     assert.equal(reviews, 1);
     assert.deepEqual(checkpoint, choice === 'accept' ? { through: 't1', summary: 'Stock was 12 bottles.' } : previous);

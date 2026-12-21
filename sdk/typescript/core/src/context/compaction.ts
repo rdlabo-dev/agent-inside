@@ -1,3 +1,5 @@
+import { batchBytes, maxBatchTurns } from '../loop/abi.js';
+import { policy as runtimePolicy } from '../wasm.js';
 import policy from '../loop/policy.js';
 
 // An opaque position in the application's immutable, authorized transcript.
@@ -31,23 +33,15 @@ export interface Memory {
 
 export const recentTurns = policy.recentTurns;
 export const maxSummaryLength = 1200;
-export const maxBatchTurns = 8;
-const batchBytes = 12288;
 
 const encoder = new TextEncoder();
 
 // Count escaped UTF-8 bytes including each delimiter. A single oversized
 // turn is split at generation time.
 function batchLength(older: readonly PendingTurn[]) {
-  let length = 0;
-  let bytes = 0;
-  for (const turn of older) {
-    bytes += encoder.encode(JSON.stringify(turn.text)).length + 1;
-    if (length && bytes > batchBytes) break;
-    length++;
-    if (bytes >= batchBytes || length === maxBatchTurns) break;
-  }
-  return older.length >= 6 || bytes >= 4096 ? length : 0;
+  if (!older.length) return 0;
+  const sizes = older.slice(0, maxBatchTurns).map(turn => encoder.encode(JSON.stringify(turn.text)).length + 1);
+  return runtimePolicy(JSON.stringify(sizes)).batch_length();
 }
 
 export function planCompaction(turns: readonly PendingTurn[], checkpoint?: Checkpoint): Memory {
@@ -99,7 +93,11 @@ export function measureHandoff(memory: Memory, candidate: Checkpoint) {
     after = wire(candidate);
   const beforeBytes = encoder.encode(before).length,
     afterBytes = encoder.encode(after).length;
-  const shrinks = candidate.through !== memory.checkpoint?.through && afterBytes < beforeBytes;
+  const shrinks = !!runtimePolicy().admit_checkpoint(
+    candidate.through !== memory.checkpoint?.through,
+    beforeBytes,
+    afterBytes,
+  );
   return { beforeBytes, afterBytes, accepted: shrinks };
 }
 
