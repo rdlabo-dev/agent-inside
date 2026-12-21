@@ -144,7 +144,8 @@ export async function run(id, channel, live) {
     const agent = createAgent({
       ...observe(workers ? { model: provider } : { provider }, check),
       tools: { pairing, order },
-      storage: { conversations, version: '1' },
+      storage: conversations,
+      version: '1',
     });
     const thread = agent.thread();
     const first = await thread.run(message, {

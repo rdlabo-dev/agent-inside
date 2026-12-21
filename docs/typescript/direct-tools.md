@@ -1,11 +1,10 @@
 # Call a tool from your app
 
-Define each operation once. Use `bindTools` for typed calls from your app.
+Define each operation once. Call reads directly from your app.
 You can also pass the original definitions directly to chat and MCP.
 
 ```ts
 import { tool, type ToolContext } from '@agent-inside/core';
-import { bindTools } from '@agent-inside/core/tools';
 import { z } from 'zod';
 
 type Services = { inventory: { count(sku: string): Promise<number> } };
@@ -17,7 +16,7 @@ const inventory = tool({
   execute: ({ sku }, { context }: ToolContext<Services>) => context.inventory.count(sku),
 });
 
-export const tools = bindTools({ inventory });
+export const tools = { inventory };
 
 export function count(context: Services) {
   return tools.inventory({ sku: 'red' }, { context }); // Promise<number>
@@ -25,7 +24,7 @@ export function count(context: Services) {
 ```
 
 For the [table lookup](README.md), no services are required. Call
-`await bindTools(tools).tables({ guests: 4 })` with just its input. The same applies to `.preview(input)`.
+`await tools.tables({ guests: 4 })` with just its input.
 Each call gets a fresh empty context when omitted. TypeScript requires
 `{ context }` for tools with required services, even in a mixed map.
 
@@ -40,7 +39,7 @@ Direct calls check access before validation, approval and execution.
 
 ## Preview a direct action
 
-Set `preview: true` on the binding to require a matching hash on every direct
+Use `bindTools` to give actions stable names for approvals. Set `preview: true` on the binding to require a matching hash on every direct
 action call. All actions in that map must define a preview. Reads are unchanged.
 Direct calls recheck `enabled` and any host `reauthorize` callback
 before returning data. Pass the bound map straight to chat or MCP, keeping the same tool names.
@@ -48,6 +47,8 @@ Calling `bindTools(tools)` reuses existing entries and keeps their preview setti
 To change a setting, bind the original definitions again.
 
 ```ts
+import { bindTools } from '@agent-inside/core/tools';
+
 const tools = bindTools({ updateStock }, { preview: true });
 
 // In the review request

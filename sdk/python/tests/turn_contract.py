@@ -132,7 +132,7 @@ async def observe(case):
         proposal["changes"]["totalJPY"] = {"after": context["price"]}
         return proposal
 
-    @tool(kind=ToolKind.ACTION, enabled=lambda _: allowed, preview=preview, preview_in_chat=True)
+    @tool(kind=ToolKind.ACTION, enabled=lambda _: allowed, preview_in_chat=preview)
     def update(guests: int, *, expected_version):
         trace.append(["execute", guests, expected_version])
         writes.append(guests)

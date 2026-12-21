@@ -61,7 +61,8 @@ async function probe([question, expected], session, gateway, scripted, mode = 'd
   const agent = createAgent({
     model,
     tools: mode === 'derived' ? { update } : { preview_update: estimate(), update },
-    storage: { conversations: lockedStore(), version: '1' },
+    storage: lockedStore(),
+    version: '1',
   });
   const start = performance.now();
   const result = await agent.thread().run(question, {

@@ -96,7 +96,7 @@ export async function runDates(scenario, model, count = syntheticCount) {
   const thread = createAgent({
     model: model ?? scripted(scenario, reads),
     tools,
-    storage: { conversations: lockedStore() },
+    storage: lockedStore(),
   }).thread();
   const results = [];
   for (const [question, expected] of turns) {

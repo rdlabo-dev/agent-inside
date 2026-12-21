@@ -14,7 +14,7 @@ import type { ModelFacts } from '../types/runtime.js';
 import type { ToolOperation } from '../tools/registry.js';
 export type { Provider };
 type PortableOptions<C extends object> = { model: AgentOptions['model']; tools?: Record<string, ToolOperation<C>> };
-type Options = { storage?: ThreadStorage };
+type Options = ThreadStorage;
 /** Direct model and named tools shared across runs. */
 type DirectOptions<C extends object = object, N extends string = string> = {
   model: Provider & ModelFacts;
@@ -63,12 +63,12 @@ export function createAgent<const O extends AgentOptions | AgentOptions<never>>(
 export function createAgent(input: AgentOptions): unknown {
   const { model, tools } = input;
   if (isDirect(model)) {
-    checkKeys(input, ['model', 'tools', 'storage', 'decide'], 'agent');
+    checkKeys(input, ['model', 'tools', 'storage', 'version', 'ttlMs', 'decide'], 'agent');
     const override =
       input.decide === undefined
         ? undefined
         : { decide: decision(input.decide), automatic: typeof input.decide !== 'function' };
-    return assembleAgent(tools, input.storage, entries => directAssistant(model, entries, override));
+    return assembleAgent(tools, input, entries => directAssistant(model, entries, override));
   }
-  return assembleAgent(tools, input.storage, entries => sdkRuntime(input as SdkSettings, entries));
+  return assembleAgent(tools, input, entries => sdkRuntime(input as SdkSettings, entries));
 }

@@ -63,7 +63,7 @@ function register(provider, tools, conversations, options = {}) {
   return createAgent({
     provider,
     tools,
-    storage: { conversations },
+    storage: conversations,
     ...(tools.reserve && { execution: { version: '1' } }),
     ...options,
   });
@@ -714,11 +714,9 @@ for (const kind of ['direct', 'sdk'])
     const agent = createAgent({
       provider: kind === 'direct' ? direct(log) : sdk,
       storage: {
-        conversations: {
-          load: async () => JSON.stringify({ schemaVersion: 1, state }),
-          async save(_, saved) {
-            state = saved;
-          },
+        load: async () => JSON.stringify({ schemaVersion: 1, state }),
+        async save(_, saved) {
+          state = saved;
         },
       },
       tools: {
@@ -881,7 +879,7 @@ test('invalid budget and execution settings fail before writes or persistence', 
   let calls = 0;
   const options = {
     provider: actionSdk([]),
-    storage: { conversations: store },
+    storage: store,
     tools: {
       reserve: tool({
         kind: ToolKind.Action,
@@ -914,7 +912,7 @@ test('invalid budget and execution settings fail before writes or persistence', 
         ...options,
         execution: { version: '1', checkpoints: true },
       }),
-    /Unsupported thread storage setting: checkpoints/,
+    /Unsupported AI SDK agent setting: checkpoints/,
   );
   assert.equal(calls, 0);
   assert.equal(store.rows.size, 0);
@@ -1000,7 +998,7 @@ test('threads expose only configured execution methods', async () => {
       tools: interrupts
         ? tools
         : { stock: tool({ kind: ToolKind.Read, inputSchema, description: 'stock', execute: () => 1 }) },
-      storage: { conversations },
+      storage: conversations,
       ...(interrupts && { execution: { version: '1' } }),
     });
     const thread = agent.thread();
@@ -1219,7 +1217,7 @@ test('a new request only checks an uncertain immediate write and never repeats i
     createAgent({
       provider: actionSdk(log),
       tools: { reserve },
-      storage: { conversations: store },
+      storage: store,
       execution: { version: '1' },
     });
   const thread = open().thread();

@@ -9,7 +9,10 @@
 
 - **Breaking Cloudflare auth change.** Replace `cloudflare({ resource, issuer, binding, authorize })` with `createAuth({ resource, oauth: cloudflare({ issuer, binding }), authorize })`. Add `storage` to accept personal tokens alongside OAuth. See the [Worker example](sdk/typescript/auth/README.md#cloudflare-workers).
 
-- **Breaking SDK change.** Replace `.threads()` with `createAgent({ model, tools, storage: { conversations } })` or `Agent(model, tools=tools, storage=store)`. For approvals, include `version` inside TypeScript storage or pass it alongside Python storage. Reuse one agent per store.
+- **Breaking tool change.** For chat quotes, replace `preview: quote, previewInChat: true` with `previewInChat: quote` or use `preview_in_chat=quote` in Python. Keep `preview` alone for approval-only displays.
+- TypeScript reads returned by `tool()` are directly callable. Keep `bindTools` for named actions and adapter metadata.
+
+- **Breaking SDK change.** Replace `.threads()` with `createAgent({ model, tools, storage: conversations })` or `Agent(model, tools=tools, storage=store)`. For approvals, pass `version` alongside `storage` in both SDKs. Move any TypeScript `ttlMs` alongside them. Reuse one agent per store.
 
 - Restore an approval screen with `thread.pending()` in both SDKs. A claimed write returns an unresolved marker. Retry the exact approval to check its receipt.
 - TypeScript actions with a preview and no approval override infer required `expectedVersion` and `idempotencyKey`. Python actions can request both keyword-only arguments.
@@ -95,9 +98,6 @@
   The per-generation timeout must be at least 1000 ms. Model-specific settings
   respect an explicit shared output cap. The adapter
   no longer fetches gateway logs for missing charges.
-- An action preview stays private to confirmation by default. To keep a
-  derived chat lookup, set `previewInChat: true` or `preview_in_chat=True`.
-  The approval policy alone never publishes a lookup.
 
 - **Breaking changes.** Both SDKs route by capability and report actual
   charges only. Remove model rates and OpenRouter pricing options. A missing

@@ -3,6 +3,7 @@
 Use the [developer guide](README.md) to find a task. The examples below translate
 calls between the two SDKs. Keep each conversation in the SDK that created it.
 
+For a direct lookup, call `await tools.tables({ guests: 4 })` in TypeScript or `tables(4)` in Python.
 TypeScript [direct bindings](typescript/direct-tools.md#preview-a-direct-action)
 support opt-in preview matching across app requests. Python decorators retain
 ordinary function calls. Calling the Python function directly leaves validation,
@@ -93,8 +94,8 @@ These controls are specific to the execution environment.
 
 | Goal | TypeScript | Python |
 | --- | --- | --- |
-| Store completed text or typed answers | `createAgent({ model, tools, storage: { conversations } })` | `Agent(model, tools=tools, storage=store)` |
-| Enable action approvals | `storage: { conversations, version }` | `storage=store, version=version` |
+| Store completed text or typed answers | `createAgent({ model, tools, storage: conversations })` | `Agent(model, tools=tools, storage=store)` |
+| Enable action approvals | `storage: conversations, version` | `storage=store, version=version` |
 | Restore a preview | `thread.pending({ context })` | `thread.pending(context=shop)` |
 | Answer a preview | `thread.resume({ interruptId, approved }, { context })` | `thread.resume(interrupt_id=key, approved=approved, context=shop)` |
 

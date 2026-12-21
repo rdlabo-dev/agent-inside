@@ -116,7 +116,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
         const agent = createAgent({
           provider: connect(),
           tools: { stock },
-          storage: { conversations },
+          storage: conversations,
         });
         const turn = await run(agent, { limits: { tokenBudget: 50000 }, signal: controller.signal });
         assert.equal(reads, 1);
@@ -206,7 +206,7 @@ function testAgentContract(name, connect) {
         const agent = createAgent({
           provider: connect([]),
           tools: { reserve },
-          storage: { conversations: lockedStore() },
+          storage: lockedStore(),
           execution: { version: '1' },
         });
         const thread = agent.thread();
@@ -249,7 +249,7 @@ function testAgentContract(name, connect) {
       const agent = createAgent({
         provider: connect([]),
         tools: { reserve },
-        storage: { conversations },
+        storage: conversations,
         execution: { version: '1' },
       });
       const turn = await agent.thread().run('Reserve red', {
@@ -297,13 +297,11 @@ function testAgentContract(name, connect) {
 
         tools: { reserve },
         storage: {
-          conversations: {
-            async load(key) {
-              return saved.get(key);
-            },
-            async save(key, state) {
-              saved.set(key, state);
-            },
+          async load(key) {
+            return saved.get(key);
+          },
+          async save(key, state) {
+            saved.set(key, state);
           },
         },
       });
@@ -475,10 +473,8 @@ for (const [transport, connect] of Object.entries({ direct: workers, sdk: () => 
         }),
       };
       const storage = {
-        conversations: {
-          load: async () => effects.push('load'),
-          save: async () => effects.push('save'),
-        },
+        load: async () => effects.push('load'),
+        save: async () => effects.push('save'),
       };
       const observed = [];
       const agent = createAgent({
@@ -531,13 +527,11 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
         provider: connect(),
         tools: { stock },
         storage: {
-          conversations: {
-            async load() {
-              effects.push('load');
-            },
-            async save() {
-              effects.push('save');
-            },
+          async load() {
+            effects.push('load');
+          },
+          async save() {
+            effects.push('save');
           },
         },
       });
@@ -617,11 +611,9 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
       tools,
 
       storage: {
-        conversations: {
-          async load() {},
-          async save() {
-            throw new Error('private');
-          },
+        async load() {},
+        async save() {
+          throw new Error('private');
         },
       },
     });
@@ -721,7 +713,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       provider: connect([]),
       tools: { reserve },
       execution: { version: '1' },
-      storage: { conversations: lockedStore() },
+      storage: lockedStore(),
     });
     assert.equal(defaults, 1);
   });
@@ -745,7 +737,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
     function create() {
       const provider = connect(log);
       const model = name === 'sdk' ? sdkOptions(provider) : provider;
-      return createScreen({ model: model, tools: { reserve }, storage: { conversations, version: '1' } });
+      return createScreen({ model: model, tools: { reserve }, storage: conversations, version: '1' });
     }
 
     const thread = create().thread();
@@ -847,7 +839,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       }
       const expected = structuredClone(conversations.rows.values().next().value.interrupt);
       const owner = {};
-      const other = createScreen({ model: workers(), storage: { conversations } }).thread({ id: thread.id, ...owner });
+      const other = createScreen({ model: workers(), storage: conversations }).thread({ id: thread.id, ...owner });
       assert.equal((await other.run('overwrite')).errorCode, 'thread_not_found');
       const same = createScreen({
         model: workers(),
@@ -859,7 +851,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
             execute: assert.fail,
           }),
         },
-        storage: { conversations },
+        storage: conversations,
       }).thread({ id: thread.id, ...owner });
       assert.equal((await same.run('overwrite')).errorCode, 'thread_conflict');
       assert.deepEqual(conversations.rows.values().next().value.interrupt, expected);
@@ -977,7 +969,7 @@ for (const [name, connect] of Object.entries({ sdk: actionSdk, direct: actionWor
       const agent = createAgent({
         tools: { reserve },
         provider: connect([]),
-        storage: { conversations },
+        storage: conversations,
         execution: { version: 'v1' },
       });
       const thread = agent.thread();
@@ -1016,7 +1008,7 @@ test('direct approval needs no model output capability', async () => {
   const agent = createAgent({
     provider: Object.assign(actionWorkers([]), { supportsMaxOutputTokens: false }),
     tools: { reserve },
-    storage: { conversations: lockedStore() },
+    storage: lockedStore(),
     execution: { version: '1' },
   });
   const thread = agent.thread();

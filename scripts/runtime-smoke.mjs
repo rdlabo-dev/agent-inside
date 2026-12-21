@@ -45,7 +45,7 @@ const model = defineProvider({
   },
 });
 
-const agent = createAgent({ model, tools: { readStock }, storage: { conversations: memoryThreadStore() } });
+const agent = createAgent({ model, tools: { readStock }, storage: memoryThreadStore() });
 
 const stages = [];
 const client = createAgentClient({

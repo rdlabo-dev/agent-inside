@@ -182,7 +182,7 @@ test('the shared server checks tenant and user before inference and rebinds auth
     },
   };
   const { provider, requests } = workers([['stock', { sku: 'red' }], answer, ['stock', { sku: 'red' }], answer]);
-  const assistant = inventoryAgent({ model: provider }, { conversations }, createAgent);
+  const assistant = inventoryAgent({ model: provider }, conversations, createAgent);
   const reads = [];
   const alice = {
     tenantId: 'venue-1',
@@ -483,7 +483,7 @@ test('direct async read validation is reused for execution and retains history',
         },
       }),
     },
-    storage: { conversations },
+    storage: conversations,
   });
   assert.equal((await agent.thread().run('red stock?')).text, '12 bottles');
   assert.equal(checks, 1);

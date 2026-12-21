@@ -17,8 +17,7 @@ export const tools = {
     enabled: true,
     description: 'Reserve a bottle',
     inputSchema: z.strictObject({ sku: z.literal('red') }),
-    previewInChat: true,
-    preview: ({ sku }) => ({
+    previewInChat: ({ sku }) => ({
       revision: '1',
       summary: 'Reserve one ' + sku + ' bottle?',
       changes: { available: { before: redStock, after: redStock - 1 } },

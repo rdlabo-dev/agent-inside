@@ -398,7 +398,7 @@ it('serializes a public thread', async () => {
     model: h.models,
     decide: h.decide,
     tools: h.tools,
-    storage: { conversations: { load: async () => saved, save } },
+    storage: { load: async () => saved, save },
   }).thread();
   const settings = { limits: { tokenBudget: 100 } };
   const [first, second] = await Promise.all([thread.run('first', settings), thread.run('next', settings)]);
@@ -415,12 +415,10 @@ it('loads before reserving and never charges a failed load', async () => {
     model: h.models,
     decide: h.decide,
     storage: {
-      conversations: {
-        async load() {
-          throw Error('store unavailable');
-        },
-        save: vi.fn(),
+      async load() {
+        throw Error('store unavailable');
       },
+      save: vi.fn(),
     },
   });
   expect((await agent.thread().run('hi', { limits: { tokenBudget: 100 } })).errorCode).toBe('internal_error');
@@ -430,7 +428,7 @@ it('loads before reserving and never charges a failed load', async () => {
 it('keeps one-shot dialogue outside the conversation store, including streamed turns', async () => {
   const h = setup(['one', 'two']);
   const conversations = { load: vi.fn(async () => undefined), save: vi.fn(async () => {}) };
-  const agent = createAgent({ model: h.models, decide: h.decide, storage: { conversations } });
+  const agent = createAgent({ model: h.models, decide: h.decide, storage: conversations });
   const prior: [string, string][] = [['first question', 'first answer']];
   const first = agent.runStreamed('follow up', { prior });
   prior[0]![0] = 'changed';
@@ -581,7 +579,7 @@ it('threads persist a reviewed checkpoint independently of the six recent messag
       rows.set(id, state);
     },
   };
-  const create = () => createAgent({ model: h.models, decide: h.decide, storage: { conversations: threads } });
+  const create = () => createAgent({ model: h.models, decide: h.decide, storage: threads });
   const thread = create().thread();
   for (let i = 0; i < 9; i++) await thread.run('turn-' + i);
   const turn = await thread.run('summarize');
@@ -624,8 +622,7 @@ it('can discuss the effect of a change in a single turn without claiming or writ
         description: 'Reserve',
         kind: ToolKind.Action,
         inputSchema: z.strictObject({ sku: z.string() }),
-        previewInChat: true,
-        preview: () => ({ revision: 'private-revision', summary: 'One left', changes: { stock: { after: 1 } } }),
+        previewInChat: () => ({ revision: 'private-revision', summary: 'One left', changes: { stock: { after: 1 } } }),
         execute,
       }),
     },
@@ -774,7 +771,7 @@ it('reports missing reviews without saving fallback text across HTTP and threads
   const decide: DecisionProvider = input =>
     input.questions.review ? Promise.resolve({ answers: {}, tokens: 0 }) : h.decide(input);
   const options = { tools: h.tools, model: h.models, decide };
-  const assistant = createAgent({ ...options, storage: { conversations: { load: async () => undefined, save } } });
+  const assistant = createAgent({ ...options, storage: { load: async () => undefined, save } });
   const response = (await assistant.run('hello', { limits: { tokenBudget: 100 } })).toResponse();
   expect(response.status).toBe(503);
   expect(await response.json()).toMatchObject({ code: 'unavailable' });
@@ -807,9 +804,7 @@ it('retains usage when the conversation store rejects the save', async () => {
   const assistant = createAgent({
     model: h.models,
     decide: h.decide,
-    storage: {
-      conversations: { load: async () => undefined, save },
-    },
+    storage: { load: async () => undefined, save },
   });
   expect(
     await assistant.thread().run('first', {

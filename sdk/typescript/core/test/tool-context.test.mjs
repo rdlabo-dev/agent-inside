@@ -51,7 +51,8 @@ for (const interrupt of [false, true]) {
     const thread = createAgent({
       ...sdkOptions(actionSdk([])),
       tools: { reserve },
-      storage: { conversations: lockedStore(), version: '1' },
+      storage: lockedStore(),
+      version: '1',
     }).thread();
     const first = await thread.run('reserve');
     if (interrupt) {
@@ -93,7 +94,8 @@ for (const approval of ['required', 'not_required']) {
     const thread = createAgent({
       ...sdkOptions(actionSdk([])),
       tools: { reserve },
-      storage: { conversations: lockedStore(), version: '1' },
+      storage: lockedStore(),
+      version: '1',
     }).thread();
     const first = await thread.run('reserve');
     const renewed =
@@ -118,10 +120,9 @@ test('an automatic chat preview is a scoped read', async () => {
   const change = tool({
     kind: 'action',
     description: 'Change stock',
-    previewInChat: true,
 
     inputSchema: z.object({ sku: z.string().trim().min(1) }),
-    preview({ sku }, request) {
+    previewInChat({ sku }, request) {
       assert.equal(request.idempotencyKey, undefined);
       return { revision: 'private', summary: sku, changes: { stock: { after: 0 } } };
     },
@@ -153,10 +154,9 @@ test('authorization and preview use the same normalized target even when a schem
     enabled: true,
     kind: 'action',
     description: 'Change stock',
-    previewInChat: true,
 
     inputSchema: inputSchema.transform(value => Object.assign(shared, value)),
-    preview({ sku }) {
+    previewInChat({ sku }) {
       return { summary: sku, revision: 'private', changes: {} };
     },
     execute() {

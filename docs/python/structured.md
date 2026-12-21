@@ -17,7 +17,7 @@ async def availability(agent):
     return result.output
 ```
 
-Inside `async with connect() as model:`, replace the thread and question loop
+Inside `async with connect() as model:`, replace the first run
 with `print((await availability(agent))["options"])`. For four guests, expect `options` to contain 7 pm and 8 pm. Check availability
 again before booking. The schema validates the shape of the answer.
 

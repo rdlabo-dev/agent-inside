@@ -58,7 +58,7 @@ def preview(guests: int, *, context):
     }
 
 
-@tool(preview=preview, preview_in_chat=True, reconcile=lookup)
+@tool(preview_in_chat=preview, reconcile=lookup)
 def update(guests: int, *, context, expected_version, idempotency_key):
     """Change the party size of the selected booking"""
     with context:

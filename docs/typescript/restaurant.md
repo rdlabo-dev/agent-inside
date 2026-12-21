@@ -7,12 +7,12 @@ an existing booking. Keep the venue and the selected booking in your app.
 
 [Run the shared lookup](../README.md#compare-chat-and-mcp-offline).
 In [the example](../../examples/typescript/tables.mjs), follow `tables` from
-`bindTools` to `createAgent` and `createMcpServer`.
+a direct call to `createAgent` and `createMcpServer`.
 Both clients should offer 7 and 8 pm for four guests.
 
 ## A restaurant workflow
 
-1. **Check availability.** In the [first conversation](README.md#ask-about-a-table),
+1. **Check availability.** In the [conversation guide](conversations.md#continue-a-thread),
    ask “For six?” on the same thread. Only 8 pm remains. Over
    [MCP](mcp.md#share-a-lookup), the client supplies `{"guests":6}`.
 2. **Check access.** [Bind the caller’s venue](tools.md#offer-a-tool-only-when-it-is-available).

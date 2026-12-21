@@ -25,7 +25,7 @@ and [form edits as proposals](#draft-a-change).
 ## Offer a tool only when it is available
 
 Replace the public lookup and `tools` list with this block. In `first.py`,
-remove `print(tables(4))` and pass `context=user` to `thread.run` on both turns.
+pass `context=user` to `agent.run`.
 Load the user and venue from the authenticated request.
 
 ```python
@@ -83,7 +83,7 @@ def quote(guests: int, *, context):
         },
     }
 
-@tool(enabled=lambda ctx: ctx.can_edit, preview=quote, preview_in_chat=True)
+@tool(enabled=lambda ctx: ctx.can_edit, preview_in_chat=quote)
 def update(guests: int, *, context, expected_version, idempotency_key):
     """Change the party size of the selected booking"""
     return context.booking.commit(guests, expected_version, idempotency_key)

@@ -133,7 +133,7 @@ async function openAgent() {
     toolName: 'update',
     input: '{"guests":3}',
   }));
-  return createAgent({ model: models, decide, tools, storage: { conversations, version: 'booking-v1' } });
+  return createAgent({ model: models, decide, tools, storage: conversations, version: 'booking-v1' });
 }
 
 async function requestChange() {

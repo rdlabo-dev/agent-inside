@@ -265,7 +265,11 @@ try {
       assert.ok(mcp, 'Document how to serve the chat tools over MCP');
       const lookup = intro?.match(/const tools = \{[\s\S]*?^\};/m)?.[0];
       assert.ok(
-        lookup && readFileSync('docs/typescript/README.md', 'utf8').includes(lookup),
+        // The shared README also grants MCP access and publishes an output schema.
+        lookup &&
+          readFileSync('docs/typescript/README.md', 'utf8').includes(
+            lookup.replace('    enabled: true,\n', '').replace('    outputSchema: z.array(z.string()),\n', ''),
+          ),
         'Use the same lookup in the README and the runnable guide',
       );
       writeFileSync(

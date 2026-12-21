@@ -1,6 +1,5 @@
 import { sdkOptions } from './support/models.mjs';
 // The app, chat and MCP share one public read without a network listener.
-import { bindTools } from '@agent-inside/core/tools';
 import assert from 'node:assert/strict';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createAgent, tool } from '@agent-inside/core';
@@ -8,7 +7,7 @@ import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
 import { offlineProvider } from './support/local-provider.mjs';
 
-const tools = bindTools({
+const tools = {
   tables: tool({
     enabled: true,
     description: 'Find tables tonight',
@@ -16,7 +15,7 @@ const tools = bindTools({
     outputSchema: z.array(z.string()),
     execute: ({ guests }) => (guests > 6 ? [] : guests <= 4 ? ['7 pm', '8 pm'] : ['8 pm']),
   }),
-});
+};
 
 const available = await tools.tables({ guests: 4 });
 console.log('App:', available.join(' or '));

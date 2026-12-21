@@ -1,5 +1,9 @@
 # Evaluate complete user journeys
 
+For the booking journey, call a validated lookup directly, offer the same
+lookup in chat and publish only the explicit quote. Returning over HTTP must
+resume the same authorized conversation without bypassing approval.
+
 Start with the person's goal. “What happens if I cancel?” succeeds when
 the person learns the consequences and stays subscribed. “Cancel at the
 end of this month” needs different evidence, even for the same account.

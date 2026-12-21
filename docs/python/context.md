@@ -6,7 +6,7 @@ transcript, supply the completed exchanges for this request.
 ## Application-owned history
 
 Use the `agent` from the [first conversation](README.md#ask-about-a-table).
-Replace the thread and question loop with this call. In your app, load
+Replace the first run with this call. In your app, load
 the authenticated owner’s public question and answer pairs in question order.
 
 ```python

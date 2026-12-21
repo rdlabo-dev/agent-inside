@@ -133,7 +133,7 @@ function reservationDemo(options) {
       return result;
     },
   };
-  return createAgent({ ...options, storage: { conversations, version: '1' } }).thread();
+  return createAgent({ ...options, storage: conversations, version: '1' }).thread();
 }
 
 export function createSession(id, provider) {

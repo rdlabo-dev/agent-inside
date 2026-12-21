@@ -61,7 +61,11 @@ export function decision(value: Judge): DecisionProvider {
 }
 
 export function sdkRuntime(input: SdkSettings, entries?: Record<string, ToolOperation<object>>) {
-  checkKeys(input, ['model', 'decide', 'media', 'reviewMedia', 'modelInputBytes', 'tools', 'storage'], 'AI SDK agent');
+  checkKeys(
+    input,
+    ['model', 'decide', 'media', 'reviewMedia', 'modelInputBytes', 'tools', 'storage', 'version', 'ttlMs'],
+    'AI SDK agent',
+  );
   const { model, decide, media, reviewMedia, modelInputBytes } = input;
   const configured = tiers(model);
   const models = configured as Record<Tier, LanguageModel>;

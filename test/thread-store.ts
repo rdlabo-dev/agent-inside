@@ -185,7 +185,7 @@ export async function testThreadStore(
       }),
     };
 
-    const agent = createAgent({ model, tools, storage: { conversations: store, version: 'conformance-v1' } });
+    const agent = createAgent({ model, tools, storage: store, version: 'conformance-v1' });
 
     const getExecutions = () => state.executions;
     const first = await agent.thread().run('Change to table-3');

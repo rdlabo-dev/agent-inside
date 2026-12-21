@@ -46,8 +46,7 @@ function business(row, controller) {
     kind: 'action',
     description: '予約人数の変更。見積りは変更前後の人数と合計料金（円）を含む。',
     inputSchema: z.strictObject({ booking: z.enum(['A', 'B']), guests: z.number().int().min(1).max(10) }),
-    previewInChat: true,
-    preview({ booking, guests }) {
+    previewInChat({ booking, guests }) {
       const current = row.bookings[booking];
       const total = price(booking, guests);
       row.previews.push({ booking, guests, total, revision: revision(booking) });
@@ -167,7 +166,8 @@ async function journey(row, live) {
     return createAgent({
       model: connection.model ?? sdkOptions(connection.provider),
       tools,
-      storage: { conversations, version: '1' },
+      storage: conversations,
+      version: '1',
     });
   }
   let thread = build().thread();

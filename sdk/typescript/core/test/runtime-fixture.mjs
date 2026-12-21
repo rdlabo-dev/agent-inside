@@ -10,5 +10,5 @@ export function fixtureAgent({ provider, tools, storage, execution, models, mode
       modelInputBytes,
     });
   const connection = direct ? { model } : { ...sdkOptions(provider, models), modelInputBytes };
-  return createAgent({ ...connection, tools, storage: execution ? { ...storage, ...execution } : storage, ...rest });
+  return createAgent({ ...connection, tools, storage, ...execution, ...rest });
 }

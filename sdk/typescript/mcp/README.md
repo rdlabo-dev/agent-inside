@@ -84,7 +84,7 @@ app.all('/mcp', requireMcpAuth, (c) => {
 - Queries default to reads. Return only public fields. Objects become structured
   content plus JSON text. See [wire behavior](#wire-behavior) for other values and compatibility.
 - A tool with a `preview` requires approval by default.
-  Chat can offer the preview with `previewInChat: true`. MCP requires an explicit
+  Chat can offer the preview with `previewInChat: quote`. MCP requires an explicit
   read tool to publish a read. Provide a [host approval callback](#host-approval) to publish the action.
   An outstanding decision returns `confirmation_required`.
   Successful writes return `completed`

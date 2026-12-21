@@ -14,9 +14,7 @@ async function connect() {
   });
   return createAgent({
     model: models.routine,
-    storage: {
-      conversations: await fileThreads(dir),
-    },
+    storage: await fileThreads(dir),
   });
 }
 try {

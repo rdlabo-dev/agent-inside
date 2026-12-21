@@ -46,7 +46,9 @@ async def chat(request):
 Pass a mutable server-side dictionary per authenticated chat. Start with `{}`.
 The first reply uses JSON even when SSE is requested. Persist the updated
 `session["thread_id"]` after success and its removal on 404. For manual ID
-management use `thread_id` instead of `session`.
+management, pass the same authorized ID you use with `run`.
+For example, `await agent.handle(request, thread_id=key, context=context)` continues that chat.
+Use either `session` or `thread_id`. Never take the ID directly from the request body.
 Let the user start again. Do not replay the message. For persistence across
 restarts, [attach a store and authorize the ID](conversations.md#persist-a-conversation).
 

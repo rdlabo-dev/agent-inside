@@ -63,13 +63,14 @@ test('a chat approval cannot be consumed by MCP or reused after UI confirmation'
   const options = {
     model: replay({ next: () => ({ name: 'update', args }) }, true),
     tools,
-    storage: { conversations: lockedStore() },
+    storage: lockedStore(),
     execution: { version: '1' },
   };
   const thread = createAgent({
     model: options.model,
     tools,
-    storage: { ...options.storage, ...options.execution },
+    storage: options.storage,
+    ...options.execution,
   }).thread();
   const { interrupt } = await thread.run('予約を4人に変更して。');
   assert.equal(interrupt.changes.guests.after, 4);

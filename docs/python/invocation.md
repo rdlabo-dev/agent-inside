@@ -5,8 +5,8 @@ forward an arbitrary request body as keyword arguments.
 
 ## Set limits for one run
 
-In the [first conversation](README.md#ask-about-a-table), replace the thread
-and question loop with this call. Set limits on the server.
+In the [first conversation](README.md#ask-about-a-table), replace the first
+run with this call. Set limits on the server.
 
 ```python
 result = await agent.run(

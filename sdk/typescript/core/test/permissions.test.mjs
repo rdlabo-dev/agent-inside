@@ -24,6 +24,23 @@ const policy = {
   context: { count: 92, canRead: true, canSeeCost: true },
 };
 
+test('a standalone read validates input and enforces grants before and after dispatch', async () => {
+  const context = { ...policy.context };
+  const args = { sku: 'red' };
+  assert.deepEqual(await tools.stock(args, { context }), { ...args, count: 92 });
+  await assert.rejects(tools.stock({}, { context }), /Invalid arguments/);
+  await assert.rejects(
+    tools.stock(args, {
+      context,
+      reauthorize() {
+        context.canRead = false;
+      },
+    }),
+    /disabled/,
+  );
+  await assert.rejects(tools.stock(args, { context }), /disabled/);
+});
+
 test('enabled requires all business conditions before an operation runs', async () => {
   const { stock: operation } = bindTools(tools);
   const args = { sku: 'red' };
@@ -57,22 +74,20 @@ test('authorize after acquiring the thread lock and refresh services for each tu
     provider,
     tools,
     storage: {
-      conversations: {
-        async withLock(key, work) {
-          locked = true;
-          count++;
-          try {
-            return await work();
-          } finally {
-            locked = false;
-          }
-        },
-        async load(key) {
-          return rows.get(key);
-        },
-        async save(key, state) {
-          rows.set(key, state);
-        },
+      async withLock(key, work) {
+        locked = true;
+        count++;
+        try {
+          return await work();
+        } finally {
+          locked = false;
+        }
+      },
+      async load(key) {
+        return rows.get(key);
+      },
+      async save(key, state) {
+        rows.set(key, state);
       },
     },
   });
@@ -213,7 +228,7 @@ for (const when of ['generation', 'approval', 'resume']) {
     const agent = createAgent({
       provider,
       tools: { reserve },
-      storage: { conversations: lockedStore() },
+      storage: lockedStore(),
       execution: { version: '1' },
     });
     const thread = agent.thread();
@@ -310,7 +325,7 @@ test('revocation during preview prevents disclosure without an extra review call
         execute: assert.fail,
       }),
     },
-    storage: { conversations: lockedStore() },
+    storage: lockedStore(),
     execution: { version: '1' },
   });
   const result = await agent.thread().run('Reserve red', { context: async () => ({ canRead: active }) });
@@ -329,8 +344,7 @@ test('AI SDK offers each automatic forecast with its action', async () => {
       description,
       inputSchema: z.object({ sku: z.string() }),
       approval: () => 'not_required',
-      previewInChat: true,
-      preview({ sku }) {
+      previewInChat({ sku }) {
         seen.push(description);
         return { revision: 'private', summary: sku, changes: { count: { after: 2 } } };
       },
@@ -350,7 +364,7 @@ test('AI SDK offers each automatic forecast with its action', async () => {
   const agent = createAgent({
     provider,
     tools,
-    storage: { conversations: lockedStore() },
+    storage: lockedStore(),
     execution: { version: '1' },
   });
   const result = await agent.thread().run('red', { context });

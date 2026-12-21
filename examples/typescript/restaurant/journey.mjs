@@ -70,7 +70,8 @@ async function journey(redCount, expected) {
   const agent = createAgent({
     ...sdkOptions(provider),
     tools: { stock: tool(lookup), order },
-    storage: { conversations, version: 'dinner-v1' },
+    storage: conversations,
+    version: 'dinner-v1',
   });
   const thread = agent.thread();
   const context = { inventory: { count: sku => (sku === 'white' ? 20 : redCount) } };

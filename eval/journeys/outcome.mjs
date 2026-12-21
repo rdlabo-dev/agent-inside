@@ -98,8 +98,7 @@ export async function run(id, channel, live) {
       date: z.union([z.iso.date(), z.enum(Object.keys(calendar.days))]),
       guests: z.number().int().positive(),
     }),
-    previewInChat: true,
-    preview(input) {
+    previewInChat(input) {
       const { date, guests, totalJPY } = quote(input, true);
       return {
         revision: String(totalJPY),
@@ -166,7 +165,8 @@ export async function run(id, channel, live) {
     const thread = createAgent({
       model: connection.model ?? sdkOptions(connection.provider),
       tools: { reserve },
-      storage: { conversations: lockedStore(), version: '1' },
+      storage: lockedStore(),
+      version: '1',
     }).thread();
     const prompt = capture(
       await thread.run(request, {

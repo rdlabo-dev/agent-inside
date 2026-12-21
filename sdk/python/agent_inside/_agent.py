@@ -35,16 +35,26 @@ class Agent:
         """Bind a new or authorized existing ID. Storage is accessed only on use."""
         return Thread(self, id)
 
+    def _target(self, thread_id, *, persist=None):
+        if persist is None:
+            persist = thread_id is not None or self._operations.version is not None
+        if persist:
+            return self.thread(id=thread_id)
+        if self._operations.version is not None:
+            raise ValueError("Versioned actions require a stored thread")
+        return self
+
     def run_streamed(self, question: str, **options):
         """Yield progress events and a final run.completed event with the Result. Closing cancels unfinished work."""
         return _stream(self.run, question, options)
 
     async def run(self, question: str, *, thread_id: str | None = None, prior=(), **options) -> Result:
         """Continue an authorized thread by ID. Without one, only versioned agents start a thread."""
-        if thread_id is not None or self._operations.version is not None:
+        target = self._target(thread_id)
+        if target is not self:
             if prior != ():
                 raise ValueError("A thread owns its history")
-            return await self.thread(id=thread_id).run(question, **options)
+            return await target.run(question, **options)
         async with _deadline(options):
             return await run_turn(self._model, self._operations, question, _dialogue(prior), None, None, **options)
 

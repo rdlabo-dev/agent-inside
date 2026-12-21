@@ -238,7 +238,9 @@ test('review does not replace human approval', async () => {
   const pendingAgent = createAgent({
     model: pendingModel,
     tools: { book },
-    storage: { conversations: lockedStore(), version: '1', ttlMs: 60_000 },
+    storage: lockedStore(),
+    version: '1',
+    ttlMs: 60_000,
   });
   const pendingClient = createAgentClient({
     endpoint: 'https://example.test/chat',

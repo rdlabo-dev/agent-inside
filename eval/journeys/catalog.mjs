@@ -44,8 +44,7 @@ export async function run(id, channel, live, reverse = false, warehouse = 'W001'
       kind: 'action',
       description: location + ' に追加発注する。',
       inputSchema: z.strictObject({ bottles: z.number().int().min(1).max(24) }),
-      previewInChat: true,
-      preview({ bottles }) {
+      previewInChat({ bottles }) {
         effects.push({ location, bottles });
         return {
           revision: 'v1',
@@ -118,7 +117,8 @@ export async function run(id, channel, live, reverse = false, warehouse = 'W001'
       );
     }),
     tools,
-    storage: { conversations: lockedStore(), version: '1' },
+    storage: lockedStore(),
+    version: '1',
   });
   const result = await agent.thread().run(question, {
     context: { sites },

@@ -164,8 +164,7 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
     return { status: turn.finishReason, code: turn.errorCode, trace, tokens: turn.usage.totalTokens };
   }
   if (storage) {
-    const open = () =>
-      createAgent({ model, storage: storage === 'local' ? undefined : { conversations: lockedStore() } });
+    const open = () => createAgent({ model, storage: storage === 'local' ? undefined : lockedStore() });
     const agent = open();
     const thread = agent.thread();
     if (id.startsWith('lifecycle-')) {
@@ -257,8 +256,7 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
     enabled: () => allowed,
     description: 'Change seats',
     inputSchema,
-    previewInChat: true,
-    preview({ guests }) {
+    previewInChat({ guests }) {
       trace.push(['preview', guests]);
       return {
         revision: 'v1',
@@ -287,7 +285,7 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
       if (interrupt?.state === 'pending') Date.now = () => interrupt.expiresAt;
     };
   }
-  const connect = () => createAgent({ model, tools: { update }, storage: { conversations, version: '1' } });
+  const connect = () => createAgent({ model, tools: { update }, storage: conversations, version: '1' });
   const agent = connect();
   const pending = await agent.run('change').finally(() => {
     Date.now = now;

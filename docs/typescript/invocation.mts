@@ -23,7 +23,7 @@ const reserve = tool({
     await reserveStock(quantity, idempotencyKey, expectedVersion);
   },
 });
-export const agent = createAgent({ model, tools: { reserve }, storage: { conversations, version: 'v1' } });
+export const agent = createAgent({ model, tools: { reserve }, storage: conversations, version: 'v1' });
 const context = { inventory: 12, revision: 'v1' };
 const thread = agent.thread();
 const decision = { interruptId: 'i', approved: true };
@@ -63,7 +63,7 @@ void turn.output;
 await thread.run('stock', { limits: { usedTokens: 10 } });
 
 // @ts-expect-error Storage and approval configuration belong on createAgent.
-createAgent({ model, storage: { conversations }, execution: { version: '1' } });
+createAgent({ model, storage: conversations, execution: { version: '1' } });
 
 const textOptions: import('@agent-inside/core').RunOptions = { limits: { maxSteps: 2 } };
 const threadOptions: import('@agent-inside/core').ThreadRunOptions = { limits: { maxSteps: 2 } };

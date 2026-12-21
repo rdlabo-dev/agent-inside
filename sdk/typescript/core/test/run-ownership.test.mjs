@@ -54,7 +54,7 @@ test('one stored agent connects the model once across conversations', () => {
     },
     { models: model.models },
   );
-  const agent = createAgent({ model: provider, storage: { conversations: core.memoryThreadStore() } });
+  const agent = createAgent({ model: provider, storage: core.memoryThreadStore() });
   agent.thread();
   agent.thread();
   assert.equal(count, 1);
