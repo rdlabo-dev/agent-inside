@@ -24,15 +24,6 @@ pub fn approval(approved: bool, journaled: bool) -> Write {
     }
 }
 
-pub fn recover(saved: &str, has_receipt: bool) -> &'static str {
-    match saved {
-        "pending" => "approve",
-        "claimed" => "reconcile",
-        "completed" if has_receipt => "acknowledge",
-        _ => "conflict",
-    }
-}
-
 // Only a definitive business receipt can resolve a claimed write.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

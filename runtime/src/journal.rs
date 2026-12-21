@@ -112,13 +112,11 @@ impl Turn {
         if saved != self.record(&call, state) {
             return conflict;
         }
-        if state == "cancelled" {
-            return json!({"stop":"cancelled"});
-        }
-        // A claimed operation can only be reconciled against a business receipt.
-        match super::policy::recover(state, false) {
-            "approve" => self.preview_or_approve(call),
-            "reconcile" => {
+        match state {
+            "cancelled" => json!({"stop":"cancelled"}),
+            "pending" => self.preview_or_approve(call),
+            // A claimed operation can only be reconciled against a business receipt.
+            "claimed" => {
                 self.phase = Phase::Reconcile;
                 json!({"reconcile":call})
             }

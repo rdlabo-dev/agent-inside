@@ -64,8 +64,8 @@ impl State {
     ) -> bool {
         !automatic || !single_model || (has_reads && !keep_choices)
     }
-    pub fn initial_read(&self, steered: bool, restored: bool, observed: bool) -> bool {
-        !steered && !restored && !observed
+    pub fn initial_read(&self, steered: bool, observed: bool) -> bool {
+        !steered && !observed
     }
     pub fn route_begin(
         &mut self,
