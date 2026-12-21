@@ -15,7 +15,13 @@ def describe(item, *, method=False):
     if not doc or not doc.value.strip():
         raise ValueError(f"Missing docstring for {item.path}")
     print(f"{heading} `{item.name}`\n")
-    if item.is_function or (item.is_class and "__init__" in item.members):
+    if item.name == "Result" and item.is_class:
+        print("```python")
+        for field in item.members.values():
+            if field.is_attribute and not field.name.startswith("_") and field.annotation:
+                print(f"{field.name}: {field.annotation}")
+        print("```\n")
+    elif item.is_function or (item.is_class and "__init__" in item.members):
         print(f"```python\n{(item.final_target if item.is_alias else item).signature()}\n```\n")
     print(doc.value.strip(), "\n", sep="")
 

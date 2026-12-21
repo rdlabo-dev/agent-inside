@@ -35,7 +35,9 @@ export type PortableAction<
   Output = unknown,
   Preview extends boolean = boolean,
 > = ToolOperation<C> & {
+  /** @hidden */
   readonly [actionInput]?: { schema: S; output: Output; preview: Preview };
+  /** @hidden */
   readonly [actionDefinition]: true;
 };
 declare const readInput: unique symbol;
@@ -48,16 +50,21 @@ export type PortableRead<
   Paged extends boolean = boolean,
 > = ToolOperation<C> &
   ReadCall<C, Value, S, Paged> & {
+    /** @hidden */
     readonly [readInput]?: { schema: S; value: Value; paged: Paged };
+    /** @hidden */
     readonly [readDefinition]: true;
   };
 
 declare const requiresContext: unique symbol;
 /** A reusable tool definition that receives its name from the key in the application's tool map. */
 export interface ToolOperation<C extends object = object> {
+  /** @hidden */
   readonly [requiresContext]?: (context: C) => void;
+  /** @hidden */
   [bind](name: string, io: SchemaView): ReturnType<typeof bindOperation>;
   readonly title?: string;
+  /** @hidden */
   readonly [publicOutput]?: () => Record<string, unknown> | undefined;
 }
 
@@ -98,6 +105,7 @@ type Explicit<
     title?: string;
     description: string;
     name?: never;
+    /** @hidden */
     readonly [bind]?: never;
     needsApproval?: never;
   } & ({ inputSchema: S } | ([S] extends [undefined] ? { inputSchema?: never } : never));
