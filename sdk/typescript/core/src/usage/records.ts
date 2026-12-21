@@ -1,3 +1,4 @@
+import { completeTokens } from './cost.js';
 import { amount } from './decimal.js';
 import type { Sample, UsageRecord } from '../types/usage.js';
 
@@ -16,7 +17,16 @@ export class Meter {
     this.recorded?.(record);
   }
 
-  model(sample: Sample) {
+  // The known lower bound still counts after a partial report.
+  knownTokens = 0;
+  private incomplete = false;
+  get totalTokens() {
+    return completeTokens(this.knownTokens, this.incomplete);
+  }
+
+  model(sample: Sample, knownTokens: number) {
+    this.knownTokens = knownTokens;
+    this.incomplete ||= sample.usageStatus === 'unknown';
     const status = sample.usageStatus ?? 'reported';
     this.append({
       source: sample.model ?? 'model',

@@ -1,7 +1,7 @@
 import { policy } from '../wasm.js';
 import { amount } from './decimal.js';
 import type { Observation } from '../conversation/observation.js';
-import { usageSummary, reportedCost, tokenCount } from './cost.js';
+import { reportedCost, tokenCount } from './cost.js';
 import type { Tier } from '../types/provider.js';
 import type { Sample, TurnUsage } from '../types/usage.js';
 
@@ -22,15 +22,12 @@ export class InvalidUsage extends RangeError {}
 
 // Unknown costs must not turn into a misleading zero or partial total.
 export function usageLedger(observation: Observation, limitTokens?: number) {
-  let tokens = 0;
-
+  const { meter } = observation;
   // Admission only. Always account for the complete response that crossed
   // the threshold, including work completed during cancellation.
   function canStart() {
-    if (limitTokens !== undefined) {
-      const { totalTokens } = usageSummary({ totalTokens: tokens, calls: samples });
-      if (policy().token_stop(totalTokens ?? NaN, limitTokens)) observation.budgetStopped = true;
-    }
+    if (limitTokens !== undefined && policy().token_stop(meter.totalTokens ?? NaN, limitTokens))
+      observation.budgetStopped = true;
     return !observation.budgetStopped;
   }
   let difficulty: Tier | undefined;
@@ -46,7 +43,7 @@ export function usageLedger(observation: Observation, limitTokens?: number) {
       sample.usageStatus = 'unknown';
     if (sample.stage === 'generate' && difficulty) sample.difficulty = difficulty;
     // Reject invalid increments before they can reduce spend or poison usage.
-    const next = policy().token_sum(tokens, tokenCount(sample.tokens) ?? NaN);
+    const next = policy().token_sum(meter.knownTokens, tokenCount(sample.tokens) ?? NaN);
     if (Number.isNaN(next)) {
       const invalid = {
         stage: sample.stage,
@@ -56,24 +53,23 @@ export function usageLedger(observation: Observation, limitTokens?: number) {
         cost: reportedCost(sample.cost),
       };
       samples.push(invalid);
-      observation.meter.model(invalid);
+      meter.model(invalid, meter.knownTokens);
       observation.record(invalid, 'failed');
       throw new InvalidUsage('Invalid token count');
     }
-    tokens = next;
     const cost = reportedCost(sample.cost);
     const usageStatus = sample.usageStatus ?? 'reported';
-    samples.push({ ...sample, usageStatus, cost });
-    observation.meter.model(samples.at(-1)!);
-    observation.record(samples.at(-1)!, status);
+    const recorded = { ...sample, usageStatus, cost };
+    samples.push(recorded);
+    meter.model(recorded, next);
+    observation.record(recorded, status);
   }
   function total(): TurnUsage {
     const charges = samples.map(sample => sample.cost);
     const cost = charges.every(charge => charge !== undefined) ? (reportedCost(Number(amount(charges))) ?? null) : null;
     return {
       calls: samples.map(sample => ({ ...sample })),
-      entries: observation.meter.snapshot(),
-      totalTokens: tokens,
+      totalTokens: meter.knownTokens,
       ...(observation.budgetStopped && { budgetStopped: true as const }),
       cost,
     };

@@ -1,5 +1,4 @@
 import type { Observer, StreamSignal } from '../types/events.js';
-import { usageSummary } from '../usage/cost.js';
 import { failureReason, type TurnResult } from './turn.js';
 import { agentError } from '../transport/errors.js';
 import type { AgentErrorCode } from '../types/errors.js';
@@ -60,7 +59,7 @@ export async function observeRun(
     throw error;
   } finally {
     const status = result?.finishReason ?? failureReason(errorCode ?? 'internal_error');
-    const { totalTokens } = usageSummary(result?.usage ?? { totalTokens: run.tokens, entries: run.meter.snapshot() });
+    const totalTokens = result ? result.usage.totalTokens : run.meter.totalTokens;
     const end = run.notify({
       type: 'run.completed',
       runId,
