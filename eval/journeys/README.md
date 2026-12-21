@@ -19,6 +19,32 @@ state with other cases. Each conversation keeps its own history and effects.
 | [Outcome](outcome.mjs) | 8 | Store, local date, people, fees, status and idempotency against the business record |
 | [Catalog](catalog.mjs) | 32 | Four requests at 10, 30, 100 and 300 operations, with all authorized tools or just the open warehouse |
 
+## Adoption baseline at 76bac2ed
+
+Reproduce the [offline lookup and booking](../../docs/README.md#compare-chat-and-mcp-offline)
+before connecting a model. Count edits to business code separately from
+work needed to connect a new caller.
+
+| Task | Observed in the examples | What must stay explicit |
+| --- | --- | --- |
+| Offer the same lookup in the app, chat and MCP | One lookup per SDK. Editing a time changes all three results. | MCP access, the caller’s venue and the public fields |
+| Quote a booking | TypeScript uses a view-only MCP read. Python derives a chat read from the action. Both keep the booking at two. | A chat preview does not grant an external client access. Share the pricing function when the audiences differ. |
+| Change to three after a quote for four | Both SDKs save one change after replaying the decision. | Display the current offer and collect a fresh decision if it changes. |
+| Continue a conversation | A local thread carries its ID through run and resume. | Across requests the host authorizes the saved ID and supplies current context. |
+
+The scripted run covered 55 cases on each of two adapters. Per adapter,
+the nine reservation cases produced five writes and five notifications.
+The quote-only, withdrawal, pre-dispatch stop and ambiguous cases produced
+none. The six screen cases recorded no disclosed private fields. Of eight
+outcome cases, two achieved the goal, one stopped before writing and five
+detected a deliberately inconsistent receipt. The other 32 cases checked
+catalog visibility and selection. These results describe the harness,
+not live model accuracy.
+
+The separate [wine check](wine.test.mjs) took four reads over five turns
+on both adapters. Recalling the quoted price needed no read. Asking about
+current stock needed a fresh one.
+
 ## Interpret a result
 
 - Keep each suite separate. An `ok` outcome includes **detecting** a faulty

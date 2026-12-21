@@ -28,7 +28,8 @@ test('one entry accepts both model contracts and rejects ambiguous settings befo
   const provider = defineProvider({ models: 'local', generate: assert.fail });
   assert.equal('createAgent' in (await import('@agent-inside/core/ai-sdk')), false);
   assert.doesNotThrow(() => createAgent({ model: provider }));
-  assert.throws(() => createAgent({ model: provider, decide: model }), /decide/);
+  assert.doesNotThrow(() => createAgent({ model: provider, decide: model }));
+  assert.throws(() => createAgent({ model: provider, decide: provider }), TypeError);
   for (const settings of [
     { model: { models: 'local', transport: assert.fail, decide: assert.fail } },
     { model, decide: provider },
@@ -62,45 +63,60 @@ for (const separate of [false, true]) {
 }
 
 const accept = '{"review":"accept"}';
-for (const [verdict, reason, expectedWrites] of [
-  [accept, 'stop', 1],
-  ['{"review":"unknown"}', 'stop', 0],
-  ['{', 'stop', 0],
-  [accept, 'error', 0],
-  [accept, 'length', 0],
-  [accept, 'content-filter', 0],
-]) {
-  test(
-    'a dedicated decision model skips difficulty-only classification but reviews a write, verdict=' +
-      verdict +
-      ', finish=' +
-      reason,
-    async () => {
-      const seen = [];
-      let writes = 0;
-      const update = tool({
-        kind: ToolKind.Action,
-        description: 'Update',
-        approval: 'not_required',
-        execute() {
-          writes++;
-          return 'done';
-        },
-      });
-      const model = mock('generation', [{ type: 'tool-call', toolCallId: '1', toolName: 'update', input: '{}' }], seen);
-      const decide = mock('judge', [verdict], seen, reason);
-      const result = await createAgent({ model, decide, tools: { update } }).run('Update', { limits: { maxSteps: 1 } });
-      assert.deepEqual(seen, ['generation', 'judge']);
-      assert.equal(writes, expectedWrites);
-      assert.equal(result.usage.totalTokens, 6);
-      assert.equal(result.usage.cost, 0.03);
-      assert.deepEqual(
-        result.usage.calls.map(c => [c.stage, c.cost]),
-        [
-          ['generate', 0.015],
-          ['review', 0.015],
-        ],
-      );
-    },
-  );
+for (const backend of ['sdk', 'direct']) {
+  for (const [verdict, reason, expectedWrites] of [
+    [accept, 'stop', 1],
+    ['{"review":"unknown"}', 'stop', 0],
+    ['{', 'stop', 0],
+    [accept, 'error', 0],
+    [accept, 'length', 0],
+    [accept, 'content-filter', 0],
+  ]) {
+    test(
+      backend +
+        ': a dedicated decision model skips difficulty-only classification but reviews a write, verdict=' +
+        verdict +
+        ', finish=' +
+        reason,
+      async () => {
+        const seen = [];
+        let writes = 0;
+        const update = tool({
+          kind: ToolKind.Action,
+          description: 'Update',
+          approval: 'not_required',
+          execute() {
+            writes++;
+            return 'done';
+          },
+        });
+        const model =
+          backend === 'direct'
+            ? defineProvider({
+                models: 'generation',
+                decide: assert.fail,
+                async generate() {
+                  seen.push('generation');
+                  return { status: 'calls', calls: [{ name: 'update', args: {} }], tokens: 3, cost: 0.015 };
+                },
+              })
+            : mock('generation', [{ type: 'tool-call', toolCallId: '1', toolName: 'update', input: '{}' }], seen);
+        const decide = mock('judge', [verdict], seen, reason);
+        const result = await createAgent({ model, decide, tools: { update } }).run('Update', {
+          limits: { maxSteps: 1 },
+        });
+        assert.deepEqual(seen, ['generation', 'judge']);
+        assert.equal(writes, expectedWrites);
+        assert.equal(result.usage.totalTokens, 6);
+        assert.equal(result.usage.cost, 0.03);
+        assert.deepEqual(
+          result.usage.calls.map(c => [c.stage, c.cost]),
+          [
+            ['generate', 0.015],
+            ['review', 0.015],
+          ],
+        );
+      },
+    );
+  }
 }

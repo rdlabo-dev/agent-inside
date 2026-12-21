@@ -22,10 +22,10 @@ const turn = await thread.run('A table for four tonight?');
 console.log(turn.text, turn.usage.totalTokens);
 ```
 
-If you export the model from a TypeScript library that emits declarations,
-import `type Provider` from `@agent-inside/core` and write
-`export const model: Provider = workersProvider(ai, gatewayId, { models: 'gpt-6-luna' })`.
-The annotation keeps internal transport types out of your library's `.d.ts` files.
+With one generation model and no read to choose, the default skips the
+difficulty call. Proposed operations still go to Jev for review.
+To use a different judge, pass `decide` to `createAgent`. Only send evidence
+to a reviewer authorized to see it.
 
 Keep imports at module scope and run the example inside your handler.
 Replace the sample venue with an authorized

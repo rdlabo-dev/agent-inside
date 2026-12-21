@@ -46,10 +46,17 @@ export interface AuthenticatedAccess<C> extends RequestAccess<C> {
 
 // cloudflare.d.ts
 import type { Identity, OAuthVerifier } from './index.js';
-type Consent = {
+type Consent = Pick<Identity, 'credentialVersion' | 'resourceIds'> & ({
+    principal: Readonly<Record<string, string | null>> & {
+        userId?: never;
+    };
+    tenantId?: never;
+    scopeId?: never;
+} | {
+    principal?: never;
     tenantId?: string;
     scopeId?: string | null;
-} & Pick<Identity, 'credentialVersion' | 'resourceIds'>;
+});
 interface Binding {
     validateToken(resource: string, token: string): Promise<{
         userId: string;

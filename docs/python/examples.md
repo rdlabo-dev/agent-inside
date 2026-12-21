@@ -20,8 +20,8 @@ The examples use local data and need no API key. The HTTP example uses `starlett
 [Run the booking demo](../README.md#run-the-booking-demo-offline).
 The [SQLite example](../../examples/python/recovery.py) quotes four in chat
 and asks for approval for three. It simulates a lost response after saving.
-After restart, a different request with the same operation ID fails. The
-original request recovers its receipt without inference. Replaying approval
+After restart, a new message on the same thread is blocked until the
+original decision recovers its receipt without inference. Replaying approval
 leaves one change in the database.
 
 ## Use it in your app

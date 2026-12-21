@@ -66,6 +66,7 @@ Public
 
 Public
 
+- DirectProvider
 - WorkersProviderBinding
 - WorkersProviderOptions
 - workersJev
@@ -153,6 +154,7 @@ type PortableOptions<C extends object> = {
 type Options = ThreadStorage;
 type DirectOptions<C extends object = object, N extends string = string> = {
     model: Provider & ModelFacts;
+    decide?: SdkSettings['decide'];
 } & (object extends C ? {
     tools?: Record<N, ToolOperation<C>>;
 } : {
@@ -162,7 +164,7 @@ export type AgentOptions<C extends object = object, N extends string = string> =
 export declare function createAgent<const O extends Options & {
     model: AgentOptions['model'];
     tools?: object;
-    decide?: never;
+    decide?: SdkSettings['decide'];
 }>(input: O & (object extends O['tools'] ? unknown : O extends PortableOptions<object> | PortableOptions<never> ? unknown : never) & StorageFor<O> & ExactKeys<O, DirectOptions & Options> & (O['model'] extends Models ? {
     model: ExactKeys<O['model'], Models>;
 } : unknown)): Agent<ThreadContext<O>, StorageMode<O>>;
@@ -219,12 +221,9 @@ export type HttpOptions<C extends object = object> = ThreadRunOptions<C> & ({
 });
 
 // agent/structured.d.ts
-import type { DirectProvider } from '../provider.js';
+import { type Connection } from '../providers/models.js';
 import type { Tier } from '../types/provider.js';
-type Connection = ReturnType<DirectProvider<string>> & {
-    limitedModels?: Record<Tier, string>;
-};
-export type StructuredFactory = (models: Record<Tier, string>) => Connection;
+type StructuredFactory = (models: Record<Tier, string>) => Connection;
 type Transport = (Connection | StructuredFactory) & {
     supportsMaxOutputTokens?: true;
 };
@@ -352,8 +351,9 @@ export type { ThreadStorage as AgentStorage } from './agent/assemble.js';
 export type Repair = 'retry' | 'arguments' | 'lookup' | 'clarify' | 'blocked';
 
 // provider.d.ts
+import { type DirectProvider } from './providers/models.js';
 import type { DecisionProvider, StructuredTransport, Tier } from './types/provider.js';
-export type { DecisionProvider, StructuredTransport };
+export type { DecisionProvider, StructuredTransport, DirectProvider };
 type ModelCapabilities = {
     readonly tools: boolean;
     readonly maxOutputTokens: boolean;
@@ -363,13 +363,6 @@ export interface ProviderOptions<Id extends string> {
     readonly capabilities?: Readonly<Record<NoInfer<Id>, ModelCapabilities>>;
     readonly generate: StructuredTransport;
     readonly decide?: DecisionProvider | string;
-}
-export interface DirectProvider<Id extends string> {
-    readonly models: Readonly<Record<Tier, Id>>;
-    (selected: Record<Tier, string>): {
-        decide: DecisionProvider;
-        transport: StructuredTransport;
-    };
 }
 export declare function defineProvider<const Id extends string>(options: ProviderOptions<Id>): DirectProvider<Id>;
 
@@ -422,8 +415,9 @@ export interface AssistantToolSpec extends BoundOptions {
 }
 
 // providers/cloudflare/binding.d.ts
-import type { StructuredFactory } from '../../agent/structured.js';
+import { type DirectProvider } from '../models.js';
 import type { Tier, DecisionProvider } from '../../types/provider.js';
+export type { DirectProvider };
 declare const jevModel = "typesafe/jev-1.14.0";
 type ResponsesModel = `openai/${string}`;
 type Binding<Model extends string> = {
@@ -447,9 +441,19 @@ export interface WorkersProviderOptions {
     maxOutputTokens?: number;
 }
 export type WorkersProviderBinding = Binding<typeof jevModel> & Binding<ResponsesModel>;
-export declare function workersProvider(ai: WorkersProviderBinding, gatewayId: string, options: WorkersProviderOptions): StructuredFactory & {
-    models: Record<Tier, string>;
-    supportsMaxOutputTokens: true;
+export declare function workersProvider(ai: WorkersProviderBinding, gatewayId: string, options: WorkersProviderOptions): DirectProvider<string>;
+
+// providers/models.d.ts
+import type { DecisionProvider, StructuredTransport, Tier } from '../types/provider.js';
+export interface DirectProvider<Id extends string> {
+    readonly models: Readonly<Record<Tier, Id>>;
+    (selected: Record<Tier, string>): {
+        decide: DecisionProvider;
+        transport: StructuredTransport;
+    };
+}
+export type Connection = ReturnType<DirectProvider<string>> & {
+    limitedModels?: Record<Tier, string>;
 };
 
 // providers/openrouter/decisions.d.ts

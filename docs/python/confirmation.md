@@ -23,14 +23,18 @@ function displays the preview and returns the guest’s explicit yes or no.
 
 ```python
 agent = Agent(model, tools=booking_tools, storage=conversations, version="booking-v1")
-turn = await agent.run("Change my booking to three", context=ctx)
+thread = agent.thread()
+turn = await thread.run("Change my booking to three", context=ctx)
 while turn.interrupt is not None:
     approved = await show_confirmation(turn.interrupt.preview)
-    turn = await agent.resume(
-        thread_id=turn.thread_id, interrupt_id=turn.interrupt.id, approved=approved, context=ctx,
-    )
-print(turn.finish_reason, turn.text)
+    turn = await thread.resume(interrupt_id=turn.interrupt.id, approved=approved, context=ctx)
+print(turn.finish_reason, turn.action_status, turn.text)
 ```
+
+A declined decision also finishes the turn. For this approval flow, show a
+saved booking only when `turn.action_status == "completed"`. On `declined`
+or `not_executed`, keep the original booking. If the outcome is unknown,
+[check the receipt](#resume-the-operation).
 
 The preview expires after five minutes. Check `turn.interrupt.expires_at` in Unix milliseconds. An expired approval returns `thread_conflict` on `resume`. Send a new message to request a fresh quote.
 The thread must first cancel the exact pending entry in the journal and save the conversation.

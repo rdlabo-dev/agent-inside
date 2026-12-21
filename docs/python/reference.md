@@ -7,10 +7,10 @@ Generated from source comments by `npm run api:update`.
 ### `Agent`
 
 ```python
-Agent(model, *, tools=(), storage=None, version=None)
+Agent(model, *, reviewer=None, tools=(), storage=None, version=None)
 ```
 
-Bind a model to application tools. Supply storage for history and a version for approvals.
+Bind a model to tools. Pass a separate reviewer for proposal review, storage for history and a version for approvals.
 
 #### `handle`
 
@@ -23,7 +23,7 @@ Pass a mutable session per chat, or use thread_id to manage history manually (Fa
 #### `thread`
 
 ```python
-thread(*, id=None)
+thread(*, id=None) -> Thread
 ```
 
 Bind a new or authorized existing ID. Storage is accessed only on use.
@@ -102,11 +102,7 @@ The outcome of one turn, including its finish reason, usage and any answer or pr
 
 ### `Thread`
 
-```python
-Thread(agent, thread_id=None)
-```
-
-Serialize turns in one conversation and retain completed question and answer pairs.
+Returned by `Agent.thread()`.
 
 #### `run`
 

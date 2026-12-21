@@ -1,4 +1,4 @@
-import { sdkRuntime, type SdkSettings, type SdkOptions, type Models } from '../providers/ai-sdk/agent.js';
+import { decision, sdkRuntime, type SdkSettings, type SdkOptions, type Models } from '../providers/ai-sdk/agent.js';
 import type { Agent } from '../types/agent.js';
 import { directAssistant, isDirect } from './direct.js';
 import {
@@ -18,6 +18,8 @@ type Options = ThreadStorage;
 /** Direct model and named tools shared across runs. */
 type DirectOptions<C extends object = object, N extends string = string> = {
   model: Provider & ModelFacts;
+  /** Override the provider's default classification and review connection. */
+  decide?: SdkSettings['decide'];
 } & (object extends C ? { tools?: Record<N, ToolOperation<C>> } : { tools: Record<N, ToolOperation<C>> });
 /** Configure an AI SDK model or a direct transport with the same application tools. */
 export type AgentOptions<C extends object = object, N extends string = string> = (
@@ -29,7 +31,9 @@ export type AgentOptions<C extends object = object, N extends string = string> =
  * @param input - The model, tools and optional conversation storage. Supply a storage version for approvals.
  * @since 0.1.0
  */
-export function createAgent<const O extends Options & { model: AgentOptions['model']; tools?: object; decide?: never }>(
+export function createAgent<
+  const O extends Options & { model: AgentOptions['model']; tools?: object; decide?: SdkSettings['decide'] },
+>(
   input: O &
     (object extends O['tools']
       ? unknown
@@ -59,8 +63,12 @@ export function createAgent<const O extends AgentOptions | AgentOptions<never>>(
 export function createAgent(input: AgentOptions): unknown {
   const { model, tools } = input;
   if (isDirect(model)) {
-    checkKeys(input, ['model', 'tools', 'storage', 'version', 'ttlMs'], 'agent');
-    return assembleAgent(tools, input, entries => directAssistant(model, entries));
+    checkKeys(input, ['model', 'tools', 'storage', 'version', 'ttlMs', 'decide'], 'agent');
+    const override =
+      input.decide === undefined
+        ? undefined
+        : { decide: decision(input.decide), automatic: typeof input.decide !== 'function' };
+    return assembleAgent(tools, input, entries => directAssistant(model, entries, override));
   }
   return assembleAgent(tools, input, entries => sdkRuntime(input as SdkSettings, entries));
 }

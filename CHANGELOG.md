@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Breaking Python change.** Open conversations with `agent.thread(id=key)`. The standalone `Thread` constructor is no longer exported.
+- **Breaking Workers type change.** `workersProvider` returns a `DirectProvider<string>`. The factory no longer exposes `supportsMaxOutputTokens`. Keep passing `limits.maxOutputTokens` to runs. Workers still enforces the cap.
+- Override a provider's decisions per agent with `createAgent({ model, tools, decide })` or select a separate Python reviewer with `Agent(model, tools=tools, reviewer=reviewer)`. Single-model Workers skip unnecessary difficulty calls and retain operation reviews.
+- Cloudflare accepts application identifiers in `props.principal`. Keep the verified user ID separate.
+
 - **Breaking Cloudflare auth change.** Replace `cloudflare({ resource, issuer, binding, authorize })` with `createAuth({ resource, oauth: cloudflare({ issuer, binding }), authorize })`. Add `storage` to accept personal tokens alongside OAuth. See the [Worker example](sdk/typescript/auth/README.md#cloudflare-workers).
 
 - **Breaking tool change.** For chat quotes, replace `preview: quote, previewInChat: true` with `previewInChat: quote` or use `preview_in_chat=quote` in Python. Keep `preview` alone for approval-only displays.

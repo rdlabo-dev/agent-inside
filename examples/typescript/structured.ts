@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { createAgent, tool } from '@agent-inside/core';
-import type { DecisionProvider, StructuredTransport } from '@agent-inside/core/provider';
+import { defineProvider, type DecisionProvider, type StructuredTransport } from '@agent-inside/core/provider';
 
 export function stockAssistant(
   models: Record<'routine' | 'reasoning' | 'advanced', string>,
@@ -15,5 +15,6 @@ export function stockAssistant(
     execute: async ({ sku }) => ({ sku, count: await readStock(sku) }),
   });
 
-  return createAgent({ model: { models, decide, transport }, tools: { lookup } });
+  const model = defineProvider({ models, generate: transport });
+  return createAgent({ model, decide, tools: { lookup } });
 }

@@ -157,6 +157,16 @@ try {
     if (name === 'tools') {
       mkdirSync(join(cwd, 'examples/typescript'), { recursive: true });
       copyFileSync('examples/typescript/worker.mjs', join(cwd, 'examples/typescript/worker.mjs'));
+      writeFileSync(
+        join(cwd, 'workers.mts'),
+        `
+        import { workersProvider, type WorkersProviderBinding } from '@agent-inside/core/cloudflare';
+        declare const ai: WorkersProviderBinding;
+        export const model = workersProvider(ai, 'gateway', { models: 'small' });
+      `,
+      );
+      compile(cwd, '--declaration', '--emitDeclarationOnly', 'workers.mts');
+      assert.doesNotMatch(readFileSync(join(cwd, 'workers.d.mts'), 'utf8'), /node_modules|core\/dist\//);
       await checkWorker(cwd);
       continue;
     }
@@ -166,6 +176,7 @@ try {
         'restaurant/journey',
         'file-threads',
         'support/local-provider',
+        'support/models',
         'support/inventory',
       ]) {
         const file = 'examples/typescript/' + example + '.mjs';
@@ -327,7 +338,7 @@ try {
         declare const model: import('ai').LanguageModel;
         declare const conversations: Required<ThreadStore>;
         declare const tenantId: string, userId: string, venueId: string, bookingId: string, membershipRevision: string;
-        declare const context: BookingContext['context'];
+        declare const context: BookingContext;
         declare function showConfirmation(preview: Omit<Interrupt, 'interruptId'>): Promise<boolean>;
         ${toolExample('Register once, decide per request', readFileSync('docs/typescript/confirmation.md', 'utf8'))}
         ${toolExample('Share one agent', httpGuide)}
@@ -381,6 +392,7 @@ try {
         'support/inventory',
         'support/local-auth',
         'support/local-provider',
+        'support/models',
       ]) {
         const example = 'examples/typescript/' + file + '.mjs';
         mkdirSync(join(cwd, dirname(example)), { recursive: true });
@@ -409,7 +421,7 @@ try {
     for (const file of [
       example,
       'support/inventory.mjs',
-      ...(name === 'agent' ? ['support/local-provider.mjs', 'server.mjs'] : []),
+      ...(name === 'agent' ? ['support/local-provider.mjs', 'support/models.mjs', 'server.mjs'] : []),
     ])
       copyFileSync('examples/typescript/' + file, join(cwd, file));
     if (name === 'mcp') {

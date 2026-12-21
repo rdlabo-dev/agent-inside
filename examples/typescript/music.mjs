@@ -1,3 +1,4 @@
+import { sdkOptions } from './support/models.mjs';
 // Run with node examples/typescript/music.mjs. The two sessions and the model are local fixtures.
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { tool, createAgent } from '@agent-inside/core';
@@ -24,7 +25,7 @@ const provider = offlineProvider('lastSaved', prompt => {
   const value = last.content[0].output.value;
   return { type: 'text', text: (value.retainedFields ?? value).title };
 });
-const agent = createAgent({ model: provider.models, decide: provider.decide, tools });
+const agent = createAgent({ ...sdkOptions(provider), tools });
 const mcp = createMcpServer({ name: 'music', version: '1.0.0', tools });
 
 const listeners = [

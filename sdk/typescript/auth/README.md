@@ -94,11 +94,12 @@ tokens. These credentials never go to the OAuth verifier.
 Serve `auth.metadata()` at
 `auth.metadataUrl` and `mcp.handle(request)` at the exact registered resource.
 Use the same membership lookup as above. At consent, store the membership’s
-`credentialVersion` in `props` along with any `tenantId`, `scopeId` and
-selected `resourceIds`. Preserve that snapshot on refresh. The verified
-token supplies the user ID and scopes. The adapter maps only `userId`,
-`tenantId` and `scopeId` into `principal`. For other identity fields, supply
-your own `oauth.verify` as described [above](#connect-an-existing-issuer).
+`credentialVersion` and any selected `resourceIds` in `props`. For app-specific
+identifiers, store only the fields that identify the membership, for example
+`props: { credentialVersion, principal: { workspace, project } }`.
+Preserve that snapshot on refresh. The verified token supplies the user ID
+and scopes. Never put `userId` in `props.principal`. Existing grants with
+top-level `tenantId` or `scopeId` still work. Mixing both forms is rejected.
 
 Check that an authorized read appears in `tools/list`. Actions remain hidden
 until the membership provides [`consumeApproval`](https://github.com/rdlabo-dev/agent-inside/blob/main/sdk/typescript/mcp/README.md#host-approval).

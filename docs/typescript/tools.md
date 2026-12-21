@@ -93,34 +93,34 @@ Its `quote` method reads the current booking and calculates the new total
 without saving anything.
 
 ```ts
-import { tool, type ToolContext } from '@agent-inside/core';
+import { tool, type Tools } from '@agent-inside/core';
 import { z } from 'zod';
 
-type BookingContext = ToolContext<{ booking: BookingService; canChange: boolean }>;
+type BookingContext = { booking: BookingService; canChange: boolean };
 
-const updateBooking = tool({
-  enabled: (context: BookingContext['context']) => context.canChange,
-  description: 'Change the party size of the selected booking',
-  inputSchema: z.strictObject({ guests: z.int().min(1) }),
-  outputSchema: z.object({ guests: z.int(), totalJPY: z.int() }),
-  async previewInChat({ guests }, { context }: BookingContext) {
-    const { revision, date, current, totalJPY } = await context.booking.quote(guests);
-    return {
-      revision, summary: `Change the booking for ${date}?`,
-      changes: {
-        guests: { before: current.guests, after: guests },
-        totalJPY: { before: current.totalJPY, after: totalJPY },
-      },
-    };
-  },
-  execute({ guests }, { context, expectedVersion, idempotencyKey }) {
-    return context.booking.change(guests, { expectedVersion, idempotencyKey });
-  },
-  toModelOutput: receipt => ({ guests: receipt.guests, totalJPY: receipt.totalJPY }),
-  reply: receipt => `Booking updated for ${receipt.guests} guests. Total ¥${receipt.totalJPY}.`,
-});
-
-const bookingTools = { update: updateBooking };
+const bookingTools = {
+  update: tool({
+    enabled: ({ canChange }) => canChange,
+    description: 'Change the party size of the selected booking',
+    inputSchema: z.strictObject({ guests: z.int().min(1) }),
+    outputSchema: z.object({ guests: z.int(), totalJPY: z.int() }),
+    async previewInChat({ guests }, { context }) {
+      const { revision, date, current, totalJPY } = await context.booking.quote(guests);
+      return {
+        revision, summary: `Change the booking for ${date}?`,
+        changes: {
+          guests: { before: current.guests, after: guests },
+          totalJPY: { before: current.totalJPY, after: totalJPY },
+        },
+      };
+    },
+    execute({ guests }, { context, expectedVersion, idempotencyKey }) {
+      return context.booking.change(guests, { expectedVersion, idempotencyKey });
+    },
+    toModelOutput: receipt => ({ guests: receipt.guests, totalJPY: receipt.totalJPY }),
+    reply: receipt => `Booking updated for ${receipt.guests} guests. Total ¥${receipt.totalJPY}.`,
+  }),
+} satisfies Tools<BookingContext>;
 ```
 
 Import `createAgent` from `@agent-inside/core` and use your [server model](http.md#connect-the-model). For a quote, call

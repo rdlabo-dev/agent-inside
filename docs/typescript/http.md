@@ -73,7 +73,7 @@ The first response uses JSON so a failed stream cannot leave a provisional ID.
 type ChatSession = { threadId?: string };
 export async function chat(
   request: Request, session: ChatSession,
-  context: BookingContext['context'],
+  context: BookingContext,
 ) {
   return agent.handle(request, { session, context });
 }

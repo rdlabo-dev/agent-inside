@@ -9,7 +9,7 @@ if the terms change. Use the [browser approval UI](headless-ui.md) for a web cli
 
 Keep the [server model](http.md#connect-the-model). Replace the availability lookup
 with [`bookingTools`](tools.md#ask-what-would-change). Bind the guest’s
-selected booking to `context.booking`. The `updateBooking` handler
+selected booking to `context.booking`. The `update` handler
 passes the approved revision and idempotency key to `booking.change`.
 
 For a web app, [accept messages and decisions on one route](http.md#share-one-agent).
@@ -29,15 +29,16 @@ const agent = createAgent({
   tools: bookingTools,
   storage: conversations,
   version: 'booking-v1',
-  ttlMs: 300_000,
 });
-let turn = await agent.run('Change my booking to three', { context });
+const thread = agent.thread();
+let turn = await thread.run('Change my booking to three', { context });
 while (turn.finishReason === 'interrupted') {
   const { interruptId, ...preview } = turn.interrupt;
   const approved = await showConfirmation(preview);
-  turn = await agent.resume({ interruptId, approved }, { threadId: turn.threadId, context });
+  turn = await thread.resume({ interruptId, approved }, { context });
 }
-console.log(turn.finishReason, turn.text);
+if (turn.finishReason === 'completed') console.log(turn.actionStatus, turn.text);
+else console.log(turn.finishReason, turn.text);
 ```
 
 Derive [access and context](http.md#per-user-tool-permissions) from the current
@@ -46,9 +47,14 @@ with `agent.handle`. For a custom approval route, pass the authorized thread ID 
 Forward only `{ interruptId, approved }` from the explicit decision UI. The runtime
 rejects extra fields. Never treat a free-text reply as approval.
 
-Use `satisfies Tools<Context>` to preserve each tool’s kind. Versioned threads require at least one action.
+A declined decision also finishes the turn. For this approval flow, show a
+saved booking only when `turn.finishReason === 'completed'` and
+`turn.actionStatus === 'completed'`. On `declined` or `not_executed`, keep
+the original booking. If the outcome is unknown, [check the receipt](#reconcile-an-uncertain-write).
 
-The default TTL is five minutes. Change `execution.version` when the
+Versioned threads require at least one action.
+
+The preview expires after five minutes by default. Change `storage.version` when the
 tool implementation or schema changes incompatibly. Arguments must round-trip
 through JSON. The runtime revalidates the original input and checks the
 parsed result against the saved arguments. A successful `resume` returns
