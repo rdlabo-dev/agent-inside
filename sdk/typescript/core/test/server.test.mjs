@@ -8,7 +8,7 @@ import { z } from 'zod';
 
 import { tool } from '@agent-inside/core';
 import { createAgentClient } from '@agent-inside/core/client';
-import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
+import { formatStock, localProvider, skuProvider } from '../../../../examples/typescript/support/local-provider.mjs';
 
 function post(body = { message: 'red' }) {
   return new Request('https://example.test/', {
@@ -198,22 +198,45 @@ test('denied reads and raw SDK tools stay out of routing, generation and dispatc
   assert.equal(calls, 0);
 });
 
-test('the shipped HTTP example uses the shared lookup and isolates changed grants', async () => {
-  const agent = inventoryAgent(sdkOptions(localProvider));
+test('the HTTP example preserves history across JSON and SSE and isolates changed grants', async () => {
+  const provider = skuProvider('stock', formatStock);
+  const agent = inventoryAgent(sdkOptions(provider));
   const user = { tenantId: 'shop', userId: 'alice', inventory: { count: () => 12 }, canReadStock: true };
   const session = {};
-  for (const count of [12, 10]) {
-    user.inventory.count = () => count;
-    const previous = session.threadId;
-    const res = await handleInventory(agent, post(), user, session);
-    assert.equal(res.status, 200);
-    assert.equal((await res.json()).data.text, 'red: ' + count + ' bottles');
-    assert.ok(session.threadId);
-    if (previous) assert.equal(session.threadId, previous);
+  function streamRequest() {
+    const request = post();
+    request.headers.set('Accept', 'text/event-stream');
+    return request;
   }
+  const first = await handleInventory(agent, streamRequest(), user, session);
+  const { threadId } = session;
+  assert.ok(threadId);
+  assert.equal((await first.json()).data.text, 'red: 12 bottles');
+
+  user.inventory.count = () => 10;
+  const streamed = await handleInventory(agent, streamRequest(), user, session);
+  assert.match(streamed.headers.get('content-type'), /text\/event-stream/);
+  assert.match(await streamed.text(), /red: 10 bottles/);
+  assert.equal(session.threadId, threadId);
+
+  const calls = provider.model.doGenerateCalls;
+  const before = calls.length;
+  const next = await handleInventory(agent, post({ message: 'blue' }), user, session);
+  assert.equal((await next.json()).meta.threadId, threadId);
+  assert.match(JSON.stringify(calls[before].prompt), /red: 10 bottles/);
   const denied = await handleInventory(agent, post(), { ...user, canReadStock: false }, session);
   assert.equal(denied.status, 404);
   assert.equal(session.threadId, undefined);
+});
+
+test('a lost session ID from an older SSE response requires an explicit new request', async () => {
+  const agent = inventoryAgent(sdkOptions(localProvider));
+  const user = { tenantId: 'shop', userId: 'alice', inventory: { count: () => 12 }, canReadStock: true };
+  const session = { owner: JSON.stringify([user.tenantId, user.userId]), threadId: null };
+  assert.equal((await handleInventory(agent, post(), user, session)).status, 404);
+  assert.equal(session.threadId, undefined);
+  assert.equal((await handleInventory(agent, post(), user, session)).status, 200);
+  assert.ok(session.threadId);
 });
 
 test('the HTTP example enforces per-request limits and clears an invalid stored ID', async () => {

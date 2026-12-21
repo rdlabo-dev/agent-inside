@@ -42,10 +42,10 @@ def _unpack(result):
     return result, metadata
 
 
-def _answer(schema, text):
+def _answer(schema_json, text):
     try:
         value = json.loads(text)
-        if _matches(schema, value):
+        if _matches(schema_json, value):
             return value
     except ValueError:
         pass
@@ -126,7 +126,7 @@ async def run_turn(
         temporary = Turn.temporary(_wire(ephemeral))
         if not temporary:
             raise ValueError("Ephemeral data exceeds 16 KiB")
-    schema = _schema(output, result="answer") if output is not None else None
+    schema_json = _wire(_schema(output, result="answer")) if output is not None else None
     catalog = [entry async for entry in operations.available(context, writes=journal is not None)]
     native_limits = {v: limits[k] for k, v in _LIMITS.items() if v and k in limits}
     turn = Turn.configured(_wire(native_limits), _wire(catalog))
@@ -165,7 +165,9 @@ async def run_turn(
     try:
         # Keep host guidance out of the user question and saved dialogue.
         guidance = "\n" + instructions if instructions else ""
-        output_guidance = "\nReturn the final answer as JSON matching this schema: " + _wire(schema) if schema else ""
+        output_guidance = (
+            "\nReturn the final answer as JSON matching this schema: " + schema_json if schema_json else ""
+        )
         history = []
         request = {}
 
@@ -277,9 +279,9 @@ async def run_turn(
                 for call in response.get("calls", []):
                     if call["name"] in operations.specs:
                         call["args"] = operations.arguments(call["name"], call["args"])
-                if schema and isinstance(response.get("text"), str) and "calls" not in response:
+                if schema_json and isinstance(response.get("text"), str) and "calls" not in response:
                     try:
-                        answer = _answer(schema, response["text"])
+                        answer = _answer(schema_json, response["text"])
                         accepted_text = response["text"]
                     except ValueError:
                         response = None
