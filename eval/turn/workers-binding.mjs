@@ -112,7 +112,7 @@ export async function direct({
     (maxTokens !== undefined && !Number.isFinite(maxTokens))
   )
     invalid('invalid_limit');
-  const { transport, decide } = provider(provider.models);
+  const { transport, decide } = provider;
   const replies = replyTools();
   const tools = bindOperations(definitions, journal);
   if (journal) {

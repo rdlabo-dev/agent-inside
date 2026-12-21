@@ -11,7 +11,7 @@ import { lookup } from '../examples/typescript/support/inventory.mjs';
 const model = new MockLanguageModelV4({
   modelId: 'local',
   async doGenerate(request) {
-    const result = await localProvider.models.routine.doGenerate(request);
+    const result = await localProvider.model.doGenerate(request);
     if (JSON.stringify(request.prompt).includes('Update a handoff')) {
       result.content = [{ type: 'text', text: 'Stock checked.' }];
       result.finishReason = { unified: 'stop' };
@@ -19,7 +19,7 @@ const model = new MockLanguageModelV4({
     return result;
   },
 });
-const provider = { ...localProvider, models: { routine: model, reasoning: model, advanced: model } };
+const provider = { ...localProvider, model };
 const tools = {
   stock: tool({ ...lookup, execute: ({ sku }) => ({ sku, count: 12, large: 'x'.repeat(1000) }) }),
 };

@@ -88,6 +88,8 @@ const model = defineProvider({
 const agent = createAgent({ model, tools });
 ```
 
+The returned object already has `models`, `decide` and `transport`. Choose tiers when creating it and pass it directly to `createAgent`.
+
 By default the same transport handles decisions. Set `defineProvider`'s
 `decide` to a model ID on that transport or a callback to change its default.
 For a single agent, `createAgent({ model, tools, decide })` overrides that

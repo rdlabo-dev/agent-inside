@@ -82,7 +82,7 @@ test('quickstart lookup agrees across direct calls, chat and MCP without a live 
       input: JSON.stringify({ guests: lookups[index].guests }),
     };
   });
-  const thread = createAgent({ model: provider.models, decide: provider.decide, tools }).thread();
+  const thread = createAgent({ ...provider, tools }).thread();
   for (const { guests, times } of lookups) {
     const turn = await thread.run(prompts[index]);
     assert.equal(turn.finishReason, 'completed');

@@ -1,4 +1,3 @@
-import { sdkOptions } from '../support/models.mjs';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { memoryThreadStore, tool, createAgent } from '@agent-inside/core';
@@ -68,7 +67,7 @@ async function journey(redCount, expected) {
   };
   let accepted;
   const agent = createAgent({
-    ...sdkOptions(provider),
+    ...provider,
     tools: { stock: tool(lookup), order },
     storage: conversations,
     version: 'dinner-v1',

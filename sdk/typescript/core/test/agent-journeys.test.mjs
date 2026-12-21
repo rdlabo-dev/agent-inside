@@ -109,7 +109,7 @@ test('provider tiers resolve once with overrides before the first turn', async (
       models,
       model(id) {
         ids.push(id);
-        return localProvider.models.routine;
+        return localProvider.model;
       },
     },
     { advanced: 'override' },

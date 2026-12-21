@@ -106,26 +106,25 @@ export function workersProvider(
   if ('deadline' in options || 'deadlineMs' in options) throw new RangeError('Use limits.timeoutMs on each run');
   if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1000))
     throw new RangeError('Invalid request timeout');
-  return directProvider(modelTiers(options.models), true, models => {
-    const max = maxOutputTokens ?? defaultMaxOutputTokens;
-    if (!Number.isSafeInteger(max) || max < 1) throw new RangeError('Invalid output limit');
-    const request = responsesRequest(ai, gatewayId, {
-      maxOutputTokens,
-      timeoutMs,
-      settings:
-        options.settings ??
-        (model =>
-          model === models.routine
-            ? { effort: 'low', maxOutputTokens: Math.ceil(max / 2) }
-            : { effort: 'medium', maxOutputTokens: max }),
-    });
-    return {
-      limitedModels: models,
-      decide: workersJev(ai, gatewayId),
-      async transport(query, selected) {
-        const { responsesTransport } = await import('../responses.js');
-        return responsesTransport((model, body) => request(model, body, query.signal))(query, selected);
-      },
-    };
+  const models = modelTiers(options.models);
+  const max = maxOutputTokens ?? defaultMaxOutputTokens;
+  if (!Number.isSafeInteger(max) || max < 1) throw new RangeError('Invalid output limit');
+  const request = responsesRequest(ai, gatewayId, {
+    maxOutputTokens,
+    timeoutMs,
+    settings:
+      options.settings ??
+      (model =>
+        model === models.routine
+          ? { effort: 'low', maxOutputTokens: Math.ceil(max / 2) }
+          : { effort: 'medium', maxOutputTokens: max }),
+  });
+  return directProvider(models, true, {
+    limitedModels: models,
+    decide: workersJev(ai, gatewayId),
+    async transport(query, selected) {
+      const { responsesTransport } = await import('../responses.js');
+      return responsesTransport((model, body) => request(model, body, query.signal))(query, selected);
+    },
   });
 }

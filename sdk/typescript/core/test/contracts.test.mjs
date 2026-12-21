@@ -1008,7 +1008,7 @@ test('direct approval needs no model output capability', async () => {
     execute: () => ++writes,
   });
   const agent = createAgent({
-    provider: Object.assign(actionWorkers([]), { supportsMaxOutputTokens: false }),
+    provider: { ...actionWorkers([]), limitedModels: undefined, supportsMaxOutputTokens: false },
     tools: { reserve },
     storage: lockedStore(),
     execution: { version: '1' },

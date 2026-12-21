@@ -8,12 +8,12 @@ import { offlineProvider } from './support/local-provider.mjs';
 const dir = await mkdtemp(join(tmpdir(), 'seats-'));
 async function connect() {
   // A fresh model can only see the previous answer through the restored thread.
-  const { models } = offlineProvider('other', prompt => {
+  const { model } = offlineProvider('other', prompt => {
     const previous = prompt.findLast(message => message.role === 'assistant');
     return { type: 'text', text: previous?.content[0].text === 'Four seats.' ? 'Yes, four.' : 'Four seats.' };
   });
   return createAgent({
-    model: models.routine,
+    model,
     storage: await fileThreads(dir),
   });
 }

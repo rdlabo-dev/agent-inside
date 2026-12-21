@@ -146,7 +146,9 @@ Generated from source comments by `npm run api:update`.
 ### Types
 
 - `DecisionProvider` Classification and review decision callback for a provider.
-- `DirectProvider` Bind a transport to the provider's configured model tiers.
+- `DirectProvider` A connection ready to use with the configured model tiers.
+  - `decide` Classify requests and review proposed responses.
+  - `transport` Send a structured query to the selected model and return its response and usage.
 - `ProviderOptions` Model identifiers, capabilities and callbacks for a direct provider.
   - `generate` Send a structured query to the selected model and return its response and usage.
 - `StructuredTransport` Send one model request and report its answer, tool calls or unavailability along with token usage.
@@ -178,7 +180,9 @@ Generated from source comments by `npm run api:update`.
 
 ### Types
 
-- `DirectProvider` Bind a transport to the provider's configured model tiers.
+- `DirectProvider` A connection ready to use with the configured model tiers.
+  - `decide` Classify requests and review proposed responses.
+  - `transport` Send a structured query to the selected model and return its response and usage.
 - `WorkersProviderBinding` Workers AI binding supporting both decisions and generation.
   - `run` Run the selected model through the configured gateway.
 - `WorkersProviderOptions` Request overrides and the default generation output limit.

@@ -44,7 +44,7 @@ function call(name: string, args: unknown = {}) {
 it('uses only the active reads for classification, generation and evidence guidance', async () => {
   const mockDecision = vi.fn(decide);
   const transport = vi.fn<StructuredTransport>(async () => call('answer_question', { message: 'Hello' }));
-  const model = Object.assign(() => ({ decide: mockDecision, transport }), { models });
+  const model = { decide: mockDecision, transport, models };
   const stock = tool({ kind: ToolKind.Read, description: 'Private inventory', enabled: false, execute: () => 1 });
   await createAgent({ model, tools: { stock } }).run('Hello');
   expect(mockDecision.mock.calls[0]![0].questions.read).toBeUndefined();
@@ -67,7 +67,7 @@ it('binds the provider once while reviewing each proposed action without grantin
     preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
     execute,
   });
-  const agent = createAgent({ model: Object.assign(connect, { models }), tools: { reserve } });
+  const agent = createAgent({ model: { ...connect(), models }, tools: { reserve } });
   for (const message of ['Reserve one', 'Reserve another']) {
     const result = await agent.run(message);
     expect(result.text).toContain('Confirmation required');

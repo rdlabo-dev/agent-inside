@@ -149,23 +149,22 @@ test('a late selection cannot announce a read from an earlier generation', async
     events = [],
     calls = [];
   let stale;
-  function provider() {
-    return {
-      async transport(_, announce) {
-        if (!stale) {
-          stale = announce;
-          await announce('active');
-          return { status: 'calls', calls: [{ name: 'active', args: { day: 0 } }], tokens: 2 };
-        }
-        await stale('cancelled');
-        return { status: 'calls', calls: [{ name: 'answer_question', args: { message: '3' } }], tokens: 1 };
-      },
-      async decide() {
-        return { answers: { review: { type: 'choice', choice: 'accept', confidence: 1 } }, tokens: 1 };
-      },
-    };
-  }
-  provider.models = { routine: 'demo' };
+  const provider = {
+    models: { routine: 'demo' },
+    async transport(_, announce) {
+      if (!stale) {
+        stale = announce;
+        await announce('active');
+        return { status: 'calls', calls: [{ name: 'active', args: { day: 0 } }], tokens: 2 };
+      }
+      await stale('cancelled');
+      return { status: 'calls', calls: [{ name: 'answer_question', args: { message: '3' } }], tokens: 1 };
+    },
+    async decide() {
+      return { answers: { review: { type: 'choice', choice: 'accept', confidence: 1 } }, tokens: 1 };
+    },
+  };
+
   const result = await direct({
     provider,
     tools: fixture(tasks[0], calls),

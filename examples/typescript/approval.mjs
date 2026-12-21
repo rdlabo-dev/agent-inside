@@ -127,13 +127,13 @@ async function openAgent() {
       await rmdir(lock);
     }
   };
-  const { models, decide } = offlineProvider('update', () => ({
+  const { model, decide } = offlineProvider('update', () => ({
     type: 'tool-call',
     toolCallId: crypto.randomUUID(),
     toolName: 'update',
     input: '{"guests":3}',
   }));
-  return createAgent({ model: models, decide, tools, storage: conversations, version: 'booking-v1' });
+  return createAgent({ model, decide, tools, storage: conversations, version: 'booking-v1' });
 }
 
 async function requestChange() {

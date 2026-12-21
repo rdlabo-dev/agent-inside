@@ -9,6 +9,7 @@ export function openAiModels(prefix = 'openai/') {
 
 export function sdkOptions(provider, overrides) {
   if (!provider || !('models' in Object(provider) || 'decide' in Object(provider))) return { model: provider };
+  if (!provider.models && provider.model) return provider;
   const { models, media, reviewMedia } = provider;
   const ids = { ...models, ...overrides };
   const model = provider.model

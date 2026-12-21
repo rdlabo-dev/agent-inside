@@ -371,7 +371,7 @@ test('AI SDK offers each automatic forecast with its action', async () => {
   assert.deepEqual(seen, ['Release']);
   assert.match(result.text, /red/);
   assert.doesNotMatch(result.text, /private/);
-  const calls = provider.models.routine.doGenerateCalls;
+  const calls = provider.model.doGenerateCalls;
   assert.deepEqual(calls[0].tools.map(t => t.name).sort(), [
     'preview_release',
     'preview_reserve',

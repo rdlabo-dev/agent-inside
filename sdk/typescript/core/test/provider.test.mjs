@@ -71,7 +71,7 @@ test('per-run output limits use only compatible models after overrides', async (
   await mixed.run('Stock?');
   await mixed.run('Stock?', { limits });
   const restricted = createAgent({
-    model: defineProvider({ ...options, models: 'large', generate: provider(provider.models).transport }),
+    model: defineProvider({ ...options, models: 'large', generate: provider.transport }),
   });
   await restricted.run('Stock?', { limits });
   assert.deepEqual(calls, [

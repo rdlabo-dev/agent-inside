@@ -320,20 +320,16 @@ test('overflow reduces generation evidence across later reads but review retains
     },
     true,
   );
-  const provider = Object.assign(
-    models => {
-      const client = base(models);
-      return {
-        ...client,
-        transport(query) {
-          inputs.push(query.input);
-          if (inputs.length === 2) return { status: 'unavailable', reason: 'context_length_exceeded', tokens: 5 };
-          return client.transport(query);
-        },
-      };
+
+  const provider = {
+    ...base,
+    transport(query) {
+      inputs.push(query.input);
+      if (inputs.length === 2) return { status: 'unavailable', reason: 'context_length_exceeded', tokens: 5 };
+      return base.transport(query);
     },
-    { models: base.models },
-  );
+  };
+
   const result = await direct({
     provider,
     tools: { stock },
@@ -420,20 +416,16 @@ test('a transient failure preserves the rejected arguments for the correction', 
     },
     true,
   );
-  const provider = Object.assign(
-    models => {
-      const client = base(models);
-      return {
-        ...client,
-        transport(query) {
-          inputs.push(query.input);
-          if (inputs.length === 2) return { status: 'unavailable', reason: 'transient', retryAfterMs: 0, tokens: 1 };
-          return client.transport(query);
-        },
-      };
+
+  const provider = {
+    ...base,
+    transport(query) {
+      inputs.push(query.input);
+      if (inputs.length === 2) return { status: 'unavailable', reason: 'transient', retryAfterMs: 0, tokens: 1 };
+      return base.transport(query);
     },
-    { models: base.models },
-  );
+  };
+
   const result = await direct({
     provider,
     tools: { stock },
@@ -653,25 +645,21 @@ test('Rust enforces the read limit even if a transport ignores it', async () => 
     },
   });
   const base = replay({ next: () => ({ text: 'Done' }) }, true);
-  const provider = Object.assign(
-    models => {
-      const client = base(models);
-      let first = true;
+
+  let first = true;
+  const provider = {
+    ...base,
+    transport(query) {
+      if (!first) return base.transport(query);
+      first = false;
       return {
-        ...client,
-        transport(query) {
-          if (!first) return client.transport(query);
-          first = false;
-          return {
-            status: 'calls',
-            tokens: 1,
-            calls: ['red', 'blue'].map(sku => ({ name: 'stock', args: { sku } })),
-          };
-        },
+        status: 'calls',
+        tokens: 1,
+        calls: ['red', 'blue'].map(sku => ({ name: 'stock', args: { sku } })),
       };
     },
-    { models: base.models },
-  );
+  };
+
   const result = await direct({
     provider,
     tools: { stock },
