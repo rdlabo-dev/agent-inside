@@ -31,6 +31,7 @@ function prompt(system: string, question: string, history: Entry[], prior: [stri
 function jsonBytes(value: unknown) {
   return new TextEncoder().encode(JSON.stringify(value)).length;
 }
+
 export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? model) {
   return function prepare(
     cmd: Inference,

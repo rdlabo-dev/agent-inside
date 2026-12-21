@@ -1,5 +1,9 @@
 mod thread;
+mod types;
+
 use serde_json::{Value, json};
+pub use types::Turn;
+use types::{Guidance, Phase, Session};
 
 #[cfg(not(target_arch = "wasm32"))]
 use pyo3::prelude::*;
@@ -16,43 +20,6 @@ const LIMIT: usize = 16 * 1024;
 fn call_name(call: &Value) -> Option<&str> {
     call["args"].as_object()?;
     call["name"].as_str()
-}
-
-// Host-provided input for one turn only. Never part of a saved Session.
-#[derive(Default, serde::Deserialize)]
-struct Guidance {
-    instructions: Option<String>,
-    ephemeral: Option<serde_json::Map<String, Value>>,
-    prior: Option<Vec<[String; 2]>>,
-}
-
-enum Phase {
-    Answer(String),
-    Start,
-    Generate,
-    Review(Value),
-    Read(Value),
-    Preview {
-        call: Value,
-        quote_only: bool,
-    },
-    Claim {
-        call: Value,
-        revision: String,
-        expires: u64,
-    },
-    Outcome,
-    Done,
-}
-
-#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
-#[cfg_attr(not(target_arch = "wasm32"), pyclass)]
-pub struct Turn {
-    phase: Phase,
-    guidance: Guidance,
-    session: Option<thread::Session>,
-    remaining: u8,
-    history: Vec<Value>,
 }
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
@@ -126,10 +93,7 @@ impl Turn {
             }
         }
         // Both imported and stored dialogue can contain unverified assistant replies.
-        if self
-            .session
-            .as_ref()
-            .is_some_and(thread::Session::has_actions)
+        if self.session.as_ref().is_some_and(Session::has_actions)
             && cmd["prior"]
                 .as_array()
                 .is_some_and(|pairs| !pairs.is_empty())

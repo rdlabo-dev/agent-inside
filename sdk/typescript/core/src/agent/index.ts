@@ -5,12 +5,15 @@ import type { Chat, Direct, ChatThread } from './types.js';
 export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
   options: ActionOptions<C, T> & { model?: never } & (T extends Record<string, Read<C>> ? never : unknown),
 ): Direct<C, T>;
+
 export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
   options: ModelOptions & ActionOptions<C, T>,
 ): Chat<C, ChatThread<C, T>>;
+
 export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
   options: AgentOptions<C, T> & (HasKnownAction<T> extends true ? never : unknown),
 ): Chat<C>;
+
 export function createAgent<C extends object = object>(options: AgentOptions<C> | ActionOptions<C>) {
   const model = 'model' in options ? options.model : undefined;
   if ('decide' in options || (model && 'decide' in model)) throw new TypeError('Use reviewer instead of decide');

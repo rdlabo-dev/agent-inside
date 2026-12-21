@@ -1,17 +1,8 @@
+use super::types::{Action, Row, Session, Status, Terms};
 use super::{LIMIT, Phase, Turn, call_name};
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 const APPROVAL_MS: u64 = 15 * 60 * 1000;
-
-#[derive(Serialize, Deserialize, PartialEq)]
-struct Terms {
-    revision: String,
-    summary: String,
-    changes: serde_json::Map<String, Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    warnings: Option<Vec<String>>,
-}
 
 impl Terms {
     fn public(&self) -> Value {
@@ -25,55 +16,6 @@ impl Terms {
         out["expiresAt"] = json!(expires);
         out
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Status {
-    Completed,
-    Declined,
-    NotExecuted,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
-enum Action {
-    Pending {
-        id: String,
-        question: String,
-        call: Value,
-        terms: Terms,
-        expires: u64,
-    },
-    Claimed {
-        id: String,
-        question: String,
-        name: String,
-    },
-    Receipt {
-        id: String,
-        status: Status,
-    },
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Row {
-    id: String,
-    tools: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    version: Option<String>,
-    history: Vec<[String; 2]>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    action: Option<Action>,
-}
-
-pub(super) struct Session {
-    row: Row,
-    question: String,
-    // Each permitted action specifies whether its preview is visible in chat.
-    actions: std::collections::BTreeMap<String, bool>,
-    next_id: String,
 }
 
 fn conflict() -> Value {

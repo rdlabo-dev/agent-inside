@@ -1,0 +1,101 @@
+#[cfg(not(target_arch = "wasm32"))]
+use pyo3::pyclass;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen::prelude::wasm_bindgen;
+
+// Host-provided input for one turn only. Never part of a saved Session.
+#[derive(Default, serde::Deserialize)]
+pub(super) struct Guidance {
+    pub(super) instructions: Option<String>,
+    pub(super) ephemeral: Option<serde_json::Map<String, Value>>,
+    pub(super) prior: Option<Vec<[String; 2]>>,
+}
+
+pub(super) enum Phase {
+    Answer(String),
+    Start,
+    Generate,
+    Review(Value),
+    Read(Value),
+    Preview {
+        call: Value,
+        quote_only: bool,
+    },
+    Claim {
+        call: Value,
+        revision: String,
+        expires: u64,
+    },
+    Outcome,
+    Done,
+}
+
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+#[cfg_attr(not(target_arch = "wasm32"), pyclass)]
+pub struct Turn {
+    pub(super) phase: Phase,
+    pub(super) guidance: Guidance,
+    pub(super) session: Option<Session>,
+    pub(super) remaining: u8,
+    pub(super) history: Vec<Value>,
+}
+
+#[derive(Serialize, Deserialize, PartialEq)]
+pub(super) struct Terms {
+    pub(super) revision: String,
+    pub(super) summary: String,
+    pub(super) changes: serde_json::Map<String, Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) warnings: Option<Vec<String>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Status {
+    Completed,
+    Declined,
+    NotExecuted,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+pub(super) enum Action {
+    Pending {
+        id: String,
+        question: String,
+        call: Value,
+        terms: Terms,
+        expires: u64,
+    },
+    Claimed {
+        id: String,
+        question: String,
+        name: String,
+    },
+    Receipt {
+        id: String,
+        status: Status,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Row {
+    pub(super) id: String,
+    pub(super) tools: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) version: Option<String>,
+    pub(super) history: Vec<[String; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) action: Option<Action>,
+}
+
+pub(super) struct Session {
+    pub(super) row: Row,
+    pub(super) question: String,
+    // Each permitted action specifies whether its preview is visible in chat.
+    pub(super) actions: std::collections::BTreeMap<String, bool>,
+    pub(super) next_id: String,
+}

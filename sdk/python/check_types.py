@@ -1,0 +1,71 @@
+"""Keep SDK data declarations in _types.py without importing the bindings."""
+
+import ast
+from pathlib import Path
+
+
+def name(node, aliases):
+    if isinstance(node, ast.Name):
+        return aliases.get(node.id, node.id)
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    if isinstance(node, ast.Subscript):
+        return name(node.value, aliases)
+    if isinstance(node, ast.Call):
+        return name(node.func, aliases)
+    return None
+
+
+def declaration(node, aliases):
+    match node:
+        case ast.TypeAlias():
+            return True
+        case ast.ClassDef(bases=bases, decorator_list=decorators):
+            return any(name(base, aliases) in {"Protocol", "TypedDict", "NamedTuple"} for base in bases) or any(
+                name(d, aliases) == "dataclass" for d in decorators
+            )
+        case ast.AnnAssign(annotation=annotation):
+            return name(annotation, aliases) == "TypeAlias"
+        case ast.Assign(value=ast.Call() as call):
+            return name(call, aliases) in {"TypedDict", "NamedTuple"}
+    return False
+
+
+def check(path):
+    tree = ast.parse(path.read_text(), filename=str(path))
+    aliases = {
+        item.asname: item.name
+        for statement in ast.walk(tree)
+        if isinstance(statement, ast.ImportFrom)
+        for item in statement.names
+        if item.asname
+    }
+    if path.name != "_types.py":
+        for node in ast.walk(tree):
+            if declaration(node, aliases):
+                raise SystemExit(f"{path}:{node.lineno}: move type declarations to _types.py")
+        return
+
+    for node in ast.walk(tree):
+        match node:
+            case ast.Lambda():
+                pass
+            case ast.Call() if name(node, aliases) not in {"dataclass", "TypedDict", "NamedTuple"}:
+                pass
+            case ast.Import() | ast.ImportFrom() | ast.Pass():
+                continue
+            case ast.Expr(value=ast.Constant(value=value)) if isinstance(value, str) or value is Ellipsis:
+                continue
+            case ast.AnnAssign(value=None | ast.Constant()) if node not in tree.body:
+                continue
+            case ast.FunctionDef(body=body) | ast.AsyncFunctionDef(body=body) if node not in tree.body:
+                match body:
+                    case [ast.Expr(value=ast.Constant(value=value))] if value is Ellipsis:
+                        continue
+            case _ if not isinstance(node, ast.stmt) or declaration(node, aliases):
+                continue
+        raise SystemExit(f"{path}:{node.lineno}: only imports and type declarations belong in _types.py")
+
+
+for source in Path(__file__).with_name("agent_inside").rglob("*.py"):
+    check(source)

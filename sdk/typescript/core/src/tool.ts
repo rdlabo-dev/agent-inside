@@ -5,9 +5,11 @@ import type { Access, Read, Reader, Writer, Action } from './types.js';
 export function tool<I extends z.ZodObject, O extends z.ZodType, C extends object = object>(
   options: Writer<I, O, C>,
 ): Action<C, I>;
+
 export function tool<I extends z.ZodObject, O extends z.ZodType, C extends object = object>(
   options: Reader<I, O, C>,
 ): Read<C> & ((input: z.input<I>, ...access: Access<C>) => Promise<z.output<O>>);
+
 export function tool<I extends z.ZodObject, O extends z.ZodType, C extends object = object>(
   options: Reader<I, O, C> | Writer<I, O, C>,
 ): Read<C> | Action<C> {

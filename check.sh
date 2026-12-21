@@ -7,6 +7,7 @@ npm run format:check
 .venv/bin/ruff check
 .venv/bin/ruff format --check
 .venv/bin/python sdk/python/check_imports.py
+.venv/bin/python sdk/python/check_types.py
 (
   cd runtime
   cargo fmt --check

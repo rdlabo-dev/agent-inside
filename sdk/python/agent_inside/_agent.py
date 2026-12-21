@@ -1,48 +1,21 @@
 import asyncio
 import json
 import time
-from collections.abc import Callable, Sequence
 from contextlib import asynccontextmanager
 from copy import deepcopy
-from dataclasses import dataclass, replace
-from typing import TypedDict, Unpack
+from dataclasses import replace
+from typing import Unpack
 from uuid import uuid4
 
 from pydantic import TypeAdapter
 
 from ._callbacks import ChoiceReviewer, resolve
 from ._limits import Limit, check_request, token_count
-
-
-@dataclass(frozen=True)
-class Interrupt:
-    preview: dict
-    expires_at: int
-
-
-@dataclass(frozen=True)
-class Result:
-    finish_reason: str
-    text: str | None = None
-    thread_id: str | None = None
-    interrupt: Interrupt | None = None
-    action_id: str | None = None
-    action_status: str | None = None
-    total_tokens: int | None = None
-    output: object = None
+from ._types import Interrupt, Result, _RunOptions
 
 
 def now():
     return time.time_ns() // 1_000_000
-
-
-class _RunOptions(TypedDict, total=False):
-    token_budget: int | None
-    on_progress: Callable[[str], None] | None
-    output: type | None
-    images: Sequence[tuple[str, bytes]]
-    instructions: str | None
-    ephemeral: dict | None
 
 
 class Agent:

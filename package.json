@@ -8,7 +8,7 @@
   ],
   "scripts": {
     "lint": "eslint . --max-warnings 0 && depcruise --config .dependency-cruiser.mjs sdk/typescript",
-    "format": "prettier --write \"**/*.{ts,mts,cts,js,mjs,cjs}\" .prettierrc.json",
+    "format": "prettier --write \"**/*.{ts,mts,cts,js,mjs,cjs}\" .prettierrc.json && eslint sdk/typescript --fix --fix-type layout",
     "format:check": "prettier --check \"**/*.{ts,mts,cts,js,mjs,cjs}\" .prettierrc.json",
     "eval:offline": "node test/compare.mjs",
     "eval:promptfoo": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c promptfooconfig.mjs --no-cache"
@@ -19,6 +19,7 @@
     "@ai-sdk/openai": "4.0.141",
     "@eslint/js": "10.0.1",
     "@modelcontextprotocol/client": "2.5.0",
+    "@stylistic/eslint-plugin": "6.1.0",
     "@types/node": "22.20.8",
     "ai": "7.1.15",
     "dependency-cruiser": "18.9.1",
