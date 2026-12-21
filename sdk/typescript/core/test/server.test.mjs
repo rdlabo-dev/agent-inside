@@ -229,6 +229,16 @@ test('the HTTP example preserves history across JSON and SSE and isolates change
   assert.equal(session.threadId, undefined);
 });
 
+test('a lost session ID from an older SSE response requires an explicit new request', async () => {
+  const agent = inventoryAgent(sdkOptions(localProvider));
+  const user = { tenantId: 'shop', userId: 'alice', inventory: { count: () => 12 }, canReadStock: true };
+  const session = { owner: JSON.stringify([user.tenantId, user.userId]), threadId: null };
+  assert.equal((await handleInventory(agent, post(), user, session)).status, 404);
+  assert.equal(session.threadId, undefined);
+  assert.equal((await handleInventory(agent, post(), user, session)).status, 200);
+  assert.ok(session.threadId);
+});
+
 test('the HTTP example enforces per-request limits and clears an invalid stored ID', async () => {
   let calls = 0;
   const agent = inventoryAgent(

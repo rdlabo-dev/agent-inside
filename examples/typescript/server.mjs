@@ -48,7 +48,7 @@ export async function handleInventory(agent, request, user, session) {
     limits: user.limits,
   });
   async function work() {
-    if (session.threadId !== undefined && session.owner !== owner) {
+    if (session.threadId !== undefined && (session.threadId === null || session.owner !== owner)) {
       delete session.threadId;
       return Response.json({ code: 'thread_not_found' }, { status: 404 });
     }
