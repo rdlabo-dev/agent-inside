@@ -1086,3 +1086,37 @@ fn interrupt_before_first_step_balances_run_events() {
         assert_eq!(turn.interrupt(cancelled, None), "[]");
     }
 }
+
+#[test]
+fn direct_actions_bind_once_and_reject_unrelated_receipts() {
+    let definitions = r#"[{"name":"reserve","kind":"action","contractVersion":"v1","parameters":{"type":"object","properties":{},"additionalProperties":false}}]"#;
+    let call = r#"{"name":"reserve","args":{}}"#;
+    let mut turn = start(1, definitions).unwrap();
+    assert_eq!(
+        turn.begin_direct("op".into(), r#"{"name":"other","args":{}}"#, "null"),
+        Err("invalid action")
+    );
+    assert_eq!(
+        turn.begin_direct("op".into(), call, "{}").unwrap(),
+        r#"{"stop":"thread_conflict"}"#
+    );
+    assert_eq!(
+        turn.begin_direct("op".into(), call, "null"),
+        Err("invalid action")
+    );
+    let mut turn = start(1, definitions).unwrap();
+    assert!(turn.begin_direct("op".into(), call, "null").is_ok());
+    assert_eq!(
+        turn.begin_direct("op".into(), call, "null"),
+        Err("invalid action")
+    );
+}
+
+#[test]
+fn whitespace_only_catalog_names_follow_the_same_rule_as_the_npm_driver() {
+    let definitions = json!([{"name":" \u{feff}","kind":"read","parameters":{"type":"object","properties":{},"additionalProperties":false}}]);
+    assert_eq!(
+        start(1, &definitions.to_string()).err(),
+        Some("empty or duplicate tool name")
+    );
+}

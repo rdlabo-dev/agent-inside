@@ -17,6 +17,43 @@ pub(super) fn valid_preview(value: &Value) -> bool {
 }
 
 impl Turn {
+    #[cfg(any(test, all(not(target_arch = "wasm32"), feature = "python")))]
+    // A direct call already has a target. Enter the same journal and approval
+    // phases as a reviewed action without manufacturing a model receipt.
+    pub(super) fn begin_direct(
+        &mut self,
+        operation: String,
+        call: &str,
+        saved: &str,
+    ) -> Result<String, &'static str> {
+        const INVALID: &str = "invalid action";
+        let call: Call = serde_json::from_str(call).map_err(|_| INVALID)?;
+        if !matches!(self.phase, Phase::Start)
+            || !self.catalog.iter().any(|tool| {
+                tool.kind == Kind::Action
+                    && tool.name == call.name
+                    && tool.contract_version.is_some()
+                    && tool.accepts(&call.args)
+            })
+        {
+            return Err(INVALID);
+        }
+        let journal = Journal {
+            question: format!("tools/call {}", call.name),
+            saved: serde_json::from_str(saved).map_err(|_| INVALID)?,
+        };
+        self.bind(operation, &journal)?;
+        let next = if journal.saved.is_null() {
+            self.preview_or_approve(call)
+        } else if journal.saved["call"] == json!(call) {
+            self.recover(journal)
+        } else {
+            self.phase = Phase::End;
+            json!({"stop":"thread_conflict"})
+        };
+        Ok(next.to_string())
+    }
+
     pub(super) fn tool(&self, call: &Call) -> &super::Tool {
         self.catalog
             .iter()

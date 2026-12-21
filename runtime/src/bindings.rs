@@ -74,12 +74,6 @@ fn public_preview(data: &str) -> Option<String> {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Turn {
-    pub fn usage_summary(&self) -> String {
-        self.usage.summary().to_string()
-    }
-    pub fn attempts(&self) -> String {
-        serde_json::to_string(&self.usage.attempts).unwrap()
-    }
     pub fn temporary(data: &str) -> Option<String> {
         crate::prompts::temporary(data)
     }
@@ -93,14 +87,6 @@ impl Turn {
     #[wasm_bindgen(js_name = canClassify)]
     pub fn can_classify_js(&self) -> bool {
         self.can_classify()
-    }
-    pub fn watch(&mut self) {
-        if matches!(self.phase, Phase::Start) {
-            self.events = Some(Default::default());
-        }
-    }
-    pub fn selection(&mut self, step: f64, name: &str) -> Option<String> {
-        self.notice(step, name)
     }
     pub fn finish(&mut self, cancelled: bool, pending: Option<String>) -> String {
         self.interrupt(cancelled, pending.as_deref())
@@ -119,95 +105,79 @@ impl Turn {
     }
 }
 
-#[cfg(all(not(target_arch = "wasm32"), feature = "python"))]
-#[pymethods]
+#[cfg(any(target_arch = "wasm32", feature = "python"))]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+#[cfg_attr(not(target_arch = "wasm32"), pymethods)]
 impl Turn {
-    fn usage_summary(&self) -> String {
+    pub fn usage_summary(&self) -> String {
         self.usage.summary().to_string()
     }
-    fn attempts(&self) -> String {
+    pub fn attempts(&self) -> String {
         serde_json::to_string(&self.usage.attempts).unwrap()
     }
-
-    // A direct call already has a target. Enter the same journal and approval
-    // phases as a reviewed action without manufacturing a model receipt.
-    fn begin_action(&mut self, operation: String, call: &str, saved: &str) -> PyResult<String> {
-        use pyo3::exceptions::PyValueError;
-        let invalid = || PyValueError::new_err("invalid action");
-        let call: super::Call = serde_json::from_str(call).map_err(|_| invalid())?;
-        if !matches!(self.phase, Phase::Start)
-            || !self.catalog.iter().any(|tool| {
-                tool.name == call.name
-                    && tool.contract_version.is_some()
-                    && tool.accepts(&call.args)
-            })
-        {
-            return Err(invalid());
+    pub fn watch(&mut self) {
+        if matches!(self.phase, Phase::Start) {
+            self.events = Some(Default::default());
         }
-        let journal = super::Journal {
-            question: format!("tools/call {}", call.name),
-            saved: serde_json::from_str(saved).map_err(|_| invalid())?,
-        };
-        self.bind(operation, &journal)
-            .map_err(PyValueError::new_err)?;
-        let next = if journal.saved.is_null() {
-            self.preview_or_approve(call)
-        } else if journal.saved["call"] == json!(call) {
-            self.recover(journal)
-        } else {
-            self.phase = Phase::End;
-            json!({"stop":"thread_conflict"})
-        };
-        Ok(next.to_string())
+    }
+    pub fn selection(&mut self, step: f64, name: &str) -> Option<String> {
+        self.notice(step, name)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn begin_action(&mut self, operation: String, call: &str, saved: &str) -> PyResult<String> {
+        self.begin_direct(operation, call, saved)
+            .map_err(pyo3::exceptions::PyValueError::new_err)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     #[staticmethod]
     fn temporary(data: &str) -> Option<String> {
         crate::prompts::temporary(data)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     #[staticmethod]
     fn public_preview(data: &str) -> PyResult<String> {
         public_preview(data)
             .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("invalid preview"))
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     #[pyo3(name = "can_classify")]
     fn can_classify_py(&self) -> bool {
         self.can_classify()
     }
-    fn watch(&mut self) {
-        if matches!(self.phase, Phase::Start) {
-            self.events = Some(Default::default());
-        }
-    }
-    fn selection(&mut self, step: f64, name: &str) -> Option<String> {
-        self.notice(step, name)
-    }
+    #[cfg(not(target_arch = "wasm32"))]
     #[pyo3(signature = (cancelled, pending=None))]
     fn finish(&mut self, cancelled: bool, pending: Option<&str>) -> String {
         self.interrupt(cancelled, pending)
     }
+    #[cfg(not(target_arch = "wasm32"))]
     #[staticmethod]
     fn retry_after(seconds: &str) -> Option<u64> {
         super::signals::retry_ms(seconds)
     }
+    #[cfg(not(target_arch = "wasm32"))]
     #[staticmethod]
     fn failure_reason(data: &str) -> Option<String> {
         let failure = serde_json::from_str(data).ok()?;
         super::failure::reason(&failure).map(str::to_owned)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     #[staticmethod]
+    #[cfg(not(target_arch = "wasm32"))]
     #[pyo3(name = "configured")]
     fn configured_py(limits: &str, definitions: &str) -> PyResult<Self> {
         Self::configured(limits, definitions).map_err(pyo3::exceptions::PyValueError::new_err)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     #[new]
     fn new(steps: u32, definitions: &str) -> PyResult<Self> {
         super::start(steps, definitions).map_err(pyo3::exceptions::PyValueError::new_err)
     }
+    #[cfg(not(target_arch = "wasm32"))]
     fn step(&mut self, response: &str) -> PyResult<String> {
         self.step_json(response)
             .map_err(pyo3::exceptions::PyValueError::new_err)
