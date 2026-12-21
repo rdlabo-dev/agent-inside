@@ -126,7 +126,7 @@ export async function runModelTurn(text: string, state: PackedTurns<Observation>
       return options.infer(
         modelForAttempt(progress.generation()),
         media ? attach(query.messages, history?.at(-1), media) : query.messages,
-        progress.replyOnly ? {} : sdkTools,
+        sdkTools,
       );
     },
     declined: message => (observation.receipt = message),

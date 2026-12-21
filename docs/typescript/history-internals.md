@@ -20,7 +20,11 @@ allowance leaves the previous checkpoint in place.
 Inspect `compaction` on the final `compact` trace entry. The candidate
 must advance `through` and reduce the serialized history message
 (`afterBytes < beforeBytes`), including escaping, the JSON envelope and
-retained user statements. These sizes cover history alone. Even a rejected
+retained user statements. A complete draft that already fails the size
+check without any prior constraints skips review. A reviewer rejection
+records the proposed size with the prior constraints and `accepted: false`,
+even if the draft would shrink history. An incomplete fragment has no
+whole-handoff measurement. These sizes cover history alone. Even a rejected
 candidate incurs [usage](usage.md). Keep policy and exact record IDs in
 your application. A summary may omit a detail.
 

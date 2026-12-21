@@ -29,7 +29,7 @@ conversation is missing, ask for clarification before acting.
 The AI SDK path fits dialogue and selected observations into 16 KiB.
 The newest three turns stay outside the summary. Once older text reaches
 six turns or 4 KiB, [compaction](../../sdk/typescript/core/src/context/compaction.ts)
-summarizes it in batches. Each batch costs generation and review. A rejected
+summarizes it in batches. A draft that cannot reduce the history size can skip review. A rejected
 summary leaves the previous checkpoint in place.
 
 Keep the [whole snapshot](store-recipes.md#json-storage). `state.history`

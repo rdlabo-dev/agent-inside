@@ -173,7 +173,16 @@ export function decisions(
           }
         }
         const verdict = await inspectProposal({ ...source, summary: draft }, check, pins.review(turns, first));
-        if (verdict !== 'accept' || signal?.aborted) return previous;
+        if (verdict !== 'accept' || signal?.aborted) {
+          // A rejected fragment cannot be measured as a complete handoff.
+          if (turns === batch.turns) {
+            const size =
+              draftSize ??
+              measureHandoff(memory, { ...previous, through: batch.through, summary: draft.trim() }, beforeBytes);
+            recordSize({ ...size, accepted: false });
+          }
+          return previous;
+        }
         summary = draft.trim();
       }
       if (!summary) return previous;

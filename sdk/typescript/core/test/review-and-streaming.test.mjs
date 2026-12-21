@@ -178,6 +178,9 @@ for (const choice of ['accept', 'retry']) {
     assert.ok(size.afterBytes >= size.beforeBytes);
     const checkpoint = await driver.checkpoint(memory, undefined, async () => 'Stock was 12 bottles.');
     assert.equal(reviews, 1);
+    const reviewed = trace.entries.findLast(e => e.stage === 'compact').compaction;
+    assert.equal(reviewed.accepted, choice === 'accept');
+    assert.ok(reviewed.afterBytes < reviewed.beforeBytes);
     assert.deepEqual(checkpoint, choice === 'accept' ? { through: 't1', summary: 'Stock was 12 bottles.' } : previous);
   });
 }
