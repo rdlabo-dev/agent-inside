@@ -2,7 +2,6 @@ import type { z } from 'zod';
 import { objectShape, parseArguments, type ToolInput } from './input.js';
 import { acceptsLibraryOptions } from '../schema.js';
 import page from './page-policy.js';
-import { policy } from '../wasm.js';
 
 const encoder = new TextEncoder();
 
@@ -23,6 +22,7 @@ export async function pageToolResult<T>(value: T, cursor?: string | null) {
   // Keep no business data between calls. Reordered or changed results start a new sequence.
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const version = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+  const { policy } = await import('../wasm.js');
   const parsed = cursor ? policy(version + '\n' + cursor).page_cursor(source.length) : NaN;
   const resume = !Number.isNaN(parsed) && source.codePointAt(parsed - 1)! <= 0xffff;
   const start = resume ? parsed : 0;

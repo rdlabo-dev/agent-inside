@@ -1,6 +1,7 @@
 import { expect, expectTypeOf, test } from 'vitest';
 import { approvalKey } from './confirmation.js';
-import { validateDisplay, validatePreview, type ActionPolicy, type ToolPreview } from './preview.js';
+import { validateDisplay, validatePreview } from './preview-validation.js';
+import type { ActionPolicy, ToolPreview } from './preview.js';
 
 const preview = {
   revision: 'r1',

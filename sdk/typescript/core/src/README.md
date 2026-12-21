@@ -25,6 +25,7 @@ Start at [createAgent](agent/create.ts). Custom and Workers connections share th
 ## Where to make a change
 
 - For a business rule, change the application's tool or policy. For tool definitions and catalog entries, see [registration](tools/registry.ts). [Access checks](tools/access.ts) determine visibility and [standalone bindings](tools/binding.ts) provide typed app calls, and optional preview matching. The [internal adapter](tools/adapter.ts) connects MCP to the same validation and execution path.
+- [Chat previews](tools/chat-previews.ts) derive the names and descriptions of opted-in previews. [Preview validation](tools/preview-validation.ts) checks the host snapshot and the public display against the shared Rust rules.
 - For tool execution, follow [validated arguments](tools/arguments.ts) and [JSON snapshots](utils/json.ts) through [terminal handlers](tools/terminal.ts) to [call outcomes](tools/outcomes.ts).
 - For [event and trace shapes](types/events.ts), see how [observation](conversation/observation.ts) records a [model sample](types/usage.ts). [Error handling](loop/provider-turn.ts) preserves observed usage on failure.
 - For tool selection within a turn, see [managed tools](providers/ai-sdk/managed-tools.ts) and [structured tools](agent/structured-tools.ts). The direct provider collects read results once for model input and conversation history.

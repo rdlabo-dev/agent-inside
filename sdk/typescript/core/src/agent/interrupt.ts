@@ -2,7 +2,7 @@ import type { ExecutionConfig } from '../conversation/thread-store.js';
 import writePolicy from '../tools/write-policy.js';
 import { policy as runtimePolicy, policyText } from '../wasm.js';
 import { encode } from '../utils/json.js';
-import { validatePreview } from '../tools/preview.js';
+import { validatePreview } from '../tools/preview-validation.js';
 import { completedAction, unknownAction, unexecutedAction } from '../tools/receipt.js';
 import { restore, snapshot, type Conversation } from '../context/conversation.js';
 import { type Write, type ThreadState, type Receipt } from '../conversation/thread-state.js';

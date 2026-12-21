@@ -6,22 +6,80 @@ Ask one question about tonight’s availability for four guests.
 with **TypeScript** and **Mock model**. Select **5 guests** to see the available times
 narrow to 8 pm. No installation or API key is needed.
 
-To try your own change without a key, [run the lookup locally](../README.md#compare-chat-and-mcp-offline).
-Edit one time and check that the app, chat and MCP all return it.
-Then [try a booking with approval](../README.md#run-the-booking-demo-offline).
+This guide targets 0.3.0. If that version is unavailable, follow the
+[installed version's README](https://www.npmjs.com/package/@agent-inside/core).
+
+## Try a read without a model
+
+With Core 0.3.0 or later and Node.js 22.19+, save this as `hours.mjs` and run
+`node hours.mjs`. After installation it works offline.
+
+```sh
+npm install @agent-inside/core
+```
+
+```javascript
+import { tool } from '@agent-inside/core';
+
+const hours = tool({ description: 'Opening hours today', execute: () => '5 to 9 pm' });
+const tools = { hours };
+console.log(await tools.hours());
+```
+
+Expect `5 to 9 pm`. Replace `execute` with your own lookup. Keep `tools`
+when you add a model. This read takes no arguments and needs no schema library.
+
+## Test the agent offline
+
+Append this to `hours.mjs` and run it again. This one-turn fixture scripts
+the model's read, review and answer. The SDK dispatches the real lookup.
+The second line is scripted. Test your business result directly as above.
+
+```javascript
+import { createAgent } from '@agent-inside/core';
+import { defineProvider } from '@agent-inside/core/provider';
+
+const steps = [
+  { name: 'hours', args: {} },
+  { name: 'decide', args: { review: { choice: 'accept' } } },
+  { name: 'answer_question', args: { message: '5 to 9 pm' } },
+];
+const model = defineProvider({
+  models: 'offline',
+  async generate() {
+    const call = steps.shift();
+    if (!call) throw new Error('Unexpected model call');
+    return { status: 'calls', calls: [call], tokens: 0 };
+  },
+});
+const agent = createAgent({ model, tools });
+const turn = await agent.run('When are you open?');
+console.log(turn.text);
+```
+
+Expect `5 to 9 pm` twice. Replace only the scripted model with your
+[connection](providers/README.md) for real questions. Never use a scripted
+approval in production. For an HTTP test, replace the last two lines with
+this block. It uses Fetch in memory, without opening a port.
+
+```javascript
+import { createAgentClient } from '@agent-inside/core/client';
+
+const client = createAgentClient({
+  endpoint: 'https://example.test/chat',
+  fetch: (url, init) => agent.handle(new Request(url, init)),
+});
+const response = await client.send('When are you open?');
+if (response.finishReason === 'completed') console.log(response.data.text);
+```
 
 ## Ask about a table
 
-**Published package** · Run `npm install @agent-inside/core` in your app
-and follow the [npm version’s example](https://www.npmjs.com/package/@agent-inside/core)
-for its supported providers and dependencies.
-
-**Example below** · Use Node.js 22.19+ at the repository root. The workspace
-builds Core and MCP together and installs the matching AI SDK and OpenRouter
-provider. Save `first.mjs` in that directory.
+For a lookup with a validated input and a live model, use Node.js 22.19+
+and save the following example as `first.mjs`.
 
 ```sh
-npm ci
+npm install @agent-inside/core 'ai@^7.1.15' '@ai-sdk/provider-utils@^5.0.96' 'zod@^4.5.4' @openrouter/ai-sdk-provider@3.1.0
 ```
 
 Already have an [AI SDK model](providers/README.md#ai-sdk)? Replace the OpenRouter import and the lines from `const key` through `const model` with your server’s model setup.
