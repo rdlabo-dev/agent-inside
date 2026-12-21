@@ -13,7 +13,14 @@ import policy from './write-policy.js';
 import { wireValue } from '../context/outputs.js';
 import { parseArguments, type ToolInput, type ArgumentsOf } from './input.js';
 import { completedAction, operationReceipt, unexecutedAction, unknownAction, renderReceipt } from './receipt.js';
-import { approvalKey, reconcilers, writeBoundary, RenewApproval, Pause, resumable } from './confirmation.js';
+import {
+  approvalKey,
+  operationDetails,
+  writeBoundary,
+  RenewApproval,
+  Pause,
+  type OperationDetails,
+} from './confirmation.js';
 import { checkReadOutput, toolOutcomes } from './outcomes.js';
 import { snapshotArguments, agentInput } from './arguments.js';
 import { hasUndeclaredFields, lostUnionFields, toolSchema, type SchemaView } from './schema.js';
@@ -151,11 +158,6 @@ export async function modelOutput(
   return { status };
 }
 
-// Keep the read-only inspection path off the model-facing operation.
-export const previewers = new WeakMap<
-  object,
-  (call: ToolCall, ctx: unknown) => Promise<{ preview: Omit<ToolPreview, 'revision'>; hash: string }>
->();
 // Protocol adapters can distinguish preflight errors from uncertain writes.
 export const consumeApproval = Symbol('host approval');
 export const actionStart = Symbol('action start');
@@ -316,17 +318,17 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
       return result;
     },
   };
+  let preview: OperationDetails['preview'];
   if (io === 'input' && options.preview)
-    previewers.set(action, async (call, ctx) => {
+    preview = async (call, ctx) => {
       const args = parsedArguments<ArgumentsOf<S>>(call, schema);
       if (!args || !options.preview) throw new TypeError('Expected a validated action with a preview');
       const inspection = await inspectAction(options, args.data, executionContext(ctx, call.id));
       if (!inspection.preview) throw new TypeError('Missing preview');
       const { revision: _, ...preview } = inspection.preview;
       return { preview, hash: await previewHash(name, args.data, inspection) };
-    });
-  if (options.reconcile) reconcilers.set(action, options.reconcile);
-  resumable.set(action, async (command, request, claim, start) => {
+    };
+  const resume: OperationDetails['resume'] = async (command, request, claim, start) => {
     const parsed = await parseArguments(schema, JSON.parse(command.input));
     request.abortSignal?.throwIfAborted();
     if (!parsed.success || approvalKey(parsed.data) !== approvalKey(JSON.parse(command.args))) return false;
@@ -354,7 +356,8 @@ export function defineAction<S extends ToolInput, Name extends string, Result>(
       throw new RenewApproval(refreshed);
     }
     return reply(result);
-  });
+  };
+  operationDetails.set(action, { preview, resume, reconcile: options.reconcile });
   return action;
 }
 

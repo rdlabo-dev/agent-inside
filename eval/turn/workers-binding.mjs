@@ -1,7 +1,7 @@
 import { encode, record } from '../../sdk/typescript/core/dist/utils/json.js';
 import { readParameters } from './worker-schema.mjs';
 import { workerAction } from './worker-action.mjs';
-import { resumable } from '../../sdk/typescript/core/dist/tools/confirmation.js';
+import { operationDetails } from '../../sdk/typescript/core/dist/tools/confirmation.js';
 import { jsonBytes } from '../../sdk/typescript/core/dist/context/outputs.js';
 import { wait } from '../../sdk/typescript/core/dist/loop/generation.js';
 import { readChoice } from '../../sdk/typescript/core/dist/routing/classifier.js';
@@ -40,7 +40,8 @@ function bindOperations(definitions, journal) {
     // This standalone harness has no application context.
     const enabled = availabilityOf(entries[name]);
     if (enabled === false || typeof enabled === 'function') invalid('unsupported_tool');
-    if (!operation || (!isRead(operation) && !(journal && resumable.has(operation)))) invalid('unsupported_tool');
+    if (!operation || (!isRead(operation) && !(journal && operationDetails.get(operation)?.resume)))
+      invalid('unsupported_tool');
     return [name, operation];
   });
   const tools = Object.fromEntries(operations);
