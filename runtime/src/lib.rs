@@ -95,10 +95,12 @@ impl Turn {
     // Hosts provide facts only. The exact proposal reviewed is the only one dispatched.
     pub fn step(&mut self, receipt: &str) -> String {
         // Only an explicit JSON null starts a stateless turn.
-        let Ok(input) = serde_json::from_str(receipt) else {
+        let Ok(mut input) = serde_json::from_str::<Value>(receipt) else {
             self.phase = Phase::Done;
             return json!({"stop":"error"}).to_string();
         };
+        // Field names already occur in the proposal. Attach them with the review metadata.
+        let fields = input.get_mut("fields").map(Value::take);
         let mut cmd = self.advance(input);
         let stage = if cmd.get("generate").is_some() {
             "generate"
@@ -134,6 +136,7 @@ impl Turn {
                 "intent": "Wrong intent or false completion",
             });
             if cmd.get("call").is_some() {
+                cmd["fields"] = fields.unwrap_or_default();
                 cmd["criteria"]["arguments"] = json!("Missing or unsupported arguments");
                 cmd["proposal"] = cmd.as_object_mut().unwrap().remove("call").unwrap();
             } else {
@@ -194,13 +197,7 @@ impl Turn {
     fn generated(&mut self, input: Value) -> Value {
         match (input.get("text"), input.get("calls")) {
             (Some(Value::String(text)), None) if !text.trim().is_empty() => self.answer(text, false),
-            (None, Some(Value::Array(calls))) if calls.len() == 1 => {
-                let mut cmd = self.proposal(&calls[0]);
-                if cmd.get("review").is_some() {
-                    cmd["fields"] = input["fields"].clone();
-                }
-                cmd
-            }
+            (None, Some(Value::Array(calls))) if calls.len() == 1 => self.proposal(&calls[0]),
             (None, None) if input["invalidOutput"] == true && self.remaining > 0 => {
                 let mut cmd = self.generate("Invalid answer format. Return only an answer matching the requested schema.");
                 self.phase = Phase::RepairOutput;
@@ -345,6 +342,17 @@ mod tests {
             assert_eq!(Turn::usage(Some(1.), count), None);
             assert!(!Turn::allows(0, 0, count, Some(2.)));
         }
+    }
+
+    #[test]
+    fn review_field_names_count_once_toward_the_evidence_limit() {
+        let mut turn = Turn::new();
+        turn.step("null");
+        let key = "k".repeat(LIMIT / 2);
+        let input = json!({"calls":[{"name":"lookup","args":{(key.clone()):1}}],"fields":[key]});
+        let cmd: Value = serde_json::from_str(&turn.step(&input.to_string())).unwrap();
+        assert_eq!(cmd["proposal"], input["calls"][0]);
+        assert_eq!(cmd["fields"], input["fields"]);
     }
 
     #[test]
