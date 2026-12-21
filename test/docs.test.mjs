@@ -82,7 +82,7 @@ test('quickstart lookup agrees across direct calls, chat and MCP without a live 
       input: JSON.stringify({ guests: lookups[index].guests }),
     };
   });
-  const thread = createAgent({ model: provider.models, decide: provider.decide, tools }).thread();
+  const thread = createAgent({ ...provider, tools }).thread();
   for (const { guests, times } of lookups) {
     const turn = await thread.run(prompts[index]);
     assert.equal(turn.finishReason, 'completed');
@@ -156,6 +156,16 @@ test('every SDK guide has a counterpart or an explicit platform-specific entry',
 
 test('both API guides explain every Agent and Thread method in the generated contract', () => {
   const reference = readFileSync('docs/python/reference.md', 'utf8');
+  assert.doesNotMatch(reference, /_runtime_reason|uuid.uuid4/);
+  const result = reference.split('### `Result`\n')[1].split('\n### ')[0];
+  assert.match(result, /run_id: str/);
+  const tools = readFileSync('docs/typescript/reference/core/@agent-inside.core.tools.md', 'utf8');
+  assert.doesNotMatch(tools, /\[boundTool\]|typeof bind/);
+  const core = readFileSync('docs/typescript/reference/core/@agent-inside.core.md', 'utf8');
+  assert.doesNotMatch(
+    core,
+    /\[(bind|readDefinition|actionDefinition|requiresContext|publicOutput|actionInput|readInput)\]/,
+  );
   for (const owner of ['Agent', 'Thread']) {
     const section = reference.split('### `' + owner + '`\n')[1].split('\n### `')[0];
     const names = Array.from(section.matchAll(/^#### `(\w+)`/gm), m => m[1]);

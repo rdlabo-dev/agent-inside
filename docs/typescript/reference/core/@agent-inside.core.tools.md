@@ -9,14 +9,11 @@
 ### BoundTools
 
 ```ts
-type BoundTools<T extends Tools, P extends boolean = false> = {
-  readonly [K in keyof T]: T[K] extends { hasPreview: boolean }
-    ? T[K]
-    : T[K] & Direct<T[K], P> & ReturnType<typeof bindEntry>['bound'];
-};
+type BoundTools<T extends Tools, P extends boolean = false> = { readonly [K in keyof T]: BoundCall<T, K, P> };
 ```
 
 Named application calls that can also be passed to chat and MCP.
+Each key keeps its original tool name. Call reads directly and use an action's preview when available.
 
 #### Type Parameters
 
@@ -32,7 +29,7 @@ Named application calls that can also be passed to chat and MCP.
 #### Call Signature
 
 ```ts
-function bindTools<T extends Record<string, Pick<ToolOperation<object>, typeof bind>>>(tools: T): BoundTools<T>;
+function bindTools<T extends Record<string, BindableTool>>(tools: T): BoundTools<T>;
 ```
 
 Call tools by name or pass the same map to an agent or MCP server.
@@ -40,9 +37,9 @@ Omit context when the tool needs no services. Set preview to require a matching 
 
 ##### Type Parameters
 
-| Type Parameter                                                                                                                                                    |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="type-parameter-t-1"></a> `T` _extends_ `Record`\<`string`, `Pick`\<[`ToolOperation`](@agent-inside.core.md#tooloperation)\<`object`\>, _typeof_ `bind`\>\> |
+| Type Parameter                                                                     |
+| ---------------------------------------------------------------------------------- |
+| <a id="type-parameter-t-1"></a> `T` _extends_ `Record`\<`string`, `BindableTool`\> |
 
 ##### Parameters
 
@@ -57,10 +54,10 @@ Omit context when the tool needs no services. Set preview to require a matching 
 #### Call Signature
 
 ```ts
-function bindTools<
-  T extends Record<string, Pick<ToolOperation<object>, typeof bind> & object>,
-  P extends boolean = false,
->(tools: T, options?: object): BoundTools<T, P>;
+function bindTools<T extends Record<string, BindableTool & object>, P extends boolean = false>(
+  tools: T,
+  options?: object,
+): BoundTools<T, P>;
 ```
 
 Call tools by name or pass the same map to an agent or MCP server.
@@ -68,10 +65,10 @@ Omit context when the tool needs no services. Set preview to require a matching 
 
 ##### Type Parameters
 
-| Type Parameter                                                                                                                                                               | Default type |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <a id="type-parameter-t-2"></a> `T` _extends_ `Record`\<`string`, `Pick`\<[`ToolOperation`](@agent-inside.core.md#tooloperation)\<`object`\>, _typeof_ `bind`\> & `object`\> | -            |
-| <a id="type-parameter-p-1"></a> `P` _extends_ `boolean`                                                                                                                      | `false`      |
+| Type Parameter                                                                                | Default type |
+| --------------------------------------------------------------------------------------------- | ------------ |
+| <a id="type-parameter-t-2"></a> `T` _extends_ `Record`\<`string`, `BindableTool` & `object`\> | -            |
+| <a id="type-parameter-p-1"></a> `P` _extends_ `boolean`                                       | `false`      |
 
 ##### Parameters
 

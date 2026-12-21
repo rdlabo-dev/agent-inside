@@ -10,7 +10,7 @@ import { ToolKind, type bindOperation } from './define.js';
 import { availabilityOf } from './access.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { pageToolResult } from './result-page.js';
-import type { ToolInput } from './input.js';
+import type { emptyInput, ToolInput } from './input.js';
 import { expectedHash, PreviewMismatch, type ToolPreview } from './preview.js';
 type CallOptions<C> = AdapterOptions<C, ToolPreview>;
 export type DirectOptions<C> = InvocationOptions<ToolPreview> &
@@ -23,10 +23,13 @@ export type Input<S extends ToolInput> = StandardSchemaV1.InferInput<S>;
 type PageInput<S extends ToolInput> = (Input<S> extends Record<string, never> ? object : Input<S>) & {
   cursor?: string | null;
 };
+export const implicitInputs = new WeakSet<object>();
+export type InspectArguments<S extends ToolInput, C, O extends InspectOptions<C>, I = Input<S>> =
+  | [input: I, ...options: Options<InspectOptions<C>, O>]
+  | ([S] extends [typeof emptyInput] ? (object extends InspectOptions<C> ? [] : never) : never);
 export type ReadCall<C, V, S extends ToolInput, Paged extends boolean> = {
   call<O extends InspectOptions<C>>(
-    input: Paged extends true ? PageInput<S> : Input<S>,
-    ...options: Options<InspectOptions<C>, O>
+    ...args: InspectArguments<S, C, O, Paged extends true ? PageInput<S> : Input<S>>
   ): Paged extends true ? ReturnType<typeof pageToolResult<V>> : Promise<V>;
 }['call'];
 export function bindEntry<C extends object>(
@@ -53,7 +56,6 @@ export function bindEntry<C extends object>(
     description,
     parameters,
     enabled: availability === undefined ? undefined : enabled,
-    hasPreview,
     outputSchema: output?.(),
   };
   const invoke = async (
@@ -156,7 +158,14 @@ export function bindEntry<C extends object>(
       }
     }
   };
-  const direct = (args: unknown, options: Partial<CallOptions<C>> = {}) => invoke(args, options, 'direct');
+  const implicit = implicitInputs.has(operation);
+  type Params = [input?: unknown, options?: Partial<CallOptions<C>>];
+  const direct = (...args: Params) =>
+    invoke(
+      !args.length && implicit && kind === ToolKind.Read ? {} : args[0],
+      args[1] === undefined ? {} : args[1],
+      'direct',
+    );
   const target =
     kind === ToolKind.Proposal ? {} : Object.defineProperty(direct, 'name', { writable: true, enumerable: true });
   const result: typeof metadata = Object.assign(
@@ -164,7 +173,8 @@ export function bindEntry<C extends object>(
     metadata,
     hasPreview
       ? {
-          preview: (args: unknown, options: Partial<CallOptions<C>> = {}) => invoke(args, options, 'preview'),
+          preview: (...args: Params) =>
+            invoke(!args.length && implicit ? {} : args[0], args[1] === undefined ? {} : args[1], 'preview'),
         }
       : {},
   );

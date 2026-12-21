@@ -9,7 +9,7 @@ Generated from source comments by `npm run api:update`.
 ### Values
 
 - `createAuth` OAuth discovery and personal tokens are exposed only when configured.
-  - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
+  - `authenticate` Check credentials and resolve access for this request.
   - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
   - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
   - `metadata` Return the protected resource metadata response.
@@ -39,8 +39,8 @@ Generated from source comments by `npm run api:update`.
   - `verify` Use the issuer SDK to validate signature, issuer, expiration and resource.
 - `PersonalToken` Stored credential metadata, including the owning resource.
 - `Principal` Verified user and stable, application-defined identity fields. Supply identifiers only.
-- `ResourceAuth` Pass this verifier directly to createMcpServer.
-  - `authenticate` Verify credentials and resolve a fresh tool context or return an HTTP denial.
+- `ResourceAuth` Resolve bearer credentials to a current tool context or an HTTP denial. Pass this verifier to createMcpServer. Change accessVersion whenever effective access changes.
+  - `authenticate` Check credentials and resolve access for this request.
   - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
   - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
 - `TokenInput` Requests a personal token for one principal with a nonempty scope set.
@@ -102,7 +102,6 @@ Generated from source comments by `npm run api:update`.
   - `storage.withLock` Hold a shared, exclusive lock for the entire read, execution and commit. Run work exactly once.
   - `storage.load` Read the saved conversation snapshot if present.
   - `storage.save` Persist the conversation snapshot under its opaque key.
-- `ExecutionConfig` Configure versioned action approvals on a locked thread store.
 - `Interrupt` Display this preview to the user and return its interruptId with their decision before it expires.
 - `PortableAction` An action registered with tool() that retains its input schema and required application context.
 - `PortableRead` A read registered with tool() that retains its input schema, result type and required context.
@@ -146,7 +145,9 @@ Generated from source comments by `npm run api:update`.
 ### Types
 
 - `DecisionProvider` Classification and review decision callback for a provider.
-- `DirectProvider` Bind a transport to the provider's configured model tiers.
+- `DirectProvider` A connection ready to use with the configured model tiers.
+  - `decide` Classify requests and review proposed responses.
+  - `transport` Send a structured query to the selected model and return its response and usage.
 - `ProviderOptions` Model identifiers, capabilities and callbacks for a direct provider.
   - `generate` Send a structured query to the selected model and return its response and usage.
 - `StructuredTransport` Send one model request and report its answer, tool calls or unavailability along with token usage.
@@ -178,7 +179,9 @@ Generated from source comments by `npm run api:update`.
 
 ### Types
 
-- `DirectProvider` Bind a transport to the provider's configured model tiers.
+- `DirectProvider` A connection ready to use with the configured model tiers.
+  - `decide` Classify requests and review proposed responses.
+  - `transport` Send a structured query to the selected model and return its response and usage.
 - `WorkersProviderBinding` Workers AI binding supporting both decisions and generation.
   - `run` Run the selected model through the configured gateway.
 - `WorkersProviderOptions` Request overrides and the default generation output limit.
@@ -193,7 +196,7 @@ Generated from source comments by `npm run api:update`.
 
 ### Types
 
-- `BoundTools` Named application calls that can also be passed to chat and MCP.
+- `BoundTools` Named application calls that can also be passed to chat and MCP. Each key keeps its original tool name. Call reads directly and use an action's preview when available.
 
 ## @agent-inside/core/ai-sdk
 
@@ -229,11 +232,11 @@ Generated from source comments by `npm run api:update`.
   - `sdk` Build a fresh official McpServer for each authorized HTTP request.
   - `sdk().server.getCapabilities` Read the capabilities advertised by the connected server.
   - `sdk().close` Release the SDK server after the request completes.
-  - `auth.authenticate` Resolve MCP request credentials or return an authentication response.
+  - `auth.authenticate` Check credentials and resolve access for this request.
   - `auth.authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
   - `auth.authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
-- `McpAuth` Resolves bearer credentials to a tool context or an HTTP response. Change `accessVersion` whenever effective access changes.
-  - `authenticate` Resolve MCP request credentials or return an authentication response.
+- `McpAuth` Resolve bearer credentials to a current tool context or an HTTP denial. Pass this verifier to createMcpServer. Change accessVersion whenever effective access changes.
+  - `authenticate` Check credentials and resolve access for this request.
   - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
   - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
 - `McpRequestOptions` Supplies trusted tool context and approval handling. Omit consumeApproval to hide actions.

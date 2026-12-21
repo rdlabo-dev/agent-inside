@@ -67,6 +67,14 @@ runtime decisions or make the SDK model application-specific identities.
 Multiple entry points can share one owner. Merge duplicate decisions only
 when they have the same reason to change.
 
+**Every public property must earn its place.** Require an input only when
+the application owns a decision or fact the SDK cannot reliably derive.
+Derive values from existing inputs. Expose results that callers can act on.
+Keep implementation details out of public APIs and documentation.
+When reviewing a change, identify the decision each property supports and
+check what callers must do if it is omitted. Preserve explicit choices about
+authority, disclosure and consent.
+
 **Prefer official implementations > maintained libraries > custom code.**
 Check the platform or official SDK first, then a library that simplifies
 the task. Before writing or keeping custom code, identify the concrete

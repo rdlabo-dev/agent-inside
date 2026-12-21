@@ -7,7 +7,7 @@ import { workersProvider } from '@agent-inside/core/cloudflare';
 import { z } from 'zod';
 
 const stock = { description: 'Check stock', inputSchema: z.strictObject({ sku: z.string() }) };
-function workers(steps, verdict = 'accept') {
+function workers(steps, verdict = 'accept', models = openAiModels('')) {
   const requests = [];
   const provider = workersProvider(
     {
@@ -29,13 +29,16 @@ function workers(steps, verdict = 'accept') {
       },
     },
     'gateway',
-    { models: openAiModels('') },
+    { models },
   );
   return { provider, requests };
 }
 const answer = ['answer_question', { message: '12 bottles' }];
 test('direct preset runs a declared read and resumes with its own history and accounting', async () => {
-  const { provider, requests } = workers([['stock', { sku: 'red' }], answer, answer]);
+  const { provider, requests } = workers([['stock', { sku: 'red' }], answer, answer], 'accept', {
+    ...openAiModels(''),
+    routine: 'small',
+  });
   const reads = [];
   const tools = {
     stock: tool({
@@ -48,7 +51,7 @@ test('direct preset runs a declared read and resumes with its own history and ac
     }),
   };
   const assistant = createAgent({
-    model: Object.assign(provider, { models: { ...provider.models, routine: 'small' } }),
+    model: provider,
     tools,
   });
   const thread = assistant.thread();
@@ -425,31 +428,15 @@ test('the default five read steps can be overridden and narrowed per request', a
 
 test('direct connection and limits are resolved once at registration', async () => {
   const { provider } = workers([answer, answer]);
-  let calls = 0;
-  const factory = Object.assign(
-    models => {
-      calls++;
-      return provider(models);
-    },
-    { models: provider.models },
-  );
-  assert.throws(
-    () =>
-      createAgent({
-        model: Object.assign(models => factory(models), { models: factory.models, modelInputBytes: { small: 0 } }),
-      }),
-    /input byte limit/,
-  );
-  assert.throws(() => createAgent({ model: factory, maxToolOutputBytes: 0 }), /maxToolOutputBytes/);
-  assert.equal(calls, 0);
-  const agent = createAgent({ model: factory });
-  assert.equal(calls, 1);
+  assert.equal(typeof provider, 'object');
+  assert.throws(() => createAgent({ model: provider, modelInputBytes: { small: 0 } }), /input byte limit/);
+  assert.throws(() => createAgent({ model: provider, maxToolOutputBytes: 0 }), /maxToolOutputBytes/);
+  const agent = createAgent({ model: provider });
   const turns = await Promise.all([agent.run('red'), agent.run('red')]);
   assert.deepEqual(
     turns.map(turn => turn.text),
     ['12 bottles', '12 bottles'],
   );
-  assert.equal(calls, 1);
 });
 
 test('direct async read validation is reused for execution and retains history', async () => {

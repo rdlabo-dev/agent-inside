@@ -15,7 +15,6 @@ Public
 - AgentOptions
 - AgentResponse
 - AgentStorage
-- ExecutionConfig
 - FinishReason
 - Interrupt
 - PortableAction
@@ -104,8 +103,7 @@ Public
 
 // agent/assemble.d.ts
 import { actionDefinition, type ToolServices, type ToolOperation } from '../tools/registry.js';
-import { type ThreadStore } from '../conversation/thread-store.js';
-import type { ExecutionConfig } from '../types/approval.js';
+import { type ExecutionConfig, type ThreadStorage } from '../conversation/thread-store.js';
 import type { Agent } from '../types/agent.js';
 type Catalog = Record<string, object>;
 type PortableEntry<T extends Catalog> = Extract<T[keyof T], ToolOperation<never>>;
@@ -118,13 +116,6 @@ type Entries<O> = O extends {
     tools: infer T extends Catalog;
 } ? T : Record<never, never>;
 export type ThreadContext<O> = Services<Entries<O>>;
-export type ThreadStorage = {
-    storage?: ThreadStore;
-    version?: undefined;
-    ttlMs?: undefined;
-} | ({
-    storage: Required<ThreadStore>;
-} & ExecutionConfig);
 type Action = {
     readonly [actionDefinition]: true;
 };
@@ -136,13 +127,16 @@ type HasAction<T extends Catalog> = keyof T extends never ? false : ToolOperatio
 export type StorageFor<O> = O & (HasAction<Entries<Required<O>>> extends false ? {
     version?: undefined;
 } : unknown);
-export type StorageMode<O> = O extends ExecutionConfig ? ExecutionConfig : undefined;
+export type StorageMode<O> = O extends ExecutionConfig ? {
+    readonly version: string;
+} : undefined;
 export type AgentOf<O> = Agent<ThreadContext<O>, StorageMode<O>>;
 
 // agent/create.d.ts
 import { type SdkSettings, type SdkOptions, type Models } from '../providers/ai-sdk/agent.js';
 import type { Agent } from '../types/agent.js';
-import { type ThreadContext, type StorageMode, type StorageFor, type ThreadStorage } from './assemble.js';
+import { type ThreadContext, type StorageMode, type StorageFor } from './assemble.js';
+import type { ThreadStorage } from '../conversation/thread-store.js';
 import type { Provider } from './structured.js';
 import { type ExactKeys } from '../utils/options.js';
 import type { ModelFacts } from '../types/runtime.js';
@@ -151,9 +145,9 @@ type PortableOptions<C extends object> = {
     model: AgentOptions['model'];
     tools?: Record<string, ToolOperation<C>>;
 };
-type Options = ThreadStorage;
+type Options = ThreadStorage & ModelFacts;
 type DirectOptions<C extends object = object, N extends string = string> = {
-    model: Provider & ModelFacts;
+    model: Provider;
     decide?: SdkSettings['decide'];
 } & (object extends C ? {
     tools?: Record<N, ToolOperation<C>>;
@@ -223,8 +217,7 @@ export type HttpOptions<C extends object = object> = ThreadRunOptions<C> & ({
 // agent/structured.d.ts
 import { type Connection } from '../providers/models.js';
 import type { Tier } from '../types/provider.js';
-type StructuredFactory = (models: Record<Tier, string>) => Connection;
-type Transport = (Connection | StructuredFactory) & {
+type Transport = Connection & {
     supportsMaxOutputTokens?: true;
 };
 export type Provider = Transport & {
@@ -321,13 +314,24 @@ interface Store<T> {
     save(key: string, snapshot: T): Promise<void>;
 }
 export type ThreadStore = Store<string>;
+export type ThreadStorage = {
+    storage?: ThreadStore;
+    version?: undefined;
+    ttlMs?: undefined;
+} | {
+    storage: Required<ThreadStore>;
+    readonly version: string;
+    readonly ttlMs?: number;
+};
+export type ExecutionConfig = Omit<Extract<ThreadStorage, {
+    version: string;
+}>, 'storage'>;
 export declare function memoryThreadStore(maxThreads?: number): ThreadStore;
 
 // index.d.ts
 export type { AgentResponse } from './types/wire.js';
 export type { AgentInput } from './types/input.js';
 export type { Interrupt } from './types/wire.js';
-export type { ExecutionConfig } from './types/approval.js';
 export type { ToolPreview } from './tools/preview.js';
 export { FinishReason, type AgentEvent } from './types/events.js';
 export { createAgent } from './agent/create.js';
@@ -345,7 +349,7 @@ export type { ThreadStore } from './conversation/thread-store.js';
 export { AgentErrorCode, errorMessage } from './types/errors.js';
 export { agentError } from './transport/errors.js';
 export { readAgentRequest } from './transport/input.js';
-export type { ThreadStorage as AgentStorage } from './agent/assemble.js';
+export type { ThreadStorage as AgentStorage } from './conversation/thread-store.js';
 
 // loop/repair.d.ts
 export type Repair = 'retry' | 'arguments' | 'lookup' | 'clarify' | 'blocked';
@@ -445,16 +449,14 @@ export declare function workersProvider(ai: WorkersProviderBinding, gatewayId: s
 
 // providers/models.d.ts
 import type { DecisionProvider, StructuredTransport, Tier } from '../types/provider.js';
-export interface DirectProvider<Id extends string> {
-    readonly models: Readonly<Record<Tier, Id>>;
-    (selected: Record<Tier, string>): {
-        decide: DecisionProvider;
-        transport: StructuredTransport;
-    };
-}
-export type Connection = ReturnType<DirectProvider<string>> & {
+export type Connection = Pick<DirectProvider<string>, 'decide' | 'transport'> & {
     limitedModels?: Record<Tier, string>;
 };
+export interface DirectProvider<Id extends string> {
+    readonly models: Readonly<Record<Tier, Id>>;
+    readonly decide: DecisionProvider;
+    readonly transport: StructuredTransport;
+}
 
 // providers/openrouter/decisions.d.ts
 import type { DecisionInput, DecisionProvider } from '../../types/provider.js';
@@ -503,10 +505,10 @@ export interface AdapterOptions<C, Preview> extends InvocationOptions<Preview> {
 }
 
 // tools/binding.d.ts
-import { bindEntry, type DirectOptions, type Options, type InspectOptions, type Input } from './call.js';
+import { bindEntry, type InspectArguments, type DirectOptions, type Options, type InspectOptions, type Input } from './call.js';
 import type { ToolPreview } from './preview.js';
 import type { ToolInput } from './input.js';
-import { type bind, type PortableAction, type Tools, type ToolOperation, type ToolServices } from './registry.js';
+import { type bind, type ToolOperation, type PortableAction, type Tools, type ToolServices } from './registry.js';
 type Match<T, P extends boolean> = T extends PortableAction<never, ToolInput, unknown, true> ? true extends P ? {
     hash: string;
 } : {
@@ -528,7 +530,7 @@ type Receipt<V> = {
     output: V;
 });
 type Direct<T, P extends boolean> = T extends PortableAction<infer C, infer S, infer V, infer HasPreview> ? (<O extends DirectOptions<C> & Match<T, P>>(input: Input<S>, ...options: Options<DirectOptions<C> & Match<T, P>, O>) => Promise<Receipt<V>>) & (HasPreview extends true ? {
-    preview<O extends InspectOptions<C>>(input: Input<S>, ...options: Options<InspectOptions<C>, O>): Promise<{
+    preview<O extends InspectOptions<C>>(...args: InspectArguments<S, C, O>): Promise<{
         preview: Omit<ToolPreview, 'revision'>;
         hash: string;
     }>;
@@ -536,14 +538,19 @@ type Direct<T, P extends boolean> = T extends PortableAction<infer C, infer S, i
 type WithoutPreview<T> = {
     [K in keyof T]: T[K] extends PortableAction<never, ToolInput, unknown, false> ? K : never;
 }[keyof T];
+type BindableTool = Pick<ToolOperation, typeof bind>;
+declare const boundTool: unique symbol;
+type BoundCall<T extends Tools, K extends keyof T, P extends boolean> = T[K] extends {
+    readonly [boundTool]: true;
+} ? T[K] : T[K] & {
+    readonly [boundTool]: true;
+} & Direct<T[K], P> & ReturnType<typeof bindEntry<ToolServices<T>>>['bound'];
 export type BoundTools<T extends Tools, P extends boolean = false> = {
-    readonly [K in keyof T]: T[K] extends {
-        hasPreview: boolean;
-    } ? T[K] : T[K] & Direct<T[K], P> & ReturnType<typeof bindEntry<ToolServices<T>>>['bound'];
+    readonly [K in keyof T]: BoundCall<T, K, P>;
 };
-export declare function bindTools<T extends Record<string, Pick<ToolOperation, typeof bind>>>(tools: T): BoundTools<T>;
-export declare function bindTools<T extends Record<string, Pick<ToolOperation, typeof bind> & {
-    hasPreview?: never;
+export declare function bindTools<T extends Record<string, BindableTool>>(tools: T): BoundTools<T>;
+export declare function bindTools<T extends Record<string, BindableTool & {
+    readonly [boundTool]?: never;
 }>, const P extends boolean = false>(tools: T, options?: {
     preview?: P & ([
         WithoutPreview<T>
@@ -558,7 +565,7 @@ import { type AdapterOptions, type InvocationOptions } from './adapter.js';
 import { ToolKind, type bindOperation } from './define.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { pageToolResult } from './result-page.js';
-import type { ToolInput } from './input.js';
+import type { emptyInput, ToolInput } from './input.js';
 import { type ToolPreview } from './preview.js';
 type CallOptions<C> = AdapterOptions<C, ToolPreview>;
 export type DirectOptions<C> = InvocationOptions<ToolPreview> & (Record<never, never> extends C ? {
@@ -576,8 +583,17 @@ export type Input<S extends ToolInput> = StandardSchemaV1.InferInput<S>;
 type PageInput<S extends ToolInput> = (Input<S> extends Record<string, never> ? object : Input<S>) & {
     cursor?: string | null;
 };
+export type InspectArguments<S extends ToolInput, C, O extends InspectOptions<C>, I = Input<S>> = [
+    input: I,
+    ...options: Options<InspectOptions<C>, O>
+] | ([
+    S
+] extends [
+    typeof emptyInput
+] ? (object extends InspectOptions<C> ? [
+] : never) : never);
 export type ReadCall<C, V, S extends ToolInput, Paged extends boolean> = {
-    call<O extends InspectOptions<C>>(input: Paged extends true ? PageInput<S> : Input<S>, ...options: Options<InspectOptions<C>, O>): Paged extends true ? ReturnType<typeof pageToolResult<V>> : Promise<V>;
+    call<O extends InspectOptions<C>>(...args: InspectArguments<S, C, O, Paged extends true ? PageInput<S> : Input<S>>): Paged extends true ? ReturnType<typeof pageToolResult<V>> : Promise<V>;
 }['call'];
 export declare function bindEntry<C extends object>(name: string, entry: {
     readonly title?: string;
@@ -589,10 +605,9 @@ export declare function bindEntry<C extends object>(name: string, entry: {
         description: string;
         parameters: object;
         enabled: ((context: C) => boolean) | undefined;
-        hasPreview: boolean;
         outputSchema: Record<string, unknown> | undefined;
     }>;
-    direct: (args: unknown, options?: Partial<CallOptions<C>>) => Promise<unknown>;
+    direct: (input?: unknown, options?: Partial<CallOptions<C>> | undefined) => Promise<unknown>;
 };
 
 // tools/confirmation.d.ts
@@ -670,7 +685,6 @@ export declare function bindOperation<S extends ToolInput, Name extends string, 
     strict: boolean;
     validate: (call: import("../types/tool.js").ToolCall, invalid?: (fields: string[]) => void) => boolean | Promise<boolean>;
     operationKind: ToolKind.Action;
-    hasPreview?: boolean | undefined;
     execute(call: import("../types/tool.js").ToolCall, ctx: unknown): Promise<{
         status: 'confirmation_required';
         proposal: {
@@ -711,7 +725,10 @@ type Fields = object & {
 };
 export type ToolInput = StandardSchemaV1<Fields, Fields> & StandardJSONSchemaV1;
 type Empty = Record<string, never>;
-export declare const emptyInput: StandardSchemaV1<Empty, Empty> & StandardJSONSchemaV1;
+declare const implicit: unique symbol;
+export declare const emptyInput: StandardSchemaV1<Empty, Empty> & StandardJSONSchemaV1 & {
+    readonly [implicit]: true;
+};
 export type ArgumentsOf<S extends ToolInput> = StandardSchemaV1.InferOutput<S>;
 
 // tools/outcomes.d.ts
@@ -939,10 +956,11 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 export type ReplySchema<R> = StandardSchemaV1<unknown, R> & (Extract<R, PromiseLike<unknown> | CallableFunction | NewableFunction | Date> extends never ? unknown : never);
 
 // types/agent.d.ts
+import type { ExecutionConfig } from '../conversation/thread-store.js';
 import type { AgentInput } from './input.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { ModelSchema } from '../schema.js';
-import type { ExecutionConfig, InterruptDecision } from './approval.js';
+import type { InterruptDecision } from './approval.js';
 import type { StreamEvent } from './events.js';
 import type { ExactKeys } from '../utils/options.js';
 import type { HttpOptions, RunOptions, ThreadOptions, ThreadRunOptions } from '../agent/request.js';
@@ -1015,12 +1033,12 @@ interface TextRunner<C, O, I extends Id> {
         threadId?: never;
     } : unknown)>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, O>>) => StreamedRun<never, ResultId<T, I>>;
 }
-type Resume<C, O> = {
+type Resume<C, O, R = Pick<O, keyof O & ('context' | 'signal' | 'threadId' | 'limits' | 'onEvent')>> = {
     pending(...args: Args<C, PendingOptions<O>>): Promise<import('./wire.js').Interrupt | {
         status: 'outcome_unknown';
         interruptId: string;
     } | undefined>;
-    resume: <T extends O = O>(input: InterruptDecision, ...args: Args<C, RunSettings<T, O>>) => Promise<RunResult<never, string>>;
+    resume: <T extends R = R>(input: InterruptDecision, ...args: Args<C, RunSettings<T, R>>) => Promise<RunResult<never, string>>;
 };
 type PendingOptions<O> = Pick<O, keyof O & ('context' | 'signal' | 'threadId')>;
 type ThreadMethods<C, O, E extends Mode> = {
@@ -1053,10 +1071,6 @@ export interface InterruptDecision {
     readonly interruptId: string;
     readonly approved: boolean;
 }
-export type ExecutionConfig = {
-    readonly version: string;
-    readonly ttlMs?: number;
-};
 
 // types/errors.d.ts
 export declare const AgentErrorCode: Readonly<{

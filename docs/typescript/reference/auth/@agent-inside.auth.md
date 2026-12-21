@@ -348,7 +348,8 @@ readonly userId: string;
 
 ### ResourceAuth
 
-Pass this verifier directly to createMcpServer.
+Resolve bearer credentials to a current tool context or an HTTP denial.
+Pass this verifier to createMcpServer. Change accessVersion whenever effective access changes.
 
 #### Type Parameters
 
@@ -361,10 +362,10 @@ Pass this verifier directly to createMcpServer.
 ##### authenticate()
 
 ```ts
-authenticate(request: Request): Promise<AuthenticatedAccess<C> | Response>;
+authenticate(request: Request): Promise<AuthenticatedAccess<C> & object | Response>;
 ```
 
-Verify credentials and resolve a fresh tool context or return an HTTP denial.
+Check credentials and resolve access for this request.
 
 ###### Parameters
 
@@ -374,7 +375,7 @@ Verify credentials and resolve a fresh tool context or return an HTTP denial.
 
 ###### Returns
 
-`Promise`\<`AuthenticatedAccess`\<`C`\> \| `Response`\>
+`Promise`\<`AuthenticatedAccess`\<`C`\> & `object` \| `Response`\>
 
 ---
 

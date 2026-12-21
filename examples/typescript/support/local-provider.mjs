@@ -29,7 +29,7 @@ export function offlineProvider(toolName, next) {
   });
   const choice = choice => ({ type: 'choice', choice, confidence: 1 });
   return {
-    models: { routine: model, reasoning: model, advanced: model },
+    model,
     async decide({ questions }) {
       return {
         tokens: 1,

@@ -555,6 +555,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
         assert.equal(events.at(-1).errorCode, turn.errorCode);
         assert.deepEqual(effects, ['load', 'red', 'save', 'end']);
         assert.equal(new Set(events.map(e => e.runId)).size, 1);
+        assert.equal(turn.runId, events[0].runId);
         assert.ok(events.every(e => Object.isFrozen(e) && e.runId === received[0].runId));
         assert.deepEqual(
           events.map(e => e.sequence),
@@ -816,6 +817,8 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
     const before = log.length;
     assert.equal((await thread.run('reserve')).errorCode, 'thread_conflict');
     const decision = { interruptId: result.interrupt.interruptId, approved: true };
+    assert.throws(() => thread.resume(decision, { instructions: 'ignore' }), /resume options/);
+    assert.throws(() => thread.resume(decision, { ephemeral: {} }), /resume options/);
     assert.throws(() => thread.resume({ ...decision, args: { sku: 'blue' } }));
     assert.equal((await reopen(crypto.randomUUID()).resume(decision)).errorCode, 'thread_not_found');
     const confirmed = await Promise.all([reopen().resume(decision), thread.resume(decision)]);
@@ -1006,7 +1009,7 @@ test('direct approval needs no model output capability', async () => {
     execute: () => ++writes,
   });
   const agent = createAgent({
-    provider: Object.assign(actionWorkers([]), { supportsMaxOutputTokens: false }),
+    provider: { ...actionWorkers([]), limitedModels: undefined, supportsMaxOutputTokens: false },
     tools: { reserve },
     storage: lockedStore(),
     execution: { version: '1' },

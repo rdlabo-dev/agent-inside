@@ -125,3 +125,41 @@ it('requires services for both preview and commit even when other tools need non
   };
   void invalid;
 });
+
+it('only defaults omitted input on implicit reads and previews', async () => {
+  const ping = tool({ description: 'Ping', execute: () => 'ok' });
+  const save = tool({
+    description: 'Save',
+    preview: () => ({ revision: '1', summary: 'Save', changes: {} }),
+    execute: () => 1,
+  });
+  const explicit = tool({ description: 'Explicit', inputSchema: z.object({}), execute: () => 1 });
+  const scoped = tool({ description: 'Scoped', execute: (_, { context }: ToolContext<{ id: string }>) => context.id });
+  const bound = bindTools({ ping, save }, { preview: true });
+  expect(await ping()).toBe('ok');
+  expect(await bound.ping()).toBe('ok');
+  expect(await bound.save.preview()).toEqual(await bound.save.preview({}));
+  expect(bound.save).not.toHaveProperty('hasPreview');
+  // @ts-expect-error an explicit schema still takes input
+  await expect(explicit()).rejects.toThrow();
+  // @ts-expect-error undefined is an explicit input
+  await expect(ping(undefined)).rejects.toThrow();
+  // @ts-expect-error undefined is an explicit input
+  await expect(bound.save.preview(undefined)).rejects.toThrow();
+  const invalid = async () => {
+    // @ts-expect-error missing required context
+    await scoped();
+    // @ts-expect-error required hash survives rebinding
+    await bindTools(bound).save();
+  };
+  void invalid;
+});
+
+it('preserves omitted input when paging adds an optional cursor', async () => {
+  const list = tool({ description: 'List', paginate: true, execute: () => [1, 2] });
+  const bound = bindTools({ list });
+  expect(await list()).toEqual([1, 2]);
+  expect(await bound.list()).toEqual(await list({}));
+  // @ts-expect-error an explicit undefined is still invalid
+  await expect(bound.list(undefined)).rejects.toThrow();
+});

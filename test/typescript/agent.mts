@@ -114,13 +114,6 @@ agent.run('count', { ...settings, output: { total: 1 } });
 // @ts-expect-error Interrupts require a locking store.
 createAgent({ model: provider, execution: { interrupts: true, version: '1' } });
 
-import type { ExecutionConfig } from '@agent-inside/core';
-// @ts-expect-error Intermediate run storage has been removed.
-const readRecovery: ExecutionConfig = { version: '1', checkpoints: true };
-// @ts-expect-error Invalid flag
-const invalid: ExecutionConfig = { version: '1', interrupts: true };
-void [readRecovery, invalid];
-
 declare const threadId: string | undefined;
 agent.handle(new Request('https://app.test'), { ...settings, threadId });
 agent.run('red', { ...settings, threadId });
@@ -134,6 +127,10 @@ createAgent(badRegistration);
 declare const conversations: Required<import('@agent-inside/core').ThreadStore>;
 const storage = conversations;
 const interrupts = { version: '1' } as const;
+// @ts-expect-error Intermediate run storage has been removed.
+createAgent({ model: provider, storage, version: '1', checkpoints: true });
+// @ts-expect-error Supplying a version and locking store enables approvals.
+createAgent({ model: provider, storage, version: '1', interrupts: true });
 const decision = { interruptId: 'i', approved: false };
 const shape = { output: z.object({ total: z.number() }) };
 const ordinary = agent.thread();
@@ -467,3 +464,5 @@ const scopedThread = createAgent({
 scopedThread.resume(decision, { context });
 // @ts-expect-error A dynamic catalog must retain the required application context.
 scopedThread.resume(decision);
+// @ts-expect-error Resume uses the stored proposal without a new prompt.
+scopedThread.resume(decision, { context, instructions: 'retry' });

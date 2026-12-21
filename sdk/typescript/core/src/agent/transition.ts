@@ -4,8 +4,7 @@ import type { Observation } from '../conversation/observation.js';
 import type { InterruptDecision } from '../types/approval.js';
 import type { ExecutionServices } from './interrupt.js';
 import type { AuthorizedThread } from './authorization.js';
-import { finishTurn } from './turn.js';
-import type { RunResult } from '../types/result.js';
+import { finishTurn, type TurnResult } from './turn.js';
 
 export type RunCommand =
   ReturnType<typeof import('../utils/input.js').start> | { kind: 'resume'; decision: InterruptDecision };
@@ -17,7 +16,7 @@ export async function prepareTurn(
   store: StateStore,
   execution: ExecutionServices | undefined,
   observation: Observation,
-): Promise<{ message: string; state?: ThreadState } | RunResult> {
+): Promise<{ message: string; state?: ThreadState } | TurnResult> {
   if (id === null) {
     if (command.kind !== 'start' || execution) throw new TypeError('Durable execution requires a thread');
     return { message: command.input };

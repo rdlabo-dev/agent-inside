@@ -47,13 +47,13 @@ test('the host applies current per-user limits to every entry point', async () =
 
 test('one stored agent connects the model once across conversations', () => {
   let count = 0;
-  const provider = Object.assign(
-    () => {
+  const provider = {
+    ...model,
+    get models() {
       count++;
-      return model;
+      return model.models;
     },
-    { models: model.models },
-  );
+  };
   const agent = createAgent({ model: provider, storage: core.memoryThreadStore() });
   agent.thread();
   agent.thread();

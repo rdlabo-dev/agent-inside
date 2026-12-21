@@ -7,16 +7,13 @@ export function observe(connection, check) {
       return fn.call(this, input, ...args);
     };
   if (connection.model) {
-    const connect = connection.model;
+    const provider = connection.model;
     return {
-      model: Object.assign(models => {
-        const provider = connect(models);
-        return {
-          ...provider,
-          decide: inspect(provider.decide),
-          transport: inspect(provider.transport, 'generation'),
-        };
-      }, connect),
+      model: {
+        ...provider,
+        decide: inspect(provider.decide),
+        transport: inspect(provider.transport, 'generation'),
+      },
     };
   }
   const { provider } = connection;

@@ -176,3 +176,8 @@ const boundAgent = createAgent({ model, tools: directTools });
 boundAgent.run('stock', { context: services });
 // @ts-expect-error Bound agents still need every service.
 boundAgent.run('stock', { context });
+declare const sdk: Parameters<typeof mcp.register>[0];
+const httpAccess = { context, challenge: async () => undefined };
+mcp.handle(request, httpAccess);
+// @ts-expect-error Only HTTP can deliver a challenge.
+mcp.register(sdk, httpAccess);

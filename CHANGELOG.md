@@ -3,6 +3,17 @@
 ## Unreleased
 
 - TypeScript `client.send` accepts `File` and `Blob` attachments directly. Keep passing `mediaType` for untyped blobs and raw bytes.
+
+- **Breaking Auth change.** `auth.tokens.list()` omits `principal`, `credentialVersion` and `resource`. Use the signed-in owner and configured resource to identify the list. Custom `ResourceAuth` implementations must apply scopes when building `context` and omit top-level `scopes`.
+
+- **Breaking TypeScript change.** Runs, events and usage records share one run ID. The SDK no longer exports `ExecutionConfig`. Infer the agent type from `createAgent` or use `{ version: string }` as the second type argument of `Agent` or `Thread`. Use `{ readonly version: string; readonly ttlMs?: number }` for standalone approval settings and `AgentStorage` when including the store.
+
+- **Breaking TypeScript provider change.** Replace `provider(provider.models)` with `provider`. Choose tiers at construction. For custom providers, pass an object with `models`, `decide` and `transport` to `createAgent({ model: provider })`.
+
+- **Breaking TypeScript tool change.** Check for a `preview` method instead of reading `hasPreview`. Reads and previews without a schema or context accept an omitted input.
+
+- **Breaking options change.** Pass `modelInputBytes` to `createAgent` for all connections. Direct `resume` rejects `instructions` and `ephemeral`. MCP `register` rejects HTTP-only `challenge`. Python approvals accept shared generation limits without requiring a generation call.
+
 - **Breaking Python change.** Open conversations with `agent.thread(id=key)`. The standalone `Thread` constructor is no longer exported.
 - **Breaking Workers type change.** `workersProvider` returns a `DirectProvider<string>`. The factory no longer exposes `supportsMaxOutputTokens`. Keep passing `limits.maxOutputTokens` to runs. Workers still enforces the cap.
 - Override a provider's decisions per agent with `createAgent({ model, tools, decide })` or select a separate Python reviewer with `Agent(model, tools=tools, reviewer=reviewer)`. Single-model Workers skip unnecessary difficulty calls and retain operation reviews.

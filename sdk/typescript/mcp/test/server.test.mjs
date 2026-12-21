@@ -81,6 +81,7 @@ test('modern HTTP preserves explicit null in structured results', async t => {
 test('server registration requires tools and rejects invalid metadata', () => {
   assert.throws(() => createMcpServer({ name: 'shop', version: '1' }), /tools/);
   const base = { name: 'shop', version: '1', tools: { stock: read(() => null) } };
+  assert.throws(() => createMcpServer({ name: base.name, tools: base.tools }), /server information/);
   for (const entry of [
     [base.tools.stock, { title: 'Duplicate' }],
     [read(() => null), { openWorldHint: false }],
@@ -2118,7 +2119,9 @@ test('a registered SDK reflects permission changes without reconnecting', async 
     ctx => ctx.open,
   );
   const sdk = new McpServer(info);
-  createMcpServer({ ...info, tools: { stock } }).register(sdk, { context });
+  const app = createMcpServer({ ...info, tools: { stock } });
+  assert.throws(() => app.register(sdk, { context, challenge: async () => undefined }), /manual MCP grant/);
+  app.register(sdk, { context });
   const client = new Client(info);
   const [left, right] = InMemoryTransport.createLinkedPair();
   t.after(async () => {

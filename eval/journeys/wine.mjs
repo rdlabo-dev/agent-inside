@@ -63,20 +63,17 @@ export function inventory(record, remaining) {
 function start(model, tools, variant) {
   if (variant === 'C') return createAgent({ model, tools }).thread();
   if (variant !== 'A' && variant !== 'B') throw Error('Unknown comparison');
-  const control = Object.assign(models => {
-    const provider = model(models);
-    return {
-      ...provider,
-      decide(input, ...rest) {
-        const { read, ...questions } = input.questions;
-        if (read && variant === 'A') {
-          const { wineGuide: _, ...criteria } = read.criteria;
-          questions.read = { ...read, criteria };
-        }
-        return provider.decide({ ...input, questions }, ...rest);
-      },
-    };
-  }, model);
+  const control = {
+    ...model,
+    decide(input, ...rest) {
+      const { read, ...questions } = input.questions;
+      if (read && variant === 'A') {
+        const { wineGuide: _, ...criteria } = read.criteria;
+        questions.read = { ...read, criteria };
+      }
+      return model.decide({ ...input, questions }, ...rest);
+    },
+  };
   return createAgent({ model: control, tools }).thread();
 }
 

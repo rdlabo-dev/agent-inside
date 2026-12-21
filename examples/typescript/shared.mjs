@@ -1,4 +1,3 @@
-import { sdkOptions } from './support/models.mjs';
 import { createAgent } from '@agent-inside/core';
 import { createMcpServer } from '@agent-inside/mcp';
 import { auth, tools, Scope, context, offlineRead } from './support/staff.mjs';
@@ -7,7 +6,7 @@ import { connect } from './support/local-auth.mjs';
 const name = process.argv[2] ?? 'stock';
 const { provider, format } = offlineRead(name);
 
-const agent = createAgent({ ...sdkOptions(provider), tools });
+const agent = createAgent({ ...provider, tools });
 const mcp = createMcpServer({ name: 'inventory', version: '1', tools, auth });
 
 const turn = await agent.run('red', { context });

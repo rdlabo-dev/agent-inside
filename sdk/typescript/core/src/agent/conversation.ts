@@ -35,7 +35,7 @@ import {
   type ThreadOptions,
   type ThreadRunOptions,
 } from './request.js';
-import { finishTurn } from './turn.js';
+import { admissionFailure, finishTurn, type TurnResult } from './turn.js';
 import type { RunResult } from '../types/result.js';
 import { TurnError } from '../usage/with-usage.js';
 import { runSignal, InvalidAdmission, UnsupportedMedia } from '../usage/limits.js';
@@ -88,7 +88,7 @@ export function bindAgent(
       if (input.kind !== 'http' || !lock) return run();
       return enqueue(store, lock, run, {
         signal: request.signal ?? input.request.signal,
-        cancelled: () => finishTurn(id, undefined, { errorCode: 'cancelled' }),
+        cancelled: () => admissionFailure(id, 'cancelled'),
       });
     }
 
@@ -102,7 +102,7 @@ export function bindAgent(
       let command: RunCommand;
       if (input.kind === 'http') {
         const parsed = await readTurn(input.request, request.signal ?? input.request.signal, input.canResume === true);
-        if (typeof parsed === 'string') return finishTurn(id, undefined, { errorCode: parsed });
+        if (typeof parsed === 'string') return admissionFailure(id, parsed);
         command = parsed;
       } else {
         command = input;
@@ -114,8 +114,7 @@ export function bindAgent(
       )
         throw new InvalidAdmission('This provider does not support maxOutputTokens');
       const { signal } = request;
-      if (command.kind === 'start' && !command.input.trim())
-        return finishTurn(id, undefined, { errorCode: 'invalid_request' });
+      if (command.kind === 'start' && !command.input.trim()) return admissionFailure(id, 'invalid_request');
       const attachments = command.kind === 'start' ? command.media : undefined;
       let tiers: NonNullable<ThreadExecution['media']>['tiers'] | undefined;
       try {
@@ -124,18 +123,18 @@ export function bindAgent(
         if (attachments && !tiers) throw new UnsupportedMedia('Attachments require a media-capable provider');
       } catch (error) {
         if (input.kind === 'http' && error instanceof UnsupportedMedia)
-          return finishTurn(id, undefined, { errorCode: 'unsupported_media_type' });
+          return admissionFailure(id, 'unsupported_media_type');
         throw error;
       }
       let result: ConversationResult | undefined;
       let interrupted: TurnError | undefined;
-      async function execute(run: RunContext): Promise<RunResult> {
+      async function execute(run: RunContext): Promise<TurnResult> {
         const { observation, request } = run;
         observation.titles = titles;
         observation.interrupts = !!execution;
         const session = await loadAuthorized(
           lock ? store : undefined,
-          lock ?? run.runId,
+          lock ?? observation.runId,
           request,
           options.availableTools,
         );
@@ -252,7 +251,13 @@ export function bindAgent(
       });
     }
     function resume(input: InterruptDecision, settings: ThreadRunOptions) {
-      if ('output' in settings || 'prior' in settings || 'session' in settings)
+      if (
+        'output' in settings ||
+        'prior' in settings ||
+        'session' in settings ||
+        'instructions' in settings ||
+        'ephemeral' in settings
+      )
         throw new TypeError('Invalid resume options');
       return submit({ kind: 'resume', decision: decision(input) }, settings);
     }
@@ -328,7 +333,7 @@ export function bindAgent(
       throw new TypeError('Invalid session thread ID');
     async function deliver(emit?: (event: StreamSignal) => void, control?: Control) {
       if (threadId != null && !validThreadId(threadId))
-        return finishTurn(crypto.randomUUID(), undefined, { errorCode: 'thread_not_found' });
+        return admissionFailure(crypto.randomUUID(), 'thread_not_found');
       const { submit } = open(threadId);
       const canResume = threadId != null && !!options.execution;
       return submit({ kind: 'http', request, canResume, session }, settings, emit, control);

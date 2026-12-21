@@ -95,7 +95,18 @@ Report a failed provider call. Set replay_safe only when the generation can safe
 ### `Result`
 
 ```python
-Result(text: str | None, finish_reason: Literal['completed', 'interrupted', 'max_steps', 'budget_exceeded', 'cancelled', 'error'], usage: Usage, run_id: str = (lambda: str(uuid.uuid4()))(), error_code: str | None = None, retry_after_ms: int | None = None, output: object = None, proposal: dict | None = None, interrupt: Interrupt | None = None, trace: tuple = (), thread_id: str | None = None, action_status: Literal['completed', 'declined', 'not_executed'] | None = None, _runtime_reason: str | None = None)
+text: str | None
+finish_reason: Literal['completed', 'interrupted', 'max_steps', 'budget_exceeded', 'cancelled', 'error']
+usage: Usage
+run_id: str
+error_code: str | None
+retry_after_ms: int | None
+output: object
+proposal: dict | None
+interrupt: Interrupt | None
+trace: tuple
+thread_id: str | None
+action_status: Literal['completed', 'declined', 'not_executed'] | None
 ```
 
 The outcome of one turn, including its finish reason, usage and any answer or proposal.

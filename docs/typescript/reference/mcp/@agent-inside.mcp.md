@@ -34,8 +34,8 @@ Authenticate and handle an MCP request.
 
 ### McpAuth
 
-Resolves bearer credentials to a tool context or an HTTP response.
-Change `accessVersion` whenever effective access changes.
+Resolve bearer credentials to a current tool context or an HTTP denial.
+Pass this verifier to createMcpServer. Change accessVersion whenever effective access changes.
 
 #### Type Parameters
 
@@ -51,7 +51,7 @@ Change `accessVersion` whenever effective access changes.
 authenticate(request: Request): Promise<Response | AuthenticatedAccess<C> & object>;
 ```
 
-Resolve MCP request credentials or return an authentication response.
+Check credentials and resolve access for this request.
 
 ###### Parameters
 
@@ -105,7 +105,7 @@ Handle an MCP request with caller-provided access.
 ##### register()
 
 ```ts
-register<S extends SdkServer, A extends McpRequestOptions<T> = McpRequestOptions<T>>(sdk: S, access: AccessOptions<T, A>): S;
+register<S extends SdkServer, A extends McpRequestOptions<T> = McpRequestOptions<T>>(sdk: S, access: A & Record<Exclude<A extends unknown ? keyof A : never, keyof McpRequestOptions<T>>, never> & object): S;
 ```
 
 Attach to a fresh official McpServer before connecting an SDK transport.
@@ -119,10 +119,10 @@ Attach to a fresh official McpServer before connecting an SDK transport.
 
 ###### Parameters
 
-| Parameter | Type                        |
-| --------- | --------------------------- |
-| `sdk`     | `S`                         |
-| `access`  | `AccessOptions`\<`T`, `A`\> |
+| Parameter | Type                                                                                                                                                     |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sdk`     | `S`                                                                                                                                                      |
+| `access`  | `A` & `Record`\<`Exclude`\<`A` _extends_ `unknown` ? keyof `A` : `never`, keyof [`McpRequestOptions`](#mcprequestoptions)\<`T`\>\>, `never`\> & `object` |
 
 ###### Returns
 

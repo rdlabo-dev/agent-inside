@@ -22,7 +22,9 @@ createAgent({ model, models: { routine: 'local' } });
 export const reviewed = createAgent({ model, reviewer: provider });
 
 provider.models.routine satisfies 'local';
-export const connected = provider(provider.models);
+// @ts-expect-error providers are already bound to their model tiers
+provider(provider.models);
+export const connected = provider;
 connected.transport satisfies import('@agent-inside/core/provider').StructuredTransport;
 
 // A consumer can re-export inferred capabilities in its own declarations.

@@ -127,23 +127,17 @@ async function run(scenario, workers, direct) {
   const tiers = new Map(Object.entries(provider.models).map(([tier, model]) => [model, tier]));
   if (direct) {
     const generations = [];
-    const observed = Object.assign(
-      models => {
-        const client = provider(models);
-        return {
-          ...client,
-          transport(query, selected) {
-            assert.ok(tiers.has(query.model), query.model);
-            generations.push(tiers.get(query.model));
-            return client.transport(query, selected);
-          },
-        };
+    const observed = {
+      ...provider,
+      transport(query, selected) {
+        assert.ok(tiers.has(query.model), query.model);
+        generations.push(tiers.get(query.model));
+        return provider.transport(query, selected);
       },
-      { models: provider.models },
-    );
+    };
     const { text, errorCode, finishReason, usage } = await direct({
       async routing(signal) {
-        const { answers, ...usage } = await provider(provider.models).decide(
+        const { answers, ...usage } = await provider.decide(
           {
             state: { question: scenario.question },
             questions: { difficulty: {} },

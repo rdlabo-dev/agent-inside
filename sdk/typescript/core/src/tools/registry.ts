@@ -1,4 +1,4 @@
-import { bindEntry, type ReadCall } from './call.js';
+import { implicitInputs, bindEntry, type ReadCall } from './call.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import {
   finalOutput,
@@ -35,7 +35,9 @@ export type PortableAction<
   Output = unknown,
   Preview extends boolean = boolean,
 > = ToolOperation<C> & {
+  /** @hidden */
   readonly [actionInput]?: { schema: S; output: Output; preview: Preview };
+  /** @hidden */
   readonly [actionDefinition]: true;
 };
 declare const readInput: unique symbol;
@@ -48,16 +50,21 @@ export type PortableRead<
   Paged extends boolean = boolean,
 > = ToolOperation<C> &
   ReadCall<C, Value, S, Paged> & {
+    /** @hidden */
     readonly [readInput]?: { schema: S; value: Value; paged: Paged };
+    /** @hidden */
     readonly [readDefinition]: true;
   };
 
 declare const requiresContext: unique symbol;
 /** A reusable tool definition that receives its name from the key in the application's tool map. */
 export interface ToolOperation<C extends object = object> {
+  /** @hidden */
   readonly [requiresContext]?: (context: C) => void;
+  /** @hidden */
   [bind](name: string, io: SchemaView): ReturnType<typeof bindOperation>;
   readonly title?: string;
+  /** @hidden */
   readonly [publicOutput]?: () => Record<string, unknown> | undefined;
 }
 
@@ -98,6 +105,7 @@ type Explicit<
     title?: string;
     description: string;
     name?: never;
+    /** @hidden */
     readonly [bind]?: never;
     needsApproval?: never;
   } & ({ inputSchema: S } | ([S] extends [undefined] ? { inputSchema?: never } : never));
@@ -241,9 +249,9 @@ export function tool(options: object): unknown {
   // A standalone read needs no stable action name. Bind lazily so chat-only
   // declarations do not have to compile a second schema.
   let invoke: ReturnType<typeof bindEntry>['direct'] | undefined;
-  const read = Object.assign((input: unknown, options?: object) => {
+  const read = Object.assign((...args: [input?: unknown, options?: object]) => {
     invoke ??= bindEntry('read', entry, false, entry[bind]('read', 'input')).direct;
-    return invoke(input, options);
+    return invoke(...args);
   }, entry);
   reads.set(read, entry);
   return Object.freeze(read);
@@ -321,6 +329,7 @@ function register(options: Resolved, output?: ToolOperation[typeof publicOutput]
     } else throw new TypeError('Only reads and projected actions accept outputSchema');
   }
   const { paginate, ...definition } = options;
+  const implicit = definition.inputSchema === emptyInput;
   if (paginate) {
     const { inputSchema, execute } = definition;
     if (typeof execute !== 'function') throw new TypeError('A tool needs an execute handler');
@@ -340,6 +349,7 @@ function register(options: Resolved, output?: ToolOperation[typeof publicOutput]
     ...(definition.title && { title: definition.title }),
     [bind](name: string, io: SchemaView) {
       const operation = bindOperation({ ...definition, name }, io);
+      if (implicit) implicitInputs.add(operation);
       if (definition.title) Object.assign(operation, { title: definition.title });
       // Chat summaries describe a single record shape, never a page union.
       if (io === 'model' && !paginate && definition.kind === ToolKind.Read && output) {

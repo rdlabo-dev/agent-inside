@@ -33,6 +33,11 @@ export interface RequestAccess<C> {
 export interface AuthenticatedAccess<C> extends RequestAccess<C> {
     accessVersion: string;
 }
+export interface Authenticator<C extends object> {
+    authenticate(request: Request): Promise<(AuthenticatedAccess<C> & {
+        scopes?: never;
+    }) | Response>;
+}
 
 // index.d.ts
 export { createMcpServer } from './server.js';
@@ -45,7 +50,7 @@ export declare function createMcpServer<T extends Tools>(options: AuthenticatedM
 export declare function createMcpServer<T extends Tools>(options: McpServerOptions<T>): McpServer<T>;
 
 // types/server.d.ts
-import type { RequestAccess, AuthenticatedAccess } from '../access.generated.js';
+import type { RequestAccess, Authenticator as McpAuth } from '../access.generated.js';
 import type { Tools, ToolServices } from '@agent-inside/core';
 type Icon = {
     src: string;
@@ -87,18 +92,15 @@ export interface ServerOptions<T extends Tools> extends ServerInfo {
 export type McpServerOptions<T extends Tools> = ServerOptions<T> & {
     auth?: never;
 };
-export interface McpAuth<C extends object> {
-    authenticate(request: Request): Promise<(AuthenticatedAccess<C> & {
-        scopes?: never;
-    }) | Response>;
-}
 export type AuthenticatedMcpServerOptions<T extends Tools> = ServerOptions<T> & {
     auth: McpAuth<ToolServices<NoInfer<T>>>;
 };
 export type McpRequestOptions<T extends Tools> = RequestAccess<ToolServices<T>>;
 type AccessOptions<T extends Tools, A> = A & Record<Exclude<A extends unknown ? keyof A : never, keyof McpRequestOptions<T>>, never>;
 export interface McpServer<T extends Tools> {
-    register<S extends SdkServer, A extends McpRequestOptions<T> = McpRequestOptions<T>>(sdk: S, access: AccessOptions<T, A>): S;
+    register<S extends SdkServer, A extends McpRequestOptions<T> = McpRequestOptions<T>>(sdk: S, access: AccessOptions<T, A> & {
+        challenge?: never;
+    }): S;
     handle<A extends McpRequestOptions<T>>(request: Request, options: AccessOptions<T, A>): Promise<Response>;
 }
 export interface AuthenticatedMcpServer {
