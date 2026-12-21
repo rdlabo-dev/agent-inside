@@ -1,0 +1,60 @@
+import type { Schema, Output } from './types.js';
+
+export function jsonSchema(schema: Schema, io: 'input' | 'output') {
+  const converter = schema['~standard'].jsonSchema;
+  if (!converter) throw new TypeError('Model calls require Standard JSON Schema');
+  return converter[io]({ target: io === 'input' ? 'draft-07' : 'draft-2020-12' });
+}
+
+export async function check(schema: Schema, value: unknown) {
+  // Zod probes synchronous validation first, which runs async transforms twice.
+  if (
+    schema['~standard'].vendor === 'zod' &&
+    'safeParseAsync' in schema &&
+    typeof schema.safeParseAsync === 'function'
+  ) {
+    const result = await schema.safeParseAsync(value);
+    return result.success
+      ? { value: result.data as unknown }
+      : { issues: result.error.issues as { message: string }[] };
+  }
+  return schema['~standard'].validate(value);
+}
+
+export async function validate<S extends Schema>(schema: S, value: unknown): Promise<Output<S>> {
+  const result = await check(schema, value);
+  if (result.issues) throw new TypeError(result.issues.map(issue => issue.message).join(', '));
+  return result.value as Output<S>;
+}
+
+// Validators may clone composite inputs. Compare their JSON structure without serializing transformed values.
+function unchanged(raw: unknown, parsed: unknown): boolean {
+  if (Object.is(raw, parsed)) return true;
+  if (!raw || !parsed || typeof raw !== 'object' || typeof parsed !== 'object') return false;
+  if (Array.isArray(raw) !== Array.isArray(parsed) || Object.getPrototypeOf(raw) !== Object.getPrototypeOf(parsed))
+    return false;
+  return (
+    Object.keys(raw).length === Object.keys(parsed).length &&
+    Object.entries(raw).every(
+      ([key, value]) => Object.hasOwn(parsed, key) && unchanged(value, (parsed as Record<string, unknown>)[key]),
+    )
+  );
+}
+
+// Keep transformed values local while Rust and the reviewer see the original proposal.
+export class CheckedInput {
+  unchangedFields(raw: unknown) {
+    const parsed = this.value;
+    if (!raw || typeof raw !== 'object' || !parsed || typeof parsed !== 'object') return [];
+    return Object.entries(raw)
+      .filter(
+        ([key, value]) => Object.hasOwn(parsed, key) && unchanged(value, (parsed as Record<string, unknown>)[key]),
+      )
+      .map(([key]) => key);
+  }
+
+  constructor(
+    readonly schema: Schema,
+    readonly value: unknown,
+  ) {}
+}

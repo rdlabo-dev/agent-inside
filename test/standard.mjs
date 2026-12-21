@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { type } from 'arktype';
+import { createAgent, tool } from '@agent-inside/core';
+
+const stock = tool({
+  description: 'Get stock',
+  inputSchema: type({ sku: 'string' }),
+  outputSchema: type({ quantity: 'number' }),
+  execute: () => ({ quantity: 2 }),
+});
+await assert.rejects(stock({ sku: 1 }));
+assert.deepEqual(await stock({ sku: 'A' }), { quantity: 2 });
+const model = {
+  async doGenerate({ tools, responseFormat }) {
+    assert.equal(tools[0].inputSchema.properties.sku.type, 'string');
+    assert.match(tools[0].description, /quantity/);
+    assert.equal(responseFormat.schema.properties.quantity.type, 'number');
+    return { content: [{ type: 'text', text: '{"quantity":2}' }] };
+  },
+};
+const draft = await createAgent({ model, tools: { stock } }).run('Draft a reorder', { output: stock.outputSchema });
+assert.deepEqual(draft.output, { quantity: 2 });
+
+// Validation-only schemas may suspend while the caller loses access.
+let active = true;
+const read = tool({
+  description: 'Read a private balance',
+  enabled: () => active,
+  inputSchema: {
+    '~standard': {
+      version: 1,
+      vendor: 'app',
+      async validate(value) {
+        await Promise.resolve();
+        active = false;
+        return { value };
+      },
+    },
+  },
+  outputSchema: type('number'),
+  execute: () => assert.fail('read after revocation'),
+});
+await assert.rejects(read({}), /Access denied/);
+
+// A repair may only answer. Even an unsolicited call must not reach input validation.
+let validations = 0;
+const lookup = tool({
+  description: 'Read a balance',
+  inputSchema: {
+    '~standard': {
+      version: 1,
+      vendor: 'app',
+      jsonSchema: { input: () => ({ type: 'object', properties: {} }) },
+      async validate(value) {
+        validations++;
+        return { value };
+      },
+    },
+  },
+  outputSchema: type('number'),
+  execute: () => assert.fail('unexpected read'),
+});
+const repairModel = {
+  async doGenerate({ tools }) {
+    return {
+      content: [tools.length ? { type: 'text', text: '{}' } : { type: 'tool-call', toolName: 'lookup', input: '{}' }],
+    };
+  },
+};
+const failed = await createAgent({ model: repairModel, tools: { lookup } }).run('Draft', {
+  output: stock.outputSchema,
+});
+assert.equal(failed.finishReason, 'error');
+assert.equal(validations, 0);

@@ -33,7 +33,8 @@
   ],
   "dependencies": {
     "@ai-sdk/provider": "4.0.43",
-    "@types/json-schema": "7.0.15"
+    "@types/json-schema": "7.0.15",
+    "@standard-schema/spec": "1.1.0"
   },
   "private": false,
   "peerDependencies": {
@@ -42,6 +43,9 @@
   },
   "peerDependenciesMeta": {
     "@ai-sdk/openai": {
+      "optional": true
+    },
+    "zod": {
       "optional": true
     }
   }

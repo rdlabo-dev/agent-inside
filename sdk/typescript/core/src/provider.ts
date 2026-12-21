@@ -1,7 +1,8 @@
 import { loadTurn } from '#turn';
 import { usage } from './usage.js';
 import { prepareDecision } from './decisions.js';
-import type { z } from 'zod';
+import type { ObjectSchema } from './types.js';
+import { jsonSchema } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type { LanguageModelV4Prompt, LanguageModelV4 } from '@ai-sdk/provider';
 import type { ModelTool, Attachment, Entry, Inference, Catalog, Model, Reviewer } from './types.js';
@@ -39,7 +40,7 @@ function jsonBytes(value: unknown) {
 }
 
 function inputSchema(tool: ModelTool) {
-  return tool.inputSchema.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7;
+  return jsonSchema(tool.inputSchema, 'input') as JSONSchema7;
 }
 
 function reviewDescription(visible: Catalog, name: string, fields?: string[]) {
@@ -58,7 +59,7 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
     cmd: Inference,
     question: string,
     visible: Catalog,
-    { files, output }: { files: readonly Attachment[]; output?: z.ZodObject },
+    { files, output }: { files: readonly Attachment[]; output?: ObjectSchema },
   ) {
     if (files.length && !loadTurn().accepts_files(!('doGenerate' in reviewer), visible.size > 0, 'review' in cmd))
       return null;
@@ -76,17 +77,15 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
         options.responseFormat = {
           type: 'json',
           name: 'answer',
-          schema: output.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
+          schema: jsonSchema(output, 'input') as JSONSchema7,
         };
       }
-      options.tools = cmd.answerOnly
-        ? []
-        : [...visible].map(([name, tool]) => ({
-            type: 'function',
-            name,
-            description: loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema())),
-            inputSchema: inputSchema(tool),
-          }));
+      options.tools = [...visible].map(([name, tool]) => ({
+        type: 'function',
+        name,
+        description: loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema())),
+        inputSchema: inputSchema(tool),
+      }));
     }
     // Measure only the selected provider's payload. The host owns binary upload limits.
     const provider = 'review' in cmd ? reviewer : model;
@@ -123,20 +122,6 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
   };
 }
 
-// Zod clones composite inputs. Compare their JSON structure without serializing transformed values.
-function unchanged(raw: unknown, parsed: unknown): boolean {
-  if (Object.is(raw, parsed)) return true;
-  if (!raw || !parsed || typeof raw !== 'object' || typeof parsed !== 'object') return false;
-  if (Array.isArray(raw) !== Array.isArray(parsed) || Object.getPrototypeOf(raw) !== Object.getPrototypeOf(parsed))
-    return false;
-  return (
-    Object.keys(raw).length === Object.keys(parsed).length &&
-    Object.entries(raw).every(
-      ([key, value]) => Object.hasOwn(parsed, key) && unchanged(value, (parsed as Record<string, unknown>)[key]),
-    )
-  );
-}
-
 function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV4['doGenerate']>>, visible: Catalog) {
   const reason = result.finishReason?.unified;
   if (reason && reason !== 'stop' && !('generate' in cmd && reason === 'tool-calls')) return null;
@@ -161,10 +146,5 @@ function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV
   } catch {
     return null;
   }
-  const parsed = visible.get(name)?.inputSchema.safeParse(args);
-  if (!parsed?.success) return null;
-  const fields = Object.entries(args as Record<string, unknown>)
-    .filter(([key, value]) => unchanged(value, parsed.data[key]))
-    .map(([key]) => key);
-  return { calls: [{ name, args }], fields };
+  return visible.has(name) ? { calls: [{ name, args }] } : null;
 }

@@ -9,6 +9,8 @@ try {
     assert($abi->turn_usage(2, 3) === 5.0);
     assert(is_nan($abi->turn_usage(NAN, 1)));
     assert($abi->turn_describe($turn, 'stock', 5, '{}', 2) === "stock\nOutput: {}");
+    $facts = '{"fields":["id"],"input":{"properties":{"id":{"description":"Store"}}}}';
+    assert($abi->turn_review_context($turn, $facts, strlen($facts)) === "\nParameters: " . '{"id":"Store"}');
     $tools = fgets(STDIN);
     echo $abi->turn_catalog($turn, $tools, strlen($tools)), PHP_EOL;
     while (($line = fgets(STDIN)) !== false) {

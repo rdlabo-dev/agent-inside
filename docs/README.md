@@ -19,7 +19,7 @@ Only the model is scripted. [TypeScript](../test/lookup.mjs) and [Python](../tes
 
 ### TypeScript
 
-Use the same Zod 4 installation as your app (4.5.4 or later in the 4.x series). Save as `lookup.mjs` and run `node lookup.mjs`.
+This example uses Zod 4 (4.5.4 or later in the 4.x series). Save as `lookup.mjs` and run `node lookup.mjs`.
 
 ```js
 import { tool } from '@agent-inside/core'
@@ -82,3 +82,9 @@ To persist approvals in Node, see the [SQLite implementation](../test/worker.mjs
 - [Page through results and understand conversation limits](../BUILD.md#paging-and-conversation-limits)
 - [Serve chat over HTTP](../BUILD.md#app-http-endpoint)
 - [Differences from the previous SDK](migration.md)
+
+## Reuse a TypeScript schema
+
+Direct tools accept [Standard Schema V1](https://standardschema.dev/) validators, including async ones. For model tools, structured answers and MCP, use a schema that also implements Standard JSON Schema V1. See the [ArkType example](../test/standard.mjs). The HTTP handler requires Zod 4.5.4 or later in the 4.x series.
+
+Define tool arguments as objects. Zod objects retain strict key checking. With other validators, configure the schema to reject undeclared fields when needed. Model calls use draft-07 for inputs. Tool results and MCP use draft-2020-12. Use transforms with a representable output schema and keep them deterministic so approval can revalidate the original input.

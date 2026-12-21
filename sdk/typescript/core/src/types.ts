@@ -1,6 +1,16 @@
-import type { z } from 'zod';
+import type { StandardSchemaV1, StandardJSONSchemaV1 } from '@standard-schema/spec';
 import type { Experimental_DecisionModelV4, LanguageModelV4, LanguageModelV4Prompt, JSONValue } from '@ai-sdk/provider';
 import type { handlers } from './handlers.js';
+
+export type Schema<I = unknown> = StandardSchemaV1<I, unknown> & {
+  readonly '~standard': { readonly jsonSchema?: StandardJSONSchemaV1.Converter };
+};
+
+export type ObjectSchema = Schema<object>;
+
+export type Input<S extends Schema> = StandardSchemaV1.InferInput<S>;
+
+export type Output<S extends Schema> = StandardSchemaV1.InferOutput<S>;
 
 type Maybe<T> = T | Promise<T>;
 
@@ -14,8 +24,8 @@ export type Access<C> = RunAccess<C, ToolContext<C>>;
 
 export type Read<C> = {
   readonly description: string;
-  readonly inputSchema: z.ZodObject;
-  readonly outputSchema: z.ZodType;
+  readonly inputSchema: ObjectSchema;
+  readonly outputSchema: Schema;
   readonly enabled?: boolean | ((context: C) => boolean);
   /** @internal Core and MCP recheck the enabled policy at each boundary. */
   allowed: (context: C) => boolean;
@@ -25,7 +35,7 @@ export type Read<C> = {
 
 type Terms = { revision: string; summary: string; changes: Record<string, unknown>; warnings?: string[] };
 
-type Preview<I extends z.ZodObject, C> = (args: z.output<I>, options: ToolContext<C>) => Maybe<Terms>;
+type Preview<I extends ObjectSchema, C> = (args: Output<I>, options: ToolContext<C>) => Maybe<Terms>;
 
 type Outcome = { status: 'completed'; text?: string } | { status: 'not_executed' };
 
@@ -33,24 +43,24 @@ type ActionContext<C> = ToolContext<C> & { actionId: string };
 
 type Write<C> = ActionContext<C> & { revision: string };
 
-type Definition<I extends z.ZodObject, O extends z.ZodType, C> = {
+type Definition<I extends ObjectSchema, O extends Schema, C> = {
   description: string;
   inputSchema: I;
   outputSchema: O;
   enabled?: boolean | ((context: C) => boolean);
 };
 
-export type Reader<I extends z.ZodObject, O extends z.ZodType, C> = Definition<I, O, C> & {
-  execute: (input: z.output<I>, options: ToolContext<C>) => Maybe<z.input<O>>;
+export type Reader<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> & {
+  execute: (input: Output<I>, options: ToolContext<C>) => Maybe<Input<O>>;
 };
 
-export type Writer<I extends z.ZodObject, O extends z.ZodType, C> = Definition<I, O, C> &
+export type Writer<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> &
   ({ preview: Preview<I, C>; previewInChat?: never } | { previewInChat: Preview<I, C>; preview?: never }) & {
-    execute: (input: z.output<I>, options: Write<C>) => Maybe<z.input<O> | { status: 'version_conflict' }>;
+    execute: (input: Output<I>, options: Write<C>) => Maybe<Input<O> | { status: 'version_conflict' }>;
     reconcile: (options: ActionContext<C>) => Maybe<'completed' | 'unknown' | 'not_executed' | Outcome>;
   };
 
-export type Action<C, I extends z.ZodObject = z.ZodObject> = Omit<Read<C>, 'invoke' | 'inputSchema'> & {
+export type Action<C, I extends ObjectSchema = ObjectSchema> = Omit<Read<C>, 'invoke' | 'inputSchema'> & {
   readonly inputSchema: I;
   readonly [handlers]: {
     inChat: boolean;
@@ -70,7 +80,7 @@ export type Action<C, I extends z.ZodObject = z.ZodObject> = Omit<Read<C>, 'invo
 export type Tools<C> = Record<string, Read<C> | Action<C>>;
 
 // A key can be known even when the app chooses its tool at runtime.
-type ProposalFor<K, Tool> = Tool extends Action<never, infer I> ? { name: K; args: z.input<I> } : never;
+type ProposalFor<K, Tool> = Tool extends Action<never, infer I> ? { name: K; args: Input<I> } : never;
 
 export type Proposal<T> = string extends keyof T
   ? { name: string; args: unknown }
@@ -86,7 +96,7 @@ export type HasKnownAction<T> = string extends keyof T ? false : [ActionKeys<T>]
 export type ModelTool = {
   read: boolean;
   description: string;
-  inputSchema: z.ZodObject;
+  inputSchema: ObjectSchema;
   outputSchema: () => unknown;
 };
 
@@ -184,14 +194,14 @@ export type HttpControls = {
 
 export type Cancellation = { signal?: AbortSignal };
 
-export type Controls<O extends z.ZodObject = z.ZodObject> = HttpControls &
+export type Controls<O extends ObjectSchema = ObjectSchema> = HttpControls &
   Cancellation & {
     files?: readonly (Attachment | Blob)[];
     output?: O;
     onProgress?: (stage: string) => void;
   };
 
-export type Initial<O extends z.ZodObject = z.ZodObject> = Controls<O> & {
+export type Initial<O extends ObjectSchema = ObjectSchema> = Controls<O> & {
   prior?: readonly (readonly [string, string])[];
 };
 

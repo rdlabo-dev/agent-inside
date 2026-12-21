@@ -1,8 +1,9 @@
-import type { z } from 'zod';
+import type { ObjectSchema, Output } from './types.js';
+import { CheckedInput, validate, check } from './schema.js';
 import { loadTurn } from '#turn';
 import { usage } from './usage.js';
 import { connect } from './provider.js';
-import { serve } from './http.js';
+
 import { handlers } from './handlers.js';
 import { indexTools } from './catalog.js';
 import { conversation } from './thread.js';
@@ -76,6 +77,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
     const questionBytes = new TextEncoder().encode(question).length;
     async function loop(): Promise<Result> {
       const turn = new Turn();
+      let checked: CheckedInput | undefined;
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
       const { instructions, ephemeral, prior } = controls;
       const open = session?.open ?? null;
@@ -105,7 +107,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
           if ('interrupt' in cmd)
             return { finishReason: 'interrupted', text: null, interrupt: cmd.interrupt, actionId: cmd.actionId };
           if ('preview' in cmd) {
-            prepared = await action(cmd.preview.name, context).prepare(cmd.preview.args, context);
+            prepared = await action(cmd.preview.name, context).prepare(checked ?? cmd.preview.args, context);
             input = { terms: prepared.terms, now: Date.now() };
             continue;
           }
@@ -134,12 +136,12 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
             signal?.throwIfAborted();
             const { tool } = catalog.get(cmd.read.name)!;
             if (!('invoke' in tool)) throw new Error('Expected a read');
-            input = { result: await tool.invoke(cmd.read.args, context) };
+            input = { result: await tool.invoke(checked ?? cmd.read.args, context) };
             continue;
           }
           if (cmd.history.some(row => 'call' in row && !catalog.get(row.call.name)?.tool.allowed(context)))
             throw new Error('Access denied');
-          const visible = new Map(visibleTools(context));
+          const visible = new Map('generate' in cmd && cmd.answerOnly ? [] : visibleTools(context));
           if ('review' in cmd && 'name' in cmd.proposal && !visible.has(cmd.proposal.name))
             throw new Error('Access denied');
           if (!prepare) throw new Error('Unexpected inference');
@@ -153,8 +155,23 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
             return { finishReason: 'limit', text: null };
           onProgress?.('generate' in cmd ? 'generate' : 'review');
           signal?.throwIfAborted();
-          const { response, tokens } = await request.send(signal);
-          total = usage(total, tokens);
+          const reply = await request.send(signal);
+          total = usage(total, reply.tokens);
+          let response = reply.response;
+          let fields: string[] | undefined;
+          if ('generate' in cmd) {
+            checked = undefined;
+            const call = response && typeof response === 'object' && response.calls?.[0];
+            if (call) {
+              const schema = visible.get(call.name)!.inputSchema;
+              try {
+                checked = new CheckedInput(schema, await validate(schema, structuredClone(call.args)));
+                fields = checked.unchangedFields(call.args);
+              } catch {
+                response = null;
+              }
+            }
+          }
           if (response === undefined || (controls.output && 'generate' in cmd && !response))
             return { finishReason: 'error', text: null };
           if (controls.output && response && typeof response === 'object' && typeof response.text === 'string') {
@@ -166,18 +183,18 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
               continue;
             }
             try {
-              const parsed = controls.output.safeParse(raw);
-              if (!parsed.success) {
+              const parsed = await check(controls.output, raw);
+              if (parsed.issues) {
                 input = { invalidOutput: true };
                 continue;
               }
-              output = parsed.data;
+              output = parsed.value;
               response.text = JSON.stringify(output);
             } catch {
               return { finishReason: 'error', text: null };
             }
           }
-          input = response;
+          input = fields && typeof response === 'object' ? { ...response, fields } : response;
         }
       } finally {
         turn.free();
@@ -216,10 +233,10 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
     const row = conversation(storage, id);
     return {
       id: row.id,
-      run: <O extends z.ZodObject = z.ZodObject>(question: string, ...[options]: RunAccess<C, Controls<O>>) =>
+      run: <O extends ObjectSchema = ObjectSchema>(question: string, ...[options]: RunAccess<C, Controls<O>>) =>
         options && 'prior' in options
-          ? Promise.resolve<Result<z.output<O>>>({ finishReason: 'thread_conflict', text: null })
-          : (dispatch(row, { op: 'run', question }, options?.context as C, options) as Promise<Result<z.output<O>>>),
+          ? Promise.resolve<Result<Output<O>>>({ finishReason: 'thread_conflict', text: null })
+          : (dispatch(row, { op: 'run', question }, options?.context as C, options) as Promise<Result<Output<O>>>),
       resume: (decision: Decision, ...[options]: RunAccess<C, Cancellation>) =>
         dispatch(row, resumeOperation(decision), options?.context as C, { signal: options?.signal }),
       restore: (...[options]: Access<C>) => dispatch(row, { op: 'restore' }, options?.context as C),
@@ -235,8 +252,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
         { signal: options?.signal },
       ),
     thread,
-    handle(request: Request, ...[options]: RunAccess<C, HttpControls>) {
+    async handle(request: Request, ...[options]: RunAccess<C, HttpControls>) {
       const context = options?.context as C;
+      const { serve } = await import('./http.js');
       return serve(request, async (input, signal, onProgress) => {
         if (options && 'prior' in options) return { finishReason: 'thread_conflict', text: null };
         if (!actions.size && !('question' in input)) return { finishReason: 'thread_conflict', text: null };
@@ -252,9 +270,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
         return dispatch(conversation(storage, input.threadId), operation, context, { signal });
       });
     },
-    run: <O extends z.ZodObject = z.ZodObject>(question: string, ...[options]: RunAccess<C, Initial<O>>) =>
+    run: <O extends ObjectSchema = ObjectSchema>(question: string, ...[options]: RunAccess<C, Initial<O>>) =>
       (actions.size
         ? dispatch(conversation(storage), { op: 'run', question }, options?.context as C, options)
-        : drive(question, options?.context as C, options)) as Promise<Result<z.output<O>>>,
+        : drive(question, options?.context as C, options)) as Promise<Result<Output<O>>>,
   };
 }
