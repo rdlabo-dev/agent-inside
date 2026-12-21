@@ -1,10 +1,11 @@
-import type { RequestAccess, AuthenticatedAccess } from '../access.generated.js';
+import type { RequestAccess, Authenticator as McpAuth } from '../access.generated.js';
 import type { Tools, ToolServices } from '@agent-inside/core';
 
 type Icon = { src: string; mimeType?: string; sizes?: string[]; theme?: 'light' | 'dark' };
 
 interface ServerInfo {
   name: string;
+  /** Host implementation version sent to MCP clients, also used to bind action approvals. */
   version: string;
   /** Public MCP server information shown to clients. */
   title?: string;
@@ -54,14 +55,7 @@ export interface ServerOptions<T extends Tools> extends ServerInfo {
 
 /** Configures portable tools for a host that supplies trusted access on each request or SDK registration. */
 export type McpServerOptions<T extends Tools> = ServerOptions<T> & { auth?: never };
-/**
- * Resolves bearer credentials to a tool context or an HTTP response.
- * Change `accessVersion` whenever effective access changes.
- */
-export interface McpAuth<C extends object> {
-  /** Resolve MCP request credentials or return an authentication response. */
-  authenticate(request: Request): Promise<(AuthenticatedAccess<C> & { scopes?: never }) | Response>;
-}
+export type { McpAuth };
 /** Configures an HTTP MCP server with an authenticator that resolves access from each request. */
 export type AuthenticatedMcpServerOptions<T extends Tools> = ServerOptions<T> & {
   auth: McpAuth<ToolServices<NoInfer<T>>>;

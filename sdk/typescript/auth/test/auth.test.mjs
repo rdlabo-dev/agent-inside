@@ -51,7 +51,11 @@ test('personal tokens bind the owner, resource, expiration and original grants',
   const { secret, id } = await auth.tokens.issue(input);
   assert.equal(JSON.stringify([...rows.values()]).includes(secret), false);
   assert.equal((await auth.tokens.list({ ...principal, scopeId: 'london' })).length, 0);
-  assert.equal((await auth.tokens.list(principal))[0].id, id);
+  rows.get(id).internalNote = 'storage only';
+  const listed = await auth.tokens.list(principal);
+  assert.deepEqual(listed, [{ id, label: input.label, scopes: input.scopes, expiresAt: input.expiresAt }]);
+  listed[0].scopes.push('inventory.write');
+  assert.deepEqual(rows.get(id).scopes, input.scopes);
   await auth.tokens.revoke({ ...principal, scopeId: 'london' }, id);
   const verified = await auth.authenticate(request(secret));
   assert.ok(verified.accessVersion);
@@ -61,6 +65,7 @@ test('personal tokens bind the owner, resource, expiration and original grants',
   });
   const other = resource + '/other';
   const second = createAuth({ resource: other, storage, authorize });
+  assert.deepEqual(await second.tokens.list(principal), []);
   assert.equal((await second.authenticate(request(secret, other))).status, 401);
   assert.equal((await auth.authenticate(request(secret, other))).status, 401);
   rows.get(id).expiresAt = Date.now() - 1;
@@ -199,6 +204,9 @@ test('selections must remain within current membership', async () => {
     await assert.rejects(auth.tokens.issue({ ...input, resourceIds }));
   identity.resourceIds = ['A', 'B'];
   const pat = await auth.tokens.issue({ ...input, resourceIds: ['A'] });
+  const listed = await auth.tokens.list(principal);
+  assert.deepEqual(listed[0].resourceIds, ['A']);
+  listed[0].resourceIds.push('B');
   assert.deepEqual((await auth.authenticate(request(pat.secret))).context.ids, ['A']);
   ids = ['B'];
   for (const key of [pat.secret, 'oauth']) assert.equal((await auth.authenticate(request(key))).status, 403);

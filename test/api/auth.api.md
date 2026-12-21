@@ -43,6 +43,11 @@ export interface RequestAccess<C> {
 export interface AuthenticatedAccess<C> extends RequestAccess<C> {
     accessVersion: string;
 }
+export interface Authenticator<C extends object> {
+    authenticate(request: Request): Promise<(AuthenticatedAccess<C> & {
+        scopes?: never;
+    }) | Response>;
+}
 
 // cloudflare.d.ts
 import type { Identity, OAuthVerifier } from './index.js';
@@ -72,7 +77,7 @@ export declare function cloudflare(options: {
 }): OAuthVerifier;
 
 // index.d.ts
-import type { AuthenticatedAccess } from './access.js';
+import type { Authenticator as ResourceAuth } from './access.js';
 import { personalTokens, type TokenStore } from './tokens.js';
 import { type Identity, type Policy } from './policy.js';
 export type { PersonalToken, TokenStore, TokenInput } from './tokens.js';
@@ -91,9 +96,7 @@ export type AuthOptions<C extends object> = Policy<C> & {
     storage?: TokenStore;
 });
 type PersonalTokens = Pick<ReturnType<typeof personalTokens>, 'issue' | 'list' | 'revoke'>;
-export interface ResourceAuth<C extends object> {
-    authenticate(request: Request): Promise<AuthenticatedAccess<C> | Response>;
-}
+export type { ResourceAuth };
 interface Metadata {
     metadataUrl: string;
     metadata(): Response;
@@ -159,7 +162,13 @@ export declare function personalTokens<C extends object>(storage: TokenStore, re
         id: string;
         secret: string;
     }>;
-    list(principal: Principal): Promise<PersonalToken[]>;
+    list(principal: Principal): Promise<{
+        id: string;
+        label: string;
+        scopes: string[];
+        resourceIds?: string[] | undefined;
+        expiresAt: number | null;
+    }[]>;
     revoke(principal: Principal, id: string): Promise<void>;
     verify(secret: string): Promise<{
         scopes: readonly string[];
