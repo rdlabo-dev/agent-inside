@@ -50,6 +50,7 @@ with the validated question and trusted context.
 
 Run `python -I examples/python/screen.py` without an API key. Check that
 JSON and the terminal SSE reply show the same count of 12 red bottles.
+Both lookups run without history and return `null` in `meta.threadId`.
 
 For a draft, inspect the form before submitting. The proposed count
 should be visible and the stored count unchanged. Switch shops and
