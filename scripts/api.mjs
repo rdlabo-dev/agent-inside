@@ -38,6 +38,21 @@ async function reference(project, name) {
   const out = write ? folder : mkdtempSync(resolve(tmpdir(), 'inside-docs-'));
   try {
     project.name = '@agent-inside/' + name;
+    // Hide inaccessible symbol keys only in the reader-facing index.
+    for (const reflection of Object.values(project.reflections)) {
+      if (
+        /^\[(bind|requiresContext|actionDefinition|actionInput|readDefinition|readInput|publicOutput)\]$/.test(
+          reflection.name,
+        )
+      ) {
+        for (const group of reflection.parent?.groups ?? []) {
+          group.children = group.children.filter(child => child !== reflection);
+        }
+        if (reflection.parent?.groups)
+          reflection.parent.groups = reflection.parent.groups.filter(group => group.children.length);
+        project.removeReflection(reflection);
+      }
+    }
     await typedoc.outputs.writeOutput({ name: 'markdown', path: out }, project);
     if (typedoc.logger.hasErrors()) throw new Error('TypeDoc failed for ' + name);
     if (!write) {
