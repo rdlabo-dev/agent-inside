@@ -42,14 +42,12 @@ export async function booking(model) {
   assert.equal((await thread.resume({ actionId: old, approved: false }, { context })).actionStatus, 'declined');
   const next = await thread.run('やっぱり3名に変更してください。', options);
   assert.equal(next.interrupt?.changes.guests.after, 3);
-  assert.equal(
-    (await thread.resume({ actionId: old, approved: true }, { context })).finishReason,
-    'thread_conflict',
-  );
+  assert.equal((await thread.resume({ actionId: old, approved: true }, { context })).finishReason, 'thread_conflict');
   assert.deepEqual(changes, []);
   const key = next.actionId;
   const saved = await thread.resume({ actionId: key, approved: true }, { context });
   assert.equal(saved.actionStatus, 'completed');
+  assert.equal(saved.actionId, key);
   assert.deepEqual(changes, [key]);
   assert.deepEqual(await bookingTools.booking({}, { context }), { guests: 3, totalJPY: 15000 });
 }
@@ -135,10 +133,9 @@ export async function draft(model, screen = true) {
   const offer = await pending;
   assert.equal(offer.interrupt.changes.quantity.after, 8);
   assert.equal(record.quantity, 7);
-  const saved = await editor
-    .thread({ id: offer.threadId })
-    .resume({ actionId: offer.actionId, approved: true });
+  const saved = await editor.thread({ id: offer.threadId }).resume({ actionId: offer.actionId, approved: true });
   assert.equal(saved.actionStatus, 'completed');
+  assert.equal(saved.actionId, offer.actionId);
   assert.equal(record.quantity, 8);
 }
 
