@@ -196,7 +196,7 @@ Generated from source comments by `npm run api:update`.
 
 ### Types
 
-- `BoundTools` Named application calls that can also be passed to chat and MCP.
+- `BoundTools` Named application calls that can also be passed to chat and MCP. Each key keeps its original tool name. Call reads directly and use an action's preview when available.
 
 ## @agent-inside/core/ai-sdk
 

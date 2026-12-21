@@ -53,7 +53,7 @@ export function defineProvider<const Id extends string>(options: ProviderOptions
   const top = limited(advanced);
   const mid = limited(reasoning, top);
   const low = limited(routine, mid);
-  const limitedModels = top && mid && low ? { routine: low, reasoning: mid, advanced: top } : undefined;
+  const limitedModels = top && mid && low ? Object.freeze({ routine: low, reasoning: mid, advanced: top }) : undefined;
   return directProvider({ routine, reasoning, advanced }, typeof decide !== 'function', {
     decide: typeof decide === 'function' ? decide : modelDecisions(generate, decide ?? routine),
     transport: generate,
