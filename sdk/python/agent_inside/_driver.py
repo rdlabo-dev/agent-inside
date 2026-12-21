@@ -165,7 +165,9 @@ async def run_turn(
     try:
         # Keep host guidance out of the user question and saved dialogue.
         guidance = "\n" + instructions if instructions else ""
-        output_guidance = "\nReturn the final answer as JSON matching this schema: " + schema_json if schema_json else ""
+        output_guidance = (
+            "\nReturn the final answer as JSON matching this schema: " + schema_json if schema_json else ""
+        )
         history = []
         request = {}
 
