@@ -1,6 +1,6 @@
 {
   "name": "agent-inside-playground",
-  "private": true,
+  "private": false,
   "type": "module",
   "scripts": {
     "start": "ng serve",
