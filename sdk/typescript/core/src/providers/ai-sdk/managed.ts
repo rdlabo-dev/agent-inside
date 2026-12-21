@@ -57,7 +57,7 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
     const guidance = [languageInstructions, (active.length || hasHosted) && evidenceInstructions, thread.instructions]
       .filter(Boolean)
       .join(' ');
-    const maxSteps = stepLimit(invocation?.maxSteps);
+    const maxSteps = stepLimit(invocation);
     const limitTokens = invocation?.tokenBudget;
     const {
       ledger,

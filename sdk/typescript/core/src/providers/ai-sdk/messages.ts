@@ -1,5 +1,5 @@
 import { wireValue } from '../../context/outputs.js';
-import { omittedOutputs, outputLimit } from '../../context/page-evidence.js';
+import { omittedOutputs } from '../../context/page-evidence.js';
 import { reportedCost, tokenCount } from '../../usage/cost.js';
 
 import type { JSONValue, LanguageModel, ModelMessage, generateText } from 'ai';
@@ -229,7 +229,7 @@ export function toModelMessages(items: readonly Item[], maxToolOutputBytes?: num
   flush();
   // Only paired results compete for space. An orphan cannot hide valid evidence.
   if (maxToolOutputBytes !== undefined) {
-    const omitted = omittedOutputs(paired, ({ part }) => part.output.value, outputLimit(maxToolOutputBytes));
+    const omitted = omittedOutputs(paired, ({ part }) => part.output.value, maxToolOutputBytes);
     for (const [{ part, output, remote }, notice] of omitted) part.output = feedback(output, remote, notice);
   }
   return messages;

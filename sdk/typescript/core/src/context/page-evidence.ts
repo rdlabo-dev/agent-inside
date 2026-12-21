@@ -1,5 +1,5 @@
 import { policy, runtime } from '../wasm.js';
-import { jsonBytes, validateOutputLimit } from './outputs.js';
+import { jsonBytes } from './outputs.js';
 import { signature } from '../tools/arguments.js';
 import type { Item } from '../types/turn.js';
 
@@ -68,8 +68,8 @@ export function currentPages(items: readonly Item[]) {
   return items.filter(item => !hidden.has(item));
 }
 
-export function outputLimit(bytes = policy().output_bytes()) {
-  return validateOutputLimit(bytes);
+export function outputLimit(bytes?: number) {
+  return bytes ?? policy().output_bytes();
 }
 
 // Prefer recent evidence, retaining call/result pairs even when the payload
