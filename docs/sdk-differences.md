@@ -22,8 +22,6 @@ Omit the override to keep the connection's defaults.
 | --- | --- | --- |
 | Ask once on an unversioned agent | `agent.run(message)` | `agent.run(message)` |
 | Start a conversation | `agent.thread()` | `agent.thread()` |
-| Continue by ID | `agent.run(message, { threadId })` | `agent.run(message, thread_id=key)` |
-| Inspect an approval | `agent.pending({ threadId })` | `agent.pending(thread_id=key)` |
 | Reopen a conversation handle | `agent.thread({ id })` | `agent.thread(id=key)` |
 | Ask a follow-up | `thread.run(message)` | `thread.run(message)` |
 | Pass the remaining tokens for one run | `{ limits: { tokenBudget: remaining } }` | `limits={"token_budget": remaining}` |

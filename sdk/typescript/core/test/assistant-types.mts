@@ -307,8 +307,8 @@ const ownerSettings = {};
 const services = { context: { prices: { red: 2 } } };
 const retargeted = { ...ownerSettings, ...services, threadId: 'id' };
 secured.handle(new Request('https://app.test'), retargeted);
-secured.run(req, retargeted);
-secured.runStreamed(req, retargeted);
+secured.run(req, services);
+secured.runStreamed(req, services);
 secured.thread(ownerSettings).run('red', services);
 secured.thread({ id: 'id', ...ownerSettings }).runStreamed('red', services);
 // @ts-expect-error Private reads require services.
@@ -425,12 +425,13 @@ const storedAgent = createAgent({
   },
 });
 storedAgent.thread();
-(await storedAgent.runStreamed('red', { threadId: crypto.randomUUID() }).result).threadId satisfies string;
+(await storedAgent.thread({ id: crypto.randomUUID() }).runStreamed('red').result).threadId satisfies string;
 (await storedAgent.run('red')).threadId satisfies null;
 (await storedAgent.runStreamed('red').result).threadId satisfies null;
 // @ts-expect-error Single turns cannot select a history owner.
 storedAgent.run('red', { scope: ['tenant', 'staff'] });
-storedAgent.thread({ id: crypto.randomUUID() });
+// @ts-expect-error Single turns cannot reopen a conversation.
+storedAgent.run('red', { threadId: crypto.randomUUID() });
 (await storedAgent.thread().run('red')).threadId satisfies string;
 
 import { tool as portableOperation } from '@agent-inside/core';

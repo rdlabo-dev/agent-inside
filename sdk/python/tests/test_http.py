@@ -123,8 +123,6 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
             async with self.client(agent, {"context": ctx}) as client:
                 data = await self.send(client, accept, "change")
                 thread_id = data["meta"]["threadId"]
-                restored = await agent.pending(thread_id=thread_id, context=ctx)
-                self.assertEqual(restored.to_dict(), data["meta"]["interrupt"])
                 key = data["meta"]["interrupt"]["interruptId"]
                 expires = data["meta"]["interrupt"]["expiresAt"]
                 self.assertGreater(expires, 0)
@@ -160,7 +158,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(model.requests), 1)
                 restored = agent.thread(id=thread_id)
                 offer = await restored.pending(context=ctx)
-                self.assertEqual(offer.id, key)
+                self.assertEqual(offer.to_dict(), data["meta"]["interrupt"])
                 self.assertEqual(offer.preview["summary"], "Change seats")
                 self.assertNotIn("revision", offer.preview)
                 self.assertIsNone(await agent.thread(id="unknown").pending(context=ctx))

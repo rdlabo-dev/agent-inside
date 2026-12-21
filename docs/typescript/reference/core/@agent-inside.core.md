@@ -138,10 +138,8 @@ Run individual turns, handle HTTP requests or continue a conversation through a 
 
 ```ts
 run:
-  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, (
-  | StructuredOptions<NoTopLevelLimits & object & (object extends C ? object : object) & object & object>
-  | StructuredOptions<NoTopLevelLimits & object & (object extends C ? object : object) & object & object>) & object> & (T extends object ? object : unknown) & object) => Promise<RunResult<InferOutput<S>, T extends object ? string : "threadId" extends keyof T ? T[keyof ... & "threadId"] extends undefined ? null : Id : null>>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, RunOptions<C>>>) => Promise<RunResult<never, T extends object ? string : "threadId" extends keyof T ? T[keyof ... & "threadId"] extends undefined ? null : Id : null>>)
-  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, StructuredOptions<Omit<RunOptions<C>, "prior">> & object> & (T extends object ? object : unknown) & object) => Promise<RunResult<InferOutput<S>, ResultId<T, E extends undefined ? null : string>>>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, Omit<RunOptions<C>, "prior">>>) => Promise<RunResult<never, ResultId<T, E extends undefined ? null : string>>>);
+  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<RunOptions<C>, "output"> & object> & (T extends object ? object : unknown) & object) => Promise<RunResult<InferOutput<S>, null>>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, RunOptions<C>>>) => Promise<RunResult<never, null>>)
+  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<ThreadRunOptions<C>, "output"> & object> & (T extends object ? object : unknown) & object) => Promise<RunResult<InferOutput<S>, E extends undefined ? null : string>>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, ThreadRunOptions<C>>>) => Promise<RunResult<never, E extends undefined ? null : string>>);
 ```
 
 Run a turn with an output schema. Read output only when finishReason is completed.
@@ -166,10 +164,8 @@ Context and turn settings, including the schema for the final answer.
 
 ```ts
 runStreamed:
-  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, (
-  | StructuredOptions<NoTopLevelLimits & object & (object extends C ? object : object) & object & object>
-  | StructuredOptions<NoTopLevelLimits & object & (object extends C ? object : object) & object & object>) & object> & (T extends object ? object : unknown) & object) => StreamedRun<InferOutput<S>, T extends object ? string : "threadId" extends keyof T ? T[keyof T & "threadId"] extends undefined ? null : Id : null>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, RunOptions<C>>>) => StreamedRun<never, T extends object ? string : "threadId" extends keyof T ? T[keyof T & "threadId"] extends undefined ? null : Id : null>)
-  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, StructuredOptions<Omit<RunOptions<C>, "prior">> & object> & (T extends object ? object : unknown) & object) => StreamedRun<InferOutput<S>, ResultId<T, E extends undefined ? null : string>>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, Omit<RunOptions<C>, "prior">>>) => StreamedRun<never, ResultId<T, E extends undefined ? null : string>>);
+  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<RunOptions<C>, "output"> & object> & (T extends object ? object : unknown) & object) => StreamedRun<InferOutput<S>, null>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, RunOptions<C>>>) => StreamedRun<never, null>)
+  | (<S, T>(message: AgentInput | Request, options: T & ExactKeys<T, Omit<ThreadRunOptions<C>, "output"> & object> & (T extends object ? object : unknown) & object) => StreamedRun<InferOutput<S>, E extends undefined ? null : string>) & (<T>(message: AgentInput | Request, ...args: Args<C, RunSettings<T, ThreadRunOptions<C>>>) => StreamedRun<never, E extends undefined ? null : string>);
 ```
 
 Start a turn and follow progress while waiting for the validated output or a stop reason.
@@ -420,7 +416,7 @@ readonly id: string;
 run: (<S, T>(
   message: AgentInput | Request,
   options: T &
-    ExactKeys<T, StructuredOptions<ThreadRunOptions<C>> & object> &
+    ExactKeys<T, Omit<ThreadRunOptions<C>, 'output'> & object> &
     (T extends object ? object : unknown) &
     object,
 ) => Promise<RunResult<InferOutput<S>, string>>) &
@@ -452,7 +448,7 @@ Context and turn settings, including the schema for the final answer.
 runStreamed: (<S, T>(
   message: AgentInput | Request,
   options: T &
-    ExactKeys<T, StructuredOptions<ThreadRunOptions<C>> & object> &
+    ExactKeys<T, Omit<ThreadRunOptions<C>, 'output'> & object> &
     (T extends object ? object : unknown) &
     object,
 ) => StreamedRun<InferOutput<S>, string>) &
@@ -862,26 +858,26 @@ A streamed progress update or the final run.completed event carrying the result.
 ### RunOptions
 
 ```ts
-type RunOptions<C extends object = object> = ThreadRunOptions<C> &
-  (
-    | {
-        prior?: never;
-        threadId?: string;
-      }
-    | {
-        prior?: readonly (readonly [string, string])[];
-        threadId?: undefined;
-      }
-  );
+type RunOptions<C extends object = object> = ThreadRunOptions<C> & object;
 ```
 
-Settings for a single turn or an authorized existing conversation.
+Settings for a single turn.
 
 #### Type Parameters
 
 | Type Parameter                                         | Default type |
 | ------------------------------------------------------ | ------------ |
 | <a id="type-parameter-c-8"></a> `C` _extends_ `object` | `object`     |
+
+#### Type Declaration
+
+##### prior?
+
+```ts
+prior?: readonly (readonly [string, string])[];
+```
+
+Authorized [user, assistant] pairs in chronological order, used only during this turn.
 
 ---
 

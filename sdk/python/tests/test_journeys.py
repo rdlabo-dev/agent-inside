@@ -186,12 +186,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         pending = await agent.run("change", context=ctx)
         self.assertEqual(pending.finish_reason, "interrupted")
         self.assertFalse(ctx["writes"])
-        with self.assertRaises(ValueError):
-            await agent.pending(thread_id=None, context=ctx)
-        with self.assertRaises(ValueError):
-            await agent.run("change", thread_id=False, context=ctx)
         thread = agent.thread(id=pending.thread_id)
-        result = await agent.resume(thread_id=thread.id, interrupt_id=pending.interrupt.id, approved=True, context=ctx)
+        result = await thread.resume(interrupt_id=pending.interrupt.id, approved=True, context=ctx)
         self.assertEqual(result.finish_reason, "completed")
         self.assertEqual(len(journals), 1)
         self.assertEqual(ctx["keys"], [pending.run_id])

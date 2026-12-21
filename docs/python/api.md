@@ -30,14 +30,12 @@ or a [custom provider](providers/README.md#implement-the-provider). The provider
 
 | Method | When to use it |
 | --- | --- |
-| `agent.run(question, **options)` | Run a turn or continue by ID |
+| `agent.run(question, **options)` | Run one unsaved turn or start a new thread on a versioned agent |
 | `agent.run_streamed(question, **options)` | Iterate over progress and the final result |
 | `agent.handle(request, **options)` | Serve [JSON or progress events](http.md) |
 | `agent.thread(id=None)` | Start a [conversation](conversations.md) or reopen one by ID after checking access |
 | `thread.run(question, **options)` | Continue with the handle’s ID |
 | `thread.run_streamed(question, **options)` | Continue with progress events |
-| `agent.pending(thread_id=key, context=ctx)` | Inspect a saved approval on a versioned agent |
-| `agent.resume(thread_id=key, interrupt_id=..., approved=...)` | Apply an explicit decision on a versioned agent |
 | `thread.pending(context=ctx)` | [Restore the approval screen](confirmation.md#restore-the-approval-screen). Returns an interrupt, unresolved marker or `None`. |
 | `thread.resume(interrupt_id=..., approved=...)` | [Approve or decline a saved action](confirmation.md) |
 
@@ -47,7 +45,7 @@ or a [custom provider](providers/README.md#implement-the-provider). The provider
 
 ```python
 result = await agent.run(
-    question, thread_id=None, context=None, instructions=None, output=None, prior=(),
+    question, context=None, instructions=None, output=None, prior=(),
     limits=None, ephemeral=None,
     steering=None, on_event=None, run_id=None,
 )
@@ -59,8 +57,7 @@ Pass a question as text. All other arguments are keyword-only.
 | `context`                                       | Host services for this run. A keyword-only `context` parameter on a tool or preview receives this value.     |
 | `instructions` | Trusted text for generation and review on this turn only. Keep private services in `context`. |
 | `output`                                        | A [public result type](tools.md#validate-a-read-result) for the final model answer.                                             |
-| `thread_id` | Continue an authorized conversation by ID, including streamed runs. Omit for a single unsaved turn on ordinary agents or a new thread on versioned agents. Cannot be combined with `prior`. |
-| `prior`                                         | Supply earlier `(question, answer)` pairs from this conversation.                                                               |
+| `prior`                                         | Supply earlier `(question, answer)` pairs on an unversioned agent. Threads manage their own history.                                                               |
 | `limits` | Set [per-run limits](invocation.md#set-limits-for-one-run) for generation, retries, time and tool calls. |
 | `ephemeral` | Supply model-visible JSON data for this invocation. Keep private services in `context`. |
 | `steering`                                      | Supply corrections during a run. See the [queue protocol](../../runtime/README.md#context-and-corrections).            |
@@ -91,7 +88,7 @@ Use [Starlette](http.md) for JSON and server-sent events. For a custom screen, [
 
 ## Result
 
-`result.thread_id` is `None` on an unversioned run without an ID. On a thread, save its ID for follow-ups. Check `result.finish_reason` before displaying `result.text`. Use `result.interrupt` for a pending approval and `result.proposal` for a draft.
+`result.thread_id` is `None` for `agent.run` on an unversioned agent. On a thread, save its ID for follow-ups. Check `result.finish_reason` before displaying `result.text`. Use `result.interrupt` for a pending approval and `result.proposal` for a draft.
 For failures, inspect `finish_reason`, `error_code` and `retry_after_ms`.
 Use `run_id` to correlate the result with progress events.
 

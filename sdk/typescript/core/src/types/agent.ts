@@ -35,21 +35,10 @@ type RunSettings<T, O> = T &
   (T extends { limits: infer L }
     ? { limits: L & ExactKeys<L, import('../usage/invocation.js').InvocationLimits> }
     : unknown);
-type Args<C, O> = [O] extends [{ threadId: string }] ? [options: O] : object extends C ? [options?: O] : [options: O];
+type Args<C, O> = object extends C ? [options?: O] : [options: O];
 type Mode = ExecutionConfig | undefined;
 type Id = string | null;
-type ResultId<T, I> = I extends string
-  ? string
-  : T extends { threadId: string }
-    ? string
-    : 'threadId' extends keyof T
-      ? T['threadId'] extends undefined
-        ? null
-        : Id
-      : null;
-// Preserve the history alternatives when replacing the output option.
-type StructuredOptions<O> = O extends unknown ? Omit<O, 'output'> : never;
-type RunMethods<C, O, I extends Id> = StructuredRunner<StructuredOptions<O>, I> & TextRunner<C, O, I>;
+type RunMethods<C, O, I extends Id> = StructuredRunner<Omit<O, 'output'>, I> & TextRunner<C, O, I>;
 interface StructuredRunner<O, I extends Id> {
   /**
    * Run a turn with an output schema. Read output only when finishReason is completed.
@@ -60,7 +49,7 @@ interface StructuredRunner<O, I extends Id> {
   run: <S extends ModelSchema, T extends O & { output: S } = O & { output: S }>(
     message: AgentInput | Request,
     options: RunSettings<T, O & { output: S }> & { output: S },
-  ) => Promise<RunResult<StandardSchemaV1.InferOutput<S>, ResultId<T, I>>>;
+  ) => Promise<RunResult<StandardSchemaV1.InferOutput<S>, I>>;
   /**
    * Start a turn and follow progress while waiting for the validated output or a stop reason.
    * @param message - User input or an HTTP request containing the message.
@@ -70,7 +59,7 @@ interface StructuredRunner<O, I extends Id> {
   runStreamed: <S extends ModelSchema, T extends O & { output: S } = O & { output: S }>(
     message: AgentInput | Request,
     options: RunSettings<T, O & { output: S }> & { output: S },
-  ) => StreamedRun<StandardSchemaV1.InferOutput<S>, ResultId<T, I>>;
+  ) => StreamedRun<StandardSchemaV1.InferOutput<S>, I>;
 }
 interface TextRunner<C, O, I extends Id> {
   /**
@@ -79,22 +68,22 @@ interface TextRunner<C, O, I extends Id> {
    * @param args - Turn options. Supply context when required by your tools.
    * @since 0.1.0
    */
-  run: <T extends O = O & ('threadId' extends keyof O ? { threadId?: never } : unknown)>(
+  run: <T extends O = O>(
     message: AgentInput | Request,
     ...args: Args<C, RunSettings<T, O>>
-  ) => Promise<RunResult<never, ResultId<T, I>>>;
+  ) => Promise<RunResult<never, I>>;
   /**
    * Start a turn immediately and return controls for progress, corrections and cancellation.
    * @param message - User input or an HTTP request containing the message.
    * @param args - Turn options. Supply context when required by your tools.
    * @since 0.1.0
    */
-  runStreamed: <T extends O = O & ('threadId' extends keyof O ? { threadId?: never } : unknown)>(
+  runStreamed: <T extends O = O>(
     message: AgentInput | Request,
     ...args: Args<C, RunSettings<T, O>>
-  ) => StreamedRun<never, ResultId<T, I>>;
+  ) => StreamedRun<never, I>;
 }
-type Resume<C, O, R = Pick<O, keyof O & ('context' | 'signal' | 'threadId' | 'limits' | 'onEvent')>> = {
+type Resume<C, O, R = Pick<O, keyof O & ('context' | 'signal' | 'limits' | 'onEvent')>> = {
   /** Inspect a live approval without running a model or tool. A claimed write may only be reconciled. */
   pending(
     ...args: Args<C, PendingOptions<O>>
@@ -110,7 +99,7 @@ type Resume<C, O, R = Pick<O, keyof O & ('context' | 'signal' | 'threadId' | 'li
     ...args: Args<C, RunSettings<T, R>>
   ) => Promise<RunResult<never, string>>;
 };
-type PendingOptions<O> = Pick<O, keyof O & ('context' | 'signal' | 'threadId')>;
+type PendingOptions<O> = Pick<O, keyof O & ('context' | 'signal')>;
 type ThreadMethods<C, O, E extends Mode> = { readonly id: string } & (E extends ExecutionConfig
   ? Resume<C, O>
   : unknown);
@@ -145,7 +134,6 @@ type Conversations<C extends object, E extends Mode> = {
  */
 export type Agent<C extends object = object, E extends Mode = undefined> = ([E] extends [undefined]
   ? AgentRuns<C>
-  : RunMethods<C, Omit<RunOptions<C>, 'prior'>, E extends undefined ? null : string>) &
-  (E extends ExecutionConfig ? Resume<C, ThreadRunOptions<C> & { threadId: string }> : unknown) &
+  : RunMethods<C, ThreadRunOptions<C>, E extends undefined ? null : string>) &
   Http<C, HttpOptions<C> & ([E] extends [undefined] ? unknown : { threadId?: string | undefined })> &
   Conversations<C, E>;

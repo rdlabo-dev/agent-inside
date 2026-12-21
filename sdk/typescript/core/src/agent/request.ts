@@ -42,20 +42,11 @@ export type ExecutionOptions<C extends object = object> = NoTopLevelLimits & {
 export type ThreadRunOptions<C extends object = object> = ExecutionOptions<C> & {
   output?: never;
 };
-/** Settings for a single turn or an authorized existing conversation. */
-export type RunOptions<C extends object = object> = ThreadRunOptions<C> &
-  (
-    | {
-        /** Reopen an existing conversation. Cannot be combined with prior. */
-        threadId?: string | undefined;
-        prior?: never;
-      }
-    | {
-        threadId?: undefined;
-        /** Authorized [user, assistant] pairs in chronological order, used only during this turn. */
-        prior?: readonly (readonly [string, string])[];
-      }
-  );
+/** Settings for a single turn. */
+export type RunOptions<C extends object = object> = ThreadRunOptions<C> & {
+  /** Authorized [user, assistant] pairs in chronological order, used only during this turn. */
+  prior?: readonly (readonly [string, string])[];
+};
 /** HTTP requests can start a new thread, continue one by ID or opt out of persistence. */
 export type HttpOptions<C extends object = object> = ThreadRunOptions<C> &
   (

@@ -63,7 +63,7 @@ if configured. Repeated approvals return `Action completed.`
 
 ## Restore the approval screen
 
-Reopen the authorized thread and call `await agent.pending({ threadId, context })`. Show the returned
+Reopen the authorized thread with `agent.thread({ id: threadId })` and call `await thread.pending({ context })`. Show the returned
 interrupt exactly as on the first response. No model, preview function or
 write runs. A missing, expired or inaccessible offer returns `undefined`.
 A claimed write returns a marker with `status` set to `outcome_unknown` and
