@@ -45,7 +45,7 @@ export async function handleInventory(agent, request, user, session) {
   const owner = JSON.stringify(identity);
   const { inventory, canReadStock } = user;
   const options = requestOptions({
-    context: () => {
+    context() {
       if (user.tenantId !== identity[0] || user.userId !== identity[1]) return null;
       return { inventory, canReadStock: canReadStock === true && user.canReadStock === true };
     },
