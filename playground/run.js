@@ -1,177 +1,127 @@
-import { memoryThreadStore, createAgent } from '@agent-inside/core';
-import { sdkOptions } from '../examples/typescript/support/models.mjs';
+import { createAgent } from '@agent-inside/core';
 import { demoSession, demos } from './demos.js';
 
 export async function connect(kind, key) {
-  if (!key.trim()) throw Error('Missing key');
+  const apiKey = key.trim();
+  if (!apiKey) throw Error('Missing key');
+  const model = 'openai/gpt-6-luna';
   if (kind === 'OpenRouter')
-    return (await import('../examples/typescript/support/openrouter.mjs')).openRouter(key.trim());
-  if (kind === 'Vercel') return (await import('../examples/typescript/support/vercel.mjs')).vercelGateway(key.trim());
+    return (await import('@openrouter/ai-sdk-provider')).createOpenRouter({ apiKey })(model);
+  if (kind === 'Vercel') return (await import('ai')).createGateway({ apiKey })(model);
   throw Error('Unknown provider');
 }
 
-function hasReply(prompt, answer) {
-  return prompt.some(
-    message =>
-      message.role === 'assistant' &&
-      message.content.some(part => {
-        if (part.type !== 'text') return false;
-        if (part.text === answer) return true;
-        try {
-          return JSON.parse(part.text)?.reply === answer;
-        } catch {
-          return false;
-        }
-      }),
-  );
-}
+export const limits = { timeoutMs: 60000, maxOutputTokens: 800 };
 
-function scripted(demo, current) {
-  const choice = choice => ({ type: 'choice', choice, confidence: 1 });
+function scripted(turn, demo, review, proposal) {
+  let part;
+  if (review) {
+    const wrong = turn.wrongSku && proposal.args?.sku === turn.wrongSku;
+    part = { type: 'text', text: wrong ? 'arguments' : 'accept' };
+  } else if (turn.response || turn.trace.result !== undefined) {
+    part = { type: 'text', text: turn.response ?? demo.answer(turn.args, turn.trace.result) };
+  } else {
+    const args = turn.wrongSku && !turn.attempt++ ? { sku: turn.wrongSku } : turn.args;
+    part = {
+      type: 'tool-call',
+      toolCallId: crypto.randomUUID(),
+      toolName: turn.name,
+      input: JSON.stringify(args),
+    };
+  }
   return {
-    models: { routine: 'routine', reasoning: 'reasoning', advanced: 'advanced' },
-    async decide({ questions, state }) {
-      const turn = current();
-      if (questions.difficulty)
-        return {
-          tokens: 1,
-          answers: {
-            difficulty: choice(turn.reasoning ? 'reasoning' : 'routine'),
-            read: choice(turn.response || turn.name === 'reserve' ? 'other' : turn.name),
-          },
-        };
-      const wrong = turn.wrongSku && state.proposal.calls?.[0]?.args.sku === turn.wrongSku;
-      return { tokens: 1, answers: { review: choice(wrong ? 'arguments' : 'accept') } };
-    },
-    model(modelId) {
-      return {
-        specificationVersion: 'v4',
-        provider: 'local',
-        modelId,
-        supportedUrls: {},
-        async doGenerate({ prompt }) {
-          const turn = current();
-          const done = prompt.at(-1).role === 'tool';
-          if (turn.needsStock && !hasReply(prompt, turn.stockAnswer)) throw Error('Missing history');
-          const text =
-            turn.response ??
-            (done && turn.trace.result !== 'rejected' ? demo.answer(turn.args, turn.trace.result) : undefined);
-          const input = turn.wrongSku && !turn.attempt++ ? { sku: turn.wrongSku } : turn.args;
-          const part = text
-            ? { type: 'text', text }
-            : {
-                type: 'tool-call',
-                toolCallId: crypto.randomUUID(),
-                toolName: turn.name,
-                input: JSON.stringify(input),
-              };
-          return {
-            content: [part],
-            finishReason: { unified: text ? 'stop' : 'tool-calls' },
-            usage: { inputTokens: { total: 5 }, outputTokens: { total: 2 } },
-            warnings: [],
-          };
-        },
-      };
-    },
+    content: [part],
+    usage: { inputTokens: { total: review ? 1 : 5 }, outputTokens: { total: review ? 0 : 2 } },
   };
-}
-
-// Collect SDK inputs at the model boundary. Never retain request headers, provider objects or raw errors.
-function observe(provider, current) {
-  return {
-    models: provider.models,
-    async decide(input, signal) {
-      const trace = current().trace;
-      const result = await provider.decide(input, signal);
-      if (input.questions.review)
-        trace.reviews.push({
-          state: input.state,
-          questions: input.questions,
-          decision: result?.answers?.review?.choice ?? 'unavailable',
-        });
-      return result;
-    },
-    model(id) {
-      const model = provider.model(id);
-      return {
-        specificationVersion: model.specificationVersion,
-        provider: model.provider,
-        modelId: model.modelId,
-        supportedUrls: model.supportedUrls,
-        async doGenerate(options) {
-          const trace = current().trace;
-          if (options.tools?.length) trace.model = options.tools;
-          const last = options.prompt.at(-1);
-          if (last.role === 'tool') trace.result = last.content[0]?.output?.value;
-          const result = await model.doGenerate(options);
-          const call = result.content.find(part => part.type === 'tool-call');
-          if (call) {
-            try {
-              trace.args = JSON.parse(call.input);
-            } catch {
-              /* SDK validates malformed proposals */
-            }
-          }
-          return result;
-        },
-      };
-    },
-  };
-}
-
-export const limits = { maxSteps: 5, maxRetries: 0, maxOutputTokens: 800, timeoutMs: 60000 };
-
-// Only one scripted request owns this store. Never resume it or dispatch a write.
-function reservationDemo(options) {
-  let queue = Promise.resolve();
-  const conversations = {
-    ...memoryThreadStore(),
-    withLock(_, work) {
-      const result = queue.then(work);
-      queue = result.catch(() => {});
-      return result;
-    },
-  };
-  return createAgent({ ...options, storage: conversations, version: '1' }).thread();
 }
 
 export function createSession(id, provider) {
   const demo = demos[id];
   let turn;
-  const current = () => turn;
-  const observed = observe(provider ?? scripted(demo, current), current);
-  function onEvent(event) {
-    if (
-      event.type.endsWith('.completed') ||
-      ['run.started', 'route.selected', 'tool.rejected', 'interrupt.created'].includes(event.type)
-    )
-      turn.trace.events.push(event);
-  }
-  const options = { ...sdkOptions(observed), tools: demo.tools };
-  const thread = createAgent(options).thread();
+  const model = {
+    async doGenerate(options) {
+      const { trace, question } = turn;
+      const last = options.prompt.at(-1);
+      const review = !options.tools;
+      const input = review ? JSON.parse(last.content[0].text) : {};
+      const proposal = input.proposal ?? input;
+      if (!review) trace.model = options.tools;
+      if (
+        turn.needsStock &&
+        !options.prompt.some(
+          row => row.role === 'assistant' && row.content.some(p => p.text === turn.stockAnswer),
+        )
+      )
+        throw Error('Missing history');
+      if (last.role === 'tool') {
+        trace.result = last.content[0].output.value;
+        trace.events.push({ type: 'tool.completed', name: turn.name });
+      }
+      const result = provider
+        ? await provider.doGenerate({ ...options, maxOutputTokens: limits.maxOutputTokens })
+        : scripted(turn, demo, review, proposal);
+      if (review)
+        trace.reviews.push({
+          state: { question, proposal: input.proposal ? { calls: [proposal] } : proposal },
+          decision: result.content.find(p => p.type === 'text')?.text.trim(),
+        });
+      const call = result.content.find(part => part.type === 'tool-call');
+      if (call)
+        try {
+          trace.args = JSON.parse(call.input);
+        } catch {
+          /* SDK rejects malformed calls */
+        }
+      return result;
+    },
+  };
+  // This scripted session never commits. Isolate each draft from further questions.
+  const rows = new Map();
+  let tail = Promise.resolve();
+  const storage = {
+    withLock(_, work) {
+      const job = tail.then(work);
+      tail = job.catch(() => {});
+      return job;
+    },
+    load: key => rows.get(key),
+    save: (key, value) => rows.set(key, value),
+  };
+  const agent = createAgent({
+    model,
+    tools: demo.tools,
+    ...(id === 'walkthrough' ? { storage, version: '1' } : {}),
+  });
+  const thread = agent.thread();
   return demoSession(demo, provider, async (question, call) => {
     const trace = { model: [], reviews: [], events: [] };
-    turn = { trace, ...call, attempt: 0 };
-    const { exhausted } = call;
-    const session = call.name === 'reserve' && id === 'walkthrough' ? reservationDemo(options) : thread;
-    const reply = exhausted
-      ? await createAgent(options).run('Check stock.', { onEvent, limits: { ...limits, tokenBudget: 0 } })
-      : await session.run(question, {
-          ...(demo.context && { context: demo.context }),
-          onEvent,
-          limits: { ...limits, tokenBudget: 12000 },
-        });
-    if (reply.finishReason === 'interrupted')
-      trace.result = { summary: reply.interrupt.summary, changes: reply.interrupt.changes };
-    const status = reply.toResponse().status;
-    const answer =
-      exhausted && status === 429
-        ? 'Budget exhausted. HTTP 429 before classification.'
-        : reply.finishReason === 'completed' || !provider
-          ? reply.text
-          : 'Run failed. Check your key, provider access and usage limits.';
-    return { ...trace, answer, status, finishReason: reply.finishReason, usage: reply.usage };
+    turn = { trace, question, ...call, attempt: 0 };
+    const session = call.name === 'reserve' ? agent.thread() : thread;
+    const start = performance.now();
+    const result = await session.run(question, {
+      context: demo.context,
+      tokenBudget: call.exhausted ? 0 : 12000,
+      signal: AbortSignal.timeout(limits.timeoutMs),
+      onProgress: stage => trace.events.push({ type: stage + '.started' }),
+    });
+    if (result.interrupt) {
+      const { summary, changes } = result.interrupt;
+      trace.result = { summary, changes };
+      trace.events.push({ type: 'approval.required', name: call.name });
+      rows.delete(session.id);
+    }
+    const totalTokens = result.totalTokens;
+    trace.events.push({ type: 'run.completed', totalTokens, durationMs: performance.now() - start });
+    const status = result.finishReason === 'limit' ? 429 : 200;
+    return {
+      ...trace,
+      answer:
+        result.text ??
+        (status === 429 ? 'Budget exhausted. HTTP 429 before generation.' : 'No action taken.'),
+      status,
+      finishReason: result.finishReason,
+      usage: { totalTokens },
+    };
   });
 }
 

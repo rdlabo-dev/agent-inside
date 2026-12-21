@@ -80,7 +80,7 @@ if (result.finishReason !== 'completed') throw new Error(result.finishReason);
 console.log(result.text);
 ```
 
-For [direct calls from your app](docs/typescript/direct-tools.md), use `bindTools(tools)`.
+Call `await tools.tables({ guests: 4 })` directly from your app.
 Pass the same `tools` to the [MCP server](docs/typescript/mcp.md).
 
 ```js

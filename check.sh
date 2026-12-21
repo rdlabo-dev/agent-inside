@@ -12,5 +12,8 @@ python -B test/agent.py
 node test/mcp-read.mjs
 python -B test/mcp_read.py
 node test/thread.mjs
+node test/approval.mjs
+python -B test/app_http.py
+node test/compare.mjs
 python -B test/thread.py
 python -B test/journey.py

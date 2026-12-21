@@ -22,9 +22,7 @@ def chat(create, *, model):
                 continue
             ref = f"read{i}"
             fn = {"name": entry["call"]["name"], "arguments": json.dumps(entry["call"]["args"])}
-            rows.append(
-                {"role": "assistant", "tool_calls": [{"type": "function", "id": ref, "function": fn}]}
-            )
+            rows.append({"role": "assistant", "tool_calls": [{"type": "function", "id": ref, "function": fn}]})
             rows.append({"role": "tool", "tool_call_id": ref, "content": json.dumps(entry["result"])})
         return rows
 
@@ -35,9 +33,7 @@ def chat(create, *, model):
                     "type": "function",
                     "function": {
                         "name": name,
-                        "description": (spec["description"] or "")
-                        + "\nOutput: "
-                        + json.dumps(spec["outputSchema"]),
+                        "description": (spec["description"] or "") + "\nOutput: " + json.dumps(spec["outputSchema"]),
                         "parameters": spec["inputSchema"],
                     },
                 }
@@ -50,25 +46,25 @@ def chat(create, *, model):
                     **({"tools": functions} if functions else {}),
                 )
             )
+            tokens = getattr(getattr(response, "usage", None), "total_tokens", None)
             reply = response.choices[0].message
             if not reply.tool_calls:
-                return {"text": reply.content}
+                return {"text": reply.content}, tokens
             try:
                 return {
                     "calls": [
-                        {"name": c.function.name, "args": json.loads(c.function.arguments)}
-                        for c in reply.tool_calls
+                        {"name": c.function.name, "args": json.loads(c.function.arguments)} for c in reply.tool_calls
                     ]
-                }
-            except json.JSONDecodeError:
-                return None
+                }, tokens
+            except (json.JSONDecodeError, TypeError):
+                return None, tokens
 
         async def review(self, question, proposal, *, system, history, description):
             rows = messages(system, question, history)
-            rows.append(
-                {"role": "user", "content": json.dumps({"proposal": proposal, "description": description})}
-            )
+            rows.append({"role": "user", "content": json.dumps({"proposal": proposal, "description": description})})
             response = await resolve(create(model=model, messages=rows))
-            return (response.choices[0].message.content or "").strip()
+            message = response.choices[0].message
+            verdict = None if message.tool_calls else (message.content or "").strip()
+            return verdict, getattr(getattr(response, "usage", None), "total_tokens", None)
 
     return Chat()

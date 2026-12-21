@@ -21,6 +21,7 @@ class Result:
     thread_id: str | None = None
     interrupt: Interrupt | None = None
     action_status: str | None = None
+    total_tokens: int | None = None
 
 
 async def resolve(value):
@@ -40,7 +41,7 @@ class Agent:
         if len(self.tools) != len(tools):
             raise ValueError("Duplicate tool name")
 
-        self.actions = {name: fn for name, fn in self.tools.items() if hasattr(fn, "_perform")}
+        self.actions = {name: fn for name, fn in self.tools.items() if hasattr(fn, "_prepare")}
         if self.actions and (storage is None or not isinstance(version, str) or not version.strip()):
             raise ValueError("Actions need storage and a version")
         for name, fn in self.actions.items():
@@ -51,16 +52,23 @@ class Agent:
                 self.tools[alias] = fn
 
     def _description(self, name, fn):
-        if not hasattr(fn, "_perform"):
+        if not hasattr(fn, "_prepare"):
             return fn.__doc__
         if name in self.actions:
             return "Request a change requiring approval: " + (fn.__doc__ or name)
         return "Estimate only, without changing anything: " + (fn.__doc__ or name)
 
-    async def run(self, question, *, context=None):
+    async def run(self, question, *, context=None, token_budget=None, on_progress=None):
         if self.actions:
-            return await self.thread().run(question, context=context)
-        return await self._drive(question, context)
+            return await self.thread().run(
+                question, context=context, token_budget=token_budget, on_progress=on_progress
+            )
+        return await self._drive(question, context, token_budget=token_budget, on_progress=on_progress)
+
+    async def handle(self, scope, receive, send, *, context=None, token_budget=None):
+        from ._http import serve
+
+        await serve(self, scope, receive, send, context, token_budget)
 
     def thread(self, *, id=None):
         return Thread(self, id)
@@ -68,7 +76,32 @@ class Agent:
     def _names(self, context):
         return sorted(name for name, fn in self.tools.items() if fn.allowed(context))
 
-    async def _drive(self, question, context, opening=None, save=None):
+    async def _drive(self, question, context, opening=None, save=None, token_budget=None, on_progress=None):
+        if token_budget is not None and (type(token_budget) is not int or token_budget < 0):
+            raise ValueError("Invalid token budget")
+        if question is not None and len(question.encode()) > 16384:
+            return Result("limit")
+        total = 0
+
+        async def infer(method, *args, **kwargs):
+            nonlocal total
+            response = await resolve(method(*args, **kwargs))
+            value, tokens = response if isinstance(response, tuple) else (response, None)
+            total = None if total is None or tokens is None else total + tokens
+            return value
+
+        result = await self._loop(
+            question,
+            context,
+            opening,
+            save,
+            infer,
+            on_progress,
+            lambda: token_budget is not None and (total is None or total >= token_budget),
+        )
+        return replace(result, total_tokens=total)
+
+    async def _loop(self, question, context, opening, save, infer, on_progress, exhausted):
         from ._turn import Turn
 
         turn = Turn()
@@ -83,12 +116,8 @@ class Agent:
                 fn = self.actions[cmd["lookup"]]
                 if not fn.allowed(context):
                     raise PermissionError("Access denied")
-                status = (
-                    await resolve(fn._reconcile(context=context, idempotency_key=cmd["idempotencyKey"]))
-                    if fn._reconcile
-                    else "unknown"
-                )
-                value = {"status": status}
+                status = await resolve(fn._reconcile(context=context, idempotency_key=cmd["idempotencyKey"]))
+                value = status if isinstance(status, dict) else {"status": status}
                 continue
             if "claim" in cmd:
                 value = {"saved": True, "now": now()}
@@ -101,39 +130,47 @@ class Agent:
                 return Result("interrupted", interrupt=interrupt)
             if "preview" in cmd:
                 call = cmd["preview"]
-                terms = await self.actions[call["name"]]._perform(call["args"], context)
+                terms, commit = await self.actions[call["name"]]._prepare(call["args"], context)
                 value = {"terms": terms, "now": now()}
                 continue
             if "execute" in cmd:
-                call = cmd["execute"]
                 write = {"expected_version": cmd["expectedVersion"], "idempotency_key": cmd["idempotencyKey"]}
-                value = {"status": await self.actions[call["name"]]._perform(call["args"], context, write)}
+                value = await commit(write)
                 continue
             if "complete" in cmd:
                 return Result("completed", cmd["complete"], action_status=cmd.get("status"))
             if "stop" in cmd:
                 return Result(cmd["stop"])
             if "read" in cmd:
+                if on_progress:
+                    on_progress("read")
                 call = cmd["read"]
                 value = {"result": await self.tools[call["name"]].invoke(call["args"], context)}
                 continue
+            if exhausted():
+                return Result("limit")
+            if on_progress:
+                on_progress("review" if "review" in cmd else "generate")
             history = cmd["history"]
             if any(not self.tools[row["call"]["name"]].allowed(context) for row in history):
                 raise PermissionError("Access denied")
             history = [{"user": q, "assistant": a} for q, a in cmd.get("prior", ())] + history
             if "review" in cmd:
-                call = cmd["call"]
-                fn = self.tools[call["name"]]
-                if not fn.allowed(context):
-                    raise PermissionError("Access denied")
-                value = await resolve(
-                    self.model.review(
-                        question,
-                        call,
-                        history=history,
-                        description=self._description(call["name"], fn),
-                        system=cmd["review"],
-                    )
+                description = "Proposed answer"
+                proposal = {"answer": cmd.get("answer")}
+                if "call" in cmd:
+                    proposal = cmd["call"]
+                    fn = self.tools[proposal["name"]]
+                    if not fn.allowed(context):
+                        raise PermissionError("Access denied")
+                    description = self._description(proposal["name"], fn)
+                value = await infer(
+                    self.model.review,
+                    question,
+                    proposal,
+                    history=history,
+                    description=description,
+                    system=cmd["review"],
                 )
                 continue
 
@@ -148,9 +185,9 @@ class Agent:
                 }
                 for name, fn in visible.items()
             }
-            value = await resolve(
-                self.model.generate(question, tools=specs, system=cmd["generate"], history=history)
-            )
+            if len(json.dumps([question, history, specs, cmd["generate"]], ensure_ascii=False).encode()) > 65536:
+                return Result("limit")
+            value = await infer(self.model.generate, question, tools=specs, system=cmd["generate"], history=history)
             if isinstance(value, dict) and "calls" in value:
                 try:
                     (call,) = value["calls"]
@@ -183,21 +220,16 @@ class Thread:
             async with self._lock:
                 yield self._memory, save
 
-    async def run(self, question, *, context=None):
-        return await self._request("run", context, question)
+    async def run(self, question, *, context=None, token_budget=None, on_progress=None):
+        return await self._request("run", context, question, token_budget=token_budget, on_progress=on_progress)
 
     async def resume(self, *, interrupt_id, approved, context=None):
-        return await self._request(
-            "resume", context, decision={"interruptId": interrupt_id, "approved": approved}
-        )
+        return await self._request("resume", context, decision={"interruptId": interrupt_id, "approved": approved})
 
     async def restore(self, *, context=None):
-        result = await self._request("restore", context)
-        if result.finish_reason == "outcome_unknown":
-            return "outcome_unknown"
-        return result.interrupt or result.action_status
+        return await self._request("restore", context)
 
-    async def _request(self, op, context, question=None, decision=None):
+    async def _request(self, op, context, question=None, decision=None, **controls):
         async with self._row() as (saved, write):
 
             async def save(value):
@@ -218,5 +250,5 @@ class Thread:
                 "question": question,
                 "tools": names,
             }
-            result = await self._agent._drive(question, context, opening, save)
+            result = await self._agent._drive(question, context, opening, save, **controls)
             return replace(result, thread_id=self.id)

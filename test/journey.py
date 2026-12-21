@@ -113,7 +113,7 @@ for sdk, command, decision_host in [
                 snapshot = json.loads(saved())
                 assert set(snapshot["action"]) == {"state", "id", "question", "name"}
                 assert snapshot["action"]["state"] == "claimed"
-                assert request("restore-revoked", thread) is None
+                assert request("restore-revoked", thread) == "thread_conflict"
                 assert request("restore", thread) == "completed"
                 print(sdk, "completed bytes", size())
                 assert request("approve", thread, button) == "completed"
@@ -139,7 +139,7 @@ for sdk, command, decision_host in [
             elif scenario == "cancelled":
                 request("cancelled", thread, button, code=86)
                 assert request("restore", thread) == "not_executed"
-                assert request("restore", thread) is None
+                assert request("restore", thread) == "not_executed"
                 _, fresh, terms = ask(thread, "Change to four again.", "update", 4)
                 assert fresh != button and terms == changes
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (1,)
@@ -160,15 +160,15 @@ for sdk, command, decision_host in [
                 assert request(scenario, thread, button) == expected
                 assert request(scenario, thread, button) == expected
             if scenario not in ("revoked", "unconfirmed", "after-save"):
-                assert request("restore", thread) is None
+                expected = "declined" if scenario in ("before-save", "decline", "changed") else "completed"
+                assert request("restore", thread) == expected
+                assert request("restore", thread) == expected
             if scenario in ("lost", "conversation"):
                 prior = "Go ahead." if scenario == "conversation" else "Change my 19:00 booking to four."
                 _, current = ask(thread, "What is the final total?", "booking", prior=prior)
                 assert current == {"guests": 4, "totalJPY": 20000}, current
             attempts = (
-                2
-                if scenario == "cancelled"
-                else int(scenario in ("approve", "lost", "unconfirmed", "conversation"))
+                2 if scenario == "cancelled" else int(scenario in ("approve", "lost", "unconfirmed", "conversation"))
             )
             assert db.execute("SELECT count(*) FROM attempts").fetchone() == (attempts,)
             writes = int(scenario in ("approve", "lost", "conversation", "cancelled"))

@@ -6,7 +6,7 @@ type Booking = {
   canChange: boolean
   current(): { version: number; guests: number }
   change(guests: number, revision: string, key: string): { guests: number } | { status: 'version_conflict' }
-  receipt(key: string): 'completed' | 'unknown' | 'not_executed'
+  receipt(key: string): { status: 'completed'; text: string } | 'unknown' | 'not_executed'
 }
 
 const update = tool({
@@ -31,6 +31,7 @@ const update = tool({
   execute({ guests }, { context, expectedVersion, idempotencyKey }) {
     return context.change(guests, expectedVersion, idempotencyKey)
   },
+  reply: ({ guests }) => 'Booking updated for ' + guests,
   reconcile: ({ context, idempotencyKey }) => context.receipt(idempotencyKey),
 })
 

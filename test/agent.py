@@ -41,9 +41,7 @@ async def check(case):
     except PermissionError:
         assert case["stop"] == "denied"
     else:
-        assert result.finish_reason == case.get("stop", "completed") and result.text == case.get("text"), (
-            result
-        )
+        assert result.finish_reason == case.get("stop", "completed") and result.text == case.get("text"), result
     assert calls == case["calls"] and not case["steps"]
 
 

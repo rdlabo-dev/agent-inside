@@ -99,8 +99,8 @@ async def on_click(interrupt_id, approved):
 - An action needs an exclusive thread lock, durable storage and a contract version. Change that version when the meaning of a stored operation changes. TypeScript uses `withLock`, `load` and `save`. Python uses an async context manager yielding a row with `load` and `save`. Each save must commit before it returns, even if a later step crashes. The SQLite fixtures separate the lock from the data transaction.
 - Show the full interrupt, including warnings and expiry. The runtime sets a 15-minute deadline. Approval repeats the preview and compares revision, summary, changes and warnings. Changed terms require a fresh interrupt. A refusal closes the offer without dispatch.
 - The business service must check current authority and the expected revision and enforce uniqueness of the operation key atomically. A successful callback must mean a committed change. Return `{status: "version_conflict"}` only if the service has ruled out any effect. Other ambiguous failures must raise. Success values are checked against the action's output schema.
-- Restore can look up a receipt using the original key. Supply `reconcile` for that service lookup. Report `completed` only with a matching receipt or `not_executed` only when the original operation can never commit. Missing or inconclusive evidence leaves the thread blocked with `outcome_unknown`. A crash after the claim and before dispatch can also require service-side resolution. Opening a thread never issues a second write.
-- Restore returns the open interrupt, a recovery status or no open operation. An empty result cannot prove success. Check `actionStatus` or `action_status` after a click. A repeated identical decision can return the most recent receipt. A stale or opposite decision cannot write.
+- Every action supplies `reconcile` to look up a receipt using the original key. Report `completed` only with a matching receipt or `not_executed` only when the original operation can never commit. Missing or inconclusive evidence leaves the thread blocked with `outcome_unknown`. A crash after the claim and before dispatch can also require service-side resolution. Opening a thread never issues a second write.
+- Restore returns the same result type as run and resume. Show the interrupt when present. A thread conflict means the saved state could not be reopened. Check the owner, authorized tools and contract version before using the original service to resolve the operation. An empty result cannot prove success. Check `actionStatus` or `action_status` for the confirmed decision. Opening the thread again repeats the last authorized receipt until a new turn replaces it. Use `reply` on a validated action result and return `{ status: 'completed', text }` from reconciliation for a specific public confirmation. This message becomes part of the dialogue, so exclude private data. A repeated identical decision can return the most recent receipt. A stale or opposite decision cannot write.
 
 ### Stored state and tests
 
@@ -110,8 +110,22 @@ Rust records completed question and answer pairs and the authorized catalog. App
 
 ## Ownership and limits
 
-- Rust owns single-turn progression, correction after rejection, duplicate read suppression and stopping after five generation requests. A plain reply skips review. Each proposed read must pass input validation and review. Only accepted results become evidence.
+- Rust owns single-turn progression, correction after rejection, duplicate read suppression and stopping after five generation requests. When actions are available the reviewer also checks final model text for unsupported completion claims. Only a verified receipt sets the action status. Each proposed read must pass input validation and review. Only accepted results become evidence.
 - The host owns identity and business authorization. Resolve trusted context for every request. Use a scoped service that enforces its own access rules. An enabled predicate controls visibility and is checked again around execution. MCP requires an explicit grant for every registered tool. The transport adapters do not issue or verify OAuth tokens.
 - The tests exercise legacy and 2026-07-28 Streamable HTTP clients, including private read revocation, bad inputs, array output and object output. The adapters cover read tools only. They do not implement a complete authorization server or certify every protocol feature.
-- The action path is private to chat. MCP accepts read tools only. The store uses the new snapshot format. No migration from previous SDK versions is included. History grows with completed exchanges. No automatic compaction is enabled.
+- The action path is private to chat. MCP accepts read tools only. The store uses the new snapshot format. No migration from previous SDK versions is included. The runtime keeps up to 32 complete question and answer pairs within 16 KiB and drops oldest pairs first. Oversized evidence stops the turn.
 - [test/cases.json](test/cases.json) supplies the same scripted provider steps and expected service calls to both bindings. This measures control flow and forbidden dispatches. Live model accuracy, billed tokens and latency remain unmeasured.
+
+## App HTTP endpoint
+
+Use one authenticated POST route. In TypeScript return `agent.handle(request, { context })`. In Python await `agent.handle(scope, receive, send, context=context)` from an ASGI HTTP route. Authorize each thread against the current owner in the scoped store before loading it. The host owns authentication and CSRF protection. Reopening across requests requires storage.
+
+Send JSON with `{ "question": "A table for four?" }`. Use the returned `threadId` with the next question. Reopen with `{ "threadId": "...", "restore": true }` or submit the displayed choice with `{ "threadId": "...", "interruptId": "...", "approved": true }`. Clients cannot supply context or spending limits. Request `text/event-stream` for progress followed by a result. Disconnecting stops waiting for the answer. Always restore an uncertain write before offering another change.
+
+A host may set `tokenBudget` or `token_budget` per request. The SDK reports `totalTokens` or `total_tokens` when the provider supplies usage. Each generation and review counts. Once exhausted or unreported, a configured budget stops the next model request. An individual response may exceed the remaining allowance.
+
+## Offline comparison and Playground
+
+Run `node test/compare.mjs` to compare the native AI SDK and the new SDK. Pass the path to a separately built main checkout at `3d41b0a` as the last argument for a third baseline. The same scripted inventory lookup runs with correct and initially incorrect arguments. Inspect executed SKUs separately from the final text.
+
+After the SDK build, run `cd playground && npm ci && npm test && npm run build`. Pyodide loads its matching Pydantic wheels at build time. The browser bundle serves them locally. The walkthrough stops at the approval screen and never writes.

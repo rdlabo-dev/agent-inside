@@ -15,6 +15,7 @@ export type Read<C> = {
 
 type Terms = { revision: string; summary: string; changes: Record<string, unknown>; warnings?: string[] }
 type Preview<I extends z.ZodObject, C> = (args: z.output<I>, options: ToolContext<C>) => Maybe<Terms>
+type Outcome = { status: 'completed'; text?: string } | { status: 'not_executed' }
 type Write<C> = ToolContext<C> & { expectedVersion: string; idempotencyKey: string }
 type Definition<I extends z.ZodObject, O extends z.ZodType, C> = {
   description: string
@@ -28,18 +29,21 @@ type Reader<I extends z.ZodObject, O extends z.ZodType, C> = Definition<I, O, C>
 type Writer<I extends z.ZodObject, O extends z.ZodType, C> = Definition<I, O, C> &
   ({ preview: Preview<I, C>; previewInChat?: never } | { previewInChat: Preview<I, C>; preview?: never }) & {
     execute: (input: z.output<I>, options: Write<C>) => Maybe<z.input<O> | { status: 'version_conflict' }>
-    reconcile?: (
+    reply?: (result: z.output<O>) => string
+    reconcile: (
       options: ToolContext<C> & { idempotencyKey: string },
-    ) => Maybe<'completed' | 'unknown' | 'not_executed'>
+    ) => Maybe<'completed' | 'unknown' | 'not_executed' | Outcome>
   }
 // Internal capability. An action has no public invocation method.
 export const handlers = Symbol('action handlers')
 export type Action<C> = Omit<Read<C>, 'invoke'> & {
   readonly [handlers]: {
     inChat: boolean
-    preview: (input: unknown, context: C) => Maybe<Terms>
-    commit: (input: unknown, options: Write<C>) => Promise<'not_executed' | 'completed'>
-    reconcile?: Writer<z.ZodObject, z.ZodType, C>['reconcile']
+    prepare: (
+      input: unknown,
+      context: C,
+    ) => Promise<{ terms: Terms; commit: (options: Write<C>) => Promise<Outcome> }>
+    reconcile: Writer<z.ZodObject, z.ZodType, C>['reconcile']
   }
 }
 export function tool<I extends z.ZodObject, O extends z.ZodType, C extends object = object>(
@@ -54,8 +58,8 @@ export function tool<I extends z.ZodObject, O extends z.ZodType, C extends objec
   const { description, outputSchema, enabled } = options
   const writing = 'preview' in options || 'previewInChat' in options
   const keys = ['description', 'outputSchema', 'inputSchema', 'enabled', 'execute']
-  if (writing) keys.push('preview', 'previewInChat', 'reconcile')
-  if (Object.keys(options).some((key) => !keys.includes(key))) throw new TypeError('Unsupported tool option')
+  if (writing) keys.push('preview', 'previewInChat', 'reconcile', 'reply')
+  if (Object.keys(options).some(key => !keys.includes(key))) throw new TypeError('Unsupported tool option')
   const allowed = (context: C) =>
     enabled === undefined || (typeof enabled === 'function' ? enabled(context) : enabled) === true
   const inputSchema = options.inputSchema.strict()
@@ -69,24 +73,32 @@ export function tool<I extends z.ZodObject, O extends z.ZodType, C extends objec
     const preview = options.previewInChat ?? options.preview
     if (typeof preview !== 'function' || ('preview' in options && 'previewInChat' in options))
       throw new TypeError('Expected one preview')
-    const { execute, reconcile } = options
+    const { execute, reconcile, reply } = options
+    if (typeof reconcile !== 'function') throw new TypeError('Actions need receipt lookup')
     const action: Action<C> = {
       ...fields,
       [handlers]: {
         inChat: 'previewInChat' in options,
         reconcile,
-        preview: (input, context) => preview(parse(input, context), { context }),
-        async commit(input, write) {
-          const result = await execute(parse(input, write.context), write)
-          if (
-            result &&
-            typeof result === 'object' &&
-            'status' in result &&
-            result.status === 'version_conflict'
-          )
-            return 'not_executed'
-          outputSchema.parse(result)
-          return 'completed'
+        async prepare(input, context) {
+          const args = structuredClone(parse(input, context))
+          const terms = await preview(structuredClone(args), { context })
+          return {
+            terms,
+            async commit(write) {
+              if (!allowed(write.context)) throw new Error('Access denied')
+              const result = await execute(args, write)
+              if (
+                result &&
+                typeof result === 'object' &&
+                'status' in result &&
+                result.status === 'version_conflict'
+              )
+                return { status: 'not_executed' }
+              const output = outputSchema.parse(result)
+              return { status: 'completed', text: reply?.(output) }
+            },
+          }
         },
       },
     }

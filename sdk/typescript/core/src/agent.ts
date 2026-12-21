@@ -1,3 +1,4 @@
+import { serve } from './http.js'
 import { handlers } from './tool.js'
 import { conversation, type ThreadStorage } from './thread.js'
 import type { LanguageModelV4, LanguageModelV4Prompt, JSONValue } from '@ai-sdk/provider'
@@ -14,9 +15,15 @@ export type Interrupt = {
 }
 type Status = 'completed' | 'declined' | 'not_executed'
 type Decision = { interruptId: string; approved: boolean }
+type Controls = { tokenBudget?: number; signal?: AbortSignal; onProgress?: (stage: string) => void }
+type RunAccess<C> = object extends C
+  ? [options?: Controls & { context?: C }]
+  : [options: Controls & { context: C }]
 export type Result = {
+  totalTokens?: number
   threadId?: string
-  finishReason: 'completed' | 'interrupted' | 'thread_conflict' | 'outcome_unknown' | 'error' | 'max_steps'
+  finishReason:
+    'completed' | 'interrupted' | 'thread_conflict' | 'outcome_unknown' | 'error' | 'max_steps' | 'limit'
   text: string | null
   interrupt?: Interrupt
   actionStatus?: Status
@@ -30,9 +37,10 @@ type Command =
   | { empty: true }
   | { generate: string; history: Entry[] }
   | { review: string; history: Entry[]; call: Call }
+  | { review: string; history: Entry[]; answer: string }
   | { read: Call }
   | { complete: string; status?: Status }
-  | { stop: 'error' | 'max_steps' | 'thread_conflict' | 'outcome_unknown' }
+  | { stop: 'error' | 'max_steps' | 'limit' | 'thread_conflict' | 'outcome_unknown' }
 
 function prompt(system: string, question: string, history: Entry[], prior: [string, string][] = []) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }]
@@ -98,117 +106,157 @@ export function createAgent<C extends object = object>({
   async function drive(
     question: string,
     context: C,
+    controls: Controls = {},
     session?: { open: { tools: string[] }; save: (row: unknown) => Promise<void> },
   ): Promise<Result> {
-    const { Turn } = await import('../dist/turn.js')
-    const turn = new Turn()
-    let input: unknown = session?.open ?? null
-    try {
-      for (;;) {
-        if (session && JSON.stringify(names(context)) !== JSON.stringify(session.open.tools))
-          throw new Error('Access denied')
-        const cmd: Command & { prior?: [string, string][]; save?: unknown } = JSON.parse(
-          turn.step(JSON.stringify(input)),
-        )
-        if (cmd.save) await session!.save(cmd.save)
-        if ('lookup' in cmd) {
-          const lookup = action(cmd.lookup, context).reconcile
-          input = { status: (await lookup?.({ context, idempotencyKey: cmd.idempotencyKey })) ?? 'unknown' }
-          continue
-        }
-        if ('claim' in cmd) {
-          input = { saved: true, now: Date.now() }
-          continue
-        }
-        if ('empty' in cmd) return { finishReason: 'completed', text: null }
-        if ('interrupt' in cmd) return { finishReason: 'interrupted', text: null, interrupt: cmd.interrupt }
-        if ('preview' in cmd) {
-          const terms = await action(cmd.preview.name, context).preview(cmd.preview.args, context)
-          input = { terms, now: Date.now() }
-          continue
-        }
-        if ('execute' in cmd) {
-          const status = await action(cmd.execute.name, context).commit(cmd.execute.args, {
-            context,
-            expectedVersion: cmd.expectedVersion,
-            idempotencyKey: cmd.idempotencyKey,
-          })
-          input = { status }
-          continue
-        }
-        if ('complete' in cmd)
-          return {
-            finishReason: 'completed',
-            text: cmd.complete,
-            ...(cmd.status && { actionStatus: cmd.status }),
-          }
-        if ('stop' in cmd) return { finishReason: cmd.stop, text: null }
-        if ('read' in cmd) {
-          const tool = catalog.get(cmd.read.name)!
-          if (!('invoke' in tool)) throw new Error('Expected a read')
-          input = { result: await tool.invoke(cmd.read.args, context) }
-          continue
-        }
-        if (cmd.history.some(({ call }) => !catalog.get(call.name)?.allowed(context)))
-          throw new Error('Access denied')
-        if ('review' in cmd) {
-          const tool = catalog.get(cmd.call.name)!
-          if (!tool.allowed(context)) throw new Error('Access denied')
-          const messages = prompt(cmd.review, question, cmd.history, cmd.prior)
-          messages.push({
-            role: 'user',
-            content: [
-              {
-                type: 'text',
-                text: JSON.stringify({ proposal: cmd.call, description: describe(cmd.call.name, tool) }),
-              },
-            ],
-          })
-          const { content } = await model.doGenerate({ prompt: messages })
-          input = content.length === 1 && content[0].type === 'text' ? content[0].text.trim() : null
-          continue
-        }
-        const visible = new Map([...catalog].filter(([, tool]) => tool.allowed(context)))
-        const { content } = await model.doGenerate({
-          prompt: prompt(cmd.generate, question, cmd.history, cmd.prior),
-          tools: [...visible].map(([name, tool]) => ({
-            type: 'function',
-            name,
-            description:
-              describe(name, tool) +
-              (handlers in tool && !actions.has(name)
-                ? ''
-                : '\nOutput: ' + JSON.stringify(tool.outputSchema.toJSONSchema())),
-            inputSchema: tool.inputSchema.toJSONSchema(),
-          })),
-        })
-        const calls = content.filter((p) => p.type === 'tool-call')
-        input = null
-        if (!calls.length)
-          input = {
-            text: content
-              .filter((p) => p.type === 'text')
-              .map((p) => p.text)
-              .join(''),
-          }
-        else if (calls.length === 1) {
-          const { toolName: name, input: raw } = calls[0]
-          let args: unknown
-          try {
-            args = JSON.parse(raw)
-          } catch {
+    let total: number | undefined = 0
+    const { signal, tokenBudget, onProgress } = controls
+    if (tokenBudget !== undefined && (!Number.isSafeInteger(tokenBudget) || tokenBudget < 0))
+      throw new TypeError('Invalid token budget')
+    if (new TextEncoder().encode(question).length > 16384) return { finishReason: 'limit', text: null }
+    async function generate(options: Parameters<LanguageModelV4['doGenerate']>[0]) {
+      signal?.throwIfAborted()
+      if (new TextEncoder().encode(JSON.stringify(options)).length > 65536) return null
+      const result = await model.doGenerate({ ...options, abortSignal: signal })
+      const a = result.usage?.inputTokens?.total,
+        b = result.usage?.outputTokens?.total
+      total = total === undefined || a == null || b == null ? undefined : total + a + b
+      return result.content
+    }
+    async function loop(): Promise<Result> {
+      const { Turn } = await import('../dist/turn.js')
+      const turn = new Turn()
+      let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined
+      let input: unknown = session?.open ?? null
+      try {
+        for (;;) {
+          signal?.throwIfAborted()
+          if (session && JSON.stringify(names(context)) !== JSON.stringify(session.open.tools))
+            throw new Error('Access denied')
+          const cmd: Command & { prior?: [string, string][]; save?: unknown } = JSON.parse(
+            turn.step(JSON.stringify(input)),
+          )
+          if (cmd.save) await session!.save(cmd.save)
+          if ('lookup' in cmd) {
+            const lookup = action(cmd.lookup, context).reconcile
+            const receipt = await lookup({ context, idempotencyKey: cmd.idempotencyKey })
+            input = typeof receipt === 'string' ? { status: receipt } : receipt
             continue
           }
-          if (visible.get(name)?.inputSchema.safeParse(args).success) input = { calls: [{ name, args }] }
+          if ('claim' in cmd) {
+            input = { saved: true, now: Date.now() }
+            continue
+          }
+          if ('empty' in cmd) return { finishReason: 'completed', text: null }
+          if ('interrupt' in cmd) return { finishReason: 'interrupted', text: null, interrupt: cmd.interrupt }
+          if ('preview' in cmd) {
+            prepared = await action(cmd.preview.name, context).prepare(cmd.preview.args, context)
+            input = { terms: prepared.terms, now: Date.now() }
+            continue
+          }
+          if ('execute' in cmd) {
+            if (!prepared) throw new Error('Missing preview')
+            input = await prepared.commit({
+              context,
+              expectedVersion: cmd.expectedVersion,
+              idempotencyKey: cmd.idempotencyKey,
+            })
+            continue
+          }
+          if ('complete' in cmd)
+            return {
+              finishReason: 'completed',
+              text: cmd.complete,
+              ...(cmd.status && { actionStatus: cmd.status }),
+            }
+          if ('stop' in cmd) return { finishReason: cmd.stop, text: null }
+          if ('read' in cmd) {
+            onProgress?.('read')
+            signal?.throwIfAborted()
+            const tool = catalog.get(cmd.read.name)!
+            if (!('invoke' in tool)) throw new Error('Expected a read')
+            input = { result: await tool.invoke(cmd.read.args, context) }
+            continue
+          }
+          if (cmd.history.some(({ call }) => !catalog.get(call.name)?.allowed(context)))
+            throw new Error('Access denied')
+          if (tokenBudget !== undefined && (total === undefined || total >= tokenBudget))
+            return { finishReason: 'limit', text: null }
+          onProgress?.('review' in cmd ? 'review' : 'generate')
+          if ('review' in cmd) {
+            const tool = 'call' in cmd ? catalog.get(cmd.call.name) : undefined
+            if ('call' in cmd && !tool?.allowed(context)) throw new Error('Access denied')
+            const messages = prompt(cmd.review, question, cmd.history, cmd.prior)
+            messages.push({
+              role: 'user',
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify(
+                    'call' in cmd
+                      ? { proposal: cmd.call, description: describe(cmd.call.name, tool!) }
+                      : { answer: cmd.answer },
+                  ),
+                },
+              ],
+            })
+            const content = await generate({ prompt: messages })
+            if (!content) return { finishReason: 'limit', text: null }
+            const verdict = content.filter(part => part.type !== 'reasoning')
+            input = verdict.length === 1 && verdict[0].type === 'text' ? verdict[0].text.trim() : null
+            continue
+          }
+          const visible = new Map([...catalog].filter(([, tool]) => tool.allowed(context)))
+          const content = await generate({
+            prompt: prompt(cmd.generate, question, cmd.history, cmd.prior),
+            tools: [...visible].map(([name, tool]) => ({
+              type: 'function',
+              name,
+              description:
+                describe(name, tool) +
+                (handlers in tool && !actions.has(name)
+                  ? ''
+                  : '\nOutput: ' + JSON.stringify(tool.outputSchema.toJSONSchema())),
+              inputSchema: tool.inputSchema.toJSONSchema(),
+            })),
+          })
+          if (!content) return { finishReason: 'limit', text: null }
+          const calls = content.filter(p => p.type === 'tool-call')
+          input = null
+          if (!calls.length)
+            input = {
+              text: content
+                .filter(p => p.type === 'text')
+                .map(p => p.text)
+                .join(''),
+            }
+          else if (calls.length === 1) {
+            const { toolName: name, input: raw } = calls[0]
+            let args: unknown
+            try {
+              args = JSON.parse(raw)
+            } catch {
+              continue
+            }
+            if (visible.get(name)?.inputSchema.safeParse(args).success) input = { calls: [{ name, args }] }
+          }
         }
+      } finally {
+        turn.free()
       }
-    } finally {
-      turn.free()
     }
+    const result = await loop()
+    return total === undefined ? result : { ...result, totalTokens: total }
   }
   function thread({ id }: { id?: string } = {}) {
     const row = conversation(storage, id)
-    async function request(op: string, context: C, question?: string, decision?: Decision) {
+    async function request(
+      op: string,
+      context: C,
+      question?: string,
+      decision?: Decision,
+      controls?: Controls,
+    ) {
       return row.locked(async (saved, fresh, save) => {
         const tools = names(context)
         const open = {
@@ -221,35 +269,49 @@ export function createAgent<C extends object = object>({
           tools,
           version,
           actions: Object.fromEntries(
-            tools.filter((n) => actions.has(n)).map((n) => [n, actions.get(n)![handlers].inChat]),
+            tools.filter(n => actions.has(n)).map(n => [n, actions.get(n)![handlers].inChat]),
           ),
           now: Date.now(),
           nextId: crypto.randomUUID(),
         }
-        return { ...(await drive(question ?? '', context, { open, save })), threadId: row.id }
+        return { ...(await drive(question ?? '', context, controls, { open, save })), threadId: row.id }
       })
     }
     return {
       id: row.id,
-      run: (question: string, ...[options]: Access<C>) => request('run', options?.context as C, question),
+      run: (question: string, ...[options]: RunAccess<C>) =>
+        request('run', options?.context as C, question, undefined, options),
       resume: (decision: Decision, ...[options]: Access<C>) =>
         request('resume', options?.context as C, undefined, {
           interruptId: decision.interruptId,
           approved: decision.approved,
         }),
-      async restore(...[options]: Access<C>) {
-        const result = await request('restore', options?.context as C)
-        return (
-          result.interrupt ??
-          result.actionStatus ??
-          (result.finishReason === 'outcome_unknown' ? 'outcome_unknown' : undefined)
-        )
-      },
+      restore: (...[options]: Access<C>) => request('restore', options?.context as C),
     }
   }
   return {
     thread,
-    run: (question: string, ...options: Access<C>) =>
-      actions.size ? thread().run(question, ...options) : drive(question, options[0]?.context as C),
+    handle(request: Request, ...[options]: RunAccess<C>) {
+      const context = options?.context as C
+      return serve(request, async (input, signal, onProgress) => {
+        if (input.threadId && !storage) return { finishReason: 'thread_conflict', text: null }
+        if ('question' in input && !storage)
+          return drive(input.question, context, { ...options, signal, onProgress })
+        const session = thread({ id: input.threadId })
+        if ('question' in input)
+          return session.run(input.question, {
+            context,
+            tokenBudget: options?.tokenBudget,
+            signal,
+            onProgress,
+          })
+        if ('restore' in input) return session.restore({ context })
+        return session.resume(input, { context })
+      })
+    },
+    run: (question: string, ...options: RunAccess<C>) =>
+      actions.size
+        ? thread().run(question, ...options)
+        : drive(question, options[0]?.context as C, options[0]),
   }
 }

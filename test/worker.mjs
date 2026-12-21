@@ -47,7 +47,8 @@ const context = {
   receipt(key) {
     assert.ok(this.canChange && mode === 'restore')
     if (db.prepare('SELECT 1 FROM cancelled WHERE key=?').get(key)) return 'not_executed'
-    return db.prepare('SELECT 1 FROM booking WHERE receipt=?').get(key) ? 'completed' : 'unknown'
+    const row = db.prepare('SELECT guests FROM booking WHERE receipt=?').get(key)
+    return row ? { status: 'completed', text: 'Booking updated for ' + row.guests } : 'unknown'
   },
 }
 
@@ -68,7 +69,7 @@ const model = new MockLanguageModelV4({
     const toolName = step++ ? null : script.tool
     if (toolName)
       assert.ok(
-        tools.some((t) => t.name === toolName),
+        tools.some(t => t.name === toolName),
         JSON.stringify(tools),
       )
     const value = prompt.at(-1).content[0].output?.value
@@ -94,7 +95,9 @@ async function request() {
   }
   if (mode.startsWith('restore')) {
     const state = await thread.restore({ context })
-    return state?.interruptId ? [state.interruptId, state.changes] : (state ?? null)
+    if (state.actionStatus === 'completed') assert.equal(state.text, 'Booking updated for 4')
+    if (state.interrupt) return [state.interrupt.interruptId, state.interrupt.changes]
+    return state.actionStatus ?? (state.finishReason === 'completed' ? null : state.finishReason)
   }
   assert.ok(
     [

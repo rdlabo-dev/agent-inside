@@ -52,13 +52,9 @@ def create_mcp_server(name, *, version, tools, allowed_hosts, context=None):
             if legacy(ctx, fn.outputs.json_schema(mode="serialization")):
                 result = {"result": result}
             text = json.dumps(result, allow_nan=False)
-            return types.CallToolResult(
-                structured_content=result, content=[types.TextContent(type="text", text=text)]
-            )
+            return types.CallToolResult(structured_content=result, content=[types.TextContent(type="text", text=text)])
         except Exception:  # noqa: BLE001 - never disclose host exceptions to MCP clients
-            return types.CallToolResult(
-                is_error=True, content=[types.TextContent(type="text", text="Tool failed")]
-            )
+            return types.CallToolResult(is_error=True, content=[types.TextContent(type="text", text="Tool failed")])
 
     server = Server(
         name,

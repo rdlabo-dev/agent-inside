@@ -72,7 +72,7 @@ pub(super) struct Session {
     row: Row,
     question: String,
     // Each permitted action specifies whether its preview is visible in chat.
-    actions: std::collections::BTreeMap<String, bool>,
+    pub(super) actions: std::collections::BTreeMap<String, bool>,
     next_id: String,
 }
 
@@ -123,10 +123,24 @@ impl Session {
         self.row
             .history
             .push([std::mem::take(&mut self.question), text.to_owned()]);
+        while self.row.history.len() > 32
+            || serde_json::to_vec(&self.row.history).unwrap().len() > super::LIMIT
+        {
+            if self.row.history.len() == 1 {
+                // Always keep the latest receipt. A long answer need not enter future prompts.
+                if self.row.action.is_some() {
+                    self.row.history[0][0].clear();
+                } else {
+                    self.row.history.clear();
+                }
+                break;
+            }
+            self.row.history.remove(0);
+        }
         json!({"save":self.row,"complete":text})
     }
 
-    fn resolve(&mut self, status: &str) -> Value {
+    fn resolve(&mut self, status: &str, public: Option<&str>) -> Value {
         let (id, question) = match self.row.action.take() {
             Some(Action::Claimed { id, question, .. })
                 if matches!(status, "completed" | "not_executed") =>
@@ -142,7 +156,9 @@ impl Session {
             status: status.into(),
         });
         let text = match status {
-            "completed" => "Action completed.",
+            "completed" => public
+                .filter(|s| !s.trim().is_empty() && s.len() <= 4096)
+                .unwrap_or("Action completed."),
             "declined" => "Action declined.",
             _ => "Action not executed.",
         };
@@ -167,6 +183,9 @@ impl Turn {
         };
         let restore = input["op"] == "restore";
         if input["op"] == "run" {
+            if s.question.len() > super::LIMIT {
+                return json!({"stop":"limit"});
+            }
             if s.question.trim().is_empty() {
                 return conflict();
             }
@@ -196,15 +215,15 @@ impl Turn {
                     return conflict();
                 }
                 if approved == Some(false) {
-                    return s.resolve("declined");
+                    return s.resolve("declined", None);
                 }
                 self.phase = Phase::Preview(call.clone(), false);
                 json!({"preview":call})
             }
             Some(Action::Receipt { id, status })
-                if !restore
-                    && decision["interruptId"] == *id
-                    && approved == Some(status != "declined") =>
+                if restore
+                    || (decision["interruptId"] == *id
+                        && approved == Some(status != "declined")) =>
             {
                 json!({"status":status,"complete":s.row.history.last().map(|h| &h[1])})
             }
@@ -238,6 +257,9 @@ impl Turn {
     }
 
     pub(super) fn preview(&mut self, call: Value, quote_only: bool, input: Value) -> Value {
+        if input["terms"].to_string().len() > super::LIMIT {
+            return json!({"stop":"limit"});
+        }
         let Ok(terms) = serde_json::from_value::<Terms>(input["terms"].clone()) else {
             return conflict();
         };
@@ -306,7 +328,7 @@ impl Turn {
             return conflict();
         }
         if !input["now"].as_u64().is_some_and(|now| now < expires) {
-            return s.resolve("not_executed");
+            return s.resolve("not_executed", None);
         }
         self.phase = Phase::Outcome;
         json!({"execute":call,"expectedVersion":revision,"idempotencyKey":id})
@@ -314,9 +336,11 @@ impl Turn {
 
     pub(super) fn outcome(&mut self, input: Value) -> Value {
         match input["status"].as_str() {
-            Some(status @ ("completed" | "not_executed")) => {
-                self.session.as_mut().unwrap().resolve(status)
-            }
+            Some(status @ ("completed" | "not_executed")) => self
+                .session
+                .as_mut()
+                .unwrap()
+                .resolve(status, input["text"].as_str()),
             _ => json!({"stop":"outcome_unknown"}),
         }
     }

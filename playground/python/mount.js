@@ -1,20 +1,7 @@
-export const modules = [
-  '__init__',
-  '_agent',
-  '_driver',
-  '_journal',
-  '_contracts',
-  '_schema',
-  '_utils',
-  '_limits',
-  '_thread',
-  '_http',
-  '_http_errors',
-  '_tools',
-  '_mcp_tools',
-];
+export const modules = ['__init__', '_agent', '_tool'];
 
 export async function mount(py, core, read) {
+  await py.loadPackage('pydantic');
   const pkg = 'agent_inside';
   py.FS.mkdir(pkg);
   py.registerJsModule('turn_wasm', core);

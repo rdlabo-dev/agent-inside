@@ -5,7 +5,6 @@ import { pythonRuntime, localPythonSession } from './python-node.js';
 import { inspect, inspectDefinitions } from './src/trace.ts';
 import { demoSession, demos } from './demos.js';
 import { limits } from './run.js';
-import { infer } from './python-model.js';
 
 // Pyodide cancels the asyncio handle but leaves the JS deadline scheduled.
 // Only release those timers after the test finishes. WebLoop subtracts the
@@ -25,52 +24,17 @@ function trackDeadlines(t) {
 const py = await loadPyodide();
 const create = await pythonRuntime(py);
 
-test('Python previews use the Rust public projection without exposing a revision', async () => {
-  const result = await py.runPythonAsync(`
-from agent_inside import Agent, tool
-from agent_inside._turn import Turn
-
-def quote(guests: int):
-    return dict(revision="private", summary="Change seats", changes={"guests": {"after": guests}})
-
-@tool(kind="action", preview_in_chat=quote)
-def change(guests: int, *, expected_version):
-    raise AssertionError("A quote cannot write")
-
-agent = Agent(None, tools=[change])
-json.dumps(await agent._operations.read("preview_change", {"guests": 3}, None))
-`);
-  assert.deepEqual(JSON.parse(result), { summary: 'Change seats', changes: { guests: { after: 3 } } });
-  await assert.rejects(py.runPythonAsync(`Turn.public_preview("{}")`), /invalid preview/);
-});
-
-test('Python can resume a paginated read through the browser Wasm bridge', async () => {
-  const restored = await py.runPythonAsync(`
-from agent_inside import Agent, tool
-
-@tool(kind="read", paginate=True)
-def inventory() -> str:
-    return "🍷" * 3000
-
-agent = Agent(None, tools=[inventory])
-first = await agent._operations.read("inventory", {}, None)
-last = await agent._operations.read("inventory", {"cursor": first["nextCursor"]}, None)
-json.loads(first["text"] + last["text"])
-`);
-  assert.equal(restored, '🍷'.repeat(3000));
-});
-
-test('Python MCP preview includes the page envelope and hides disabled reads', async () => {
+test('Python MCP preview includes the output shape and hides disabled reads', async () => {
   const definitions = JSON.parse(
     await py.runPythonAsync(`
 import types, sys
 from agent_inside import Agent, tool
 
-@tool(kind="read", paginate=True)
+@tool(enabled=True)
 def report() -> str:
     return "report"
 
-@tool(kind="read", enabled=False)
+@tool(enabled=False)
 def private() -> str:
     return "private"
 
@@ -84,7 +48,7 @@ await session.definitions()
     definitions.map(tool => tool.name),
     ['report'],
   );
-  assert.deepEqual(definitions[0].outputSchema.anyOf[1].required, ['text', 'nextCursor', 'restarted']);
+  assert.equal(definitions[0].outputSchema.properties.result.type, 'string');
 });
 
 test('Python SDK runs the displayed reads, typed outputs and reviews in WASM', async t => {
@@ -112,7 +76,9 @@ test('Python SDK runs the displayed reads, typed outputs and reviews in WASM', a
       assert.ok(trace.events.some(e => e.type === 'tool.completed'));
       if (source === 'tables')
         assert.ok(
-          inspectDefinitions(JSON.parse(await session.definitions())).tools.some(tool => tool.output === 'string[]'),
+          inspectDefinitions(JSON.parse(await session.definitions())).tools.some(
+            tool => tool.output === 'result · string[]',
+          ),
         );
     } finally {
       session.destroy();
@@ -131,11 +97,11 @@ test('Python walkthrough keeps history, rejects blue and stops before writing or
     const first = await ask('Check red');
     assert.deepEqual(
       first.reviews.map(r => r.decision),
-      ['arguments', 'accept'],
+      ['arguments', 'accept', 'accept'],
     );
     assert.equal(first.events.filter(e => e.type === 'tool.completed').length, 1);
-    assert.equal(first.usage.total_tokens, 23);
-    assert.equal(first.events.at(-1).totalTokens, 23);
+    assert.equal(first.usage.total_tokens, 24);
+    assert.equal(first.events.at(-1).totalTokens, 24);
     assert.ok(first.events.at(-1).durationMs >= 0);
     const fresh = create('walkthrough');
     try {
@@ -156,7 +122,7 @@ test('Python walkthrough keeps history, rejects blue and stops before writing or
     assert.match(reserve.answer, /from 12 to 11 bottles.*Reserve one red bottle\?.*No action taken/);
     assert.ok(!reserve.events.some(e => e.type === 'tool.completed'));
     const empty = await ask('Budget');
-    assert.equal(empty.finishReason, 'budget_exceeded');
+    assert.equal(empty.finishReason, 'limit');
     assert.equal(empty.usage.total_tokens, 0);
   } finally {
     session.destroy();
@@ -168,33 +134,33 @@ test('Python live bridge uses SDK-selected tools, evidence and review criteria',
   let calls = 0,
     reviews = 0;
   const provider = {
-    models: { routine: 'fixture' },
-    model: () => ({
-      provider: 'fixture',
-      specificationVersion: 'v4',
-      modelId: 'fixture',
-      supportedUrls: {},
-      async doGenerate({ tools, prompt }) {
-        calls++;
-        assert.equal(tools[0].name, 'stock');
-        const done = calls === 2;
-        if (done) assert.match(JSON.stringify(prompt), /count.*12/);
+    provider: 'fixture',
+    specificationVersion: 'v4',
+    modelId: 'fixture',
+    supportedUrls: {},
+    async doGenerate({ tools, prompt }) {
+      if (!tools) {
+        reviews++;
+        assert.match(JSON.stringify(prompt), /proposal/);
         return {
-          content: [
-            done
-              ? { type: 'text', text: 'Twelve.' }
-              : { type: 'tool-call', toolCallId: '1', toolName: 'stock', input: '{"sku":"red"}' },
-          ],
-          finishReason: { unified: done ? 'stop' : 'tool-calls' },
-          warnings: [],
-          usage: { inputTokens: { total: 5 }, outputTokens: { total: 2 } },
+          content: [{ type: 'text', text: 'accept' }],
+          usage: { inputTokens: { total: 1 }, outputTokens: { total: 0 } },
         };
-      },
-    }),
-    async decide({ questions }) {
-      reviews++;
-      assert.ok(questions.review.criteria.accept);
-      return { answers: { review: { type: 'choice', choice: 'accept' } }, tokens: 1 };
+      }
+      calls++;
+      assert.equal(tools[0].name, 'stock');
+      const done = calls === 2;
+      if (done) assert.match(JSON.stringify(prompt), /count.*12/);
+      return {
+        content: [
+          done
+            ? { type: 'text', text: 'Twelve.' }
+            : { type: 'tool-call', toolCallId: '1', toolName: 'stock', input: '{"sku":"red"}' },
+        ],
+        finishReason: { unified: done ? 'stop' : 'tool-calls' },
+        warnings: [],
+        usage: { inputTokens: { total: 5 }, outputTokens: { total: 2 } },
+      };
     },
   };
   const session = await localPythonSession('inventory', provider);
@@ -208,8 +174,4 @@ test('Python live bridge uses SDK-selected tools, evidence and review criteria',
   } finally {
     session.close();
   }
-  await assert.rejects(
-    infer({ decide: async () => undefined }, JSON.stringify({ rubric: { criteria: {} } })),
-    /Review unavailable/,
-  );
 });

@@ -25,7 +25,7 @@ def lookup(*, context, idempotency_key):
     return context.receipt(idempotency_key)
 
 
-@tool(enabled=lambda booking: booking.can_change, preview_in_chat=preview, reconcile=lookup)
+@tool(enabled=lambda booking: booking.can_change, preview_in_chat=preview, reconcile=lookup, reply=str)
 def update(guests: int, *, context, expected_version, idempotency_key) -> str:
     """Change the number of guests on the selected booking"""
     return context.change(guests, expected_version, idempotency_key)

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { MockLanguageModelV4 } from 'ai/test'
-import { createAgent } from '@agent-inside/core'
+import { z } from 'zod'
+import { createAgent, tool } from '@agent-inside/core'
 import { tables, booking, calls } from './tools.ts'
 import cases from './cases.json' with { type: 'json' }
 
@@ -16,10 +17,10 @@ for (const { question, steps, text, stop, allowed = true, calls: expected } of c
       assert.ok(!JSON.stringify(prompt).includes('privateNote'))
       if (tools) {
         assert.equal(
-          tools.some((t) => t.name === 'booking'),
+          tools.some(t => t.name === 'booking'),
           context.allowed,
         )
-        const def = tools.find((t) => t.name === 'tables')
+        const def = tools.find(t => t.name === 'tables')
         assert.ok(def.description.includes('totalJPY'))
         assert.ok(def.inputSchema.properties.guests)
       } else {
@@ -37,7 +38,7 @@ for (const { question, steps, text, stop, allowed = true, calls: expected } of c
         ? { type: 'tool-call', toolCallId: 't', toolName: step[0], input: JSON.stringify(step[1]) }
         : { type: 'text', text: step }
       return {
-        content: [part],
+        content: tools ? [part] : [{ type: 'reasoning', text: 'private' }, part],
         finishReason: { unified: Array.isArray(step) ? 'tool-calls' : 'stop' },
         usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
         warnings: [],
@@ -46,8 +47,34 @@ for (const { question, steps, text, stop, allowed = true, calls: expected } of c
   })
   const run = createAgent({ model, tools: { tables, booking } }).run(question, { context })
   if (stop === 'denied') await assert.rejects(run, /Access denied/)
-  else assert.deepEqual(await run, { finishReason: stop ?? 'completed', text: text ?? null })
+  else {
+    const result = await run
+    assert.equal(result.finishReason, stop ?? 'completed')
+    assert.equal(result.text, text ?? null)
+    assert.ok(result.totalTokens > 0)
+  }
   assert.deepEqual(calls, expected)
   assert.equal(steps.length, 0)
 }
 console.log('TypeScript', cases.length, 'shared cases passed')
+
+let generations = 0
+const large = createAgent({
+  model: {
+    async doGenerate({ tools }) {
+      if (!tools) return { content: [{ type: 'text', text: 'accept' }] }
+      generations++
+      return { content: [{ type: 'tool-call', toolName: 'large', input: '{}' }] }
+    },
+  },
+  tools: {
+    large: tool({
+      description: 'large',
+      inputSchema: z.object({}),
+      outputSchema: z.string(),
+      execute: () => 'x'.repeat(20000),
+    }),
+  },
+})
+assert.equal((await large.run('list')).finishReason, 'limit')
+assert.equal(generations, 1)

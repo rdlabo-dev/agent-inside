@@ -1,3 +1,4 @@
+from copy import deepcopy
 from functools import wraps
 from inspect import Parameter, isawaitable, signature
 from typing import get_type_hints
@@ -5,7 +6,7 @@ from typing import get_type_hints
 from pydantic import ConfigDict, TypeAdapter, create_model
 
 
-def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
+def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None, reply=None):
     """Wrap a read or declare an approval-only action with a preview."""
     if preview_in_chat is not None and preview is not None:
         raise TypeError("Expected one preview")
@@ -15,8 +16,15 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
     if reconcile is not None and (not callable(reconcile) or quote is None):
         raise TypeError("Expected an action with receipt lookup")
 
+    if quote is not None and not callable(reconcile):
+        raise TypeError("Actions need receipt lookup")
+    if reply is not None and (quote is None or not callable(reply)):
+        raise TypeError("Expected an action reply function")
+
     def decorate(fn):
         hints = get_type_hints(fn)
+        if "return" not in hints:
+            raise TypeError(f"{fn.__name__} needs a return annotation for its output schema")
         fields = {}
         sig = signature(fn)
         params = sig.parameters
@@ -39,21 +47,27 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
             if not required.issubset(params):
                 raise TypeError("Missing action parameters")
 
-            async def perform(args, context, write=None):
+            async def prepare(args, context):
                 data = inputs.model_validate(args)
-                values = {name: getattr(data, name) for name in fields}
+                values = deepcopy({name: getattr(data, name) for name in fields})
                 if not allowed(context):
                     raise PermissionError("Access denied")
-                callback = quote if write is None else fn
-                result = callback(**values, context=context, **(write or {}))
-                if isawaitable(result):
-                    result = await result
-                if write is None:
-                    return result
-                if isinstance(result, dict) and result.get("status") == "version_conflict":
-                    return "not_executed"
-                outputs.validate_python(result, strict=True)
-                return "completed"
+                terms = quote(**deepcopy(values), context=context)
+                if isawaitable(terms):
+                    terms = await terms
+
+                async def commit(write):
+                    if not allowed(context):
+                        raise PermissionError("Access denied")
+                    result = fn(**values, context=context, **write)
+                    if isawaitable(result):
+                        result = await result
+                    if isinstance(result, dict) and result.get("status") == "version_conflict":
+                        return {"status": "not_executed"}
+                    output = outputs.validate_python(result, strict=True)
+                    return {"status": "completed", "text": reply(output) if reply else None}
+
+                return terms, commit
 
             def action(*args, **kwargs):
                 raise TypeError("Actions require thread approval")
@@ -63,7 +77,7 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
             action.allowed = allowed
             action.inputs = inputs
             action.outputs = outputs
-            action._perform = perform
+            action._prepare = prepare
             action.in_chat = preview_in_chat is not None
             action._reconcile = reconcile
             return action

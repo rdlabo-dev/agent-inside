@@ -1,39 +1,24 @@
 import importlib
 import json
 from contextlib import asynccontextmanager
-from dataclasses import asdict
 from time import perf_counter
 
-from agent_inside import Agent, Metered
-from agent_inside._mcp_tools import tool_fields
-
-
-class WalkthroughJournal:
-    """Each scripted turn stops at confirmation. No approval or commit is available."""
-
-    def load(self):
-        return None
-
-    def pending(self, record):
-        self.record = record
-        return True
+from agent_inside import Agent
 
 
 @asynccontextmanager
 async def demo_store(key):
-    """The isolated reservation demo ends at its first confirmation."""
-
     class Row:
         async def load(self):
-            return None
+            return rows.get(key)
 
         async def save(self, snapshot):
-            pass
-
-        def journal(self, run_id):
-            return WalkthroughJournal()
+            rows[key] = snapshot
 
     yield Row()
+
+
+rows = {}
 
 
 class Session:
@@ -42,28 +27,41 @@ class Session:
         self.infer = infer
         module = importlib.import_module(source)
         self.tools = module.tools
-        self.thread = Agent(self, tools=self.tools).thread()
+        options = dict(storage=demo_store, version="1") if source == "walkthrough" else {}
+        self.agent = Agent(self, tools=self.tools, **options)
+        self.thread = self.agent.thread()
 
     async def definitions(self):
-        operations = self.thread._agent._operations
-        return json.dumps([tool_fields(operations, name) async for name, _ in operations.mcp_specs(None)])
+        result = []
+        for fn in self.tools:
+            if not hasattr(fn, "invoke") or fn.enabled is None or not fn.allowed(None):
+                continue
+            schema = fn.outputs.json_schema(mode="serialization")
+            if schema.get("type") != "object":
+                schema = {"type": "object", "properties": {"result": schema}, "required": ["result"]}
+            result.append(
+                dict(
+                    name=fn.__name__,
+                    description=fn.__doc__,
+                    inputSchema=fn.inputs.model_json_schema(),
+                    outputSchema=schema,
+                    annotations={"readOnlyHint": True},
+                )
+            )
+        return json.dumps(result)
 
     async def request(self, **data):
         reply = json.loads(await self.infer(json.dumps(data)))
-        return Metered(reply["value"], reply["tokens"])
+        return (reply["value"], reply["tokens"])
 
-    async def generate(self, question, *, tools, history, system, tier):
-        self.trace["model"] = [
-            dict(name=name, description=tool["description"], inputSchema=tool["parameters"])
-            for name, tool in tools.items()
-        ]
-        results = history[-1].get("results") if history else None
+    async def generate(self, question, *, tools, history, system):
+        self.trace["model"] = [dict(name=name, **tool) for name, tool in tools.items()]
+        results = [history[-1]["result"]] if history and "result" in history[-1] else None
         if results:
             self.trace["result"] = results[0]
+            self.trace["events"].append(dict(type="tool.completed"))
         if self.infer is not None:
-            return await self.request(
-                question=question, history=history, tools=self.trace["model"], system=system, tier=tier
-            )
+            return await self.request(question=question, history=history, tools=self.trace["model"], system=system)
         if self.call.get("needsStock") and not any(row.get("assistant") == self.call["stockAnswer"] for row in history):
             raise ValueError("Missing history")
         if self.call.get("response"):
@@ -72,7 +70,7 @@ class Session:
             args = (
                 {"sku": self.call["wrongSku"]} if self.call.get("wrongSku") and not self.trace["reviews"] else self.args
             )
-            return Metered({"calls": [{"name": self.name, "args": args}]}, 7)
+            return ({"calls": [{"name": self.name, "args": args}]}, 7)
         elif self.source == "tables":
             text = " or ".join(results[0]) if results[0] else "No tables available tonight."
         elif self.name == "preview_reserve":
@@ -82,60 +80,42 @@ class Session:
             text = f"{results[0]['sku']}: {results[0]['missing']} more needed."
         else:
             text = f"{results[0]['count']} {self.args['sku']} bottles in stock."
-        return Metered({"text": text}, 7)
+        return ({"text": text}, 7)
 
-    async def review(self, question, proposal, *, rubric, tools, history):
+    async def review(self, question, proposal, *, system, description, history):
         if "args" in proposal:
             self.trace["args"] = proposal["args"]
         state = dict(question=question, proposal=proposal, history=history)
         if self.infer is None:
             wrong = self.call.get("wrongSku") and proposal.get("args", {}).get("sku") == self.call["wrongSku"]
-            verdict = Metered("arguments" if wrong else "accept", 1)
+            verdict = ("arguments" if wrong else "accept", 1)
         else:
-            verdict = await self.request(state=state, rubric=rubric, tools=self.trace["model"])
-        self.trace["reviews"].append(dict(state=state, decision=verdict.value, rubric=rubric))
+            verdict = await self.request(**state, system=system, description=description)
+        self.trace["reviews"].append(dict(state=state, decision=verdict[0]))
         return verdict
-
-    def classify(self, question):
-        return Metered({"needsReasoning": True} if self.call.get("reasoning") else None, 0)
 
     async def ask(self, question, call="{}"):
         self.call = json.loads(call)
         self.args, self.name = self.call.get("args"), self.call.get("name")
         self.trace = dict(model=[], reviews=[], events=[])
-        started = {}
-
-        def observe(event):
-            kind = event["type"].split(".")[0]
-            key = (kind, event.get("stepId"))
-            if event["type"].endswith(".started"):
-                started[key] = perf_counter()
-            elif event["type"].endswith(".completed") and key in started:
-                event["durationMs"] = (perf_counter() - started.pop(key)) * 1000
-            self.trace["events"].append(event)
-
-        target = self.thread
-        if self.source == "walkthrough" and self.name == "reserve":
-            target = Agent(self, tools=self.tools, storage=demo_store, version="1").thread()
+        started = perf_counter()
+        target = self.agent.thread() if self.name == "reserve" else self.thread
         reply = await target.run(
             question,
-            limits={
-                "token_budget": 0 if self.call.get("exhausted") else 12000,
-                "max_steps": 5,
-                "max_retries": 0,
-                "timeout_ms": 60000,
-            },
-            on_event=observe,
+            token_budget=0 if self.call.get("exhausted") else 12000,
+            on_progress=lambda stage: self.trace["events"].append(dict(type=stage + ".started")),
         )
-        for event in self.trace["events"]:
-            if event["type"] == "run.completed":
-                event["totalTokens"] = reply.usage.total_tokens
+        self.trace["events"].append(
+            dict(type="run.completed", totalTokens=reply.total_tokens, durationMs=(perf_counter() - started) * 1000)
+        )
+        if target is not self.thread:
+            rows.pop(target.id, None)
         if reply.interrupt:
             preview = reply.interrupt.preview
             self.trace["result"] = {key: preview[key] for key in ("summary", "changes")}
         answer = reply.text or {
             "interrupted": "Confirmation required. No action taken.",
-            "budget_exceeded": "Budget exhausted before generation.",
+            "limit": "Budget exhausted before generation.",
         }.get(reply.finish_reason, "Run failed. Check provider settings or start a new conversation.")
-        self.trace.update(answer=answer, finishReason=reply.finish_reason, usage=asdict(reply.usage))
+        self.trace.update(answer=answer, finishReason=reply.finish_reason, usage=dict(total_tokens=reply.total_tokens))
         return json.dumps(self.trace)

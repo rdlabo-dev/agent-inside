@@ -74,7 +74,6 @@ test('chat executes once and browsing definitions never runs a tool', async t =>
   });
   const execute = t.mock.fn(() => ['7 pm']);
   tools.tables = tool({
-    kind: 'read',
     description: 'Find tables tonight',
     inputSchema: z.object({ guests: z.int() }),
     outputSchema: z.array(z.string()),
@@ -146,7 +145,7 @@ test('walkthrough uses thread history, rejects blue, and blocks writes and over-
   const first = await session.ask('Check red');
   assert.deepEqual(
     first.reviews.map(r => r.decision),
-    ['arguments', 'accept'],
+    ['arguments', 'accept', 'accept'],
   );
   assert.equal(first.usage.totalTokens, 24);
   assert.equal(first.events.filter(e => e.type === 'tool.completed').length, 1);
@@ -160,8 +159,8 @@ test('walkthrough uses thread history, rejects blue, and blocks writes and over-
   assert.equal(reserve.finishReason, 'interrupted');
   assert.deepEqual(reserve.result, preview.result);
   assert.deepEqual(
-    reserve.events.filter(e => e.type === 'tool.completed').map(e => e.status),
-    ['confirmation_required'],
+    reserve.events.filter(e => e.type === 'approval.required').map(e => e.name),
+    ['reserve'],
   );
   assert.match(reserve.answer, /from 12 to 11 bottles.*Reserve one red bottle\?.*No action taken/);
   assert.equal((await session.ask('Budget')).status, 429);
@@ -219,7 +218,7 @@ for (const name of ['OpenRouter', 'Vercel'])
     assert.deepEqual(seen, []);
     const trace = await session.ask('Please say hello');
     assert.equal(trace.answer, 'Hello');
-    assert.equal(seen.length, 2);
+    assert.equal(seen.length, 1);
     for (const [url, key] of seen) {
       assert.equal(new URL(url).hostname, name === 'OpenRouter' ? 'openrouter.ai' : 'ai-gateway.vercel.sh');
       assert.equal(key, 'Bearer ' + secret);
@@ -274,7 +273,7 @@ test('ChatGPT adapter consumes completed Responses streams without storing respo
     };
     return new Response('data: ' + JSON.stringify({ type: 'response.completed', response }) + '\n\n');
   });
-  const model = chatProvider('test', 'example').model();
+  const model = chatProvider('test', 'example');
   const result = await model.doGenerate({ prompt: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] });
   assert.equal(result.content[0].text, 'Hello');
 });
@@ -349,6 +348,6 @@ test('walkthrough commands remain ordinary SKUs outside the walkthrough', async 
     assert.equal(trace.finishReason, 'completed');
     assert.equal(trace.args.sku, 'cases');
     assert.equal(trace.result.count, 0);
-    assert.equal(trace.events.find(e => e.type === 'route.selected').difficulty, 'routine');
+    assert.equal(trace.reviews[0].state.proposal.calls[0].name, 'stock');
   }
 });

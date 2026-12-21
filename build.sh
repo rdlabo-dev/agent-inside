@@ -16,5 +16,6 @@ unlinkSync(root+'_bg.wasm.d.ts')
 JS
 tsc -p sdk/typescript/core
 tsc -p sdk/typescript/mcp
+if [ -d playground/python ]; then cp "$out/turn.js" playground/python/turn.js; fi
 (cd sdk/python && maturin build --release --locked -i "$OLDPWD/.venv/bin/python" -o ../../dist)
 uv pip install --python .venv/bin/python --reinstall-package agent-inside dist/agent_inside-*.whl

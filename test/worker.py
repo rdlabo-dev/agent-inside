@@ -6,7 +6,7 @@ import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from agent_inside import Agent, Interrupt
+from agent_inside import Agent
 from booking import booking_tools
 
 directory, mode, *ids = sys.argv[1:]
@@ -63,11 +63,8 @@ class Booking:
         assert self.can_change and mode == "restore"
         if db.execute("SELECT 1 FROM cancelled WHERE key=?", (key,)).fetchone():
             return "not_executed"
-        return (
-            "completed"
-            if db.execute("SELECT 1 FROM booking WHERE receipt=?", (key,)).fetchone()
-            else "unknown"
-        )
+        row = db.execute("SELECT guests FROM booking WHERE receipt=?", (key,)).fetchone()
+        return {"status": "completed", "text": f"Booking updated for {row[0]}"} if row else "unknown"
 
 
 script = json.loads(ids[1]) if mode == "ask" else None
@@ -103,9 +100,11 @@ async def request():
         return [result.thread_id, result.text if "reply" in script else json.loads(result.text)]
     if mode.startswith("restore"):
         state = await thread.restore(context=context)
-        if isinstance(state, Interrupt):
-            return [state.id, state.preview["changes"]]
-        return state
+        if state.action_status == "completed":
+            assert state.text == "Booking updated for 4"
+        if state.interrupt:
+            return [state.interrupt.id, state.interrupt.preview["changes"]]
+        return state.action_status or (None if state.finish_reason == "completed" else state.finish_reason)
     assert mode in (
         "approve",
         "decline",
@@ -119,9 +118,7 @@ async def request():
     )
     result = await thread.resume(interrupt_id=ids[1], approved=mode != "decline", context=context)
     if mode in ("revoked", "stale"):
-        assert (
-            not result.interrupt and not result.action_status and result.finish_reason == "thread_conflict"
-        ), result
+        assert not result.interrupt and not result.action_status and result.finish_reason == "thread_conflict", result
         return "blocked"
     if result.interrupt:
         return [result.interrupt.id, result.interrupt.preview["changes"]]
