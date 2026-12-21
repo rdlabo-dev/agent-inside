@@ -7,7 +7,7 @@ if the terms change. [Check access and retries before launch](../README.md#befor
 ## Define the action
 
 Inside [`async with connect() as model:`](README.md), replace the lookup agent
-and question loop. Use `booking_tools` from the [booking preview and update](tools.md#preview-a-change). The
+and its first run. Use `booking_tools` from the [booking preview and update](tools.md#preview-a-change). The
 action receives the approved revision as a keyword-only `expected_version`.
 Keep the booking and current authority in trusted context.
 

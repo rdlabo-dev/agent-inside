@@ -100,7 +100,7 @@ function setup({ title, approval = true, reconcile, execute } = {}) {
     tools: { reserve },
     provider: actionSdk(log),
     execution: { version: 'v1' },
-    storage: { conversations: store },
+    storage: store,
   });
   const thread = agent.thread();
   return { store, log, thread, agent };
@@ -175,7 +175,7 @@ test('old approval cannot resolve a newer request and duplicate submissions do n
   await thread.resume({ ...stale, approved: false });
   const again = createAgent({
     provider: actionSdk(log),
-    storage: { conversations: store },
+    storage: store,
     execution: { version: 'v1' },
     tools: {
       reserve: tool({
@@ -309,7 +309,7 @@ for (const route of ['sdk', 'workers'])
       const agent = createAgent({
         provider: route === 'sdk' ? sdk : workers,
 
-        storage: { conversations: store },
+        storage: store,
       });
       const turn = await agent.thread({ id: threadId }).run('continue ' + i);
       assert.equal(turn.finishReason, 'completed');
@@ -368,7 +368,7 @@ test('a new request looks up the business receipt after a committed action loses
       provider: actionSdk([]),
       tools: { reserve },
       execution: { version: '1' },
-      storage: { conversations: store },
+      storage: store,
     });
   }
   const first = await connect()
@@ -400,7 +400,7 @@ test('a v1 pending action survives a change in schema field order', async () => 
       provider: actionSdk([]),
       tools: { reserve },
       execution: { version: '1' },
-      storage: { conversations: store },
+      storage: store,
     });
   }
   const sku = z.string(),
@@ -419,7 +419,7 @@ test('reject misplaced transcripts, misspelled settings', async () => {
     stock: tool({ kind: ToolKind.Read, description: 'stock', inputSchema: z.object({}), execute: () => 1 }),
   };
   const execution = { version: 'v1' };
-  const options = { provider, tools, execution, storage: { conversations: lockedStore() } };
+  const options = { provider, tools, execution, storage: lockedStore() };
   assert.throws(() => createAgent({ provider, transcript: {} }), /transcript/);
   await assert.rejects(createAgent({ provider }).run('hi', { limits: { maxStep: 1 } }), /maxStep/);
   assert.throws(() => createAgent({ ...options, execution: { ...execution, ttl: 1 } }), /ttl/);
@@ -440,7 +440,7 @@ test('an omitted projection drops the whole exchange while retaining host refere
   const agent = createAgent({
     provider: actionSdk([]),
     tools: { reserve },
-    storage: { conversations: store },
+    storage: store,
   });
   const turn = await agent.thread().run('reserve');
   assert.equal(turn.finishReason, 'completed');
@@ -464,7 +464,7 @@ test('dates use the same UTC representation in model and history', async () => {
   const agent = createAgent({
     provider: actionSdk(log),
     tools: { reserve },
-    storage: { conversations: store },
+    storage: store,
   });
   const turn = await agent.thread().run('stock');
   assert.equal(turn.finishReason, 'completed');
@@ -529,7 +529,7 @@ test('a cheaper quote needs fresh consent and cannot replace the original spendi
     provider: actionSdk([]),
     tools: { reserve },
     execution: { version: 'v1' },
-    storage: { conversations: lockedStore() },
+    storage: lockedStore(),
   });
   const thread = agent.thread();
   const first = await thread.run('Reserve up to 20000 JPY');

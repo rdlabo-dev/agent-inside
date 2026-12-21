@@ -103,14 +103,18 @@ def tool(
     enabled=_UNSET,
     title=None,
     preview=None,
-    preview_in_chat=False,
+    preview_in_chat=None,
     reconcile=None,
     to_model_output=None,
     paginate=False,
 ):
-    """Infer an action from preview, otherwise a read. Declare other writes with ToolKind.ACTION. Set preview_in_chat=True to offer quotes under the same access check.
+    """Infer an action from preview, otherwise a read. Declare other writes with ToolKind.ACTION. Set preview_in_chat=quote to offer quotes under the same access check.
 
     Chat allows omitted enabled. MCP requires an explicit boolean or predicate. None is invalid."""
+    if preview_in_chat is not None:
+        if preview is not None or not callable(preview_in_chat):
+            raise TypeError("Provide either preview or preview_in_chat as a function")
+        preview = preview_in_chat
     if kind is None:
         kind = ToolKind.ACTION if preview is not None else ToolKind.READ
     else:
@@ -125,8 +129,6 @@ def tool(
         raise TypeError("Only reads support pagination")
     if to_model_output is not None and (not callable(to_model_output) or kind == ToolKind.PROPOSAL):
         raise TypeError("Invalid projection")
-    if type(preview_in_chat) is not bool or (preview_in_chat and preview is None):
-        raise TypeError("preview_in_chat requires an action preview")
     if preview is not None and not callable(preview):
         raise TypeError("Invalid preview")
 
@@ -140,7 +142,7 @@ def tool(
         if previous and previous.kind != kind.value:
             raise TypeError("Choose one tool role per function")
         fn.__agent_tool__ = _Handler(
-            fn, kind.value, enabled, title, to_model_output, paginate, preview, preview_in_chat, reconcile
+            fn, kind.value, enabled, title, to_model_output, paginate, preview, preview_in_chat is not None, reconcile
         )
         return fn
 

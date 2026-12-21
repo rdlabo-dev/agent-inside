@@ -1,6 +1,6 @@
 # Use Agent Inside from Python
 
-Ask for a table for four, then change the party size without repeating the question.
+Ask one question about tonight’s availability for four guests.
 
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
 with **Python** and **Mock model**. Select **5 guests** to see the available times
@@ -33,9 +33,8 @@ Running `python first.py` makes **paid requests** for generation and review.
 import asyncio
 import os
 from contextlib import asynccontextmanager
-from agent_inside import Agent, tool
+from agent_inside import Agent
 
-@tool(enabled=True)
 def tables(guests: int) -> list[str]:
     """Find tables tonight"""
     if guests < 1:
@@ -55,31 +54,24 @@ async def connect():
         yield chat(client.chat.completions.create, model=os.environ["OPENAI_MODEL"])
 
 async def main():
-    print(tables(4))
     async with connect() as model:
         agent = Agent(model, tools=tools)
-        thread = agent.thread()
-        for question in ("A table for four tonight?", "For six?"):
-            result = await thread.run(question)
-            if result.finish_reason != "completed":
-                raise RuntimeError(result.finish_reason)
-            print(result.text)
+        result = await agent.run("A table for four tonight?")
+        if result.finish_reason != "completed":
+            raise RuntimeError(result.finish_reason)
+        print(result.text)
 
 if __name__ == "__main__":
     asyncio.run(main())
 ```
 
-Check the direct lookup first. Chat should offer **7 or 8 pm** for four, then **8 pm** for six. The second question
-uses the first exchange in the [thread](conversations.md). Change `guests <= 4` to `guests <= 6`
-and run again. Both parties should now have the same choice.
-
-Now replace the second question with “For six tomorrow?” The sample
-only knows tonight’s times. Check that the answer explains this limit
-and makes no claim about tomorrow. See [how review works](../architecture.md#the-turn-loop).
+Expect **7 or 8 pm**. To check the lookup without a model, call
+`tables(4)`. To follow up with “For six?”,
+[use a thread](conversations.md) from the first turn.
 
 ## Use it in your app
 
-Restore `guests <= 4` and “For six?” before continuing. Keep `first.py`. Other modules can
+Keep `first.py`. Other modules can
 import `tools` without opening a client. Try snippets that use `agent` inside
 `async with connect() as model:` after creating the agent.
 

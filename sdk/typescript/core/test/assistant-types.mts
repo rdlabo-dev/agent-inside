@@ -367,14 +367,12 @@ const durableMixed = {
   model: connection,
   tools: { scopedStock, legacy },
   storage: {
-    conversations: {
-      async load() {
-        return undefined;
-      },
-      async save() {},
-      async withLock<T>(_key: string, work: () => Promise<T>) {
-        return work();
-      },
+    async load() {
+      return undefined;
+    },
+    async save() {},
+    async withLock<T>(_key: string, work: () => Promise<T>) {
+      return work();
     },
   },
   execution: { version: 'v1' },
@@ -383,7 +381,7 @@ const durableMixed = {
 createAgent({ model: durableMixed.model, tools: durableMixed.tools });
 const readOnly = { model: durableMixed.model, tools: { scopedStock } };
 // @ts-expect-error Versioned storage requires an action.
-createAgent({ ...readOnly, storage: { ...durableMixed.storage, ...durableMixed.execution } });
+createAgent({ ...readOnly, storage: durableMixed.storage, ...durableMixed.execution });
 const dictionary = z.record(z.string(), z.string());
 createReplyDecoder({ replySchema: dictionary });
 createAgentClient({ endpoint: '/screen', replySchema: dictionary });
@@ -420,12 +418,10 @@ const storedAgent = createAgent({
   model: preset.models,
   tools: portableTools,
   storage: {
-    conversations: {
-      async load() {
-        return undefined;
-      },
-      async save() {},
+    async load() {
+      return undefined;
     },
+    async save() {},
   },
 });
 storedAgent.thread();

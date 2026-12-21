@@ -27,7 +27,9 @@ import { createAgent } from '@agent-inside/core';
 const agent = createAgent({
   model,
   tools: bookingTools,
-  storage: { conversations, version: 'booking-v1', ttlMs: 300_000 },
+  storage: conversations,
+  version: 'booking-v1',
+  ttlMs: 300_000,
 });
 let turn = await agent.run('Change my booking to three', { context });
 while (turn.finishReason === 'interrupted') {
@@ -69,7 +71,7 @@ such as `{ ok: false }` at this boundary. A thrown error after a claim can
 leave the outcome unknown. [Reconcile it](#reconcile-an-uncertain-write)
 before trying the operation again.
 
-With `preview` alone, an action requires approval. Set `previewInChat: true`
+With `preview` alone, an action requires approval. Set `previewInChat: quote`
 to offer the [preview display](tools.md#ask-what-would-change) in chat.
 
 For conditional approval, supply a function returning `'required'` or

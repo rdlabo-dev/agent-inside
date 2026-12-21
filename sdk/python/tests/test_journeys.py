@@ -41,8 +41,7 @@ def quote(guests: int, *, context):
 @tool(
     kind=ToolKind.ACTION,
     enabled=lambda ctx: ctx.get("edit", True),
-    preview=quote,
-    preview_in_chat=True,
+    preview_in_chat=quote,
 )
 def update(guests: int, *, expected_version, context, idempotency_key):
     context.setdefault("keys", []).append(idempotency_key)
@@ -340,7 +339,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                 },
             )
 
-        @tool(kind=ToolKind.ACTION, preview=preview, preview_in_chat=True)
+        @tool(kind=ToolKind.ACTION, preview_in_chat=preview)
         def change(booking: str, guests: int, *, expected_version):
             current = bookings[booking]
             self.assertEqual(expected_version, f"{booking}-{current['version']}")
@@ -461,8 +460,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         @tool(
             kind=ToolKind.ACTION,
             enabled=lambda ctx: ctx.get("edit", True),
-            preview=quote,
-            preview_in_chat=True,
+            preview_in_chat=quote,
             to_model_output=lambda receipt: receipt.split(":")[0],
         )
         def change(guests: int, *, expected_version, context):
@@ -545,7 +543,12 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         def quote(cursor: str):
             self.fail("Registration must not call the preview")
 
-        @tool(kind=ToolKind.ACTION, preview=quote, preview_in_chat=True)
+        with self.assertRaises(TypeError):
+            tool(preview=quote, preview_in_chat=quote)
+        with self.assertRaises(TypeError):
+            tool(preview_in_chat=True)
+
+        @tool(kind=ToolKind.ACTION, preview_in_chat=quote)
         def change(cursor: str, *, expected_version):
             self.fail("Registration must not change anything")
 
@@ -557,7 +560,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         def quote(count: int):
             return {"revision": "1", "summary": "Add stock", "changes": {"stock": {"before": 1, "after": 1 + count}}}
 
-        @tool(kind=ToolKind.ACTION, preview=quote, preview_in_chat=True)
+        @tool(kind=ToolKind.ACTION, preview_in_chat=quote)
         def add(count: int, *, expected_version):
             self.fail("Registration must not write")
 
@@ -565,7 +568,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             Agent(None, tools=[add])
 
     async def test_automatic_preview_inherits_access_and_requires_no_journal_to_quote(self):
-        @tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx["edit"], preview=quote, preview_in_chat=True)
+        @tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx["edit"], preview_in_chat=quote)
         def change(guests: int, *, expected_version):
             self.fail("A quote must not write")
 
@@ -591,7 +594,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         agent = Agent(None, tools=[change])
         self.assertIn("preview_" + "x" * 56, agent._operations.specs)
 
-        @tool(kind=ToolKind.ACTION, preview=quote, preview_in_chat=True)
+        @tool(kind=ToolKind.ACTION, preview_in_chat=quote)
         def another(guests: int, *, expected_version):
             self.fail("Duplicate registration")
 
@@ -604,7 +607,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         def price(guests: int):
             self.fail("Listing must not run a preview")
 
-        @tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx["edit"], preview=price, preview_in_chat=True)
+        @tool(kind=ToolKind.ACTION, enabled=lambda ctx: ctx["edit"], preview_in_chat=price)
         def change(guests: int, *, expected_version):
             self.fail("Listing must not write")
 

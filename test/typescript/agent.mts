@@ -12,6 +12,19 @@ export const tools = {
     execute: ({ sku }, { context }: ToolContext<{ count(sku: string): number }>) => context.count(sku),
   }),
 };
+tools.inventory({ sku: 'red' }, { context: { count: () => 1 } }) satisfies Promise<number>;
+// @ts-expect-error A standalone read still needs its declared services.
+tools.inventory({ sku: 'red' });
+// @ts-expect-error Direct input is checked against the same schema.
+tools.inventory({ sku: 1 }, { context: { count: () => 1 } });
+const quoteChange = tool({
+  description: 'Change party size',
+  inputSchema: z.object({ guests: z.int() }),
+  previewInChat: ({ guests }) => ({ revision: '1', summary: guests.toFixed(), changes: {} }),
+  execute: ({ guests }, { expectedVersion }) => guests + expectedVersion.length,
+});
+// @ts-expect-error A shared preview is still an action, never a standalone read.
+quoteChange({ guests: 2 });
 export const options = { model: provider, tools };
 function onEvent(event: import('@agent-inside/core').AgentEvent) {
   if (event.type === 'tool.completed') {
@@ -115,7 +128,7 @@ const badRegistration = { model: provider, maxSteps: 1 };
 // @ts-expect-error The registration cannot own step ceilings.
 createAgent(badRegistration);
 declare const conversations: Required<import('@agent-inside/core').ThreadStore>;
-const storage = { conversations };
+const storage = conversations;
 const interrupts = { version: '1' } as const;
 const decision = { interruptId: 'i', approved: false };
 const shape = { output: z.object({ total: z.number() }) };
@@ -135,7 +148,7 @@ const protectedOptions = {
     ...{ reserve: tool(action) },
   },
 };
-const approvalAgent = createAgent({ ...protectedOptions, storage: { ...storage, ...interrupts } });
+const approvalAgent = createAgent({ ...protectedOptions, storage, ...interrupts });
 const approval = approvalAgent.thread();
 approvalAgent.handle(new Request('https://app.test'), { context, threadId });
 function forward(...args: Parameters<typeof screenClient.send>) {
@@ -172,15 +185,16 @@ const plain = {
 // @ts-expect-error No approval configured.
 createAgent(plain).thread().resume(decision);
 // @ts-expect-error Versioned approvals require actions.
-createAgent({ ...plain, storage: { ...storage, ...interrupts } });
+createAgent({ ...plain, storage, ...interrupts });
 // @ts-expect-error No tool catalog.
-createAgent({ model: provider, storage: { ...storage, ...interrupts } });
+createAgent({ model: provider, storage, ...interrupts });
 // @ts-expect-error Approval belongs to the tool.
-createAgent({ ...protectedOptions, storage: { ...storage, ...interrupts, requireApproval: true } });
+createAgent({ ...protectedOptions, storage, ...interrupts, requireApproval: true });
 const all = createAgent({
   ...plain,
   tools: { ...plain.tools, reserve: tool(action) },
-  storage: { ...storage, ...interrupts },
+  storage,
+  ...interrupts,
 }).thread();
 all.resume(decision);
 const billing = { context };
@@ -203,7 +217,8 @@ createAgent({ model: provider, budget: misplacedBudget });
 agent.run('red', { ...settings, budget: misplacedBudget });
 export const sdkModel = 'example/model';
 const retained = createAgent({
-  storage: { ...storage, ...interrupts },
+  storage,
+  ...interrupts,
   model: sdkModel,
   tools: { stock: { tool: plain.tools.stock, retain: () => undefined }, reserve: tool(action) },
 });
@@ -267,32 +282,32 @@ const misplacedTranscript = { model: provider, transcript: {} };
 // @ts-expect-error Only an HTTP handler accepts a transcript.
 createAgent(misplacedTranscript);
 // @ts-expect-error Unknown execution keys must not silently select a default TTL.
-createAgent({ ...plain, storage: { ...storage, ...interrupts, ttl: 1 } });
+createAgent({ ...plain, storage, ...interrupts, ttl: 1 });
 const historyOptions = { model: provider, storage } satisfies import('@agent-inside/core').AgentOptions;
 createAgent(historyOptions).run('red');
-createAgent({ model: provider, storage: { conversations, version: undefined } }).run('red');
-const versioned = { conversations, version: '1' };
+createAgent({ model: provider, storage: conversations, version: undefined }).run('red');
+const versioned = { storage, version: '1' };
 const registered: import('@agent-inside/core').AgentStorage = versioned;
-const stored = createAgent({ ...protectedOptions, storage: registered });
+const stored = createAgent({ ...protectedOptions, ...registered });
 (await stored.run('red', { context })).threadId satisfies string;
 stored.thread().resume(decision, { context });
 declare const uncertain: import('@agent-inside/core').AgentStorage;
-const mixed = createAgent({ ...protectedOptions, storage: uncertain });
+const mixed = createAgent({ ...protectedOptions, ...uncertain });
 (await mixed.run('red', { context })).threadId satisfies string | null;
 // @ts-expect-error A versioned agent owns its history.
 mixed.run('red', { context, prior: [] });
-createAgent({ ...protectedOptions, storage: uncertain }).handle(new Request('https://app.test'), {
+createAgent({ ...protectedOptions, ...uncertain }).handle(new Request('https://app.test'), {
   context,
   // @ts-expect-error A versioned request cannot opt out of a thread.
   threadId: null,
 });
-declare const readOnly: typeof options | (typeof options & { storage: typeof versioned });
+declare const readOnly: typeof options | (typeof options & typeof versioned);
 // @ts-expect-error A read-only catalog cannot enable approvals in either branch.
 createAgent(readOnly);
-declare const optionalVersion: typeof options & { storage?: typeof versioned };
+declare const optionalVersion: typeof options & Partial<typeof versioned>;
 // @ts-expect-error Optional storage must still match the available tools.
 createAgent(optionalVersion);
-declare const mixedCatalog: (typeof plain | typeof protectedOptions) & { storage: typeof versioned };
+declare const mixedCatalog: (typeof plain | typeof protectedOptions) & typeof versioned;
 // @ts-expect-error Every possible versioned catalog needs an action.
 createAgent(mixedCatalog);
 
@@ -308,7 +323,7 @@ export function forwardProtected(o: typeof options) {
 }
 const invalidAuth = { ...options, execution: { ...interrupts, ttl: 1 }, storage };
 // @ts-expect-error Versioned threads reject the same unknown execution keys.
-createAgent({ ...options, storage: { ...storage, ...invalidAuth.execution } });
+createAgent({ ...options, storage, ...invalidAuth.execution });
 
 interface Answer {
   count: number;
@@ -423,18 +438,18 @@ agent.run('stock', { context: async () => context, limits: { tokenBudget: contex
 agent.run('stock', { context: async () => ({}) });
 
 const widened: import('@agent-inside/core').Tools<object> = { reserve: tool(action) };
-const dynamic = createAgent({ model: provider, tools: widened, storage: { ...storage, ...interrupts } });
+const dynamic = createAgent({ model: provider, tools: widened, storage, ...interrupts });
 dynamic.thread().resume(decision);
 
 const indexed: typeof plain.tools & Record<`action_${string}`, typeof protectedOptions.tools.reserve> = plain.tools;
-const indexedThread = createAgent({ model: provider, tools: indexed, storage: { ...storage, ...interrupts } }).thread();
+const indexedThread = createAgent({ model: provider, tools: indexed, storage, ...interrupts }).thread();
 indexedThread.resume(decision);
 
 const selected = useSdk ? tool(action) : plain.tools.stock;
-const conditional = createAgent({ model: provider, tools: { selected }, storage: { ...storage, ...interrupts } });
+const conditional = createAgent({ model: provider, tools: { selected }, storage, ...interrupts });
 const conditionalThread = conditional.thread();
 conditionalThread.resume(decision);
-createAgent({ model: provider, tools: { selected, reserve: tool(action) }, storage: { ...storage, ...interrupts } })
+createAgent({ model: provider, tools: { selected, reserve: tool(action) }, storage, ...interrupts })
   .thread()
   .resume(decision);
 
@@ -442,7 +457,8 @@ const scopedTools: import('@agent-inside/core').Tools<typeof context> = protecte
 const scopedThread = createAgent({
   model: provider,
   tools: scopedTools,
-  storage: { ...storage, ...interrupts },
+  storage,
+  ...interrupts,
 }).thread();
 scopedThread.resume(decision, { context });
 // @ts-expect-error A dynamic catalog must retain the required application context.

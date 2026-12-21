@@ -220,7 +220,7 @@ for (const channel of ['sdk', 'workers'])
       const log = [],
         writes = [],
         lookups = [];
-      const storage = { conversations: lockedStore() };
+      const storage = lockedStore();
       const action = tool({
         enabled: true,
         kind: 'action',
@@ -245,7 +245,8 @@ for (const channel of ['sdk', 'workers'])
         return createAgent({
           model: channel === 'workers' ? reservationProvider(log) : sdkOptions(reservationProvider(log)),
           tools,
-          storage: { ...storage, version: '1' },
+          storage,
+          version: '1',
         });
       }
       const owner = {};
@@ -275,7 +276,7 @@ for (const channel of ['sdk', 'workers'])
     {
       test('contract change with an unchanged preview rejects prior consent', async () => {
         const { before, after, errorCode, writeCount } = approval.contractChange;
-        const storage = { conversations: lockedStore() };
+        const storage = lockedStore();
 
         let writes = 0;
         const action = tool({
@@ -293,7 +294,8 @@ for (const channel of ['sdk', 'workers'])
           return createAgent({
             model: channel === 'workers' ? provider : sdkOptions(provider),
             tools: { [approval.tool]: action },
-            storage: { ...storage, version },
+            storage,
+            version,
           });
         }
         const first = connect(before).thread();
@@ -340,7 +342,8 @@ for (const channel of ['sdk', 'workers'])
         const agent = createAgent({
           model: channel === 'workers' ? provider : sdkOptions(provider),
           tools: { [approval.tool]: action },
-          storage: { conversations: lockedStore(), version: '1' },
+          storage: lockedStore(),
+          version: '1',
         });
 
         const thread = agent.thread();
@@ -407,7 +410,8 @@ for (const mode of ['dynamic', 'implicit', 'cancel']) {
           },
         }),
       },
-      storage: { conversations: lockedStore(), version: '1' },
+      storage: lockedStore(),
+      version: '1',
     });
     const thread = agent.thread();
     const first = await thread.run('Update reservation', { signal: controller.signal });
@@ -450,7 +454,8 @@ for (const mode of ['revoked', 'conflict', 'failed_refresh']) {
           },
         }),
       },
-      storage: { conversations: lockedStore(), version: '1' },
+      storage: lockedStore(),
+      version: '1',
     });
     const context = async () => (active ? {} : null);
     const thread = agent.thread();

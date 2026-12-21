@@ -103,8 +103,7 @@ const updateBooking = tool({
   description: 'Change the party size of the selected booking',
   inputSchema: z.strictObject({ guests: z.int().min(1) }),
   outputSchema: z.object({ guests: z.int(), totalJPY: z.int() }),
-  previewInChat: true,
-  async preview({ guests }, { context }: BookingContext) {
+  async previewInChat({ guests }, { context }: BookingContext) {
     const { revision, date, current, totalJPY } = await context.booking.quote(guests);
     return {
       revision, summary: `Change the booking for ${date}?`,
@@ -135,7 +134,7 @@ and apply the change once per idempotency key in the same transaction.
 The service returns the confirmed guest count and total in yen. Only those
 two fields of the receipt are projected for output validation.
 
-With `previewInChat: true`, a price question uses a read with the same input
+With `previewInChat: quote`, a price question uses a read with the same input
 and `enabled` rule. It returns only `summary`, `changes` and `warnings`.
 The read never consumes approval or calls `execute`. Give the preview
 read-only services. Include only fields the caller and model may see.

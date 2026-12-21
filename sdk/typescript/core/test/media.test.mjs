@@ -41,13 +41,11 @@ function setup(configure = () => {}) {
     provider,
 
     storage: {
-      conversations: {
-        async load() {
-          loads++;
-          return saved.at(-1);
-        },
-        save: async (_, value) => saved.push(value),
+      async load() {
+        loads++;
+        return saved.at(-1);
       },
+      save: async (_, value) => saved.push(value),
     },
   });
   return { agent, calls, decisions, saved, events, loads: () => loads };
@@ -180,7 +178,7 @@ test('versioned actions reject attachments before generation or dispatch', async
   const thread = createAgent({
     provider: actionSdk(log),
     tools: { reserve },
-    storage: { conversations: lockedStore() },
+    storage: lockedStore(),
     execution: { version: '1' },
   }).thread();
   await assert.rejects(

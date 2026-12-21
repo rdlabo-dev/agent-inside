@@ -274,11 +274,9 @@ for (const kind of ['sdk', 'workers']) {
     const agent = createAgent({
       provider,
       storage: {
-        conversations: {
-          async load() {},
-          async save() {
-            saves++;
-          },
+        async load() {},
+        async save() {
+          saves++;
         },
       },
     });
@@ -299,14 +297,12 @@ for (const kind of ['sdk', 'workers']) {
     const agent = createAgent({
       provider,
       storage: {
-        conversations: {
-          async load() {
-            timeout.abort();
-            accepted = stream.steer('change quantity');
-          },
-          async save() {
-            throw Error();
-          },
+        async load() {
+          timeout.abort();
+          accepted = stream.steer('change quantity');
+        },
+        async save() {
+          throw Error();
         },
       },
     });
@@ -347,16 +343,14 @@ test('registration settings cannot silently disappear on threads or runs', async
     saves = 0;
   const agent = createAgent({
     provider,
-    storage: {
-      get conversations() {
-        reads++;
-        return {
-          async load() {},
-          async save() {
-            saves++;
-          },
-        };
-      },
+    get storage() {
+      reads++;
+      return {
+        async load() {},
+        async save() {
+          saves++;
+        },
+      };
     },
   });
   for (const key of ['storage', 'tools']) {
@@ -374,7 +368,7 @@ test('registration settings cannot silently disappear on threads or runs', async
 test('incomplete persistent adapters fail before a request', () => {
   const { provider } = setup('sdk');
   for (const key of ['conversations', 'artifacts', 'usage', 'modelHistory'])
-    assert.throws(() => register({ model: sdkOptions(provider), storage: { [key]: {} } }), new RegExp(key));
+    assert.throws(() => register({ model: sdkOptions(provider), [key]: {} }), new RegExp(key));
 });
 
 test('invalid limits fail before classification or generation', async () => {
@@ -420,7 +414,7 @@ for (const kind of ['workers', 'sdk']) {
     const events = [];
     const agent = createAgent({
       provider,
-      storage: { conversations: { load: unexpected, save: unexpected, withLock: unexpected } },
+      storage: { load: unexpected, save: unexpected, withLock: unexpected },
     });
     const config = { onEvent: event => events.push(event) };
     const stream = agent.runStreamed('hi', config);
@@ -448,7 +442,7 @@ test('a history-free request cannot bypass a revoked grant or opt out of durable
   const denied = await agent.run('hi', { context: async () => null });
   assert.equal(denied.errorCode, 'forbidden');
   assert.equal(denied.threadId, null);
-  const storage = { conversations: { load: assert.fail, save: assert.fail, withLock: assert.fail } };
+  const storage = { load: assert.fail, save: assert.fail, withLock: assert.fail };
   const stock = tool({
     kind: ToolKind.Action,
     approval: 'not_required',

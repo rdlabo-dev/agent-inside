@@ -7,6 +7,8 @@ The external assistant supplies its own model. Your app serves the same
 
 ## Share a lookup
 
+In `first.mjs`, add `enabled: true` inside `tables: tool({ ... })` for this public venue. Chat alone needs no MCP grant. Add `outputSchema: z.array(z.string())` to publish the return schema.
+
 Import `tools` from [first.mjs](README.md#ask-about-a-table). This skips
 chat and model setup. The checkout already includes MCP. In an app using
 published packages, install `@agent-inside/mcp` at the exact version of

@@ -12,7 +12,7 @@ from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
 import httpx2
-from agent_inside import Agent
+from agent_inside import Agent, tool
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from starlette.applications import Starlette
@@ -73,6 +73,7 @@ class Guides(unittest.IsolatedAsyncioTestCase):
 
     async def test_same_lookup_in_chat_and_mcp(self):
         first = example("README", "Ask about a table")
+        first.tools = [tool(enabled=True)(first.tables)]
         with patch.dict(sys.modules, first=first):
             app = example("mcp", "Share a lookup").app
         lookups = CONVERSATION["lookups"]

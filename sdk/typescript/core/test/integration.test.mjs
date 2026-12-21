@@ -62,7 +62,7 @@ test('input refinements reject invalid reads before execution', async () => {
 });
 
 test('shared storage restores threads and model counts separately from server-only traces', async () => {
-  const storage = { conversations: memoryThreadStore() };
+  const storage = memoryThreadStore();
 
   const model = { ...provider(), models };
   const first = await createAgent({ model, storage })

@@ -48,7 +48,8 @@ const reserve = tool({
 const agent = createAgent({
   model: sdkOptions(actionSdk([])),
   tools: { reserve },
-  storage: { conversations, version: '1' },
+  storage: conversations,
+  version: '1',
 });
 
 async function handler(event) {

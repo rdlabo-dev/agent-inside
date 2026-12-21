@@ -59,19 +59,17 @@ export async function seed(task) {
   };
   const replies = task.history.map(([, text]) => text);
   const model = sdkOptions(replay({ next: () => ({ text: replies.shift() }) }));
-  const thread = createAgent({ model, storage: { conversations } }).thread();
+  const thread = createAgent({ model, storage: conversations }).thread();
   for (const [prompt, answer] of task.history) {
     if ((await thread.run(prompt)).text !== answer) throw Error('Failed to seed history');
   }
   return {
     id: thread.id,
     storage: {
-      conversations: {
-        async load() {
-          return wire;
-        },
-        async save() {},
+      async load() {
+        return wire;
       },
+      async save() {},
     },
   };
 }

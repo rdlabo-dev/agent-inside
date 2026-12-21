@@ -12,7 +12,7 @@
 type BoundTools<T extends Tools, P extends boolean = false> = {
   readonly [K in keyof T]: T[K] extends { hasPreview: boolean }
     ? T[K]
-    : T[K] & Direct<T[K], P> & ReturnType<typeof bindEntry>;
+    : T[K] & Direct<T[K], P> & ReturnType<typeof bindEntry>['bound'];
 };
 ```
 

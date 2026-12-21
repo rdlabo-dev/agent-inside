@@ -22,25 +22,26 @@ async function consume({ events, result }) {
 }
 
 test('storage rejects unsupported settings', () => {
-  const configure = storage => createAgent({ ...sdkOptions(provider), tools, storage });
+  const configure = settings =>
+    createAgent(
+      Object.assign(Object.create(Object.getPrototypeOf(settings)), sdkOptions(provider), { tools }, settings),
+    );
   const conversations = { load: assert.fail, save: assert.fail };
   for (const key of ['requireApproval', 'checkpoints', 'limits', 'budget', 'usage', 'modelHistory']) {
-    assert.throws(() => configure({ conversations, [key]: true }), new RegExp(key));
+    assert.throws(() => configure({ storage: conversations, [key]: true }), new RegExp(key));
   }
-  const inherited = Object.assign(Object.create({ requireApproval: true }), { conversations });
+  const inherited = Object.assign(Object.create({ requireApproval: true }), { storage: conversations });
   assert.throws(() => configure(inherited), /requireApproval/);
 });
 
 test('new and reopened handles serialize through the same stored history', async () => {
   const rows = new Map();
   const storage = {
-    conversations: {
-      async load(key) {
-        return rows.get(key);
-      },
-      async save(key, state) {
-        rows.set(key, state);
-      },
+    async load(key) {
+      return rows.get(key);
+    },
+    async save(key, state) {
+      rows.set(key, state);
     },
   };
   const agent = createAgent({ ...sdkOptions(provider), tools, storage });
@@ -130,7 +131,7 @@ test('a step limit is distinguishable from a provider failure', async () => {
 test('bounded memory evicts by last successful save and never silently restarts a thread', async () => {
   const { memoryThreadStore } = await import('@agent-inside/core');
   assert.throws(() => memoryThreadStore(0), RangeError);
-  const agent = createAgent({ ...sdkOptions(provider), tools, storage: { conversations: memoryThreadStore(2) } });
+  const agent = createAgent({ ...sdkOptions(provider), tools, storage: memoryThreadStore(2) });
   const first = await agent.thread().run('red');
   const second = await agent.thread().run('blue');
   await agent.thread({ id: first.threadId }).run('blue');
@@ -148,8 +149,7 @@ test('a fresh agent restores the file store only for the original owner and tool
   const { join } = await import('node:path');
   const directory = await mkdtemp(join(tmpdir(), 'agent-inside-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const open = async () =>
-    createAgent({ ...sdkOptions(provider), tools, storage: { conversations: await fileThreads(directory) } });
+  const open = async () => createAgent({ ...sdkOptions(provider), tools, storage: await fileThreads(directory) });
   const options = {};
   const first = await (await open()).thread(options).run('red');
   const agent = await open();
@@ -196,7 +196,7 @@ test('separate store instances lock the entire turn under the opaque conversatio
         rows.set(key, state);
       },
     };
-    return createAgent({ ...sdkOptions(provider), tools, storage: { conversations } });
+    return createAgent({ ...sdkOptions(provider), tools, storage: conversations });
   }
   const a = connect(),
     b = connect();
@@ -229,7 +229,7 @@ test('a lock failure cannot replay tools or discard billed usage', async () => {
       return run();
     },
   };
-  const agent = createAgent({ ...sdkOptions(provider), tools, storage: { conversations } });
+  const agent = createAgent({ ...sdkOptions(provider), tools, storage: conversations });
   const turn = await agent.thread().run('red');
   assert.equal(turn.errorCode, 'internal_error');
   assert.ok(turn.usage.totalTokens > 0);
@@ -261,7 +261,7 @@ test('stored agents reject removed identity settings before any read or write', 
       touched++;
     },
   };
-  const agent = createAgent({ ...sdkOptions(provider), tools, storage: { conversations } });
+  const agent = createAgent({ ...sdkOptions(provider), tools, storage: conversations });
   assert.throws(() => agent.thread({ scope: ['old'] }), /scope/);
   for (const turn of [await agent.run('red'), await consume(agent.runStreamed('blue'))]) {
     assert.equal(turn.finishReason, FinishReason.Completed);
@@ -291,7 +291,7 @@ test('a manual context change hides earlier results before the next generation',
 
 test('a fixed catalog change also isolates history without any enabled predicates', async () => {
   const rows = new Map();
-  const storage = { conversations: { load: async k => rows.get(k), save: async (k, v) => rows.set(k, v) } };
+  const storage = { load: async k => rows.get(k), save: async (k, v) => rows.set(k, v) };
 
   const stock = tool({
     kind: ToolKind.Read,
@@ -366,7 +366,7 @@ test('a portable read named other runs once and supplies the answer', async () =
 
 test('locked threads expose resume only for catalogs with actions', async () => {
   const { lockedStore } = await import('./action-fixture.mjs');
-  const storage = { conversations: lockedStore() };
+  const storage = lockedStore();
   const owner = {};
   const options = sdkOptions(provider);
   const reserve = tool({
@@ -375,16 +375,17 @@ test('locked threads expose resume only for catalogs with actions', async () => 
     preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
     execute: assert.fail,
   });
-  const configure = storage => createAgent({ ...options, tools: { reserve }, storage });
-  assert.equal(typeof configure({ ...storage, version: 'v1' }).thread(owner).resume, 'function');
-  assert.equal(typeof configure({ ...storage, version: undefined }).run, 'function');
-  assert.throws(() => configure({ ...storage, ttlMs: 1 }), /version/);
-  assert.throws(() => configure({ ...storage, version: 'v1', checkpoints: true }), /checkpoints/);
+  const configure = storage => createAgent({ ...options, tools: { reserve }, ...storage });
+  assert.equal(typeof configure({ storage, version: 'v1' }).thread(owner).resume, 'function');
+  assert.equal(typeof configure({ storage, version: undefined }).run, 'function');
+  assert.throws(() => configure({ storage, ttlMs: 1 }), /version/);
+  assert.throws(() => configure({ storage, version: 'v1', checkpoints: true }), /checkpoints/);
   assert.throws(
     () =>
       createAgent({
         ...options,
-        storage: { ...storage, version: 'v1' },
+        storage,
+        version: 'v1',
         tools: {
           stock: tool({ description: 'Stock', execute: () => 1 }),
         },

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
-import { bindTools } from '@agent-inside/core/tools';
 import { createAgent } from '@agent-inside/core';
 import { offlineProvider } from '../examples/typescript/support/local-provider.mjs';
 import { createMcpServer } from '@agent-inside/mcp';
@@ -52,7 +51,9 @@ test('quickstart lookup agrees across direct calls, chat and MCP without a live 
   });
   const module = quickstart();
   const { tools } = await import('data:text/javascript,' + encodeURIComponent(module));
-  const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
+  const shared = module.replace('tables: tool({', 'tables: tool({ enabled:true, outputSchema:z.array(z.string()),');
+  const { tools: granted } = await import('data:text/javascript,' + encodeURIComponent(shared));
+  const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools: granted });
   const client = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => client.close());
   await client.connect(
@@ -86,7 +87,7 @@ test('quickstart lookup agrees across direct calls, chat and MCP without a live 
     const turn = await thread.run(prompts[index]);
     assert.equal(turn.finishReason, 'completed');
     assert.equal(turn.text, times.join(' or '));
-    assert.deepEqual(await bindTools(tools).tables({ guests }), times);
+    assert.deepEqual(await tools.tables({ guests }), times);
     const reply = await client.callTool({ name: 'tables', arguments: { guests } });
     assert.deepEqual(reply.structuredContent, times);
     index++;

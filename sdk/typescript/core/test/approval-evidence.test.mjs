@@ -46,7 +46,7 @@ for (const workers of [false, true])
         },
       });
       function build() {
-        return createAgent({ model, tools: { update }, storage: { conversations: store, version: '1' } });
+        return createAgent({ model, tools: { update }, storage: store, version: '1' });
       }
       const options = {};
       let thread = build().thread(options);

@@ -1,6 +1,6 @@
 # Cloudflare AI
 
-Copy the `venue` and `tools` definitions and their `tool`, `bindTools` and Zod imports from the
+Copy the `venue` and `tools` definitions and their `tool` and Zod imports from the
 [table lookup](../README.md#ask-about-a-table) into your Worker. Omit the Node.js demo and OpenRouter setup.
 
 ## Direct binding

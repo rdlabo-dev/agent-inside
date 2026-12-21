@@ -293,477 +293,6 @@ readonly warnings?: readonly string[];
 
 ---
 
-### PortableRead
-
-A read registered with tool() that retains its input schema, result type and required context.
-
-#### Extends
-
-- [`ToolOperation`](#tooloperation)\<`C`\>
-
-#### Type Parameters
-
-| Type Parameter                                                | Default type |
-| ------------------------------------------------------------- | ------------ |
-| <a id="type-parameter-c-2"></a> `C` _extends_ `object`        | -            |
-| <a id="type-parameter-value"></a> `Value`                     | -            |
-| <a id="type-parameter-s"></a> `S` _extends_ `ToolInput`       | `ToolInput`  |
-| <a id="type-parameter-paged"></a> `Paged` _extends_ `boolean` | `boolean`    |
-
-#### Properties
-
-##### \[publicOutput\]?
-
-```ts
-readonly [publicOutput]?: () => Record<string, unknown> | undefined;
-```
-
-###### Returns
-
-`Record`\<`string`, `unknown`\> \| `undefined`
-
-###### Inherited from
-
-[`ToolOperation`](#tooloperation).[`[publicOutput]`](#publicoutput-1)
-
-##### \[readDefinition\]
-
-```ts
-readonly [readDefinition]: true;
-```
-
-##### \[readInput\]?
-
-```ts
-readonly [readInput]?: object;
-```
-
-###### paged
-
-```ts
-paged: Paged;
-```
-
-###### schema
-
-```ts
-schema: S;
-```
-
-###### value
-
-```ts
-value: Value;
-```
-
-##### \[requiresContext\]?
-
-```ts
-readonly [requiresContext]?: (context: C) => void;
-```
-
-###### Parameters
-
-| Parameter | Type |
-| --------- | ---- |
-| `context` | `C`  |
-
-###### Returns
-
-`void`
-
-###### Inherited from
-
-[`ToolOperation`](#tooloperation).[`[requiresContext]`](#requirescontext-1)
-
-##### title?
-
-```ts
-readonly title?: string;
-```
-
-###### Inherited from
-
-[`ToolOperation`](#tooloperation).[`title`](#title-2)
-
-#### Methods
-
-##### \[bind\]()
-
-```ts
-[bind](name: string, io: SchemaView):
-  | {
-  approval?: undefined;
-  description: string;
-  execute: (call: ToolCall, ctx: unknown) => Promise<
-     | {
-     proposal: {
-        args: object & object;
-        name: string;
-     };
-     status: "proposed";
-   }
-    | undefined>;
-  kind?: undefined;
-  name: string;
-  needsApproval?: undefined;
-  operationKind: Proposal;
-  paginate?: undefined;
-  parameters: object;
-  preview?: undefined;
-  strict: boolean;
-  validate: (call: ToolCall, invalid?: (fields: string[]) => void) => boolean | Promise<boolean>;
-}
-  | {
-  approval?: undefined;
-  description: string;
-  hasPreview?: boolean;
-  kind?: undefined;
-  name: string;
-  needsApproval?: undefined;
-  operationKind: Action;
-  paginate?: undefined;
-  parameters: object;
-  preview?: undefined;
-  strict: boolean;
-  validate: (call: ToolCall, invalid?: (fields: string[]) => void) => boolean | Promise<boolean>;
-  execute(call: ToolCall, ctx: unknown): Promise<
-     | {
-     proposal: {
-        args: object & object;
-        name: string;
-     };
-     status: "confirmation_required";
-   }
-     | {
-     result: unknown;
-     status: "completed";
-   }
-    | undefined>;
-}
-  | ReadTool & object;
-```
-
-###### Parameters
-
-| Parameter | Type         |
-| --------- | ------------ |
-| `name`    | `string`     |
-| `io`      | `SchemaView` |
-
-###### Returns
-
-###### Type Literal
-
-```ts
-{
-  approval?: undefined;
-  description: string;
-  execute: (call: ToolCall, ctx: unknown) => Promise<
-     | {
-     proposal: {
-        args: object & object;
-        name: string;
-     };
-     status: "proposed";
-   }
-    | undefined>;
-  kind?: undefined;
-  name: string;
-  needsApproval?: undefined;
-  operationKind: Proposal;
-  paginate?: undefined;
-  parameters: object;
-  preview?: undefined;
-  strict: boolean;
-  validate: (call: ToolCall, invalid?: (fields: string[]) => void) => boolean | Promise<boolean>;
-}
-```
-
-###### approval?
-
-```ts
-approval?: undefined;
-```
-
-###### description
-
-```ts
-description: string;
-```
-
-###### execute
-
-```ts
-execute: (call: ToolCall, ctx: unknown) =>
-  Promise<
-    | {
-        proposal: {
-          args: object & object;
-          name: string;
-        };
-        status: 'proposed';
-      }
-    | undefined
-  >;
-```
-
-###### Parameters
-
-| Parameter | Type       |
-| --------- | ---------- |
-| `call`    | `ToolCall` |
-| `ctx`     | `unknown`  |
-
-###### Returns
-
-`Promise`\<
-\| \{
-`proposal`: \{
-`args`: `object` & `object`;
-`name`: `string`;
-\};
-`status`: `"proposed"`;
-\}
-\| `undefined`\>
-
-###### kind?
-
-```ts
-kind?: undefined;
-```
-
-###### name
-
-```ts
-name: string;
-```
-
-###### needsApproval?
-
-```ts
-needsApproval?: undefined;
-```
-
-###### operationKind
-
-```ts
-operationKind: Proposal;
-```
-
-###### paginate?
-
-```ts
-paginate?: undefined;
-```
-
-###### parameters
-
-```ts
-parameters: object;
-```
-
-###### preview?
-
-```ts
-preview?: undefined;
-```
-
-###### strict
-
-```ts
-strict: boolean;
-```
-
-###### validate
-
-```ts
-validate: (call: ToolCall, invalid?: (fields: string[]) => void) => boolean | (Promise<boolean>);
-```
-
-Validate the proposed call and optionally report invalid fields.
-
-###### Parameters
-
-| Parameter  | Type                             |
-| ---------- | -------------------------------- |
-| `call`     | `ToolCall`                       |
-| `invalid?` | (`fields`: `string`[]) => `void` |
-
-###### Returns
-
-`boolean` \| `Promise`\<`boolean`\>
-
----
-
-###### Type Literal
-
-```ts
-{
-  approval?: undefined;
-  description: string;
-  hasPreview?: boolean;
-  kind?: undefined;
-  name: string;
-  needsApproval?: undefined;
-  operationKind: Action;
-  paginate?: undefined;
-  parameters: object;
-  preview?: undefined;
-  strict: boolean;
-  validate: (call: ToolCall, invalid?: (fields: string[]) => void) => boolean | Promise<boolean>;
-  execute(call: ToolCall, ctx: unknown): Promise<
-     | {
-     proposal: {
-        args: object & object;
-        name: string;
-     };
-     status: "confirmation_required";
-   }
-     | {
-     result: unknown;
-     status: "completed";
-   }
-    | undefined>;
-}
-```
-
-###### approval?
-
-```ts
-approval?: undefined;
-```
-
-###### description
-
-```ts
-description: string;
-```
-
-###### hasPreview?
-
-```ts
-hasPreview?: boolean = !!options.preview;
-```
-
-###### kind?
-
-```ts
-kind?: undefined;
-```
-
-###### name
-
-```ts
-name: string;
-```
-
-###### needsApproval?
-
-```ts
-needsApproval?: undefined;
-```
-
-###### operationKind
-
-```ts
-operationKind: Action;
-```
-
-###### paginate?
-
-```ts
-paginate?: undefined;
-```
-
-###### parameters
-
-```ts
-parameters: object;
-```
-
-###### preview?
-
-```ts
-preview?: undefined;
-```
-
-###### strict
-
-```ts
-strict: boolean;
-```
-
-###### validate
-
-```ts
-validate: (call: ToolCall, invalid?: (fields: string[]) => void) => boolean | (Promise<boolean>);
-```
-
-Validate the proposed call and optionally report invalid fields.
-
-###### Parameters
-
-| Parameter  | Type                             |
-| ---------- | -------------------------------- |
-| `call`     | `ToolCall`                       |
-| `invalid?` | (`fields`: `string`[]) => `void` |
-
-###### Returns
-
-`boolean` \| `Promise`\<`boolean`\>
-
-###### execute()
-
-```ts
-execute(call: ToolCall, ctx: unknown): Promise<
-  | {
-  proposal: {
-     args: object & object;
-     name: string;
-  };
-  status: "confirmation_required";
-}
-  | {
-  result: unknown;
-  status: "completed";
-}
-| undefined>;
-```
-
-###### Parameters
-
-| Parameter | Type       |
-| --------- | ---------- |
-| `call`    | `ToolCall` |
-| `ctx`     | `unknown`  |
-
-###### Returns
-
-`Promise`\<
-\| \{
-`proposal`: \{
-`args`: `object` & `object`;
-`name`: `string`;
-\};
-`status`: `"confirmation_required"`;
-\}
-\| \{
-`result`: `unknown`;
-`status`: `"completed"`;
-\}
-\| `undefined`\>
-
----
-
-`ReadTool` & `object`
-
-###### Inherited from
-
-[`ToolOperation`](#tooloperation).[`[bind]`](#bind-1)
-
----
-
 ### StreamedRun
 
 A running turn with optional progress events, controls and an independently awaitable result.
@@ -874,7 +403,7 @@ await thread.resume({ interruptId, approved }, options);
 
 | Type Parameter                                         | Default type |
 | ------------------------------------------------------ | ------------ |
-| <a id="type-parameter-c-3"></a> `C` _extends_ `object` | `object`     |
+| <a id="type-parameter-c-2"></a> `C` _extends_ `object` | `object`     |
 | <a id="type-parameter-e-1"></a> `E` _extends_ `Mode`   | `undefined`  |
 
 #### Properties
@@ -967,7 +496,7 @@ Private application services, call ID and optional cancellation and progress cha
 
 | Type Parameter                      |
 | ----------------------------------- |
-| <a id="type-parameter-c-4"></a> `C` |
+| <a id="type-parameter-c-3"></a> `C` |
 
 #### Properties
 
@@ -1026,15 +555,11 @@ Provider call ID, or a fresh ID for a local invocation.
 
 A reusable tool definition that receives its name from the key in the application's tool map.
 
-#### Extended by
-
-- [`PortableRead`](#portableread)
-
 #### Type Parameters
 
 | Type Parameter                                         | Default type |
 | ------------------------------------------------------ | ------------ |
-| <a id="type-parameter-c-5"></a> `C` _extends_ `object` | `object`     |
+| <a id="type-parameter-c-4"></a> `C` _extends_ `object` | `object`     |
 
 #### Properties
 
@@ -1539,7 +1064,7 @@ Configure an AI SDK model or a direct transport with the same application tools.
 
 | Type Parameter                                         | Default type |
 | ------------------------------------------------------ | ------------ |
-| <a id="type-parameter-c-6"></a> `C` _extends_ `object` | `object`     |
+| <a id="type-parameter-c-5"></a> `C` _extends_ `object` | `object`     |
 | <a id="type-parameter-n"></a> `N` _extends_ `string`   | `string`     |
 
 ---
@@ -1580,7 +1105,7 @@ Successful JSON body or terminal SSE reply, before client validation.
 ```ts
 type AgentStorage =
   | {
-      conversations: ThreadStore;
+      storage?: ThreadStore;
       ttlMs?: undefined;
       version?: undefined;
     }
@@ -1644,8 +1169,8 @@ An action registered with tool() that retains its input schema and required appl
 
 | Type Parameter                                                    | Default type |
 | ----------------------------------------------------------------- | ------------ |
-| <a id="type-parameter-c-7"></a> `C` _extends_ `object`            | -            |
-| <a id="type-parameter-s-1"></a> `S` _extends_ `ToolInput`         | `ToolInput`  |
+| <a id="type-parameter-c-6"></a> `C` _extends_ `object`            | -            |
+| <a id="type-parameter-s"></a> `S` _extends_ `ToolInput`           | `ToolInput`  |
 | <a id="type-parameter-output"></a> `Output`                       | `unknown`    |
 | <a id="type-parameter-preview"></a> `Preview` _extends_ `boolean` | `boolean`    |
 
@@ -1679,6 +1204,62 @@ preview: Preview;
 
 ```ts
 schema: S;
+```
+
+---
+
+### PortableRead
+
+```ts
+type PortableRead<
+  C extends object,
+  Value,
+  S extends ToolInput = ToolInput,
+  Paged extends boolean = boolean,
+> = ToolOperation<C> & ReadCall<C, Value, S, Paged> & object;
+```
+
+A read registered with tool() that retains its input schema, result type and required context.
+
+#### Type Parameters
+
+| Type Parameter                                                | Default type |
+| ------------------------------------------------------------- | ------------ |
+| <a id="type-parameter-c-7"></a> `C` _extends_ `object`        | -            |
+| <a id="type-parameter-value"></a> `Value`                     | -            |
+| <a id="type-parameter-s-1"></a> `S` _extends_ `ToolInput`     | `ToolInput`  |
+| <a id="type-parameter-paged"></a> `Paged` _extends_ `boolean` | `boolean`    |
+
+#### Type Declaration
+
+##### \[readDefinition\]
+
+```ts
+readonly [readDefinition]: true;
+```
+
+##### \[readInput\]?
+
+```ts
+readonly [readInput]?: object;
+```
+
+###### \[readInput\].paged
+
+```ts
+paged: Paged;
+```
+
+###### \[readInput\].schema
+
+```ts
+schema: S;
+```
+
+###### \[readInput\].value
+
+```ts
+value: Value;
 ```
 
 ---
@@ -1934,15 +1515,15 @@ Create a JSON error response with the HTTP status for the code and an optional p
 #### Call Signature
 
 ```ts
-function createAgent<O extends Options & object>(
+function createAgent<O extends AgentStorage & object>(
   input: O &
     (object extends O['tools']
       ? unknown
       : O extends PortableOptions<object> | PortableOptions<never>
         ? unknown
         : never) &
-    StorageFor<O> &
-    ExactKeys<O, object & object & Options> &
+    (HasAction<Entries<Required<O>>> extends false ? object : unknown) &
+    ExactKeys<O, object & object & AgentStorage> &
     (O['model'] extends Readonly<Record<Tier, Model>> ? object : unknown),
 ): Agent<ThreadContext<O>, StorageMode<O>>;
 ```
@@ -1951,15 +1532,15 @@ Connect a model to optional tools once, then reuse the agent with each caller's 
 
 ##### Type Parameters
 
-| Type Parameter                                                     |
-| ------------------------------------------------------------------ |
-| <a id="type-parameter-o-1"></a> `O` _extends_ `Options` & `object` |
+| Type Parameter                                                                           |
+| ---------------------------------------------------------------------------------------- |
+| <a id="type-parameter-o-1"></a> `O` _extends_ [`AgentStorage`](#agentstorage) & `object` |
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                                                                                                    | Description                                                                                 |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `PortableOptions`\<`object`\> \| `PortableOptions`\<`never`\> ? `unknown` : `never`) & `StorageFor`\<`O`\> & `ExactKeys`\<`O`, `object` & `object` & `Options`\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) | The model, tools and optional conversation storage. Supply a storage version for approvals. |
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                                                               | Description                                                                                 |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `PortableOptions`\<`object`\> \| `PortableOptions`\<`never`\> ? `unknown` : `never`) & (`HasAction`\<`Entries`\<`Required`\<`O`\>\>\> _extends_ `false` ? `object` : `unknown`) & `ExactKeys`\<`O`, `object` & `object` & [`AgentStorage`](#agentstorage)\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) | The model, tools and optional conversation storage. Supply a storage version for approvals. |
 
 ##### Returns
 
@@ -1972,11 +1553,11 @@ Connect a model to optional tools once, then reuse the agent with each caller's 
 #### Call Signature
 
 ```ts
-function createAgent<O extends Options & ModelFacts & object & object>(
+function createAgent<O extends ThreadStorage & ModelFacts & object & object>(
   input: O &
     (object extends O['tools'] ? unknown : O extends SdkOptions | SdkOptions<never> ? unknown : never) &
-    StorageFor<O> &
-    ExactKeys<O, ModelFacts & object & object & Options> &
+    (HasAction<Entries<Required<O>>> extends false ? object : unknown) &
+    ExactKeys<O, ModelFacts & object & object & AgentStorage> &
     (O['model'] extends Readonly<Record<Tier, Model>> ? object : unknown),
 ): Agent<ThreadContext<O>, StorageMode<O>>;
 ```
@@ -1985,15 +1566,15 @@ Connect an AI SDK model or three tiers. Omit decide to use the routine model for
 
 ##### Type Parameters
 
-| Type Parameter                                                                               |
-| -------------------------------------------------------------------------------------------- |
-| <a id="type-parameter-o-2"></a> `O` _extends_ `Options` & `ModelFacts` & `object` & `object` |
+| Type Parameter                                                                                 |
+| ---------------------------------------------------------------------------------------------- |
+| <a id="type-parameter-o-2"></a> `O` _extends_ ThreadStorage & ModelFacts & `object` & `object` |
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                                                                                             |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `SdkOptions` \| `SdkOptions`\<`never`\> ? `unknown` : `never`) & `StorageFor`\<`O`\> & `ExactKeys`\<`O`, `ModelFacts` & `object` & `object` & `Options`\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) |
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `SdkOptions` \| `SdkOptions`\<`never`\> ? `unknown` : `never`) & (`HasAction`\<`Entries`\<`Required`\<`O`\>\>\> _extends_ `false` ? `object` : `unknown`) & `ExactKeys`\<`O`, `ModelFacts` & `object` & `object` & [`AgentStorage`](#agentstorage)\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) |
 
 ##### Returns
 
@@ -2005,8 +1586,8 @@ Connect an AI SDK model or three tiers. Omit decide to use the routine model for
 function createAgent<O extends AgentOptions<object, string> | AgentOptions<never, string>>(
   input: O &
     ExactKeys<O, AgentOptions<object, string>> &
-    StorageFor<O> &
-    ExactKeys<Exclude<O, SdkSettings>, object & object & Options> &
+    (HasAction<Entries<Required<O>>> extends false ? object : unknown) &
+    ExactKeys<Exclude<O, SdkSettings>, object & object & AgentStorage> &
     ((Provider & ModelFacts) | Model | Readonly<Record<Tier, Model>> extends O['model'] ? unknown : never),
 ): Agent<ThreadContext<O>, StorageMode<O>>;
 ```
@@ -2021,9 +1602,9 @@ Connect a model to optional tools once, then reuse the agent with each caller's 
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                                                                                       | Description                                                                                 |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `input`   | `O` & `ExactKeys`\<`O`, [`AgentOptions`](#agentoptions)\<`object`, `string`\>\> & `StorageFor`\<`O`\> & `ExactKeys`\<`Exclude`\<`O`, `SdkSettings`\>, `object` & `object` & `Options`\> & (Provider & ModelFacts \| `Model` \| `Readonly`\<`Record`\<`Tier`, `Model`\>\> _extends_ `O`\[`"model"`\] ? `unknown` : `never`) | The model, tools and optional conversation storage. Supply a storage version for approvals. |
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                                                  | Description                                                                                 |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `input`   | `O` & `ExactKeys`\<`O`, [`AgentOptions`](#agentoptions)\<`object`, `string`\>\> & (`HasAction`\<`Entries`\<`Required`\<`O`\>\>\> _extends_ `false` ? `object` : `unknown`) & `ExactKeys`\<`Exclude`\<`O`, `SdkSettings`\>, `object` & `object` & [`AgentStorage`](#agentstorage)\> & (Provider & ModelFacts \| `Model` \| `Readonly`\<`Record`\<`Tier`, `Model`\>\> _extends_ `O`\[`"model"`\] ? `unknown` : `never`) | The model, tools and optional conversation storage. Supply a storage version for approvals. |
 
 ##### Returns
 
@@ -2194,7 +1775,13 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 #### Call Signature
 
 ```ts
-function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action, ActionContext<C> & { readonly expectedVersion: string; readonly idempotencyKey: string; }> & { ...; }): PortableAction<C extends object ? C : object, InputOf<S>, T extends object ? V : T extends object ? Awaited<V> : never, T extends object ? true : false>;
+function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action, ActionContext<C> & { readonly expectedVersion: string; readonly idempotencyKey: string; }> & { ...; }): PortableAction<C extends object ? C : object, InputOf<S>, T extends object ? V : T extends object ? Awaited<V> : never, T extends
+  | {
+  preview: unknown;
+}
+  | {
+  previewInChat: unknown;
+} ? true : false>;
 ```
 
 Declare a portable read, proposal or confirmed action. The map key supplies its name.
@@ -2217,7 +1804,13 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 ##### Returns
 
-[`PortableAction`](#portableaction)\<`C` _extends_ `object` ? `C` : `object`, `InputOf`\<`S`\>, `T` _extends_ `object` ? `V` : `T` _extends_ `object` ? `Awaited`\<`V`\> : `never`, `T` _extends_ `object` ? `true` : `false`\>
+[`PortableAction`](#portableaction)\<`C` _extends_ `object` ? `C` : `object`, `InputOf`\<`S`\>, `T` _extends_ `object` ? `V` : `T` _extends_ `object` ? `Awaited`\<`V`\> : `never`, `T` _extends_
+\| \{
+`preview`: `unknown`;
+\}
+\| \{
+`previewInChat`: `unknown`;
+\} ? `true` : `false`\>
 
 ##### Since
 
@@ -2238,7 +1831,15 @@ function tool<
   C extends object ? C : object,
   InputOf<S>,
   T extends object ? V : T extends object ? Awaited<V> : never,
-  T extends object ? true : false
+  T extends
+    | {
+        preview: unknown;
+      }
+    | {
+        previewInChat: unknown;
+      }
+    ? true
+    : false
 >;
 ```
 
@@ -2262,7 +1863,13 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 ##### Returns
 
-[`PortableAction`](#portableaction)\<`C` _extends_ `object` ? `C` : `object`, `InputOf`\<`S`\>, `T` _extends_ `object` ? `V` : `T` _extends_ `object` ? `Awaited`\<`V`\> : `never`, `T` _extends_ `object` ? `true` : `false`\>
+[`PortableAction`](#portableaction)\<`C` _extends_ `object` ? `C` : `object`, `InputOf`\<`S`\>, `T` _extends_ `object` ? `V` : `T` _extends_ `object` ? `Awaited`\<`V`\> : `never`, `T` _extends_
+\| \{
+`preview`: `unknown`;
+\}
+\| \{
+`previewInChat`: `unknown`;
+\} ? `true` : `false`\>
 
 ##### Since
 
@@ -2271,7 +1878,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 #### Call Signature
 
 ```ts
-function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, T extends object = object>(options: T & ToolKeys<T> & (({ kind: ToolKind.Proposal; execute?: undefined; approval?: undefined; preview?: undefined; reconcile?: undefined; toModelOutput?: undefined; reply?: undefined; } & { ...; } & { ...; } & { ...; }) | ... 8 more ... | ({ ...; } & ... 4 more ... & ([...] extends [...] ? { ...; } : never)))): ToolOperation<C extends object ? C : object>;
+function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, T extends object = object>(options: T & ToolKeys<T> & (({ kind: ToolKind.Proposal; execute?: undefined; approval?: undefined; preview?: undefined; previewInChat?: undefined; reconcile?: undefined; toModelOutput?: undefined; reply?: undefined; } & { ...; } & { ...; } & { ...; }) | ... 12 more ... | ({ ...; } & ... 4 more ... & ([...] extends [...] ? { ...;...): ToolOperation<C extends object ? C : object>;
 ```
 
 Declare a portable read, proposal or confirmed action. The map key supplies its name.
@@ -2288,9 +1895,9 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                                                                                                     | Description                                                                                                   |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `options` | `T` & ToolKeys\<T\> & ((\{ kind: ToolKind.Proposal; execute?: undefined; approval?: undefined; preview?: undefined; reconcile?: undefined; toModelOutput?: undefined; reply?: undefined; \} & \{ ...; \} & \{ ...; \} & \{ ...; \}) \| ... 8 more ... \| (\{ ...; \} & ... 4 more ... & (\[...\] extends \[...\] ? \{ ...; \} : never))) | An execute handler declares a read. Preview or approval declares an action. Use ToolKind.Proposal for drafts. |
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                                      | Description                                                                                                   |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `options` | `T` & ToolKeys\<T\> & ((\{ kind: ToolKind.Proposal; execute?: undefined; approval?: undefined; preview?: undefined; previewInChat?: undefined; reconcile?: undefined; toModelOutput?: undefined; reply?: undefined; \} & \{ ...; \} & \{ ...; \} & \{ ...; \}) \| ... 12 more ... \| (\{ ...; \} & ... 4 more ... & (\[...\] extends \[...\] ? \{ ...;... | An execute handler declares a read. Preview or approval declares an action. Use ToolKind.Proposal for drafts. |
 
 ##### Returns
 

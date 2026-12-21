@@ -1,3 +1,4 @@
+import { bindEntry, type ReadCall } from './call.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import {
   finalOutput,
@@ -40,15 +41,16 @@ export type PortableAction<
 declare const readInput: unique symbol;
 const readDefinition = Symbol('portable read');
 /** A read registered with tool() that retains its input schema, result type and required context. */
-export interface PortableRead<
+export type PortableRead<
   C extends object,
   Value,
   S extends ToolInput = ToolInput,
   Paged extends boolean = boolean,
-> extends ToolOperation<C> {
-  readonly [readInput]?: { schema: S; value: Value; paged: Paged };
-  readonly [readDefinition]: true;
-}
+> = ToolOperation<C> &
+  ReadCall<C, Value, S, Paged> & {
+    readonly [readInput]?: { schema: S; value: Value; paged: Paged };
+    readonly [readDefinition]: true;
+  };
 
 declare const requiresContext: unique symbol;
 /** A reusable tool definition that receives its name from the key in the application's tool map. */
@@ -158,7 +160,7 @@ export function tool<
     : T extends { toModelOutput: (...args: never[]) => infer V }
       ? Awaited<V>
       : never,
-  T extends { preview: unknown } ? true : false
+  T extends { preview: unknown } | { previewInChat: unknown } ? true : false
 >;
 export function tool<
   S extends ToolInput | undefined = undefined,
@@ -176,7 +178,7 @@ export function tool<
     : T extends { toModelOutput: (...args: never[]) => infer V }
       ? Awaited<V>
       : never,
-  T extends { preview: unknown } ? true : false
+  T extends { preview: unknown } | { previewInChat: unknown } ? true : false
 >;
 export function tool<
   S extends ToolInput | undefined = undefined,
@@ -191,6 +193,12 @@ export function tool(options: object): unknown {
   checkKeys(options, toolKeys, 'tool');
   // Resolve getters once so the policy checked here is also the one dispatched.
   const raw = { ...options };
+  const consultable = 'previewInChat' in raw;
+  if (consultable) {
+    if ('preview' in raw || typeof raw.previewInChat !== 'function')
+      throw new TypeError('Provide either preview or previewInChat as a function');
+    Object.assign(raw, { preview: raw.previewInChat });
+  }
   const definition = (
     'kind' in raw ? raw : { ...raw, kind: 'preview' in raw || 'approval' in raw ? ToolKind.Action : ToolKind.Read }
   ) as Resolved;
@@ -202,9 +210,9 @@ export function tool(options: object): unknown {
   if (definition.title !== undefined && (typeof definition.title !== 'string' || !definition.title.trim()))
     throw new TypeError('Expected a nonempty tool title');
   const immediate = definition.approval === 'not_required';
-  const consultable = 'previewInChat' in definition;
+
   if (consultable) {
-    if (definition.kind !== ToolKind.Action || definition.previewInChat !== true || immediate)
+    if (definition.kind !== ToolKind.Action || immediate)
       throw new TypeError('previewInChat requires an action with an approval preview');
     delete definition.previewInChat;
   }
@@ -229,8 +237,19 @@ export function tool(options: object): unknown {
   }
   const entry = register(definition);
   if (consultable) consultations.set(entry[bind], definition);
-  return entry;
+  if (kind !== ToolKind.Read) return entry;
+  // A standalone read needs no stable action name. Bind lazily so chat-only
+  // declarations do not have to compile a second schema.
+  let invoke: ReturnType<typeof bindEntry>['direct'] | undefined;
+  const read = Object.assign((input: unknown, options?: object) => {
+    invoke ??= bindEntry('read', entry, false, entry[bind]('read', 'input')).direct;
+    return invoke(input, options);
+  }, entry);
+  reads.set(read, entry);
+  return Object.freeze(read);
 }
+
+const reads = new WeakMap<object, ToolOperation>();
 
 // Preserve the original declaration when a named binding is reused by an adapter.
 export const boundSources = new WeakMap<object, { name: string; source: ToolOperation<never> }>();
@@ -366,7 +385,8 @@ function linkDescriptions(operation: { name: string; description: string }, pair
 export function namedTools<T extends object>(tools: Record<string, T>) {
   if (!tools || typeof tools !== 'object' || Array.isArray(tools))
     throw new TypeError('Use a tools map keyed by name with tool()');
-  return Object.entries(tools).map(([name, value]) => {
+  return Object.entries(tools).map(([name, raw]) => {
+    const value = (reads.get(raw) ?? raw) as T;
     const entry = original(name, value);
     if (!name.trim() || name === '__proto__' || !entry || typeof entry !== 'object')
       throw new TypeError('Invalid tool name or definition: ' + name);

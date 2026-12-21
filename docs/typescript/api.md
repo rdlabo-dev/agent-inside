@@ -12,8 +12,8 @@ Core reviews proposed operations and conversation summaries. Ordinary text
 replies skip review. Confirm writes against business receipts.
 
 For [persistent conversations](conversations.md#persist-a-conversation), pass
-`storage: { conversations }`. For [approvals](confirmation.md), use a locking
-store and `storage: { conversations, version: 'booking-v1' }`. Reuse one agent
+`storage: conversations`. For [approvals](confirmation.md), use a locking
+store and `storage: conversations, version: 'booking-v1'`. Reuse one agent
 per store. Each construction initializes the model adapter and tools.
 Use `satisfies AgentOptions` to preserve the storage mode. A wrapper that
 accepts either mode can use `agent.thread().run(...)` for both.

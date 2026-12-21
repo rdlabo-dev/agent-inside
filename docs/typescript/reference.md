@@ -94,11 +94,14 @@ Generated from source comments by `npm run api:update`.
   - `handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
   - `thread` Allocate a handle without saving, or reopen an ID authorized by the application.
 - `AgentOptions` Configure an AI SDK model or a direct transport with the same application tools.
+  - `storage.withLock` Hold a shared, exclusive lock for the entire read, execution and commit. Run work exactly once.
+  - `storage.load` Read the saved conversation snapshot if present.
+  - `storage.save` Persist the conversation snapshot under its opaque key.
 - `AgentResponse` Successful JSON body or terminal SSE reply, before client validation.
 - `AgentStorage` Store conversation history, or enable approvals with a locked store and a contract version.
-  - `conversations.withLock` Hold a shared, exclusive lock for the entire read, execution and commit. Run work exactly once.
-  - `conversations.load` Read the saved conversation snapshot if present.
-  - `conversations.save` Persist the conversation snapshot under its opaque key.
+  - `storage.withLock` Hold a shared, exclusive lock for the entire read, execution and commit. Run work exactly once.
+  - `storage.load` Read the saved conversation snapshot if present.
+  - `storage.save` Persist the conversation snapshot under its opaque key.
 - `ExecutionConfig` Configure versioned action approvals on a locked thread store.
 - `Interrupt` Display this preview to the user and return its interruptId with their decision before it expires.
 - `PortableAction` An action registered with tool() that retains its input schema and required application context.

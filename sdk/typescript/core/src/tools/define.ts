@@ -17,6 +17,7 @@ export type Operation<S extends ToolInput, T, C = unknown, Value = T, Action = A
       execute: Handle<S, T, C>;
       approval?: never;
       preview?: never;
+      previewInChat?: never;
       reconcile?: never;
       toModelOutput?: never;
       reply?: never;
@@ -26,6 +27,7 @@ export type Operation<S extends ToolInput, T, C = unknown, Value = T, Action = A
       execute?: never;
       approval?: never;
       preview?: never;
+      previewInChat?: never;
       reconcile?: never;
       toModelOutput?: never;
       reply?: never;

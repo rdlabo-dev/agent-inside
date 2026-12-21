@@ -62,7 +62,10 @@ export function bindAgent(
   const { store } = options;
   const titles = new Map(runtime.catalog.flatMap(t => (t.title ? [[t.name, t.title] as const] : [])));
 
-  function open(id: string | null, fresh: boolean, prior?: ReturnType<typeof priorDialogue>) {
+  // undefined starts a stored thread, null runs without history, a string reopens it.
+  function open(existing: string | null | undefined, prior?: ReturnType<typeof priorDialogue>) {
+    const id = existing === undefined ? crypto.randomUUID() : existing;
+    let fresh = existing == null;
     if (id === null && options.execution) throw new TypeError('Durable execution requires a thread');
     const lock = id === null ? undefined : threadKey(id);
     async function submit(
@@ -253,16 +256,14 @@ export function bindAgent(
         throw new TypeError('Invalid resume options');
       return submit({ kind: 'resume', decision: decision(input) }, settings);
     }
-    return { submit, pending, resume };
+    return { id, submit, pending, resume };
   }
 
   function thread(identity: ThreadOptions = {}) {
     checkLimitPlacement(identity);
     checkKeys(identity, ['id'], 'thread');
-    const existing = identity.id;
-    const id = existing === undefined ? crypto.randomUUID() : existing;
+    const { id, submit, pending, resume: decide } = open(identity.id);
     if (id === null) throw new TypeError('A thread requires an ID');
-    const { submit, pending, resume: decide } = open(id, existing === undefined);
     function checkThreadOptions(settings: ThreadRunOptions) {
       if ('session' in settings || 'threadId' in settings || 'prior' in settings)
         throw new TypeError('A thread already owns its ID and history');
@@ -306,14 +307,12 @@ export function bindAgent(
     if (threadId === null) throw new TypeError('A thread requires an ID');
     const stored = threadId !== undefined || !!options.execution;
     if (stored && 'prior' in settings) throw new TypeError('A thread owns its history');
-    const target = stored
-      ? open(threadId ?? crypto.randomUUID(), threadId === undefined)
-      : open(null, true, priorDialogue(settings.prior));
+    const target = stored ? open(threadId) : open(null, priorDialogue(settings.prior));
     return target.submit(commandFor(message), settings, emit, control);
   }
   function existing({ threadId }: { threadId: string }) {
     if (threadId == null) throw new TypeError('A thread requires an ID');
-    return open(threadId, false);
+    return open(threadId);
   }
   async function handle(request: Request, settings: HttpOptions = {}) {
     if ('output' in settings) throw new TypeError('Use run with an explicit output projection');
@@ -330,7 +329,7 @@ export function bindAgent(
     async function deliver(emit?: (event: StreamSignal) => void, control?: Control) {
       if (threadId != null && !validThreadId(threadId))
         return finishTurn(crypto.randomUUID(), undefined, { errorCode: 'thread_not_found' });
-      const { submit } = open(threadId === undefined ? crypto.randomUUID() : threadId, threadId == null);
+      const { submit } = open(threadId);
       const canResume = threadId != null && !!options.execution;
       return submit({ kind: 'http', request, canResume, session }, settings, emit, control);
     }

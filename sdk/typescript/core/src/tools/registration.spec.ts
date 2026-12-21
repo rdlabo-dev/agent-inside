@@ -25,7 +25,9 @@ test('only an explicit previewInChat shares an approval preview', async () => {
   // @ts-expect-error Static approval is required by default.
   expect(() => tool({ ...options, approval: 'required' })).toThrow(/approval/);
   expect(Object.keys(chatTools({ book: tool(options) }))).toEqual(['book']);
-  const book = tool({ ...options, previewInChat: true });
+  expect(() => tool({ ...options, previewInChat: true } as never)).toThrow();
+  const { preview, ...rest } = options;
+  const book = tool({ ...rest, previewInChat: preview });
   expect(Object.keys(chatTools({ book }))).toEqual(['preview_book', 'book']);
   const prefix = 'a'.repeat(56);
   expect(() => core.createAgent({ model: {} as never, tools: { [prefix + 'a']: book, [prefix + 'b']: book } })).toThrow(

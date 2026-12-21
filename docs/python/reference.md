@@ -155,10 +155,10 @@ Token counts and cost in USD for a turn, with per-call details. Unknown totals a
 ### `tool`
 
 ```python
-tool(*, kind: ToolKind | None = None, enabled=_UNSET, title=None, preview=None, preview_in_chat=False, reconcile=None, to_model_output=None, paginate=False)
+tool(*, kind: ToolKind | None = None, enabled=_UNSET, title=None, preview=None, preview_in_chat=None, reconcile=None, to_model_output=None, paginate=False)
 ```
 
-Infer an action from preview, otherwise a read. Declare other writes with ToolKind.ACTION. Set preview_in_chat=True to offer quotes under the same access check.
+Infer an action from preview, otherwise a read. Declare other writes with ToolKind.ACTION. Set preview_in_chat=quote to offer quotes under the same access check.
 
 Chat allows omitted enabled. MCP requires an explicit boolean or predicate. None is invalid.
 

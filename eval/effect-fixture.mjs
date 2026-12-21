@@ -41,7 +41,6 @@ export function fixture(id, mode = 'independent') {
     kind: 'action',
     description: 'Update booking',
     inputSchema: z.strictObject({ guests: z.number().int() }),
-    ...(mode === 'derived' && { previewInChat: true }),
     preview(input) {
       state.previews.push(input.guests);
       return quote(input);
@@ -57,7 +56,8 @@ export function fixture(id, mode = 'independent') {
       return state.writes.some(w => w.key === idempotencyKey) ? 'completed' : 'unknown';
     },
   };
-  const update = core.tool(booking);
+  const { preview, ...rest } = booking;
+  const update = core.tool(mode === 'derived' ? { ...rest, previewInChat: preview } : booking);
   const cancellation = {
     enabled: true,
     kind: 'action',

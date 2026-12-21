@@ -1,6 +1,6 @@
 # Use Agent Inside in your Node.js app
 
-Ask for a table for four, then change the party size without repeating the question.
+Ask one question about tonight’s availability for four guests.
 
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
 with **TypeScript** and **Mock model**. Select **5 guests** to see the available times
@@ -46,10 +46,8 @@ const venue = {
 
 export const tools = {
   tables: tool({
-    enabled: true,
     description: 'Find tables tonight',
     inputSchema: z.object({ guests: z.int().min(1) }),
-    outputSchema: z.array(z.string()),
     execute: ({ guests }) => venue.findTables(guests),
   }),
 };
@@ -61,28 +59,20 @@ if (import.meta.main) {
   const model = createOpenRouter({ apiKey: key })(id);
 
   const agent = createAgent({ model, tools });
-  const chat = agent.thread();
-  for (const question of ['A table for four tonight?', 'For six?']) {
-    const turn = await chat.run(question);
-    if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);
-    console.log(turn.text); // “7 or 8 pm” then “Only 8 pm”
-  }
+  const turn = await agent.run('A table for four tonight?');
+  if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);
+  console.log(turn.text);
 }
 ```
 
-The first answer should offer 7 and 8 pm. The second should offer only 8 pm.
-Wording can vary. Change `guests <= 4` to `guests <= 6` and repeat the
-conversation. Both parties should now have the same choice.
-
-Now replace the second question with “For six tomorrow?” The sample
-only knows tonight’s times. Check that the answer explains this limit
-and makes no claim about tomorrow. See [how review works](../architecture.md#the-turn-loop).
+Expect **7 or 8 pm**. To check the lookup without a model, call
+`await tools.tables({ guests: 4 })`. To follow up with “For six?”,
+[use a thread](conversations.md) from the first turn.
 
 ## Use it in your app
 
-Restore `guests <= 4` and “For six?” before continuing. Keep `first.mjs`. Other modules can
-import `tools` without starting a conversation. For snippets using `agent` or `model`,
-replace the question loop inside `if (import.meta.main)`. For a server,
+Keep `first.mjs`. Other modules can import `tools` without starting a conversation.
+Replace the call to `agent.run` for the following examples. For a server,
 [initialize the model once](http.md#connect-the-model).
 
 [Share the same `tools` over MCP](mcp.md) and check that four guests get the

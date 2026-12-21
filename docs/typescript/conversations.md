@@ -31,7 +31,7 @@ For separate requests, save `thread.id` in the authenticated session after a suc
 Omit `id` for a new conversation and supply it to continue.
 
 ```ts
-const saved = createAgent({ model, tools, storage: { conversations } });
+const saved = createAgent({ model, tools, storage: conversations });
 const thread = saved.thread({ id: session.threadId });
 const turn = await thread.run(question, { context });
 if (turn.finishReason === 'completed') session.threadId = thread.id;
@@ -48,7 +48,7 @@ See the [HTTP example](http.md#share-one-agent) for session locking.
 
 By default the agent keeps the 100 most recently saved chats in memory.
 To change the capacity, import `memoryThreadStore` from the root package
-and set `storage: { conversations: memoryThreadStore(500) }`. This limits
+and set `storage: memoryThreadStore(500)`. This limits
 chat count. A restart clears local history.
 An evicted ID returns `thread_not_found` before inference.
 
@@ -67,7 +67,7 @@ const conversations: ThreadStore = {
   save: (key, snapshot) => db.save(key, snapshot),
   withLock: (key, work) => locks.exclusive(key, work),
 };
-const saved = createAgent({ model, tools, storage: { conversations } });
+const saved = createAgent({ model, tools, storage: conversations });
 const thread = saved.thread();
 ```
 

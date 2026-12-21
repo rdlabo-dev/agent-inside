@@ -15,6 +15,8 @@ python -m pip install './sdk/python[mcp]'
 
 ## Share a lookup
 
+In `first.py`, import `tool` from `agent_inside` and add `@tool(enabled=True)` above `def tables` for this public venue. Chat alone needs no MCP grant.
+
 Import the same `tools` from [first.py](README.md#ask-about-a-table).
 The module guard keeps the chat client closed when you import it.
 Use the host your authenticated ASGI app serves.

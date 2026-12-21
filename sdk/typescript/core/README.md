@@ -32,10 +32,8 @@ const venue = {
 
 export const tools = {
   tables: tool({
-    enabled: true,
     description: 'Find tables tonight',
     inputSchema: z.object({ guests: z.int().min(1) }),
-    outputSchema: z.array(z.string()),
     execute: ({ guests }) => venue.findTables(guests),
   }),
 };
@@ -47,16 +45,13 @@ if (import.meta.main) {
   const model = createOpenRouter({ apiKey: key })(id);
 
   const agent = createAgent({ model, tools });
-  const chat = agent.thread();
-  for (const question of ['A table for four tonight?', 'For six?']) {
-    const turn = await chat.run(question);
-    if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);
-    console.log(turn.text); // “7 or 8 pm” then “Only 8 pm”
-  }
+  const turn = await agent.run('A table for four tonight?');
+  if (turn.finishReason !== 'completed') throw new Error(turn.finishReason);
+  console.log(turn.text);
 }
 ```
 
-Expect **7 or 8 pm** for four and **only 8 pm** for six. Change the times in
+Expect **7 or 8 pm** for four. Change the times in
 `venue.findTables` and ask again. Model wording can vary.
 
 ## Next steps
@@ -71,5 +66,5 @@ Expect **7 or 8 pm** for four and **only 8 pm** for six. Change the times in
 
 ## Upgrading tools
 
-Define operations with Core and supply them to the model adapter. An action with just `preview` offers a quote in chat and requires approval to execute.
+Define operations with Core and supply them to the model adapter. Use `preview` for approval only. Use `previewInChat` instead to also offer a quote in chat.
 See the [changelog](https://github.com/rdlabo-dev/agent-inside/blob/main/CHANGELOG.md) for release changes.

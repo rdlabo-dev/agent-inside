@@ -193,11 +193,9 @@ for (const source of ['request', 'options', 'control']) {
 
 test('an error after progress produces a single sanitized terminal event', async () => {
   const agent = inventoryAgent(sdkOptions(localProvider), {
-    conversations: {
-      async load() {},
-      async save() {
-        throw Error('private-storage-error');
-      },
+    async load() {},
+    async save() {
+      throw Error('private-storage-error');
     },
   });
   const run = agent.thread().runStreamed(post(), { context: options(() => 12).context });
@@ -219,7 +217,7 @@ test('opening SSE keeps the thread locked until storage commits', async () => {
     await release.promise;
     await originalSave(key, value);
   };
-  const thread = inventoryAgent(sdkOptions(localProvider), { conversations: store }).thread();
+  const thread = inventoryAgent(sdkOptions(localProvider), store).thread();
   const settings = { context: options(() => 12).context };
   const first = thread.runStreamed(post(), settings);
   const response = await first.toResponse();

@@ -40,7 +40,8 @@ for (const channel of ['sdk', 'workers']) {
       preview: assert.fail,
       execute: assert.fail,
     };
-    const change = tool({ ...options, previewInChat: true });
+    const { preview, ...rest } = options;
+    const change = tool({ ...rest, previewInChat: preview });
     const long = 'a'.repeat(64);
     const generated = 'preview_' + 'a'.repeat(56);
     const quote = tool({

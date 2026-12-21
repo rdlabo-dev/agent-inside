@@ -51,7 +51,9 @@ Pass a mutable server-side object per authenticated chat. Start with `{}`.
 The first reply uses JSON even when SSE is requested. Persist changes to `session.threadId` even on error. An immediate write can
 save its claim before the first response fails. Reuse that session to check
 the receipt. A 404 clears the ID. For manual ID
-management use `threadId` instead of `session`.
+management, pass the same authorized ID you use with `run`.
+For example, `agent.handle(request, { threadId, context })` continues that chat.
+Use either `session` or `threadId`. Never take the ID directly from the request body.
 Let the user start again. Do not replay the message. For persistence across
 restarts, [attach a store and authorize the ID](conversations.md#persist-a-conversation).
 

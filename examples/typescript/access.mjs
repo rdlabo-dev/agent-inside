@@ -13,8 +13,7 @@ const notes = tool({
     return context.notes;
   },
 });
-const personal = bindTools({ notes });
-console.log(await personal.notes({}, { context: { signedIn: true, notes: ['Remember the demo'] } }));
+console.log(await notes({}, { context: { signedIn: true, notes: ['Remember the demo'] } }));
 
 // This app can share projects. The host provides current membership and target access.
 const inputSchema = z.strictObject({ project: z.string(), amount: z.int().positive() });

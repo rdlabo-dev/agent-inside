@@ -304,7 +304,7 @@ for (const path of ['direct', 'sdk'])
         path,
         {
           tools: { stock },
-          storage: { conversations: lockedStore() },
+          storage: lockedStore(),
         },
         async ({ questions }) => {
           if (questions.difficulty)
