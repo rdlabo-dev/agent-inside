@@ -503,7 +503,7 @@ export interface AdapterOptions<C, Preview> extends InvocationOptions<Preview> {
 }
 
 // tools/binding.d.ts
-import { bindEntry, type DirectOptions, type Options, type InspectOptions, type Input } from './call.js';
+import { bindEntry, type InspectArguments, type DirectOptions, type Options, type InspectOptions, type Input } from './call.js';
 import type { ToolPreview } from './preview.js';
 import type { ToolInput } from './input.js';
 import { type bind, type PortableAction, type Tools, type ToolOperation, type ToolServices } from './registry.js';
@@ -528,7 +528,7 @@ type Receipt<V> = {
     output: V;
 });
 type Direct<T, P extends boolean> = T extends PortableAction<infer C, infer S, infer V, infer HasPreview> ? (<O extends DirectOptions<C> & Match<T, P>>(input: Input<S>, ...options: Options<DirectOptions<C> & Match<T, P>, O>) => Promise<Receipt<V>>) & (HasPreview extends true ? {
-    preview<O extends InspectOptions<C>>(input: Input<S>, ...options: Options<InspectOptions<C>, O>): Promise<{
+    preview<O extends InspectOptions<C>>(...args: InspectArguments<S, C, O>): Promise<{
         preview: Omit<ToolPreview, 'revision'>;
         hash: string;
     }>;
@@ -536,14 +536,17 @@ type Direct<T, P extends boolean> = T extends PortableAction<infer C, infer S, i
 type WithoutPreview<T> = {
     [K in keyof T]: T[K] extends PortableAction<never, ToolInput, unknown, false> ? K : never;
 }[keyof T];
+declare const boundTool: unique symbol;
 export type BoundTools<T extends Tools, P extends boolean = false> = {
     readonly [K in keyof T]: T[K] extends {
-        hasPreview: boolean;
-    } ? T[K] : T[K] & Direct<T[K], P> & ReturnType<typeof bindEntry<ToolServices<T>>>['bound'];
+        readonly [boundTool]: true;
+    } ? T[K] : T[K] & {
+        readonly [boundTool]: true;
+    } & Direct<T[K], P> & ReturnType<typeof bindEntry<ToolServices<T>>>['bound'];
 };
 export declare function bindTools<T extends Record<string, Pick<ToolOperation, typeof bind>>>(tools: T): BoundTools<T>;
 export declare function bindTools<T extends Record<string, Pick<ToolOperation, typeof bind> & {
-    hasPreview?: never;
+    readonly [boundTool]?: never;
 }>, const P extends boolean = false>(tools: T, options?: {
     preview?: P & ([
         WithoutPreview<T>
@@ -558,7 +561,7 @@ import { type AdapterOptions, type InvocationOptions } from './adapter.js';
 import { ToolKind, type bindOperation } from './define.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { pageToolResult } from './result-page.js';
-import type { ToolInput } from './input.js';
+import type { emptyInput, ToolInput } from './input.js';
 import { type ToolPreview } from './preview.js';
 type CallOptions<C> = AdapterOptions<C, ToolPreview>;
 export type DirectOptions<C> = InvocationOptions<ToolPreview> & (Record<never, never> extends C ? {
@@ -576,8 +579,17 @@ export type Input<S extends ToolInput> = StandardSchemaV1.InferInput<S>;
 type PageInput<S extends ToolInput> = (Input<S> extends Record<string, never> ? object : Input<S>) & {
     cursor?: string | null;
 };
+export type InspectArguments<S extends ToolInput, C, O extends InspectOptions<C>, I = Input<S>> = [
+    input: I,
+    ...options: Options<InspectOptions<C>, O>
+] | ([
+    S
+] extends [
+    typeof emptyInput
+] ? (object extends InspectOptions<C> ? [
+] : never) : never);
 export type ReadCall<C, V, S extends ToolInput, Paged extends boolean> = {
-    call<O extends InspectOptions<C>>(input: Paged extends true ? PageInput<S> : Input<S>, ...options: Options<InspectOptions<C>, O>): Paged extends true ? ReturnType<typeof pageToolResult<V>> : Promise<V>;
+    call<O extends InspectOptions<C>>(...args: InspectArguments<S, C, O, Paged extends true ? PageInput<S> : Input<S>>): Paged extends true ? ReturnType<typeof pageToolResult<V>> : Promise<V>;
 }['call'];
 export declare function bindEntry<C extends object>(name: string, entry: {
     readonly title?: string;
@@ -589,10 +601,9 @@ export declare function bindEntry<C extends object>(name: string, entry: {
         description: string;
         parameters: object;
         enabled: ((context: C) => boolean) | undefined;
-        hasPreview: boolean;
         outputSchema: Record<string, unknown> | undefined;
     }>;
-    direct: (args: unknown, options?: Partial<CallOptions<C>>) => Promise<unknown>;
+    direct: (input?: unknown, options?: Partial<CallOptions<C>> | undefined) => Promise<unknown>;
 };
 
 // tools/confirmation.d.ts
@@ -670,7 +681,6 @@ export declare function bindOperation<S extends ToolInput, Name extends string, 
     strict: boolean;
     validate: (call: import("../types/tool.js").ToolCall, invalid?: (fields: string[]) => void) => boolean | Promise<boolean>;
     operationKind: ToolKind.Action;
-    hasPreview?: boolean | undefined;
     execute(call: import("../types/tool.js").ToolCall, ctx: unknown): Promise<{
         status: 'confirmation_required';
         proposal: {
@@ -711,7 +721,10 @@ type Fields = object & {
 };
 export type ToolInput = StandardSchemaV1<Fields, Fields> & StandardJSONSchemaV1;
 type Empty = Record<string, never>;
-export declare const emptyInput: StandardSchemaV1<Empty, Empty> & StandardJSONSchemaV1;
+declare const implicit: unique symbol;
+export declare const emptyInput: StandardSchemaV1<Empty, Empty> & StandardJSONSchemaV1 & {
+    readonly [implicit]: true;
+};
 export type ArgumentsOf<S extends ToolInput> = StandardSchemaV1.InferOutput<S>;
 
 // tools/outcomes.d.ts

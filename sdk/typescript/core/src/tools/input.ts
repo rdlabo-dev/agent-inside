@@ -8,7 +8,9 @@ type Empty = Record<string, never>;
 function emptyShape() {
   return { type: 'object', properties: {}, additionalProperties: false };
 }
-export const emptyInput: StandardSchemaV1<Empty, Empty> & StandardJSONSchemaV1 = {
+const implicit = Symbol('implicit input');
+export const emptyInput: StandardSchemaV1<Empty, Empty> & StandardJSONSchemaV1 & { readonly [implicit]: true } = {
+  [implicit]: true,
   '~standard': {
     version: 1,
     vendor: 'agent-inside',

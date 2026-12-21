@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Call reads and previews without an empty object when the schema and context are omitted. Check for a preview method instead of reading hasPreview.
+
 - **Breaking options change.** Pass `modelInputBytes` to `createAgent` for all connections. Direct `resume` rejects `instructions` and `ephemeral`. MCP `register` rejects HTTP-only `challenge`. Python approvals accept shared generation limits without requiring a generation call.
 
 - **Breaking Python change.** Open conversations with `agent.thread(id=key)`. The standalone `Thread` constructor is no longer exported.

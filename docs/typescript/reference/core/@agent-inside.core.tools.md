@@ -10,9 +10,9 @@
 
 ```ts
 type BoundTools<T extends Tools, P extends boolean = false> = {
-  readonly [K in keyof T]: T[K] extends { hasPreview: boolean }
+  readonly [K in keyof T]: T[K] extends { [boundTool]: true }
     ? T[K]
-    : T[K] & Direct<T[K], P> & ReturnType<typeof bindEntry>['bound'];
+    : T[K] & { [boundTool]: true } & Direct<T[K], P> & ReturnType<typeof bindEntry>['bound'];
 };
 ```
 
