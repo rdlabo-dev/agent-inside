@@ -47,14 +47,13 @@ for (const policy of [
   { classification: null },
   { classification: { choice: 'routine', confidence: '1' } },
   { classification: { choice: 'routine', confidence: 0.8 } },
-  { classification: { choice: 'routine', confidence: 0.8 }, minConfidence: 0.9 },
+  { classification: { choice: 'routine', confidence: 0.79 } },
   { classification: { choice: 'advanced' } },
-  { needsReasoning: true },
   { eligible: ['advanced', 'routine'] },
   { eligible: ['reasoning', 'advanced'] },
 ]) {
   const classify = 'classification' in policy ? async () => policy.classification : undefined;
-  const route = await routeForTurn(turnRuntime().core, { models, classify, ...policy }, 'stock', policy);
+  const route = await routeForTurn(turnRuntime().core, { models, classify, ...policy }, 'stock', false);
   withTurn(4, [], step => {
     let request = step(policy);
     for (let i = 0; i < 4; i++) {
@@ -62,6 +61,14 @@ for (const policy of [
       request = step(null, { rejection: 'invalid_call' });
     }
   });
+}
+
+// The native JSON host also accepts explicit routing constraints.
+for (const policy of [
+  { classification: { choice: 'routine', confidence: 0.8 }, minConfidence: 0.9 },
+  { needsReasoning: true },
+]) {
+  withTurn(1, [], step => assert.equal(step(policy).generate.tier, 'reasoning'));
 }
 
 // Pack completed text pairs plus the current question, never half a pair.

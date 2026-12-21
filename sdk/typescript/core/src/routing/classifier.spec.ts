@@ -24,8 +24,7 @@ it('sends one OpenRouter Decisions request and accounts for both token counters'
     questions: { intent },
     criteria: { routine: 'Inventory lookup' },
   });
-  const route = await routeForTurn(runtime().core, { models, classify }, 'stock?', { hasPriorContext: true });
-  expect(route).toMatchObject({ tier: 'routine', tokens: 9, metadata: { intent: 'stock' } });
+  expect(await classify('stock?', true)).toMatchObject({ choice: 'routine', tokens: 9, metadata: { intent: 'stock' } });
   expect(create).toHaveBeenCalledTimes(1);
   expect(create).toHaveBeenCalledWith({
     decisionsRequest: {
@@ -48,9 +47,7 @@ it('keeps usage and valid choices when another answer is malformed', async () =>
   };
   const classify = createClassifier(async () => ({ answers, tokens: 17 }), { questions: { intent } });
   expect(await classify('read', false)).toMatchObject({ tokens: 17, metadata: { intent: 'stock' } });
-  expect((await routeForTurn(runtime().core, { models, classify }, 'read', { hasPriorContext: false })).tier).toBe(
-    'reasoning',
-  );
+  expect((await routeForTurn(runtime().core, { models, classify }, 'read', false)).modelForAttempt(0)).toBe('medium');
   answers.difficulty.confidence = 1;
   answers.intent.choice = 'constructor';
   const next = await classify('read', false);
@@ -61,13 +58,9 @@ it('keeps usage and valid choices when another answer is malformed', async () =>
 it('distinguishes skipped and unavailable classifications', async () => {
   const decide = vi.fn(async () => undefined);
   const classify = createClassifier(decide);
-  expect((await routeForTurn(runtime().core, { models, classify }, '', { hasPriorContext: false })).tier).toBe(
-    'routine',
-  );
+  expect((await routeForTurn(runtime().core, { models, classify }, '', false)).modelForAttempt(0)).toBe('small');
   expect(decide).not.toHaveBeenCalled();
-  expect((await routeForTurn(runtime().core, { models, classify }, 'read', { hasPriorContext: false })).tier).toBe(
-    'reasoning',
-  );
+  expect((await routeForTurn(runtime().core, { models, classify }, 'read', false)).modelForAttempt(0)).toBe('medium');
 });
 
 it('does not force a tool on an uncertain decision or change the chosen model', async () => {

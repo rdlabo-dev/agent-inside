@@ -17,8 +17,8 @@ function blobSize(data: unknown): number {
 // Snapshot before the first await, including Buffer views. Only the text
 // representation is eligible for conversation history and classification.
 export function start(input: ClientInput, mode: 'upload'): { kind: 'start'; input: string; media?: UploadMedia };
-export function start(input: AgentInput): { kind: 'start'; input: string; media?: MediaInput };
-export function start(input: ClientInput, mode?: 'upload') {
+export function start(input: AgentInput, mode?: 'multipart'): { kind: 'start'; input: string; media?: MediaInput };
+export function start(input: ClientInput, mode?: 'upload' | 'multipart') {
   if (typeof input === 'string') return { kind: 'start', input };
   if (!input || !Array.isArray(input.content) || input.content.length > maxInputParts) return invalid;
   const parts: (InputPart | UploadPart)[] = [];
@@ -50,7 +50,7 @@ export function start(input: ClientInput, mode?: 'upload') {
     if (mode === 'upload') {
       const file = blob && data.type ? data : new Blob([blob ? data : new Uint8Array(data)], { type: mediaType });
       parts.push({ type, mediaType, data: file });
-    } else parts.push({ type, mediaType, data: new Uint8Array(data) });
+    } else parts.push({ type, mediaType, data: mode === 'multipart' ? data : new Uint8Array(data) });
     text.push('[' + type + ' attachment]');
   }
   return { kind: 'start', input: text.join('\n'), ...(bytes && { media: { parts, bytes } }) };

@@ -21,7 +21,6 @@ export class RunContext {
   ) {
     this.request = { ...request, signal: request.signal ?? new AbortController().signal };
     observation.control = control;
-    observation.ephemeral = request.ephemeral;
   }
 
   finish(result: TurnResult): RunResult {

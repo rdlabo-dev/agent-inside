@@ -8,7 +8,7 @@ import { attach } from './media.js';
 import { currentPages, pageBudget } from '../../context/page-evidence.js';
 import { lookup, isRead } from '../../tools/reads.js';
 import { compactResult, compressible } from '../../context/live-evidence.js';
-import { type Observation as RunObservation } from '../../conversation/observation.js';
+import type { ThreadExecution } from '../../types/runtime.js';
 import type { LanguageModel, ModelMessage, ToolSet } from 'ai';
 import { toModelMessages } from './messages.js';
 import type { Entry, PackedTurns } from '../../context/history.js';
@@ -25,10 +25,7 @@ export interface ModelTurn {
   routing: RoutingPolicy<LanguageModel>;
   tools: readonly AssistantTool[];
   hosted: ToolSet;
-  context?: object;
   maxSteps: number;
-  signal?: AbortSignal;
-  maxToolOutputBytes?: number;
   infer(model: LanguageModel, messages: ModelMessage[], tools: ToolSet): Promise<Inference>;
   review(
     proposal: { calls: ToolCall[] } | { answer: unknown },
@@ -37,14 +34,14 @@ export interface ModelTurn {
   unavailable(): string;
   exhausted(): string;
   progress: ReturnType<typeof turnProgress>;
-  observation: RunObservation;
+  thread: ThreadExecution;
   start: number;
   project(first: number, bytes: number): ModelMessage[];
-  media?: import('../../types/input.js').MediaInput;
 }
 
 export async function runModelTurn(text: string, state: PackedTurns<Observation> | undefined, options: ModelTurn) {
-  const { progress, observation, signal, media } = options;
+  const { progress, thread } = options;
+  const { observation, signal, media, ephemeral, limits, context } = thread;
   const { sdkTools, turnTools: rawTools, projections } = normalizeTools(await loadSdk(), options.tools, options.hosted);
   const entries = state ? unpackTurns(state) : [];
   entries.push(text);
@@ -70,8 +67,8 @@ export async function runModelTurn(text: string, state: PackedTurns<Observation>
     maxSteps: options.maxSteps,
     control: observation.control,
     onRejected: observation.rejected,
-    maxParallelReads: observation.maxParallelReads,
-    ...(signal !== undefined && { signal }),
+    maxParallelReads: limits?.maxParallelReads,
+    signal,
     query() {
       const control = observation.control;
       if (control?.begin()) {
@@ -79,9 +76,9 @@ export async function runModelTurn(text: string, state: PackedTurns<Observation>
       }
       history ??= historyMessages();
       const evidence = currentPages(items);
-      const cap = options.maxToolOutputBytes ?? pageBudget(evidence);
+      const cap = limits?.maxToolOutputBytes ?? pageBudget(evidence);
       const messages: ModelMessage[] = [...history, ...toModelMessages(evidence, cap)];
-      if (observation.ephemeral) messages.splice(Math.max(0, history.length - 1), 0, observation.ephemeral);
+      if (ephemeral) messages.splice(Math.max(0, history.length - 1), 0, ephemeral);
       for (const message of messages.slice(history.length)) {
         if (message.role !== 'tool' || message.content.length !== 1) continue;
         const part = message.content[0];
@@ -121,13 +118,13 @@ export async function runModelTurn(text: string, state: PackedTurns<Observation>
       return accepted;
     },
     context: query => ({
-      messages: observation.ephemeral ? query.messages.filter(m => m !== observation.ephemeral) : query.messages,
-      ...(options.context !== undefined && { context: options.context }),
+      messages: ephemeral ? query.messages.filter(m => m !== ephemeral) : query.messages,
+      ...(context !== undefined && { context }),
       ...(signal !== undefined && { abortSignal: signal }),
     }),
     async infer(query) {
       if (!modelForAttempt) {
-        const route = await routeForTurn(progress.core, options.routing, text, { hasPriorContext: entries.length > 1 });
+        const route = await routeForTurn(progress.core, options.routing, text, entries.length > 1);
         modelForAttempt = route.modelForAttempt;
         signal?.throwIfAborted();
       }

@@ -91,7 +91,7 @@ binding! {
     fn token_stop(known: f64, limit: f64) -> bool;
     fn classify_turn(automatic: bool, single_model: bool, has_reads: bool, keep_choices: bool) -> bool;
     fn initial_read(steered: bool, restored: bool, observed: bool) -> bool;
-    fn route_begin(classified: bool, routine: bool, advanced: bool, confidence: f64, threshold: f64, reasoning: bool) -> u32;
+    fn route_begin(classified: bool, routine: bool, advanced: bool, confidence: f64) -> u32;
     fn route_offer(tier: usize) -> ();
     fn route_next() -> u32;
     fn start(limit: f64) -> ();

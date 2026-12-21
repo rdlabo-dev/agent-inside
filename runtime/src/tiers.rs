@@ -1,3 +1,5 @@
+pub const MIN_CONFIDENCE: f64 = 0.8;
+
 // Retry in capability order, respecting the minimum tier and availability.
 #[derive(Default)]
 pub struct Route {
@@ -54,12 +56,18 @@ mod tests {
     #[test]
     fn route_resets_eligibility_and_retries_in_order() {
         let mut route = Route::default();
-        assert_eq!(route.begin(false, false, false, f64::NAN, 0.8, false), 0);
+        assert_eq!(
+            route.begin(false, false, false, f64::NAN, MIN_CONFIDENCE, false),
+            0
+        );
         route.offer(0);
         route.offer(1);
         route.offer(2);
         assert_eq!(route.by_ref().collect::<Vec<_>>(), [0, 1, 2]);
-        assert_eq!(route.begin(true, true, false, f64::NAN, 0.8, false), 1);
+        assert_eq!(
+            route.begin(true, true, false, f64::NAN, MIN_CONFIDENCE, false),
+            1
+        );
         route.offer(0);
         assert_eq!(route.next(), None);
         route.offer(1);

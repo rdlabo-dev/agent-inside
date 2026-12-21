@@ -40,8 +40,6 @@ export class Observation {
   trace(): TraceEntry[] {
     return this.entries.map(entry => ({ ...entry }));
   }
-  ephemeral?: { role: 'user'; content: string };
-  maxParallelReads?: number;
   boundary?: (name: string) => ReturnType<typeof writeBoundary.get>;
   interrupts = false;
   // The previous turn's durable resolution is evidence, never a receipt

@@ -180,7 +180,7 @@ export function ledgerReplies(tools) {
       return {
         ...tool,
         description:
-          'Before any lookup, if the date or week is ambiguous, set message to exactly {"ask":"date"} or {"ask":"week"}. Set options to [] and clarification to "none".',
+          'Before any lookup, if the date or week is ambiguous, set message to exactly {"ask":"date"} or {"ask":"week"}.',
       };
     return tool;
   });

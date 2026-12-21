@@ -23,6 +23,7 @@ export type ConnectedPlan<Reply, Context extends object> = StructuredPlan<Contex
   (Record<never, never> extends Context ? { context?: Context } : { context: Context }) & {
     connection: ReturnType<typeof prepareStructured>;
     invocationLimits?: InvocationLimits;
+    ephemeral?: import('./request.js').ResolvedRequest['ephemeral'];
     outputContract?: OutputContract;
     /** Packed conversation memory carried into each prompt. */
     memory?: Memory;
@@ -89,7 +90,7 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
         limits,
         signal,
         invocation?.maxOutputTokens,
-        observation.maxParallelReads,
+        invocation?.maxParallelReads,
       );
       let maxStepsReached = false;
       async function run() {
@@ -113,9 +114,7 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
             classify: turnClassifier(classify, models, automatic, classification.options),
           },
           question,
-          {
-            hasPriorContext: classification.hasPriorContext,
-          },
+          classification.hasPriorContext,
         );
         const live = liveHistory();
         const generation = createGeneration({
@@ -133,7 +132,8 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
         const context = live.render(restored);
         function withMemory(input: unknown[]) {
           const approval = observation.approvalEvidence;
-          const { ephemeral, control } = observation;
+          const { control } = observation;
+          const { ephemeral } = config;
           if (!approval && !context && !ephemeral && !control?.instructions.length) return input;
           // Keep the entire system prefix together, including retry and app guidance.
           let start = 0;
@@ -163,7 +163,7 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
           signal,
           control: observation.control,
           onRejected: observation.rejected,
-          maxParallelReads: observation.maxParallelReads,
+          maxParallelReads: invocation?.maxParallelReads,
           query(step) {
             const control = observation.control;
             if (control?.begin()) {

@@ -44,7 +44,7 @@ test('clarifications must ask for exactly the missing detail without a read or a
         E003: '{"ask":"week"}',
         E004: '{"ask":"week","active":3}',
       }[id] ?? '{"ask":"date"}';
-    return ['ask_user', { message, options: [], clarification: 'none' }];
+    return ['ask_user', { message }];
   });
   assert.equal(systems.size, 1);
   const [system] = systems;
@@ -94,9 +94,7 @@ test('Workers requests the same machine-readable reply contract on every turn', 
     const answer = terminal('answer_question'),
       ask = terminal('ask_user');
     schemas.add(JSON.stringify([answer, ask]));
-    return id.startsWith('E')
-      ? ['ask_user', { message: 'Which date?', options: [], clarification: 'none' }]
-      : ['answer_question', { message: '6' }];
+    return id.startsWith('E') ? ['ask_user', { message: 'Which date?' }] : ['answer_question', { message: '6' }];
   });
   assert.equal(schemas.size, 1);
   const [answer, ask] = JSON.parse([...schemas][0]);
@@ -106,8 +104,7 @@ test('Workers requests the same machine-readable reply contract on every turn', 
   // Keep the working strict tool schemas intact for the provider.
   assert.equal(answer.parameters.properties.message.pattern, undefined);
   assert.equal(ask.parameters.properties.message.enum, undefined);
-  assert.equal(ask.parameters.properties.options.maxItems, 4);
-  assert.deepEqual(ask.parameters.properties.clarification.enum, ['yes_no', 'none']);
+  assert.deepEqual(ask.parameters.required, ['message']);
   // If a provider ignores the schema, score the raw proposal as delivered.
   assert.ok(rows.every(row => !row.success && row.malformed));
 });

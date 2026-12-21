@@ -137,7 +137,6 @@ export function bindAgent(
           runtime.availableTools,
         );
         if (!session) return finishTurn(id, undefined, { errorCode: 'forbidden' });
-        observation.maxParallelReads = request.limits?.maxParallelReads;
         const { signal } = run;
         const { key, context, activeNames } = session;
         if (!fresh && !session.state) return finishTurn(id, undefined, { errorCode: 'thread_not_found' });

@@ -73,11 +73,14 @@ impl State {
         routine: bool,
         advanced: bool,
         confidence: f64,
-        threshold: f64,
-        reasoning: bool,
     ) -> u32 {
         self.route.begin(
-            classified, routine, advanced, confidence, threshold, reasoning,
+            classified,
+            routine,
+            advanced,
+            confidence,
+            crate::tiers::MIN_CONFIDENCE,
+            false,
         ) as u32
     }
     pub fn route_offer(&mut self, tier: usize) {

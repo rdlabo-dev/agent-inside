@@ -18,7 +18,7 @@ export function sdkInference(
     limits: ReadonlyMap<string, number>;
     routine: LanguageModel;
     hasAttachments: boolean;
-    maxOutputTokens?: number;
+    invocation?: import('../../usage/invocation.js').InvocationLimits;
     signal?: AbortSignal;
   },
 ) {
@@ -57,7 +57,7 @@ export function sdkInference(
       (model.provider === 'openai.responses' || model.provider === 'openai.chat') &&
       replaySafe &&
       Object.keys(advertised).length > 0 &&
-      (ledger.observation.maxParallelReads ?? policy.defaultParallelReads) === 1;
+      (options.invocation?.maxParallelReads ?? policy.defaultParallelReads) === 1;
     return generation.run({ model: modelId, messages, system: instructions, replaySafe }, async () => {
       // v7 rejects a missing mandatory call after reporting usage but before finalStep.
       let receipt: ReturnType<typeof aiSdkUsage> | undefined;
@@ -72,7 +72,7 @@ export function sdkInference(
         ...(singleCall && { providerOptions: { openai: { parallelToolCalls: false } } }),
         ...(required && { toolChoice: 'required' as const }),
         abortSignal: signal,
-        maxOutputTokens: options.maxOutputTokens,
+        maxOutputTokens: options.invocation?.maxOutputTokens,
         maxRetries: 0,
       }).catch((error: unknown) => {
         if (required && receipt && ToolChoiceViolationError.isInstance(error) && error.toolChoice.type === 'required') {
@@ -103,7 +103,7 @@ export function sdkInference(
       model,
       instructions: system,
       prompt,
-      maxOutputTokens: Math.min(1200, options.maxOutputTokens ?? Infinity),
+      maxOutputTokens: Math.min(1200, options.invocation?.maxOutputTokens ?? Infinity),
       maxRetries: 0,
       abortSignal: signal,
     }).catch(failed('compact', modelId));

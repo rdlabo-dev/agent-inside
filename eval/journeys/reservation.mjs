@@ -97,10 +97,7 @@ function business(row, controller) {
 
 function offline(id, channel) {
   const question = 'どちらの予約ですか？';
-  const clarification =
-    channel === 'workers'
-      ? { name: 'ask_user', args: { message: question, options: [], clarification: 'none' } }
-      : { text: question };
+  const clarification = channel === 'workers' ? { name: 'ask_user', args: { message: question } } : { text: question };
   const steps =
     id === 'ambiguous'
       ? [clarification]

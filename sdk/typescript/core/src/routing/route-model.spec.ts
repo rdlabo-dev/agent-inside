@@ -3,62 +3,26 @@ import { runtime } from '../wasm.js';
 import { routeForTurn } from './route-model.js';
 
 const models = { routine: 'small', reasoning: 'medium', advanced: 'large' };
-const context = { hasPriorContext: false };
-
-it('uses classifier confidence independently of wording and keeps auxiliary decisions', async () => {
-  const policy = {
-    models,
-    classify: async () => ({ choice: 'routine' as const, confidence: 0.8, tokens: 7, metadata: 'stock' }),
-  };
-  const route = await routeForTurn(runtime().core, policy, 'stock', context);
-  expect(route).toMatchObject({ tier: 'routine', metadata: 'stock', tokens: 7 });
-  expect([0, 1, 2, 3].map(route.modelForAttempt)).toEqual(['small', 'medium', 'large', 'large']);
-  for (const question of ['Compare', 'The ３rd of next month', '1kg equivalent to 2g']) {
-    expect((await routeForTurn(runtime().core, policy, question, context)).tier).toBe('routine');
+it('uses the shared routine threshold and keeps auxiliary decisions', async () => {
+  for (const [confidence, expected] of [
+    [0.79, 'medium'],
+    [0.8, 'small'],
+  ] as const) {
+    const classify = async () => ({ choice: 'routine' as const, confidence, metadata: 'stock' });
+    const route = await routeForTurn(runtime().core, { models, classify }, 'Compare', true);
+    expect(route.metadata).toBe('stock');
+    expect(route.modelForAttempt(0)).toBe(expected);
   }
-  expect((await routeForTurn(runtime().core, policy, 'Correction', context)).tier).toBe('routine');
-  expect((await routeForTurn(runtime().core, policy, 'Correction', { hasPriorContext: true })).tier).toBe('routine');
-  expect((await routeForTurn(runtime().core, { ...policy, minConfidence: 0.9 }, 'stock', context)).tier).toBe(
-    'reasoning',
-  );
-  expect((await routeForTurn(runtime().core, policy, 'stock', { ...context, needsReasoning: true })).tier).toBe(
-    'reasoning',
-  );
 });
 
-it('distinguishes bypass, uncertain classification and explicit escalation', async () => {
-  expect((await routeForTurn(runtime().core, { models }, 'stock', context)).tier).toBe('routine');
-  expect((await routeForTurn(runtime().core, { models, classify: async () => undefined }, 'stock', context)).tier).toBe(
-    'reasoning',
-  );
-  const route = await routeForTurn(
-    runtime().core,
-    { models, classify: async () => ({ choice: 'advanced', tokens: 1 }) },
-    'stock',
-    context,
-  );
-  expect(route.modelForAttempt(1)).toBe('large');
-});
-
-it('allows an explicit escalation policy while preserving explicit escalation and Jev confidence', async () => {
-  const policy = {
-    models,
-    reasoningSignal: (question: string) => question.includes('comparer'),
-    classify: async () => ({ choice: 'routine' as const, confidence: 1, tokens: 2 }),
-  };
-  expect((await routeForTurn(runtime().core, policy, 'comparer', context)).tier).toBe('reasoning');
-  expect((await routeForTurn(runtime().core, policy, 'Compare', context)).tier).toBe('routine');
-  expect((await routeForTurn(runtime().core, policy, 'Compare', { ...context, needsReasoning: true })).tier).toBe(
-    'reasoning',
-  );
-  expect(
-    (await routeForTurn(runtime().core, { ...policy, classify: async () => undefined }, 'Compare', context)).tier,
-  ).toBe('reasoning');
-  expect((await routeForTurn(runtime().core, { models }, 'Yield', context)).tier).toBe('routine');
+it('keeps an advanced classification on the highest tier across retries', async () => {
+  const classify = async () => ({ choice: 'advanced' as const });
+  const route = await routeForTurn(runtime().core, { models, classify }, 'stock', false);
+  expect([0, 1].map(route.modelForAttempt)).toEqual(['large', 'large']);
 });
 
 it('keeps ineligible tiers out of retries', async () => {
-  const route = await routeForTurn(runtime().core, { models, eligible: ['routine', 'advanced'] }, 'stock', context);
+  const route = await routeForTurn(runtime().core, { models, eligible: ['routine', 'advanced'] }, 'stock', false);
   expect([0, 1, 2].map(route.modelForAttempt)).toEqual(['small', 'large', 'large']);
 });
 
@@ -67,10 +31,9 @@ it('does not coerce untrusted classifier scores to authorize the routine tier', 
     return {
       choice: 'routine' as const,
       confidence: '1' as unknown as number,
-      tokens: 1,
     };
   }
-  expect((await routeForTurn(runtime().core, { models, classify }, 'stock', context)).tier).toBe('reasoning');
+  expect((await routeForTurn(runtime().core, { models, classify }, 'stock', false)).modelForAttempt(0)).toBe('medium');
 });
 
 it('observes the floor separately from availability and freezes retry order', async () => {
@@ -80,12 +43,12 @@ it('observes the floor separately from availability and freezes retry order', as
     runtime().core,
     { models, eligible, onRoute: (floor, tier) => observed.push(floor, tier) },
     'stock',
-    context,
+    false,
   );
   eligible.pop();
   expect(observed).toEqual(['routine', 'reasoning']);
   expect([0, 1, Number.MAX_SAFE_INTEGER].map(route.modelForAttempt)).toEqual(['medium', 'large', 'large']);
   await expect(
-    routeForTurn(runtime().core, { models, eligible: ['routine'] }, 'stock', { ...context, needsReasoning: true }),
+    routeForTurn(runtime().core, { models, eligible: ['routine'], classify: async () => undefined }, 'stock', false),
   ).rejects.toThrow('No eligible model');
 });
