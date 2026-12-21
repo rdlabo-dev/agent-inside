@@ -11,10 +11,12 @@ from `@agent-inside/core` for [all providers](providers/README.md).
 Core reviews proposed operations and conversation summaries. Ordinary text
 replies skip review. Confirm writes against business receipts.
 
-For a [persistent conversation](conversations.md#persist-a-conversation), pass
-`storage: { conversations }` at creation. Add a contract `version` inside
-`storage` for [approvals](confirmation.md) and `checkpoints: true` for
-[read recovery](execution.md). Both require a locking store.
+For [persistent conversations](conversations.md#persist-a-conversation), pass
+`storage: { conversations }`. For [approvals](confirmation.md), use a locking
+store and `storage: { conversations, version: 'booking-v1' }`. Reuse one agent
+per store. Each construction initializes the model adapter and tools.
+Use `satisfies AgentOptions` to preserve the storage mode. A wrapper that
+accepts either mode can use `agent.thread().run(...)` for both.
 
 The tool map determines which services each run requires. Declare them on the
 handler with `ToolContext<Services>` and supply them as `context` on each run.
@@ -31,16 +33,13 @@ groups turns for one owner and conversation.
 | `agent.run(message, options?)`          | `Promise<RunResult>` | Ask once without saving history                   |
 | `agent.runStreamed(message, options?)`  | `StreamedRun`  | Observe live progress and await the final result    |
 | `agent.handle(request, options?)` | `Promise<Response>` | Serve [JSON or progress events](http.md) |
-| `agent.threads(storage, execution?)` | `StoredAgent` | Attach [persistent storage](store-recipes.md) and a version for actions |
 | `agent.thread({ id }?)` | `Thread` | Start a [conversation](conversations.md) or reopen one by ID after checking access |
 | `thread.run(message, options?)`         | `Promise<RunResult>` | Continue with the handle’s ID             |
 | `thread.runStreamed(message, options?)` | `StreamedRun`  | Continue with progress events                       |
 | `thread.pending(options?)` | Promise of an interrupt, unresolved marker or `undefined` | [Restore the approval screen](confirmation.md#restore-the-approval-screen) without running a turn. |
 | `thread.resume(decision, options?)` | `Promise<RunResult>` | With a versioned portable action. [Approve or decline a stored action](confirmation.md) |
-| `thread.recover(runId, options?)` | `Promise<RunResult>` | With checkpoints enabled. [Recover a saved execution](execution.md) |
-| `thread.discard(runId, options?)` | `Promise<boolean>` | With checkpoints enabled. Abandon an unfinished read or pending approval. |
 
-Use a server-authorized thread ID. To reuse one configuration with different stores, call `threads` on the original agent created without storage.
+Use a server-authorized thread ID.
 A versioned agent requires a thread for programmatic runs. Direct runs
 on an unversioned agent skip storage and return `threadId: null`.
 For [HTTP](http.md), omit `threadId` for a new chat, supply an ID to continue,
@@ -56,7 +55,7 @@ or pass authorized services from your middleware.
 ## Run options
 
 Supply fresh context, cancellation and limits for each invocation, including
-recovery. Never spread user JSON into these options.
+approval. Never spread user JSON into these options.
 
 | Option         | Default                                    | Meaning                                                                                                          |
 | -------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
@@ -78,7 +77,7 @@ objects see [structured replies](structured.md).
 | Field          | Contract                                                                                                |
 | -------------- | ------------------------------------------------------------------------------------------------------- |
 | `text`         | Accepted answer or English failure message                                                              |
-| `runId`        | Server-side execution ID. Use it for [checkpoint recovery](execution.md). |
+| `runId`        | Server-side execution ID. |
 | `output`       | Validated result on a completed [typed run](invocation.md#get-a-typed-result) only |
 | `threadId`     | ID attempted by this run. A failed first turn creates no saved conversation.                            |
 | `usage`        | This run's `totalTokens` and USD `cost` (each nullable independently), plus per-inference `calls`                   |
@@ -135,7 +134,7 @@ yield only `run.completed`. Execution errors reject both the iterator and
 the result. Pass a signal to cancel. Keep the final event on the server.
 
 Order events by `sequence` within each `runId`. Gaps can indicate private
-events. Recovery creates a new attempt. Group [charges](usage.md#per-attempt-usage-records)
+events. Each resume has its own run ID. Group [charges](usage.md#per-attempt-usage-records)
 by `usage.recorded.entry.runId` and deduplicate by `entry.id`.
 
 ## Observing a run

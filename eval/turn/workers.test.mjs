@@ -1048,16 +1048,9 @@ test('a correction at the step or token cap prevents completion and remains queu
   }
 });
 
-test('a rejected parallel buffer never reaches checkpoints or recovery evidence', async () => {
+test('a rejected parallel buffer leaves no partial history', async () => {
   const { lockedStore } = await import('../../sdk/typescript/core/test/action-fixture.mjs');
   const conversations = lockedStore();
-  const saved = [];
-  const save = conversations.save;
-  conversations.save = async (key, value) => {
-    const { execution } = JSON.parse(value).state;
-    if (execution) saved.push(execution.facts);
-    await save(key, value);
-  };
   const shared = { count: 0 };
   const stock = tool({
     kind: 'read',
@@ -1071,21 +1064,16 @@ test('a rejected parallel buffer never reaches checkpoints or recovery evidence'
   });
   const call = sku => ({ name: 'stock', args: { sku } });
   const steps = [call('green'), { calls: [call('red'), call('blue')] }];
-  let recovered;
   const provider = replay(
     {
-      next(body) {
+      next() {
         if (steps.length) return steps.shift();
-        recovered = JSON.parse(body.input.at(-1).content).evidence;
-        return { text: 'Only green is verified.' };
+        throw Error('Unexpected generation');
       },
     },
     true,
   );
-  const agent = createAgent({ model: provider, tools: { stock } }).threads(
-    { conversations },
-    { version: '1', checkpoints: true },
-  );
+  const agent = createAgent({ model: provider, tools: { stock }, storage: { conversations } });
   const thread = agent.thread();
   assert.equal(
     (
@@ -1096,12 +1084,7 @@ test('a rejected parallel buffer never reaches checkpoints or recovery evidence'
     ).finishReason,
     'error',
   );
-  const { execution } = [...conversations.rows.values()][0];
-  assert.equal((await thread.recover(execution.runId)).finishReason, 'completed');
-  const expected = [{ ...call('green'), result: { count: 3 } }];
-  assert.deepEqual(recovered, expected);
-  assert.deepEqual(execution.facts, expected);
-  for (const facts of saved) assert.ok(facts.every(fact => fact.args.sku === 'green'));
+  assert.equal(conversations.rows.size, 0);
 });
 
 test('the standalone Workers binding rejects disabled reads', async () => {

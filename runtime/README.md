@@ -302,15 +302,15 @@ A new request needs its own run ID even when the question is identical.
 After a disconnect, use the same store and tool contract.
 
 ```python
-saved = Agent(model, tools=tools).threads(store, version="booking-v1")
+saved = Agent(model, tools=tools, storage=store, version="booking-v1")
 thread = saved.thread(id=thread_id)
-turn = await thread.recover(run_id, context=services)
+turn = await thread.resume(interrupt_id=interrupt_id, approved=True, context=services)
 ```
 
 A saved claim triggers the tool’s reconciliation callback or the external journal’s `reconcile(call)`. Check current access
 before disclosing a receipt. An uncertain outcome must stay unresolved
 until the business service can verify it. Recovery never repeats a claimed
-write. See [recovery](../docs/python/execution.md) for read checkpoints.
+write. Resubmit interrupted reads as fresh requests.
 
 ### Resume a pending approval
 
@@ -413,9 +413,7 @@ responses and read batches, before Rust accepts their receipts. Rust
 appends the correction to the question, drops the pending proposal and
 current read evidence, and allows a fresh lookup. Usage and generation
 limits do not reset. Steering closes before approval, claim, execution
-of a write or reconciliation. Keep later input for a new turn. The Python
-thread restores the saved question and its acknowledged corrections when
-recovering a run.
+of a write or reconciliation. Keep later input for a new turn. An interrupted read leaves no saved progress.
 
 ## Progress and interruption
 
@@ -437,8 +435,8 @@ retry safety. Exception text is never used to authorize a retry.
 
 In Python, cancel the task running the turn. Cancellation can stop work
 between steps. It cannot revoke a durable approval request or undo a remote
-commit. [Discard a pending request](../docs/python/confirmation.md#cancel-before-dispatch)
-or [check a claimed write](#recover-a-lost-write-response) using its original run ID.
+commit. [Decline a pending request](../docs/python/confirmation.md#cancel-before-dispatch)
+or [check a claimed write](#recover-a-lost-write-response) by repeating the same approval with its original interrupt ID.
 
 ## Protected operations without a model
 

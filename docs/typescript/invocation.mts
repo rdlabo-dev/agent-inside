@@ -23,20 +23,12 @@ const reserve = tool({
     await reserveStock(quantity, idempotencyKey, expectedVersion);
   },
 });
-const common = createAgent({ model, tools: { reserve } });
-export const agent = common.threads({ conversations }, { version: 'v1' });
+export const agent = createAgent({ model, tools: { reserve }, storage: { conversations, version: 'v1' } });
 const context = { inventory: 12, revision: 'v1' };
 const thread = agent.thread();
 const decision = { interruptId: 'i', approved: true };
 thread.resume(decision, { context });
 thread.run('stock', { context, output: z.object({ total: z.number() }) });
-// @ts-expect-error No recovery in approval-only mode.
-thread.recover('r', { context });
-const both = common.threads({ conversations }, { checkpoints: true, version: '1' }).thread();
-both.resume(decision, { context });
-both.recover('r', { context });
-// @ts-expect-error Text only while checkpointing.
-both.runStreamed('stock', { context, output: z.string() });
 
 // @ts-expect-error Versioned agents require a thread even after the host authorizes access.
 agent.run('reserve', { context });
@@ -72,8 +64,8 @@ void turn.output;
 // @ts-expect-error The application owns account balances.
 await thread.run('stock', { limits: { usedTokens: 10 } });
 
-// @ts-expect-error Storage and checkpoint configuration belong on agent.threads.
-createAgent({ model, storage: { conversations }, execution: { version: '1', checkpoints: true } });
+// @ts-expect-error Storage and approval configuration belong on createAgent.
+createAgent({ model, storage: { conversations }, execution: { version: '1' } });
 
 const textOptions: import('@agent-inside/core').RunOptions = { limits: { maxSteps: 2 } };
 const threadOptions: import('@agent-inside/core').ThreadRunOptions = { limits: { maxSteps: 2 } };

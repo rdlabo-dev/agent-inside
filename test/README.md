@@ -88,7 +88,7 @@ without changing the fixture. Incompatible contracts get a new version.
 | Condition | Required outcome | Offline coverage |
 | --- | --- | --- |
 | A write succeeds before save fails | Reconcile by key, avoid another write | [Durable](../sdk/typescript/core/test/durable.test.mjs) |
-| Caller cancels or abandons progress during a save failure | Preserve observed usage and allow only authorized read discard | [Execution](../sdk/typescript/core/test/execution.test.mjs) |
+| Caller cancels or abandons progress during a save failure | Preserve observed usage and leave no partial read state | [Execution](../sdk/typescript/core/test/execution.test.mjs) |
 | A reviewer identifies a correction | Preserve source text and private candidate IDs across two restarts | [Durable](../sdk/typescript/core/test/durable.test.mjs) |
 | Pressure from a large read | Reduce earlier evidence before dropping dialogue | [Live history](../sdk/typescript/core/src/context/live-evidence.spec.ts) |
 | A shorter summary costs more tokens | Keep the previous boundary and account for the attempt | [Managed](../sdk/typescript/core/src/providers/ai-sdk/managed.spec.ts) |

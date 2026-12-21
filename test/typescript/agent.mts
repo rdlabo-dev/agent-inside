@@ -98,12 +98,11 @@ agent.run('count', { ...settings, output: { total: 1 } });
 createAgent({ model: provider, execution: { interrupts: true, version: '1' } });
 
 import type { ExecutionConfig } from '@agent-inside/core';
+// @ts-expect-error Intermediate run storage has been removed.
 const readRecovery: ExecutionConfig = { version: '1', checkpoints: true };
-// @ts-expect-error No capability enabled
-const inactive: ExecutionConfig = { version: '1', checkpoints: false };
 // @ts-expect-error Invalid flag
 const invalid: ExecutionConfig = { version: '1', interrupts: true };
-void [readRecovery, inactive, invalid];
+void [readRecovery, invalid];
 
 declare const threadId: string | undefined;
 agent.handle(new Request('https://app.test'), { ...settings, threadId });
@@ -119,16 +118,12 @@ const badRegistration = { model: provider, maxSteps: 1 };
 createAgent(badRegistration);
 declare const conversations: Required<import('@agent-inside/core').ThreadStore>;
 const storage = { conversations };
-const checkpoints = { checkpoints: true, version: '1' } as const;
 const interrupts = { version: '1' } as const;
-const both = { ...checkpoints, ...interrupts };
 const decision = { interruptId: 'i', approved: false };
 const shape = { output: z.object({ total: z.number() }) };
 const ordinary = agent.thread();
 // @ts-expect-error No durable approval.
 ordinary.resume(decision);
-// @ts-expect-error No recovery without checkpoints.
-ordinary.recover('r');
 const action = {
   description: 'reserve',
   inputSchema: z.object({}),
@@ -142,32 +137,7 @@ const protectedOptions = {
     ...{ reserve: tool(action) },
   },
 };
-const storedOptions = { ...protectedOptions, storage: { ...storage, ...interrupts } };
-declare const mixedStorage: typeof storage | typeof storedOptions.storage;
-// @ts-expect-error A versioned store cannot promise a single-turn run.
-createAgent({ ...protectedOptions, storage: mixedStorage });
-// @ts-expect-error A read-only tool set needs checkpoints when a version is present.
-createAgent({ ...options, storage: mixedStorage });
-declare const uncertain: typeof protectedOptions & { storage?: typeof storedOptions.storage };
-// @ts-expect-error Choose the storage mode before using mode-specific methods.
-createAgent(uncertain);
-declare const readOnly: typeof options | (typeof options & { storage: typeof storedOptions.storage });
-// @ts-expect-error A versioned read-only agent must enable checkpoints in every branch.
-createAgent(readOnly);
-export const approvalAgent = createAgent(storedOptions) satisfies AgentOf<typeof storedOptions>;
-// @ts-expect-error An agent with a store cannot install a second one.
-approvalAgent.threads(storage);
-// @ts-expect-error The approved action needs its original service context.
-approvalAgent.thread().resume(decision);
-// @ts-expect-error Approval requires a locked conversation store.
-createAgent({
-  ...protectedOptions,
-  storage: { conversations: { load: storage.conversations.load, save: storage.conversations.save }, version: '1' },
-});
-// @ts-expect-error Checkpoint settings require a version.
-createAgent({ ...options, storage: { ...storage, checkpoints: true } });
-// @ts-expect-error Unknown settings cannot silently select the default deadline.
-createAgent({ ...protectedOptions, storage: { ...storage, version: '1', ttl: 1 } });
+const approvalAgent = createAgent({ ...protectedOptions, storage: { ...storage, ...interrupts } });
 const approval = approvalAgent.thread();
 approvalAgent.handle(new Request('https://app.test'), { context, threadId });
 function forward(...args: Parameters<typeof screenClient.send>) {
@@ -183,76 +153,42 @@ forward(decision, { body: {} });
 approvalAgent.handle(new Request('https://app.test'), { context, threadId, allowResume: true });
 approval.resume(decision, { context });
 approval.run('red', { context, ...shape });
-// @ts-expect-error Approval only.
-approval.discard('r');
-const durable = createAgent({ ...options, storage: { ...storage, ...checkpoints } });
-const recovery = durable.thread({ id: 't' });
-recovery.discard('r', { context });
-recovery.recover('r', { context });
-// @ts-expect-error No approval.
-recovery.resume(decision);
-// @ts-expect-error Checkpoints only support text.
-recovery.run('red', shape);
-// @ts-expect-error Durable agents require a thread for streaming.
-durable.runStreamed('red', { ...settings, ...shape });
-const combined = createAgent(protectedOptions).threads(storage, both).thread();
-combined.recover('r', { context });
-combined.resume(decision, { context });
-combined.discard('r', { context });
-// @ts-expect-error Checkpoints only support text.
-combined.runStreamed('red', shape);
+// @ts-expect-error No run recovery API.
+approval.recover('r', { context });
+// @ts-expect-error Only an explicit decision can decline an approval.
+approval.discard('r', { context });
+// @ts-expect-error Versioned agents require a thread for streaming.
+approvalAgent.runStreamed('red', { ...settings, ...shape });
 const plain = {
   model: provider,
   tools: { stock: tool({ kind: ToolKind.Read, description: 'stock', inputSchema: z.object({}), execute: () => 1 }) },
 };
 // @ts-expect-error No approval configured.
 createAgent(plain).thread().resume(decision);
-// @ts-expect-error Checkpoints require a tool catalog.
-createAgent({ model: provider }).threads(storage, checkpoints);
-// @ts-expect-error Approval belongs to the tool, even for a catalog with actions.
-createAgent(plain).threads(storage, { ...checkpoints, requireApproval: true });
-const manual = createAgent(plain).threads(storage, checkpoints).thread();
-manual.recover('r');
-manual.discard('r');
-// @ts-expect-error Checkpoints only support text.
-manual.runStreamed('red', shape);
-// @ts-expect-error No approval configured.
-manual.resume(decision);
-const all = createAgent({ ...plain, tools: { ...plain.tools, reserve: tool(action) } })
-  .threads(storage, both)
-  .thread();
+// @ts-expect-error Versioned approvals require actions.
+createAgent({ ...plain, storage: { ...storage, ...interrupts } });
+// @ts-expect-error No tool catalog.
+createAgent({ model: provider, storage: { ...storage, ...interrupts } });
+// @ts-expect-error Approval belongs to the tool.
+createAgent({ ...protectedOptions, storage: { ...storage, ...interrupts, requireApproval: true } });
+const all = createAgent({
+  ...plain,
+  tools: { ...plain.tools, reserve: tool(action) },
+  storage: { ...storage, ...interrupts },
+}).thread();
 all.resume(decision);
-all.recover('r');
 const billing = { context };
 const typedOptions = { ...billing, ...shape };
 const scopeOptions = { ...billing, scope: ['removed'] };
 const threadOptions = { ...billing, threadId: 't' };
 const limited = { ...billing, limits: { tokenBudget: 100, maxSteps: 2 } };
-combined.resume(decision, limited);
-combined.recover('r', limited);
-combined.discard('r', billing);
-all.discard('r', { ...billing });
+approval.resume(decision, limited);
 // @ts-expect-error A resumed action cannot request structured output through a variable.
 all.resume(decision, typedOptions);
-// @ts-expect-error Recovery only accepts text.
-all.recover('r', typedOptions);
-// @ts-expect-error Discard cannot request structured output.
-all.discard('r', typedOptions);
 // @ts-expect-error Legacy scope options are unsupported.
-combined.resume(decision, scopeOptions);
+approval.resume(decision, scopeOptions);
 // @ts-expect-error The thread already owns its ID.
-combined.recover('r', threadOptions);
-// @ts-expect-error Discard rejects legacy options.
-combined.discard('r', scopeOptions);
-// @ts-expect-error Discard cannot replace the thread ID.
-combined.discard('r', threadOptions);
-const externalHistory = { ...billing, prior: [['Question', 'Answer']] as const };
-// @ts-expect-error Discard cannot accept external history through a variable.
-combined.discard('r', externalHistory);
-// @ts-expect-error Discard does not run inference.
-combined.discard('r', limited);
-// @ts-expect-error Checkpoints only support text.
-all.run('red', shape);
+approval.resume(decision, threadOptions);
 
 const misplacedBudget = { limits: { tokenBudget: 100 }, maxTokens: 0 };
 // @ts-expect-error The app owns cumulative balances.
@@ -261,12 +197,11 @@ createAgent({ model: provider, budget: misplacedBudget });
 agent.run('red', { ...settings, budget: misplacedBudget });
 export const sdkModel = 'example/model';
 const retained = createAgent({
+  storage: { ...storage, ...interrupts },
   model: sdkModel,
   tools: { stock: { tool: plain.tools.stock, retain: () => undefined }, reserve: tool(action) },
 });
-retained.threads(storage, interrupts).thread().resume(decision);
-// @ts-expect-error Retained SDK reads are not checkpointable.
-retained.threads(storage, checkpoints);
+retained.thread().resume(decision);
 declare const useSdk: boolean;
 const scopedSdk = useSdk ? createAgent({ ...options, model: sdkModel }) : createAgent({ ...options, model: provider });
 await scopedSdk.run('stock?', { ...settings });
@@ -287,7 +222,9 @@ const preset = {
 
 export function forwarded(options: import('@agent-inside/core').AgentOptions) {
   const agent = createAgent(options);
-  return agent.run('red');
+  // @ts-expect-error A wrapper must not assume storage is unversioned.
+  agent.run('red');
+  return agent.thread().run('red');
 }
 
 const staleSettings = { model: provider, onUsage() {} };
@@ -304,10 +241,6 @@ declare const input: AgentInput;
 // @ts-expect-error The inferred agent still needs a service context.
 injected.run(input);
 injected.run(input, { ...settings });
-const restored = createAgent(plain).threads(storage, checkpoints);
-restored.thread().recover('run');
-// @ts-expect-error A checkpoint-only configuration cannot approve an action.
-restored.thread().resume(decision);
 
 // @ts-expect-error A transcript belongs to a request handler.
 createAgent({ model: provider, transcript: {} });
@@ -330,9 +263,33 @@ const misplacedTranscript = { model: provider, transcript: {} };
 // @ts-expect-error Only an HTTP handler accepts a transcript.
 createAgent(misplacedTranscript);
 // @ts-expect-error Unknown execution keys must not silently select a default TTL.
-createAgent(plain).threads(storage, { ...checkpoints, ttl: 1 });
-// @ts-expect-error Stored agents have different HTTP options.
-createAgent({ model: provider }).threads(storage) satisfies AgentOf<{ provider: Provider }>;
+createAgent({ ...plain, storage: { ...storage, ...interrupts, ttl: 1 } });
+const historyOptions = { model: provider, storage } satisfies import('@agent-inside/core').AgentOptions;
+createAgent(historyOptions).run('red');
+createAgent({ model: provider, storage: { conversations, version: undefined } }).run('red');
+const versioned = { conversations, version: '1' };
+const registered: import('@agent-inside/core').AgentStorage = versioned;
+const stored = createAgent({ ...protectedOptions, storage: registered });
+// @ts-expect-error An approved write must go through a thread.
+stored.run('red', { context });
+stored.thread().resume(decision, { context });
+declare const uncertain: import('@agent-inside/core').AgentStorage;
+// @ts-expect-error Unknown storage mode cannot guarantee single-turn execution.
+createAgent({ ...protectedOptions, storage: uncertain }).run('red', { context });
+createAgent({ ...protectedOptions, storage: uncertain }).handle(new Request('https://app.test'), {
+  context,
+  // @ts-expect-error A versioned request cannot opt out of a thread.
+  threadId: null,
+});
+declare const readOnly: typeof options | (typeof options & { storage: typeof versioned });
+// @ts-expect-error A read-only catalog cannot enable approvals in either branch.
+createAgent(readOnly);
+declare const optionalVersion: typeof options & { storage?: typeof versioned };
+// @ts-expect-error Optional storage must still match the available tools.
+createAgent(optionalVersion);
+declare const mixedCatalog: (typeof plain | typeof protectedOptions) & { storage: typeof versioned };
+// @ts-expect-error Every possible versioned catalog needs an action.
+createAgent(mixedCatalog);
 
 const projected = await injected.run('stock', { ...settings, ...shape });
 if (projected.finishReason === 'completed') {
@@ -340,13 +297,13 @@ if (projected.finishReason === 'completed') {
   projected.toResponse({ serialize: async value => value });
 }
 
-createAgent({ model: provider }).threads(storage) satisfies Pick<import('@agent-inside/core').Agent, 'thread'>;
+createAgent({ model: provider, storage }) satisfies Pick<import('@agent-inside/core').Agent, 'thread'>;
 export function forwardProtected(o: typeof options) {
   return createAgent(o).run('x', { ...settings, ...shape });
 }
-const invalidAuth = { ...options, execution: { ...checkpoints, ttl: 1 }, storage };
+const invalidAuth = { ...options, execution: { ...interrupts, ttl: 1 }, storage };
 // @ts-expect-error Versioned threads reject the same unknown execution keys.
-createAgent(options).threads(storage, invalidAuth.execution);
+createAgent({ ...options, storage: { ...storage, ...invalidAuth.execution } });
 
 interface Answer {
   count: number;
@@ -376,7 +333,7 @@ const maybeTemporary: { threadId?: null } = {};
 // @ts-expect-error A thread always owns its ID.
 ordinary.run<null>('red');
 // @ts-expect-error Checkpoints need persistent state.
-durable.handle(new Request('https://app.test'), { ...settings, threadId: null });
+approvalAgent.handle(new Request('https://app.test'), { ...settings, threadId: null });
 
 import { toStandardJsonSchema } from '@valibot/to-json-schema';
 const inventorySchema = v.pipe(
@@ -458,33 +415,27 @@ agent.run('stock', { context: async () => context, limits: { tokenBudget: contex
 agent.run('stock', { context: async () => ({}) });
 
 const widened: import('@agent-inside/core').Tools<object> = { reserve: tool(action) };
-const dynamic = createAgent({ model: provider, tools: widened });
-dynamic.threads(storage, interrupts).thread().resume?.(decision);
-const maybeAction = dynamic.threads(storage, checkpoints).thread();
-maybeAction.resume?.(decision);
-// @ts-expect-error A widened catalog with checkpoints can contain just reads.
-maybeAction.resume(decision);
+const dynamic = createAgent({ model: provider, tools: widened, storage: { ...storage, ...interrupts } });
+dynamic.thread().resume(decision);
 
 const indexed: typeof plain.tools & Record<`action_${string}`, typeof protectedOptions.tools.reserve> = plain.tools;
-const indexedThread = createAgent({ model: provider, tools: indexed }).threads(storage, checkpoints).thread();
-indexedThread.resume?.(decision);
-// @ts-expect-error A patterned index signature does not guarantee a registered action.
+const indexedThread = createAgent({ model: provider, tools: indexed, storage: { ...storage, ...interrupts } }).thread();
 indexedThread.resume(decision);
 
 const selected = useSdk ? tool(action) : plain.tools.stock;
-const conditional = createAgent({ model: provider, tools: { selected } });
-const conditionalThread = conditional.threads(storage, checkpoints).thread();
-conditionalThread.resume?.(decision);
-// @ts-expect-error The selected tool could be a read at runtime.
+const conditional = createAgent({ model: provider, tools: { selected }, storage: { ...storage, ...interrupts } });
+const conditionalThread = conditional.thread();
 conditionalThread.resume(decision);
-conditional.threads(storage, interrupts).thread().resume?.(decision);
-createAgent({ model: provider, tools: { selected, reserve: tool(action) } })
-  .threads(storage, checkpoints)
+createAgent({ model: provider, tools: { selected, reserve: tool(action) }, storage: { ...storage, ...interrupts } })
   .thread()
   .resume(decision);
 
 const scopedTools: import('@agent-inside/core').Tools<typeof context> = protectedOptions.tools;
-const scopedThread = createAgent({ model: provider, tools: scopedTools }).threads(storage, checkpoints).thread();
-scopedThread.resume?.(decision, { context });
+const scopedThread = createAgent({
+  model: provider,
+  tools: scopedTools,
+  storage: { ...storage, ...interrupts },
+}).thread();
+scopedThread.resume(decision, { context });
 // @ts-expect-error A dynamic catalog must retain the required application context.
-scopedThread.resume?.(decision);
+scopedThread.resume(decision);

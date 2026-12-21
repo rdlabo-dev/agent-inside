@@ -44,13 +44,16 @@ async def responses():
             ("text", Agent(Model({"text": "four"})), {"thread_id": False}),
             (
                 "structured",
-                Agent(Model({"text": '{"count":4}'})).threads(memory_store()),
+                Agent(Model({"text": '{"count":4}'}), storage=memory_store()),
                 {"output": Stock, "serialize": dict},
             ),
             (
                 "approval",
-                Agent(Model({"calls": [{"name": "update", "args": {"guests": 4}}]}), tools=[update]).threads(
-                    memory_store(), version="1"
+                Agent(
+                    Model({"calls": [{"name": "update", "args": {"guests": 4}}]}),
+                    tools=[update],
+                    storage=memory_store(),
+                    version="1",
                 ),
                 {"context": {"revision": "v1", "writes": []}},
             ),

@@ -13,8 +13,11 @@ test('thread handles only restore existing IDs', async () => {
     calls: [{ name: 'answer_question', args: { message: 'ok' } }],
     tokens: 1,
   });
-  const agent = createAgent({ model: { models, decide: localProvider.decide, transport } }).threads({
-    conversations: memoryThreadStore(),
+  const agent = createAgent({
+    model: { models, decide: localProvider.decide, transport },
+    storage: {
+      conversations: memoryThreadStore(),
+    },
   });
 
   const thread = agent.thread();
@@ -97,7 +100,7 @@ test('large read results stay in thread storage but are bounded for generation',
       return { status: 'calls', calls: [call], tokens: 1 };
     },
   };
-  const agent = createAgent({ model, tools: { stock } }).threads({ conversations });
+  const agent = createAgent({ model, tools: { stock }, storage: { conversations } });
   assert.equal((await agent.thread().run('stock?')).text, 'Narrow the search');
   assert.equal(reviews.length, 1);
   assert.match(prompts[1], /outputOmitted/);

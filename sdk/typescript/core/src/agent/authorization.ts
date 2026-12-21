@@ -1,11 +1,10 @@
 import { AccessRevoked } from '../tools/contract.js';
-import { historyKey, type StateKey, type StateStore } from '../conversation/thread-store.js';
+import { historyKey, type StateStore } from '../conversation/thread-store.js';
 import type { ThreadState } from '../conversation/thread-state.js';
 import type { ResolvedRequest } from './request.js';
 
 export interface AuthorizedThread extends Pick<ResolvedRequest, 'signal' | 'context' | 'activeNames'> {
-  key: StateKey;
-  history: string;
+  key: string;
   state?: ThreadState;
   reauthorize?: () => Promise<void>;
 }
@@ -16,7 +15,6 @@ export async function loadAuthorized(
   lock: string,
   request: ResolvedRequest,
   select: (context?: object) => string[],
-  mode?: 'checkpoint' | 'discard',
 ): Promise<AuthorizedThread | null> {
   const { signal, refresh } = request;
   signal?.throwIfAborted();
@@ -24,22 +22,11 @@ export async function loadAuthorized(
   signal?.throwIfAborted();
   if (context === null) return null;
   const activeNames = select(context);
-  const history = historyKey(lock, activeNames);
-  const key: StateKey = mode
-    ? {
-        owner: JSON.stringify({ lock, durable: true }),
-        access: JSON.stringify(activeNames),
-      }
-    : history;
-  let state = await store?.load(typeof key === 'string' ? key : key.owner);
+  const key = historyKey(lock, activeNames);
+  const state = await store?.load(key);
   signal?.throwIfAborted();
-  if (typeof key !== 'string' && state && state.access !== key.access) {
-    if (mode !== 'discard' || !state.access) state = undefined;
-    else key.access = state.access; // Removing a checkpoint must never rebind prior history.
-  }
   return {
     key,
-    history,
     state,
     signal,
     context,
@@ -48,7 +35,7 @@ export async function loadAuthorized(
       ? async () => {
           const current = await refresh();
           signal?.throwIfAborted();
-          if (!current || historyKey(lock, select(current)) !== history) throw new AccessRevoked();
+          if (!current || historyKey(lock, select(current)) !== key) throw new AccessRevoked();
         }
       : undefined,
   };

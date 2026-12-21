@@ -6,14 +6,13 @@ import { restore, compact } from './conversation.js';
 
 function validateSnapshot(value: unknown): ThreadState {
   const state = readSnapshot(value);
-  const { history, checkpoint, interrupt: i, execution: e } = state;
+  const { history, checkpoint, interrupt: i, write } = state;
   const length = history.messages.length;
   const seen = new Set<number>();
   function check(valid: unknown) {
     if (!valid) throw new TypeError('Inconsistent thread snapshot');
   }
   check(length % 2 === 0);
-  if (e?.replayFrom !== undefined) check(e.replayFrom <= e.facts.length);
   for (const { turn } of history.observations ?? []) {
     check(turn < length && !seen.has(turn));
     seen.add(turn);
@@ -27,11 +26,8 @@ function validateSnapshot(value: unknown): ThreadState {
   }
   if (i?.state === 'pending') {
     for (const raw of [i.args, i.input]) check(isJsonRecord(JSON.parse(raw)));
-    check(!e || (!e.write && i.version === e.version && i.expiresAt === e.expiresAt));
-  } else if (i && e) {
-    check(e.write?.key === i.interruptId && e.write.state === i.state);
-    if (i.state === 'claimed') check(e.version === i.version && e.write?.name === i.name);
   }
+  check(!write || !i);
   // Preserve every JSON key, including keys skipped by object parsers.
   return state;
 }

@@ -32,7 +32,7 @@ cancellation. Keep user-supplied JSON out of these options.
 
 Pass the signal to downstream services. The runtime waits for outstanding
 work to settle. Cancellation cannot undo a dispatched write.
-[Recover the original run](execution.md) before trying again.
+[Check the original operation](confirmation.md) before trying again.
 
 ## Parallel reads
 
@@ -74,8 +74,7 @@ const turn = await execution.result;
 The handle belongs to one in-process invocation. A correction becomes user
 input at the next inference boundary. It invalidates a stale proposed write
 or answer, including any pending review. Earlier reads remain evidence. After a correction
-the model can repeat a read with the same arguments. Recovery only reuses
-results obtained since the latest applied correction. All attempts consume the same
+the model can repeat a read with the same arguments. All attempts consume the same
 limits. A successful `steer` queues the instruction. Once a write
 or final reply is being dispatched, steering returns false. A later request
 can use a new turn. Use `execution.cancel()` for cooperative cancellation.

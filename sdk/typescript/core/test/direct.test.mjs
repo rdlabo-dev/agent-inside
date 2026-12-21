@@ -483,7 +483,8 @@ test('direct async read validation is reused for execution and retains history',
         },
       }),
     },
-  }).threads({ conversations });
+    storage: { conversations },
+  });
   assert.equal((await agent.thread().run('red stock?')).text, '12 bottles');
   assert.equal(checks, 1);
   assert.equal(reads, 1);

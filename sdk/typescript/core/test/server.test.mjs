@@ -58,7 +58,7 @@ test('parallel requests isolate tools, storage and spending even when callbacks 
       rows.set(key, state);
     },
   };
-  const assistant = server().threads({ conversations });
+  const assistant = server({ storage: { conversations } });
   let release;
   const pending = new Promise(resolve => {
     release = resolve;

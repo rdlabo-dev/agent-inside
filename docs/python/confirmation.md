@@ -35,7 +35,7 @@ print(turn.finish_reason, turn.text)
 
 The preview expires after five minutes. Check `turn.interrupt.expires_at` in Unix milliseconds. An expired approval returns `thread_conflict` on `resume`. Send a new message to request a fresh quote.
 The thread must first cancel the exact pending entry in the journal and save the conversation.
-If a write was claimed, use `recover` to check its outcome before continuing. A decision for a discarded preview returns `invalid_request`.
+If a write was claimed, resubmit the same approval to check its outcome. A decision for a different preview returns `invalid_request`.
 
 Show the full summary, changes and any warnings. Collect an explicit decision
 in your app. Never interpret a message from the model as the guest’s approval.
@@ -62,7 +62,7 @@ write. Return `{"status": "completed", "text": receipt}` from the business
 ledger, `{"status": "not_executed"}` only when certain, or `{"status": "unknown"}`.
 A confirmed non-execution returns `meta.actionStatus: "not_executed"` over HTTP.
 The Python result retains `finish_reason="not_executed"` and sets `action_status` to the same value.
-An unknown receipt keeps the checkpoint and returns `thread_conflict` in chat. Retry the same approval after the business service is available.
+An unknown receipt keeps the claim and returns `thread_conflict` in chat. Retry the same approval after the business service is available.
 The SDK cannot infer success from a missing receipt.
 
 ### Separate operation ledger
@@ -86,33 +86,23 @@ through the journal because the external client cannot authorize a write.
   response is lost, `journal.load()` must return the saved claim so
   `journal.reconcile(call)` can look up the receipt without another write.
 
-After a lost response, [recover the original run](execution.md#after-a-disconnect).
 See the [SQLite reservation tests](../../sdk/python/tests/test_agent.py) for versioned writes.
 
 ## Cancel before dispatch
 
-From an authenticated application route, use
-`await thread.discard(run_id)`
-for a checkpointed request. The conversation owner can withdraw that exact
-pending request even after losing permission to execute it or after the
-action contract changes. This also works if the first pending record was
-saved but its acknowledgement was lost. The thread saves a comparison
-key before the journal write. This never authorizes execution.
+To refuse a change, send the displayed interrupt ID with `approved=False`.
+Closing the page leaves the decision open. Once the write has been claimed,
+check its outcome before offering another change.
 
 For an MCP operation, the host owns cancellation.
-Automatic expiry, `discard` and a negative `resume` require `journal.cancel(expected, replacement)` to atomically compare
+Automatic expiry and a negative `resume` require `journal.cancel(expected, replacement)` to atomically compare
 the entire pending record and persist the supplied replacement unchanged on a match.
 A human refusal records `declined` so the same decision can be acknowledged even after
-the deadline. Expiry and discard record `cancelled`. Return literal `True` on success. Recheck ownership in that transaction.
+the deadline. Expiry records `cancelled`. Return literal `True` on success. Recheck ownership in that transaction.
 
-If a thread stops before any journal entry exists, `discard` calls
-`journal.cancel(None, replacement)`. In the same transaction, verify the
-owner and insert the cancellation only if the operation ID is still unused.
-An existing pending record or claim must win over this insert.
-
-If the journal saves the cancellation but the thread store fails, retry
-`discard` with the same IDs. A matching cancellation lets the thread finish
-clearing its checkpoint without writing to the journal again.
+If the first offer failed before the ledger accepted it, the next turn can
+retire the unused operation ID with `journal.cancel(None, replacement)`.
+Insert only if the ID is unused and ownership matches. Preserve any claim.
 
 Keep the cancelled record under the original ID so retries return `cancelled`.
 A stale decision or a claim cannot be cancelled this way. Reconcile any

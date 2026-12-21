@@ -13,7 +13,7 @@ uses atomic replacement and plaintext files with a single writer.
 ## SQLite in one Node.js isolate
 
 Copy [sqlite-threads.mjs](../../examples/typescript/sqlite-threads.mjs).
-Create one store and pass it to each agent with `agent.threads({ conversations })`. Its queue lives in one instance. A second instance, worker thread
+Create one store and pass it to each agent with `createAgent({ model, tools, storage: { conversations } })`. Its queue lives in one instance. A second instance, worker thread
 or process opening the same database bypasses that queue.
 
 ```js
@@ -61,8 +61,6 @@ Preserve ordering, absent fields and command JSON strings. Reject unknown
 versions, incomplete exchanges and inconsistent receipts. Migrate a copy
 under lock. Never reset a claim.
 
-Checkpoints bind enabled tool names and access version. Only the original
-owner can discard a matching unfinished request after access changes.
 When encrypting snapshots, keep the trusted absolute `expiresAt` deadline
 in Unix milliseconds with the ciphertext. Missing or expired records
 return `undefined`. Corrupt records must fail to load.
@@ -79,7 +77,9 @@ Pending approvals store the full preview in `previewJson`. The access key
 stores the enabled tool names. Drain older operations on their original
 worker before switching formats.
 
-After steering, a checkpoint can contain `execution.replayFrom`, the first
-index in `facts` eligible for replay (default zero). Older preview readers
-reject this field. Upgrade all readers before steering checkpointed runs.
-Finish affected runs before rolling back.
+Old checkpoint-enabled workers used a separate storage key with `durable: true`.
+Drain those rows before cutover. Migrate completed history under the lock to
+the matching enabled-tool key, checking for existing history at that key first.
+Legacy `execution` and `access` fields fail validation. Preserve the independent
+history summary in `checkpoint`. Retire attachment storage only after all old
+decisions and claims are settled.

@@ -6,11 +6,7 @@ const stock = tool({ ...lookup, enabled: ctx => ctx.canReadStock });
 
 // Call once at server initialization.
 export function inventoryAgent(connection, storage, create = createAgent) {
-  const agent = create({
-    ...connection,
-    tools: { stock },
-  });
-  return storage ? agent.threads(storage) : agent;
+  return create({ ...connection, tools: { stock }, storage });
 }
 
 // Snapshot the server's own settings before awaiting the body, including non-enumerable ceilings.

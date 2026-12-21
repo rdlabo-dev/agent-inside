@@ -207,7 +207,7 @@ function testAgentContract(name, connect) {
           provider: connect([]),
           tools: { reserve },
           storage: { conversations: lockedStore() },
-          execution: { checkpoints: true, version: '1' },
+          execution: { version: '1' },
         });
         const thread = agent.thread();
         const first = await thread.run('Reserve red');
@@ -250,22 +250,22 @@ function testAgentContract(name, connect) {
         provider: connect([]),
         tools: { reserve },
         storage: { conversations },
-        execution: { checkpoints: true, version: '1' },
+        execution: { version: '1' },
       });
       const turn = await agent.thread().run('Reserve red', {
         context: {},
       });
       assert.equal(inspected, true);
-      const { execution } = conversations.rows.values().next().value;
+      const { write } = conversations.rows.values().next().value;
       if (phase === 'reauthorization') {
         assert.equal(writes, 0);
         assert.equal(turn.text, 'Action was not executed.');
-        assert.equal(execution, undefined);
+        assert.equal(write, undefined);
       } else {
         assert.equal(writes, 1);
         assert.equal(turn.text, 'Action outcome unknown. Check before retrying.');
         assert.ok(dispatchedKey);
-        assert.deepEqual(execution.write, { name: 'reserve', key: dispatchedKey, state: 'claimed' });
+        assert.deepEqual(write, { version: '1', name: 'reserve', key: dispatchedKey, state: 'claimed' });
       }
     });
   }
@@ -726,7 +726,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
     assert.equal(defaults, 1);
   });
 
-  function interruptFixture(checkpoints = false) {
+  function interruptFixture() {
     const log = [],
       writes = [],
       events = [],
@@ -745,10 +745,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
     function create() {
       const provider = connect(log);
       const model = name === 'sdk' ? sdkOptions(provider) : provider;
-      return createScreen({ model: model, tools: { reserve } }).threads(
-        { conversations },
-        { version: '1', checkpoints },
-      );
+      return createScreen({ model: model, tools: { reserve }, storage: { conversations, version: '1' } });
     }
 
     const thread = create().thread();
@@ -764,8 +761,8 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       reopen: (id = thread.id) => create().thread({ id }),
     };
   }
-  test(name + ' finishes a checkpointed approval without spending an answer budget', async () => {
-    const { thread, writes, log } = interruptFixture(true);
+  test(name + ' finishes an approval without spending an answer budget', async () => {
+    const { thread, writes, log } = interruptFixture();
     const limitTokens = 50000;
     const first = await thread.run('reserve red', { limits: { tokenBudget: limitTokens } });
     assert.equal(first.finishReason, 'interrupted');
@@ -785,10 +782,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       result.trace.map(e => [e.stage, e.name, e.status]),
       [['tool', 'reserve', 'completed']],
     );
-    assert.equal(
-      (await thread.recover(first.runId, { limits: { tokenBudget: limitTokens } })).errorCode,
-      'thread_conflict',
-    );
+    assert.equal((await thread.resume(decision)).actionStatus, 'completed');
     assert.equal(writes.length, 1);
   });
 
@@ -853,9 +847,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       }
       const expected = structuredClone(conversations.rows.values().next().value.interrupt);
       const owner = {};
-      const other = createScreen({ model: workers() })
-        .threads({ conversations })
-        .thread({ id: thread.id, ...owner });
+      const other = createScreen({ model: workers(), storage: { conversations } }).thread({ id: thread.id, ...owner });
       assert.equal((await other.run('overwrite')).errorCode, 'thread_not_found');
       const same = createScreen({
         model: workers(),
@@ -867,9 +859,8 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
             execute: assert.fail,
           }),
         },
-      })
-        .threads({ conversations })
-        .thread({ id: thread.id, ...owner });
+        storage: { conversations },
+      }).thread({ id: thread.id, ...owner });
       assert.equal((await same.run('overwrite')).errorCode, 'thread_conflict');
       assert.deepEqual(conversations.rows.values().next().value.interrupt, expected);
     });
@@ -1026,7 +1017,7 @@ test('direct approval needs no model output capability', async () => {
     provider: Object.assign(actionWorkers([]), { supportsMaxOutputTokens: false }),
     tools: { reserve },
     storage: { conversations: lockedStore() },
-    execution: { version: '1', checkpoints: true },
+    execution: { version: '1' },
   });
   const thread = agent.thread();
   const turn = await thread.run('Reserve red');

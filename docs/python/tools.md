@@ -58,8 +58,7 @@ result = await thread.run(
 
 The expected lookup is `2026-12-20`. A `str` annotation alone does not
 validate dates. Check the ISO value and business rules in the app.
-For read recovery, supply the original run’s business date again, even
-after midnight. For a change, show the concrete date in the preview.
+For a change, show the concrete date in the preview.
 
 ## Preview a change
 

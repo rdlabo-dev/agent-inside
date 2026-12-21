@@ -93,9 +93,11 @@ export async function runDates(scenario, model, count = syntheticCount) {
   ]
     .filter(Boolean)
     .join(' ');
-  const thread = createAgent({ model: model ?? scripted(scenario, reads), tools })
-    .threads({ conversations: lockedStore() })
-    .thread();
+  const thread = createAgent({
+    model: model ?? scripted(scenario, reads),
+    tools,
+    storage: { conversations: lockedStore() },
+  }).thread();
   const results = [];
   for (const [question, expected] of turns) {
     const reviews = [],

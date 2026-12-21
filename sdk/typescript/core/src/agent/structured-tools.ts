@@ -45,8 +45,7 @@ export function structuredTools<Context extends object>(options: {
     if (catalog && !repair && required && required === metadata.read)
       progress.selectRead(required, plan.readQuestion?.keepReadChoices);
     const input: StructuredQuery['input'] = [...prepared.input];
-    const facts = options.observation.journal?.restored;
-    const combined = currentFacts(facts?.length ? [...facts, ...evidence] : evidence);
+    const combined = currentFacts(evidence);
     if (combined.length) {
       const omitted = omittedOutputs(combined, fact => fact.result, outputBytes);
       // An omitted page has neither the requested records nor a cursor to continue.

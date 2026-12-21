@@ -119,7 +119,7 @@ intact. Do not merge a failing default suite.
 
 - **Invoice screen.** Ask “What is the total?” after switching accounts. Use only
   the invoice authorized by the host and the projected dialogue. Never send a
-  wider checkpoint or private services to a model. Missing records must stop
+  broader conversation history or private services to a model. Missing records must stop
   before inference. Check both the draft and its review.
 
 Extend [shared tests](../test/shared.test.mjs) and [adapter conformance](../test/conformance.test.mjs).
@@ -523,9 +523,8 @@ room for a reply within the original step limit.
 
 - Return an invalid count then 12. With three steps, repair before review and save only 12. With one, stop without saving. Keep usage for both attempts.
 - Page through a public inventory projection. A changed result invalidates the cursor. Never serialize supplier costs. A proposed edit must stop without dispatch.
-- Restart a scoped thread after interruption. Recover the same operation or reject the exact pending record. A stale cancellation must not erase a newer decision or a claim.
-- Serve the same authorized result over JSON and SSE. Reuse MCP metadata, resources and prompts without widening access to private tools.
-- Recover a metered read with the original account. Dropping the budget or switching accounts must not run a new inference or discard the checkpoint. On approval recovery, validate and use one journal snapshot. A competing decision must lose the atomic claim.
+- Reopen an authorized thread. Display the current offer and reject stale decisions. Retrying an approval after a lost response looks up the original receipt without a second write.
+- Interrupt a metered lookup. Verify no intermediate facts were saved. A new request uses the current allowance and reads fresh data. A competing decision must lose the atomic claim.
 
 ### One agent for conversation and structured output
 

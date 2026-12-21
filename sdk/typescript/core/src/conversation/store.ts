@@ -1,5 +1,4 @@
 import { currentFacts } from '../context/page-evidence.js';
-import type { ThreadStore } from './thread-store.js';
 import type { Fact } from '../tools/reads.js';
 import { contextBytes, prepareConversation, snapshot, pastEvidence } from '../context/conversation.js';
 import type { Conversation } from '../context/conversation.js';
@@ -31,38 +30,5 @@ export function prepareDialogue(state: Conversation | undefined, question: strin
       if (tools.length) observations.push({ role: 'assistant', turn: messages.length + 1, tools: currentFacts(tools) });
       return snapshot({ observations, messages: [...messages, question, message] }, checkpoint);
     },
-  };
-}
-
-/** Store an ordered request separately from thread history. Expire it by expiresAt. */
-export interface ArtifactStore {
-  /** Store the input parts for later retrieval. */
-  put(key: string, parts: readonly import('../types/input.js').InputPart[], expiresAt: number): Promise<void>;
-  /** Retrieve the stored input parts if available. */
-  get(key: string): Promise<readonly import('../types/input.js').InputPart[] | undefined>;
-}
-
-export interface AssistantStorage {
-  artifacts?: ArtifactStore;
-  /** Persists resumable threads. */
-  conversations?: ThreadStore;
-}
-// Keep the checked adapters stable even when the host exposes them through getters.
-export function resolveStorage(storage: AssistantStorage): AssistantStorage {
-  if (!storage || typeof storage !== 'object' || Array.isArray(storage))
-    throw new TypeError('Expected storage options');
-  const { conversations, artifacts } = storage;
-  if (artifacts !== undefined && (typeof artifacts?.put !== 'function' || typeof artifacts.get !== 'function'))
-    throw new TypeError('Expected storage.artifacts with put and get');
-  if (
-    conversations !== undefined &&
-    (typeof conversations?.load !== 'function' ||
-      typeof conversations.save !== 'function' ||
-      (conversations.withLock !== undefined && typeof conversations.withLock !== 'function'))
-  )
-    throw new TypeError('Expected storage.conversations with load, save and optional withLock');
-  return {
-    ...(artifacts && { artifacts }),
-    ...(conversations && { conversations }),
   };
 }

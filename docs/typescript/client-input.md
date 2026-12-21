@@ -38,7 +38,7 @@ application fields through `client.send(message, { body: { storeId } })`.
 The first argument takes precedence over `body.message`. The server reads
 these extra fields as untrusted `body` from `readAgentRequest`.
 Keep bytes out of application context and history. A later inspection needs
-the file again. For interrupted runs see [durable attachments](execution.md#durable-attachments).
+the file again.
 
 ## Attachments with AI SDK models
 
@@ -75,7 +75,7 @@ By default only the generation model receives the bytes. Text reviewers can chec
 and business evidence but cannot verify a transcription or visual observation.
 Conversation history keeps placeholders and the answer, which can include
 sensitive information. Send the attachment again for a new inspection.
-For recovery, configure [artifact storage](execution.md#durable-attachments).
+Versioned action threads accept text only.
 
 ### Review images and audio
 

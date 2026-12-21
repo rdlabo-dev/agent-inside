@@ -10,7 +10,7 @@ Generated from source comments by `npm run api:update`.
 Agent(model, *, tools=(), storage=None, version=None)
 ```
 
-Bind a model and tools, optionally with conversation storage. Supply a version for recovery and approvals.
+Bind a model to application tools. Supply storage for history and a version for approvals.
 
 #### `handle`
 
@@ -19,14 +19,6 @@ handle(self, request, *, thread_id: str | None | Literal[False] = None, session:
 ```
 
 Pass a mutable session per chat, or use thread_id to manage history manually (False skips it).
-
-#### `threads`
-
-```python
-threads(storage, *, version=None)
-```
-
-Store completed turns. Supply a version to checkpoint reads and journal actions.
 
 #### `thread`
 
@@ -119,22 +111,6 @@ resume(*, interrupt_id, approved: bool, context=None, limits=None)
 ```
 
 Approve or decline the exact pending action in this stored conversation. The host rechecks approval.
-
-#### `recover`
-
-```python
-recover(run_id, **options)
-```
-
-Recover a checkpoint by run ID with its original journal. Recovery never grants approval.
-
-#### `discard`
-
-```python
-discard(run_id)
-```
-
-Return True when the matching checkpoint is cleared. A claimed write requires reconciliation.
 
 #### `run_streamed`
 

@@ -3,21 +3,18 @@ import { threadSnapshot } from '../context/snapshot.js';
 import type { ThreadState } from './thread-state.js';
 
 /** Preserve the complete opaque key. A thread ID alone never authorizes access. */
-interface Store<T, K = string> {
+interface Store<T> {
   /** Hold a shared, exclusive lock for the entire read, execution and commit. Run work exactly once. */
   withLock?<T>(key: string, work: () => Promise<T>): Promise<T>;
   /** Read the saved conversation snapshot if present. */
   load(key: string): Promise<T | undefined>;
   /** Persist the conversation snapshot under its opaque key. */
-  save(key: K, snapshot: T): Promise<void>;
+  save(key: string, snapshot: T): Promise<void>;
 }
 
 /** Persist serialized conversations under the full opaque key. Durable execution also requires an exclusive lock. */
 export type ThreadStore = Store<string>;
-// Durable checkpoints must remain addressable by the owner for cancellation.
-// Store their history binding atomically with the snapshot, never in a second index.
-export type StateKey = string | { owner: string; access: string };
-export type StateStore = Store<ThreadState, StateKey>;
+export type StateStore = Store<ThreadState>;
 
 export function historyKey(lock: string, tools: readonly string[]) {
   return JSON.stringify({ lock, tools });
@@ -34,8 +31,7 @@ export function stateStore(storage: ThreadStore): StateStore {
       return data === undefined ? undefined : threadSnapshot.decode(data);
     },
     async save(key, state) {
-      if (typeof key === 'string') await storage.save(key, threadSnapshot.encode(state));
-      else await storage.save(key.owner, threadSnapshot.encode({ ...state, access: key.access }));
+      await storage.save(key, threadSnapshot.encode(state));
     },
     ...(storage.withLock && { withLock: storage.withLock.bind(storage) }),
   };

@@ -34,7 +34,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
             raise ConnectionError
 
         model = Model({"calls": [{"name": "change", "args": {"guests": 4}}]})
-        agent = Agent(model, tools=[change]).threads(memory_store(), version="1")
+        agent = Agent(model, tools=[change], storage=memory_store(), version="1")
         async with self.client(agent, {"session": {}}) as client:
             offer = await client.post("/chat", json={"message": "Change to four"})
             choice = {"interruptId": offer.json()["meta"]["interrupt"]["interruptId"], "approved": True}
@@ -119,7 +119,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
         for accept in ("application/json", "text/event-stream"):
             model = Model({"calls": [{"name": "update", "args": {"guests": 4}}]})
             ctx = dict(revision="v1", writes=[])
-            agent = Agent(model, tools=[update]).threads(memory_store(), version="1")
+            agent = Agent(model, tools=[update], storage=memory_store(), version="1")
             async with self.client(agent, {"context": ctx}) as client:
                 data = await self.send(client, accept, "change")
                 thread_id = data["meta"]["threadId"]
@@ -194,7 +194,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
 
     async def test_revised_preview_needs_a_new_click(self):
         model = Model({"calls": [{"name": "update", "args": {"guests": 4}}]})
-        agent = Agent(model, tools=[update]).threads(memory_store(), version="1")
+        agent = Agent(model, tools=[update], storage=memory_store(), version="1")
         options = {"session": {}, "context": dict(revision="v1", writes=[])}
         async with self.client(agent, options) as client:
             first = await client.post("/chat", json={"message": "change"})
@@ -216,8 +216,8 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
         model = Model()
         for agent in (
             Agent(model),
-            Agent(model, tools=[update]).threads(memory_store()),
-            Agent(model).threads(memory_store(), version="v1"),
+            Agent(model, tools=[update], storage=memory_store()),
+            Agent(model, storage=memory_store(), version="v1"),
         ):
             async with self.client(agent, {"thread_id": "saved"}) as client:
                 response = await client.post("/chat", json={"interruptId": "i", "approved": True})
@@ -233,9 +233,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
             ):
                 for store in (None, memory_store()):
                     model = Model()
-                    agent = Agent(model)
-                    if store:
-                        agent = agent.threads(store)
+                    agent = Agent(model, storage=store)
                     async with self.client(agent, options) as client:
                         response = await client.post("/chat", json={"message": "hello"}, headers={"accept": accept})
                     self.assertEqual(response.status_code, status)
@@ -247,7 +245,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
     async def test_only_sdk_thread_errors_are_not_found(self):
         store = memory_store()
         store.records["a"] = {"id": "a", "scope": "another"}
-        agent = Agent(Model()).threads(store)
+        agent = Agent(Model(), storage=store)
         async with self.client(agent, {"thread_id": "a"}) as client:
             response = await client.post("/chat", json={"message": "hello"})
             self.assertEqual(response.status_code, 404)
@@ -257,7 +255,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
             raise PermissionError("private app error")
 
         for accept in ("application/json", "text/event-stream"):
-            async with self.client(Agent(Model()).threads(broken_store), {}) as client:
+            async with self.client(Agent(Model(), storage=broken_store), {}) as client:
                 response = await client.post("/chat", json={"message": "hello"}, headers={"accept": accept})
                 self.assertEqual(response.status_code, 500)
                 self.assertEqual(response.json()["code"], "internal_error")

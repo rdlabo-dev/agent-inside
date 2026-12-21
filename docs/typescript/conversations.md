@@ -43,13 +43,13 @@ See the [HTTP example](http.md#share-one-agent) for session locking.
 
 By default the agent keeps the 100 most recently saved chats in memory.
 To change the capacity, import `memoryThreadStore` from the root package
-and call `agent.threads({ conversations: memoryThreadStore(500) })`. This limits
+and set `storage: { conversations: memoryThreadStore(500) }`. This limits
 chat count. A restart clears local history.
 An evicted ID returns `thread_not_found` before inference.
 
 For persistence use a `ThreadStore` with `load(key)` and
 `save(key, snapshot)`. Treat the key as opaque and persist the opaque string,
-including checkpoints. Runs sharing a store object and key serialize in
+including pending approvals. Runs sharing a store object and key serialize in
 one isolate. Across workers, implement `ThreadStore.withLock` on every
 instance sharing the same backing store. For example, a store backed by
 a service with a keyed exclusive lock can delegate to it.
@@ -62,11 +62,11 @@ const conversations: ThreadStore = {
   save: (key, snapshot) => db.save(key, snapshot),
   withLock: (key, work) => locks.exclusive(key, work),
 };
-const saved = agent.threads({ conversations });
+const saved = createAgent({ model, tools, storage: { conversations } });
 const thread = saved.thread();
 ```
 
-Use a shared lock for writes, recovery or multiple workers.
+Use a shared lock for writes or multiple workers.
 [Test a restart](store-recipes.md#test-a-restart) locally, then
 [verify locking across workers](store-recipes.md#shared-storage).
 Persist [usage](usage.md) separately.

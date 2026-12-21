@@ -25,7 +25,6 @@ A response can cross the threshold. Record its full usage, even on a
 Reconcile it with the provider before reusing capacity.
 
 For concurrent requests, [reserve tokens atomically in your application](../architecture.md#account-for-usage-across-requests).
-Pass a fresh allowance when a recovery can call the model again.
 Set `limits.maxOutputTokens` to cap the output of each generation.
 
 When streaming, await `stream.result` even if the client disconnects.
@@ -48,8 +47,7 @@ separately using the counts in `usage.calls`.
 ## Per-attempt usage records
 
 Read `turn.usage.entries` on the server. Each immutable record carries a logical
-`runId` and a unique `id`. Deduplicate deliveries by record ID. A recovery can
-share the run ID and add new work. A repeated receipt adds no work.
+`runId` and a unique `id`. Deduplicate deliveries by record ID. A repeated receipt adds no work.
 
 - Model records use the stage as the metric, for example `model.generate`.
   The unit is `token`. With `status: 'unknown'`, quantity is a known lower bound

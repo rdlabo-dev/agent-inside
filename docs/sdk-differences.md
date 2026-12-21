@@ -33,7 +33,7 @@ Keep thread IDs in server-side sessions. Authorize the current user to
 read the whole saved conversation before reopening it. A user who can
 still read both venues may keep the conversation when switching venues.
 Refresh tool context for the current venue. History is not live inventory.
-Resume, recover or discard a pending operation only against its original
+Resume a pending operation only against its original
 authorized target. Bind the preview revision to the venue, record and
 terms, even when two records have the same local version number.
 Direct runs skip conversation storage.
@@ -56,12 +56,6 @@ Check `structuredContent.status` even on an MCP tool error. After a lost
 reply, `not_executed` confirms no change. A new request can proceed.
 For `outcome_unknown`, verify the receipt first. Never replay either write automatically.
 Both SDKs leave resource and prompt pagination to the host.
-
-The [direct call](typescript/direct-tools.md#preview-a-direct-action) `hash` compares
-a preview across app requests. The [MCP](typescript/mcp.md#offer-a-change) `key`
-identifies a versioned offer. Neither grants consent. After checking the caller,
-resource and expiry, the host consumes an approval once and returns a separate
-idempotency key for the business write.
 
 ## Interpret a run
 
@@ -92,24 +86,20 @@ These controls are specific to the execution environment.
 | Goal | TypeScript | Python |
 | --- | --- | --- |
 | Store completed text or typed answers | `createAgent({ model, tools, storage: { conversations } })` | `Agent(model, tools=tools, storage=store)` |
-| Save intermediate reads for recovery | `storage: { conversations, version, checkpoints: true }` | `storage=store, version=version` |
-| Restore a saved turn | `thread.recover(runId, { context })` | `thread.recover(run_id, context=shop)` |
+| Enable action approvals | `storage: { conversations, version }` | `storage=store, version=version` |
 | Restore a preview | `thread.pending({ context })` | `thread.pending(context=shop)` |
 | Answer a preview | `thread.resume({ interruptId, approved }, { context })` | `thread.resume(interrupt_id=key, approved=approved, context=shop)` |
-| Abandon an unfinished checkpoint | `thread.discard(runId, { context })` | `thread.discard(run_id)` |
 
-Supply the current token allowance when recovering reads. Use ordinary history
-for typed output. Checkpointed turns accept text. Recovery can call the model
-again and reuse an identical saved read. A correction invalidates those reads.
+Resubmit interrupted reads with the current allowance. Neither SDK saves
+partial results. A new attempt can observe updated availability or prices.
 Treat the store as private application data. Change the version for incompatible
 tools and start a new thread when access changes.
 
-Recovery returns the saved pending preview without running the preview function
+`pending` returns the saved pending preview without running the preview function
 again. Approval checks the current preview before a write. Repeating a completed
 decision acknowledges it without another write.
 Always display the returned preview and submit its current ID. Decline a
-specific preview with `approved=false`. Use `discard` with the run ID to
-abandon the entire unfinished request, including a pending approval.
+specific preview with `approved=false`.
 A new message can replace an expired offer only after the store retires that exact pending request.
 Expiry records no user decision. Once a write is claimed, reconcile its outcome with the business service.
 
@@ -119,11 +109,9 @@ Both SDKs return an error result for these conversation outcomes. Check
 | Outcome | Code |
 | --- | --- |
 | Missing conversation or changed tool set | `thread_not_found` |
-| Expired approval or conflicting checkpoint | `thread_conflict` |
-| Decision for a discarded or different preview | `invalid_request` |
+| Expired approval or unresolved write | `thread_conflict` |
+| Decision for a different preview | `invalid_request` |
 
-TypeScript also supports approvals without saving intermediate reads. Python
-binds checkpoints and action journaling together when given a version.
 Storage implementations and serialized snapshots are specific to each SDK.
 
 A contract version identifies the handler and schema. A preview revision

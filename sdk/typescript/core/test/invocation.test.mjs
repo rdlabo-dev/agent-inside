@@ -373,9 +373,8 @@ test('registration settings cannot silently disappear on threads or runs', async
 
 test('incomplete persistent adapters fail before a request', () => {
   const { provider } = setup('sdk');
-  const agent = register({ model: sdkOptions(provider) });
   for (const key of ['conversations', 'artifacts', 'usage', 'modelHistory'])
-    assert.throws(() => agent.threads({ [key]: {} }), new RegExp(key));
+    assert.throws(() => register({ model: sdkOptions(provider), storage: { [key]: {} } }), new RegExp(key));
 });
 
 test('invalid limits fail before classification or generation', async () => {
@@ -451,7 +450,8 @@ test('a history-free request cannot bypass a revoked grant or opt out of durable
   assert.equal(denied.threadId, null);
   const storage = { conversations: { load: assert.fail, save: assert.fail, withLock: assert.fail } };
   const stock = tool({
-    kind: ToolKind.Read,
+    kind: ToolKind.Action,
+    approval: 'not_required',
     description: 'Stock',
     inputSchema: z.object({}),
     execute: () => 1,
@@ -460,7 +460,7 @@ test('a history-free request cannot bypass a revoked grant or opt out of durable
     provider,
     tools: { stock },
     storage,
-    execution: { version: '1', checkpoints: true },
+    execution: { version: '1' },
   });
   assert.equal(durable.run, undefined);
   assert.equal(durable.runStreamed, undefined);

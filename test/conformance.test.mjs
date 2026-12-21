@@ -245,7 +245,8 @@ for (const channel of ['sdk', 'workers'])
         return createAgent({
           model: channel === 'workers' ? reservationProvider(log) : sdkOptions(reservationProvider(log)),
           tools,
-        }).threads(storage, { version: '1' });
+          storage: { ...storage, version: '1' },
+        });
       }
       const owner = {};
       const configured = agent();
@@ -271,8 +272,8 @@ for (const channel of ['sdk', 'workers'])
       assert.equal(log.length, calls);
     });
 
-    for (const checkpoints of [false, true]) {
-      test('contract change with an unchanged preview rejects prior consent, checkpoints=' + checkpoints, async () => {
+    {
+      test('contract change with an unchanged preview rejects prior consent', async () => {
         const { before, after, errorCode, writeCount } = approval.contractChange;
         const storage = { conversations: lockedStore() };
 
@@ -292,7 +293,8 @@ for (const channel of ['sdk', 'workers'])
           return createAgent({
             model: channel === 'workers' ? provider : sdkOptions(provider),
             tools: { [approval.tool]: action },
-          }).threads(storage, { version, ...(checkpoints && { checkpoints }) });
+            storage: { ...storage, version },
+          });
         }
         const first = connect(before).thread();
         const { interrupt } = await first.run('Update reservation 123');
@@ -338,7 +340,8 @@ for (const channel of ['sdk', 'workers'])
         const agent = createAgent({
           model: channel === 'workers' ? provider : sdkOptions(provider),
           tools: { [approval.tool]: action },
-        }).threads({ conversations: lockedStore() }, { version: '1', checkpoints: true });
+          storage: { conversations: lockedStore(), version: '1' },
+        });
 
         const thread = agent.thread();
         function checkInterrupt(interrupt) {
@@ -404,7 +407,8 @@ for (const mode of ['dynamic', 'implicit', 'cancel']) {
           },
         }),
       },
-    }).threads({ conversations: lockedStore() }, { version: '1' });
+      storage: { conversations: lockedStore(), version: '1' },
+    });
     const thread = agent.thread();
     const first = await thread.run('Update reservation', { signal: controller.signal });
     assert.equal(writes, 0);
@@ -446,13 +450,8 @@ for (const mode of ['revoked', 'conflict', 'failed_refresh']) {
           },
         }),
       },
-    }).threads(
-      { conversations: lockedStore() },
-      {
-        version: '1',
-        checkpoints: true,
-      },
-    );
+      storage: { conversations: lockedStore(), version: '1' },
+    });
     const context = async () => (active ? {} : null);
     const thread = agent.thread();
     const first = await thread.run('Update reservation', { context });

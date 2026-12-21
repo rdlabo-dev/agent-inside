@@ -61,7 +61,8 @@ async function probe([question, expected], session, gateway, scripted, mode = 'd
   const agent = createAgent({
     model,
     tools: mode === 'derived' ? { update } : { preview_update: estimate(), update },
-  }).threads({ conversations: lockedStore() }, { version: '1' });
+    storage: { conversations: lockedStore(), version: '1' },
+  });
   const start = performance.now();
   const result = await agent.thread().run(question, {
     instructions: '12月24日の2名の予約を扱います。日本語で応答してください。',

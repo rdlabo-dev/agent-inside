@@ -33,12 +33,10 @@ export class Control {
   get stale() {
     return this.pending.length > 0;
   }
-  persist?: () => Promise<void>;
   redirected = false;
   async apply() {
     for (const content of this.pending.splice(0)) this.instructions.push(Object.freeze({ role: 'user', content }));
     this.redirected = true;
-    await this.persist?.();
   }
   begin() {
     const changed = this.redirected;

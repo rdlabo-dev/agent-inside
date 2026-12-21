@@ -156,7 +156,7 @@ class Guides(unittest.IsolatedAsyncioTestCase):
         session = dict(tenant_id="tenant", user_id="user")
         model = Model({"calls": [{"name": "update", "args": {"guests": 3}}]})
         store = memory_store()
-        agent = Agent(model, tools=tools).threads(store, version="booking-v1")
+        agent = Agent(model, tools=tools, storage=store, version="booking-v1")
         handler = example("http", "Share one agent").chat
 
         binding = (ctx.venue_id, ctx.booking_id, ctx.membership_revision)
@@ -180,8 +180,8 @@ class Guides(unittest.IsolatedAsyncioTestCase):
             ((saved_id, operation),) = store.journals
             self.assertEqual(saved_id, session["thread_id"])
             thread = agent.thread(id=session["thread_id"])
-            recovered = await thread.recover(operation, context=ctx)
-            self.assertEqual(recovered.interrupt.id, pending["interruptId"])
+            offer = await thread.pending(context=ctx)
+            self.assertEqual(offer.id, pending["interruptId"])
             booking.commit.assert_not_called()
             decision = {"interruptId": pending["interruptId"], "approved": True}
             for field in ("venue_id", "booking_id", "membership_revision"):

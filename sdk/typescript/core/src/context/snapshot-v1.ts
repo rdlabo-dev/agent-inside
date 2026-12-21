@@ -68,17 +68,6 @@ function string(minLength = 0, maxLength?: number): Field {
   };
 }
 
-function formatted(format: string, pattern: RegExp): Field {
-  return {
-    schema: { type: 'string', format, pattern: pattern.source },
-    accepts: v => typeof v === 'string' && pattern.test(v),
-  };
-}
-
-const uuid = formatted(
-  'uuid',
-  /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/,
-);
 const text = string(1);
 const count: Field = {
   schema: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
@@ -120,33 +109,18 @@ const interrupt = choice(
     args: text,
   }),
   object({ ...command, state: literal('claimed') }),
-  object({ interruptId: text, state: states('completed', 'declined', 'expired', 'invalidated') }),
-);
-const execution = object(
-  {
-    attachment: object({ id: uuid, digest: string(64, 64), expiresAt: count }),
-    runId: text,
-    version: text,
-    message: text,
-    expiresAt: count,
-    totalTokens: count,
-    facts: list(result),
-    replayFrom: count,
-    write: object({ name: text, key: text, state: states('claimed', 'completed') }),
-  },
-  ['attachment', 'replayFrom', 'write'],
+  object({ interruptId: text, state: states('completed', 'declined', 'expired', 'invalidated', 'not_executed') }),
 );
 const state = object(
   {
     history,
     recent: list(string()),
-    access: string(),
     pending: list(string()),
     checkpoint,
     interrupt,
-    execution,
+    write: object({ name: text, key: text, version: text, state: states('claimed', 'completed') }),
   },
-  ['pending', 'checkpoint', 'interrupt', 'execution', 'access'],
+  ['pending', 'checkpoint', 'interrupt', 'write'],
 );
 const wire = object({ schemaVersion: literal(1), state });
 

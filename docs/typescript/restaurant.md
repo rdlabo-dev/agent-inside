@@ -23,7 +23,7 @@ Both clients should offer 7 and 8 pm for four guests.
    For MCP, expose a separate authorized read using the same pricing function.
 4. **Save once.** [Confirm three guests](confirmation.md) on the
    [chat endpoint](http.md#share-one-agent). After a lost response,
-   [check the original operation](execution.md) before offering another change.
+   [check the original operation](confirmation.md) before offering another change.
 
 Set [remaining tokens](usage.md) for each chat run. MCP clients supply their
 own model. Account for changes once in the [booking service](../architecture.md#account-for-usage-across-requests).

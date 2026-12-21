@@ -21,7 +21,7 @@ Expect 7 or 8 pm for four and only 8 pm for six. The agent keeps the 100
 most recently saved conversations in memory. A restart or eviction clears
 them. With either storage option, an unknown ID returns
 `status="error"` and `error_code="thread_not_found"` before inference.
-If the first turn fails without a checkpoint, retry on the original thread.
+If the first turn fails before the first save, retry on the original thread.
 Its ID becomes available to other requests after the first completed turn.
 
 Each thread serializes turns and appends only completed question and answer
@@ -60,14 +60,16 @@ from current access for the same reservation. Pass the
 guest’s explicit decision with the ID of the preview they saw.
 
 ```python
-saved = agent.threads(store, version="booking-v1")
+saved = Agent(model, tools=tools, storage=store, version="booking-v1")
 thread = saved.thread(id=thread_id)
 turn = await thread.resume(interrupt_id=interrupt_id, approved=approved, context=ctx)
 ```
 
-A changed preview requires a new decision. Use `recover` after a lost
-response. It cannot approve a pending change.
+A changed preview requires a new decision.
 
 ## Recover after a restart
 
-Open the [persistent store](store-recipes.md) and [recover the saved run](execution.md).
+Reopen the authorized thread. Use `await thread.pending(context=ctx)` to
+display an outstanding quote. If the reply to an approval was lost, repeat
+that same decision to [check the outcome](confirmation.md#resume-the-operation).
+Resubmit interrupted reads with `run`. The model and lookups run again.

@@ -58,7 +58,6 @@ export async function runModelTurn(text: string, state: PackedTurns<Observation>
     return [...options.project(entries.length - rendered.length, jsonBytes(rendered)), ...rendered];
   }
   const readNames = new Set(rawTools.filter(tool => lookup in tool || isRead(tool)).map(tool => tool.name));
-  for (const fact of observation.journal?.restored ?? []) readNames.add(fact.name);
   const turnTools = rawTools.map(tool =>
     observation.instrument(tool, signal, readNames.has(tool.name) ? progress.observed : undefined),
   );
@@ -79,7 +78,7 @@ export async function runModelTurn(text: string, state: PackedTurns<Observation>
         progress.redirect();
       }
       history ??= historyMessages();
-      const evidence = currentPages(observation.journal?.items(items) ?? items);
+      const evidence = currentPages(items);
       const cap = options.maxToolOutputBytes ?? pageBudget(evidence);
       const messages: ModelMessage[] = [...history, ...toModelMessages(evidence, cap)];
       if (observation.ephemeral) messages.splice(Math.max(0, history.length - 1), 0, observation.ephemeral);
@@ -144,7 +143,7 @@ export async function runModelTurn(text: string, state: PackedTurns<Observation>
     aborted: () => 'The request was aborted.',
     exhausted: options.exhausted,
   });
-  const evidence = currentPages(observation.journal?.items(items) ?? items);
+  const evidence = currentPages(items);
   entries.push({ text: reply, context: { role: 'assistant', ...recordedTools(evidence, projections) } });
   return { reply, history: packEntries(entries) };
 }

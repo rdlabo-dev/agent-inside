@@ -34,7 +34,7 @@ Choose a task and follow the column for your SDK.
 | Keep concurrent changes from overwriting each other | [Storage](typescript/store-recipes.md) | [Storage and journal](python/store-recipes.md) |
 | Approve or decline a change to three guests | [Confirm a change](typescript/confirmation.md) | [Confirm a change](python/confirmation.md) |
 | Accept decisions on the chat endpoint | [Handle decisions](typescript/http.md#share-one-agent) | [Handle decisions](python/http.md#confirm-a-change) |
-| Check the outcome after a disconnect | [Recover the run](typescript/execution.md) | [Recover the run](python/execution.md) |
+| Check the outcome after a disconnect | [Check a receipt](typescript/confirmation.md#reconcile-an-uncertain-write) | [Check a receipt](python/confirmation.md#resume-the-operation) |
 
 ## Examples and reference
 

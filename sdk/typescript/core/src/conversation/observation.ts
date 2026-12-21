@@ -2,7 +2,6 @@ import { Meter } from '../usage/records.js';
 import { observe } from '../utils/observe.js';
 import { precedingReads } from '../loop/parallel.js';
 import { writeBoundary } from '../tools/confirmation.js';
-import type { Journal } from './checkpoint.js';
 import type { Sample } from '../types/usage.js';
 import type { Tier } from '../types/provider.js';
 import { toolOutcomes } from '../tools/outcomes.js';
@@ -43,7 +42,7 @@ export class Observation {
   }
   ephemeral?: { role: 'user'; content: string };
   maxParallelReads?: number;
-  journal?: Journal;
+  boundary?: (name: string) => ReturnType<typeof writeBoundary.get>;
   interrupts = false;
   // The previous turn's durable resolution is evidence, never a receipt
   // for the current run. Do not copy the interrupt ID, arguments or results.
@@ -184,7 +183,6 @@ export class Observation {
     signal: AbortSignal | undefined,
     onSuccess?: (call: ToolCall, value: unknown) => void,
   ): T {
-    // Both live and restored reads advance the turn. Only live reads produce new evidence.
     return {
       ...tool,
       execute: async (call: ToolCall, ctx: C) => {
@@ -220,32 +218,13 @@ export class Observation {
     try {
       this.publish({ ...step, type: 'tool.started', ...label });
       signal?.throwIfAborted();
-      const journal = this.journal;
-      if (journal) {
-        journal.checkAttachments();
-        const prior = journal.lookup(call);
-        if (prior) {
-          if (this.reauthorize) await this.reauthorize();
-          signal?.throwIfAborted();
-          end('completed');
-          return structuredClone(prior.result) as R;
-        }
-        if (journal.policy.writes.has(name)) {
-          let claimed: string | undefined;
-          writeBoundary.set(call, {
-            expiresAt: journal.row.expiresAt,
-            release: () => journal.release(claimed),
-            claim: async () => (claimed = await journal.claim(name, this.tokens)),
-            complete: () => journal.complete(this.tokens),
-          });
-        }
-      }
+      const boundary = this.boundary?.(name);
+      if (boundary) writeBoundary.set(call, boundary);
       if (this.reauthorize) await this.reauthorize();
       this.meter.tool(name);
       signal?.throwIfAborted();
       const value = await execute();
       if (before) await before();
-      if (journal) await journal.read(call, value, this.tokens);
       end(value === undefined ? (signal?.aborted ? 'cancelled' : 'rejected') : 'completed');
       return value;
     } finally {
