@@ -166,7 +166,7 @@ Generated from source comments by `npm run api:update`.
 ### Types
 
 - `AgentClient` Send requests to an agent endpoint and receive its replies.
-  - `send` Send a message or an explicit decision for the displayed preview.
+  - `send` Send a message or an explicit decision for the displayed preview. Pass a File or Blob directly. Supply mediaType for raw bytes or files without a MIME type. See the [attachment guide](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/client-input.md).
 - `ClientResult` Validated business data or a control message, never both.
 
 ## @agent-inside/core/cloudflare

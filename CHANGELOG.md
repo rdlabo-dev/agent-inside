@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- TypeScript `client.send` accepts `File` and `Blob` attachments directly. Keep passing `mediaType` for untyped blobs and raw bytes.
 - **Breaking Python change.** Open conversations with `agent.thread(id=key)`. The standalone `Thread` constructor is no longer exported.
 - **Breaking Workers type change.** `workersProvider` returns a `DirectProvider<string>`. The factory no longer exposes `supportsMaxOutputTokens`. Keep passing `limits.maxOutputTokens` to runs. Workers still enforces the cap.
 - Override a provider's decisions per agent with `createAgent({ model, tools, decide })` or select a separate Python reviewer with `Agent(model, tools=tools, reviewer=reviewer)`. Single-model Workers skip unnecessary difficulty calls and retain operation reviews.
@@ -9,7 +10,7 @@
 
 - **Breaking Cloudflare auth change.** Replace `cloudflare({ resource, issuer, binding, authorize })` with `createAuth({ resource, oauth: cloudflare({ issuer, binding }), authorize })`. Add `storage` to accept personal tokens alongside OAuth. See the [Worker example](sdk/typescript/auth/README.md#cloudflare-workers).
 
-- **Breaking tool change.** For chat quotes, replace `preview: quote, previewInChat: true` with `previewInChat: quote` or use `preview_in_chat=quote` in Python. Keep `preview` alone for approval-only displays.
+- **Breaking tool change.** For chat quotes, replace `preview: quote, previewInChat: true` with `previewInChat: quote` or use `preview_in_chat=quote` in Python. Keep `preview` alone for approval-only displays. Remove explicit `preview_in_chat=False` in Python.
 - TypeScript reads returned by `tool()` are directly callable. Keep `bindTools` for named actions and adapter metadata.
 
 - **Breaking SDK change.** Replace `.threads()` with `createAgent({ model, tools, storage: conversations })` or `Agent(model, tools=tools, storage=store)`. For approvals, pass `version` alongside `storage` in both SDKs. Move any TypeScript `ttlMs` alongside them. Reuse one agent per store.

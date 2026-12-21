@@ -26,9 +26,13 @@ from first import tools
 from agent_inside.mcp import create_mcp_server
 
 app = create_mcp_server(
-    "restaurant", version="1.0.0", tools=tools, allowed_hosts=["booking.example.com"],
+    "restaurant", tools=tools, allowed_hosts=["booking.example.com"],
 )
 ```
+
+Run the ASGI app with lifespan enabled and protect `/mcp` with authentication
+middleware. For a mounted app, run `app.router.lifespan_context(app)` in the
+parent lifespan.
 
 Check that `tools/list` includes `tables`. Call it with `{"guests":4}` and
 expect 7 pm and 8 pm. With six guests, expect only 8 pm. Check the output
@@ -52,11 +56,9 @@ For in-app chat, use `Agent(model, tools=tools)` and pass the same trusted
 user as `context` to `agent.run`. Listing and
 dispatch each evaluate `enabled` with the current request's user.
 
-Run the returned ASGI app with lifespan enabled. Protect `/mcp` with your
-authentication middleware. Verify credentials and load the current user,
-tenant, permissions and scopes into `request.state.user` on every request.
-Reject unauthenticated requests before dispatch. For a mounted app, run
-`app.router.lifespan_context(app)` in the parent lifespan.
+Verify credentials and load the current user, tenant, permissions and scopes
+into `request.state.user` on every request. Reject unauthenticated requests
+before dispatch.
 
 ## Check what the caller can see
 

@@ -135,17 +135,18 @@ Send requests to an agent endpoint and receive its replies.
 
 ```ts
 send(...args:
-  | [message: AgentInput, options?: SendOptions]
+  | [message: ClientInput, options?: SendOptions]
 | [decision: InterruptDecision, options?: Omit<SendOptions, "body">]): Promise<R>;
 ```
 
-Send a message or an explicit decision for the displayed preview.
+Send a message or an explicit decision for the displayed preview. Pass a File or Blob directly.
+Supply mediaType for raw bytes or files without a MIME type. See the [attachment guide](https://github.com/rdlabo-dev/agent-inside/blob/main/docs/typescript/client-input.md).
 
 ###### Parameters
 
-| Parameter | Type                                                                                                                                                                                |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ...`args` | \| \[`message`: [`AgentInput`](@agent-inside.core.md#agentinput), `options?`: `SendOptions`\] \| \[`decision`: `InterruptDecision`, `options?`: `Omit`\<`SendOptions`, `"body"`\>\] |
+| Parameter | Type                                                                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ...`args` | \| \[`message`: `ClientInput`, `options?`: `SendOptions`\] \| \[`decision`: `InterruptDecision`, `options?`: `Omit`\<`SendOptions`, `"body"`\>\] |
 
 ###### Returns
 

@@ -236,7 +236,7 @@ export { aiSdkDecisions as decisions } from './providers/ai-sdk/decisions.js';
 
 // client.d.ts
 import type { InterruptDecision } from './types/approval.js';
-import type { AgentInput } from './types/input.js';
+import type { ClientInput } from './types/input.js';
 import type { ClientResult } from './types/wire.js';
 export type { ClientResult } from './types/wire.js';
 import { type ReplySchema } from './transport/reply.js';
@@ -272,7 +272,7 @@ type SendOptions = {
 };
 export interface AgentClient<R = ClientResult> {
     send(...args: [
-        message: AgentInput,
+        message: ClientInput,
         options?: SendOptions
     ] | [
         decision: InterruptDecision,
@@ -928,7 +928,7 @@ import { type AgentErrorCode } from '../types/errors.js';
 export declare function agentError(code: AgentErrorCode, message?: string): Response;
 
 // transport/input.d.ts
-import type { AgentInput, MediaInput } from '../types/input.js';
+import type { AgentInput, UploadMedia } from '../types/input.js';
 export declare function readAgentRequest(request: Request): Promise<{
     message: AgentInput;
     body: Record<string, unknown>;
@@ -1200,8 +1200,19 @@ export type InputPart = {
 export type AgentInput = string | {
     readonly content: readonly InputPart[];
 };
-export interface MediaInput {
-    parts: InputPart[];
+type BlobPart = {
+    readonly type: Exclude<InputPart['type'], 'text'>;
+    readonly data: Blob;
+    readonly mediaType?: string;
+};
+export type ClientInput = string | {
+    readonly content: readonly (InputPart | BlobPart)[];
+};
+export type UploadPart = Extract<InputPart, {
+    type: 'text';
+}> | Required<BlobPart>;
+export interface UploadMedia {
+    parts: UploadPart[];
     bytes: number;
 }
 
