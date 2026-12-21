@@ -8,7 +8,7 @@ import { restore, snapshot, type Conversation } from '../context/conversation.js
 import { type Write, type ThreadState, type Receipt } from '../conversation/thread-state.js';
 import type { StateStore } from '../conversation/thread-store.js';
 import type { Observation } from '../conversation/observation.js';
-import { reconcilers, resolveWrite, resumable, RenewApproval, type Pause } from '../tools/confirmation.js';
+import { operationDetails, resolveWrite, RenewApproval, type Pause } from '../tools/confirmation.js';
 import type { InterruptDecision } from '../types/approval.js';
 import type { Runtime } from '../types/runtime.js';
 import type { TurnAccounting } from '../types/result.js';
@@ -27,13 +27,13 @@ export function executionFor(settings: ExecutionConfig | undefined, { tools }: R
   if (settings === undefined) return;
   if (!settings || typeof settings !== 'object' || typeof store.withLock !== 'function')
     throw new TypeError('Durable execution requires a durable conversation store with withLock');
-  const handlers = new Map<string, NonNullable<ReturnType<typeof resumable.get>>>();
-  for (const [name, operation] of tools) {
-    const handler = resumable.get(operation);
-    if (handler) handlers.set(name, handler);
+  function actionFor(name: string) {
+    const tool = tools.get(name);
+    const action = tool && operationDetails.get(tool);
+    return action?.resume ? action : undefined;
   }
   const { version, ttlMs = writePolicy.approvalTtlMs } = settings;
-  if (!handlers.size) throw new TypeError('Versioned threads require an action');
+  if (![...tools.keys()].some(name => actionFor(name))) throw new TypeError('Versioned threads require an action');
   if (
     typeof version !== 'string' ||
     !version.trim() ||
@@ -59,7 +59,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { tools }: R
       const expiresAt = Date.now() + ttlMs;
       let write: Write | undefined;
       return (name: string) => {
-        if (!handlers.has(name)) return;
+        if (!actionFor(name)) return;
         let claimed: Write | undefined;
         return {
           expiresAt,
@@ -88,7 +88,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { tools }: R
       const { interruptId, name } = command;
       if (
         command.version !== version ||
-        !handlers.has(name) ||
+        !actionFor(name) ||
         (session.activeNames && !session.activeNames.includes(name))
       )
         return;
@@ -112,14 +112,14 @@ export function executionFor(settings: ExecutionConfig | undefined, { tools }: R
       const { key, activeNames: allowed, context, signal } = session;
       const conflict = () => finishTurn(id, undefined, { errorCode: 'thread_conflict' });
       const { name } = claim;
-      if (claim.version !== version || !handlers.has(name) || (allowed && !allowed.includes(name))) return conflict();
+      const action = actionFor(name);
+      if (claim.version !== version || !action || (allowed && !allowed.includes(name))) return conflict();
       const immediate = 'key' in claim;
       const idempotencyKey = immediate ? claim.key : claim.interruptId;
       let status: 'completed' | 'not_executed' = 'completed';
       let text = completedAction;
       if (claim.state === 'claimed') {
-        const action = tools.get(name);
-        const reconcile = action && reconcilers.get(action);
+        const { reconcile } = action;
         observation.receipt = unknownAction;
         if (!reconcile) return conflict();
         signal?.throwIfAborted();
@@ -163,7 +163,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { tools }: R
     ): Promise<TurnResult> {
       const { key } = session;
       const { nameOfTool: name, input, args, confirmation } = pause;
-      if (!handlers.has(name)) throw new TypeError('Unknown interrupt action');
+      if (!actionFor(name)) throw new TypeError('Unknown interrupt action');
       const interrupt = {
         interruptId: crypto.randomUUID(),
         summary: confirmation.summary,
@@ -265,7 +265,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { tools }: R
         await save('invalidated');
         return fail('forbidden');
       }
-      const handler = handlers.get(command.name);
+      const handler = actionFor(command.name)?.resume;
       if (command.version !== version) return fail('thread_conflict');
       if (!handler || (allowed && !allowed.includes(command.name))) {
         await save('invalidated');

@@ -1,3 +1,4 @@
+import type { TurnControl, TurnStop } from '../../loop/provider-turn.js';
 import { loadSdk } from './sdk.js';
 import { runTurn } from '../../loop/turn.js';
 import { contextBytes, type Observation } from '../../context/conversation.js';
@@ -13,8 +14,6 @@ import type { LanguageModel, ModelMessage, ToolSet } from 'ai';
 import { toModelMessages } from './messages.js';
 import type { Entry, PackedTurns } from '../../context/history.js';
 import { jsonBytes } from '../../context/outputs.js';
-import { routeForTurn } from '../../routing/route-model.js';
-import type { RoutingPolicy } from '../../routing/route-model.js';
 import { packEntries, packTurns, unpackTurns } from '../../context/history.js';
 import { normalizeTools, recordedTools } from './catalog.js';
 import type { Inference } from '../../types/provider.js';
@@ -22,17 +21,15 @@ import type { Item, TurnTool } from '../../types/turn.js';
 import type { ToolCall } from '../../types/tool.js';
 
 export interface ModelTurn {
-  routing: RoutingPolicy<LanguageModel>;
+  route(hasPriorContext: boolean): Promise<(attempt: number) => LanguageModel>;
   tools: readonly AssistantTool[];
   hosted: ToolSet;
-  maxSteps: number;
+  control: TurnControl;
   infer(model: LanguageModel, messages: ModelMessage[], tools: ToolSet): Promise<Inference>;
   review(
     proposal: { calls: ToolCall[] } | { answer: unknown },
     history: ReturnType<typeof reviewHistory<ModelMessage>>,
   ): Promise<boolean>;
-  unavailable(): string;
-  exhausted(): string;
   progress: ReturnType<typeof turnProgress>;
   thread: ThreadExecution;
   start: number;
@@ -61,14 +58,14 @@ export async function runModelTurn(text: string, state: PackedTurns<Observation>
   let history: ModelMessage[] | undefined;
   let modelForAttempt: ((attempt: number) => LanguageModel) | undefined;
   const items: Item[] = [];
-  const reply = await runTurn<ModelContext, string, { tools: TurnTool<ModelContext>[]; messages: ModelMessage[] }>({
-    runtime: progress.runtime,
+  const reply = await runTurn<
+    ModelContext,
+    string | TurnStop,
+    { tools: TurnTool<ModelContext>[]; messages: ModelMessage[] }
+  >({
+    ...options.control,
     items,
-    maxSteps: options.maxSteps,
-    control: observation.control,
-    onRejected: observation.rejected,
     maxParallelReads: limits?.maxParallelReads,
-    signal,
     query() {
       const control = observation.control;
       if (control?.begin()) {
@@ -124,8 +121,7 @@ export async function runModelTurn(text: string, state: PackedTurns<Observation>
     }),
     async infer(query) {
       if (!modelForAttempt) {
-        const route = await routeForTurn(progress.core, options.routing, text, entries.length > 1);
-        modelForAttempt = route.modelForAttempt;
+        modelForAttempt = await options.route(entries.length > 1);
         signal?.throwIfAborted();
       }
       return options.infer(
@@ -135,14 +131,12 @@ export async function runModelTurn(text: string, state: PackedTurns<Observation>
       );
     },
     declined: message => (observation.receipt = message),
-    unavailable: options.unavailable,
     answer: value => (typeof value === 'string' ? value : JSON.stringify(value)),
-    aborted: () => 'The request was aborted.',
-    exhausted: options.exhausted,
   });
+  if (typeof reply !== 'string') return reply;
   const evidence = currentPages(items);
   entries.push({ text: reply, context: { role: 'assistant', ...recordedTools(evidence, projections) } });
-  return { reply, history: packEntries(entries) };
+  return { message: reply, history: packEntries(entries) };
 }
 
 // References are for the app alone. Only the retained projection enters model history.

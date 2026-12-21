@@ -8,7 +8,8 @@ import { Pause } from '../tools/confirmation.js';
 import type { InterruptDecision } from '../types/approval.js';
 import { decision } from '../utils/decision.js';
 import type { ExecutionServices } from './interrupt.js';
-import { observeRun, RunContext } from './run-context.js';
+import type { Observation } from '../conversation/observation.js';
+import { observeRun } from './run-context.js';
 import { prepareTurn, type RunCommand } from './transition.js';
 import { start } from '../utils/input.js';
 import type { AgentInput } from '../types/input.js';
@@ -37,7 +38,7 @@ import {
 } from './request.js';
 import { admissionFailure, finishTurn, type TurnResult } from './turn.js';
 import type { RunResult } from '../types/result.js';
-import { TurnError } from '../usage/with-usage.js';
+import { TurnError } from '../loop/provider-turn.js';
 import { runSignal, InvalidAdmission, UnsupportedMedia } from '../usage/limits.js';
 
 function isRequest(message: AgentInput | Request): message is Request {
@@ -72,34 +73,34 @@ export function bindAgent(
       emit?: (event: StreamSignal) => void,
       control?: Control,
     ): Promise<RunResult> {
-      const request = resolve(settings);
+      const resolved = resolve(settings);
       // Capture limits before awaiting an untrusted request body.
-      request.signal = runSignal(
-        request.limits?.timeoutMs,
-        request.signal,
+      const signal = runSignal(
+        resolved.limits?.timeoutMs,
+        resolved.signal,
         input.kind === 'http' ? input.request.signal : undefined,
         control?.signal,
       );
-      if (control && request.signal) control.signal = request.signal;
+      if (control) control.signal = signal;
       // Reserve the local queue before reading a POST. Take the storage lock only after validation.
-      const run = () => dispatch(input, request, emit, control);
+      const run = () => dispatch(input, { ...resolved, signal }, emit, control);
       if (input.kind !== 'http' || !lock) return run();
       return enqueue(store, lock, run, {
-        signal: request.signal ?? input.request.signal,
+        signal,
         cancelled: () => admissionFailure(id, 'cancelled'),
       });
     }
 
     async function dispatch(
       input: Submission,
-      request: ResolvedRequest,
+      request: ResolvedRequest & { signal: AbortSignal },
       emit?: (event: StreamSignal) => void,
       control?: Control,
     ): Promise<RunResult> {
       const { execution } = options;
       let command: RunCommand;
       if (input.kind === 'http') {
-        const parsed = await readTurn(input.request, request.signal ?? input.request.signal, input.canResume === true);
+        const parsed = await readTurn(input.request, request.signal, input.canResume === true);
         if (typeof parsed === 'string') return admissionFailure(id, parsed);
         command = parsed;
       } else {
@@ -126,8 +127,7 @@ export function bindAgent(
       }
       let result: ConversationResult | undefined;
       let interrupted: TurnError | undefined;
-      async function execute(run: RunContext): Promise<TurnResult> {
-        const { observation, request } = run;
+      async function execute(observation: Observation): Promise<TurnResult> {
         observation.tools = runtime.tools;
         observation.interrupts = !!execution;
         const session = await loadAuthorized(
@@ -137,7 +137,6 @@ export function bindAgent(
           runtime.availableTools,
         );
         if (!session) return finishTurn(id, undefined, { errorCode: 'forbidden' });
-        const { signal } = run;
         const { key, context, activeNames } = session;
         if (!fresh && !session.state) return finishTurn(id, undefined, { errorCode: 'thread_not_found' });
         if (fresh && session.state) return finishTurn(id, undefined, { errorCode: 'thread_conflict' });
@@ -219,19 +218,16 @@ export function bindAgent(
         request.onEvent,
         signal,
         async observation => {
-          const run = new RunContext(id, observation, request, control);
-          emit?.(observation.streamStart(run.threadId));
+          observation.control = control;
+          emit?.(observation.streamStart(id));
           try {
             const schedule = input.kind === 'http' ? withThreadLock : serialize;
-            const result = await (lock ? schedule(store, lock, () => execute(run)) : execute(run));
-            return run.finish(result);
+            return await (lock ? schedule(store, lock, () => execute(observation)) : execute(observation));
           } catch (error) {
             if (error instanceof InvalidAdmission) throw error;
-            return run.finish(
-              finishTurn(id, result ?? interrupted ?? (error instanceof TurnError ? error : undefined), {
-                errorCode: run.signal.aborted ? 'cancelled' : 'internal_error',
-              }),
-            );
+            return finishTurn(id, result ?? interrupted ?? (error instanceof TurnError ? error : undefined), {
+              errorCode: signal.aborted ? 'cancelled' : 'internal_error',
+            });
           }
         },
         emit,

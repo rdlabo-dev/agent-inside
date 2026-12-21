@@ -1,9 +1,9 @@
 import { checkKeys, type ExactKeys } from '../utils/options.js';
-import { reconcilers, resolveWrite } from './confirmation.js';
+import { operationDetails, resolveWrite } from './confirmation.js';
 import { observe } from '../utils/observe.js';
 import { dispatchCall } from './arguments.js';
 import { toolOutcomes } from './outcomes.js';
-import { previewers, actionStart, consumeApproval, modelOutput } from './terminal.js';
+import { actionStart, consumeApproval, modelOutput } from './terminal.js';
 import { attachAdapter, type AdapterOptions, type InvocationOptions } from './adapter.js';
 import { AccessRevoked, available } from './contract.js';
 import { ToolKind, type bindOperation } from './define.js';
@@ -23,7 +23,6 @@ export type Input<S extends ToolInput> = StandardSchemaV1.InferInput<S>;
 type PageInput<S extends ToolInput> = (Input<S> extends Record<string, never> ? object : Input<S>) & {
   cursor?: string | null;
 };
-export const implicitInputs = new WeakSet<object>();
 export type InspectArguments<S extends ToolInput, C, O extends InspectOptions<C>, I = Input<S>> =
   | [input: I, ...options: Options<InspectOptions<C>, O>]
   | ([S] extends [typeof emptyInput] ? (object extends InspectOptions<C> ? [] : never) : never);
@@ -45,7 +44,7 @@ export function bindEntry<C extends object>(
   const availability = availabilityOf(entry);
   const enabled = (context: C) => available(availability, context);
   const kind = 'read' in operation ? ToolKind.Read : operation.operationKind;
-  const inspect = previewers.get(operation);
+  const { preview: inspect, reconcile, implicit } = operationDetails.get(operation) ?? {};
   const hasPreview = !!inspect;
   if (requirePreview && kind === ToolKind.Action && !hasPreview)
     throw new TypeError('Action requires a preview: ' + name);
@@ -134,7 +133,6 @@ export function bindEntry<C extends object>(
       if (error instanceof PreviewMismatch) return { status: 'preview_mismatch' };
       // Standalone transports have no thread to resume. Query the exact
       // dispatched claim once. Never manufacture a key or replay a write.
-      const reconcile = reconcilers.get(operation);
       if (!reconcile || !dispatchedKey) {
         if (mode === 'direct' && dispatched) return { status: 'outcome_unknown' };
         throw error;
@@ -158,7 +156,6 @@ export function bindEntry<C extends object>(
       }
     }
   };
-  const implicit = implicitInputs.has(operation);
   type Params = [input?: unknown, options?: Partial<CallOptions<C>>];
   const direct = (...args: Params) =>
     invoke(

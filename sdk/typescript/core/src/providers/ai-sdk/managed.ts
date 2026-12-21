@@ -7,7 +7,7 @@ import { inputLimits } from '../../context/live-history.js';
 import { repairs } from '../../loop/repair.js';
 import { languageInstructions } from '../../tools/replies.js';
 import { isRead, evidenceInstructions } from '../../tools/reads.js';
-import { lookupQuestion, readOptions, turnClassifier, initialRead } from '../../routing/questions.js';
+import { lookupQuestion, readOptions, initialRead } from '../../routing/questions.js';
 import { registerTools, type AssistantTools } from './registry.js';
 import { prepareConversation, snapshot, recentWindow } from '../../context/conversation.js';
 import type { Conversation } from '../../context/conversation.js';
@@ -16,7 +16,7 @@ import type { LanguageModel } from 'ai';
 import { classifierMessage } from '../../routing/classifier.js';
 import type { DecisionProvider, Tier } from '../../types/provider.js';
 import { decisions } from '../../loop/decisions.js';
-import { withUsage } from '../../usage/with-usage.js';
+import { failedTurn, runProviderTurn } from '../../loop/provider-turn.js';
 
 type ConnectedOptions = ModelFacts & {
   tools?: AssistantTools;
@@ -57,15 +57,7 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
     const guidance = [languageInstructions, (active.length || hasHosted) && evidenceInstructions, thread.instructions]
       .filter(Boolean)
       .join(' ');
-    const {
-      ledger,
-      classify,
-      progress,
-      review,
-      maxSteps,
-      generation: createGeneration,
-      checkpoint: advance,
-    } = decisions(
+    const driver = decisions(
       question,
       {
         decide,
@@ -76,118 +68,72 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
       signal,
       thread.output,
     );
-    if (!maxSteps)
-      return {
-        reply: 'The assistant could not complete the request.',
-        errorCode: 'exhausted' as const,
-        maxStepsReached: true,
-        state: state ?? snapshot({ messages: [] }),
-        usage: ledger.total(),
-        trace: observation.trace(),
-      };
+    const { ledger, progress, review } = driver;
     const { restored, memory, projectHistory, live, dialogueStart } = prepareConversation(state);
-    return withUsage<ConversationResult>(
+    const generation = driver.generation({ live, limits });
+    const inference = sdkInference(sdk, {
+      hasAttachments: !!thread.media,
+      generation,
       ledger,
-      async () => {
-        signal.throwIfAborted();
-        let checkpoint = memory.checkpoint;
-        const selection = managedTools(sdk, active, progress, review, invocation?.maxParallelReads);
-        const decide = turnClassifier(classify, models, automatic, {
-          ...readOptions(readQuestion),
-          context: state?.recent.length
-            ? {
-                recent: state.recent.slice(-recentWindow).map(classifierMessage),
-              }
-            : undefined,
-        });
-        let errorCode: ConversationResult['errorCode'];
-        function failure(fallback: 'exhausted' | 'unavailable') {
-          errorCode = progress.stopped ?? fallback;
-          if (observation.budgetStopped) return 'The turn reached its token budget.';
-          return errorCode === 'unavailable'
-            ? 'The assistant is unavailable.'
-            : 'The assistant could not complete the request.';
-        }
-        const generation = createGeneration({
-          live,
-          limits,
-        });
-        const inference = sdkInference(sdk, {
-          hasAttachments: !!thread.media,
-          generation,
-          ledger,
-          live,
-          limits,
-          routine: models.routine,
-          invocation,
-          signal,
-        });
+      live,
+      limits,
+      routine: models.routine,
+      invocation,
+      signal,
+    });
 
-        const system = [guidance, observation.approvalEvidence, thread.output?.instructions].filter(Boolean).join('\n');
-        checkpoint = await advance(memory, signal, inference.summarize);
-        const { reply, history } = await runModelTurn(question, restored, {
-          progress,
-          thread,
-          start: dialogueStart(checkpoint),
-          project: (first, bytes) => projectHistory(first, bytes, checkpoint),
-          tools: active,
-          hosted: activeHosted,
-          routing: {
+    const system = [guidance, observation.approvalEvidence, thread.output?.instructions].filter(Boolean).join('\n');
+    const result = await runProviderTurn(driver, signal, memory, inference.summarize, async (control, checkpoint) => {
+      const selection = managedTools(sdk, active, progress, review, invocation?.maxParallelReads);
+      return runModelTurn(question, restored, {
+        control,
+        progress,
+        thread,
+        start: dialogueStart(checkpoint),
+        project: (first, bytes) => projectHistory(first, bytes, checkpoint),
+        tools: active,
+        hosted: activeHosted,
+        async route(hasPriorContext) {
+          const { metadata, modelForAttempt } = await driver.route(
             models,
-            eligible: thread.media?.tiers,
-            onRoute: ledger.route,
-
-            classify:
-              decide &&
-              (async (question, prior) => {
-                const result = await decide(question, prior);
-                if (!thread.media)
-                  progress.selectRead(initialRead(observation, result?.metadata.read), readQuestion?.keepReadChoices);
-                return result;
-              }),
-          },
-          maxSteps,
-          // The SDK sends system guidance separately from the message history.
-          review: (proposal, history) =>
-            selection.review(proposal, {
-              ...history,
-              messages: [{ role: 'system', content: system }, ...history.messages],
-            }),
-          exhausted: () => failure('exhausted'),
-          unavailable: () => failure('unavailable'),
-          async infer(model, messages, tools) {
-            if (signal.aborted) return { status: 'unavailable' as const, tokens: 0 };
-            const correction = progress.repair?.reason;
-            const offered = selection.offer(tools);
-            if (!progress.canGenerate(generation.remaining, offered.hasTool, 'text'))
-              return { status: 'unavailable', tokens: 0 };
-            const instructions = [system, correction && repairs[correction], progress.readFeedback]
-              .filter(Boolean)
-              .join(' ');
-            return offered.restrict(await inference.generate(model, messages, instructions, offered));
-          },
-        });
-        const usage = ledger.total();
-        if (usage.budgetStopped) errorCode = 'budget_exceeded';
-        if (signal.aborted) errorCode = 'cancelled';
-        const next = errorCode ? (state ?? snapshot({ messages: [] })) : snapshot(history, checkpoint);
-        return {
-          reply,
-          state: next,
-          usage,
-          trace: observation.trace(),
-          ...(errorCode === 'exhausted' && generation.remaining === 0 && { maxStepsReached: true }),
-          ...(errorCode && { errorCode }),
-        };
-      },
-      () => ({
-        reply: 'The assistant is unavailable.',
-        errorCode: 'unavailable',
-        state: state ?? snapshot({ messages: [] }),
-        usage: ledger.total(),
-        trace: observation.trace(),
-      }),
-    );
+            automatic,
+            {
+              hasPriorContext,
+              options: {
+                ...readOptions(readQuestion),
+                context: state?.recent.length
+                  ? { recent: state.recent.slice(-recentWindow).map(classifierMessage) }
+                  : undefined,
+              },
+            },
+            thread.media?.tiers,
+          );
+          if (!thread.media)
+            progress.selectRead(initialRead(observation, metadata?.read), readQuestion?.keepReadChoices);
+          return modelForAttempt;
+        },
+        // The SDK sends system guidance separately from the message history.
+        review: (proposal, history) =>
+          selection.review(proposal, {
+            ...history,
+            messages: [{ role: 'system', content: system }, ...history.messages],
+          }),
+        async infer(model, messages, tools) {
+          if (signal.aborted) return { status: 'unavailable' as const, tokens: 0 };
+          const correction = progress.repair?.reason;
+          const offered = selection.offer(tools);
+          if (!progress.canGenerate(generation.remaining, offered.hasTool, 'text'))
+            return { status: 'unavailable', tokens: 0 };
+          const instructions = [system, correction && repairs[correction], progress.readFeedback]
+            .filter(Boolean)
+            .join(' ');
+          return offered.restrict(await inference.generate(model, messages, instructions, offered));
+        },
+      });
+    });
+    if (result.errorCode) return failedTurn(result, state);
+    const { reply, usage, trace, checkpoint } = result;
+    return { reply: reply.message, state: snapshot(reply.history, checkpoint), usage, trace };
   }
   return {
     ...indexTools(catalog, hosted),

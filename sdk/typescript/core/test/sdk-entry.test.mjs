@@ -64,6 +64,44 @@ for (const separate of [false, true]) {
 
 const accept = '{"review":"accept"}';
 for (const backend of ['sdk', 'direct']) {
+  test(backend + ': stopping before generation preserves the reason and any classification usage', async () => {
+    for (const [limits, scenario, reason, tokens] of [
+      [{ maxSteps: 0 }, 'skip', 'max_steps', 0],
+      [{ tokenBudget: 0 }, 'skip', 'budget_exceeded', 0],
+      [{ maxSteps: 0, tokenBudget: 0 }, 'skip', 'max_steps', 0],
+      [{ tokenBudget: 1 }, 'cancel', 'cancelled', 1],
+      [{ tokenBudget: 1 }, 'unknown', 'budget_exceeded', null],
+    ]) {
+      const calls = [];
+      const controller = new AbortController();
+      const model =
+        backend === 'direct'
+          ? defineProvider({
+              models: 'small',
+              async generate() {
+                calls.push('generate');
+                return { status: 'unavailable', tokens: 0 };
+              },
+            })
+          : mock('generate', ['unexpected'], calls);
+      const agent = createAgent({
+        model,
+        async decide({ questions }) {
+          calls.push(questions.difficulty ? 'classify' : 'review');
+          if (scenario === 'cancel') controller.abort();
+          return {
+            answers: { difficulty: { type: 'choice', choice: 'routine', confidence: 1 } },
+            ...(scenario === 'unknown' ? { tokens: 0, usageStatus: 'unknown' } : { tokens: 1 }),
+          };
+        },
+      });
+      const result = await agent.run('hello', { limits, signal: controller.signal });
+      assert.deepEqual(calls, scenario === 'skip' ? [] : ['classify']);
+      assert.equal(result.finishReason, reason);
+      assert.equal(result.usage.totalTokens, tokens);
+    }
+  });
+
   for (const [verdict, reason, expectedWrites] of [
     [accept, 'stop', 1],
     ['{"review":"unknown"}', 'stop', 0],

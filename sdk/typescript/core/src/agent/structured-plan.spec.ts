@@ -3,7 +3,7 @@ import { Observation } from '../conversation/observation.js';
 import { expect, it, vi } from 'vitest';
 import { createAgent, tool, ToolKind } from '../index.js';
 import prompts from '../loop/prompts.js';
-import { prepareStructured, structuredRuntime } from './structured.js';
+import { prepareStructured, runStructuredTurn } from './structured.js';
 import { ReplyTool, replyTools } from '../tools/replies.js';
 import { defineTerminalTool } from '../tools/terminal.js';
 import type { DecisionProvider, StructuredTransport } from '../types/provider.js';
@@ -25,13 +25,10 @@ const decide: DecisionProvider = async ({ questions }) => ({
   tokens: 1,
   answers: questions.difficulty ? { difficulty: choice('routine') } : { review: choice('accept') },
 });
-const fallback = defineTerminalTool('clarify', 'Ask', z.object({}), () => 'clarify');
+const fallback = defineTerminalTool('clarify', 'Ask', z.object({}), () => ({ message: 'clarify' }));
 const common = {
   tools: [fallback],
   instructions: 'base',
-  aborted: () => 'stopped',
-  exhausted: () => 'exhausted',
-  unavailable: () => 'offline',
 };
 function call(name: string, args: unknown = {}) {
   return {
@@ -82,14 +79,18 @@ it('uses the default tools for an unknown classification and adds retry instruct
     .fn<StructuredTransport>()
     .mockResolvedValueOnce(call('lookup'))
     .mockResolvedValueOnce(call('clarify'));
-  const result = await structuredRuntime<string>({
-    ...common,
-    connection: prepareStructured({
-      models,
-      provider: { transport, decide: async () => ({ tokens: 1, answers: { review: choice('accept') } }) },
-    }),
-  }).ask('stock?', new Observation());
-  expect(result.reply).toBe('clarify');
+  const result = await runStructuredTurn(
+    {
+      ...common,
+      connection: prepareStructured({
+        models,
+        provider: { transport, decide: async () => ({ tokens: 1, answers: { review: choice('accept') } }) },
+      }),
+    },
+    'stock?',
+    new Observation(),
+  );
+  expect(result.reply).toEqual({ message: 'clarify' });
   expect(transport.mock.calls[1][0]).toMatchObject({
     model: 'large',
     input: [{ content: 'base ' + prompts.retryStep }, { content: 'stock?' }],
@@ -98,7 +99,7 @@ it('uses the default tools for an unknown classification and adds retry instruct
 });
 it.each(['abort', 'throw'])('preserves usage on %s', async mode => {
   const controller = new AbortController();
-  const assistant = structuredRuntime<string>({
+  const config = {
     ...common,
     connection: prepareStructured({
       models,
@@ -111,10 +112,10 @@ it.each(['abort', 'throw'])('preserves usage on %s', async mode => {
         },
       },
     }),
-  });
-  const reply = assistant.ask('stock?', new Observation(), controller.signal);
+  };
+  const reply = runStructuredTurn(config, 'stock?', new Observation(), controller.signal);
   if (mode === 'throw') await expect(reply).rejects.toMatchObject({ cause: new Error('offline') });
-  else expect((await reply).reply).toBe('stopped');
+  else expect((await reply).errorCode).toBe('cancelled');
 });
 
 it('classifies with the six preceding projected messages and the current question once', async () => {
@@ -123,15 +124,15 @@ it('classifies with the six preceding projected messages and the current questio
     content: String(i),
   }));
   const mockDecision = vi.fn(decide);
-  const assistant = structuredRuntime<string>({
+  const config = {
     ...common,
     dialogue,
     connection: prepareStructured({
       models,
       provider: { decide: mockDecision, transport: async () => call('clarify') },
     }),
-  });
-  await assistant.ask('8', new Observation());
+  };
+  await runStructuredTurn(config, '8', new Observation());
   expect(mockDecision.mock.calls[0]?.[0].state).toEqual({
     question: '8',
     hasPriorContext: true,
@@ -157,12 +158,12 @@ it('derives read choices and replans a rejected lookup on a stronger model witho
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('retry') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('accept') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('accept') } });
-  const assistant = structuredRuntime<string | { message: string }>({
+  const config = {
     ...common,
     tools: [fallback, reply(ReplyTool.Answer), ...reads.map(asRead)],
     connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
-  });
-  const result = await assistant.ask('sales?', new Observation());
+  };
+  const result = await runStructuredTurn(config, 'sales?', new Observation());
   expect(result.reply).toEqual({ message: 'right' });
   expect(result.usage.totalTokens).toBe(9);
   expect(mockDecision.mock.calls[0]?.[0].questions.read?.criteria).toEqual({
@@ -194,19 +195,23 @@ it('keeps the default plan on an uncertain direct read and rejects reserved name
         }
       : decide(input);
   const lookup = defineTerminalTool('lookup', 'Lookup', z.object({}), () => 'read');
-  const assistant = structuredRuntime<string>({
+  const config = {
     ...common,
     connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
     tools: [...common.tools, asRead(lookup)],
-  });
-  expect((await assistant.ask('stock?', new Observation())).reply).toBe('clarify');
+  };
+  expect((await runStructuredTurn(config, 'stock?', new Observation())).reply).toEqual({ message: 'clarify' });
   expect(transport.mock.calls[0]?.[0].tools.map(t => t.name)).toEqual(['clarify', 'lookup']);
   await expect(
-    structuredRuntime<string>({
-      ...common,
-      connection: prepareStructured({ models, provider: { decide, transport } }),
-      tools: [...common.tools, ...[lookup, lookup].map(asRead)],
-    }).ask('stock?', new Observation()),
+    runStructuredTurn(
+      {
+        ...common,
+        connection: prepareStructured({ models, provider: { decide, transport } }),
+        tools: [...common.tools, ...[lookup, lookup].map(asRead)],
+      },
+      'stock?',
+      new Observation(),
+    ),
   ).rejects.toThrow('unique');
 });
 
@@ -223,13 +228,13 @@ it('can ask after a narrowed read without restoring unrelated tools', async () =
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('clarify') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('retry') } });
-  const assistant = structuredRuntime<string | { message: string }>({
+  const config = {
     ...common,
     invocationLimits: { maxSteps: 2 },
     tools: [fallback, ask, asRead(stock)],
     connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
-  });
-  expect((await assistant.ask('stock?', new Observation())).reply).toMatchObject({ message: 'Which day?' });
+  };
+  expect((await runStructuredTurn(config, 'stock?', new Observation())).reply).toMatchObject({ message: 'Which day?' });
   expect(read).not.toHaveBeenCalled();
   expect(transport.mock.calls.map(([q]) => q.tools.map(t => t.name))).toEqual([['stock'], ['ask_user']]);
   expect(mockDecision).toHaveBeenCalledTimes(2);
@@ -250,13 +255,13 @@ it.each([undefined, 2])('preserves a final review outage with maxSteps=%s', asyn
     })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('arguments') } })
     .mockResolvedValueOnce({ tokens: 1, answers: {} });
-  const agent = structuredRuntime<string>({
+  const config = {
     ...common,
     invocationLimits: { maxSteps },
     connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
     tools: [...common.tools, asRead(read)],
-  });
-  expect((await agent.ask('Stock on day 2?', new Observation())).reply).toBe('offline');
+  };
+  expect((await runStructuredTurn(config, 'Stock on day 2?', new Observation())).errorCode).toBe('unavailable');
   expect(transport).toHaveBeenCalledTimes(2);
   expect(execute).not.toHaveBeenCalled();
 });
@@ -272,12 +277,12 @@ it('never executes rejected parameters repeated with reordered keys', async () =
     .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('arguments') } });
-  const assistant = structuredRuntime<string>({
+  const config = {
     ...common,
     tools: [stock],
     connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
-  });
-  expect((await assistant.ask('stock on day 2?', new Observation())).reply).toBe('exhausted');
+  };
+  expect((await runStructuredTurn(config, 'stock on day 2?', new Observation())).errorCode).toBe('exhausted');
   expect(read).not.toHaveBeenCalled();
   expect(mockDecision).toHaveBeenCalledTimes(2);
   expect(transport.mock.calls[1]![0].input.at(-1)).toEqual({
@@ -300,12 +305,14 @@ it.each(['clarify', 'blocked'] as const)('narrows a %s repair to a trusted reply
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice(reason) } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('accept') } });
-  const assistant = structuredRuntime<string | { message: string }>({
+  const config = {
     ...common,
     tools: [...replies, fallback, asRead(stock)],
     connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
+  };
+  expect((await runStructuredTurn(config, 'stock?', new Observation())).reply).toMatchObject({
+    message: 'Check the date',
   });
-  expect((await assistant.ask('stock?', new Observation())).reply).toMatchObject({ message: 'Check the date' });
   expect(read).not.toHaveBeenCalled();
   expect(transport.mock.calls[1]![0]).toMatchObject({
     model: 'small',
@@ -323,12 +330,16 @@ it('does not authorize a custom operation named ask_user during a restricted loo
     .fn<DecisionProvider>()
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('clarify') } });
-  const result = await structuredRuntime<string>({
-    ...common,
-    tools: [custom, asRead(stock)],
-    connection: prepareStructured({ models, provider: { decide: mockDecision, transport } }),
-  }).ask('stock?', new Observation());
-  expect(result.reply).toBe('exhausted');
+  const result = await runStructuredTurn(
+    {
+      ...common,
+      tools: [custom, asRead(stock)],
+      connection: prepareStructured({ models, provider: { decide: mockDecision, transport } }),
+    },
+    'stock?',
+    new Observation(),
+  );
+  expect(result.errorCode).toBe('exhausted');
   expect(transport).toHaveBeenCalledOnce();
   expect(execute).not.toHaveBeenCalled();
 });
@@ -347,11 +358,15 @@ it('restricts a lookup repair to reads in the current selection', async () => {
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('lookup') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('accept') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('accept') } });
-  const result = await structuredRuntime<string | { message: string }>({
-    ...common,
-    tools: [asRead(stock), action, reply(ReplyTool.Answer)],
-    connection: prepareStructured({ models, provider: { decide: mockDecision, transport } }),
-  }).ask('stock?', new Observation());
+  const result = await runStructuredTurn(
+    {
+      ...common,
+      tools: [asRead(stock), action, reply(ReplyTool.Answer)],
+      connection: prepareStructured({ models, provider: { decide: mockDecision, transport } }),
+    },
+    'stock?',
+    new Observation(),
+  );
   expect(result.reply).toEqual({ message: 'verified' });
   expect(transport.mock.calls[1]![0]).toMatchObject({ model: 'small', tools: [{ name: 'stock' }] });
 });
@@ -371,12 +386,16 @@ it('keeps clarification available after a rejected direct read is replanned', as
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('lookup') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('clarify') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('accept') } });
-  const result = await structuredRuntime<string | { message: string }>({
-    ...common,
-    tools: [ask, ...reads.map(asRead)],
-    invocationLimits: { maxSteps: 4 },
-    connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
-  }).ask('sales?', new Observation());
+  const result = await runStructuredTurn(
+    {
+      ...common,
+      tools: [ask, ...reads.map(asRead)],
+      invocationLimits: { maxSteps: 4 },
+      connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
+    },
+    'sales?',
+    new Observation(),
+  );
   expect(result.reply).toMatchObject({ message: 'Which day?' });
   expect(transport.mock.calls[2]![0].tools.map(t => t.name)).toEqual(['ask_user']);
   expect(execute).not.toHaveBeenCalled();
@@ -384,15 +403,19 @@ it('keeps clarification available after a rejected direct read is replanned', as
 
 it.each(Object.values(ReplyTool))('returns %s without spending the last token on another review', async name => {
   const tool = reply(name);
-  const result = await structuredRuntime<string | { message: string }>({
-    ...common,
-    tools: [tool],
-    invocationLimits: { tokenBudget: 4 },
-    connection: prepareStructured({
-      models,
-      provider: { decide, transport: async () => call(tool.name, { message: 'approved' }) },
-    }),
-  }).ask('stock?', new Observation());
+  const result = await runStructuredTurn(
+    {
+      ...common,
+      tools: [tool],
+      invocationLimits: { tokenBudget: 4 },
+      connection: prepareStructured({
+        models,
+        provider: { decide, transport: async () => call(tool.name, { message: 'approved' }) },
+      }),
+    },
+    'stock?',
+    new Observation(),
+  );
   expect(result.reply).toMatchObject({ message: 'approved' });
   expect(result.usage.totalTokens).toBe(3);
   expect(result.usage.budgetStopped).toBeUndefined();
@@ -401,12 +424,16 @@ it.each(Object.values(ReplyTool))('returns %s without spending the last token on
 it('never treats an operation with a reply name as budget-free', async () => {
   const execute = vi.fn(() => 'unexpected');
   const tool = defineTerminalTool('answer_question', 'Write', z.object({}), execute);
-  const result = await structuredRuntime<string>({
-    ...common,
-    tools: [tool],
-    invocationLimits: { tokenBudget: 4 },
-    connection: prepareStructured({ models, provider: { decide, transport: async () => call(tool.name) } }),
-  }).ask('stock?', new Observation());
+  const result = await runStructuredTurn(
+    {
+      ...common,
+      tools: [tool],
+      invocationLimits: { tokenBudget: 4 },
+      connection: prepareStructured({ models, provider: { decide, transport: async () => call(tool.name) } }),
+    },
+    'stock?',
+    new Observation(),
+  );
   expect(result.usage.budgetStopped).toBe(true);
   expect(execute).not.toHaveBeenCalled();
 });
@@ -423,12 +450,16 @@ it.each([
     .fn(decide)
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice(reason) } });
-  const result = await structuredRuntime({
-    ...common,
-    tools: [stock, collision],
-    connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
-  }).ask('stock?', new Observation());
-  expect(result.reply).toBe('exhausted');
+  const result = await runStructuredTurn(
+    {
+      ...common,
+      tools: [stock, collision],
+      connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
+    },
+    'stock?',
+    new Observation(),
+  );
+  expect(result.errorCode).toBe('exhausted');
   expect(transport).toHaveBeenCalledOnce();
   expect(execute).not.toHaveBeenCalled();
 });
@@ -449,13 +480,17 @@ it('compares rejected calls after trimming, defaults and stripping unknown field
     .fn(decide)
     .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine') } })
     .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('arguments') } });
-  const result = await structuredRuntime({
-    ...common,
-    invocationLimits: { maxSteps: 2 },
-    tools: [stock],
-    connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
-  }).ask('red stock?', new Observation());
-  expect(result.reply).toBe('exhausted');
+  const result = await runStructuredTurn(
+    {
+      ...common,
+      invocationLimits: { maxSteps: 2 },
+      tools: [stock],
+      connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
+    },
+    'red stock?',
+    new Observation(),
+  );
+  expect(result.errorCode).toBe('exhausted');
   expect(mockDecision.mock.calls[1]![0].state.proposal).toEqual({
     calls: [{ name: 'stock', args: { sku: 'white', day: 1 } }],
   });
@@ -473,12 +508,16 @@ it('rebuilds only pending context after overflow and reviews the exact retry inp
     return call('clarify');
   };
   const mockDecision = vi.fn(decide);
-  const result = await structuredRuntime({
-    ...common,
-    connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
-    memory,
-  }).ask('current', new Observation());
-  expect(result.reply).toBe('clarify');
+  const result = await runStructuredTurn(
+    {
+      ...common,
+      connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
+      memory,
+    },
+    'current',
+    new Observation(),
+  );
+  expect(result.reply).toEqual({ message: 'clarify' });
   expect(prompts[0]).toContain(older);
   expect(prompts[1]).not.toContain(older);
   expect(prompts[1]).toContain('verified');
@@ -498,11 +537,15 @@ it('counts a charged transient failure without exceeding the limit', async () =>
     tokens: 3,
     retryAfterMs: 0,
   }));
-  const result = await structuredRuntime({
-    ...common,
-    connection: prepareStructured({ models, provider: { decide, transport } }),
-    invocationLimits: { tokenBudget: 4 },
-  }).ask('current', new Observation());
+  const result = await runStructuredTurn(
+    {
+      ...common,
+      connection: prepareStructured({ models, provider: { decide, transport } }),
+      invocationLimits: { tokenBudget: 4 },
+    },
+    'current',
+    new Observation(),
+  );
   expect(result.usage).toMatchObject({ budgetStopped: true, totalTokens: 4 });
   expect(transport).toHaveBeenCalledOnce();
 });
@@ -514,16 +557,20 @@ it('refits pending turns when a repair selects a smaller model window', async ()
     requests.push({ model, input });
     return requests.length === 1 ? call('unknown') : call('clarify');
   };
-  const result = await structuredRuntime({
-    ...common,
-    connection: prepareStructured({
-      models,
-      modelInputBytes: { small: 16000, medium: 2000 },
-      provider: { decide, transport },
-    }),
-    memory,
-  }).ask('current', new Observation());
-  expect(result.reply).toBe('clarify');
+  const result = await runStructuredTurn(
+    {
+      ...common,
+      connection: prepareStructured({
+        models,
+        modelInputBytes: { small: 16000, medium: 2000 },
+        provider: { decide, transport },
+      }),
+      memory,
+    },
+    'current',
+    new Observation(),
+  );
+  expect(result.reply).toEqual({ message: 'clarify' });
   expect(requests.map(x => x.model)).toEqual(['small', 'medium']);
   expect(JSON.stringify(requests[0])).toContain('old'.repeat(3000));
   expect(JSON.stringify(requests[1])).toContain('newer fact');
@@ -533,12 +580,16 @@ it('refits pending turns when a repair selects a smaller model window', async ()
 });
 it('never removes mandatory input to force a fit', async () => {
   const transport = vi.fn<StructuredTransport>();
-  const result = await structuredRuntime({
-    ...common,
-    connection: prepareStructured({ models, modelInputBytes: { small: 128 }, provider: { decide, transport } }),
-  }).ask('€'.repeat(90), new Observation());
+  const result = await runStructuredTurn(
+    {
+      ...common,
+      connection: prepareStructured({ models, modelInputBytes: { small: 128 }, provider: { decide, transport } }),
+    },
+    '€'.repeat(90),
+    new Observation(),
+  );
   expect(transport).not.toHaveBeenCalled();
-  expect(result.reply).toBe('offline');
+  expect(result.errorCode).toBe('unavailable');
 });
 
 it.each([undefined, 2])(
@@ -556,15 +607,19 @@ it.each([undefined, 2])(
       .mockResolvedValueOnce({ tokens: 1, answers: { difficulty: choice('routine'), read: choice('stock') } })
       .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('arguments') } })
       .mockResolvedValueOnce({ tokens: 1, answers: { review: choice('accept') } });
-    const result = await structuredRuntime<string | { message: string }>({
-      ...common,
-      tools: [reply(ReplyTool.Ask), asRead(read)],
-      invocationLimits: { maxSteps },
-      connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
-    }).ask('stock?', new Observation());
+    const result = await runStructuredTurn(
+      {
+        ...common,
+        tools: [reply(ReplyTool.Ask), asRead(read)],
+        invocationLimits: { maxSteps },
+        connection: prepareStructured({ models, provider: { transport, decide: mockDecision } }),
+      },
+      'stock?',
+      new Observation(),
+    );
     expect(execute).not.toHaveBeenCalled();
     expect(transport).toHaveBeenCalledTimes(maxSteps ?? 3);
-    if (maxSteps) expect(result.reply).toBe('exhausted');
+    if (maxSteps) expect(result.errorCode).toBe('exhausted');
     else expect(result.reply).toMatchObject({ message: 'Which day?' });
   },
 );
