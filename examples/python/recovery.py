@@ -3,6 +3,7 @@
 import asyncio
 import json
 import sqlite3
+import sys
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -86,7 +87,7 @@ class Provider:
         return "accept"
 
 
-async def main(path):
+async def main(path, approved):
     # Fixed tenant, guest, venue, booking and membership revision for this demo.
     with closing(sqlite3.connect(path)) as db:
         db.execute("CREATE TABLE chats(id TEXT PRIMARY KEY, body TEXT)")
@@ -111,9 +112,18 @@ async def main(path):
             f"Awaiting approval: {guests['before']} → {guests['after']} guests, "
             f"¥{total['before']:,} → ¥{total['after']:,}."
         )
+        decision = dict(thread_id=turn.thread_id, interrupt_id=turn.interrupt.id, approved=approved)
+        if not approved:
+            result = await agent.resume(**decision, context=db)
+            assert result.finish_reason == "completed" and result.action_status == "declined"
+            assert current(db) == (1, 2)
+            assert db.execute("SELECT COUNT(receipt) FROM booking").fetchone()[0] == 0
+            print("Declined. Booking still for two.")
+            return
+
         # Simulate the guest approving this exact preview.
         try:
-            await agent.resume(thread_id=turn.thread_id, interrupt_id=turn.interrupt.id, approved=True, context=db)
+            await agent.resume(**decision, context=db)
         except OSError:
             pass
         else:
@@ -124,14 +134,12 @@ async def main(path):
         blocked = await agent.run("Change to five", thread_id=turn.thread_id, context=db)
         assert blocked.error_code == "thread_conflict"
         result = await agent.resume(
-            thread_id=turn.thread_id,
-            interrupt_id=turn.interrupt.id,
-            approved=True,
+            **decision,
             context=db,
             limits={"token_budget": 0},
         )
         assert result.action_status == "completed" and result.usage.total_tokens == 0
-        replay = await agent.resume(thread_id=turn.thread_id, interrupt_id=turn.interrupt.id, approved=True, context=db)
+        replay = await agent.resume(**decision, context=db)
         assert replay.finish_reason == "completed" and replay.run_id == turn.run_id and replay.usage.total_tokens == 0
         assert current(db) == (2, 3)
         assert db.execute("SELECT COUNT(receipt) FROM booking").fetchone()[0] == 1
@@ -139,5 +147,7 @@ async def main(path):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] not in ([], ["--decline"]):
+        raise SystemExit("Usage: python recovery.py [--decline]")
     with TemporaryDirectory() as directory:
-        asyncio.run(main(Path(directory) / "shop.sqlite"))
+        asyncio.run(main(Path(directory) / "shop.sqlite", approved=len(sys.argv) == 1))

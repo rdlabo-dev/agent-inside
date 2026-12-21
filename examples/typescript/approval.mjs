@@ -14,6 +14,11 @@ import { fileThreads } from './file-threads.mjs';
 import { connect, localAuth, principal } from './support/local-auth.mjs';
 import { offlineProvider } from './support/local-provider.mjs';
 
+// Only the scripted demo simulates a click. Real apps wait for the guest.
+if (process.argv.length > 2 && (process.argv.length !== 3 || process.argv[2] !== '--decline'))
+  throw new Error('Usage: node approval.mjs [--decline]');
+const approved = process.argv.length === 2;
+
 function total(guests) {
   return 3500 + 4000 * guests;
 }
@@ -171,22 +176,23 @@ async function requestChange() {
 try {
   await quote();
   const { meta, interrupt } = await requestChange();
-  // Simulate a click and a retry after a lost response. Load a fresh agent each time.
+  // Simulate a decision and replay it after a lost response.
   for (let attempt = 0; attempt < 2; attempt++) {
     db.close();
     db.open();
     const agent = await openAgent();
-    const confirmed = await agent.resume(
-      { interruptId: interrupt.interruptId, approved: true },
+    const result = await agent.resume(
+      { interruptId: interrupt.interruptId, approved },
       { threadId: meta.threadId, context },
     );
-    assert.equal(confirmed.finishReason, 'completed');
-    assert.equal(confirmed.usage.totalTokens, 0);
-    assert.equal(current().version, 2);
-    assert.equal(current().guests, 3);
+    assert.equal(result.finishReason, 'completed');
+    assert.equal(result.actionStatus, approved ? 'completed' : 'declined');
+    assert.equal(result.usage.totalTokens, 0);
+    assert.equal(current().version, approved ? 2 : 1);
+    assert.equal(current().guests, approved ? 3 : 2);
   }
-  assert.equal(db.prepare('SELECT COUNT(receipt) AS saved FROM booking').get().saved, 1);
-  console.log('Approval retried. One change saved for three guests.');
+  assert.equal(db.prepare('SELECT COUNT(receipt) AS saved FROM booking').get().saved, approved ? 1 : 0);
+  console.log(approved ? 'Approval retried. One change saved for three guests.' : 'Declined. Booking still for two.');
 } finally {
   if (db.isOpen) db.close();
   await rm(directory, { recursive: true, force: true });
