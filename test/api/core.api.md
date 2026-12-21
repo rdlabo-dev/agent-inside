@@ -294,7 +294,7 @@ export interface Memory {
         ids: string[];
     };
 }
-export declare function measureHandoff(memory: Memory, candidate: Checkpoint): {
+export declare function measureHandoff(memory: Memory, candidate: Checkpoint, beforeBytes: number): {
     beforeBytes: number;
     afterBytes: number;
     accepted: boolean;

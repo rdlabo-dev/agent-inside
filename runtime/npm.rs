@@ -53,7 +53,6 @@ macro_rules! binding {
             $(println!("export enum {} {{",stringify!($name));
             $(println!("  {},",stringify!($variant));)*
             println!("}}");)*
-            println!("export const maxBatchTurns = {};", compaction::MAX_TURNS);
             println!("export const batchBytes = {};", compaction::BATCH_BYTES);
             println!("export interface Runtime {{");
             println!("  readonly memory: WebAssembly.Memory;");
@@ -62,7 +61,7 @@ macro_rules! binding {
             println!("  temporary(): number;");
             println!("  comparable_reads(onlyReads: boolean, count: number, publicOutput: boolean): 0 | 1;");
             println!("  read_summaries(): number;");
-            println!("  batch_length(): number;");
+            println!("  batch_length(total: number, measured: number, bytes: number): number;");
             println!("  admit_checkpoint(advanced: boolean, before: number, after: number): 0 | 1;");
             println!("  measure(): number;");
             println!("  valid_preview(withRevision: boolean): 0 | 1;");
@@ -87,7 +86,7 @@ use driver::State;
 thread_local! {static STATE:RefCell<State>=RefCell::new(State::new());}
 
 binding! {
-    enum Offer {All,Reads,Named,Replies}
+    enum Offer {All,Reads,Named,Replies,ReplyOnly}
     enum Command {Infer,Aborted,Exhausted,Unavailable,RecordAnswer,ReviewAnswer,DiscardAnswer,RejectAnswer,Answer,Validate,RemoteTerminal,Review,ReviewOne,RejectBatch,SkipBatch,Parallel,Record,Execute,Finalize,Done,Declined}
     enum Verdict {Execute,Invalid,NotOffered,Provider}
     enum Restriction {Allow,Empty,Multiple,Unavailable}
@@ -96,7 +95,7 @@ binding! {
     fn complete_tokens(known: f64, missing: bool) -> f64;
     fn token_sum(total: f64, next: f64) -> f64;
     fn token_stop(known: f64, limit: f64) -> bool;
-    fn classify_turn(automatic: bool, single_model: bool, has_reads: bool, keep_choices: bool) -> bool;
+    fn classify_turn(automatic: bool, single_model: bool, has_reads: bool, keep_choices: bool, steered: bool) -> bool;
     fn initial_read(steered: bool, observed: bool) -> bool;
     fn route_begin(classified: bool, routine: bool, advanced: bool, confidence: f64) -> u32;
     fn route_offer(tier: usize) -> ();

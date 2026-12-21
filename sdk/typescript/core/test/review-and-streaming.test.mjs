@@ -7,6 +7,7 @@ import { createAgent, tool } from '@agent-inside/core';
 import { fixtureAgent as createAiSdkAgent } from './runtime-fixture.mjs';
 import { defineProvider } from '@agent-inside/core/provider';
 import { createAgentClient } from '@agent-inside/core/client';
+import { lookupQuestion } from '../dist/routing/questions.js';
 import { decisions } from '../dist/loop/decisions.js';
 import { lockedStore } from './action-fixture.mjs';
 
@@ -120,8 +121,37 @@ test('reviews reads and writes and returns replies locally', async () => {
   assert.equal(writes, 1);
 });
 
+test('a single model skips automatic read classification when the initial read cannot be forced', async () => {
+  const read = lookupQuestion([{ name: 'stock', description: 'Stock', parameters: {} }], true);
+  const single = { routine: 'one', reasoning: 'one', advanced: 'one' };
+  let calls = 0;
+  const observation = new Observation();
+  const driver = decisions(
+    'Check stock',
+    {
+      async decide() {
+        calls++;
+        return { tokens: 1, answers: { difficulty: { type: 'choice', choice: 'routine', confidence: 1 } } };
+      },
+    },
+    observation,
+  );
+  const input = { options: { read }, hasPriorContext: false };
+  const tiers = Object.keys(single);
+  await driver.route(single, true, input, tiers);
+  assert.equal(calls, 0);
+  observation.control = { instructions: [{ role: 'user', content: 'Ask for a store first' }] };
+  await driver.route(single, true, input);
+  assert.equal(calls, 0);
+  await driver.route(single, false, input);
+  assert.equal(calls, 1);
+  await driver.route({ ...single, advanced: 'two' }, true, input, tiers);
+  assert.equal(calls, 2);
+});
+
 for (const choice of ['accept', 'retry']) {
   test('history compaction requires an accepted summary: ' + choice, async () => {
+    const trace = new Observation();
     let reviews = 0;
     const driver = decisions(
       'next',
@@ -133,7 +163,7 @@ for (const choice of ['accept', 'retry']) {
           return { tokens: 1, answers: { review: { type: 'choice', choice, confidence: 1 } } };
         },
       },
-      new Observation(),
+      trace,
     );
     const previous = { through: 't0', summary: 'Stock pending.' };
     const memory = {
@@ -143,6 +173,9 @@ for (const choice of ['accept', 'retry']) {
     const oversized = await driver.checkpoint(memory, undefined, async () => '🍷'.repeat(200));
     assert.equal(oversized, previous);
     assert.equal(reviews, 0);
+    const size = trace.entries.find(e => e.stage === 'compact').compaction;
+    assert.equal(size.accepted, false);
+    assert.ok(size.afterBytes >= size.beforeBytes);
     const checkpoint = await driver.checkpoint(memory, undefined, async () => 'Stock was 12 bottles.');
     assert.equal(reviews, 1);
     assert.deepEqual(checkpoint, choice === 'accept' ? { through: 't1', summary: 'Stock was 12 bottles.' } : previous);

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { planCompaction, fitMemory, memoryReserveBytes, measureHandoff } from './compaction.js';
+import { planCompaction, fitMemory, memoryReserveBytes, handoffBytes } from './compaction.js';
 import { Observation } from '../conversation/observation.js';
 import { decisions } from '../loop/decisions.js';
 import { prepareConversation } from './conversation.js';
@@ -30,13 +30,6 @@ it('budgets for the checkpoint, escaped text and gap marker in a JSON request', 
   expect(fitted).toEqual({ checkpoint, pending: pending.slice(1), incomplete: true });
   expect(bytes({ ...request, memory: fitted })).toBeLessThanOrEqual(limit);
   expect(memoryReserveBytes(undefined)).toBe(0);
-});
-
-it('starts at six older turns and batches at most eight', () => {
-  const turns = Array.from({ length: 12 }, (_, i) => ({ id: String(i), text: 'x' }));
-  expect(planCompaction(turns.slice(0, 8)).batch).toBeUndefined();
-  expect(planCompaction(turns.slice(0, 9)).batch?.turns).toHaveLength(6);
-  expect(planCompaction(turns).pending).toEqual(turns.slice(8));
 });
 
 it('counts escaped UTF-8 bytes only outside the three recent turns', () => {
@@ -78,7 +71,8 @@ it('sizes a short handoff against the actual escaped history before generation',
     },
     pending: [{ text: 'not part of this batch'.repeat(30) }],
   };
-  const { beforeBytes, afterBytes } = measureHandoff(memory, { ...previous, through: '3', summary: '' });
+  const beforeBytes = handoffBytes(memory);
+  const afterBytes = handoffBytes(memory, { ...previous, through: '3', summary: '' });
   const available = beforeBytes - afterBytes - 1;
   const driver = decisions(
     'next',
