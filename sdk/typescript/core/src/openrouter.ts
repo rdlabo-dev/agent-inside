@@ -1,4 +1,5 @@
-import { type DecisionProvider, usage, verdict, jevInput } from './decisions.js';
+import type { DecisionProvider } from './decisions.js';
+import { decisionResult, jevInput } from './jev.js';
 
 // The caller owns the official client's credentials and transport.
 export function openRouterJev(decisions: {
@@ -16,9 +17,10 @@ export function openRouterJev(decisions: {
       { decisionsV1Request: { ...jevInput(input), model: 'typesafe/jev-1.14' } },
       signal ? { signal } : undefined,
     );
-    return {
-      choice: result.truncated ? null : verdict(result.answers),
-      tokens: usage(result.usage?.inputTokens, result.usage?.outputTokens),
-    };
+    return decisionResult(
+      result.truncated ? undefined : result.answers,
+      result.usage?.inputTokens,
+      result.usage?.outputTokens,
+    );
   };
 }

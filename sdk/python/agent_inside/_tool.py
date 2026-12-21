@@ -5,6 +5,8 @@ from typing import get_type_hints
 
 from pydantic import ConfigDict, TypeAdapter, create_model
 
+from ._callbacks import resolve
+
 
 def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
     """Wrap a read or declare an approval-only action with a preview."""
@@ -50,9 +52,7 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
                 return {"status": "completed", "result": outputs.dump_python(output, mode="json")}
 
             async def lookup(*, context, idempotency_key):
-                receipt = reconcile(context=context, idempotency_key=idempotency_key)
-                if isawaitable(receipt):
-                    receipt = await receipt
+                receipt = await resolve(reconcile(context=context, idempotency_key=idempotency_key))
                 if isinstance(receipt, dict):
                     if receipt.get("status") == "completed" and "text" in receipt:
                         return completed(receipt)
@@ -64,16 +64,12 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
                 values = deepcopy({name: getattr(data, name) for name in fields})
                 if not allowed(context):
                     raise PermissionError("Access denied")
-                terms = quote(**deepcopy(values), context=context)
-                if isawaitable(terms):
-                    terms = await terms
+                terms = await resolve(quote(**deepcopy(values), context=context))
 
                 async def commit(write):
                     if not allowed(context):
                         raise PermissionError("Access denied")
-                    result = fn(**values, context=context, **write)
-                    if isawaitable(result):
-                        result = await result
+                    result = await resolve(fn(**values, context=context, **write))
                     if isinstance(result, dict) and result.get("status") == "version_conflict":
                         return {"status": "not_executed"}
                     return completed(result)
@@ -121,9 +117,7 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
             return execute(bound.arguments, context)
 
         async def invoke(args, context):
-            result = execute(args, context)
-            if isawaitable(result):
-                result = await result
+            result = await resolve(execute(args, context))
             return outputs.dump_python(result, mode="json")
 
         call.allowed = allowed

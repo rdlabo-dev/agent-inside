@@ -1,5 +1,6 @@
 import type { LanguageModelV4 } from '@ai-sdk/provider';
-import { type DecisionProvider, usage, verdict, jevInput } from './decisions.js';
+import type { DecisionProvider } from './decisions.js';
+import { decisionResult, jevInput } from './jev.js';
 
 const jev = 'typesafe/jev-1.14.0';
 type Binding<Model extends string> = {
@@ -38,10 +39,7 @@ export function workersJev(ai: Binding<typeof jev>, gatewayId: string): Decision
     const result = await run(ai, gatewayId, jev, jevInput(input), signal);
     if (!record(result)) throw new Error('Invalid decision');
     const report = record(result.usage) ? result.usage : {};
-    return {
-      choice: result.truncated ? null : verdict(result.answers),
-      tokens: usage(report.input_tokens, report.output_tokens),
-    };
+    return decisionResult(result.truncated ? undefined : result.answers, report.input_tokens, report.output_tokens);
   };
 }
 

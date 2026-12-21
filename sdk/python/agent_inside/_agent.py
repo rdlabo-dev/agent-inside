@@ -4,11 +4,13 @@ import time
 from collections.abc import Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from inspect import isawaitable
 from typing import TypedDict, Unpack
 from uuid import uuid4
 
 from pydantic import TypeAdapter
+
+from ._callbacks import resolve
+from ._limits import Limit, check_request, token_count
 
 
 @dataclass(frozen=True)
@@ -29,20 +31,8 @@ class Result:
     output: object = None
 
 
-async def resolve(value):
-    return await value if isawaitable(value) else value
-
-
 def now():
     return time.time_ns() // 1_000_000
-
-
-def _token_count(value):
-    return type(value) is int and 0 <= value < 2**53
-
-
-class _Limit(Exception):
-    pass
 
 
 class _RunOptions(TypedDict, total=False):
@@ -135,7 +125,7 @@ class Agent:
     ):
         if self.model is None and (not opening or opening["op"] == "run"):
             raise TypeError("A model is required to run a question")
-        if token_budget is not None and not _token_count(token_budget):
+        if token_budget is not None and not token_count(token_budget):
             raise ValueError("Invalid token budget")
         from ._turn import Turn
 
@@ -160,24 +150,24 @@ class Agent:
             nonlocal total
             if "tools" in kwargs:
                 kwargs.update(options)
-            size = len(json.dumps([args, kwargs], ensure_ascii=False).encode())
-            if not Turn.allows(question_bytes, size, total, token_budget):
-                raise _Limit
+            check_request(
+                [args, kwargs], question_bytes=question_bytes, total=total, budget=token_budget, ensure_ascii=False
+            )
             if on_progress:
                 on_progress("generate" if "tools" in kwargs else "review")
             if images:
                 kwargs["images"] = images
             response = await resolve(method(*args, **kwargs))
             value, tokens = response if isinstance(response, tuple) else (response, None)
-            updated = total + tokens if total is not None and _token_count(tokens) else None
-            total = updated if _token_count(updated) else None
+            updated = total + tokens if total is not None and token_count(tokens) else None
+            total = updated if token_count(updated) else None
             return value
 
         fields = dict(instructions=instructions, ephemeral=ephemeral, prior=prior)
         guidance = {key: value for key, value in fields.items() if value is not None}
         try:
             result = await self._loop(question, context, opening, save, infer, on_progress, adapter, guidance)
-        except _Limit:
+        except Limit:
             result = Result("limit")
         return replace(result, total_tokens=total)
 

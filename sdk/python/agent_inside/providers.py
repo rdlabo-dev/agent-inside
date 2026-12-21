@@ -3,7 +3,8 @@
 import json
 from base64 import b64encode
 
-from ._agent import _Limit, resolve
+from ._callbacks import resolve
+from ._limits import check_request
 
 
 def chat(create, *, model):
@@ -29,14 +30,11 @@ def chat(create, *, model):
         return rows, user
 
     async def request(system, question, history, images, *, review=None, **options):
-        from ._turn import Turn
-
         rows, user = messages(system, question, history)
         if review is not None:
             rows.append(review)
         payload = dict(model=model, messages=rows, **options)
-        if not Turn.allows(0, len(json.dumps(payload).encode()), None, None):
-            raise _Limit
+        check_request(payload)
         if images:
             user["content"] = [{"type": "text", "text": user["content"]}] + [
                 {"type": "image_url", "image_url": {"url": f"data:{media};base64,{b64encode(data).decode()}"}}

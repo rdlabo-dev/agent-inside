@@ -5,6 +5,9 @@ from graphlib import CycleError, TopologicalSorter
 import grimp
 
 graph = grimp.build_graph("agent_inside", cache_dir=None)
+if graph.chain_exists("agent_inside.providers", "agent_inside._agent"):
+    raise SystemExit("Model providers cannot depend on the agent")
+
 dependencies = TopologicalSorter()
 for module in sorted(graph.modules):
     imports = graph.find_modules_directly_imported_by(module)

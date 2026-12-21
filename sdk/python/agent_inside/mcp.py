@@ -5,7 +5,8 @@ from mcp.server import Server
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
-from ._agent import Agent, resolve
+from . import Agent
+from ._callbacks import resolve
 
 
 def create_mcp_server(

@@ -1,3 +1,5 @@
+const adapters = '^sdk/typescript/core/src/(cloudflare|openrouter|vercel|jev)[.]ts$';
+
 export default {
   forbidden: [
     {
@@ -5,6 +7,12 @@ export default {
       severity: 'error',
       from: { path: '^sdk/typescript/core/src/' },
       to: { path: '^sdk/typescript/(auth|mcp)/src/' },
+    },
+    {
+      name: 'optional-providers-stay-optional',
+      severity: 'error',
+      from: { path: '^sdk/typescript/core/src/', pathNot: adapters },
+      to: { path: adapters },
     },
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
     {

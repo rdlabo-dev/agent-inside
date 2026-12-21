@@ -1,5 +1,6 @@
-use super::*;
+use super::{LIMIT, Phase, Turn, call_name};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 const APPROVAL_MS: u64 = 15 * 60 * 1000;
 
@@ -158,7 +159,7 @@ impl Session {
             .history
             .push([std::mem::take(&mut self.question), text.to_owned()]);
         while self.row.history.len() > 32
-            || serde_json::to_vec(&self.row.history).unwrap().len() > super::LIMIT
+            || serde_json::to_vec(&self.row.history).unwrap().len() > LIMIT
         {
             if self.row.history.len() == 1 {
                 // Always keep the latest receipt. A long answer need not enter future prompts.
@@ -223,7 +224,7 @@ impl Turn {
             if input["fresh"] != true || !s.is_action(name) {
                 return conflict();
             }
-            if call.to_string().len() > super::LIMIT {
+            if call.to_string().len() > LIMIT {
                 return json!({"stop":"limit"});
             }
             return self.dispatch(call.clone());
@@ -320,7 +321,7 @@ impl Turn {
     }
 
     pub(super) fn preview(&mut self, call: Value, quote_only: bool, input: Value) -> Value {
-        if input["terms"].to_string().len() > super::LIMIT {
+        if input["terms"].to_string().len() > LIMIT {
             return json!({"stop":"limit"});
         }
         let Ok(terms) = serde_json::from_value::<Terms>(input["terms"].clone()) else {
