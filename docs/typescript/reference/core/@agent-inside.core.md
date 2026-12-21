@@ -190,30 +190,6 @@ Context and turn settings, including the schema for the final answer.
 
 0.1.0
 
-##### thread
-
-```ts
-thread: <T>(options?: T & ExactKeys<T, ThreadOptions>) => Thread<C, undefined>;
-```
-
-Start a conversation or reopen one by ID. Stored conversations require a trusted scope.
-
-###### Type Parameters
-
-| Type Parameter                | Default type    |
-| ----------------------------- | --------------- |
-| `T` _extends_ `ThreadOptions` | `ThreadOptions` |
-
-###### Parameters
-
-| Parameter  | Type                                      | Description                  |
-| ---------- | ----------------------------------------- | ---------------------------- |
-| `options?` | `T` & `ExactKeys`\<`T`, `ThreadOptions`\> | Optional ID and owner scope. |
-
-###### Returns
-
-[`Thread`](#thread-3)\<`C`, `undefined`\>
-
 #### Methods
 
 ##### handle()
@@ -244,6 +220,30 @@ Handle a POST request and return JSON or a stream of server-sent events based on
 ###### Since
 
 0.3.0
+
+##### thread()
+
+```ts
+thread<T extends object = ThreadOptions>(options?: T & ThreadOptions & ExactKeys<T, ThreadOptions>): Thread<C, undefined>;
+```
+
+Reopen only IDs authorized by the application for the current caller and resource.
+
+###### Type Parameters
+
+| Type Parameter                                         | Default type    |
+| ------------------------------------------------------ | --------------- |
+| <a id="type-parameter-t-1"></a> `T` _extends_ `object` | `ThreadOptions` |
+
+###### Parameters
+
+| Parameter  | Type                                                        |
+| ---------- | ----------------------------------------------------------- |
+| `options?` | `T` & `ThreadOptions` & `ExactKeys`\<`T`, `ThreadOptions`\> |
+
+###### Returns
+
+[`Thread`](#thread-3)\<`C`, `undefined`\>
 
 ---
 
@@ -327,30 +327,6 @@ Context and turn settings, including the schema for the final answer.
 
 0.1.0
 
-##### thread
-
-```ts
-thread: <T>(options?: T & ExactKeys<T, ThreadOptions>) => Thread<Services<Entries<O>>, undefined>;
-```
-
-Start a conversation or reopen one by ID. Stored conversations require a trusted scope.
-
-###### Type Parameters
-
-| Type Parameter                | Default type    |
-| ----------------------------- | --------------- |
-| `T` _extends_ `ThreadOptions` | `ThreadOptions` |
-
-###### Parameters
-
-| Parameter  | Type                                      | Description                  |
-| ---------- | ----------------------------------------- | ---------------------------- |
-| `options?` | `T` & `ExactKeys`\<`T`, `ThreadOptions`\> | Optional ID and owner scope. |
-
-###### Returns
-
-[`Thread`](#thread-3)\<`Services`\<`Entries`\<`O`\>\>, `undefined`\>
-
 #### Methods
 
 ##### handle()
@@ -365,7 +341,7 @@ Handle a POST request and return JSON or a stream of server-sent events based on
 
 | Type Parameter                                                                                | Default type                                    |
 | --------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| <a id="type-parameter-t-1"></a> `T` _extends_ `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\> | `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\> |
+| <a id="type-parameter-t-2"></a> `T` _extends_ `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\> | `HttpOptions`\<`Services`\<`Entries`\<`O`\>\>\> |
 
 ###### Parameters
 
@@ -382,15 +358,39 @@ Handle a POST request and return JSON or a stream of server-sent events based on
 
 0.3.0
 
+##### thread()
+
+```ts
+thread<T extends object = ThreadOptions>(options?: T & ThreadOptions & ExactKeys<T, ThreadOptions>): Thread<Services<Entries<O>>, undefined>;
+```
+
+Reopen only IDs authorized by the application for the current caller and resource.
+
+###### Type Parameters
+
+| Type Parameter                                         | Default type    |
+| ------------------------------------------------------ | --------------- |
+| <a id="type-parameter-t-3"></a> `T` _extends_ `object` | `ThreadOptions` |
+
+###### Parameters
+
+| Parameter  | Type                                                        |
+| ---------- | ----------------------------------------------------------- |
+| `options?` | `T` & `ThreadOptions` & `ExactKeys`\<`T`, `ThreadOptions`\> |
+
+###### Returns
+
+[`Thread`](#thread-3)\<`Services`\<`Entries`\<`O`\>\>, `undefined`\>
+
 ##### threads()
 
 ###### Call Signature
 
 ```ts
-threads(storage: AgentStorage): ScopedAgent<Services<Entries<O>>, undefined>;
+threads(storage: AgentStorage): StoredAgent<Services<Entries<O>>, undefined>;
 ```
 
-Attach a conversation store and require an owner scope for each thread.
+Attach a conversation store for authorized thread IDs.
 
 ###### Parameters
 
@@ -400,7 +400,7 @@ Attach a conversation store and require an owner scope for each thread.
 
 ###### Returns
 
-[`ScopedAgent`](#scopedagent)\<`Services`\<`Entries`\<`O`\>\>, `undefined`\>
+[`StoredAgent`](#storedagent)\<`Services`\<`Entries`\<`O`\>\>, `undefined`\>
 
 ###### Since
 
@@ -409,7 +409,7 @@ Attach a conversation store and require an owner scope for each thread.
 ###### Call Signature
 
 ```ts
-threads<E extends ExecutionConfig>(storage: LockedStorage, execution: E & ExactKeys<E, ExecutionConfig> & (keyof Entries<O> extends never ? never : unknown) & (E extends object ? Entries<O> extends Record<string, ToolOperation<never>> ? unknown : never : unknown) & (HasAction<Entries<O>> extends false ? object : unknown)): ScopedAgent<Services<Entries<O>>, Capabilities<O, E>>;
+threads<E extends ExecutionConfig>(storage: LockedStorage, execution: E & ExactKeys<E, ExecutionConfig> & (keyof Entries<O> extends never ? never : unknown) & (E extends object ? Entries<O> extends Record<string, ToolOperation<never>> ? unknown : never : unknown) & (HasAction<Entries<O>> extends false ? object : unknown)): StoredAgent<Services<Entries<O>>, Capabilities<O, E>>;
 ```
 
 Use a store with exclusive locking to support action approvals or checkpoint recovery.
@@ -429,7 +429,7 @@ Use a store with exclusive locking to support action approvals or checkpoint rec
 
 ###### Returns
 
-[`ScopedAgent`](#scopedagent)\<`Services`\<`Entries`\<`O`\>\>, `Capabilities`\<`O`, `E`\>\>
+[`StoredAgent`](#storedagent)\<`Services`\<`Entries`\<`O`\>\>, `Capabilities`\<`O`, `E`\>\>
 
 ###### Since
 
@@ -952,9 +952,9 @@ execute(call: ToolCall, ctx: unknown): Promise<
 
 ---
 
-### ScopedAgent
+### StoredAgent
 
-A resumable operation must be bound to an owner on its first request.
+A configured conversation store can also support resumable operations.
 
 #### Type Parameters
 
@@ -963,56 +963,30 @@ A resumable operation must be bound to an owner on its first request.
 | <a id="type-parameter-c-3"></a> `C` _extends_ `object` | -                                     |
 | <a id="type-parameter-e-1"></a> `E` _extends_ `Mode`   | [`ExecutionConfig`](#executionconfig) |
 
-#### Properties
-
-##### thread
-
-```ts
-thread: <T>(options: T & ExactKeys<T, OwnerOptions & object & Scoped>) => Thread<C, E>;
-```
-
-Start a conversation or reopen one by ID. Stored conversations require a trusted scope.
-
-###### Type Parameters
-
-| Type Parameter                                     | Default type                         |
-| -------------------------------------------------- | ------------------------------------ |
-| `T` _extends_ `OwnerOptions` & `object` & `Scoped` | `OwnerOptions` & `object` & `Scoped` |
-
-###### Parameters
-
-| Parameter | Type                                                           | Description                  |
-| --------- | -------------------------------------------------------------- | ---------------------------- |
-| `options` | `T` & `ExactKeys`\<`T`, `OwnerOptions` & `object` & `Scoped`\> | Optional ID and owner scope. |
-
-###### Returns
-
-[`Thread`](#thread-3)\<`C`, `E`\>
-
 #### Methods
 
 ##### handle()
 
 ```ts
 handle<T extends
-  | Omit<RunOptions<C>, "prior" | "scope"> & OwnerOptions & object & Scoped
-| Omit<RunOptions<C>, "prior" | "scope"> & OwnerOptions & object & Scoped = HttpOptions<C> & Scoped & (E extends undefined ? unknown : object)>(request: Request, ...args: Args<C & Scoped, RunSettings<T, HttpOptions<C> & Scoped & (E extends undefined ? unknown : object)>>): Promise<Response>;
+  | Omit<RunOptions<C>, "prior"> & object
+| Omit<RunOptions<C>, "prior"> & object = HttpOptions<C> & (E extends undefined ? unknown : object)>(request: Request, ...args: Args<C, RunSettings<T, HttpOptions<C> & (E extends undefined ? unknown : object)>>): Promise<Response>;
 ```
 
 Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
 
 ###### Type Parameters
 
-| Type Parameter                                                                                                                                                                                                                                                              | Default type                                                                         |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| <a id="type-parameter-t-2"></a> `T` _extends_ \| `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"` \| `"scope"`\> & `OwnerOptions` & `object` & `Scoped` \| `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"` \| `"scope"`\> & `OwnerOptions` & `object` & `Scoped` | `HttpOptions`\<`C`\> & `Scoped` & (`E` _extends_ `undefined` ? `unknown` : `object`) |
+| Type Parameter                                                                                                                                                                            | Default type                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| <a id="type-parameter-t-4"></a> `T` _extends_ \| `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` \| `Omit`\<[`RunOptions`](#runoptions)\<`C`\>, `"prior"`\> & `object` | `HttpOptions`\<`C`\> & (`E` _extends_ `undefined` ? `unknown` : `object`) |
 
 ###### Parameters
 
-| Parameter | Type                                                                                                                                 | Description                                                                                                                  |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| `request` | `Request`                                                                                                                            | A message or an explicit decision for a pending action on an existing thread. Request text/event-stream for progress events. |
-| ...`args` | `Args`\<`C` & `Scoped`, `RunSettings`\<`T`, `HttpOptions`\<`C`\> & `Scoped` & (`E` _extends_ `undefined` ? `unknown` : `object`)\>\> | Turn options. Supply context when required by your tools.                                                                    |
+| Parameter | Type                                                                                                           | Description                                                                                                                  |
+| --------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `request` | `Request`                                                                                                      | A message or an explicit decision for a pending action on an existing thread. Request text/event-stream for progress events. |
+| ...`args` | `Args`\<`C`, `RunSettings`\<`T`, `HttpOptions`\<`C`\> & (`E` _extends_ `undefined` ? `unknown` : `object`)\>\> | Turn options. Supply context when required by your tools.                                                                    |
 
 ###### Returns
 
@@ -1021,6 +995,30 @@ Handle a POST request and return JSON or a stream of server-sent events based on
 ###### Since
 
 0.3.0
+
+##### thread()
+
+```ts
+thread<T extends object = ThreadOptions>(options?: T & ThreadOptions & ExactKeys<T, ThreadOptions>): Thread<C, E>;
+```
+
+Reopen only IDs authorized by the application for the current caller and resource.
+
+###### Type Parameters
+
+| Type Parameter                                         | Default type    |
+| ------------------------------------------------------ | --------------- |
+| <a id="type-parameter-t-5"></a> `T` _extends_ `object` | `ThreadOptions` |
+
+###### Parameters
+
+| Parameter  | Type                                                        |
+| ---------- | ----------------------------------------------------------- |
+| `options?` | `T` & `ThreadOptions` & `ExactKeys`\<`T`, `ThreadOptions`\> |
+
+###### Returns
+
+[`Thread`](#thread-3)\<`C`, `E`\>
 
 ---
 
@@ -1032,7 +1030,7 @@ A running turn with optional progress events, controls and an independently awai
 
 | Type Parameter                                   | Default type |
 | ------------------------------------------------ | ------------ |
-| <a id="type-parameter-t-3"></a> `T`              | `never`      |
+| <a id="type-parameter-t-6"></a> `T`              | `never`      |
 | <a id="type-parameter-i"></a> `I` _extends_ `Id` | `Id`         |
 
 #### Properties
@@ -1121,7 +1119,7 @@ Consume the events as an HTTP stream. For structured output, serialize only fiel
 
 ### Thread
 
-A conversation handle that keeps the same ID and owner scope across turns.
+A conversation handle that keeps the same ID across turns.
 
 #### Example
 
@@ -1805,7 +1803,7 @@ Successful JSON body or terminal SSE reply, before client validation.
 
 | Type Parameter                      | Default type |
 | ----------------------------------- | ------------ |
-| <a id="type-parameter-t-4"></a> `T` | `object`     |
+| <a id="type-parameter-t-7"></a> `T` | `object`     |
 
 ---
 
@@ -1957,7 +1955,7 @@ A streamed progress update or the final run.completed event carrying the result.
 
 | Type Parameter                                     | Default type |
 | -------------------------------------------------- | ------------ |
-| <a id="type-parameter-t-5"></a> `T`                | `never`      |
+| <a id="type-parameter-t-8"></a> `T`                | `never`      |
 | <a id="type-parameter-i-1"></a> `I` _extends_ `Id` | `Id`         |
 
 ---
@@ -2001,7 +1999,7 @@ Inspect finishReason to distinguish a completed reply, a pending decision or a s
 
 | Type Parameter                                                   | Default type       |
 | ---------------------------------------------------------------- | ------------------ |
-| <a id="type-parameter-t-6"></a> `T`                              | `never`            |
+| <a id="type-parameter-t-9"></a> `T`                              | `never`            |
 | <a id="type-parameter-i-2"></a> `I` _extends_ `string` \| `null` | `string` \| `null` |
 
 ---
@@ -2012,7 +2010,7 @@ Inspect finishReason to distinguish a completed reply, a pending decision or a s
 type ThreadRunOptions<C extends object = object> = ExecutionOptions<C> & object;
 ```
 
-Settings for one turn on a thread that already holds its ID and owner scope.
+Settings for one turn on a thread that already holds its ID.
 
 #### Type Parameters
 
@@ -2026,12 +2024,6 @@ Settings for one turn on a thread that already holds its ID and owner scope.
 
 ```ts
 output?: never;
-```
-
-##### scope?
-
-```ts
-scope?: never;
 ```
 
 ---
@@ -2072,9 +2064,9 @@ The combined application context required by every tool in a map.
 
 #### Type Parameters
 
-| Type Parameter                                                  |
-| --------------------------------------------------------------- |
-| <a id="type-parameter-t-7"></a> `T` _extends_ [`Tools`](#tools) |
+| Type Parameter                                                   |
+| ---------------------------------------------------------------- |
+| <a id="type-parameter-t-10"></a> `T` _extends_ [`Tools`](#tools) |
 
 ---
 
@@ -2380,7 +2372,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | <a id="type-parameter-c-12"></a> `C` _extends_ `object` \| `undefined`   | `undefined`               |
 | <a id="type-parameter-output-1"></a> `Output`                            | `FinalOutput`\<`Result`\> |
 | <a id="type-parameter-raw"></a> `Raw`                                    | `unknown`                 |
-| <a id="type-parameter-t-8"></a> `T` _extends_ `object`                   | `object`                  |
+| <a id="type-parameter-t-11"></a> `T` _extends_ `object`                  | `object`                  |
 
 ##### Parameters
 
@@ -2422,7 +2414,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | <a id="type-parameter-c-13"></a> `C` _extends_ `object` \| `undefined`   | `undefined`               |
 | <a id="type-parameter-output-2"></a> `Output`                            | `FinalOutput`\<`Result`\> |
 | <a id="type-parameter-raw-1"></a> `Raw`                                  | `unknown`                 |
-| <a id="type-parameter-t-9"></a> `T` _extends_ `object`                   | `object`                  |
+| <a id="type-parameter-t-12"></a> `T` _extends_ `object`                  | `object`                  |
 
 ##### Parameters
 
@@ -2454,7 +2446,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | <a id="type-parameter-result-2"></a> `Result`                            | `unknown`    |
 | <a id="type-parameter-c-14"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
 | <a id="type-parameter-raw-2"></a> `Raw`                                  | `Fields`     |
-| <a id="type-parameter-t-10"></a> `T` _extends_ `object`                  | `object`     |
+| <a id="type-parameter-t-13"></a> `T` _extends_ `object`                  | `object`     |
 
 ##### Parameters
 
@@ -2499,7 +2491,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | <a id="type-parameter-result-3"></a> `Result`                            | `unknown`    |
 | <a id="type-parameter-c-15"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
 | <a id="type-parameter-raw-3"></a> `Raw`                                  | `Fields`     |
-| <a id="type-parameter-t-11"></a> `T` _extends_ `object`                  | `object`     |
+| <a id="type-parameter-t-14"></a> `T` _extends_ `object`                  | `object`     |
 
 ##### Parameters
 
@@ -2531,7 +2523,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | <a id="type-parameter-result-4"></a> `Result`                            | `unknown`    |
 | <a id="type-parameter-c-16"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
 | <a id="type-parameter-raw-4"></a> `Raw`                                  | `Fields`     |
-| <a id="type-parameter-t-12"></a> `T` _extends_ `object`                  | `object`     |
+| <a id="type-parameter-t-15"></a> `T` _extends_ `object`                  | `object`     |
 
 ##### Parameters
 

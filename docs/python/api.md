@@ -23,7 +23,7 @@ or a [custom provider](providers/README.md#implement-the-provider). The provider
 - Plain functions are reads. A preview identifies an action automatically. Mark writes without a preview with `@tool(kind=ToolKind.ACTION)` and [drafts](tools.md#draft-a-change) with `@tool(kind=ToolKind.PROPOSAL)`. Each name must be unique.
 - `agent.threads(store)` returns a new agent for [durable threads](conversations.md#recover-after-a-restart) with host locking.
 - Every action takes a keyword-only `expected_version`. For writes, use
-  `agent.threads(store, version="booking-v1")` with a [journal](confirmation.md).
+  `agent.threads(store, version="booking-v1")` with a [locked row](confirmation.md). A separate journal is optional.
   Use `thread.run` or `thread.run_streamed` on this versioned agent. Direct
   runs and local threads can quote changes without offering writes.
 
@@ -35,8 +35,8 @@ or a [custom provider](providers/README.md#implement-the-provider). The provider
 | `agent.run_streamed(question, **options)` | Iterate over progress and the final result |
 | `agent.handle(request, **options)` | Serve [JSON or progress events](http.md) |
 | `agent.threads(store, version=...)` | Attach [persistent storage](store-recipes.md) and a version for recovery and actions |
-| `agent.thread(id=None, scope=None)` | Start a [conversation](conversations.md) or reopen one by ID under the same owner |
-| `thread.run(question, **options)` | Continue with the handle's owner and ID |
+| `agent.thread(id=None)` | Start a [conversation](conversations.md) or reopen one by ID after checking access |
+| `thread.run(question, **options)` | Continue with the handle’s ID |
 | `thread.run_streamed(question, **options)` | Continue with progress events |
 | `thread.pending(context=ctx)` | [Restore the approval screen](confirmation.md#restore-the-approval-screen). Returns an interrupt, unresolved marker or `None`. |
 | `thread.resume(interrupt_id=..., approved=...)` | [Approve or decline a saved action](confirmation.md) |
@@ -114,7 +114,7 @@ runtime events. Keep these server-side. A missing value (`None`) means the amoun
 | `max_steps` | Clarify the question or review the step limit. |
 | `budget_exceeded` | [Account for usage](usage.md) before another attempt. |
 | `cancelled` | Stop progress and check for work already dispatched. Cancelling an asyncio task can also raise `CancelledError`. |
-| `error` | Check `error_code`. Clear stale IDs on `thread_not_found`. Keep the owner scope intact. |
+| `error` | Check `error_code`. Clear stale IDs on `thread_not_found`. Keep the authorized session intact. |
 
 After a disconnect, [recover the original run](execution.md) before retrying
 a change. An interrupted approval still needs the guest’s decision.

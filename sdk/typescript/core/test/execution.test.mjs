@@ -42,7 +42,7 @@ for (const kind of ['direct', 'sdk'])
       },
       store,
     );
-    const thread = agent.thread({ scope });
+    const thread = agent.thread();
     const ephemeral = { screen: 'transient-42' };
     const running = thread.run('red', { onEvent: e => events.push(e), ephemeral, context: { secret: 'private-42' } });
     ephemeral.screen = 'changed-42';
@@ -57,7 +57,7 @@ for (const kind of ['direct', 'sdk'])
     await assert.rejects(thread.run('red', { ephemeral: { bad: Infinity } }));
     await assert.rejects(thread.run('red', { ephemeral: { bad: '€'.repeat(6000) } }));
   });
-const scope = ['tenant', 'user'];
+
 const inputSchema = z.object({ sku: z.string() });
 function register(provider, tools, conversations, options = {}) {
   return createAgent({
@@ -135,23 +135,16 @@ for (const kind of ['direct', 'sdk'])
     };
     const create = () => register(kind === 'direct' ? direct(log, 'stock') : localProvider, tools, store);
     rejectFinal(store);
-    const thread = create().thread({ scope });
+    const thread = create().thread();
     const first = await thread.run('red');
     assert.equal(first.errorCode, 'internal_error');
     const { runId, totalTokens } = checkpoint(store);
     assert.equal(first.runId, runId);
     assert.ok(totalTokens > 0);
-    const reopen = create().thread({ id: thread.id, scope });
+    const reopen = create().thread({ id: thread.id });
     assert.equal((await reopen.run('replace')).errorCode, 'thread_conflict');
     assert.equal((await reopen.recover('other')).errorCode, 'thread_conflict');
-    assert.equal(
-      (
-        await create()
-          .thread({ id: thread.id, scope: ['other'] })
-          .recover(runId)
-      ).errorCode,
-      'thread_not_found',
-    );
+    assert.equal((await create().thread({ id: crypto.randomUUID() }).recover(runId)).errorCode, 'thread_not_found');
     const recovered = await reopen.recover(runId);
     assert.equal(recovered.runId, first.runId);
     assert.equal(recovered.finishReason, 'completed');
@@ -181,7 +174,7 @@ for (const kind of ['direct', 'sdk'])
         },
       });
       const agent = register(kind === 'direct' ? direct(log) : sdk, { stock }, store);
-      const thread = agent.thread({ scope });
+      const thread = agent.thread();
       const first = await thread.run('red', recover ? { limits: { maxSteps: 1 } } : {});
       if (recover) assert.equal(first.finishReason, 'max_steps');
       const turn = recover ? await thread.recover(first.runId) : first;
@@ -189,7 +182,7 @@ for (const kind of ['direct', 'sdk'])
       assert.doesNotMatch(turn.text, /inventory-42/);
       const { history } = [...store.rows.values()][0];
       log.length = 0;
-      await agent.thread({ id: thread.id, scope }).run('What was its ID?');
+      await agent.thread({ id: thread.id }).run('What was its ID?');
       assert.match(JSON.stringify(log[0]), /inventory-42/);
       return history.observations;
     }
@@ -237,7 +230,7 @@ for (const reason of ['arguments', 'lookup'])
       },
     });
     const store = lockedStore();
-    const thread = register(provider, { stock }, store).thread({ scope });
+    const thread = register(provider, { stock }, store).thread();
     const first = await thread.run('red', { limits: { maxSteps: 1 } });
     assert.equal(checkpoint(store).facts.length, 1);
     recovering = true;
@@ -270,7 +263,7 @@ for (const uncertain of [true, false])
       }),
     };
     if (!uncertain) rejectFinal(store);
-    const thread = register(actionSdk(log), tools, store).thread({ scope });
+    const thread = register(actionSdk(log), tools, store).thread();
     const first = await thread.run('reserve');
     assert.equal(first.text, uncertain ? 'Action outcome unknown. Check before retrying.' : 'Action completed.');
     const row = checkpoint(store);
@@ -313,7 +306,7 @@ for (const mode of ['abort', 'expire'])
         else t.mock.method(Date, 'now', () => JSON.parse(row).state.execution.expiresAt);
       }
     };
-    const thread = register(actionSdk([]), tools, store).thread({ scope });
+    const thread = register(actionSdk([]), tools, store).thread();
     const result = await thread.run('reserve', { signal: ctrl.signal });
     assert.notEqual(result.finishReason, 'completed');
     assert.equal(calls, 0);
@@ -333,7 +326,7 @@ test('direct recovery retains the aggregate output cap and clears stale approval
   };
   const grant = { limits: { maxToolOutputBytes: 128 } };
   const agent = register(direct(log), tools, store);
-  const thread = agent.thread({ id: crypto.randomUUID(), scope });
+  const thread = agent.thread({ id: crypto.randomUUID() });
   const state = { access: JSON.stringify(['stock']), history: { messages: [] }, recent: [] };
   const load = store.load;
   store.load = async key => (await load(key)) ?? JSON.stringify({ schemaVersion: 1, state });
@@ -378,7 +371,7 @@ for (const approved of [true, false, 'discard'])
       }),
     };
     const agent = register(actionSdk(log), tools, store);
-    const thread = agent.thread({ scope });
+    const thread = agent.thread();
     const first = await thread.run('reserve');
     assert.equal(first.finishReason, 'interrupted');
     const runId = checkpoint(store).runId;
@@ -397,7 +390,7 @@ for (const approved of [true, false, 'discard'])
     assert.deepEqual(restored.interrupt, first.interrupt);
     assert.equal(restored.runId, runId);
     assert.equal(writes, 0);
-    const second = await agent.thread({ id: thread.id, scope }).resume(decision);
+    const second = await agent.thread({ id: thread.id }).resume(decision);
     assert.equal(second.finishReason, 'completed');
     assert.equal(writes, approved ? 1 : 0);
     assert.equal(second.usage.totalTokens, 0);
@@ -508,7 +501,7 @@ test('a confirmed action does not resubmit large reads for generation', async ()
     store,
     { modelInputBytes: { stock: 6500 } },
   );
-  const thread = agent.thread({ scope });
+  const thread = agent.thread();
   const turn = await thread.run('reserve');
   assert.equal(turn.finishReason, 'interrupted');
   assert.equal(checkpoint(store).facts.length, 1);
@@ -562,7 +555,7 @@ for (const stage of ['generate', 'review'])
       }),
     };
     let steered;
-    const thread = register(actionSdk(log), tools, store).thread({ scope });
+    const thread = register(actionSdk(log), tools, store).thread();
     const execution = thread.runStreamed('reserve', {
       onEvent(event) {
         if (event.type === 'stage.started' && event.stage === stage && steered === undefined)
@@ -654,7 +647,7 @@ for (const kind of ['direct', 'sdk'])
     };
     const agent = register(kind === 'direct' ? direct(log) : sdk, tools, store);
     rejectFinal(store);
-    const thread = agent.thread({ scope });
+    const thread = agent.thread();
     const execution = thread.runStreamed('red');
     assert.equal((await execution.result).errorCode, 'internal_error');
     const row = checkpoint(store);
@@ -769,7 +762,7 @@ for (const kind of ['sdk', 'direct']) {
         { models: openAiModels('') },
       );
       const result = await register(kind === 'sdk' ? sdk : workers, tools, lockedStore())
-        .thread({ scope })
+        .thread()
         .run('Compare stock', {
           limits: { maxParallelReads: label === 'mixed' ? 3 : 2, ...(rejected && { maxSteps: 1 }) },
           onEvent: event => events.push(event),
@@ -924,7 +917,7 @@ for (const kind of ['direct', 'sdk'])
         }),
       },
     });
-    const thread = agent.thread({ id: crypto.randomUUID(), scope });
+    const thread = agent.thread({ id: crypto.randomUUID() });
     for (const msg of ['red', 'blue']) {
       const result = await thread.run(msg);
       assert.notEqual(result.finishReason, 'completed');
@@ -1090,7 +1083,7 @@ test('discard only the exact authorized read checkpoint after cancellation', asy
     },
     store,
   );
-  const thread = agent.thread({ scope });
+  const thread = agent.thread();
   const turn = await thread.run('red', { signal: controller.signal });
   assert.equal(turn.finishReason, 'cancelled');
   assert.equal(checkpoint(store).runId, turn.runId);
@@ -1099,7 +1092,7 @@ test('discard only the exact authorized read checkpoint after cancellation', asy
   for (const key of ['threadId', 'prior', 'scope', 'permissions', 'principal', 'context'])
     await assert.rejects(thread.discard(turn.runId, { [key]: 'other' }), TypeError);
   assert.equal(await thread.discard('wrong'), false);
-  assert.equal(await agent.thread({ id: thread.id, scope: ['other'] }).discard(turn.runId), false);
+  assert.equal(await agent.thread({ id: crypto.randomUUID() }).discard(turn.runId), false);
   assert.equal(await thread.discard(turn.runId), true);
   assert.equal(await thread.discard(turn.runId), false);
   assert.equal((await thread.recover(turn.runId)).errorCode, 'thread_conflict');
@@ -1134,7 +1127,7 @@ test('invalid budget and execution settings fail before writes or persistence', 
         },
       },
     })
-      .thread({ scope })
+      .thread()
       .run('reserve', { budget: { maxTurnTokens: 100, async reserve() {} } }),
     /budget/,
   );
@@ -1166,7 +1159,7 @@ test('closed streams and rejected observers do not lose charges after final stor
     },
     store,
   );
-  const thread = agent.thread({ scope });
+  const thread = agent.thread();
   const stream = thread.runStreamed('red', {
     async onEvent() {
       throw Error('offline');
@@ -1240,7 +1233,7 @@ test('threads expose only configured execution methods and reject incompatible o
       storage: { conversations },
       ...((interrupts || checkpoints) && { execution: { version: '1', checkpoints } }),
     });
-    const thread = agent.thread({ scope: ['owner'] });
+    const thread = agent.thread();
     assert.equal('pending' in thread, interrupts);
     assert.equal('resume' in thread, interrupts);
     assert.equal('recover' in thread, checkpoints);
@@ -1266,7 +1259,7 @@ test('each journaled write has its own durable key before dispatch', async () =>
   });
   for (let i = 0; i < 2; i++) {
     const agent = register(actionSdk([]), { reserve }, store);
-    await agent.thread({ scope }).run('reserve');
+    await agent.thread().run('reserve');
   }
   assert.equal(new Set(keys).size, 2);
   assert.ok(keys.every(Boolean));
@@ -1293,9 +1286,9 @@ test('a mutating validator cannot alter the original command during approval', a
     execute: args => written.push(args.sku),
   });
   const agent = register(actionSdk([]), { reserve }, store);
-  const thread = agent.thread({ scope });
+  const thread = agent.thread();
   const first = await thread.run('reserve');
-  const result = await agent.thread({ id: thread.id, scope }).resume({
+  const result = await agent.thread({ id: thread.id }).resume({
     interruptId: first.interrupt.interruptId,
     approved: true,
   });
@@ -1347,13 +1340,13 @@ test('after revocation only the owner may discard a read checkpoint, without res
     },
     store,
   );
-  const thread = agent.thread({ scope });
+  const thread = agent.thread();
   const turn = await thread.run('red', { context: { canRead: true }, signal: controller.signal });
   assert.equal(turn.finishReason, 'cancelled');
   const denied = { context: { canRead: false } };
   const before = log.length;
   assert.equal((await thread.recover(turn.runId, denied)).errorCode, 'thread_not_found');
-  assert.equal(await agent.thread({ id: thread.id, scope: ['other'] }).discard(turn.runId, denied), false);
+  assert.equal(await agent.thread({ id: crypto.randomUUID() }).discard(turn.runId, denied), false);
   assert.equal(await thread.discard(turn.runId, denied), true);
   assert.equal(await thread.discard(turn.runId, denied), false);
   assert.equal((await thread.run('repeat', denied)).errorCode, 'thread_not_found');
@@ -1361,7 +1354,7 @@ test('after revocation only the owner may discard a read checkpoint, without res
 });
 
 for (const approved of [true, false])
-  test('one endpoint resumes only the scoped session with an explicit decision: ' + approved, async () => {
+  test('one endpoint resumes only the stored session with an explicit decision: ' + approved, async () => {
     const log = [],
       writes = [];
     let revision = '1';
@@ -1377,7 +1370,7 @@ for (const approved of [true, false])
     const agent = register(actionSdk(log), { reserve }, lockedStore());
     const endpoint = 'https://example.test/chat';
     const session = {};
-    const settings = { scope, session, context: { user: 'first' } };
+    const settings = { session, context: { user: 'first' } };
     const client = createAgentClient({
       endpoint,
       async fetch(url, init) {
@@ -1387,13 +1380,10 @@ for (const approved of [true, false])
     });
     const first = await client.send('reserve');
     assert.equal(session.threadId, first.meta.threadId);
-    const restored = agent.thread({ scope, id: session.threadId });
+    const restored = agent.thread({ id: session.threadId });
     const read = () => restored.pending({ context: settings.context });
     assert.deepEqual(await read(), first.interrupt);
-    assert.equal(
-      await agent.thread({ scope: ['other'], id: session.threadId }).pending({ context: settings.context }),
-      undefined,
-    );
+    assert.equal(await agent.thread({ id: crypto.randomUUID() }).pending({ context: settings.context }), undefined);
     assert.equal(await restored.pending({ context: () => null }), undefined);
     settings.context = { user: 'current' };
     const choice = { interruptId: first.interrupt.interruptId, approved: true };
@@ -1416,7 +1406,7 @@ for (const approved of [true, false])
       { approved: undefined },
     ])
       assert.equal((await post({ ...choice, ...extra })).code, 'invalid_request');
-    const messageOnly = await agent.thread({ scope, id: session.threadId }).run(
+    const messageOnly = await agent.thread({ id: session.threadId }).run(
       new Request(endpoint, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -1427,7 +1417,7 @@ for (const approved of [true, false])
     assert.equal(messageOnly.errorCode, 'invalid_request');
     assert.equal((await post(choice, { ...settings, session: {} })).code, 'invalid_request');
     assert.equal(
-      (await post(choice, { ...settings, session: { ...session }, scope: ['other'] })).code,
+      (await post(choice, { ...settings, session: { threadId: crypto.randomUUID() } })).code,
       'thread_not_found',
     );
     revision = '2';
@@ -1441,6 +1431,7 @@ for (const approved of [true, false])
     for (let i = 0; i < 2; i++) {
       const reply = await client.send(current);
       assert.equal(reply.finishReason, 'completed');
+      assert.equal(reply.meta.actionStatus, approved ? 'completed' : 'declined');
       assert.equal(reply.meta.usage.totalTokens, 0);
     }
     assert.equal(await read(), undefined);
@@ -1464,7 +1455,7 @@ test('HTTP decisions require a resumable action even with a thread ID', async ()
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ interruptId: 'first', approved: true }),
       }),
-      { scope, threadId: crypto.randomUUID() },
+      { threadId: crypto.randomUUID() },
     );
     assert.equal((await response.json()).code, 'invalid_request');
   }

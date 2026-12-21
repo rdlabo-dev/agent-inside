@@ -29,7 +29,7 @@ function requestOptions(options) {
   const optionsSnapshot = snapshot(options, 'request options');
   const { threadId, limits } = optionsSnapshot;
   for (const key of Object.keys(optionsSnapshot)) {
-    if (!['threadId', 'scope', 'context', 'limits', 'state', 'save'].includes(key))
+    if (!['threadId', 'context', 'limits', 'state', 'save'].includes(key))
       throw new TypeError('Unsupported request option: ' + key);
   }
   const runOptions = {
@@ -38,24 +38,26 @@ function requestOptions(options) {
   };
   if ('context' in optionsSnapshot) runOptions.context = optionsSnapshot.context;
   if ('state' in optionsSnapshot || 'save' in optionsSnapshot) throw new TypeError('Use conversation storage');
-  if ('scope' in optionsSnapshot) {
-    const scope = optionsSnapshot.scope;
-    if (!Array.isArray(scope)) throw new TypeError('Expected scope');
-    runOptions.scope = [...scope];
-  }
   return runOptions;
 }
 
 // One server-owned session object per chat. Serialize ID allocation as well as subsequent saves.
 const queues = new WeakMap();
 export async function handleInventory(agent, request, user, session) {
+  const identity = [user.tenantId, user.userId];
+  if (identity.some(id => typeof id !== 'string' || !id.trim())) throw new TypeError('Invalid session owner');
+  const owner = JSON.stringify(identity);
   const options = requestOptions({
-    scope: [user.tenantId, user.userId],
     context: { inventory: user.inventory, canReadStock: user.canReadStock === true },
     limits: user.limits,
   });
   async function work() {
     const { threadId } = session;
+    if (threadId && session.owner !== owner) {
+      delete session.threadId;
+      return Response.json({ code: 'thread_not_found' }, { status: 404 });
+    }
+    session.owner = owner;
     const response = await agent.handle(request, { ...options, threadId });
     if (response.status === 404 && session.threadId === threadId) delete session.threadId;
     if (response.ok) session.threadId = response.headers.get('X-Thread-Id');

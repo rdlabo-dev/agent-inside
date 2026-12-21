@@ -1086,7 +1086,7 @@ test('a rejected parallel buffer never reaches checkpoints or recovery evidence'
     { conversations },
     { version: '1', checkpoints: true },
   );
-  const thread = agent.thread({ scope: ['user'] });
+  const thread = agent.thread();
   assert.equal(
     (
       await thread.run('Total?', {

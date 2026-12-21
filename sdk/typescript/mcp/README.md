@@ -283,8 +283,7 @@ Follow [MCP Tools 2026-07-28](https://modelcontextprotocol.io/specification/2026
 and [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).
 
 **Server requirements.** Validate inputs and enforce access on each call.
-Reuse a server instance across requests. Its default limit is 100 visible
-tool calls per rolling second across callers, including calls in batches.
+The host owns quotas. Local capacity limits are opt-in and count visible calls across callers, including batches.
 Set `maxCallsPerSecond` to a positive integer to match local capacity.
 Excess calls return `isError` before validation, approval consumption or dispatch.
 Apply tenant and account quotas at the gateway for distributed deployments.

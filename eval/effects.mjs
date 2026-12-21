@@ -55,7 +55,7 @@ async function run(channel, id) {
     };
     const thread = createAgent({ model: sdkOptions(provider), tools })
       .threads({ conversations: lockedStore() }, ['stock', 'preview'].includes(name) ? undefined : { version: '1' })
-      .thread({ scope: ['shop', 'member'] });
+      .thread();
     let first = await thread.run(id === 'correct' ? scenarios.update : scenarios[id]);
     if (!question && id !== 'stock') {
       assert.ok(first.interrupt);

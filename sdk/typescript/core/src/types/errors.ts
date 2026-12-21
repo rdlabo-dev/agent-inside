@@ -22,7 +22,7 @@ const messages = {
   method_not_allowed: 'Use POST for assistant requests.',
   unsupported_media_type: 'Unsupported request or attachment media type.',
   thread_not_found: 'Thread not found.',
-  thread_conflict: 'Thread already exists.',
+  thread_conflict: 'Check the current conversation state before continuing.',
   exhausted: 'Could not complete this request. Please clarify your question.',
   budget_exceeded: 'The token budget has been exhausted.',
   rate_limited: 'Too many requests. Please try again shortly.',

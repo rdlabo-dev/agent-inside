@@ -9,23 +9,21 @@ if the terms change. [Check access and retries before launch](../README.md#befor
 Inside [`async with connect() as model:`](README.md), replace the lookup agent
 and question loop. Use `booking_tools` from the [booking preview and update](tools.md#preview-a-change). The
 action receives the approved revision as a keyword-only `expected_version`.
-Keep the booking, operation ID and current authority in trusted context.
+Keep the booking and current authority in trusted context.
 
 ## Register once, decide per request
 
 For a web app, [accept messages and decisions on one route](http.md#confirm-a-change).
 The loop below shows the same decisions inside a single process.
 
-Bind a [locking conversation store](store-recipes.md#bind-the-operation-journal)
-with a journal for each run. The SDK generates the run ID and passes it to the action as `idempotency_key`.
-For recovery after a lost response, [save both IDs before dispatch](execution.md). Keep both the thread ID and run ID for recovery.
-Build `scope` from the signed-in guest’s session. Your `show_confirmation`
+Bind a [locking conversation store](store-recipes.md#shared-storage).
+The SDK saves the pending offer and claim in the locked snapshot and
+supplies the action's keyword-only `idempotency_key`. Your `show_confirmation`
 function displays the preview and returns the guest’s explicit yes or no.
 
 ```python
 agent = Agent(model, tools=booking_tools).threads(conversations, version="booking-v1")
-scope = [tenant_id, user_id, ctx.venue_id, ctx.booking_id, ctx.membership_revision]
-thread = agent.thread(scope=scope)
+thread = agent.thread()
 turn = await thread.run("Change my booking to three", context=ctx)
 while turn.interrupt is not None:
     approved = await show_confirmation(turn.interrupt.preview)
@@ -57,7 +55,19 @@ the receipt. Never submit a new write while the outcome is unknown.
 
 ## Resume the operation
 
-The locked row supplies `journal(run_id)`. Chat uses the explicit decision
+By default, the locked row needs only load and save. For a write that can
+lose its response, use `@tool(preview=quote, reconcile=lookup)`. The SDK
+calls `lookup(*, idempotency_key, context)` after an exact retry of a claimed
+write. Return `{"status": "completed", "text": receipt}` from the business
+ledger, `{"status": "not_executed"}` only when certain, or `{"status": "unknown"}`.
+A confirmed non-execution returns `meta.actionStatus: "not_executed"` over HTTP.
+The Python result retains `finish_reason="not_executed"` and sets `action_status` to the same value.
+An unknown receipt keeps the checkpoint and returns `thread_conflict` in chat. Retry the same approval after the business service is available.
+The SDK cannot infer success from a missing receipt.
+
+### Separate operation ledger
+
+If your application already has a ledger, the row can supply `journal(run_id)`. Chat uses the explicit decision
 passed to `thread.resume`. [MCP](mcp.md#offer-a-change) checks approval
 through the journal because the external client cannot authorize a write.
 

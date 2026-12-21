@@ -31,7 +31,7 @@ for (const phase of ['immediate', 'proposal', 'resume']) {
       { conversations: lockedStore() },
       { version: '1' },
     );
-    const thread = agent.thread({ scope: ['owner'] });
+    const thread = agent.thread();
     let turn = await thread.run('Reserve red');
     if (phase !== 'immediate') {
       assert.equal(turn.finishReason, 'interrupted');

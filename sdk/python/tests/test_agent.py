@@ -297,7 +297,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         store = memory_store()
         thread = action_thread(provider, [reserve], store=store)
         pending = await thread.run("Reserve")
-        self.assertEqual(store.journals["owner", thread.id, pending.run_id].saved["call"], valid)
+        self.assertEqual(store.journals[thread.id, pending.run_id].saved["call"], valid)
         self.assertFalse(written)
         result = await thread.resume(interrupt_id=pending.interrupt.id, approved=True)
         self.assertEqual(result.text, "Reserved.")
@@ -359,7 +359,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
             model = FollowUp({"text": "four"}, {"text": "updated"})
             agent = Agent(model)
-            thread = agent.thread(scope="guest")
+            thread = agent.thread()
             pending = Steering(["actually three"])
             if streamed:
                 async for _ in thread.run_streamed("four", steering=pending):
@@ -484,11 +484,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 journal.preview_result = case.get("resumedPreview", initial)
                 if "versionAtWrite" in case:
                     db.execute("UPDATE reservations SET revision=?", (case["versionAtWrite"],))
-                resumed = (
-                    Agent(None, tools=[updateReservation])
-                    .threads(store, version="1")
-                    .thread(id=first.id, scope="owner")
-                )
+                resumed = Agent(None, tools=[updateReservation]).threads(store, version="1").thread(id=first.id)
 
                 async def confirm():
                     return await resumed.resume(
@@ -524,7 +520,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual(result.status, "error")
                             self.assertEqual(result.error_code, "version_conflict")
                             self.assertIsNone(result.interrupt)
-                            self.assertNotIn("checkpoint", store.records["owner", first.id])
+                            self.assertNotIn("checkpoint", store.records[first.id])
                         else:
                             self.assertEqual(result.status, "interrupted" if renew else "completed")
                         if renew:
@@ -615,7 +611,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_invalid_limits_do_not_leave_a_checkpoint(self):
         store = memory_store()
-        thread = Agent(Script({"text": "ready"})).threads(store).thread(scope="owner")
+        thread = Agent(Script({"text": "ready"})).threads(store).thread()
         with self.assertRaises(ValueError):
             await thread.run("invalid", limits={"max_parallel_reads": 0})
         self.assertFalse(store.records)
@@ -736,7 +732,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ConnectionError):
             await thread.resume(interrupt_id=pending.interrupt.id, approved=True, limits={"token_budget": 100})
         agent = Agent(classifier(self.fail), tools=[reserve]).threads(store, version="1")
-        resumed = agent.thread(id=thread.id, scope="owner")
+        resumed = agent.thread(id=thread.id)
         result = await resumed.recover(pending.run_id, limits={"token_budget": 0})
         self.assertEqual(result.text, "saved")
         self.assertEqual(result.usage.total_tokens, 0)
@@ -939,7 +935,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.CancelledError):
             await run
         agent = Agent(None, tools=[reserve]).threads(store, version="1")
-        result = await agent.thread(id=thread.id, scope="owner").recover(pending.run_id)
+        result = await agent.thread(id=thread.id).recover(pending.run_id)
         self.assertEqual(result.text, "Reserved red")
         self.assertEqual(writes, ["red"])
 
@@ -1258,7 +1254,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         pending = await thread.run("red")
         result = await thread.resume(interrupt_id=pending.interrupt.id, approved=True)
         self.assertEqual(result.finish_reason, "thread_conflict")
-        denied = await Agent(None).threads(store).thread(id=thread.id, scope="owner").recover(pending.run_id)
+        denied = await Agent(None).threads(store).thread(id=thread.id).recover(pending.run_id)
         self.assertEqual(denied.error_code, "thread_conflict")
         from unittest.mock import patch
 
@@ -1270,7 +1266,9 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             ("not_executed", "not_executed"),
         ]:
             journal.outcome = outcome
-            self.assertEqual((await thread.recover(pending.run_id)).finish_reason, expected)
+            recovered = await thread.recover(pending.run_id)
+            self.assertEqual(recovered.finish_reason, expected)
+            self.assertEqual(recovered.action_status, "not_executed" if outcome == "not_executed" else None)
         self.assertEqual(journal.lookups, 3)
 
     async def test_argument_correction_cannot_switch_to_a_write(self):

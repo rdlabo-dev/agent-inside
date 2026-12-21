@@ -88,7 +88,7 @@ it('keeps the complete oversized turn until every summary fragment passes review
   };
   const assistant = createAgent({ model: { models, decide: mockDecision, transport } })
     .threads({ conversations })
-    .thread({ id: crypto.randomUUID(), scope: ['owner'] });
+    .thread({ id: crypto.randomUUID() });
   const first = await assistant.run('next');
   expect(first.usage.calls.filter(row => row.stage === 'compact')).toHaveLength(2);
   expect(state.checkpoint).toBeUndefined();

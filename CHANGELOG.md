@@ -4,10 +4,12 @@
 
 - Restore an approval screen with `thread.pending()` in both SDKs. A claimed write returns an unresolved marker. Retry the exact approval to check its receipt.
 - TypeScript actions with a preview and no approval override infer required `expectedVersion` and `idempotencyKey`. Python actions can request both keyword-only arguments.
-- **Breaking MCP and Auth change.** Update TypeScript `consumeApproval(name, input, preview)` to `consumeApproval({ key, name, input, preview })`. Python supports `consume_approval(request, offer)` as an alternative to an operation journal. Both adapters supply a matching key for the versioned offer. Keep the authenticated resource binding, expiry and atomic one-time consumption in the app.
-
+- **Breaking MCP and Auth change.** Update TypeScript `consumeApproval(name, input, preview)` to `consumeApproval({ key, name, input, preview })`. Change Python `consume_approval(request, name, args, preview)` to `consume_approval(request, offer)`. Both adapters supply a matching key for the versioned offer. Keep the authenticated resource binding, expiry and atomic one-time consumption in the app.
+- **Breaking thread migration (both SDKs).** Remove conversation `scope`, replace `ScopedAgent` with `StoredAgent` and change Python stores to `store(thread_id)`. Authorize the thread ID against the current session and resource before every use, including resume, recovery and discard. Issue a fresh ID when ownership changes. Drain pending approvals and reconcile outstanding writes on the old deployment first. Start new threads in a fresh store namespace. Do not strip owner fields or merge old partitions by ID. OAuth scopes are unchanged.
+- Python actions can receive a keyword-only `idempotency_key` and declare `reconcile`. Rename any model input named `idempotency_key` before upgrading. Without a separate journal the locked row now persists the private action record, including inputs and preview. Protect that data and commit each save durably. Retry the same approval to reconcile a claimed write.
+- MCP rate limiting now requires explicit configuration. Configure limits or enforce them upstream before upgrading. Python MCP accepts `consume_approval` for one-time host decisions. Auth principals support application-defined identity fields.
+- Use `meta.actionStatus` for localized decision messages instead of parsing English text.
 - Pass a server-side `session` to `agent.handle` in TypeScript or Python to remember one chat. The first reply uses JSON. A missing thread clears the stored ID without retrying the request.
-- Python actions can request the journal operation ID through the reserved keyword-only `idempotency_key` parameter. Rename any model input with this name before upgrading.
 
 - Python journals must persist the supplied cancellation state unchanged. A human refusal now records `declined` so a retry survives a failed thread save and the approval deadline. Existing `cancelled` records do not prove a human decision.
 

@@ -14,11 +14,12 @@ access and preview matching to the application.
 | --- | --- | --- |
 | Ask once without saving history | `agent.run(message)` | `agent.run(message)` |
 | Start a conversation | `agent.thread()` | `agent.thread()` |
-| Reopen a conversation | `agent.thread({ id, scope })` | `agent.thread(id=key, scope=scope)` |
+| Reopen a conversation | `agent.thread({ id })` | `agent.thread(id=key)` |
 | Ask a follow-up | `thread.run(message)` | `thread.run(message)` |
 | Pass the remaining tokens for one run | `{ limits: { tokenBudget: remaining } }` | `limits={"token_budget": remaining}` |
 | Limit attempts | `{ limits: { maxSteps: 3 } }` | `limits={"max_steps": 3}` |
 | Start a chat over HTTP | `agent.handle(request)` | `agent.handle(request)` |
+| Remember one chat on the server | `agent.handle(request, { session })` | `agent.handle(request, session=session)` |
 | Continue over HTTP | `agent.handle(request, { threadId: id })` | `agent.handle(request, thread_id=key)` |
 | Skip HTTP history | `agent.handle(request, { threadId: null })` | `agent.handle(request, thread_id=False)` |
 
@@ -28,24 +29,28 @@ the authenticated owner when starting and resuming a thread. Each SDK
 uses its own storage format. Keep outstanding operations with their
 original binding and store.
 
-Both SDKs require a trusted owner scope for stored threads. Direct runs
-in either SDK omit the scope and never read or save thread history.
-TypeScript also requires a scope on `handle` when storage is attached.
+Keep thread IDs in server-side sessions. Authorize the current user to
+read the whole saved conversation before reopening it. A user who can
+still read both venues may keep the conversation when switching venues.
+Refresh tool context for the current venue. History is not live inventory.
+Resume, recover or discard a pending operation only against its original
+authorized target. Bind the preview revision to the venue, record and
+terms, even when two records have the same local version number.
+Direct runs skip conversation storage.
 Keep the [user’s balance](architecture.md#account-for-usage-across-requests)
 in the application, independently of conversation IDs.
 
 TypeScript returns a stream with events and a result promise. Python yields
 the final result in the last event of an async iterator. TypeScript attaches
 a store with `load`, `save` and optional locking. Python opens a locked row
-with an async context manager. For actions, the Python host provides a journal
-and checks authorization at claim time. Both services must verify a write
+with an async context manager. Python stores approval records in the locked row by default. A host can also supply its own journal. Both services must verify a write
 against the approved revision and handle duplicate delivery.
 
 ## Publish actions over MCP
 
 Both SDKs require explicit `enabled` on MCP tools and hide writes without a
 host approval path. TypeScript requires a preview and `consumeApproval`,
-even for actions that run immediately in chat. Python accepts `consume_approval` with a version or uses `operation`
+even for actions that run immediately in chat. Python accepts `consume_approval` with `version` for one-time decisions, or `operation`
 and `version` to bind a journal that can supply the preview and claim approval.
 Check `structuredContent.status` even on an MCP tool error. After a lost
 reply, `not_executed` confirms no change. A new request can proceed.
@@ -62,7 +67,7 @@ Fetch response with `toResponse()`. Python hosts use the Starlette handler.
 Both report token totals, cost and calls. Unknown counts are `null` in
 TypeScript and `None` in Python. A run can stop with `budget_exceeded`.
 TypeScript also includes individual model and tool dispatch entries in
-`usage.entries`. Python uses a host-owned journal with `run_id` for
+`usage.entries`. Python uses a locked row or a separate journal with `run_id` for
 correlation. A changed journal revision can produce `version_conflict`.
 
 If access is revoked during review, before a read or the initial action
@@ -91,7 +96,7 @@ Supply the current token allowance when recovering reads. Use ordinary history
 for typed output. Checkpointed turns accept text. Recovery can call the model
 again and reuse an identical saved read. A correction invalidates those reads.
 Treat the store as private application data. Change the version for incompatible
-tools and rotate the owner scope when access changes.
+tools and start a new thread when access changes.
 
 Recovery returns the saved pending preview without running the preview function
 again. Approval checks the current preview before a write. Repeating a completed
@@ -107,7 +112,7 @@ Both SDKs return an error result for these conversation outcomes. Check
 
 | Outcome | Code |
 | --- | --- |
-| Missing conversation or different owner | `thread_not_found` |
+| Missing conversation or changed tool set | `thread_not_found` |
 | Expired approval or conflicting checkpoint | `thread_conflict` |
 | Decision for a discarded or different preview | `invalid_request` |
 
@@ -135,7 +140,8 @@ The host chooses the owner and conversation. The
 
 - A standalone turn has `meta.threadId` set to `null`. Unknown token usage is `null`.
 - Structured data goes in `data`. Use the public schema of the serialized value on the client.
-- For approval, display `meta.interrupt.summary`, changes and warnings. On the same authenticated endpoint, send exactly `{ interruptId, approved }` with the displayed ID and a boolean before `expiresAt` (Unix milliseconds). The server supplies the existing thread ID and scope. Never submit approvals as model input.
+- For approval, display `meta.interrupt.summary`, changes and warnings. On the same authenticated endpoint, send exactly `{ interruptId, approved }` with the displayed ID and a boolean before `expiresAt` (Unix milliseconds). The server supplies the existing thread ID after checking access. Use `meta.actionStatus` for localized decision results (`completed`, `declined` or `not_executed`). Never submit approvals as model input.
+- With a server-side `session`, the first reply uses JSON to save the new ID before streaming later turns. A 404 clears the ID without resending the message.
 - For messages, both adapters default to JSON. Request `text/event-stream` explicitly with a positive quality. Higher quality wins, then header order. A wildcard alone keeps JSON.
 - With SSE, consume `progress` events with a string `stage`, then one `reply` carrying the same envelope or an `error` with `status`, `code` and `message`. Check for a JSON response before decoding a stream.
 

@@ -1,8 +1,8 @@
-import { createAuth, type Identity, type Principal } from './index.js';
+import { createAuth, type Identity } from './index.js';
 import { checkKeys } from './options.generated.js';
 import type { Policy } from './policy.js';
 
-type Consent = Omit<Principal, 'userId'> & Pick<Identity, 'credentialVersion' | 'resourceIds'>;
+type Consent = { tenantId?: string; scopeId?: string | null } & Pick<Identity, 'credentialVersion' | 'resourceIds'>;
 
 // Structural subset of Cloudflare's AuthorizationServerBinding<Consent>.
 // The resource Worker does not load the issuer package.

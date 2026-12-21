@@ -10,14 +10,13 @@ connection and answers a follow-up using the completed turn. Expect
 ## Shared storage
 
 For completed turns, including typed answers, use `agent.threads(store)`. For [recovery](execution.md), bind a version before the first turn. The host supplies
-an async context manager `store(scope, thread_id)` holding an exclusive lock
+an async context manager `store(thread_id)` holding an exclusive lock
 across the turn. It yields an object with async `load()` and `save(snapshot)`.
 Load returns the saved dictionary or `None` for a new conversation. Each save
 must commit independently, including when the rest of the turn is interrupted.
-Use a trusted owner scope and an operation journal separate from this store.
-
-The store receives a tuple for a sequence scope. Preserve its segment boundaries
-when building storage keys. The SQLite example uses a single string owner.
+Only open an ID after authorizing it against the current session. For versioned
+actions with tool previews, the locked snapshot holds the operation record.
+Protect this private data and persist each save before returning.
 
 Test two workers with the same owner and thread. Pause the first after
 loading, then start the second. It must wait until the first releases the
@@ -26,7 +25,7 @@ The save should survive and the second worker should still acquire the lock.
 
 ## Bind the operation journal
 
-For versioned actions, the locked row must expose `journal(run_id)`. Return the durable
+To use an existing separate ledger, expose `journal(run_id)`. Return the durable
 journal for this owner, thread and operation. Reopening the same key must
 find the same record. Use the application's existing transaction and receipt
 store. The conversation snapshot alone cannot prove a write succeeded.

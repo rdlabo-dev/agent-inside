@@ -42,7 +42,7 @@ const model = provider.model
   : provider.models;
 const agent = createAgent({ model, decide: provider.decide, tools: staff?.tools ?? tools });
 function start() {
-  return staff ? agent.thread({ scope: staff.scope }) : agent.thread();
+  return agent.thread();
 }
 let thread = start();
 if (staff) console.log('Shared reads', mode ? Object.keys(staff.tools).join(', ') : name);

@@ -130,7 +130,7 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
     workers,
   );
   const model = workers ? provider : sdkOptions(provider);
-  const scope = ['owner'];
+
   if (id === 'concurrent') {
     const agent = createAgent({ model });
     const turns = await Promise.all(
@@ -166,13 +166,14 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
   if (storage) {
     const base = createAgent({ model });
     const agent = storage === 'local' ? base : base.threads({ conversations: lockedStore() });
-    const thread = agent.thread({ scope });
+    const thread = agent.thread();
     if (id.startsWith('lifecycle-')) {
       const failed = await thread.run('count', { limits: { tokenBudget: 0 } });
-      const reopen = await agent.thread({ scope, id: thread.id }).run('retry');
-      const missing = await agent.thread({ scope, id: crypto.randomUUID() }).run('retry');
+      const reopen = await agent.thread({ id: thread.id }).run('retry');
+      const missing = await agent.thread({ id: crypto.randomUUID() }).run('retry');
       const saved = await thread.run('count');
-      const foreign = await agent.thread({ scope: ['other'], id: thread.id }).run('repeat');
+      const other = storage === 'local' ? createAgent({ model }) : base.threads({ conversations: lockedStore() });
+      const foreign = await other.thread({ id: thread.id }).run('repeat');
       return {
         failed: failed.errorCode,
         reopen: reopen.errorCode,
@@ -184,7 +185,7 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
       };
     }
     const turn = await thread.run('count', { output: z.object({ count: z.number() }) });
-    const next = await agent.thread({ scope, id: thread.id }).run('repeat');
+    const next = await agent.thread({ id: thread.id }).run('repeat');
     const history = prompts[1]
       .filter(m => m.role !== 'system')
       .map(m => [m.role, typeof m.content === 'string' ? m.content : m.content.map(c => c.text).join('')]);
@@ -287,7 +288,7 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
   }
   const connect = () =>
     createAgent({ model, tools: { update } }).threads({ conversations }, { version: '1', checkpoints: true });
-  const thread = connect().thread({ scope });
+  const thread = connect().thread();
   const pending = await thread.run('change').finally(() => {
     Date.now = now;
   });
@@ -321,7 +322,7 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
   if (id === 'discard') assert.equal(await thread.discard(pending.runId), true);
   try {
     if (id === 'replace-expired') {
-      const reopened = connect().thread({ scope, id: thread.id });
+      const reopened = connect().thread({ id: thread.id });
       Date.now = () => expiresAt - 1;
       const before = await reopened.run('hello');
       Date.now = () => expiresAt;
@@ -338,7 +339,7 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
       assert.equal(turn.errorCode, 'internal_error');
       assert.deepEqual(await thread.pending(), { status: 'outcome_unknown', interruptId });
       const recovered = await connect()
-        .thread({ scope, id: thread.id })
+        .thread({ id: thread.id })
         .recover(pending.runId, { limits: { tokenBudget: 0 } });
       tokens.push(recovered.usage.totalTokens);
       return { status: recovered.finishReason, writes, trace, tokens };

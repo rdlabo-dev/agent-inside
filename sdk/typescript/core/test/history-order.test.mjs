@@ -26,7 +26,7 @@ async function render(turns, question, checkpoint) {
     };
   };
   const agent = createAgent({ ...sdkOptions(provider) }).threads({ conversations });
-  const reply = await agent.thread({ scope: ['reader'], id: crypto.randomUUID() }).run(question);
+  const reply = await agent.thread({ id: crypto.randomUUID() }).run(question);
   assert.equal(reply.errorCode, undefined);
   return prompt;
 }

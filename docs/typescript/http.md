@@ -52,14 +52,14 @@ The first reply uses JSON even when SSE is requested. Persist the updated
 `session.threadId` after success and its removal on 404. For manual ID
 management use `threadId` instead of `session`.
 Let the user start again. Do not replay the message. For persistence across
-restarts, [attach a store and bind the owner](conversations.md#persist-a-conversation).
+restarts, [attach a store and authorize the ID](conversations.md#persist-a-conversation).
 
 ## Share one agent
 
 To accept messages and decisions on the same route, switch to the
 [versioned booking agent](confirmation.md#register-once-decide-per-request).
 Apply approval permissions and CSRF protection to both. Derive the
-[scope and context](#per-user-tool-permissions) on every request from the
+[access and context](#per-user-tool-permissions) on every request from the
 authenticated guest, selected venue, booking and current membership.
 
 For the booking example, run the following handler under a session lock.
@@ -70,9 +70,9 @@ The first response uses JSON so a failed stream cannot leave a provisional ID.
 type ChatSession = { threadId?: string };
 export async function chat(
   request: Request, session: ChatSession,
-  scope: readonly [string, ...string[]], context: BookingContext['context'],
+  context: BookingContext['context'],
 ) {
-  return agent.handle(request, { session, scope, context });
+  return agent.handle(request, { session, context });
 }
 ```
 
@@ -105,38 +105,36 @@ validate application fields separately and keep permissions and limits server-si
 
 ## Per-user tool permissions
 
-Derive `scope` from the authenticated session on every request, including
-approval and recovery. Include tenant, user, selected resource and a membership
-revision that changes on revocation or reissue. Bind a new handle for each request.
+Only restore a thread from an authenticated, server-owned session. Check
+access to the full history before each turn. For decisions, cancellation
+and recovery, verify access to the original venue and booking. Bind the
+preview revision to that venue, booking and quoted terms. Never use a
+client ID as authorization.
 
 Pass a private object for a snapshot or a function for changing access.
 Core calls the function after acquiring the lock, then rechecks availability
-before dispatch. Return `null` to deny the turn, including when the same tools
-would now operate on different records. The original services stay bound for
+before dispatch. Return `null` to deny the turn if access changes while
+the request is waiting. The original services stay bound for
 the turn.
 
 ```ts
 const { tenantId, userId, venueId, bookingId, membershipRevision } = session;
-const scope = [tenantId, userId, venueId, bookingId, membershipRevision] as const;
 const context = async () => {
   const member = await membership(tenantId, userId, venueId);
   if (!member || member.revision !== membershipRevision) return null;
   return member.servicesForBooking(bookingId);
 };
-return agent.handle(request, { threadId: session.threadId, scope, context });
+return agent.handle(request, { session, context });
 ```
 
 Set `enabled` on each tool according to the caller’s permissions. A disabled
 tool is excluded from discovery and direct execution. Enforce record ownership
 and recheck changing access in the service before committing a write.
 
-The agent partitions history by the effective tool names, independent of order.
-Start a fresh chat after a permission change. To invalidate history when
-the same tools expose different records, include a permission version in
-`scope`.
-Old records remain subject to your storage retention policy.
-
-When access changes, clear the chat ID and hide the previous transcript.
+The same guest may keep a conversation across venues when the effective
+tool names stay the same and all saved history remains authorized. Refresh
+the context for each new request. If access to earlier messages is lost,
+clear the chat ID and hide the unauthorized history.
 If the server detects a mismatch first, return the 404, clear that session's
 stale ID and let the user start a new chat with their next message. Never
 replay a possible write automatically. Recompute the remaining tokens before a new run.

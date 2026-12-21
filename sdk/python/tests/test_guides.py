@@ -159,7 +159,14 @@ class Guides(unittest.IsolatedAsyncioTestCase):
         agent = Agent(model, tools=tools).threads(store, version="booking-v1")
         handler = example("http", "Share one agent").chat
 
+        binding = (ctx.venue_id, ctx.booking_id, ctx.membership_revision)
+
         async def chat(request):
+            if binding != (ctx.venue_id, ctx.booking_id, ctx.membership_revision):
+                from starlette.responses import Response
+
+                session.pop("thread_id", None)
+                return Response(status_code=404)
             request.state.session = session
             request.state.booking = ctx
             return await handler(request)
@@ -170,11 +177,9 @@ class Guides(unittest.IsolatedAsyncioTestCase):
             response = await client.post("/chat", json={"message": "Change my booking to three"})
             pending = response.json()["meta"]["interrupt"]
             self.assertEqual(pending["changes"]["totalJPY"], {"before": 11500, "after": 15500})
-            scope = ["tenant", "user", "restaurant", "A", "member-1"]
-            ((owner, thread_id, operation),) = store.journals
-            self.assertEqual((owner, thread_id), (tuple(scope), session["thread_id"]))
-            self.assertTrue(operation)
-            thread = agent.thread(id=thread_id, scope=scope)
+            ((saved_id, operation),) = store.journals
+            self.assertEqual(saved_id, session["thread_id"])
+            thread = agent.thread(id=session["thread_id"])
             recovered = await thread.recover(operation, context=ctx)
             self.assertEqual(recovered.interrupt.id, pending["interruptId"])
             booking.commit.assert_not_called()

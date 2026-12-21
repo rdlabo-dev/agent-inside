@@ -17,13 +17,12 @@ async function connect() {
   });
 }
 try {
-  const scope = ['local'];
-  const thread = (await connect()).thread({ scope });
+  const thread = (await connect()).thread();
   const first = await thread.run('How many seats?');
   if (first.finishReason !== 'completed') throw new Error(first.finishReason);
   console.log(first.text);
   const restarted = await connect();
-  const next = await restarted.thread({ id: thread.id, scope }).run('Was that four?');
+  const next = await restarted.thread({ id: thread.id }).run('Was that four?');
   if (next.finishReason !== 'completed') throw new Error(next.finishReason);
   console.log(next.text);
 } finally {

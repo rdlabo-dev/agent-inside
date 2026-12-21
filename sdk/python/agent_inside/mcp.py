@@ -221,7 +221,7 @@ def create_mcp_server(
     allowed_hosts,
     allowed_origins=(),
     version="",
-    max_calls_per_second=100,
+    max_calls_per_second=None,
     max_result_bytes=1024 * 1024,
     page_size=None,
     context=None,
@@ -234,7 +234,7 @@ def create_mcp_server(
     security = TransportSecuritySettings(allowed_hosts=allowed_hosts, allowed_origins=allowed_origins)
     if consume_approval is not None and (operation is not None or not callable(consume_approval)):
         raise ValueError("Choose a single approval handler")
-    if type(max_calls_per_second) is not int or max_calls_per_second < 1:
+    if max_calls_per_second is not None and (type(max_calls_per_second) is not int or max_calls_per_second < 1):
         raise ValueError("Expected a positive call limit")
     if type(max_result_bytes) is not int or max_result_bytes < 256:
         raise ValueError("Expected a result limit of at least 256 bytes")
@@ -313,12 +313,13 @@ def create_mcp_server(
         entry = (await catalog(ctx, params.name)).get(params.name)
         if entry is None:
             raise MCPError(types.INVALID_PARAMS, "Unknown tool")
-        now = monotonic()
-        while calls and calls[0] <= now - 1:
-            calls.popleft()
-        if len(calls) >= max_calls_per_second:
-            return _error("Rate limit exceeded")
-        calls.append(now)
+        if max_calls_per_second is not None:
+            now = monotonic()
+            while calls and calls[0] <= now - 1:
+                calls.popleft()
+            if len(calls) >= max_calls_per_second:
+                return _error("Rate limit exceeded")
+            calls.append(now)
         try:
             args = params.arguments or {}
             operations, private, spec = entry

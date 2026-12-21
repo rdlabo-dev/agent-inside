@@ -24,7 +24,7 @@ Public
 - RunEvent
 - RunOptions
 - RunResult
-- ScopedAgent
+- StoredAgent
 - StreamedRun
 - Thread
 - ThreadRunOptions
@@ -107,7 +107,7 @@ import { actionDefinition, type ToolServices, type ToolOperation, type Tools } f
 import type { ExecutionConfig } from '../types/approval.js';
 import { type AssistantStorage } from '../conversation/store.js';
 import { type ExactKeys } from '../utils/options.js';
-import type { ScopedAgent, Agent } from '../types/agent.js';
+import type { StoredAgent, Agent } from '../types/agent.js';
 type Catalog = Record<string, object>;
 type PortableEntry<T extends Catalog> = Extract<T[keyof T], ToolOperation<never>>;
 type Services<T extends Catalog> = [
@@ -144,12 +144,12 @@ type Capabilities<O, E extends ExecutionConfig> = HasAction<Entries<O>> extends 
     interrupts: 'checkpoints' extends keyof E ? HasAction<Entries<O>> : true;
 };
 type Threads<O> = {
-    threads(storage: ThreadStorage): ScopedAgent<ThreadContext<O>, undefined>;
+    threads(storage: ThreadStorage): StoredAgent<ThreadContext<O>, undefined>;
     threads<const E extends ExecutionConfig>(storage: LockedStorage, execution: E & ExactKeys<E, ExecutionConfig> & (keyof Entries<O> extends never ? never : unknown) & (E extends {
         checkpoints: true;
     } ? Entries<O> extends Record<string, ToolOperation<never>> ? unknown : never : unknown) & (HasAction<Entries<O>> extends false ? {
         checkpoints: true;
-    } : unknown)): ScopedAgent<ThreadContext<O>, Capabilities<O, E>>;
+    } : unknown)): StoredAgent<ThreadContext<O>, Capabilities<O, E>>;
 };
 export type AgentOf<O> = Agent<ThreadContext<O>> & Threads<O>;
 
@@ -197,10 +197,7 @@ import { type NoTopLevelLimits, type InvocationLimits } from '../usage/invocatio
 type JsonValue = string | number | boolean | null | JsonValue[] | {
     [key: string]: JsonValue;
 };
-interface OwnerOptions {
-    scope?: readonly string[];
-}
-export type ThreadOptions = OwnerOptions & {
+export type ThreadOptions = {
     id?: string | undefined;
 };
 type Context<C> = C | (() => C | null | Promise<C | null>);
@@ -218,7 +215,6 @@ export type ExecutionOptions<C extends object = object> = NoTopLevelLimits & {
 });
 export type ThreadRunOptions<C extends object = object> = ExecutionOptions<C> & {
     output?: never;
-    scope?: never;
 };
 export type RunOptions<C extends object = object> = ThreadRunOptions<C> & {
     prior?: readonly (readonly [
@@ -226,7 +222,7 @@ export type RunOptions<C extends object = object> = ThreadRunOptions<C> & {
         string
     ])[];
 };
-export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior' | 'scope'> & OwnerOptions & ({
+export type HttpOptions<C extends object = object> = Omit<RunOptions<C>, 'prior'> & ({
     session: {
         threadId?: string | undefined;
     };
@@ -363,7 +359,7 @@ export { FinishReason, type AgentEvent } from './types/events.js';
 export { createAgent } from './agent/create.js';
 export type { AgentOptions, Provider } from './agent/create.js';
 export type { AgentOf } from './agent/assemble.js';
-export type { Agent, ScopedAgent, Thread, StreamedRun, RunEvent } from './types/agent.js';
+export type { Agent, StoredAgent, Thread, StreamedRun, RunEvent } from './types/agent.js';
 export type { RunOptions, ThreadRunOptions } from './agent/request.js';
 export { type RunResult, type Usage } from './types/result.js';
 export type { ActionContext, ToolContext } from './types/tool.js';
@@ -1024,19 +1020,13 @@ type Http<C, O> = {
     handle<T extends O = O>(request: Request, ...args: Args<C, RunSettings<T, O>>): Promise<Response>;
 };
 type SingleTurn<C extends object> = RunMethods<C, RunOptions<C>, undefined, null>;
-type Scoped = {
-    scope: readonly [
-        string,
-        ...string[]
-    ];
+type Conversations<C extends object, E extends Mode> = {
+    thread<T extends object = ThreadOptions>(options?: T & ThreadOptions & ExactKeys<T, ThreadOptions>): Thread<C, E>;
 };
-type Conversations<C extends object, E extends Mode, Owner extends ThreadOptions> = {
-    thread: Owner extends Scoped ? <T extends Owner = Owner>(options: T & ExactKeys<T, Owner>) => Thread<C, E> : <T extends Owner = Owner>(options?: T & ExactKeys<T, Owner>) => Thread<C, E>;
-};
-export type Agent<C extends object = object> = SingleTurn<C> & Http<C, HttpOptions<C>> & Conversations<C, undefined, ThreadOptions>;
-export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined ? SingleTurn<C> : unknown) & Http<C & Scoped, HttpOptions<C> & Scoped & (E extends undefined ? unknown : {
+export type Agent<C extends object = object> = SingleTurn<C> & Http<C, HttpOptions<C>> & Conversations<C, undefined>;
+export type StoredAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined ? SingleTurn<C> : unknown) & Http<C, HttpOptions<C> & (E extends undefined ? unknown : {
     threadId?: string | undefined;
-})> & Conversations<C, E, ThreadOptions & Scoped>;
+})> & Conversations<C, E>;
 
 // types/approval.d.ts
 export interface InterruptDecision {
@@ -1257,7 +1247,7 @@ export type StructuredTransport = (query: StructuredQuery & {
 
 // types/result.d.ts
 import type { TurnUsage, UsageRecord } from './usage.js';
-import type { Interrupt } from './wire.js';
+import type { Interrupt, ResponseMetadata } from './wire.js';
 import type { FinishReason, TraceEntry } from './events.js';
 import type { AgentErrorCode } from './errors.js';
 export type Usage = Pick<TurnUsage, 'cost' | 'calls' | 'budgetStopped'> & {
@@ -1297,6 +1287,7 @@ type Completed<T> = [
 export type RunResult<T = never, I extends string | null = string | null> = TurnDetails<I> & (({
     finishReason: 'completed';
     errorCode?: never;
+    actionStatus?: ResponseMetadata['actionStatus'];
 } & Completed<T>) | (I extends null ? never : {
     finishReason: 'interrupted';
     threadId: string;
@@ -1405,6 +1396,7 @@ export interface Interrupt {
     readonly expiresAt: number;
 }
 export interface ResponseMetadata {
+    actionStatus?: 'completed' | 'declined' | 'not_executed';
     threadId: string | null;
     usage: {
         totalTokens: number | null;

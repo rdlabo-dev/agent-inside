@@ -134,7 +134,7 @@ type ThreadMethods<C, O, E extends Mode> = { readonly id: string } & (E extends 
     : unknown);
 
 /**
- * A conversation handle that keeps the same ID and owner scope across turns.
+ * A conversation handle that keeps the same ID across turns.
  * @interface
  * @example
  * ```ts
@@ -162,29 +162,21 @@ type Http<C, O> = {
   handle<T extends O = O>(request: Request, ...args: Args<C, RunSettings<T, O>>): Promise<Response>;
 };
 type SingleTurn<C extends object> = RunMethods<C, RunOptions<C>, undefined, null>;
-type Scoped = { scope: readonly [string, ...string[]] };
-type Conversations<C extends object, E extends Mode, Owner extends ThreadOptions> = {
-  /**
-   * Start a conversation or reopen one by ID. Stored conversations require a trusted scope.
-   * @param options - Optional ID and owner scope.
-   */
-  thread: Owner extends Scoped
-    ? <T extends Owner = Owner>(options: T & ExactKeys<T, Owner>) => Thread<C, E>
-    : <T extends Owner = Owner>(options?: T & ExactKeys<T, Owner>) => Thread<C, E>;
+type Conversations<C extends object, E extends Mode> = {
+  /** Reopen only IDs authorized by the application for the current caller and resource. */
+  thread<T extends object = ThreadOptions>(options?: T & ThreadOptions & ExactKeys<T, ThreadOptions>): Thread<C, E>;
 };
 /**
  * Run individual turns, handle HTTP requests or continue a conversation through a thread.
  * @interface
  */
-export type Agent<C extends object = object> = SingleTurn<C> &
-  Http<C, HttpOptions<C>> &
-  Conversations<C, undefined, ThreadOptions>;
+export type Agent<C extends object = object> = SingleTurn<C> & Http<C, HttpOptions<C>> & Conversations<C, undefined>;
 /**
- * A resumable operation must be bound to an owner on its first request.
+ * A configured conversation store can also support resumable operations.
  * @interface
  */
-export type ScopedAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined
+export type StoredAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined
   ? SingleTurn<C>
   : unknown) &
-  Http<C & Scoped, HttpOptions<C> & Scoped & (E extends undefined ? unknown : { threadId?: string | undefined })> &
-  Conversations<C, E, ThreadOptions & Scoped>;
+  Http<C, HttpOptions<C> & (E extends undefined ? unknown : { threadId?: string | undefined })> &
+  Conversations<C, E>;

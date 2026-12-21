@@ -8,7 +8,15 @@ from dataclasses import replace
 
 from ._contracts import Result, Usage, _attach_usage
 from ._driver import run_turn
-from ._journal import _cancel_record, _matching_key, _ReadCheckpoint, _RecoveryJournal, _retire_offer, _ThreadError
+from ._journal import (
+    _cancel_record,
+    _LockedJournal,
+    _matching_key,
+    _ReadCheckpoint,
+    _RecoveryJournal,
+    _retire_offer,
+    _ThreadError,
+)
 from ._turn import resume_decision
 from ._utils import _deadline, _invoke
 
@@ -72,15 +80,8 @@ def _valid_decision(interrupt_id, approved):
 class Thread:
     """Serialize turns in one conversation and retain completed question and answer pairs."""
 
-    def __init__(self, agent, thread_id=None, *, scope=None):
+    def __init__(self, agent, thread_id=None):
         """Bind the conversation to an agent and optionally restore a stored ID."""
-        if isinstance(scope, (tuple, list)):
-            if not scope or any(not isinstance(part, str) or not part.strip() for part in scope):
-                raise ValueError("Invalid thread scope")
-            scope = tuple(scope)
-        elif (scope is not None or agent._storage is not None) and (not isinstance(scope, str) or not scope.strip()):
-            raise ValueError("Invalid thread scope")
-        self._scope = scope
         self._agent = agent
         self._lock = asyncio.Lock()
         self._prior = []
@@ -91,19 +92,16 @@ class Thread:
         self.id = str(uuid.uuid4()) if self._new else thread_id
 
     def _restore(self, snapshot):
-        if not snapshot or snapshot["scope"] != self._stored_scope() or snapshot["id"] != self.id:
+        if not snapshot or "scope" in snapshot or snapshot["id"] != self.id:
             raise _ThreadError("thread_not_found")
         self._tools = snapshot.get("tools")
         self._prior = _dialogue(snapshot["prior"])
         self._checkpoint = snapshot.get("checkpoint")
         self._receipt = snapshot.get("receipt")
 
-    def _stored_scope(self):
-        return list(self._scope) if isinstance(self._scope, tuple) else self._scope
-
     def _snapshot(self):
-        """Return the current local history, scope, tool names and any checkpoint for trusted storage."""
-        data = {"id": self.id, "scope": self._stored_scope(), "prior": list(self._prior)}
+        """Return the current local history, tool names and any checkpoint for trusted storage."""
+        data = {"id": self.id, "prior": list(self._prior)}
         if self._tools is not None:
             data["tools"] = list(self._tools)
         if self._checkpoint:
@@ -118,7 +116,7 @@ class Thread:
             if self._agent._storage is None:
                 yield None
                 return
-            async with self._agent._storage(self._scope, self.id) as row:
+            async with self._agent._storage(self.id) as row:
                 saved = await row.load()
                 if self._new and saved is None:
                     # An earlier attempt can fail before the initial checkpoint reaches storage.
@@ -131,6 +129,12 @@ class Thread:
         if row is not None:
             await row.save(self._snapshot())
             self._new = False
+
+    def _journal_for(self, row, checkpoint):
+        if "record" in checkpoint:
+            return _LockedJournal(checkpoint, lambda: self._save(row))
+        factory = getattr(row, "journal", None)
+        return factory(checkpoint["run_id"]) if callable(factory) else None
 
     async def _prepare(self, row, question, options, recover=None, decision=None):
         if decision:
@@ -161,8 +165,7 @@ class Thread:
                 previous = self._checkpoint
                 if previous["run_id"] == run_id or not (previous.get("pending") or previous.get("next_pending")):
                     raise _ThreadError("thread_conflict")
-                factory = getattr(row, "journal", None)
-                if not callable(factory) or (old := factory(previous["run_id"])) is None:
+                if (old := self._journal_for(row, previous)) is None:
                     raise _ThreadError("thread_conflict")
                 if not await _retire_offer(old, previous, await _invoke(old.load), expired_only=True):
                     raise _ThreadError("thread_conflict")
@@ -177,10 +180,6 @@ class Thread:
                 raise _ThreadError("thread_conflict")
             if recover is not None and actions != ("pending" in self._checkpoint):
                 raise _ThreadError("thread_not_found")
-            if actions:
-                factory = getattr(row, "journal", None)
-                if not callable(factory) or (journal := factory(run_id)) is None:
-                    raise ValueError("Durable actions require row.journal(run_id)")
             if recover is None:
                 self._receipt = None
                 self._checkpoint = dict(
@@ -190,7 +189,12 @@ class Thread:
                 )
                 if actions:
                     self._checkpoint["pending"] = None
+                    if not hasattr(row, "journal"):
+                        self._checkpoint["record"] = None
             if actions:
+                journal = self._journal_for(row, self._checkpoint)
+                if journal is None:
+                    raise _ThreadError("thread_conflict")
                 journal = _RecoveryJournal(journal, self._checkpoint, lambda: self._save(row), decision)
         messages = [question]
         if options.get("steering") is not None:
@@ -218,7 +222,7 @@ class Thread:
             if result.finish_reason != "completed":
                 return
             threads = self._agent._threads
-            key = self._scope, self.id
+            key = self.id
             threads[key] = self
             threads.move_to_end(key)
             if len(threads) > 100:
@@ -231,7 +235,7 @@ class Thread:
     async def _run(self, question, options, recover=None, decision=None):
         result = None
         thread = self
-        key = self._scope, self.id
+        key = self.id
         agent = self._agent
         if agent._storage is None and not self._new:
             thread = agent._running.get(key) or agent._threads.get(key, self)
@@ -273,7 +277,9 @@ class Thread:
             if resume_decision(receipt["state"], approved, key == receipt["id"], False, True) != "acknowledge":
                 raise _ThreadError("invalid_request")
             text = "Action completed." if approved else "Action declined. No action taken."
-            return Result(text, "completed", Usage(0, 0, 0, 0), run_id=receipt["run_id"]), None
+            return Result(
+                text, "completed", Usage(0, 0, 0, 0), run_id=receipt["run_id"], action_status=receipt["state"]
+            ), None
         messages, journal = await self._prepare(row, question, options, recover, decision)
         if decision and not decision[1]:
             record = await journal.load()
@@ -298,12 +304,16 @@ class Thread:
             result = await run_turn(
                 self._agent._model, self._agent._operations, messages[0], self._prior, journal, bind_catalog, **options
             )
+        if result.finish_reason == "not_executed":
+            return replace(result, action_status="not_executed"), messages
         if result.finish_reason == "completed" and self._checkpoint and self._checkpoint.get("pending"):
             self._receipt = dict(
                 id=self._checkpoint["interrupt_id"],
                 run_id=result.run_id,
                 state="declined" if decision and not decision[1] else "completed",
             )
+        if result.finish_reason == "completed" and self._receipt:
+            result = replace(result, action_status=self._receipt["state"])
         return result, messages
 
     async def run(self, question, **options) -> Result:
@@ -326,7 +336,7 @@ class Thread:
                 names = sorted([entry["name"] async for entry in operations.available(context, writes=True)])
                 if names != self._tools:
                     return None
-                journal = row.journal(checkpoint["run_id"])
+                journal = self._journal_for(row, checkpoint)
                 if journal is None:
                     return None
                 record = await _invoke(journal.load)
@@ -364,7 +374,7 @@ class Thread:
             if not checkpoint or checkpoint["run_id"] != run_id:
                 return False
             if "pending" in checkpoint:
-                journal = row.journal(run_id)
+                journal = self._journal_for(row, checkpoint)
                 if journal is None:
                     return False
                 record = await _invoke(journal.load)
@@ -378,7 +388,7 @@ class Thread:
                             return False
                     elif record != cancelled:
                         return False
-                # The scoped checkpoint identifies the exact pending request even
+                # The checkpoint identifies the exact pending request even
                 # if the owner can no longer execute the action. The journal must
                 # still check ownership and compare the record atomically.
                 elif not await _retire_offer(journal, checkpoint, record):

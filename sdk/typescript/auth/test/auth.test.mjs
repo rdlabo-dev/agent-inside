@@ -36,6 +36,15 @@ function request(secret, url = resource) {
 }
 const input = { principal, scopes: ['inventory.read'], label: 'desk', expiresAt: Date.now() + 60000 };
 
+test('personal tokens compare every application identity field independent of order', async () => {
+  const { auth } = fixture();
+  const owner = { userId: 'alice', workspace: 'west', project: 'one' };
+  const { id } = await auth.tokens.issue({ ...input, principal: owner });
+  await auth.tokens.revoke({ ...owner, project: 'two' }, id);
+  assert.equal((await auth.tokens.list({ userId: 'alice' })).length, 0);
+  assert.equal((await auth.tokens.list({ project: 'one', workspace: 'west', userId: 'alice' }))[0].id, id);
+});
+
 test('personal tokens bind the owner, resource, expiration and original grants', async () => {
   const { auth, storage, rows, authorize } = fixture();
   const { secret, id } = await auth.tokens.issue(input);

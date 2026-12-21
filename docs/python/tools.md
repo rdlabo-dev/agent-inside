@@ -93,7 +93,7 @@ booking_tools = [update]
 ```
 
 An action can request the private keyword-only `idempotency_key`. Chat supplies
-the run ID, including on resume. MCP supplies the operation ID from the host.
+the run ID, including on resume. MCP uses the host's operation ID or the key returned by `consume_approval`.
 Scope the key to the authenticated owner and operation in your service and
 enforce uniqueness in the write transaction.
 

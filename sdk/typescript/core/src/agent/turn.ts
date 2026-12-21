@@ -2,7 +2,7 @@ import { FinishReason } from '../types/events.js';
 import type { RunResult, TurnAccounting, Usage } from '../types/result.js';
 import { usageSummary } from '../usage/cost.js';
 import { projectedResponse } from '../transport/projection.js';
-import type { Interrupt } from '../types/wire.js';
+import type { Interrupt, ResponseMetadata } from '../types/wire.js';
 import { agentError } from '../transport/errors.js';
 import { errorMessage, type AgentErrorCode } from '../types/errors.js';
 import { tokenTotal } from '../usage/accounting.js';
@@ -34,7 +34,7 @@ export function finishTurn(
   accounting: TurnAccounting | undefined,
   outcome:
     | { interrupt: Interrupt }
-    | { text: string; structured?: { data: unknown } }
+    | { text: string; actionStatus?: ResponseMetadata['actionStatus']; structured?: { data: unknown } }
     | { errorCode: AgentErrorCode; maxStepsReached?: boolean },
 ): RunResult {
   const { usage, trace = [] } = accounting ?? {};
@@ -55,7 +55,9 @@ export function finishTurn(
       toResponse: () => agentError(errorCode),
     };
   }
+  const status = 'actionStatus' in outcome && outcome.actionStatus ? { actionStatus: outcome.actionStatus } : {};
   const meta = {
+    ...status,
     threadId,
     usage: { totalTokens: details.usage.totalTokens },
   };
@@ -83,6 +85,7 @@ export function finishTurn(
   const { text, structured } = outcome;
   return {
     ...details,
+    ...status,
     text,
     ...(structured && { output: structured.data }),
     finishReason: FinishReason.Completed,

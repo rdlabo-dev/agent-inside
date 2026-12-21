@@ -18,7 +18,7 @@ The loop below shows the same decisions inside a single process using an AI SDK 
 ## Register once, decide per request
 
 Use a [locking store](store-recipes.md#sqlite-in-one-nodejs-isolate) for `conversations`.
-Build `scope` from the signed-in guest’s session. Your `showConfirmation`
+Authorize the thread in the signed-in guest’s session. Your `showConfirmation`
 function displays the preview and returns the guest’s explicit yes or no.
 
 ```ts
@@ -26,8 +26,7 @@ import { createAgent } from '@agent-inside/core';
 
 const agent = createAgent({ model, tools: bookingTools })
   .threads({ conversations }, { version: 'booking-v1', ttlMs: 300_000 });
-const scope = [tenantId, userId, venueId, bookingId, membershipRevision] as const;
-const thread = agent.thread({ scope });
+const thread = agent.thread();
 let turn = await thread.run('Change my booking to three', { context });
 while (turn.finishReason === 'interrupted') {
   const { interruptId, ...preview } = turn.interrupt;
@@ -37,10 +36,10 @@ while (turn.finishReason === 'interrupted') {
 console.log(turn.finishReason, turn.text);
 ```
 
-Derive [scope and context](http.md#per-user-tool-permissions) from the current
+Derive [access and context](http.md#per-user-tool-permissions) from the current
 server session. [Send both inputs to the same endpoint](headless-ui.md#connect-one-endpoint)
 with `agent.handle`. For a custom approval route, reopen the saved thread with
-`agent.thread({ id: threadId, scope })` and pass fresh context to `resume`.
+`agent.thread({ id: threadId })` and pass fresh context to `resume`.
 Forward only `{ interruptId, approved }` from the explicit decision UI. The runtime
 rejects extra fields. Never treat a free-text reply as approval.
 
@@ -125,7 +124,7 @@ events omit approval IDs. Use the business ledger to verify the outcome.
 ### Cancel a pending operation
 
 Closing the stream leaves the request pending. Submit `approved: false`
-for the exact interrupt under the original principal and scope. The first
+for the exact interrupt under the original principal and booking. The first
 durable decision wins across devices. A dispatched write cannot be cancelled.
 MCP and `bindTools()` require independent approval.
 

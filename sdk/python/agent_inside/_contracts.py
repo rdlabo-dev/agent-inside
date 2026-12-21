@@ -48,6 +48,7 @@ class Result:
     interrupt: Interrupt | None = None
     trace: tuple = field(default=(), compare=False, repr=False)
     thread_id: str | None = field(default=None, compare=False)
+    action_status: Literal["completed", "declined", "not_executed"] | None = None
 
     @property
     def status(self) -> Literal["completed", "interrupted", "max_steps", "budget_exceeded", "cancelled", "error"]:
