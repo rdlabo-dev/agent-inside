@@ -20,6 +20,24 @@ function options(count) {
   return { context: { canReadStock: true, inventory: { count }, secret: 'private-ctx' } };
 }
 
+test('a one-off HTTP lookup leaves the configured store untouched', async () => {
+  const store = lockedStore();
+  const agent = inventoryAgent(sdkOptions(localProvider), store);
+  for (const accept of ['application/json', 'text/event-stream']) {
+    const request = post();
+    request.headers.set('accept', accept);
+    const response = await agent.handle(
+      request,
+      options(() => 12),
+    );
+    const text = await response.text();
+    const reply = JSON.parse(text.split('event: reply\ndata: ').at(-1));
+    assert.equal(reply.meta.threadId, null);
+    assert.equal(reply.data.text, 'red: 12 bottles');
+    assert.equal(store.rows.size, 0);
+  }
+});
+
 test('a host session commits the first ID before streaming and drops stale IDs without replay', async () => {
   const agent = inventoryAgent(sdkOptions(localProvider));
   let reads = 0;

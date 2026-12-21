@@ -349,11 +349,11 @@ ordinary.run('red', { context, prior });
 // @ts-expect-error History entries must be pairs.
 agent.run('red', { ...settings, prior: [['Red']] });
 const maybeTemporary: { threadId?: null } = {};
-// @ts-expect-error Only handle accepts null to opt out of history.
+// @ts-expect-error Agent runs do not accept a thread ID.
 (await agent.run('red', { ...settings, ...maybeTemporary })).threadId satisfies null;
 // @ts-expect-error A thread always owns its ID.
 ordinary.run<null>('red');
-// @ts-expect-error Checkpoints need persistent state.
+// @ts-expect-error A versioned agent requires a valid ID or a new thread.
 approvalAgent.handle(new Request('https://app.test'), { ...settings, threadId: null });
 
 import { toStandardJsonSchema } from '@valibot/to-json-schema';

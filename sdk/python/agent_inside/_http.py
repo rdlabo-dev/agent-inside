@@ -5,7 +5,6 @@ import json
 import math
 import re
 from contextlib import aclosing
-from typing import Literal
 
 from ._http_errors import HTTP_ERRORS
 from ._thread import _valid_decision
@@ -55,14 +54,16 @@ async def handle(
     self,
     request,
     *,
-    thread_id: str | None | Literal[False] = None,
+    thread_id: str | None = None,
     session: dict | None = None,
     output=None,
     serialize=None,
     serialize_proposal=None,
     **options,
 ):
-    """Pass a mutable session per chat, or use thread_id to manage history manually (False skips it)."""
+    """Pass a session to start a chat or an authorized ID to continue one. Versioned agents always use a thread."""
+    if "prior" in options:
+        raise TypeError("Use run with external history")
     if "scope" in options:
         raise TypeError("Authorize the thread ID before calling handle")
     from starlette.responses import JSONResponse, StreamingResponse
@@ -71,8 +72,8 @@ async def handle(
         if not isinstance(session, dict) or thread_id is not None:
             raise TypeError("Supply a mutable chat session or a thread ID")
         thread_id = session.get("thread_id")
-        if thread_id is not None and not isinstance(thread_id, str):
-            raise TypeError("Invalid session thread ID")
+    if thread_id is not None and not isinstance(thread_id, str):
+        raise TypeError("Invalid thread ID")
     headers = {"Cache-Control": "no-store"}
 
     def error(code, *, status=None):
@@ -134,16 +135,12 @@ async def handle(
             data = {"text": result.text, "finishReason": result.finish_reason}
         return {"data": data, "meta": meta}
 
-    if thread_id is False and self._operations.version is not None:
-        raise ValueError("Versioned actions require a stored thread")
-    target = self if thread_id is False else self.thread(id=thread_id)
+    target = self.thread(id=thread_id) if session is not None or thread_id is not None else self
 
     def reply(result):
         code = _failure(result)
         if code:
             return error(code)
-        if thread_id is None:
-            headers["X-Thread-Id"] = result.thread_id
         response = JSONResponse(public(result), headers=headers)
         if session is not None and thread_id is None:
             session["thread_id"] = result.thread_id
@@ -207,7 +204,4 @@ async def handle(
         except Exception:
             yield _stream_error("internal_error")
 
-    if thread_id is None:
-        # The server allocated this ID. Only the final reply confirms persistence.
-        headers["X-Thread-Id"] = target.id
     return StreamingResponse(events(), media_type="text/event-stream", headers=headers)

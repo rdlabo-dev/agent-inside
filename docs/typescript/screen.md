@@ -89,7 +89,7 @@ export function inventory(ai: WorkersProviderBinding, gateway: string, currentAc
   return async (request: Request) => {
     const access = await currentAccess();
     if (!access) return new Response('Forbidden', { status: 403 });
-    return agent.handle(request, { threadId: null, context: access.shop });
+    return agent.handle(request, { context: access.shop });
   };
 }
 ```

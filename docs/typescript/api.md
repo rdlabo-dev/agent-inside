@@ -42,8 +42,7 @@ groups turns for one owner and conversation.
 Use `agent.thread({ id })` with a server-authorized ID to continue a conversation.
 On a versioned agent, `agent.run` starts a new thread. An unversioned agent skips storage
 and returns `threadId: null`.
-For [HTTP](http.md), omit `threadId` for a new chat, supply an ID to continue,
-or pass `null` for one request on an unversioned agent.
+For [HTTP](http.md), the same defaults apply. Pass a server-side `session` to start a chat or an authorized `threadId` to continue.
 
 ### Authenticated agents
 

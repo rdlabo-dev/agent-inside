@@ -207,7 +207,7 @@ export type HttpOptions<C extends object = object> = ThreadRunOptions<C> & ({
     threadId?: never;
 } | {
     session?: never;
-    threadId?: string | null | undefined;
+    threadId?: string | undefined;
 });
 
 // agent/structured.d.ts
@@ -1040,13 +1040,7 @@ export type Agent<C extends object = object, E extends Mode = undefined> = ([
     E
 ] extends [
     undefined
-] ? AgentRuns<C> : RunMethods<C, ThreadRunOptions<C>, E extends undefined ? null : string>) & Http<C, HttpOptions<C> & ([
-    E
-] extends [
-    undefined
-] ? unknown : {
-    threadId?: string | undefined;
-})> & Conversations<C, E>;
+] ? AgentRuns<C> : RunMethods<C, ThreadRunOptions<C>, E extends undefined ? null : string>) & Http<C, HttpOptions<C>> & Conversations<C, E>;
 
 // types/approval.d.ts
 export interface InterruptDecision {

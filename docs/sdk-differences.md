@@ -26,12 +26,11 @@ Omit the override to keep the connection's defaults.
 | Ask a follow-up | `thread.run(message)` | `thread.run(message)` |
 | Pass the remaining tokens for one run | `{ limits: { tokenBudget: remaining } }` | `limits={"token_budget": remaining}` |
 | Limit attempts | `{ limits: { maxSteps: 3 } }` | `limits={"max_steps": 3}` |
-| Start a chat over HTTP | `agent.handle(request)` | `agent.handle(request)` |
-| Remember one chat on the server | `agent.handle(request, { session })` | `agent.handle(request, session=session)` |
+| Ask once over HTTP (unversioned) | `agent.handle(request)` | `agent.handle(request)` |
+| Start or continue a chat on the server | `agent.handle(request, { session })` | `agent.handle(request, session=session)` |
 | Continue over HTTP | `agent.handle(request, { threadId: id })` | `agent.handle(request, thread_id=key)` |
-| Skip HTTP history | `agent.handle(request, { threadId: null })` | `agent.handle(request, thread_id=False)` |
 
-Await the run and HTTP calls. With a versioned store, omitting the ID starts a new thread. Both SDKs retain up to 100 local conversations per agent. On a server, bind
+Await the run and HTTP calls. With a versioned agent, omitting the ID starts a new thread for approval and recovery. Pass a session to keep the ID on the server. Both SDKs retain up to 100 local conversations per agent. On a server, bind
 the authenticated owner when starting and resuming a thread. Each SDK
 uses its own storage format. Keep outstanding operations with their
 original binding and store.
@@ -141,7 +140,7 @@ The host chooses the owner and conversation. The
 {"data":{"text":"7 pm or 8 pm","finishReason":"completed"},"meta":{"threadId":"chat-1","usage":{"totalTokens":42}}}
 ```
 
-- A standalone turn has `meta.threadId` set to `null`. Unknown token usage is `null`.
+- Read `meta.threadId` from the JSON response or final SSE `reply`. A standalone turn has a null ID. Unknown token usage is `null`.
 - Structured data goes in `data`. Use the public schema of the serialized value on the client.
 - For approval, display `meta.interrupt.summary`, changes and warnings. On the same authenticated endpoint, send exactly `{ interruptId, approved }` with the displayed ID and a boolean before `expiresAt` (Unix milliseconds). The server supplies the existing thread ID after checking access. Use `meta.actionStatus` for localized decision results (`completed`, `declined` or `not_executed`). Never submit approvals as model input.
 - With a server-side `session`, the first reply uses JSON to save the new ID before streaming later turns. A 404 clears the ID without resending the message.

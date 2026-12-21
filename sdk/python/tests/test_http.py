@@ -72,21 +72,23 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.text.count("event: reply"), 1)
         return events[-1]
 
-    async def test_create_continue_and_opt_out(self):
-        for first, second in [("application/json", "text/event-stream"), ("text/event-stream", "application/json")]:
+    async def test_create_continue_and_one_off(self):
+        for accept in ("application/json", "text/event-stream"):
             model = Model({"text": "four"}, {"text": "six"}, {"text": "alone"})
-            options = {"thread_id": None} if first == "application/json" else {}
-            async with self.client(Agent(model), options) as client:
-                opened = await self.send(client, first, "table")
+            options = {"session": {}}
+            store = memory_store()
+            async with self.client(Agent(model, storage=store), options) as client:
+                opened = await self.send(client, "application/json", "table")
+                options.clear()
                 options["thread_id"] = opened["meta"]["threadId"]
                 self.assertTrue(options["thread_id"])
-                resumed = await self.send(client, second, "again")
+                resumed = await self.send(client, accept, "again")
                 self.assertEqual(
                     resumed, {"data": {"text": "six", "finishReason": "completed"}, "meta": opened["meta"]}
                 )
                 self.assertEqual(model.requests[1]["history"], [{"user": "table", "assistant": "four"}])
-                options["thread_id"] = False
-                one = await self.send(client, first, "single")
+                options.clear()
+                one = await self.send(client, accept, "single")
                 self.assertEqual(
                     one,
                     {
@@ -95,6 +97,14 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
                     },
                 )
                 self.assertFalse(model.requests[2]["history"])
+                self.assertEqual(len(store.records), 1)
+
+    async def test_external_history_requires_an_explicit_run(self):
+        model = Model({"text": "unexpected"})
+        async with self.client(Agent(model), {"prior": [("private", "answer")]}) as client:
+            with self.assertRaises(TypeError):
+                await client.post("/chat", json={"message": "hello"})
+        self.assertFalse(model.requests)
 
     async def test_host_session_commits_first_id_and_drops_stale_ids_without_replay(self):
         model = Model({"text": "four"}, {"text": "six"})
@@ -115,7 +125,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(dict(status=stale.status_code, code=stale.json()["code"]), RECOVERY["missing"])
                 self.assertEqual(session, {})
             self.assertEqual(len(model.requests), 2)
-            options["thread_id"] = False
+            options["thread_id"] = "another"
             with self.assertRaises(TypeError):
                 await client.post("/chat", json={"message": "table"})
 
@@ -270,7 +280,7 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
             raise PermissionError("private app error")
 
         for accept in ("application/json", "text/event-stream"):
-            async with self.client(Agent(Model(), storage=broken_store), {}) as client:
+            async with self.client(Agent(Model(), storage=broken_store), {"thread_id": "a"}) as client:
                 response = await client.post("/chat", json={"message": "hello"}, headers={"accept": accept})
                 self.assertEqual(response.status_code, 500)
                 self.assertEqual(response.json()["code"], "internal_error")
