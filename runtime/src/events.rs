@@ -19,9 +19,6 @@ impl Events {
 
     pub fn transition(&mut self, request: &mut Value, failed: bool) {
         let mut events = vec![];
-        if self.sequence == 0 {
-            events.push(self.stamp(json!({"type":"run.started"})));
-        }
         self.complete(&mut events, if failed { "failed" } else { "completed" });
         if request.get("generate").is_some() || request.get("review").is_some() {
             let stage = if request.get("generate").is_some() {
@@ -56,6 +53,9 @@ impl Events {
     }
 
     fn complete(&mut self, events: &mut Vec<Value>, status: &str) {
+        if self.sequence == 0 {
+            events.push(self.stamp(json!({"type":"run.started"})));
+        }
         for mut event in std::mem::take(&mut self.pending) {
             event["status"] = json!(status);
             events.push(self.stamp(event));

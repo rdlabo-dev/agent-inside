@@ -32,8 +32,13 @@ impl State {
     pub fn token_sum(&self, total: f64, next: f64) -> f64 {
         limits::sum(count(total), count(next)).map_or(f64::NAN, |n| n as f64)
     }
-    pub fn token_stop(&self, known: f64, limit: f64) -> bool {
-        limits::exhausted(count(known), count(limit))
+    pub fn admission(&self, has_steps: bool, known: f64, limit: f64) -> crate::Admission {
+        use crate::Admission;
+        match limits::stop(has_steps, limits::exhausted(count(known), count(limit))) {
+            Some(limits::Stop::Steps) => Admission::Steps,
+            Some(limits::Stop::Budget) => Admission::Budget,
+            None => Admission::Allow,
+        }
     }
     pub fn new() -> Self {
         Self {
@@ -54,7 +59,6 @@ impl State {
             pending: false,
         }
     }
-    // An explicit classifier may have observable effects even with one model.
     pub fn classify_turn(
         &self,
         automatic: bool,
@@ -63,12 +67,10 @@ impl State {
         keep_choices: bool,
         steered: bool,
     ) -> bool {
-        !automatic
-            || !single_model
-            || (has_reads && !keep_choices && self.initial_read(steered, false))
+        engine::classify_turn(automatic, single_model, has_reads, keep_choices, steered)
     }
     pub fn initial_read(&self, steered: bool, observed: bool) -> bool {
-        !steered && !observed
+        engine::initial_read(steered, observed)
     }
     pub fn route_begin(
         &mut self,

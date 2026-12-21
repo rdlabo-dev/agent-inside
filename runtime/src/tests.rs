@@ -1037,6 +1037,7 @@ fn default_and_explicit_step_caps_close_rejected_turns_identically() {
         (r#"{}"#, 5),
         (r#"{"maxSteps":2}"#, 2),
         (r#"{"maxSteps":0}"#, 0),
+        (r#"{"maxSteps":0,"maxTokens":0}"#, 0),
     ] {
         let mut turn = Turn::configured(config, "[]").unwrap();
         let mut next = step(&mut turn, json!({"value":null}));
@@ -1066,5 +1067,22 @@ fn only_unexecuted_reads_get_resubmission_guidance() {
                 name == "stock"
             );
         }
+    }
+}
+
+#[test]
+fn interrupt_before_first_step_balances_run_events() {
+    for (cancelled, status) in [(true, "cancelled"), (false, "failed")] {
+        let mut turn = inventory();
+        turn.events = Some(Default::default());
+        let events: Value = serde_json::from_str(&turn.interrupt(cancelled, None)).unwrap();
+        assert_eq!(
+            events,
+            json!([
+                {"sequence":1,"type":"run.started"},
+                {"sequence":2,"type":"run.completed","status":status}
+            ])
+        );
+        assert_eq!(turn.interrupt(cancelled, None), "[]");
     }
 }

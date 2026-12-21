@@ -1,3 +1,4 @@
+import prompts from '../../sdk/typescript/core/dist/loop/prompts.js';
 import policy from '../../sdk/typescript/core/dist/loop/policy.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -121,9 +122,10 @@ if (host === 'Kotlin') {
       if (first) expected.push(JSON.parse(probe.step(first)));
       expected.push(JSON.parse(probe.finish(true, pending)));
       expected.push([]); // Repeated cancellation must not emit events or charge the receipt again.
-      expected.push(JSON.parse(probe.usage_summary()));
+      expected.push({ ...JSON.parse(probe.usage_summary()), attempts: JSON.parse(probe.attempts()) });
       assert.equal(expected[0], maxTokens > 0);
       assert.equal(expected.at(-1).totalTokens, pending ? 3 : 0);
+      expected.unshift({ ...policy, classification: prompts.classification, handoff: prompts.handoff });
       assert.deepEqual(run(['--interrupt', limits], lines), expected);
     } finally {
       probe.free();

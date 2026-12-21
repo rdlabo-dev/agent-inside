@@ -7,6 +7,11 @@ pub extern "C" fn turn_batch_length(total: usize, measured: usize, bytes: usize)
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn turn_summary_space(before: usize, empty: usize) -> usize {
+    compaction::summary_space(before, empty)
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn turn_summary_target(available: usize) -> usize {
     compaction::summary_target(available)
 }

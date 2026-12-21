@@ -1,3 +1,23 @@
+// The catalog and reviewer use the same eligibility rule before any size limits.
+pub fn comparable_reads(only_reads: bool, count: usize, public_output: bool) -> bool {
+    only_reads && count > 1 && public_output
+}
+
+pub fn initial_read(steered: bool, observed: bool) -> bool {
+    !steered && !observed
+}
+
+// Explicit callbacks can have observable effects even with a single model.
+pub fn classify_turn(
+    automatic: bool,
+    single_model: bool,
+    has_reads: bool,
+    keep_choices: bool,
+    steered: bool,
+) -> bool {
+    !automatic || !single_model || (has_reads && !keep_choices && initial_read(steered, false))
+}
+
 // Match String.trim in the TypeScript contract, including the byte order mark.
 pub fn has_text(value: &str) -> bool {
     value
