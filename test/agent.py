@@ -79,6 +79,26 @@ for case in cases:
 print("Python", len(cases), "shared cases passed")
 
 
+async def read_metadata_does_not_enable_estimates():
+    def stock() -> int:
+        """Read stock"""
+        return 123
+
+    stock.in_chat = True
+
+    class Model:
+        def generate(self, question, *, tools, **kwargs):
+            assert list(tools) == ["stock"]
+            assert tools["stock"]["description"] == "Read stock"
+            return {"text": "Which product?"}
+
+    result = await Agent(Model(), tools=[tool()(stock)]).run("Stock?")
+    assert result.text == "Which product?"
+
+
+asyncio.run(read_metadata_does_not_enable_estimates())
+
+
 async def oversized_review():
     @tool()
     def lookup(query: str) -> str:

@@ -53,14 +53,21 @@ class Agent:
         self.reviewer = model if reviewer is None else reviewer
         from ._turn import Turn
 
-        tools = tuple(tools)
-        facts = [dict(name=fn.__name__, description=fn.__doc__, estimate=getattr(fn, "in_chat", None)) for fn in tools]
+        self.tools = {}
+        self.actions = {}
+        facts = []
+        for fn in tools:
+            name = fn.__name__
+            self.tools[name] = fn
+            fact = {"name": name, "description": fn.__doc__}
+            if hasattr(fn, "_prepare"):
+                self.actions[name] = fn
+                fact["estimate"] = fn.in_chat
+            facts.append(fact)
         catalog = Turn.catalog(json.dumps(facts))
         if not catalog:
             raise ValueError("Duplicate tool name")
         self._catalog = {entry["name"]: entry for entry in json.loads(catalog)}
-        self.tools = {fn.__name__: fn for fn in tools}
-        self.actions = {name: fn for name, fn in self.tools.items() if hasattr(fn, "_prepare")}
         if model is None and not self.actions:
             raise ValueError("A model or action is required")
         if self.actions and (storage is None or not isinstance(version, str) or not version.strip()):
