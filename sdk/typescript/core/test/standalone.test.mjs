@@ -13,7 +13,7 @@ test('Node: the public AI SDK agent reviews reads and restores only retained evi
       kind: 'read',
       description: 'Read current bottle count by SKU',
       inputSchema: z.strictObject({ sku: z.string() }),
-      execute: async ({ sku }) => {
+      async execute({ sku }) {
         const record = { sku, count: sku === 'red' ? 12 : 0, internalId: 42 };
         return { sku: record.sku, count: record.count };
       },
