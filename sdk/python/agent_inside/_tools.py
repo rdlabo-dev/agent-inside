@@ -312,7 +312,8 @@ class Operations:
                     if "text" in receipt
                     else _COMPLETED_ACTION
                 )
-                return {"status": "completed", "text": text}
+                receipt = {"status": "completed", "text": text}
+            await self.require(name, context)
             return receipt
         (call,) = request["execute"]
         name = call["name"]

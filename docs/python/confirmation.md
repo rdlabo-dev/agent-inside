@@ -34,7 +34,7 @@ print(turn.finish_reason, turn.text)
 
 The preview expires after five minutes. Check `turn.interrupt.expires_at` in Unix milliseconds. An expired approval returns `thread_conflict` on `resume`. Send a new message to request a fresh quote.
 The thread must first cancel the exact pending entry in the journal and save the conversation.
-If a write was claimed, resubmit the same approval to check its outcome. A decision for a different preview returns `invalid_request`.
+If a write was claimed, resubmit the same approval to check its outcome. A decision for a different preview returns `invalid_request`. Reversing a recorded decision for the same preview returns `thread_conflict`.
 
 Show the full summary, changes and any warnings. Collect an explicit decision
 in your app. Never interpret a message from the model as the guest’s approval.

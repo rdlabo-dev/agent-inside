@@ -124,6 +124,12 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog }:
         signal?.throwIfAborted();
         const resolution = resolveWrite(await reconcile({ idempotencyKey, context, abortSignal: signal }));
         if (resolution.state === 'conflict') return conflict();
+        try {
+          await session.reauthorize?.();
+        } catch (error) {
+          if (!(error instanceof AccessRevoked)) throw error;
+          return finishTurn(id, undefined, { errorCode: 'forbidden' });
+        }
         if (resolution.state === 'invalidated') {
           status = 'not_executed';
           text = notExecuted;

@@ -438,7 +438,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(replay.text, "Action completed." if accepted else "Action declined. No action taken.")
             self.assertEqual(replay.run_id, pending.run_id)
             denied = await reopened.resume(interrupt_id=pending.interrupt.id, approved=not accepted)
-            self.assertEqual(denied.error_code, "invalid_request")
+            self.assertEqual(denied.error_code, "thread_conflict")
             if case == "stop-after":
                 # A late withdrawal cannot undo a committed change. Echo only
                 # what the next generation actually received after recovery.
@@ -460,6 +460,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
 
         @tool(
             kind=ToolKind.ACTION,
+            enabled=lambda ctx: ctx.get("edit", True),
             preview=quote,
             preview_in_chat=True,
             to_model_output=lambda receipt: receipt.split(":")[0],
@@ -475,16 +476,26 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         run_id = pending.run_id
 
         journal = store.journals[current.id, run_id]
-        journal.reconcile = lambda call: {"status": "completed", "text": "saved:private"}
+
+        def lookup(call):
+            ctx["edit"] = False
+            return {"status": "completed", "text": "saved:private"}
+
+        journal.reconcile = lookup
         fresh = Agent(None, tools=[change], storage=store, version="1")
         journal.loads = 0
         with self.assertRaises(ConnectionError):
             await fresh.thread(id=current.id).resume(interrupt_id=pending.interrupt.id, approved=True, context=ctx)
         self.assertEqual(journal.loads, 1)
         restarted = fresh.thread(id=current.id)
-        self.assertEqual(
-            (await restarted.resume(interrupt_id=pending.interrupt.id, approved=True, context=ctx)).text, "saved"
-        )
+        decision = dict(interrupt_id=pending.interrupt.id, approved=True, context=ctx)
+        denied = await restarted.resume(**decision)
+        self.assertEqual(denied.error_code, "forbidden")
+        self.assertIsNone(denied.text)
+        self.assertNotIn("saved", str(store.records[current.id]))
+        ctx["edit"] = True
+        journal.reconcile = lambda call: {"status": "completed", "text": "saved:private"}
+        self.assertEqual((await restarted.resume(**decision)).text, "saved")
         self.assertEqual(ctx["writes"], [3])
 
     async def test_failed_history_save_keeps_model_usage(self):

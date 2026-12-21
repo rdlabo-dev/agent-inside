@@ -259,8 +259,9 @@ class Thread:
                     Usage(0, 0, 0, 0),
                     run_id=receipt["run_id"],
                 ), None
-            if resume_decision(receipt["state"], approved, key == receipt["id"], False, True) != "acknowledge":
-                raise _ThreadError("invalid_request")
+            resolution = resume_decision(receipt["state"], approved, key == receipt["id"], False, True)
+            if resolution != "acknowledge":
+                raise _ThreadError("invalid_request" if resolution == "mismatch" else "thread_conflict")
             text = _COMPLETED_ACTION if approved else "Action declined. No action taken."
             return Result(
                 text, "completed", Usage(0, 0, 0, 0), run_id=receipt["run_id"], action_status=receipt["state"]
