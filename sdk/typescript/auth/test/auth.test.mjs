@@ -177,25 +177,57 @@ test('invalid adapters fail at registration, unavailable adapters fail at reques
   assert.equal((await auth.authenticate(request(secret))).status, 503);
 });
 
-test('approval identity stays bound to the principal that was authorized', async () => {
-  const { authorize } = fixture();
-  const owner = { ...principal };
+test('approval and context use the grant verified before authorization', async () => {
+  const identity = {
+    principal: { ...principal },
+    credentialVersion: '1',
+    scopes: [...input.scopes],
+    resourceIds: ['a'],
+  };
+  let mutate = false;
   const auth = createAuth({
     resource,
     oauth: {
       issuer: 'https://issuer.example',
-      verify: async () => ({ principal: owner, credentialVersion: '1', scopes: input.scopes }),
+      verify: async () => identity,
     },
-    authorize(current) {
-      owner.userId = 'bob';
-      return authorize(current);
+    async authorize(owner) {
+      if (mutate) {
+        identity.principal.userId = 'bob';
+        identity.scopes.push('inventory.write');
+        identity.resourceIds[0] = 'b';
+      }
+      return {
+        accessVersion: '1',
+        scopes: ['inventory.read', 'inventory.write'],
+        resourceIds: ['a', 'b'],
+        context(grant) {
+          if (mutate) identity.resourceIds[0] = 'c';
+          return { owner, ...grant };
+        },
+      };
     },
   });
-  const alice = await auth.authenticate(request('oauth'));
-  const bob = await auth.authenticate(request('oauth'));
-  assert.equal(alice.context.owner.userId, 'alice');
-  assert.equal(bob.context.owner.userId, 'bob');
-  assert.notEqual(alice.accessVersion, bob.accessVersion);
+  const expected = await auth.authenticate(request('oauth'));
+  assert.deepEqual(expected.context, { owner: principal, scopes: input.scopes, resourceIds: ['a'] });
+  mutate = true;
+  const actual = await auth.authenticate(request('oauth'));
+  assert.deepEqual(actual.context, expected.context);
+  assert.equal(actual.accessVersion, expected.accessVersion);
+});
+
+test('a revoked credential cannot adopt a new version during authorization', async () => {
+  const identity = { principal, scopes: input.scopes, credentialVersion: 'revoked' };
+  const { authorize } = fixture();
+  const auth = createAuth({
+    resource,
+    oauth: { issuer: 'https://issuer.example', verify: async () => identity },
+    authorize(owner) {
+      identity.credentialVersion = '1';
+      return authorize(owner);
+    },
+  });
+  assert.equal((await auth.authenticate(request('oauth'))).status, 403);
 });
 
 test('selections must remain within current membership', async () => {
