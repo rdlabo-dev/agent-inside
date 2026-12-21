@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { ToolKind, createAgent, tool, type Provider, type ToolContext } from '@agent-inside/core';
+import { ToolKind, createAgent, tool, type Provider, type RunOptions, type ToolContext } from '@agent-inside/core';
 import { z } from 'zod';
 
 declare const provider: Provider;
@@ -164,7 +164,7 @@ approvalAgent.resume(decision, { context });
 // @ts-expect-error Pending inspection requires an existing ID.
 approvalAgent.pending({ context });
 // @ts-expect-error History must have a single source.
-agent.run('red', { ...settings, threadId: 'id', prior: [] });
+agent.run('red', { ...settings, threadId: 'id', prior: [], output: z.string() });
 const plain = {
   model: provider,
   tools: { stock: tool({ kind: ToolKind.Read, description: 'stock', inputSchema: z.object({}), execute: () => 1 }) },
@@ -299,6 +299,9 @@ if (projected.finishReason === 'completed') {
 (await ordinary.run('red', { context })).threadId satisfies string;
 (await agent.run('red', settings)).threadId satisfies null;
 const prior = [['Which bottle?', 'Red']] as const;
+// @ts-expect-error A reusable options object must also have a single history source.
+const _mixedHistory: RunOptions = { threadId: 'id', prior };
+(await agent.run('red', { ...settings, threadId: undefined, prior })).threadId satisfies null;
 (await agent.runStreamed('red', { ...settings, prior }).result).threadId satisfies null;
 // @ts-expect-error A thread already owns its history.
 ordinary.run('red', { context, prior });

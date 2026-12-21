@@ -31,7 +31,6 @@ export interface StreamedRun<T = never, I extends Id = Id> {
 }
 type RunSettings<T, O> = T &
   ExactKeys<T, O> &
-  (T extends { threadId: unknown; prior: unknown } ? never : unknown) &
   (T extends { limits: infer L }
     ? { limits: L & ExactKeys<L, import('../usage/invocation.js').InvocationLimits> }
     : unknown);
@@ -47,7 +46,9 @@ type ResultId<T, I> = I extends string
         ? null
         : Id
       : null;
-type RunMethods<C, O, I extends Id> = StructuredRunner<Omit<O, 'output'>, I> & TextRunner<C, O, I>;
+// Preserve the history alternatives when replacing the output option.
+type StructuredOptions<O> = O extends unknown ? Omit<O, 'output'> : never;
+type RunMethods<C, O, I extends Id> = StructuredRunner<StructuredOptions<O>, I> & TextRunner<C, O, I>;
 interface StructuredRunner<O, I extends Id> {
   /**
    * Run a turn with an output schema. Read output only when finishReason is completed.
