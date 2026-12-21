@@ -1,7 +1,7 @@
 import type { Authenticator as ResourceAuth } from './access.js';
 import { personalTokens, type TokenStore } from './tokens.js';
 import { knownKeys } from './options.generated.js';
-import { bearerChallenge, grant, type Identity, type Policy } from './policy.js';
+import { challenge, grant, type Identity, type Policy } from './policy.js';
 export type { PersonalToken, TokenStore, TokenInput } from './tokens.js';
 export type { Identity, Access, Principal, Grant } from './policy.js';
 
@@ -63,29 +63,19 @@ export function createAuth<C extends object>(
     ? new URL('/.well-known/oauth-protected-resource' + (url.pathname === '/' ? '' : url.pathname), url)
     : undefined;
   const tokens = storage ? personalTokens(storage, resource, policy) : undefined;
-  const unauthorized = (error?: 'invalid_token') =>
-    new Response('Unauthorized', {
-      status: 401,
-      headers: { 'WWW-Authenticate': bearerChallenge(metadata?.href, error) },
-    });
   async function authenticate(request: Request) {
     const target = new URL(request.url);
-    if (target.origin !== url.origin || target.pathname !== url.pathname) return unauthorized();
-    const malformed = () =>
-      new Response('Bad Request', {
-        status: 400,
-        headers: { 'WWW-Authenticate': bearerChallenge(metadata?.href, 'invalid_request') },
-      });
-    if (target.searchParams.has('access_token')) return malformed();
+    if (target.origin !== url.origin || target.pathname !== url.pathname) return challenge(metadata?.href);
+    if (target.searchParams.has('access_token')) return challenge(metadata?.href, 'invalid_request');
     const header = request.headers.get('authorization');
-    if (!header || !/^Bearer(?:\s|$)/i.test(header)) return unauthorized();
+    if (!header || !/^Bearer(?:\s|$)/i.test(header)) return challenge(metadata?.href);
     // RFC 6750 §2.1 allows padding only at the end of a nonempty credential.
     const secret = /^Bearer +([a-z0-9._~+/-]+=*)$/i.exec(header)?.[1];
-    if (!secret) return malformed();
+    if (!secret) return challenge(metadata?.href, 'invalid_request');
     try {
       const pat = tokens && secret.startsWith('ai_pat_');
       const identity = pat ? await tokens?.verify(secret) : await oauth?.verify(secret, resource);
-      if (!identity) return unauthorized('invalid_token');
+      if (!identity) return challenge(metadata?.href, 'invalid_token');
       return await grant(policy, identity, pat ? undefined : metadata?.href);
     } catch {
       return new Response('Authorization unavailable', { status: 503 });

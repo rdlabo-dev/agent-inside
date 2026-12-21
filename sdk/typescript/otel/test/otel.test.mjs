@@ -151,3 +151,30 @@ test('rejected sink promises never escape the observer', async () => {
   observe({ type: 'run.completed', runId: 'a', status: 'completed', totalTokens: 3 });
   await new Promise(resolve => setImmediate(resolve));
 });
+
+test('completion metrics survive a tracer that cannot start a run', () => {
+  const recorded = [];
+  const emit = openTelemetry({
+    tracer: {
+      startSpan() {
+        throw Error('offline');
+      },
+    },
+    meter: {
+      createHistogram(name) {
+        return {
+          record(seconds) {
+            recorded.push([name, seconds]);
+          },
+        };
+      },
+    },
+  });
+  emit({ type: 'run.started', runId: 'r' });
+  emit({ type: 'tool.completed', runId: 'r', stepId: 1, name: 'stock', status: 'failed', durationMs: 10 });
+  emit({ type: 'run.completed', runId: 'r', status: 'error', durationMs: 50 });
+  assert.deepEqual(recorded, [
+    ['gen_ai.execute_tool.duration', 0.01],
+    ['gen_ai.invoke_agent.duration', 0.05],
+  ]);
+});

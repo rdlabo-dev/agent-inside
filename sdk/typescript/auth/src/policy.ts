@@ -102,14 +102,22 @@ export async function resolveAccess<C extends object>(policy: Policy<C>, princip
   };
 }
 
-export function bearerChallenge(
+export function challenge(
   metadataUrl?: string,
   error?: 'invalid_token' | 'invalid_request' | 'insufficient_scope',
+  scopes?: string,
 ) {
   const fields = [];
   if (metadataUrl) fields.push('resource_metadata="' + metadataUrl + '"');
   if (error) fields.push('error="' + error + '"');
-  return fields.length ? 'Bearer ' + fields.join(', ') : 'Bearer';
+  if (scopes) fields.push('scope="' + scopes + '"');
+  const headers = new Headers({ 'WWW-Authenticate': fields.length ? 'Bearer ' + fields.join(', ') : 'Bearer' });
+  if (error === 'insufficient_scope') {
+    headers.set('Cache-Control', 'no-store');
+    return new Response('Forbidden', { status: 403, headers });
+  }
+  if (error === 'invalid_request') return new Response('Bad Request', { status: 400, headers });
+  return new Response('Unauthorized', { status: 401, headers });
 }
 
 export async function grant<C extends object>(
@@ -120,67 +128,49 @@ export async function grant<C extends object>(
   const { scopes: issued, expiresAt, credentialVersion, resourceIds: selection } = identity;
   const granted = Array.isArray(issued) ? [...issued] : undefined;
   if (!validScopes(granted) || (expiresAt !== undefined && !validExpiry(expiresAt)))
-    return new Response('Unauthorized', {
-      status: 401,
-      headers: { 'WWW-Authenticate': bearerChallenge(metadataUrl, 'invalid_token') },
-    });
+    return challenge(metadataUrl, 'invalid_token');
   const forbidden = () => new Response('Forbidden', { status: 403 });
-  try {
-    // The verifier may reuse its objects while the host resolves current access.
-    if (selection !== undefined && !Array.isArray(selection)) return forbidden();
-    const principal = snapshot(identity.principal);
-    const resourceIds = selection && Object.freeze([...selection]);
-    const current = await resolveAccess(policy, principal);
+  // The verifier may reuse its objects while the host resolves current access.
+  if (selection !== undefined && !Array.isArray(selection)) return forbidden();
+  const principal = snapshot(identity.principal);
+  const resourceIds = selection && Object.freeze([...selection]);
+  const current = await resolveAccess(policy, principal);
+  if (!current || current.credentialVersion !== credentialVersion || !validSelection(current.resourceIds, resourceIds))
+    return forbidden();
+  const available = current.scopes;
+  const scopes = available.filter(scope => granted.includes(scope));
+  const requestScopes = (needed: readonly string[] | undefined) => {
     if (
-      !current ||
-      current.credentialVersion !== credentialVersion ||
-      !validSelection(current.resourceIds, resourceIds)
+      !metadataUrl ||
+      !validScopes(needed) ||
+      !needed.some(scope => !granted.includes(scope)) ||
+      !needed.every(scope => available.includes(scope))
     )
-      return forbidden();
-    const available = current.scopes;
-    const scopes = available.filter(scope => granted.includes(scope));
-    const requestScopes = (needed: readonly string[] | undefined) => {
-      if (
-        !metadataUrl ||
-        !validScopes(needed) ||
-        !needed.some(scope => !granted.includes(scope)) ||
-        !needed.every(scope => available.includes(scope))
-      )
-        return;
-      const requested = [...new Set(needed)].join(' ');
-      return new Response('Forbidden', {
-        status: 403,
-        headers: {
-          'WWW-Authenticate': bearerChallenge(metadataUrl, 'insufficient_scope') + ', scope="' + requested + '"',
-          'Cache-Control': 'no-store',
-        },
-      });
-    };
-    const access = current.access;
-    const context = await access.context({
-      scopes: Object.freeze(scopes),
-      resourceIds,
-    });
-    if (!context || typeof context !== 'object') return forbidden();
-    const stepUp = metadataUrl ? access.stepUp : undefined;
-    return {
-      context,
-      ...(access.consumeApproval && { consumeApproval: access.consumeApproval.bind(access) }),
-      accessVersion: JSON.stringify([
-        principal,
-        current.accessVersion,
-        current.credentialVersion,
-        resourceIds && [...resourceIds].sort(),
-        [...scopes].sort(),
-      ]),
-      ...(stepUp && {
-        async challenge(tool: Tool) {
-          const needed = stepUp.call(access, context, tool);
-          return requestScopes(needed);
-        },
-      }),
-    };
-  } catch {
-    return new Response('Authorization unavailable', { status: 503 });
-  }
+      return;
+    return challenge(metadataUrl, 'insufficient_scope', [...new Set(needed)].join(' '));
+  };
+  const access = current.access;
+  const context = await access.context({
+    scopes: Object.freeze(scopes),
+    resourceIds,
+  });
+  if (!context || typeof context !== 'object') return forbidden();
+  const stepUp = metadataUrl ? access.stepUp : undefined;
+  return {
+    context,
+    ...(access.consumeApproval && { consumeApproval: access.consumeApproval.bind(access) }),
+    accessVersion: JSON.stringify([
+      principal,
+      current.accessVersion,
+      current.credentialVersion,
+      resourceIds && [...resourceIds].sort(),
+      [...scopes].sort(),
+    ]),
+    ...(stepUp && {
+      async challenge(tool: Tool) {
+        const needed = stepUp.call(access, context, tool);
+        return requestScopes(needed);
+      },
+    }),
+  };
 }

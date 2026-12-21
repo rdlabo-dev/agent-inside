@@ -1,8 +1,6 @@
 import type { RequestAccess } from './access.generated.js';
 import { knownKeys } from './options.generated.js';
-import { adapterFor } from './adapter.generated.js';
 import type { Tools, ToolServices, ToolPreview } from '@agent-inside/core';
-import { bindTools } from '@agent-inside/core/tools';
 import type {
   AuthenticatedMcpServer,
   AuthenticatedMcpServerOptions,
@@ -22,11 +20,10 @@ import {
   ProtocolErrorCode,
   McpServer as SdkServer,
   isSpecType,
-  type Tool,
   type ServerContext,
 } from '@modelcontextprotocol/server';
 import { actionError, bounded, failure, result } from './result.js';
-import { inputFields, outputFields } from './schema.js';
+import { compileCatalog } from './catalog.js';
 
 /** Serves portable tools over HTTP using the supplied bearer authenticator. */
 export function createMcpServer<T extends Tools>(options: AuthenticatedMcpServerOptions<T>): AuthenticatedMcpServer;
@@ -55,52 +52,7 @@ export function createMcpServer<T extends Tools>(
     ])
   )
     throw new TypeError('Expected MCP server options with tools');
-  return buildServer(options);
-}
-
-const requestKeys = ['context', 'consumeApproval', 'challenge'];
-const bearerKeys = [...requestKeys, 'accessVersion'];
-function validAccess<C>(access: RequestAccess<C> & { accessVersion?: string }, bearer: boolean) {
-  return (
-    knownKeys(access, bearer ? bearerKeys : requestKeys) &&
-    !!access.context &&
-    typeof access.context === 'object' &&
-    (access.consumeApproval === undefined || typeof access.consumeApproval === 'function') &&
-    (access.challenge === undefined || typeof access.challenge === 'function') &&
-    (!bearer || (typeof access.accessVersion === 'string' && !!access.accessVersion.trim()))
-  );
-}
-
-// The same tagged JSON encoding in both bindings keeps object order and numeric
-// spelling out of the approval match. This key never authorizes a write.
-function canonical(value: unknown): unknown {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    const bytes = new DataView(new ArrayBuffer(8));
-    bytes.setFloat64(0, value || 0);
-    return ['number', bytes.getBigUint64(0).toString(16)];
-  }
-  if (Array.isArray(value)) return ['array', value.map(canonical)];
-  if (value && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value)))
-    return [
-      'object',
-      Object.keys(value)
-        .sort()
-        .map(key => [key, canonical((value as Record<string, unknown>)[key])]),
-    ];
-  throw new TypeError('Approval requires JSON data');
-}
-
-async function approvalKey(version: string, name: string, input: unknown, preview: ToolPreview) {
-  const bytes = new TextEncoder().encode(JSON.stringify(canonical([version, name, input, preview])));
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
-}
-
-function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAuth<ToolServices<T>> }) {
-  const { auth, pageSize, sdk: factory } = options;
-  if (pageSize !== undefined && (!Number.isSafeInteger(pageSize) || pageSize < 1))
-    throw new RangeError('pageSize must be a positive safe integer');
+  const { auth, sdk: factory } = options;
   if ('auth' in options && typeof auth?.authenticate !== 'function') throw new TypeError('Invalid MCP auth');
   const { name, version, title, description, icons, websiteUrl, maxResultBytes = 1048576 } = options;
   const serverInfo = { name, version, title, description, icons, websiteUrl };
@@ -115,44 +67,7 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
   const admitted: number[] = [];
   let oldest = 0;
   const origins = new Set(options.allowedOrigins);
-  const tools =
-    options.tools && typeof options.tools === 'object' && !Array.isArray(options.tools)
-      ? { ...options.tools }
-      : options.tools;
-  const metadata = options.toolMetadata;
-  if (metadata !== undefined) {
-    const registered = new Set(Object.values(tools));
-    for (const [tool, fields] of metadata) {
-      if (
-        !registered.has(tool) ||
-        !knownKeys(fields, ['destructiveHint', 'idempotentHint', 'openWorldHint', 'icons', '_meta'])
-      )
-        throw new TypeError('Expected MCP metadata for a registered tool');
-    }
-  }
-  const catalog = Object.values(bindTools(tools)).map(entry => {
-    const { name, title, description, kind, parameters, outputSchema, enabled } = entry;
-    const hasPreview = 'preview' in entry && typeof entry.preview === 'function';
-    const execute = adapterFor<ToolServices<T>, ToolPreview>(entry);
-    if (!enabled) throw new TypeError('Declare enabled on MCP tool: ' + name);
-    if (!/^[A-Za-z0-9._-]{1,128}$/.test(name)) throw new TypeError('Invalid MCP tool name: ' + name);
-    const { icons, _meta, ...hints } = metadata?.get(tools[name as keyof T]!) ?? {};
-    const action = kind === 'action';
-    const { inputSchema, input } = inputFields(name, parameters);
-    const output = outputFields(outputSchema, action);
-    const tool: Tool = {
-      name,
-      title,
-      icons,
-      _meta,
-      description,
-      inputSchema,
-      outputSchema: output.outputSchema,
-      annotations: { ...hints, readOnlyHint: !action },
-    };
-    if (!isSpecType.Tool(tool)) throw new TypeError('Invalid MCP tool definition: ' + name);
-    return { tool, input, execute, enabled, action, hasPreview, validate: output.validate };
-  });
+  const catalog = compileCatalog(options);
 
   function attach(
     access: McpRequestOptions<T> | Exclude<Awaited<ReturnType<McpAuth<ToolServices<T>>['authenticate']>>, Response>,
@@ -164,10 +79,6 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
     // The host can change a grant between listing, approval and dispatch.
     function currentAccess() {
       return validAccess(access, !!auth);
-    }
-    function visible(entry: (typeof catalog)[number], grant: McpRequestOptions<T>) {
-      if (entry.action && (!grant.consumeApproval || !entry.hasPreview)) return false;
-      return entry.enabled(grant.context);
     }
     const sdk =
       target ??
@@ -190,14 +101,18 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
     });
     function lookup(name: unknown) {
       if (batch) batch.operations++;
-      const operation = currentAccess() && catalog.find(entry => entry.tool.name === name && visible(entry, access));
-      if (!operation) {
-        if (batch && typeof name === 'string' && Object.hasOwn(tools, name)) batch.denied = tools[name]!;
+      const operation = typeof name === 'string' && catalog.get(name);
+      if (!operation || !currentAccess() || !operation.visible(access)) {
+        if (batch && operation) batch.denied = operation.source;
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Unknown tool');
       }
       return operation;
     }
-    async function invoke(operation: (typeof catalog)[number], args: unknown, { mcpReq }: ServerContext) {
+    async function invoke(
+      operation: NonNullable<ReturnType<typeof catalog.get>>,
+      args: unknown,
+      { mcpReq }: ServerContext,
+    ) {
       const now = performance.now();
       if (admitted.length === maxCallsPerSecond && now - admitted[oldest]! < 1000)
         return failure('Tool call rate limit reached. Try again later.');
@@ -205,8 +120,6 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
       oldest = (oldest + 1) % maxCallsPerSecond;
       const { action } = operation;
       const { context, consumeApproval } = access;
-      if (action && (!operation.hasPreview || typeof consumeApproval !== 'function'))
-        throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Unknown tool');
       const responses = mcpReq.inputResponses;
       if (
         action &&
@@ -238,14 +151,14 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
                 !(current instanceof Response) &&
                 validAccess(current, true) &&
                 current.accessVersion === version &&
-                visible(operation, current)
+                operation.visible(current)
               )
                 return;
             } else if (
               currentAccess() &&
               access.context === context &&
               (!action || access.consumeApproval === consumeApproval) &&
-              visible(operation, access)
+              operation.visible(access)
             )
               return;
             throw new Error('Tool permission revoked');
@@ -317,8 +230,8 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
     }
     // Register header schemas for the SDK's pre-dispatch Mcp-Param checks.
     // Use one terminal handler so all tools pass through host middleware.
-    for (const operation of catalog) {
-      if (!operation.input || (request && !visible(operation, access))) continue;
+    for (const operation of catalog.entries) {
+      if (!operation.input || (request && !operation.visible(access))) continue;
       const { name, description } = operation.tool;
       sdk.registerTool(name, { description, inputSchema: operation.input }, (args, ctx) =>
         invoke(lookup(name), args, ctx),
@@ -329,24 +242,7 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
     );
     server.setRequestHandler('tools/list', ({ params }) => {
       if (batch) batch.operations++;
-      const offered = currentAccess() ? catalog.filter(entry => visible(entry, access)) : [];
-      const cursor = params?.cursor;
-      const offset = cursor === undefined ? 0 : Number(cursor);
-      if (
-        cursor !== undefined &&
-        (!pageSize ||
-          !Number.isSafeInteger(offset) ||
-          offset <= 0 ||
-          offset >= offered.length ||
-          offset % pageSize ||
-          String(offset) !== cursor)
-      )
-        throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Invalid cursor');
-      const end = pageSize ? offset + pageSize : offered.length;
-      return {
-        tools: offered.slice(offset, end).map(({ tool }) => tool),
-        ...(end < offered.length && { nextCursor: String(end) }),
-      };
+      return catalog.list(currentAccess() ? access : undefined, params?.cursor);
     });
     return sdk;
   }
@@ -380,4 +276,43 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
     return sdk;
   };
   return { handle, register };
+}
+
+const requestKeys = ['context', 'consumeApproval', 'challenge'];
+const bearerKeys = [...requestKeys, 'accessVersion'];
+function validAccess<C>(access: RequestAccess<C> & { accessVersion?: string }, bearer: boolean) {
+  return (
+    knownKeys(access, bearer ? bearerKeys : requestKeys) &&
+    !!access.context &&
+    typeof access.context === 'object' &&
+    (access.consumeApproval === undefined || typeof access.consumeApproval === 'function') &&
+    (access.challenge === undefined || typeof access.challenge === 'function') &&
+    (!bearer || (typeof access.accessVersion === 'string' && !!access.accessVersion.trim()))
+  );
+}
+
+// The same tagged JSON encoding in both bindings keeps object order and numeric
+// spelling out of the approval match. This key never authorizes a write.
+function canonical(value: unknown): unknown {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const bytes = new DataView(new ArrayBuffer(8));
+    bytes.setFloat64(0, value || 0);
+    return ['number', bytes.getBigUint64(0).toString(16)];
+  }
+  if (Array.isArray(value)) return ['array', value.map(canonical)];
+  if (value && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value)))
+    return [
+      'object',
+      Object.keys(value)
+        .sort()
+        .map(key => [key, canonical((value as Record<string, unknown>)[key])]),
+    ];
+  throw new TypeError('Approval requires JSON data');
+}
+
+async function approvalKey(version: string, name: string, input: unknown, preview: ToolPreview) {
+  const bytes = new TextEncoder().encode(JSON.stringify(canonical([version, name, input, preview])));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
 }

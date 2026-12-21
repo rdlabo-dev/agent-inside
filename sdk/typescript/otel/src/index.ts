@@ -46,8 +46,10 @@ export function openTelemetry(options: { tracer?: Tracer; meter?: Meter } = {}):
   const name = '@agent-inside/otel';
   const tracer = options.tracer ?? optional(() => trace.getTracer(name));
   const meter = options.meter ?? optional(() => metrics.getMeter(name));
-  const runsDuration = optional(() => meter?.createHistogram('gen_ai.invoke_agent.duration', { unit: 's' }));
-  const toolsDuration = optional(() => meter?.createHistogram('gen_ai.execute_tool.duration', { unit: 's' }));
+  const duration = {
+    invoke_agent: optional(() => meter?.createHistogram('gen_ai.invoke_agent.duration', { unit: 's' })),
+    execute_tool: optional(() => meter?.createHistogram('gen_ai.execute_tool.duration', { unit: 's' })),
+  };
   const runs = new Map<string, ActiveRun>();
 
   function record(event: AgentEvent) {
@@ -67,49 +69,41 @@ export function openTelemetry(options: { tracer?: Tracer; meter?: Meter } = {}):
       return;
     }
     const run = runs.get(runId);
-    if (event.type === 'run.completed') {
-      runs.delete(runId);
-      if (run) {
-        for (const span of run.steps.values()) finish(span, 'cancelled', timestamp);
-        if (event.totalTokens !== null) optional(() => run.span.setAttribute('agent.tokens', event.totalTokens));
-        finish(run.span, event.status, timestamp, event.errorCode);
-      }
+    // A metric needs only the completion event, even if tracing is unavailable.
+    if (event.type === 'run.completed' || event.type === 'tool.completed') {
+      const operation = event.type === 'run.completed' ? 'invoke_agent' : 'execute_tool';
       optional(() =>
-        runsDuration?.record(
+        duration[operation]?.record(
           event.durationMs / 1000,
           {
-            'gen_ai.operation.name': 'invoke_agent',
+            'gen_ai.operation.name': operation,
+            ...(event.type === 'tool.completed' && { 'gen_ai.tool.name': event.name }),
+            ...(event.status === 'failed' && { 'error.type': 'failed' }),
             ...(event.status === 'error' && { 'error.type': event.errorCode ?? 'error' }),
           },
           run?.context,
         ),
       );
+    }
+    if (!run) return;
+    if (event.type === 'run.completed') {
+      runs.delete(runId);
+      for (const span of run.steps.values()) finish(span, 'cancelled', timestamp);
+      if (event.totalTokens !== null) optional(() => run.span.setAttribute('agent.tokens', event.totalTokens));
+      finish(run.span, event.status, timestamp, event.errorCode);
       return;
     }
     if (event.type === 'stage.completed' || event.type === 'tool.completed') {
-      const span = run?.steps.get(event.stepId);
-      run?.steps.delete(event.stepId);
+      const span = run.steps.get(event.stepId);
+      run.steps.delete(event.stepId);
       if (span && event.type === 'stage.completed') {
         optional(() => span.setAttribute('agent.tokens', event.tokens));
         if (event.model) optional(() => span.setAttribute('gen_ai.request.model', event.model!));
       }
       if (span) finish(span, event.status, timestamp);
-      if (event.type === 'tool.completed') {
-        optional(() =>
-          toolsDuration?.record(
-            event.durationMs / 1000,
-            {
-              'gen_ai.operation.name': 'execute_tool',
-              'gen_ai.tool.name': event.name,
-              ...(event.status === 'failed' && { 'error.type': 'failed' }),
-            },
-            run?.context,
-          ),
-        );
-      }
       return;
     }
-    if (run && tracer && (event.type === 'stage.started' || event.type === 'tool.started')) {
+    if (tracer && (event.type === 'stage.started' || event.type === 'tool.started') && !run.steps.has(event.stepId)) {
       const parent = event.parentStepId && run.steps.get(event.parentStepId);
       const base = parent ? trace.setSpan(run.context, parent) : run.context;
       const operation = event.type === 'stage.started' ? 'agent.' + event.stage : 'execute_tool ' + event.name;
