@@ -115,11 +115,11 @@ includes both fields and a numeric `status`. Handle the code directly.
 | 422 | `exhausted` | Ask for clarification or review the step limit. |
 | 429 | `budget_exceeded` | Check the available allowance. |
 | 429 | `rate_limited` | Wait before trying again. |
+| 499 | `cancelled` | The turn deadline expired. Check for a dispatched write before retrying. |
 | 503 | `unavailable` | Check provider availability. |
 | 500 | `internal_error` | Inspect the application and check for a pending operation before retrying. |
 
-An unknown ID and a conversation belonging to an unknown conversation both
-return 404. An application exception such as a storage permission failure
+A blank or unknown conversation ID returns 404 and clears the session ID. An application exception such as a storage permission failure
 returns 500 without disclosing the exception message. Keep the session ID
 on these failures so the host can check for a pending decision.
 

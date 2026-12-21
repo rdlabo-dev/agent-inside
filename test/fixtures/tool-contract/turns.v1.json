@@ -150,6 +150,17 @@
       "storage": "stored"
     },
     {
+      "id": "revoked-decisions",
+      "script": "booking",
+      "expected": {
+        "approve": "thread_not_found",
+        "decline": "thread_not_found",
+        "preserved": true,
+        "replay": "thread_not_found",
+        "writes": []
+      }
+    },
+    {
       "id": "approve",
       "expected": {
         "status": "completed",

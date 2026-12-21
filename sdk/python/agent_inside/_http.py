@@ -7,6 +7,7 @@ from typing import Literal
 
 from ._http_errors import HTTP_ERRORS
 from ._thread import _valid_decision
+from ._utils import _TurnTimeout
 
 # The Python journal additionally distinguishes a stale record revision.
 _ERRORS = {**HTTP_ERRORS, "version_conflict": (409, "The record changed. Request a fresh preview.")}
@@ -97,11 +98,12 @@ async def handle(
         return error("invalid_request")
     if not isinstance(body, dict):
         return error("invalid_request")
+    if isinstance(thread_id, str) and not thread_id.strip():
+        return error("thread_not_found")
     decision = set(body) == {"interruptId", "approved"}
     if decision:
         if (
             not isinstance(thread_id, str)
-            or not thread_id.strip()
             or not self._operations.supports_approvals
             or output is not None
             or not _valid_decision(body["interruptId"], body["approved"])
@@ -168,6 +170,8 @@ async def handle(
             initial.append(event["type"])
             if event["type"] != "run.started":
                 break
+    except _TurnTimeout:
+        return error("cancelled")
     except Exception:
         return error("internal_error")
 
@@ -186,6 +190,8 @@ async def handle(
                     else:
                         yield _event("reply", public(result))
                     return
+        except _TurnTimeout:
+            yield _stream_error("cancelled")
         except Exception:
             yield _stream_error("internal_error")
 

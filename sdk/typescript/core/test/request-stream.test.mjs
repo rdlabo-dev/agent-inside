@@ -1,3 +1,4 @@
+import recovery from '../../../../test/fixtures/http-recovery.json' with { type: 'json' };
 import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import { lockedStore } from './action-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -42,15 +43,27 @@ test('a host session commits the first ID before streaming and drops stale IDs w
   const next = await send();
   assert.match(next.headers.get('content-type'), /event-stream/);
   assert.ok((await next.text()).includes(session.threadId));
-  session.threadId = crypto.randomUUID();
-  assert.equal((await send()).status, 404);
-  assert.deepEqual(session, {});
+  for (const key of [...recovery.staleIds, crypto.randomUUID()]) {
+    session.threadId = key;
+    const response = await send();
+    assert.deepEqual({ status: response.status, code: (await response.json()).code }, recovery.missing);
+    assert.deepEqual(session, {});
+  }
   assert.equal(reads, 2);
   await assert.rejects(agent.handle(post(), { ...settings, threadId: null }), TypeError);
   const invalid = post();
   invalid.headers.delete('content-type');
   assert.equal((await agent.handle(invalid, settings)).status, 415);
   assert.deepEqual(session, {});
+});
+
+test('a turn deadline cancels the HTTP request', async () => {
+  const agent = inventoryAgent(sdkOptions(localProvider));
+  const response = await agent.handle(post(), {
+    ...options(() => new Promise(resolve => setTimeout(resolve, 100, 12))),
+    limits: { timeoutMs: 20 },
+  });
+  assert.deepEqual({ status: response.status, code: (await response.json()).code }, recovery.deadline);
 });
 
 test('the client receives progress before the read finishes and the same public reply as JSON', async () => {

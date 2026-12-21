@@ -1,0 +1,5 @@
+{
+  "staleIds": ["", "   ", "stale"],
+  "missing": { "status": 404, "code": "thread_not_found" },
+  "deadline": { "status": 499, "code": "cancelled" }
+}
