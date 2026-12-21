@@ -5,6 +5,11 @@ pub const MAX_SUMMARY_LENGTH: usize = 1200;
 pub const MAX_STATEMENTS: usize = 8;
 pub const MAX_STATEMENT_LENGTH: usize = 1024;
 
+// A checkpoint must save at least one byte after escaping the draft.
+pub fn summary_space(before: usize, empty: usize) -> usize {
+    before.saturating_sub(empty).saturating_sub(1)
+}
+
 pub fn summary_target(available: usize) -> usize {
     if available == 0 {
         0
@@ -85,6 +90,9 @@ mod tests {
 
     #[test]
     fn only_advance_with_smaller_handoffs() {
+        assert_eq!(summary_space(2, 3), 0);
+        assert_eq!(summary_space(2, 1), 0);
+        assert_eq!(summary_space(3, 1), 1);
         assert!(!admit(false, 2, 1));
         assert!(!admit(true, 2, 2));
         assert!(admit(true, 2, 1));

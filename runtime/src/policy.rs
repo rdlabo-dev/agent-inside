@@ -39,10 +39,29 @@ pub fn reconcile(status: Option<&str>) -> Resolution {
     }
 }
 
+#[cfg(any(test, all(not(target_arch = "wasm32"), not(feature = "python"))))]
+pub fn host_policy() -> serde_json::Value {
+    use crate::signals::SIGNALS;
+    serde_json::json!({
+        "batchBytes": crate::compaction::BATCH_BYTES,
+        "recentTurns": crate::compaction::RECENT_TURNS,
+        "maxSummaryLength": crate::compaction::MAX_SUMMARY_LENGTH,
+        "maxStatements": crate::compaction::MAX_STATEMENTS,
+        "maxStatementLength": crate::compaction::MAX_STATEMENT_LENGTH,
+        "defaultSteps": DEFAULT_STEPS,
+        "tiers": crate::routing::TIERS,
+        "minConfidence": crate::tiers::MIN_CONFIDENCE,
+        "classifierMessageUtf16": 512,
+        "defaultRetries": DEFAULT_RETRIES,
+        "maxSteps": u32::MAX,
+        "defaultParallelReads": crate::limits::DEFAULT_PARALLEL_READS,
+        "failures": SIGNALS.iter().map(|s| s.0).collect::<Vec<_>>(),
+    })
+}
+
 #[cfg(test)]
 mod export {
     use super::*;
-    use crate::signals::SIGNALS;
     use serde_json::{Value, json};
 
     fn table<T: Copy + Serialize>(keys: &[T], f: impl Fn(T) -> Value) -> Value {
@@ -78,20 +97,7 @@ mod export {
                 "// Generated from runtime/src/prompts.json. Run UPDATE_TURN_POLICY=1 cargo test typescript_policy.\nexport const reviews = {{\n{reviews}}} as const;\nexport default {prompts};\n"
             ),
         );
-        let policy = json!({
-            "recentTurns": crate::compaction::RECENT_TURNS,
-            "maxSummaryLength": crate::compaction::MAX_SUMMARY_LENGTH,
-            "maxStatements": crate::compaction::MAX_STATEMENTS,
-            "maxStatementLength": crate::compaction::MAX_STATEMENT_LENGTH,
-            "defaultSteps": DEFAULT_STEPS,
-            "tiers": crate::routing::TIERS,
-            "minConfidence": crate::tiers::MIN_CONFIDENCE,
-            "classifierMessageUtf16": 512,
-            "defaultRetries": DEFAULT_RETRIES,
-            "maxSteps": u32::MAX,
-            "defaultParallelReads": crate::limits::DEFAULT_PARALLEL_READS,
-            "failures": SIGNALS.iter().map(|s| s.0).collect::<Vec<_>>(),
-        });
+        let policy = host_policy();
         check("../sdk/typescript/core/src/loop/policy.ts", policy);
         check_source(
             "../sdk/python/agent_inside/_limits.py",

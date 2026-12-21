@@ -12,14 +12,13 @@ fn names(fields: &Value) -> Option<String> {
     )
 }
 
-// The catalog and reviewer use the same eligibility rule before any size limits.
-pub fn comparable(count: usize, public_output: bool) -> bool {
-    count > 1 && public_output
-}
-
 pub fn summarize(input: &str) -> Option<String> {
     let reads: Vec<Value> = serde_json::from_str(input).ok()?;
-    if !comparable(reads.len(), reads.iter().any(|read| !read[2].is_null())) {
+    if !crate::engine::comparable_reads(
+        true,
+        reads.len(),
+        reads.iter().any(|read| !read[2].is_null()),
+    ) {
         return None;
     }
     let mut lines = Vec::new();

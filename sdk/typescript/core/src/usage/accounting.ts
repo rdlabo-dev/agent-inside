@@ -1,3 +1,4 @@
+import { Admission } from '../loop/abi.js';
 import { policy } from '../wasm.js';
 import { amount } from './decimal.js';
 import type { Observation } from '../conversation/observation.js';
@@ -25,10 +26,11 @@ export function usageLedger(observation: Observation, limitTokens?: number) {
   const { meter } = observation;
   // Admission only. Always account for the complete response that crossed
   // the threshold, including work completed during cancellation.
-  function canStart() {
-    if (limitTokens !== undefined && policy().token_stop(meter.totalTokens ?? NaN, limitTokens))
-      observation.budgetStopped = true;
-    return !observation.budgetStopped;
+  function canStart(hasSteps = true) {
+    if (hasSteps && limitTokens === undefined) return !observation.budgetStopped;
+    const admission = policy().admission(hasSteps, meter.totalTokens ?? NaN, limitTokens ?? NaN);
+    if (admission === Admission.Budget) observation.budgetStopped = true;
+    return admission === Admission.Allow && !observation.budgetStopped;
   }
   let difficulty: Tier | undefined;
   const samples: Sample[] = [];

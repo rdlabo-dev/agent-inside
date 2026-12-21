@@ -128,7 +128,11 @@ impl Turn {
     }
 
     pub fn can_classify(&self) -> bool {
-        matches!(self.phase, Phase::Start) && self.flow.remaining > 0 && !self.usage.exhausted()
+        matches!(self.phase, Phase::Start) && self.start_stop().is_none()
+    }
+
+    fn start_stop(&self) -> Option<limits::Stop> {
+        limits::stop(self.flow.remaining > 0, self.usage.exhausted())
     }
 
     fn set_limits(&mut self, tokens: Option<u64>, reads: Option<u64>) -> Result<(), &'static str> {
@@ -625,9 +629,18 @@ impl Turn {
 
         // Account for the full response before accepting a proposal.
         // An existing approval can resume or reconcile without model work.
-        if (matches!(self.phase, Phase::Start) || provider) && self.usage.exhausted() {
+        let stop = match self.phase {
+            Phase::Start => self.start_stop(),
+            _ if provider && self.usage.exhausted() => Some(limits::Stop::Budget),
+            _ => None,
+        };
+        if let Some(stop) = stop {
+            let reason = match stop {
+                limits::Stop::Steps => "max_steps",
+                limits::Stop::Budget => "budget_exceeded",
+            };
             self.phase = Phase::End;
-            return Ok(json!({"stop":"budget_exceeded"}));
+            return Ok(json!({"stop":reason}));
         }
         // The provider retry gate owns failures. A correction must never
         // authorize another attempt after an unrecoverable failure.

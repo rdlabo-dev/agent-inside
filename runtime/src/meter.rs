@@ -30,7 +30,7 @@ pub extern "C" fn temporary() -> usize {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn comparable_reads(only_reads: bool, count: usize, public_output: bool) -> bool {
-    only_reads && crate::read_summaries::comparable(count, public_output)
+    crate::engine::comparable_reads(only_reads, count, public_output)
 }
 
 #[unsafe(no_mangle)]

@@ -1,5 +1,4 @@
 import prompts from '../loop/prompts.js';
-import { batchBytes } from '../loop/abi.js';
 import { policy as runtimePolicy } from '../wasm.js';
 import policy from '../loop/policy.js';
 
@@ -32,7 +31,8 @@ export interface Memory {
   batch?: { through: string; turns: string[]; ids: string[] };
 }
 
-export const recentTurns = policy.recentTurns;
+export const { recentTurns } = policy;
+const { batchBytes } = policy;
 
 const encoder = new TextEncoder();
 
@@ -110,9 +110,10 @@ export function measureHandoff(memory: Memory, candidate: Checkpoint, beforeByte
 // measures the reviewed candidate, including any changes to those statements.
 export function summaryInstructions(memory: Memory, through: string, beforeBytes: number) {
   const afterBytes = handoffBytes(memory, { ...memory.checkpoint, through, summary: '' });
-  const available = beforeBytes - afterBytes - 1;
-  if (available < 1) return;
-  const target = runtimePolicy().turn_summary_target(available);
+  const core = runtimePolicy();
+  const available = core.turn_summary_space(beforeBytes, afterBytes);
+  if (!available) return;
+  const target = core.turn_summary_target(available);
   return prompts.handoff.instructions.replace('{target}', String(target)).replace('{available}', String(available));
 }
 

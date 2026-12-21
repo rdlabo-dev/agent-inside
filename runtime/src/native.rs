@@ -89,12 +89,47 @@ pub unsafe extern "C" fn turn_can_classify(handle: *const TurnHandle) -> bool {
     unsafe { handle.as_ref() }.is_some_and(|h| h.turn.can_classify())
 }
 
+// Automatic routing is optional. Explicit callbacks use turn_can_classify.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn turn_auto_classify(
+    handle: *const TurnHandle,
+    single_model: bool,
+    public_output: bool,
+    steered: bool,
+) -> bool {
+    let Some(handle) = (unsafe { handle.as_ref() }) else {
+        return false;
+    };
+    if !handle.turn.can_classify() {
+        return false;
+    }
+    let tools = &handle.turn.catalog;
+    let reads = tools.iter().filter(|t| t.kind == super::Kind::Read).count();
+    let keep = super::engine::comparable_reads(reads == tools.len(), reads, public_output);
+    super::engine::classify_turn(true, single_model, reads > 0, keep, steered)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn turn_policy() -> *const c_char {
+    static POLICY: std::sync::LazyLock<CString> = std::sync::LazyLock::new(|| {
+        let prompts: serde_json::Value =
+            serde_json::from_str(include_str!("prompts.json")).unwrap();
+        let mut policy = super::policy::host_policy();
+        for key in ["classification", "handoff"] {
+            policy[key] = prompts[key].clone();
+        }
+        CString::new(policy.to_string()).unwrap()
+    });
+    POLICY.as_ptr()
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn turn_usage(handle: *mut TurnHandle) -> *const c_char {
     let Some(handle) = (unsafe { handle.as_mut() }) else {
         return ptr::null();
     };
-    let usage = handle.turn.usage.summary();
+    let mut usage = handle.turn.usage.summary();
+    usage["attempts"] = serde_json::json!(handle.turn.usage.attempts);
     output(handle, usage.to_string())
 }
 
@@ -126,6 +161,25 @@ pub unsafe extern "C" fn turn_close(handle: *mut TurnHandle) {
     if !handle.is_null() {
         // The owner hands back exactly the allocation from turn_open.
         drop(unsafe { Box::from_raw(handle) });
+    }
+}
+
+#[test]
+fn automatic_classification_preserves_comparable_read_choices() {
+    let params = crate::tool::parameters(&[]);
+    let catalog = serde_json::json!([
+        {"name":"a","kind":"read","parameters":params},
+        {"name":"b","kind":"read","parameters":params}
+    ])
+    .to_string();
+    // SAFETY: the catalog lives through turn_open and the handle is closed once.
+    unsafe {
+        let turn = turn_open(1, catalog.as_ptr().cast(), catalog.len());
+        assert!(!turn.is_null());
+        assert!(!turn_auto_classify(turn, true, true, false));
+        assert!(turn_auto_classify(turn, true, false, false));
+        assert!(turn_can_classify(turn));
+        turn_close(turn);
     }
 }
 
