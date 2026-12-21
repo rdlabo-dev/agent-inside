@@ -34,8 +34,8 @@ Authenticate and handle an MCP request.
 
 ### McpAuth
 
-Resolves bearer credentials to a tool context or an HTTP response.
-Change `accessVersion` whenever effective access changes.
+Resolve bearer credentials to a current tool context or an HTTP denial.
+Pass this verifier to createMcpServer. Change accessVersion whenever effective access changes.
 
 #### Type Parameters
 
@@ -51,7 +51,7 @@ Change `accessVersion` whenever effective access changes.
 authenticate(request: Request): Promise<Response | AuthenticatedAccess<C> & object>;
 ```
 
-Resolve MCP request credentials or return an authentication response.
+Check credentials and resolve access for this request.
 
 ###### Parameters
 

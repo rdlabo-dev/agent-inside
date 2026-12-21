@@ -144,7 +144,9 @@ const { id, secret } = await auth.tokens.issue({
 
 Show the secret once. Persist the complete token record by digest with
 `get`, `put`, `delete` and `list`. Use consistent reads after revocation.
-Use `auth.tokens.list(principal)` and `auth.tokens.revoke(principal, id)`.
+Use `auth.tokens.list(principal)` to display the label, scopes, selected
+resource IDs (if any) and expiry. Pass the returned ID to
+`auth.tokens.revoke(principal, id)`. Only the store sees the full record.
 
 ## Moving an existing deployment
 

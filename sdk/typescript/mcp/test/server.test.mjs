@@ -81,6 +81,7 @@ test('modern HTTP preserves explicit null in structured results', async t => {
 test('server registration requires tools and rejects invalid metadata', () => {
   assert.throws(() => createMcpServer({ name: 'shop', version: '1' }), /tools/);
   const base = { name: 'shop', version: '1', tools: { stock: read(() => null) } };
+  assert.throws(() => createMcpServer({ name: base.name, tools: base.tools }), /server information/);
   for (const entry of [
     [base.tools.stock, { title: 'Duplicate' }],
     [read(() => null), { openWorldHint: false }],
