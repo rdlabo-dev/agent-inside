@@ -13,7 +13,7 @@ code point boundaries for generation.
 
 The [review loop](../../sdk/typescript/core/src/loop/decisions.ts) checks
 each draft against the source, including corrections and dated facts.
-A draft must be nonempty and at most 1,200 UTF-16 code units. Each part
+A draft must be nonempty and at most 1,200 Unicode code points. Each part
 needs an explicit acceptance. A rejection, cancellation or exhausted
 allowance leaves the previous checkpoint in place.
 
@@ -27,6 +27,19 @@ even if the draft would shrink history. An incomplete fragment has no
 whole-handoff measurement. These sizes cover history alone. Even a rejected
 candidate incurs [usage](usage.md). Keep policy and exact record IDs in
 your application. A summary may omit a detail.
+
+## Snapshot compatibility
+
+The shape stays at `schemaVersion: 1`. A checkpoint can retain eight distinct
+user constraints of up to 1,024 Unicode code points each. For example, 513
+🍷 characters fit now but take 1,026 UTF-16 code units. Earlier builds
+can reject that snapshot with `Invalid thread snapshot`.
+
+Keep each thread on one build during a rolling upgrade. Use separate
+storage namespaces for the two versions. Before rolling back, drain pending
+approvals and reconcile uncertain writes on the build that owns them.
+Keep the newer snapshots isolated and start fresh threads on the older
+build. Do not truncate constraints or restore a stale approval to retry a write.
 
 ## When generation can retry
 
