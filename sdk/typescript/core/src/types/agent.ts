@@ -89,7 +89,7 @@ type Resume<C, O, R = Pick<O, keyof O & ('context' | 'signal' | 'limits' | 'onEv
     ...args: Args<C, PendingOptions<O>>
   ): Promise<import('./wire.js').Interrupt | { status: 'outcome_unknown'; interruptId: string } | undefined>;
   /**
-   * With interrupts enabled, submit the user's decision for a pending action.
+   * Submit the person’s decision for the exact preview shown. Check actionStatus before reporting a change.
    * @param input - The pending interrupt ID and the user’s approval or refusal.
    * @param args - Turn options. Supply context when required by your tools.
    * @since 0.1.0
@@ -116,7 +116,7 @@ export type Thread<C extends object = object, E extends Mode = undefined> = RunM
   ThreadMethods<C, ThreadRunOptions<C>, E>;
 type Http<C, O> = {
   /**
-   * Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
+   * Handle a single POST. Pass a server session to remember a conversation. Versioned actions always use storage.
    * @param request - A message or an explicit decision for a pending action on an existing thread. Request text/event-stream for progress events.
    * @param args - Turn options. Supply context when required by your tools.
    * @since 0.3.0

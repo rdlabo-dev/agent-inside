@@ -50,20 +50,28 @@ type Completed<T> = [T] extends [never]
       toResponse<B>(options: Projection<T, B>): Response;
     };
 
-/** Inspect finishReason to distinguish a completed reply, a pending decision or a stopped run. */
+/** Show interrupt when present. Only actionStatus of "completed" confirms a write. Use finishReason for the turn itself. */
 export type RunResult<T = never, I extends string | null = string | null> = TurnDetails<I> &
   (
-    | ({ finishReason: 'completed'; errorCode?: never; actionStatus?: ResponseMetadata['actionStatus'] } & Completed<T>)
+    | ({
+        finishReason: 'completed';
+        interrupt?: never;
+        errorCode?: never;
+        actionStatus?: ResponseMetadata['actionStatus'];
+      } & Completed<T>)
     | (I extends null
         ? never
         : {
             finishReason: 'interrupted';
             threadId: string;
             interrupt: Interrupt;
+            actionStatus?: never;
             errorCode?: never;
           } & PublicResponse)
     | ({
         finishReason: Exclude<FinishReason, 'completed' | 'interrupted'>;
+        interrupt?: never;
+        actionStatus?: never;
         errorCode: AgentErrorCode;
       } & PublicResponse)
   );

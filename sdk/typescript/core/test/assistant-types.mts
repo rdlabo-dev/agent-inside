@@ -473,14 +473,15 @@ const _transformedRead = portable({ ...checkedRead, execute: () => '2' });
 portable({ ...checkedRead, outputSchema: z.string(), execute: () => '2' }) satisfies typeof _transformedRead;
 // @ts-expect-error The executor must produce valid schema input.
 portable({ ...checkedRead, execute: () => 2 });
-// @ts-expect-error Actions require an explicit public projection.
-portable({
+const unprojectedAction = {
   ...checkedRead,
   kind: ToolKind.Action,
   approval: 'not_required',
   execute: () => 'private',
   outputSchema: z.object({}),
-});
+} as const;
+// @ts-expect-error Actions require an explicit public projection.
+portable(unprojectedAction);
 // @ts-expect-error Proposals never execute.
 portable({ ...checkedRead, kind: ToolKind.Proposal });
 const outputShape = z.object({ n: z.number() });

@@ -2,61 +2,6 @@
 
 Generated from source comments by `npm run api:update`.
 
-[Full @agent-inside/auth reference](reference/auth/README.md)
-
-## @agent-inside/auth
-
-### Values
-
-- `createAuth` OAuth discovery and personal tokens are exposed only when configured.
-  - `authenticate` Check credentials and resolve access for this request.
-  - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
-  - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
-  - `metadata` Return the protected resource metadata response.
-  - `tokens.issue` Issue a personal token within the current grant and selected resources.
-  - `tokens.list` List personal tokens for this principal and resource.
-  - `tokens.revoke` Remove a token only when it belongs to this principal and resource.
-
-### Types
-
-- `Access` Resolve current access once per request. Supplying resourceIds requires an explicit selection.
-  - `context` Bind application services only after narrowing the grant. Return null to deny.
-  - `stepUp` Only identify operations this member may discover and obtain through additional OAuth consent.
-  - `consumeApproval` Use an existing approval journal. Core still requires confirmation when no approval is available.
-- `AuthOptions` Configures an HTTPS resource with a personal token store, an OAuth verifier, or both.
-  - `authorize` Return null when the membership is revoked.
-  - `authorize().context` Bind application services only after narrowing the grant. Return null to deny.
-  - `authorize().stepUp` Only identify operations this member may discover and obtain through additional OAuth consent.
-  - `authorize().consumeApproval` Use an existing approval journal. Core still requires confirmation when no approval is available.
-  - `storage.get` Look up a personal token by ID.
-  - `storage.put` Persist the personal token record.
-  - `storage.delete` Revoke a personal token by ID.
-  - `storage.list` List the personal tokens belonging to this principal.
-  - `oauth.verify` Use the issuer SDK to validate signature, issuer, expiration and resource.
-- `Grant` Access shared by the current membership and this credential.
-- `Identity` Snapshot taken by the issuer at consent.
-- `OAuthVerifier` Verifies OAuth bearer tokens for the requested resource and returns the identity recorded at consent.
-  - `verify` Use the issuer SDK to validate signature, issuer, expiration and resource.
-- `PersonalToken` Stored credential metadata, including the owning resource.
-- `Principal` Verified user and stable, application-defined identity fields. Supply identifiers only.
-- `ResourceAuth` Resolve bearer credentials to a current tool context or an HTTP denial. Pass this verifier to createMcpServer. Change accessVersion whenever effective access changes.
-  - `authenticate` Check credentials and resolve access for this request.
-  - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
-  - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
-- `TokenInput` Requests a personal token for one principal with a nonempty scope set.
-- `TokenStore` Persists personal tokens by digest and lists credentials for the specified principal.
-  - `get` Look up a personal token by ID.
-  - `put` Persist the personal token record.
-  - `delete` Revoke a personal token by ID.
-  - `list` List the personal tokens belonging to this principal.
-
-## @agent-inside/auth/cloudflare
-
-### Values
-
-- `cloudflare` Verify OAuth tokens through a private Cloudflare Service Binding. Pass the result to createAuth as oauth. Store credentialVersion, selected principal identifiers and resourceIds in props at consent.
-  - `verify` Use the issuer SDK to validate signature, issuer, expiration and resource.
-
 [Full @agent-inside/core reference](reference/core/README.md)
 
 ## @agent-inside/core
@@ -71,7 +16,7 @@ Generated from source comments by `npm run api:update`.
 - `errorMessage` Return the default display message for an agent error code.
 - `memoryThreadStore` Keep up to 100 conversations by default, evicting the least recently saved when full.
 - `readAgentRequest` Parse a JSON or multipart message and untrusted body fields. Authenticate and limit body size first.
-- `tool` Declare a portable read, proposal or confirmed action. The map key supplies its name.
+- `tool` Declare a portable read, proposal or confirmed action. The map key supplies its name. Register an existing read. Its argument is the object parsed by inputSchema.
 
 ### Types
 
@@ -80,14 +25,14 @@ Generated from source comments by `npm run api:update`.
 - `Agent` Run individual turns, handle HTTP requests or continue a conversation through a thread.
   - `run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
   - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
-  - `handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
+  - `handle` Handle a single POST. Pass a server session to remember a conversation. Versioned actions always use storage.
   - `thread` Allocate a handle without saving, or reopen an ID authorized by the application.
 - `AgentEvent` A sequenced observation delivered to the host's onEvent callback during a run.
 - `AgentInput` A user message supplied as plain text or an ordered sequence of text and media parts.
 - `AgentOf` Infer required services and approval capabilities from the agent options.
   - `run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
   - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
-  - `handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
+  - `handle` Handle a single POST. Pass a server session to remember a conversation. Versioned actions always use storage.
   - `thread` Allocate a handle without saving, or reopen an ID authorized by the application.
 - `AgentOptions` Configure an AI SDK model or a direct transport with the same application tools.
   - `storage.withLock` Hold a shared, exclusive lock for the entire read, execution and commit. Run work exactly once.
@@ -107,7 +52,7 @@ Generated from source comments by `npm run api:update`.
 - `RunEvent` A streamed progress update or the final run.completed event carrying the result.
 - `RunOptions` Settings for a single turn.
   - `onEvent` Observe events from this turn as they occur.
-- `RunResult` Inspect finishReason to distinguish a completed reply, a pending decision or a stopped run.
+- `RunResult` Show interrupt when present. Only actionStatus of "completed" confirms a write. Use finishReason for the turn itself.
   - `toResponse` Convert the turn result to an HTTP response. Project structured output before returning it in an HTTP response.
 - `StreamedRun` A running turn with optional progress events, controls and an independently awaitable result.
   - `toResponse` Consume the events as an HTTP stream. For structured output, serialize only fields the client may see.
@@ -117,7 +62,7 @@ Generated from source comments by `npm run api:update`.
   - `run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
   - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
   - `pending` Inspect a live approval without running a model or tool. A claimed write may only be reconciled.
-  - `resume` With interrupts enabled, submit the user's decision for a pending action.
+  - `resume` Submit the person’s decision for the exact preview shown. Check actionStatus before reporting a change.
 - `ThreadRunOptions` Settings for one turn on a thread that already holds its ID.
   - `onEvent` Observe events from this turn as they occur.
 - `ThreadStore` Persist serialized conversations under the full opaque key. Durable execution also requires an exclusive lock.
@@ -211,6 +156,61 @@ Generated from source comments by `npm run api:update`.
 ### Values
 
 - `vercelDecisions` Classify and review through the Vercel Gateway Decisions API.
+
+[Full @agent-inside/auth reference](reference/auth/README.md)
+
+## @agent-inside/auth
+
+### Values
+
+- `createAuth` OAuth discovery and personal tokens are exposed only when configured.
+  - `authenticate` Check credentials and resolve access for this request.
+  - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
+  - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
+  - `metadata` Return the protected resource metadata response.
+  - `tokens.issue` Issue a personal token within the current grant and selected resources.
+  - `tokens.list` List personal tokens for this principal and resource.
+  - `tokens.revoke` Remove a token only when it belongs to this principal and resource.
+
+### Types
+
+- `Access` Resolve current access once per request. Supplying resourceIds requires an explicit selection.
+  - `context` Bind application services only after narrowing the grant. Return null to deny.
+  - `stepUp` Only identify operations this member may discover and obtain through additional OAuth consent.
+  - `consumeApproval` Use an existing approval journal. Core still requires confirmation when no approval is available.
+- `AuthOptions` Configures an HTTPS resource with a personal token store, an OAuth verifier, or both.
+  - `authorize` Return null when the membership is revoked.
+  - `authorize().context` Bind application services only after narrowing the grant. Return null to deny.
+  - `authorize().stepUp` Only identify operations this member may discover and obtain through additional OAuth consent.
+  - `authorize().consumeApproval` Use an existing approval journal. Core still requires confirmation when no approval is available.
+  - `storage.get` Look up a personal token by ID.
+  - `storage.put` Persist the personal token record.
+  - `storage.delete` Revoke a personal token by ID.
+  - `storage.list` List the personal tokens belonging to this principal.
+  - `oauth.verify` Use the issuer SDK to validate signature, issuer, expiration and resource.
+- `Grant` Access shared by the current membership and this credential.
+- `Identity` Snapshot taken by the issuer at consent.
+- `OAuthVerifier` Verifies OAuth bearer tokens for the requested resource and returns the identity recorded at consent.
+  - `verify` Use the issuer SDK to validate signature, issuer, expiration and resource.
+- `PersonalToken` Stored credential metadata, including the owning resource.
+- `Principal` Verified user and stable, application-defined identity fields. Supply identifiers only.
+- `ResourceAuth` Resolve bearer credentials to a current tool context or an HTTP denial. Pass this verifier to createMcpServer. Change accessVersion whenever effective access changes.
+  - `authenticate` Check credentials and resolve access for this request.
+  - `authenticate().challenge` Challenge a disclosable operation that needs additional OAuth consent.
+  - `authenticate().consumeApproval` Match this principal's exact, unexpired approval once and return its business idempotency key.
+- `TokenInput` Requests a personal token for one principal with a nonempty scope set.
+- `TokenStore` Persists personal tokens by digest and lists credentials for the specified principal.
+  - `get` Look up a personal token by ID.
+  - `put` Persist the personal token record.
+  - `delete` Revoke a personal token by ID.
+  - `list` List the personal tokens belonging to this principal.
+
+## @agent-inside/auth/cloudflare
+
+### Values
+
+- `cloudflare` Verify OAuth tokens through a private Cloudflare Service Binding. Pass the result to createAuth as oauth. Store credentialVersion, selected principal identifiers and resourceIds in props at consent.
+  - `verify` Use the issuer SDK to validate signature, issuer, expiration and resource.
 
 [Full @agent-inside/mcp reference](reference/mcp/README.md)
 

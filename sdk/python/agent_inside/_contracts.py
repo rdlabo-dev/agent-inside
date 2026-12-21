@@ -50,7 +50,7 @@ class _Claim:
 
 @dataclass(frozen=True)
 class Result:
-    """The outcome of one turn, including its finish reason, usage and any answer or proposal."""
+    """Show interrupt when present. Only action_status of "completed" confirms a write. Use finish_reason for the turn itself."""
 
     text: str | None
     finish_reason: Literal["completed", "interrupted", "max_steps", "budget_exceeded", "cancelled", "error"]

@@ -60,6 +60,11 @@ to check the receipt. Never start a second write to find out what happened.
 
 ### TypeScript
 
+- For server and client results, replace `'interrupt' in turn` with
+  `if (turn.interrupt)` or check `turn.finishReason === 'interrupted'`.
+  After a decision, check `turn.actionStatus === 'completed'` on the server
+  or `turn.meta.actionStatus === 'completed'` on the client before showing a save.
+
 - Import `createAgent`, `tool`, `ToolKind`, `Tools`, `Usage`, `readAgentRequest`
   and `agentError` from `@agent-inside/core`. Replace `createStructuredAgent` and
   `createAgentHandler` with `createAgent`. Use `agent.run(message, { output })`
