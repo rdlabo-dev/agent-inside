@@ -18,6 +18,13 @@ impl Terms {
         result.as_object_mut().unwrap().remove("revision");
         result
     }
+
+    fn interrupt(&self, id: &str, expires: u64) -> Value {
+        let mut out = self.public();
+        out["interruptId"] = json!(id);
+        out["expiresAt"] = json!(expires);
+        out
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -47,21 +54,6 @@ enum Action {
         id: String,
         status: Status,
     },
-}
-
-impl Action {
-    fn interrupt(&self) -> Value {
-        let Self::Pending {
-            id, terms, expires, ..
-        } = self
-        else {
-            unreachable!()
-        };
-        let mut out = terms.public();
-        out["interruptId"] = json!(id);
-        out["expiresAt"] = json!(expires);
-        out
-    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -144,7 +136,9 @@ impl Session {
             .filter(|n| self.actions.get(*n) == Some(&true))
     }
 
-    pub fn needs_answer_check(&self, history: &[Value]) -> bool {
+    // Ordinary reads already passed review. Estimates and ungrounded replies
+    // still need a check against false completion when changes are possible.
+    pub(super) fn needs_answer_check(&self, history: &[Value]) -> bool {
         !self.actions.is_empty()
             && (history.is_empty()
                 || history.iter().any(|item| {
@@ -155,11 +149,11 @@ impl Session {
                 }))
     }
 
-    pub fn prior(&self) -> Value {
+    pub(super) fn prior(&self) -> Value {
         json!(self.row.history)
     }
 
-    pub fn finish(&mut self, text: &str) -> Value {
+    pub(super) fn finish(&mut self, text: &str) -> Value {
         self.row
             .history
             .push([std::mem::take(&mut self.question), text.to_owned()]);
@@ -215,8 +209,7 @@ impl Turn {
         let Some(session) = Session::load(&input) else {
             return conflict();
         };
-        self.session = Some(session);
-        let s = self.session.as_mut().unwrap();
+        let s = self.session.insert(session);
         let Some(now) = input["now"].as_u64() else {
             return conflict();
         };
@@ -224,10 +217,10 @@ impl Turn {
         // pending offer. Decisions and recovery use the same host-only transitions.
         if input["op"] == "propose" {
             let call = &input["proposal"];
-            let Some(name) = call["name"].as_str() else {
+            let Some(name) = call_name(call) else {
                 return conflict();
             };
-            if input["fresh"] != true || !s.is_action(name) || !call["args"].is_object() {
+            if input["fresh"] != true || !s.is_action(name) {
                 return conflict();
             }
             if call.to_string().len() > super::LIMIT {
@@ -235,7 +228,6 @@ impl Turn {
             }
             return self.dispatch(call.clone());
         }
-        let restore = input["op"] == "restore";
         if input["op"] == "run" {
             if s.question.trim().is_empty() {
                 return conflict();
@@ -248,40 +240,61 @@ impl Turn {
             return self.generate("");
         }
         let decision = &input["decision"];
-        let approved = decision["approved"].as_bool();
-        if !restore && (input["op"] != "resume" || approved.is_none()) {
-            return conflict();
-        }
+        let decision = match input["op"].as_str() {
+            Some("restore") => None,
+            Some("resume") => {
+                let (Some(id), Some(approved)) = (
+                    decision["interruptId"].as_str(),
+                    decision["approved"].as_bool(),
+                ) else {
+                    return conflict();
+                };
+                Some((id, approved))
+            }
+            _ => return conflict(),
+        };
+        self.resume(now, decision)
+    }
+
+    fn resume(&mut self, now: u64, decision: Option<(&str, bool)>) -> Value {
+        let s = self.session.as_mut().unwrap();
         match &s.row.action {
             Some(Action::Pending {
-                id, expires, call, ..
+                id,
+                expires,
+                call,
+                terms,
+                ..
             }) if *expires > now && call["name"].as_str().is_some_and(|name| s.is_action(name)) => {
-                if restore {
-                    return json!({"interrupt":s.row.action.as_ref().unwrap().interrupt()});
-                }
-                if decision["interruptId"] != *id {
+                let Some((interrupt_id, approved)) = decision else {
+                    return json!({"interrupt":terms.interrupt(id, *expires)});
+                };
+                if interrupt_id != id {
                     return conflict();
                 }
-                if approved == Some(false) {
+                if !approved {
                     return s.resolve(Status::Declined, None);
                 }
-                self.phase = Phase::Preview(call.clone(), false);
+                self.phase = Phase::Preview {
+                    call: call.clone(),
+                    quote_only: false,
+                };
                 json!({"preview":call})
             }
             Some(Action::Receipt { id, status })
-                if restore
-                    || (decision["interruptId"] == *id
-                        && approved == Some(*status != Status::Declined)) =>
+                if decision.is_none_or(|(interrupt_id, approved)| {
+                    interrupt_id == id && approved == (*status != Status::Declined)
+                }) =>
             {
                 json!({"status":status,"complete":s.row.history.last().map(|h| &h[1])})
             }
-            Some(Action::Claimed { id, name, .. }) if restore && s.is_action(name) => {
+            Some(Action::Claimed { id, name, .. }) if decision.is_none() && s.is_action(name) => {
                 // Only restore can request a receipt. A repeated click never reclaims a write.
                 self.phase = Phase::Outcome;
                 json!({"lookup":name,"idempotencyKey":id})
             }
             Some(Action::Claimed { .. }) => conflict(),
-            _ if restore => json!({"empty":true}),
+            _ if decision.is_none() => json!({"empty":true}),
             _ => conflict(),
         }
     }
@@ -295,7 +308,10 @@ impl Turn {
                 s.preview_target(name)
             };
             if let Some(action) = target {
-                self.phase = Phase::Preview(call.clone(), name != action);
+                self.phase = Phase::Preview {
+                    call: call.clone(),
+                    quote_only: name != action,
+                };
                 return json!({"preview":{"name":action,"args":call["args"]}});
             }
         }
@@ -320,8 +336,7 @@ impl Turn {
             return conflict();
         }
         if quote_only {
-            self.phase = Phase::Read(call);
-            return self.advance(json!({"result":terms.public()}));
+            return self.record_read(call, &terms.public());
         }
         let s = self.session.as_mut().unwrap();
         if let Some(Action::Pending {
@@ -339,7 +354,11 @@ impl Turn {
             if old == &terms {
                 // Write the non-executable claim durably before issuing a dispatch.
                 let name = call["name"].as_str().unwrap().to_owned();
-                self.phase = Phase::Claim(call, terms.revision, *expires);
+                self.phase = Phase::Claim {
+                    call,
+                    revision: terms.revision,
+                    expires: *expires,
+                };
                 s.row.action = Some(Action::Claimed {
                     id: id.clone(),
                     question: question.clone(),
@@ -348,15 +367,15 @@ impl Turn {
                 return json!({"save":s.row,"claim":true});
             }
         }
-        let offer = Action::Pending {
+        let expires = now + APPROVAL_MS;
+        let interrupt = terms.interrupt(&s.next_id, expires);
+        s.row.action = Some(Action::Pending {
             id: s.next_id.clone(),
             question: std::mem::take(&mut s.question),
             call,
             terms,
-            expires: now + APPROVAL_MS,
-        };
-        let interrupt = offer.interrupt();
-        s.row.action = Some(offer);
+            expires,
+        });
         json!({"save":s.row,"interrupt":interrupt})
     }
 
