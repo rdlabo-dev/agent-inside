@@ -12,12 +12,12 @@ import type { ToolInput } from './input.js';
 import {
   boundSources,
   type bind,
+  type ToolOperation,
   type PortableAction,
   publicOutput,
   namedTools,
   bindTool,
   type Tools,
-  type ToolOperation,
   type ToolServices,
 } from './registry.js';
 
@@ -48,19 +48,24 @@ type Direct<T, P extends boolean> =
 type WithoutPreview<T> = {
   [K in keyof T]: T[K] extends PortableAction<never, ToolInput, unknown, false> ? K : never;
 }[keyof T];
+type BindableTool = Pick<ToolOperation, typeof bind>;
 declare const boundTool: unique symbol;
-/** Named application calls that can also be passed to chat and MCP. */
+type BoundCall<T extends Tools, K extends keyof T, P extends boolean> = T[K] extends { readonly [boundTool]: true }
+  ? T[K]
+  : T[K] & { readonly [boundTool]: true } & Direct<T[K], P> & ReturnType<typeof bindEntry<ToolServices<T>>>['bound'];
+
+/** Named application calls that can also be passed to chat and MCP.
+ * Each key keeps its original tool name. Call reads directly and use an action's preview when available.
+ */
 export type BoundTools<T extends Tools, P extends boolean = false> = {
-  readonly [K in keyof T]: T[K] extends { readonly [boundTool]: true }
-    ? T[K]
-    : T[K] & { readonly [boundTool]: true } & Direct<T[K], P> & ReturnType<typeof bindEntry<ToolServices<T>>>['bound'];
+  readonly [K in keyof T]: BoundCall<T, K, P>;
 };
 
 /** Call tools by name or pass the same map to an agent or MCP server.
  * Omit context when the tool needs no services. Set preview to require a matching hash on direct action calls only. */
-export function bindTools<T extends Record<string, Pick<ToolOperation, typeof bind>>>(tools: T): BoundTools<T>;
+export function bindTools<T extends Record<string, BindableTool>>(tools: T): BoundTools<T>;
 export function bindTools<
-  T extends Record<string, Pick<ToolOperation, typeof bind> & { readonly [boundTool]?: never }>,
+  T extends Record<string, BindableTool & { readonly [boundTool]?: never }>,
   const P extends boolean = false,
 >(tools: T, options?: { preview?: P & ([WithoutPreview<T>] extends [never] ? boolean : false) }): BoundTools<T, P>;
 export function bindTools(tools: Tools, options: { preview?: boolean } = {}) {

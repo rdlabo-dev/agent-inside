@@ -503,7 +503,7 @@ export interface AdapterOptions<C, Preview> extends InvocationOptions<Preview> {
 import { bindEntry, type InspectArguments, type DirectOptions, type Options, type InspectOptions, type Input } from './call.js';
 import type { ToolPreview } from './preview.js';
 import type { ToolInput } from './input.js';
-import { type bind, type PortableAction, type Tools, type ToolOperation, type ToolServices } from './registry.js';
+import { type bind, type ToolOperation, type PortableAction, type Tools, type ToolServices } from './registry.js';
 type Match<T, P extends boolean> = T extends PortableAction<never, ToolInput, unknown, true> ? true extends P ? {
     hash: string;
 } : {
@@ -533,16 +533,18 @@ type Direct<T, P extends boolean> = T extends PortableAction<infer C, infer S, i
 type WithoutPreview<T> = {
     [K in keyof T]: T[K] extends PortableAction<never, ToolInput, unknown, false> ? K : never;
 }[keyof T];
+type BindableTool = Pick<ToolOperation, typeof bind>;
 declare const boundTool: unique symbol;
+type BoundCall<T extends Tools, K extends keyof T, P extends boolean> = T[K] extends {
+    readonly [boundTool]: true;
+} ? T[K] : T[K] & {
+    readonly [boundTool]: true;
+} & Direct<T[K], P> & ReturnType<typeof bindEntry<ToolServices<T>>>['bound'];
 export type BoundTools<T extends Tools, P extends boolean = false> = {
-    readonly [K in keyof T]: T[K] extends {
-        readonly [boundTool]: true;
-    } ? T[K] : T[K] & {
-        readonly [boundTool]: true;
-    } & Direct<T[K], P> & ReturnType<typeof bindEntry<ToolServices<T>>>['bound'];
+    readonly [K in keyof T]: BoundCall<T, K, P>;
 };
-export declare function bindTools<T extends Record<string, Pick<ToolOperation, typeof bind>>>(tools: T): BoundTools<T>;
-export declare function bindTools<T extends Record<string, Pick<ToolOperation, typeof bind> & {
+export declare function bindTools<T extends Record<string, BindableTool>>(tools: T): BoundTools<T>;
+export declare function bindTools<T extends Record<string, BindableTool & {
     readonly [boundTool]?: never;
 }>, const P extends boolean = false>(tools: T, options?: {
     preview?: P & ([
