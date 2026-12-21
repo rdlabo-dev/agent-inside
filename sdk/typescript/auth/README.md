@@ -66,6 +66,11 @@ bind its private `validateToken(resource, token)` method as `AUTH_SERVER`.
 Keep login, consent and token issuance on the authorization Worker. The
 resource Worker only needs the packages above.
 
+Configure `issuer` and `binding` for the same authorization server.
+Clients discover the issuer URL through resource metadata. The Worker
+validates tokens through the binding. Your deployment must keep them
+in sync because the adapter cannot verify that pairing.
+
 ```ts
 import { env } from 'cloudflare:workers';
 import { createAuth } from '@agent-inside/auth';
@@ -91,7 +96,9 @@ Serve `auth.metadata()` at
 Use the same membership lookup as above. At consent, store the membership’s
 `credentialVersion` in `props` along with any `tenantId`, `scopeId` and
 selected `resourceIds`. Preserve that snapshot on refresh. The verified
-token supplies the user ID and scopes.
+token supplies the user ID and scopes. The adapter maps only `userId`,
+`tenantId` and `scopeId` into `principal`. For other identity fields, supply
+your own `oauth.verify` as described [above](#connect-an-existing-issuer).
 
 Check that an authorized read appears in `tools/list`. Actions remain hidden
 until the membership provides [`consumeApproval`](https://github.com/rdlabo-dev/agent-inside/blob/main/sdk/typescript/mcp/README.md#host-approval).
