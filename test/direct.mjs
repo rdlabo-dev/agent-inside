@@ -11,6 +11,8 @@ await assert.rejects(booking({}, { context }));
 import { createAgent, tool } from '@agent-inside/core';
 import { bookingTools } from './booking.ts';
 import { z } from 'zod';
+// JavaScript callers must supply an output contract before a handler can run.
+assert.throws(() => tool({ description: 'Unchecked', inputSchema: z.object({}), execute: () => 1 }), /outputSchema/);
 const bad = tool({
   description: 'Invalid response',
   inputSchema: z.object({}),

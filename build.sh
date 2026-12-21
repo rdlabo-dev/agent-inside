@@ -6,16 +6,7 @@ cargo build --locked --release --manifest-path runtime/Cargo.toml --target wasm3
 out=sdk/typescript/core/dist
 rm -rf "$out" sdk/typescript/mcp/dist sdk/typescript/auth/dist
 wasm-bindgen --target web --out-name turn --out-dir "$out" runtime/target/wasm32-unknown-unknown/release/inside_turn.wasm
-# Workers require a statically imported Wasm module. Other hosts load the same bytes inline.
-node --input-type=module <<'JS'
-import {readFileSync,appendFileSync,copyFileSync,unlinkSync} from 'node:fs'
-const root='sdk/typescript/core/dist/turn'
-copyFileSync(root+'.js',root+'.worker.js')
-appendFileSync(root+'.worker.js', `\nimport compiled from './turn_bg.wasm';\ninitSync({ module: compiled });\n`)
-const bytes=readFileSync(root+'_bg.wasm','base64')
-appendFileSync(root+'.js', `\ninitSync({module:Uint8Array.from(atob('${bytes}'),c=>c.charCodeAt(0))});\n`)
-unlinkSync(root+'_bg.wasm.d.ts')
-JS
+node scripts/package-turn.mjs "$out"
 tsc -p sdk/typescript/core
 tsc -p sdk/typescript/mcp
 tsc -p sdk/typescript/auth

@@ -5,6 +5,7 @@ import type { JSONValue } from '@ai-sdk/provider';
 import { connect, type Model, type Reviewer, type Call, type Image, type Inference } from './provider.js';
 import { serve } from './http.js';
 import { handlers, type Read, type Access, type Action, type RunAccess } from './tool.js';
+import { indexTools, type HasKnownAction, type Proposal, type Tools } from './catalog.js';
 import { conversation, type ThreadStorage } from './thread.js';
 
 type Decision = { actionId: string; approved: boolean };
@@ -42,50 +43,35 @@ type Command =
   | { read: Call }
   | { complete: string; status?: never }
   | { complete: string; status: NonNullable<Result['actionStatus']>; actionId: string }
-  | { stop: 'error' | 'max_steps' | 'limit' | 'thread_conflict' | 'outcome_unknown' };
+  | { stop: Exclude<Result['finishReason'], 'completed' | 'interrupted'> };
 
-type Tools<C> = Record<string, Read<C> | Action<C>>;
-type AgentOptions<C extends object> = {
-  version?: string;
-  storage?: ThreadStorage;
-  model: Model;
-  reviewer?: Reviewer;
-  tools?: Tools<C>;
+type ActionOptions<C extends object, T = Tools<C>> = {
+  version: string;
+  storage: ThreadStorage;
+  tools: Tools<C> & T;
 };
+type ModelOptions = { model: Model; reviewer?: Reviewer };
+type AgentOptions<C extends object, T = Tools<C>> = ModelOptions & Partial<ActionOptions<C, T>>;
 
-type ActionOptions<C extends object> = Required<Pick<AgentOptions<C>, 'tools' | 'storage' | 'version'>>;
 type Runtime<C extends object> = ReturnType<typeof runtime<C>>;
 type Thread<C extends object> = ReturnType<Runtime<C>['thread']>;
-type Chat<C extends object, T = Pick<Thread<C>, 'id' | 'run'>> = Pick<Runtime<C>, 'run' | 'handle'> & {
+type ReadThread<C extends object> = Pick<Thread<C>, 'id' | 'run'>;
+type Chat<C extends object, T = ReadThread<C>> = Pick<Runtime<C>, 'run' | 'handle'> & {
   thread(options?: { id?: string }): T;
 };
-// A key can be known even when the app chooses its tool at runtime.
-type ProposalFor<K, Tool> = Tool extends Action<never, infer I> ? { name: K; args: z.input<I> } : never;
-type Proposal<T> = { [K in keyof T & string]: ProposalFor<K, T[K]> }[keyof T & string];
-// An open dictionary may be empty. Only a required action guarantees approval methods.
-type KnownAction<T> = string extends keyof T
-  ? never
-  : {
-      [K in keyof T & string]: T[K] extends Action<never> ? K : never;
-    }[keyof T & string];
 type Direct<C extends object, T> = {
-  run(
-    proposal: string extends keyof T ? { name: string; args: unknown } : Proposal<T>,
-    ...options: RunAccess<C, Cancellation>
-  ): Promise<Result>;
+  run(proposal: Proposal<T>, ...options: RunAccess<C, Cancellation>): Promise<Result>;
   thread(options: { id: string }): Omit<Thread<C>, 'run'>;
 };
-type ChatThread<C extends object, T> = [KnownAction<T>] extends [never]
-  ? Pick<Thread<C>, 'id' | 'run'> & Partial<Thread<C>>
-  : Thread<C>;
+type ChatThread<C extends object, T> = HasKnownAction<T> extends true ? Thread<C> : ReadThread<C> & Partial<Thread<C>>;
 export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
-  options: ActionOptions<C> & { model?: never; tools: T } & (T extends Record<string, Read<C>> ? never : unknown),
+  options: ActionOptions<C, T> & { model?: never } & (T extends Record<string, Read<C>> ? never : unknown),
 ): Direct<C, T>;
 export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
-  options: AgentOptions<C> & ActionOptions<C> & { tools: T },
+  options: ModelOptions & ActionOptions<C, T>,
 ): Chat<C, ChatThread<C, T>>;
 export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
-  options: AgentOptions<C> & { tools?: T } & ([KnownAction<T>] extends [never] ? unknown : never),
+  options: AgentOptions<C, T> & (HasKnownAction<T> extends true ? never : unknown),
 ): Chat<C>;
 export function createAgent<C extends object = object>(options: AgentOptions<C> | ActionOptions<C>) {
   const model = 'model' in options ? options.model : undefined;
@@ -114,18 +100,9 @@ export function createAgent<C extends object = object>(options: AgentOptions<C> 
 
 function runtime<C extends object>({ model, reviewer, tools = {}, storage, version }: Partial<AgentOptions<C>>) {
   const prepare = model && connect(model, reviewer);
-  const catalog = new Map(Object.entries(tools));
-  const actions = new Map<string, Action<C>>();
-  for (const [name, tool] of Object.entries(tools)) {
-    if (!(handlers in tool)) continue;
-    if (!storage || !version?.trim()) throw new TypeError('Actions need storage and a version');
-    actions.set(name, tool);
-    if (tool[handlers].inChat) {
-      const alias = 'preview_' + name;
-      if (catalog.has(alias)) throw new TypeError('Duplicate tool name');
-      catalog.set(alias, tool);
-    }
-  }
+  const { catalog, actions } = indexTools(tools);
+  if (actions.size && (!storage || !version?.trim())) throw new TypeError('Actions need storage and a version');
+
   function action(name: string, context: C) {
     const tool = actions.get(name);
     if (!tool?.allowed(context)) throw new Error('Access denied');
@@ -133,7 +110,7 @@ function runtime<C extends object>({ model, reviewer, tools = {}, storage, versi
   }
 
   function visibleTools(context: C) {
-    return [...catalog].filter(([, tool]) => tool.allowed(context));
+    return [...catalog].filter(([, entry]) => entry.tool.allowed(context));
   }
 
   function names(context: C) {
@@ -221,17 +198,17 @@ function runtime<C extends object>({ model, reviewer, tools = {}, storage, versi
           if ('read' in cmd) {
             onProgress?.('read');
             signal?.throwIfAborted();
-            const tool = catalog.get(cmd.read.name)!;
+            const { tool } = catalog.get(cmd.read.name)!;
             if (!('invoke' in tool)) throw new Error('Expected a read');
             input = { result: await tool.invoke(cmd.read.args, context) };
             continue;
           }
-          if (cmd.history.some(({ call }) => !catalog.get(call.name)?.allowed(context)))
+          if (cmd.history.some(({ call }) => !catalog.get(call.name)?.tool.allowed(context)))
             throw new Error('Access denied');
-          if ('call' in cmd && !catalog.get(cmd.call.name)?.allowed(context)) throw new Error('Access denied');
+          if ('call' in cmd && !catalog.get(cmd.call.name)?.tool.allowed(context)) throw new Error('Access denied');
           const visible = 'generate' in cmd ? new Map(visibleTools(context)) : catalog;
           if (!prepare) throw new Error('Unexpected inference');
-          const request = prepare(cmd, question, visible, actions, {
+          const request = prepare(cmd, question, visible, {
             images,
             output: controls.output,
           });

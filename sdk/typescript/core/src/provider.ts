@@ -3,7 +3,7 @@ import { prepareDecision, type DecisionProvider, type DecisionModel } from './de
 import type { z } from 'zod';
 import type { JSONSchema7 } from 'json-schema';
 import type { LanguageModelV4, LanguageModelV4Prompt, JSONValue } from '@ai-sdk/provider';
-import { handlers, type Read, type Action } from './tool.js';
+import type { ModelTool } from './catalog.js';
 
 export type Call = { name: string; args: Record<string, JSONValue> };
 export type Image = { mediaType: string; data: Uint8Array };
@@ -12,7 +12,7 @@ export type Inference = (
   | { generate: string; history: Entry[] }
   | ({ review: string; history: Entry[]; criteria: Record<string, string> } & ({ call: Call } | { answer: string }))
 ) & { screen?: string; prior?: [string, string][] };
-type Catalog<C extends object> = ReadonlyMap<string, Read<C> | Action<C>>;
+type Catalog = ReadonlyMap<string, ModelTool>;
 
 function prompt(system: string, question: string, history: Entry[], prior: [string, string][] = []) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
@@ -44,31 +44,20 @@ function jsonBytes(value: unknown) {
 export type Model = (LanguageModelV4 | Pick<LanguageModelV4, 'doGenerate'>) & { reviewer?: DecisionProvider };
 export type Reviewer = DecisionProvider | DecisionModel | Model;
 export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? model) {
-  return function prepare<C extends object>(
+  return function prepare(
     cmd: Inference,
     question: string,
-    visible: Catalog<C>,
-    actions: ReadonlyMap<string, Action<C>>,
+    visible: Catalog,
     { images, output }: { images: readonly Image[]; output?: z.ZodObject },
   ) {
     if (images.length && !('doGenerate' in reviewer) && ('review' in cmd || visible.size)) return null;
-    const describe = (name: string, tool: Read<C> | Action<C>) => {
-      if (handlers in tool)
-        return actions.has(name)
-          ? 'Request a change requiring approval: ' + tool.description
-          : 'Estimate only, without changing anything: ' +
-              tool.description +
-              '; returns summary, changes and optional warnings';
-      return tool.description;
-    };
-
     if (cmd.screen) question = cmd.screen + question;
     const { messages, user } = prompt('review' in cmd ? cmd.review : cmd.generate, question, cmd.history, cmd.prior);
     const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
     if ('review' in cmd) {
       const proposal =
         'call' in cmd
-          ? { proposal: cmd.call, description: describe(cmd.call.name, visible.get(cmd.call.name)!) }
+          ? { proposal: cmd.call, description: visible.get(cmd.call.name)!.description }
           : { answer: cmd.answer };
       messages.push({ role: 'user', content: [{ type: 'text', text: JSON.stringify(proposal) }] });
     } else {
@@ -83,10 +72,8 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
         type: 'function',
         name,
         description:
-          describe(name, tool) +
-          (handlers in tool && !actions.has(name)
-            ? ''
-            : '\nOutput: ' + JSON.stringify(tool.outputSchema.toJSONSchema())),
+          tool.description +
+          (tool.outputSchema === null ? '' : '\nOutput: ' + JSON.stringify(tool.outputSchema.toJSONSchema())),
         inputSchema: tool.inputSchema.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
       }));
     }
@@ -125,11 +112,7 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
   };
 }
 
-function modelResponse<C extends object>(
-  cmd: Inference,
-  result: Awaited<ReturnType<LanguageModelV4['doGenerate']>>,
-  visible: Catalog<C>,
-) {
+function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV4['doGenerate']>>, visible: Catalog) {
   const reason = result.finishReason?.unified;
   if (reason && reason !== 'stop' && !('generate' in cmd && reason === 'tool-calls')) return null;
   const { content } = result;

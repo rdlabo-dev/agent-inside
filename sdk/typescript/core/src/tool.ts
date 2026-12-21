@@ -72,6 +72,7 @@ export function tool<I extends z.ZodObject, O extends z.ZodType, C extends objec
   const allowed = (context: C) =>
     enabled === undefined || (typeof enabled === 'function' ? enabled(context) : enabled) === true;
   const inputSchema = options.inputSchema.strict();
+  if (typeof outputSchema?.parse !== 'function') throw new TypeError('Expected an outputSchema');
   const fields = { description, inputSchema, outputSchema, enabled, allowed };
   function parse(input: unknown, context: C) {
     const args = inputSchema.parse(input) as z.output<I>;
