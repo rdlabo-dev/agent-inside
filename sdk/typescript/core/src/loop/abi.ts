@@ -71,7 +71,7 @@ export interface Runtime {
   token_stop(known: number, limit: number): 0 | 1;
   classify_turn(automatic: boolean, single_model: boolean, has_reads: boolean, keep_choices: boolean): 0 | 1;
   initial_read(steered: boolean, restored: boolean, observed: boolean): 0 | 1;
-  route_begin(classified: boolean, routine: boolean, advanced: boolean, confidence: number, threshold: number, reasoning: boolean): number;
+  route_begin(classified: boolean, routine: boolean, advanced: boolean, confidence: number): number;
   route_offer(tier: number): void;
   route_next(): number;
   start(limit: number): void;

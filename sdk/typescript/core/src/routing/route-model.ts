@@ -8,10 +8,6 @@ export interface RoutingPolicy<Model, Metadata = unknown> {
   eligible?: readonly Tier[];
   /** Observe the classified tier vs the model actually selected. */
   onRoute?(tier: Tier, selected: Tier, confidence?: number): void;
-  /** Minimum confidence to accept a routine classification. @default 0.8 */
-  minConfidence?: number;
-  /** Raise the minimum tier to reasoning when this returns true. */
-  reasoningSignal?(question: string, hasPriorContext: boolean): boolean;
   /** Estimate difficulty for a request; default picks the first eligible tier. */
   classify?(
     question: string,
@@ -20,7 +16,6 @@ export interface RoutingPolicy<Model, Metadata = unknown> {
     | {
         choice?: Tier;
         confidence?: number;
-        tokens: number;
         metadata?: Metadata;
       }
     | undefined
@@ -40,19 +35,16 @@ export async function routeForTurn<Model, Metadata>(
   core: Runtime,
   policy: RoutingPolicy<Model, Metadata>,
   question: string,
-  context: { hasPriorContext: boolean; needsReasoning?: boolean },
+  hasPriorContext: boolean,
 ) {
-  const local = context.needsReasoning || policy.reasoningSignal?.(question, context.hasPriorContext);
   const classify = question ? policy.classify : undefined;
-  const result = classify ? await classify(question, context.hasPriorContext) : undefined;
+  const result = classify ? await classify(question, hasPriorContext) : undefined;
   const confidence = result?.confidence;
   const minimum = core.route_begin(
     !!classify,
     result?.choice === 'routine',
     result?.choice === 'advanced',
     number(confidence),
-    number(policy.minConfidence ?? 0.8),
-    !!local,
   );
   for (const [index, name] of allTiers.entries()) {
     if (index < minimum || (policy.eligible && !policy.eligible.includes(name))) continue;
@@ -64,9 +56,7 @@ export async function routeForTurn<Model, Metadata>(
   if (!tier) throw new Error('No eligible model meets the required tier');
   policy.onRoute?.(allTiers[minimum]!, tier, confidence);
   return {
-    tier,
     metadata: result?.metadata,
-    tokens: result?.tokens ?? 0,
     modelForAttempt(attempt: number) {
       if (!Number.isSafeInteger(attempt) || attempt < 0) throw new RangeError('Expected a zero-based attempt');
       return policy.models[attempts[Math.min(attempt, attempts.length - 1)]!];

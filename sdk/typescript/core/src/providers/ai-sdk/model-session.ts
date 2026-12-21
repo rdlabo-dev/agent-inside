@@ -127,7 +127,7 @@ export async function runModelTurn(text: string, state: PackedTurns<Observation>
     }),
     async infer(query) {
       if (!modelForAttempt) {
-        const route = await routeForTurn(progress.core, options.routing, text, { hasPriorContext: entries.length > 1 });
+        const route = await routeForTurn(progress.core, options.routing, text, entries.length > 1);
         modelForAttempt = route.modelForAttempt;
         signal?.throwIfAborted();
       }

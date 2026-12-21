@@ -112,9 +112,7 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
             classify: turnClassifier(classify, models, automatic, classification.options),
           },
           question,
-          {
-            hasPriorContext: classification.hasPriorContext,
-          },
+          classification.hasPriorContext,
         );
         const live = liveHistory();
         const generation = createGeneration({

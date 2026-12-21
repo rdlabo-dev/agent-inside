@@ -30,7 +30,9 @@ pub fn attempts(input: Value) -> Result<Vec<&'static str>, &'static str> {
         result["choice"] == "routine",
         result["choice"] == "advanced",
         result["confidence"].as_f64().unwrap_or(f64::NAN),
-        policy.min_confidence.unwrap_or(0.8),
+        policy
+            .min_confidence
+            .unwrap_or(crate::tiers::MIN_CONFIDENCE),
         policy.needs_reasoning,
     );
     for (index, tier) in TIERS.iter().enumerate() {
