@@ -323,7 +323,7 @@ try {
         declare const model: import('ai').LanguageModel;
         declare const conversations: Required<ThreadStore>;
         declare const tenantId: string, userId: string, venueId: string, bookingId: string, membershipRevision: string;
-        declare const context: BookingContext['context'];
+        declare const context: BookingContext;
         declare function showConfirmation(preview: Omit<Interrupt, 'interruptId'>): Promise<boolean>;
         ${toolExample('Register once, decide per request', readFileSync('docs/typescript/confirmation.md', 'utf8'))}
         ${toolExample('Share one agent', httpGuide)}
