@@ -114,7 +114,7 @@ for (const approval of ['required', 'not_required']) {
 }
 
 test('an automatic chat preview is a scoped read', async () => {
-  const { chatTools } = await import('../dist/tools/registry.js');
+  const { toolEntries } = await import('../dist/tools/registry.js');
   let writes = 0,
     consumed = 0;
   const change = tool({
@@ -130,7 +130,8 @@ test('an automatic chat preview is a scoped read', async () => {
       writes++;
     },
   });
-  const [read] = Object.values(bindTools(chatTools({ change })));
+  const [preview] = toolEntries({ change });
+  const [read] = Object.values(bindTools({ [preview.name]: preview.entry }));
   const access = {
     context: {},
 
@@ -148,7 +149,7 @@ test('an automatic chat preview is a scoped read', async () => {
 });
 
 test('authorization and preview use the same normalized target even when a schema reuses an object', async () => {
-  const { chatTools } = await import('../dist/tools/registry.js');
+  const { toolEntries } = await import('../dist/tools/registry.js');
   const shared = {};
   const change = tool({
     enabled: true,
@@ -163,7 +164,8 @@ test('authorization and preview use the same normalized target even when a schem
       assert.fail('Unexpected write');
     },
   });
-  const [read] = Object.values(bindTools(chatTools({ change })));
+  const [preview] = toolEntries({ change });
+  const [read] = Object.values(bindTools({ [preview.name]: preview.entry }));
   const result = await read(
     { sku: 'red' },
     {

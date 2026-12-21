@@ -30,9 +30,6 @@ export function agentError(code: AgentErrorCode, message?: string) {
   return response;
 }
 
-export function responseCode(response: Response) {
-  return codes.get(response) ?? statusCode(response.status);
-}
 function statusCode(status: number): AgentErrorCode {
   switch (status) {
     case statuses.forbidden:

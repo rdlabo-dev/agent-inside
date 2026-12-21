@@ -1,4 +1,4 @@
-import { actionDefinition, chatTools, type ToolServices, type ToolOperation } from '../tools/registry.js';
+import { actionDefinition, type ToolServices, type ToolOperation } from '../tools/registry.js';
 import {
   memoryThreadStore,
   stateStore,
@@ -32,13 +32,7 @@ export type StorageMode<O> = O extends ExecutionConfig ? { readonly version: str
 /** Infer required services and approval capabilities from the agent options. */
 export type AgentOf<O> = Agent<ThreadContext<O>, StorageMode<O>>;
 
-export function assembleAgent(
-  tools: object | undefined,
-  { storage: conversations, version, ttlMs }: ThreadStorage,
-  connect: (entries?: Record<string, ToolOperation<object>>) => Runtime,
-) {
-  const entries = tools === undefined ? undefined : chatTools(tools as Record<string, ToolOperation<object>>);
-  const runtime = connect(entries);
+export function assembleAgent(runtime: Runtime, { storage: conversations, version, ttlMs }: ThreadStorage) {
   let settings: ExecutionConfig | undefined;
   if (conversations !== undefined || version !== undefined || ttlMs !== undefined) {
     if (version !== undefined) settings = { version, ttlMs };
