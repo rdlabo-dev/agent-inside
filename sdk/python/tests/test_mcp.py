@@ -70,10 +70,13 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
         grants = []
         writes = []
         revision = "r1"
+        details = {}
 
         @tool(
             enabled=True,
-            preview=lambda guests: dict(summary="Change?", revision=revision, changes={"guests": {"after": guests}}),
+            preview=lambda guests: dict(
+                summary="Change?", revision=revision, changes={"guests": {"after": guests}}, **details
+            ),
         )
         def change(guests: int, *, expected_version, idempotency_key):
             """Change the reservation."""
@@ -106,10 +109,15 @@ class SharedTools(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("private-key", str(result))
             self.assertEqual(writes, [(3, "r1", "private-key")])
             self.assertEqual(keys, [TRANSPORT["approvalKey"]] * 3)
+            details["warnings"] = ("Check seats",)
+            grants.append("second-key")
+            same = await self.call("change", {"guests": 3})
+            self.assertEqual(same["structuredContent"]["status"], "completed")
+            self.assertNotEqual(keys[-1], TRANSPORT["approvalKey"])
             grants.append("stale")
             changed = await self.call("change", {"guests": 3})
             self.assertEqual(changed["structuredContent"]["status"], "confirmation_required")
-            self.assertEqual(writes, [(3, "r1", "private-key")])
+            self.assertEqual(writes, [(3, "r1", "private-key"), (3, "r1", "second-key")])
 
     async def test_unpaged_list_rejects_cursor(self):
         async with self.app.router.lifespan_context(self.app):

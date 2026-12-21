@@ -172,7 +172,7 @@ async def _direct(operations, name, args, context, operation, journal):
                 current = await operations.action_step(
                     {"preview": deepcopy(claim["call"])}, journal, context, operation=key
                 )
-                if _canonical(current) != _canonical(claim["previewResult"]):
+                if _canonical(json.loads(_wire(current))) != _canonical(claim["previewResult"]):
                     return {"status": "confirmation_required"}
             reply = await operations.action_step(request, journal, context, operation=key)
             request = json.loads(turn.step(_wire({"value": reply})))
