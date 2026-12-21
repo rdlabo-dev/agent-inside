@@ -34,7 +34,6 @@ export function turnProgress() {
     selectRead(name?: string, keepReadChoices = false) {
       if (name && core.select(keepReadChoices)) selected = name;
     },
-    redirect: core.redirect,
     generation: core.generation,
     record(outcome: keyof typeof outcomes, call?: ToolCall, read = false, operation = false) {
       if (outcome === 'arguments' && call) selected = call.name;

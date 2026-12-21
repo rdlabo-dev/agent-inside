@@ -513,7 +513,7 @@ function createAgent<O extends Connection>(
     ExactKeys<O, AgentOptions<object, string>> &
     ExactKeys<Exclude<O, SdkSettings>, object & object & Options> &
     (O['model'] extends Readonly<Record<Tier, Model>> ? object : unknown),
-): Agent<ThreadContext<O>, StorageMode<O>>;
+): Agent<Services<Entries<O>>, StorageMode<O>>;
 ```
 
 Connect a model to optional tools once, then reuse the agent with each caller's context.
@@ -532,7 +532,7 @@ Connect a model to optional tools once, then reuse the agent with each caller's 
 
 #### Returns
 
-[`Agent`](#agent)\<`ThreadContext`\<`O`\>, `StorageMode`\<`O`\>\>
+[`Agent`](#agent)\<`Services`\<`Entries`\<`O`\>\>, `StorageMode`\<`O`\>\>
 
 #### Since
 

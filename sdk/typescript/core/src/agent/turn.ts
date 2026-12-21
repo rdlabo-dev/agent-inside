@@ -1,29 +1,10 @@
 import { FinishReason } from '../types/events.js';
-import type { RunResult, TurnAccounting, Usage } from '../types/result.js';
-import { completeTokens } from '../usage/cost.js';
+import type { RunResult, TurnAccounting } from '../types/result.js';
 import { projectedResponse } from '../transport/projection.js';
 import type { Interrupt, ResponseMetadata } from '../types/wire.js';
 import { agentError } from '../transport/errors.js';
 import { errorMessage, type AgentErrorCode } from '../types/errors.js';
-import { tokenTotal } from '../usage/accounting.js';
-import type { TurnUsage } from '../types/usage.js';
-
-// Report an incomplete count as unknown, even when some calls were metered.
-function publicUsage(usage?: TurnUsage): Usage {
-  const { calls = [], totalTokens = 0, cost = 0 } = usage ?? {};
-  return {
-    totalTokens: completeTokens(
-      totalTokens,
-      calls.some(call => call.usageStatus === 'unknown'),
-    ),
-    inputTokens: tokenTotal(calls, 'inputTokens'),
-    outputTokens: tokenTotal(calls, 'outputTokens'),
-    cost,
-    calls,
-    entries: [],
-    ...(usage?.budgetStopped && { budgetStopped: true }),
-  };
-}
+import { publicUsage } from '../usage/accounting.js';
 
 export function failureReason(code: AgentErrorCode, maxStepsReached = false) {
   if (code === 'cancelled') return FinishReason.Cancelled;

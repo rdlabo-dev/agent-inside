@@ -55,7 +55,7 @@ export function offerOnly(
 ) {
   return tool({
     description: def.description,
-    inputSchema: jsonSchema(def.parameters as Parameters<typeof jsonSchema>[0]),
+    inputSchema: jsonSchema(structuredClone(def.parameters) as Parameters<typeof jsonSchema>[0]),
     ...(def.strict !== undefined && { strict: def.strict }),
   });
 }

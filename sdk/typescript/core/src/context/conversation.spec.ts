@@ -32,12 +32,12 @@ it('keeps complete observations by date independent of query matches and storage
       }))
       .reverse(),
   });
-  const { dialogue } = prepareDialogue(saved, 'recount');
+  const { dialogue } = prepareDialogue(prepareConversation(saved), 'recount');
   const { pastObservations } = JSON.parse(dialogue[0]!.content);
   expect(pastObservations.map((row: { historicalEvidence: { turn: number } }) => row.historicalEvidence.turn)).toEqual([
     1, 3, 5, 7,
   ]);
-  expect(prepareDialogue(saved, 'How many?').dialogue[0]).toEqual(dialogue[0]);
+  expect(prepareDialogue(prepareConversation(saved), 'How many?').dialogue[0]).toEqual(dialogue[0]);
 });
 
 it('keeps prior quantities as dated evidence when a new summary covers the original exchange', () => {
@@ -65,7 +65,7 @@ it('keeps a large latest observation alone and never falls back to a stale value
         references: ['private'],
       })),
     });
-    const { dialogue } = prepareDialogue(saved, 'stock?');
+    const { dialogue } = prepareDialogue(prepareConversation(saved), 'stock?');
     const { projectHistory } = prepareConversation(saved);
     for (const prompt of [dialogue, projectHistory(4, 100)]) {
       expect(JSON.stringify(prompt)).not.toMatch(/obsolete|private/);

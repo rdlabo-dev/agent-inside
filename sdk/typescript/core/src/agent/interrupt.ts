@@ -86,12 +86,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { tools }: R
       const command = session.state?.interrupt;
       if (!command || (command.state !== 'pending' && command.state !== 'claimed')) return;
       const { interruptId, name } = command;
-      if (
-        command.version !== version ||
-        !actionFor(name) ||
-        (session.activeNames && !session.activeNames.includes(name))
-      )
-        return;
+      if (command.version !== version || !actionFor(name) || !session.activeNames.has(name)) return;
       if (command.state === 'claimed') return { status: 'outcome_unknown' as const, interruptId };
       const { summary, expiresAt } = command;
       if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) return;
@@ -113,7 +108,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { tools }: R
       const conflict = () => finishTurn(id, undefined, { errorCode: 'thread_conflict' });
       const { name } = claim;
       const action = actionFor(name);
-      if (claim.version !== version || !action || (allowed && !allowed.includes(name))) return conflict();
+      if (claim.version !== version || !action || !allowed.has(name)) return conflict();
       const immediate = 'key' in claim;
       const idempotencyKey = immediate ? claim.key : claim.interruptId;
       let status: 'completed' | 'not_executed' = 'completed';
@@ -258,7 +253,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { tools }: R
       }
       const handler = actionFor(command.name)?.resume;
       if (command.version !== version) return fail('thread_conflict');
-      if (!handler || (allowed && !allowed.includes(command.name))) {
+      if (!handler || !allowed.has(command.name)) {
         await save('invalidated');
         return fail('forbidden');
       }

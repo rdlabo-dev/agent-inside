@@ -1,8 +1,8 @@
 import { decision } from '../utils/decision.js';
 import { record } from '../utils/json.js';
 import { withSignal } from './abort.js';
-import { maxAttachmentBytes, maxInputParts, start } from '../utils/input.js';
-import type { AgentInput, InputPart, UploadMedia } from '../types/input.js';
+import { attachment, maxAttachmentBytes, maxInputParts, start } from '../utils/input.js';
+import type { AgentInput, InputPart, UploadMedia, UploadPart } from '../types/input.js';
 
 function requestFormat(request: Request) {
   switch (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()) {
@@ -67,9 +67,15 @@ async function parseRequest(request: Request, format: 'json' | 'multipart', canR
   if (!record(message) || Object.keys(message).length !== 1) return invalid();
   const { content } = message;
   if (!Array.isArray(content) || content.length > maxInputParts) return invalid();
-  const parts: InputPart[] = [];
+  const parts: UploadPart[] = [];
   let bytes = 0;
-  let fields = 1;
+  // Reject duplicate or extra form entries before reading any attachment bytes.
+  const fields = new Map<string, FormDataEntryValue>();
+  for (const [name, value] of form) {
+    if (fields.has(name)) return invalid();
+    fields.set(name, value);
+  }
+  fields.delete('body');
   for (const part of content) {
     if (!record(part) || Object.keys(part).length !== 2) return invalid();
     const { type, text, mediaType } = part;
@@ -77,19 +83,23 @@ async function parseRequest(request: Request, format: 'json' | 'multipart', canR
       parts.push({ type, text });
       continue;
     }
-    if (type !== 'image' && type !== 'audio' && type !== 'file') return invalid();
-    const file = form.get('part-' + parts.length);
+    if (!attachment(type)) return invalid();
+    const key = 'part-' + parts.length;
+    const file = fields.get(key);
     if (!file || typeof file === 'string' || typeof mediaType !== 'string' || file.type !== mediaType.toLowerCase())
       return invalid();
-    fields++;
+    fields.delete(key);
     bytes += file.size;
     if (bytes > maxAttachmentBytes) return invalid();
-    parts.push({ type, mediaType, data: new Uint8Array(await file.arrayBuffer()) });
+    parts.push({ type, mediaType, data: file });
   }
-  // Count all entries to catch duplicate names and unexpected extra parts.
-  if (Array.from(form.keys()).length !== fields) return invalid();
+  if (fields.size) return invalid();
+  const decoded: InputPart[] = [];
+  for (const part of parts) {
+    decoded.push(part.type === 'text' ? part : { ...part, data: new Uint8Array(await part.data.arrayBuffer()) });
+  }
   // File.arrayBuffer() already gave us private bytes for this turn.
-  const command = start({ content: parts }, 'multipart');
+  const command = start({ content: decoded }, 'multipart');
   if (!command.media) return invalid();
   return { command, body };
 }

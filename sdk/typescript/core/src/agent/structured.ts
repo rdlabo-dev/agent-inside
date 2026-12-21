@@ -1,10 +1,8 @@
 import { automaticClassification, modelIds, type Connection } from '../providers/models.js';
-import type { InvocationLimits } from '../usage/invocation.js';
-import type { OutputContract } from '../loop/output.js';
-import type { Observation } from '../conversation/observation.js';
+import type { ProviderTurn } from './runtime.js';
 import { runProviderTurn, type TurnStop } from '../loop/provider-turn.js';
 import type { TextReply } from '../tools/replies.js';
-import { liveHistory, inputLimits, type ModelInputBytes } from '../context/live-history.js';
+import { inputLimits, type ModelInputBytes } from '../context/live-history.js';
 import { outputLimit } from '../context/page-evidence.js';
 import { structuredTools } from './structured-tools.js';
 import { preparePlan } from './structured-plan.js';
@@ -12,7 +10,6 @@ import type { StructuredPlan, StructuredStep } from '../types/structured-plan.js
 import { contextBytes } from '../context/conversation.js';
 import { resumeMemory, fitPending } from '../context/compaction.js';
 import type { Memory } from '../context/compaction.js';
-import { decisions } from '../loop/decisions.js';
 import type { Tier } from '../types/provider.js';
 import { runTurn } from '../loop/turn.js';
 
@@ -21,12 +18,8 @@ import { turnQuestions } from '../routing/questions.js';
 import type { Fact } from '../tools/reads.js';
 
 export type ConnectedPlan = StructuredPlan & {
-  context?: object;
   facts: Fact[];
   connection: ReturnType<typeof prepareStructured>;
-  invocationLimits?: InvocationLimits;
-  ephemeral?: import('./request.js').ResolvedRequest['ephemeral'];
-  outputContract?: OutputContract;
   /** Packed conversation memory carried into each prompt. */
   memory?: Memory;
 };
@@ -60,17 +53,11 @@ export function prepareStructured(settings: {
   };
 }
 
-export async function runStructuredTurn(
-  config: ConnectedPlan,
-  question: string,
-  observation: Observation,
-  signal?: AbortSignal,
-) {
-  const { invocationLimits: invocation, outputContract: output } = config;
-  const { automatic, limitedModels, limits, decide, transport } = config.connection;
+export async function runStructuredTurn(config: ConnectedPlan, { thread, driver, history }: ProviderTurn) {
+  const { observation, signal, limits: invocation, ephemeral, context: services } = thread;
+  const { automatic, limitedModels, limits, transport } = config.connection;
   const models = invocation?.maxOutputTokens && limitedModels ? limitedModels : config.connection.models;
   const outputBytes = outputLimit(invocation?.maxToolOutputBytes);
-  const driver = decisions(question, { decide, invocation }, observation, signal, output);
   const { ledger, progress, review } = driver;
   const plan = preparePlan(config);
   const classification = turnQuestions(plan.readQuestion, config.dialogue);
@@ -86,7 +73,7 @@ export async function runStructuredTurn(
   );
   return runProviderTurn<TextReply>(driver, signal, config.memory, inference.summarize, async (control, checkpoint) => {
     const route = await driver.route(models, automatic, classification);
-    const live = liveHistory();
+    const { live } = history;
     const generation = driver.generation({
       live,
       limits,
@@ -103,7 +90,6 @@ export async function runStructuredTurn(
     function withMemory(input: unknown[]) {
       const approval = observation.approvalEvidence;
       const { control } = observation;
-      const { ephemeral } = config;
       if (!approval && !context && !ephemeral && !control?.instructions.length) return input;
       // Keep the entire system prefix together, including retry and app guidance.
       let start = 0;
@@ -131,13 +117,7 @@ export async function runStructuredTurn(
     return runTurn<StructuredStep, TextReply | TurnStop, ReturnType<typeof selection.query>>({
       ...control,
       maxParallelReads: invocation?.maxParallelReads,
-      query(step) {
-        const control = observation.control;
-        if (control?.begin()) {
-          progress.redirect();
-        }
-        return selection.query(step);
-      },
+      query: selection.query,
       async infer(query) {
         if (!progress.canGenerate(generation.remaining, query.tools.length > 0))
           return { status: 'unavailable', tokens: 0 };
@@ -145,7 +125,7 @@ export async function runStructuredTurn(
       },
       review: selection.review,
       context() {
-        return { context: config.context, abortSignal: signal };
+        return { context: services, abortSignal: signal };
       },
       declined(message) {
         observation.receipt = message;

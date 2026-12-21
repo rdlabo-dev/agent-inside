@@ -156,7 +156,8 @@ it('records a direct reply without inventing a review verdict', async () => {
     return accept(input);
   };
   const result = await managedRuntime({
-    provider: { models: { routine: model, reasoning: model, advanced: model }, decide },
+    model,
+    decide,
   }).run('Wait', { observation: new Observation(), signal: new AbortController().signal });
   expect(result.reply).toBe('Current booking: 3');
   expect(result.trace.flatMap(row => (row.stage === 'generate' ? [row.verdict] : []))).toEqual([undefined]);

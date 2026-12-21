@@ -104,46 +104,40 @@ Public
 
 ```ts
 
-// agent/assemble.d.ts
-import { actionDefinition, type ToolServices, type ToolOperation } from '../tools/registry.js';
-import { type ExecutionConfig, type ThreadStorage } from '../conversation/thread-store.js';
+// agent/create.d.ts
+import type { SdkSettings, SdkOptions, Models } from '../providers/ai-sdk/agent.js';
 import type { Agent } from '../types/agent.js';
-type Catalog = Record<string, object>;
-type PortableEntry<T extends Catalog> = Extract<T[keyof T], ToolOperation<never>>;
-type Services<T extends Catalog> = [
+import type { ExecutionConfig, ThreadStorage } from '../conversation/thread-store.js';
+import type { Provider } from './structured.js';
+import { type ExactKeys } from '../utils/options.js';
+import type { ModelFacts } from '../types/runtime.js';
+import type { actionDefinition, ToolOperation, ToolServices } from '../tools/registry.js';
+type NamedCatalog = Record<string, object>;
+type PortableEntry<T extends NamedCatalog> = Extract<T[keyof T], ToolOperation<never>>;
+type Services<T extends NamedCatalog> = [
     PortableEntry<T>
 ] extends [
     never
 ] ? object : ToolServices<Record<string, PortableEntry<T>>>;
 type Entries<O> = O extends {
-    tools: infer T extends Catalog;
+    tools: infer T extends NamedCatalog;
 } ? T : Record<never, never>;
-export type ThreadContext<O> = Services<Entries<O>>;
+type ThreadContext<O> = Services<Entries<O>>;
 type Action = {
     readonly [actionDefinition]: true;
 };
-type HasAction<T extends Catalog> = keyof T extends never ? false : ToolOperation<Services<T>> extends T[keyof T] ? true : [
+type HasAction<T extends NamedCatalog> = keyof T extends never ? false : ToolOperation<Services<T>> extends T[keyof T] ? true : [
     Extract<T[keyof T], Action>
 ] extends [
     never
 ] ? false : true;
-export type StorageFor<O> = O & (HasAction<Entries<Required<O>>> extends false ? {
+type StorageFor<O> = O & (HasAction<Entries<Required<O>>> extends false ? {
     version?: undefined;
 } : unknown);
-export type StorageMode<O> = O extends ExecutionConfig ? {
+type StorageMode<O> = O extends ExecutionConfig ? {
     readonly version: string;
 } : undefined;
 export type AgentOf<O> = Agent<ThreadContext<O>, StorageMode<O>>;
-
-// agent/create.d.ts
-import { type SdkSettings, type SdkOptions, type Models } from '../providers/ai-sdk/agent.js';
-import type { Agent } from '../types/agent.js';
-import { type ThreadContext, type StorageMode, type StorageFor } from './assemble.js';
-import type { ThreadStorage } from '../conversation/thread-store.js';
-import type { Provider } from './structured.js';
-import { type ExactKeys } from '../utils/options.js';
-import type { ModelFacts } from '../types/runtime.js';
-import type { ToolOperation } from '../tools/registry.js';
 type Options = ThreadStorage & ModelFacts;
 type DirectOptions<C extends object = object, N extends string = string> = {
     model: Provider;
@@ -476,7 +470,7 @@ export { memoryThreadStore } from './conversation/thread-store.js';
 export { FinishReason } from './types/events.js';
 export type { ThreadStore, ThreadStorage as AgentStorage } from './conversation/thread-store.js';
 export type { AgentOptions } from './agent/create.js';
-export type { AgentOf } from './agent/assemble.js';
+export type { AgentOf } from './agent/create.js';
 export type { AgentInput } from './types/input.js';
 export type { Interrupt } from './types/wire.js';
 export type { RunEvent } from './types/agent.js';

@@ -2,21 +2,32 @@ import { Admission } from '../loop/abi.js';
 import { policy } from '../wasm.js';
 import { amount } from './decimal.js';
 import type { Observation } from '../conversation/observation.js';
-import { reportedCost, tokenCount } from './cost.js';
+import type { Usage } from '../types/result.js';
+import { completeTokens, reportedCost, tokenCount } from './cost.js';
 import type { Tier } from '../types/provider.js';
 import type { Sample, TurnUsage } from '../types/usage.js';
 
-export function tokenTotal(
-  calls: readonly { inputTokens?: number | null; outputTokens?: number | null }[],
-  field: 'inputTokens' | 'outputTokens',
-): number | null {
-  let total = 0;
+// Report an incomplete count as unknown, even when some calls were metered.
+export function publicUsage(usage?: TurnUsage): Usage {
+  const { calls = [], totalTokens = 0, cost = 0 } = usage ?? {};
+  const core = policy();
+  let input = 0;
+  let output = 0;
+  let incomplete = false;
   for (const call of calls) {
-    const count = tokenCount(call[field]);
-    total = policy().token_sum(total, count ?? NaN);
-    if (Number.isNaN(total)) return null;
+    incomplete ||= call.usageStatus === 'unknown';
+    input = core.token_sum(input, tokenCount(call.inputTokens) ?? NaN);
+    output = core.token_sum(output, tokenCount(call.outputTokens) ?? NaN);
   }
-  return total;
+  return {
+    totalTokens: completeTokens(totalTokens, incomplete),
+    inputTokens: Number.isNaN(input) ? null : input,
+    outputTokens: Number.isNaN(output) ? null : output,
+    cost,
+    calls,
+    entries: [],
+    ...(usage?.budgetStopped && { budgetStopped: true }),
+  };
 }
 
 export class InvalidUsage extends RangeError {}
@@ -46,25 +57,15 @@ export function usageLedger(observation: Observation, limitTokens?: number) {
     if (sample.stage === 'generate' && difficulty) sample.difficulty = difficulty;
     // Reject invalid increments before they can reduce spend or poison usage.
     const next = policy().token_sum(meter.knownTokens, tokenCount(sample.tokens) ?? NaN);
-    if (Number.isNaN(next)) {
-      const invalid = {
-        stage: sample.stage,
-        model: sample.model,
-        tokens: 0,
-        usageStatus: 'unknown' as const,
-        cost: reportedCost(sample.cost),
-      };
-      samples.push(invalid);
-      meter.model(invalid, meter.knownTokens);
-      observation.record(invalid, 'failed');
-      throw new InvalidUsage('Invalid token count');
-    }
+    const invalid = Number.isNaN(next);
     const cost = reportedCost(sample.cost);
-    const usageStatus = sample.usageStatus ?? 'reported';
-    const recorded = { ...sample, usageStatus, cost };
+    const recorded: Sample = invalid
+      ? { stage: sample.stage, model: sample.model, tokens: 0, usageStatus: 'unknown', cost }
+      : { ...sample, usageStatus: sample.usageStatus ?? 'reported', cost };
     samples.push(recorded);
-    meter.model(recorded, next);
-    observation.record(recorded, status);
+    meter.model(recorded, invalid ? meter.knownTokens : next);
+    observation.record(recorded, invalid ? 'failed' : status);
+    if (invalid) throw new InvalidUsage('Invalid token count');
   }
   function total(): TurnUsage {
     const charges = samples.map(sample => sample.cost);

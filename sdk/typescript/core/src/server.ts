@@ -6,7 +6,7 @@ export { memoryThreadStore } from './conversation/thread-store.js';
 export { FinishReason } from './types/events.js';
 export type { ThreadStore, ThreadStorage as AgentStorage } from './conversation/thread-store.js';
 export type { AgentOptions } from './agent/create.js';
-export type { AgentOf } from './agent/assemble.js';
+export type { AgentOf } from './agent/create.js';
 export type { AgentInput } from './types/input.js';
 export type { Interrupt } from './types/wire.js';
 export type { RunEvent } from './types/agent.js';

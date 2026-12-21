@@ -94,7 +94,8 @@ it('blocks wrong arguments and promotes without repeating the read', async () =>
   const h = setup([[call('white')], [call('red', 'b')], '12'], ['retry', 'accept']);
 
   const assistant = managedRuntime({
-    provider: { models: h.models, decide: h.decide },
+    model: h.models,
+    decide: h.decide,
     tools: h.tools,
   });
   const result = await assistant.run('red stock', execution());
@@ -131,7 +132,8 @@ it('rejects duplicate proposals before spending on review and reports unknown co
 it('fails closed on a missing review and does not send a rejected reply', async () => {
   const h = setup([[call('red')], 'invented']);
   const result = await managedRuntime({
-    provider: { models: h.models, decide: async () => undefined },
+    model: h.models,
+    decide: async () => undefined,
     tools: h.tools,
   }).run('red', execution({ limits: { maxSteps: 2 } }));
   expect(h.read).not.toHaveBeenCalled();
@@ -145,7 +147,8 @@ it('keeps compact all-turn history separate from verbatim recent messages and re
   const long = 'stock ' + 'x'.repeat(800);
   const h = setup([[call('red')], long, 'shipping', 'again', '12']);
   const assistant = managedRuntime({
-    provider: { models: h.models, decide: h.decide },
+    model: h.models,
+    decide: h.decide,
     tools: h.tools,
   });
   let result = await assistant.run('red stock', execution());
@@ -172,7 +175,7 @@ it('keeps concurrent turn totals independent and includes OpenRouter decision co
       usage: { inputTokens: 2, outputTokens: 1, cost: 0.01 },
     }),
   });
-  const assistant = managedRuntime({ provider: { models: h.models, decide } });
+  const assistant = managedRuntime({ model: h.models, decide });
   const results = await Promise.all([assistant.run('one', execution()), assistant.run('two', execution())]);
   for (const result of results) {
     expect(result.usage.totalTokens).toBe(10);
@@ -186,13 +189,11 @@ it('retains metered work on errors and never dispatches after cancellation durin
   const h = setup([[call('red')]]);
   const controller = new AbortController();
   const agent = managedRuntime({
-    provider: {
-      models: h.models,
-      async decide(input) {
-        const result = await h.decide(input);
-        if (input.questions.review) controller.abort();
-        return result;
-      },
+    model: h.models,
+    async decide(input) {
+      const result = await h.decide(input);
+      if (input.questions.review) controller.abort();
+      return result;
     },
     tools: h.tools,
   });
@@ -202,12 +203,10 @@ it('retains metered work on errors and never dispatches after cancellation durin
   expect(h.read).not.toHaveBeenCalled();
   const failed = setup([[call('red')]]);
   const agent2 = managedRuntime({
-    provider: {
-      models: failed.models,
-      async decide(input) {
-        if (input.questions.review) throw Error('offline');
-        return failed.decide(input);
-      },
+    model: failed.models,
+    async decide(input) {
+      if (input.questions.review) throw Error('offline');
+      return failed.decide(input);
     },
     tools: failed.tools,
   });
@@ -222,7 +221,8 @@ it('retains metered work on errors and never dispatches after cancellation durin
 it('does not expose application references in restored prompts or review', async () => {
   const h = setup([[call('red')], '12', '12']);
   const assistant = managedRuntime({
-    provider: { models: h.models, decide: h.decide },
+    model: h.models,
+    decide: h.decide,
     tools: {
       stock: {
         tool: h.tools.stock,
@@ -239,7 +239,7 @@ it('does not expose application references in restored prompts or review', async
 
 it('reviews and reuses the checkpoint separately from the verbatim tail', async () => {
   const h = setup(['Corrected delivery: Monday', 'Monday', 'still Monday']);
-  const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide }, tools: h.tools });
+  const assistant = managedRuntime({ model: h.models, decide: h.decide, tools: h.tools });
   const messages = Array.from({ length: 18 }, (_, i) => 'turn ' + i);
   const first = await assistant.run('when?', execution(), { history: { messages }, recent: messages.slice(-6) });
   expect(saved(first).checkpoint).toEqual({ through: '11', summary: 'Corrected delivery: Monday' });
@@ -254,7 +254,7 @@ it('reviews and reuses the checkpoint separately from the verbatim tail', async 
 it('retains the middle of long text until compaction is accepted, including across reload and rejection', async () => {
   const correction = '■'.repeat(350) + 'Correction: Thursday' + '□'.repeat(350);
   const h = setup([...Array(9).fill('ok'), 'wrong', 'retry reply', 'Thursday', 'done'], ['retry', 'accept']);
-  const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide } });
+  const assistant = managedRuntime({ model: h.models, decide: h.decide });
   let result = await assistant.run(correction, execution());
   for (let i = 1; i < 9; i++)
     result = await assistant.run('Continue ' + i, execution(), JSON.parse(JSON.stringify(saved(result))));
@@ -273,7 +273,7 @@ it('retains the middle of long text until compaction is accepted, including acro
 
 it('feeds the unsummarized middle to generation even after a rejected checkpoint', async () => {
   const h = setup(['incorrect', 'ok'], ['retry', 'accept']);
-  const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide } });
+  const assistant = managedRuntime({ model: h.models, decide: h.decide });
   const messages = Array.from({ length: 9 }, (_, i) => [
     'request-' + i + '€'.repeat(1400),
     'reply-' + i + '●'.repeat(500),
@@ -288,14 +288,14 @@ it('feeds the unsummarized middle to generation even after a rejected checkpoint
 
 it('never generates from background alone if the current question cannot fit', async () => {
   const h = setup(['unexpected']);
-  const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide } });
+  const assistant = managedRuntime({ model: h.models, decide: h.decide });
   await expect(assistant.run('◆'.repeat(6000), execution())).rejects.toMatchObject({ cause: expect.any(RangeError) });
   expect(h.seen).toEqual([]);
 });
 
 it('includes a pending exchange exactly once in generation and review', async () => {
   const h = setup(['ok']);
-  const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide } });
+  const assistant = managedRuntime({ model: h.models, decide: h.decide });
   const messages = ['parcel marker', 'yes', 'x'.repeat(8500), 'y'.repeat(8500), 'last', 'ok'];
   await assistant.run('parcel?', execution(), { history: { messages }, recent: messages });
   expect(JSON.stringify(h.prompts[0]).split('parcel marker')).toHaveLength(2);
@@ -338,7 +338,7 @@ it('bounds live evidence for generation without repeating the read', async () =>
 it('does not advance an unreviewed checkpoint when summarization consumes the budget', async () => {
   const h = setup(['unapproved']);
   const messages = Array.from({ length: 18 }, (_, i) => 'turn ' + i);
-  const result = await managedRuntime({ provider: { models: h.models, decide: h.decide }, tools: h.tools }).run(
+  const result = await managedRuntime({ model: h.models, decide: h.decide, tools: h.tools }).run(
     'when?',
     execution({ limits: { tokenBudget: 7 } }),
     { history: { messages }, recent: messages.slice(-6) },
@@ -351,9 +351,9 @@ it('does not advance an unreviewed checkpoint when summarization consumes the bu
 
 it('connects named tiers and instructions with one provider across restored turns', async () => {
   const h = setup([[call('red')], '12', 'still 12']);
-  const provider = { models: h.models, decide: h.decide };
   const assistant = managedRuntime({
-    provider,
+    model: h.models,
+    decide: h.decide,
     tools: h.tools,
   });
   const first = await assistant.run('stock?', execution({ instructions: 'Read inventory' }));
@@ -479,23 +479,21 @@ it('routes a catalog read, reconsiders only reads without repeating the lookup',
   const wrong = vi.fn(() => 1);
   const write = vi.fn(() => 1);
   const assistant = managedRuntime({
-    provider: {
-      models: h.models,
-      async decide(input) {
-        if (!input.questions.difficulty) return h.decide(input);
-        expect(input.questions.read?.criteria).toEqual({
-          wrong: 'Wrong',
-          stock: 'Stock',
-          other: expect.any(String),
-        });
-        return {
-          tokens: 2,
-          answers: {
-            difficulty: { type: 'choice', choice: 'routine', confidence: 1 },
-            read: { type: 'choice', choice: 'wrong', confidence: 1 },
-          },
-        };
-      },
+    model: h.models,
+    async decide(input) {
+      if (!input.questions.difficulty) return h.decide(input);
+      expect(input.questions.read?.criteria).toEqual({
+        wrong: 'Wrong',
+        stock: 'Stock',
+        other: expect.any(String),
+      });
+      return {
+        tokens: 2,
+        answers: {
+          difficulty: { type: 'choice', choice: 'routine', confidence: 1 },
+          read: { type: 'choice', choice: 'wrong', confidence: 1 },
+        },
+      };
     },
     tools: {
       wrong: portable({ kind: ToolKind.Read, description: 'Wrong', inputSchema: schema, execute: wrong }),
@@ -523,7 +521,8 @@ it('mixes hosted tools and portable reads while restricting an evidence retry to
   const h = setup([[call('white')], [call('red')], 'verified'], ['lookup', 'accept']);
   const other = vi.fn(async () => 1);
   const assistant = managedRuntime({
-    provider: { models: h.models, decide: h.decide },
+    model: h.models,
+    decide: h.decide,
     tools: {
       stock: portable({
         kind: ToolKind.Read,
@@ -675,10 +674,7 @@ it.each([false, true])(
 
 it.each(['clarify', 'blocked'])('keeps operations closed after %s', async reason => {
   const h = setup([[call('red')], 'Please clarify'], [reason]);
-  const result = await managedRuntime({ provider: { models: h.models, decide: h.decide }, tools: h.tools }).run(
-    'stock?',
-    execution(),
-  );
+  const result = await managedRuntime({ model: h.models, decide: h.decide, tools: h.tools }).run('stock?', execution());
   expect(result.reply).toBe('Please clarify');
   expect(h.offered[1]).toEqual([]);
   expect(h.read).not.toHaveBeenCalled();
@@ -824,7 +820,7 @@ it('retains usage when the conversation store rejects the save', async () => {
 
 it('caps the managed classifier cues without truncating the verbatim tail', async () => {
   const h = setup(['OK', 'again']);
-  const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide } });
+  const assistant = managedRuntime({ model: h.models, decide: h.decide });
   const text = 'a'.repeat(511) + '🍎' + 'b'.repeat(300);
   const first = await assistant.run(text, execution());
   await assistant.run('now?', execution(), saved(first));
@@ -850,7 +846,8 @@ it('rejects equivalent portable calls before a second review', async () => {
 it('never dispatches a tool proposal from a summary request', async () => {
   const h = setup([[call('red')], 'done']);
   const agent = managedRuntime({
-    provider: { models: h.models, decide: h.decide },
+    model: h.models,
+    decide: h.decide,
     tools: h.tools,
   });
   const messages = Array.from({ length: 18 }, (_, i) => String(i));
@@ -908,7 +905,8 @@ it('checks the managed model message size before every generation', async () => 
 it('retains corrections and protected observations across repeated handoffs, rejecting an expanding replacement', async () => {
   const h = setup(['French only', 'ok', 'French only, red', 'ok', '★'.repeat(500), 'ok']);
   const agent = managedRuntime({
-    provider: { models: h.models, decide: h.decide },
+    model: h.models,
+    decide: h.decide,
     tools: h.tools,
   });
   // Two full batches of eight exchanges, then a short batch that cannot shrink.
@@ -994,15 +992,13 @@ it('keeps the ninth correction verbatim and advances after reviewing the previou
   const constraints = Array.from({ length: 8 }, (_, i) => 'constraint ' + i);
   const messages = ['old', 'answer', 'Italy only', 'a'.repeat(4200), 'q', 'a', 'q', 'a', 'q', 'a'];
   const agent = managedRuntime({
-    provider: {
-      models: h.models,
-      async decide(input) {
-        const result = await h.decide(input);
-        return {
-          ...result!,
-          answers: { ...(result!.answers as object), retain_0: { type: 'choice', choice: 'keep' } },
-        };
-      },
+    model: h.models,
+    async decide(input) {
+      const result = await h.decide(input);
+      return {
+        ...result!,
+        answers: { ...(result!.answers as object), retain_0: { type: 'choice', choice: 'keep' } },
+      };
     },
   });
   const turn = await agent.run('continue', execution(), {
@@ -1038,7 +1034,7 @@ it('rejects raw validators and handlers that bypass portable registration', () =
 
 it('allows a missing read after a duplicate proposal without repeating the first lookup', async () => {
   const h = setup([[call('red')], [call('red', 'b')], [call('blue', 'c')], '24']);
-  const assistant = managedRuntime({ provider: { models: h.models, decide: h.decide }, tools: h.tools });
+  const assistant = managedRuntime({ model: h.models, decide: h.decide, tools: h.tools });
   const result = await assistant.run('total red and blue stock', execution({ limits: { maxSteps: 7 } }));
   expect(result.reply).toBe('24');
   expect(h.read.mock.calls.map(([args]) => args.sku)).toEqual(['red', 'blue']);

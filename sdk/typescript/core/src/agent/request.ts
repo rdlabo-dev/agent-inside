@@ -89,7 +89,6 @@ export interface ResolvedRequest {
   output?: OutputContract;
   context?: object;
   refresh?: () => Promise<object | null>;
-  activeNames?: readonly string[];
   instructions?: string;
   onEvent?: import('../types/events.js').Observer;
   signal?: AbortSignal;

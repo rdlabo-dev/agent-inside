@@ -3,7 +3,8 @@ import { historyKey, type StateStore } from '../conversation/thread-store.js';
 import type { ThreadState } from '../conversation/thread-state.js';
 import type { ResolvedRequest } from './request.js';
 
-export interface AuthorizedThread extends Pick<ResolvedRequest, 'signal' | 'context' | 'activeNames'> {
+export interface AuthorizedThread extends Pick<ResolvedRequest, 'signal' | 'context'> {
+  activeNames: ReadonlySet<string>;
   key: string;
   state?: ThreadState;
   reauthorize?: () => Promise<void>;
@@ -30,7 +31,7 @@ export async function loadAuthorized(
     state,
     signal,
     context,
-    activeNames,
+    activeNames: new Set(activeNames),
     reauthorize:
       refresh || state?.interrupt?.state === 'claimed' || state?.write?.state === 'claimed'
         ? async () => {

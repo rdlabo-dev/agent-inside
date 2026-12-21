@@ -1,5 +1,4 @@
 import type { TurnControl, TurnStop } from '../../loop/provider-turn.js';
-import { loadSdk } from './sdk.js';
 import { runTurn } from '../../loop/turn.js';
 import { contextBytes, type Observation } from '../../context/conversation.js';
 import type { AssistantTool, ModelContext } from '../../types/ai-sdk.js';
@@ -21,6 +20,7 @@ import type { Item, TurnTool } from '../../types/turn.js';
 import type { ToolCall } from '../../types/tool.js';
 
 export interface ModelTurn {
+  sdk: typeof import('ai');
   route(hasPriorContext: boolean): Promise<(attempt: number) => LanguageModel>;
   tools: readonly AssistantTool[];
   hosted: ToolSet;
@@ -39,7 +39,7 @@ export interface ModelTurn {
 export async function runModelTurn(text: string, state: PackedTurns<Observation> | undefined, options: ModelTurn) {
   const { progress, thread } = options;
   const { observation, signal, media, ephemeral, limits, context } = thread;
-  const { sdkTools, turnTools: rawTools, projections } = normalizeTools(await loadSdk(), options.tools, options.hosted);
+  const { sdkTools, turnTools: rawTools, projections } = normalizeTools(options.sdk, options.tools, options.hosted);
   const entries = state ? unpackTurns(state) : [];
   entries.push(text);
   function historyMessages() {
@@ -67,9 +67,6 @@ export async function runModelTurn(text: string, state: PackedTurns<Observation>
     maxParallelReads: limits?.maxParallelReads,
     query() {
       const control = observation.control;
-      if (control?.begin()) {
-        progress.redirect();
-      }
       history ??= historyMessages();
       const evidence = currentPages(items);
       const cap = limits?.maxToolOutputBytes ?? pageBudget(evidence);

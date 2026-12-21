@@ -7,7 +7,7 @@ import { checkLimitPlacement } from '../usage/invocation.js';
 import { Pause } from '../tools/confirmation.js';
 import type { InterruptDecision } from '../types/approval.js';
 import { decision } from '../utils/decision.js';
-import type { ExecutionServices } from './interrupt.js';
+import { executionFor } from './interrupt.js';
 import type { Observation } from '../conversation/observation.js';
 import { observeRun } from './run-context.js';
 import { prepareTurn, type RunCommand } from './transition.js';
@@ -17,7 +17,10 @@ import type { AgentInput } from '../types/input.js';
 import { AccessRevoked } from '../tools/contract.js';
 import { loadAuthorized } from './authorization.js';
 import {
-  type StateStore,
+  memoryThreadStore,
+  stateStore,
+  type ExecutionConfig,
+  type ThreadStorage,
   enqueue,
   serialize,
   threadKey,
@@ -52,20 +55,26 @@ function commandFor(message: AgentInput | Request): Submission {
   return isRequest(message) ? { kind: 'http', request: message } : start(message);
 }
 
-export function bindAgent(
-  runtime: Runtime,
-  options: {
-    execution?: ExecutionServices;
-    store: StateStore;
-  },
-) {
-  const { store } = options;
+export function bindAgent(runtime: Runtime, { storage: conversations, version, ttlMs }: ThreadStorage) {
+  let settings: ExecutionConfig | undefined;
+  if (conversations !== undefined || version !== undefined || ttlMs !== undefined) {
+    if (version !== undefined) settings = { version, ttlMs };
+    if (
+      typeof conversations?.load !== 'function' ||
+      typeof conversations.save !== 'function' ||
+      (conversations.withLock !== undefined && typeof conversations.withLock !== 'function')
+    )
+      throw new TypeError('Expected storage with load, save and optional withLock');
+    if (version === undefined && ttlMs !== undefined) throw new TypeError('Approval TTL requires a version');
+  }
+  const store = stateStore(conversations ?? memoryThreadStore());
+  const execution = executionFor(settings, runtime, store);
 
   // undefined starts a stored thread, null runs without history, a string reopens it.
   function open(existing: string | null | undefined, prior?: ReturnType<typeof priorDialogue>) {
     const id = existing === undefined ? crypto.randomUUID() : existing;
     let fresh = existing == null;
-    if (id === null && options.execution) throw new TypeError('Durable execution requires a thread');
+    if (id === null && execution) throw new TypeError('Durable execution requires a thread');
     const lock = id === null ? undefined : threadKey(id);
     async function submit(
       input: Submission,
@@ -94,7 +103,6 @@ export function bindAgent(
       emit?: (event: StreamSignal) => void,
       control?: Control,
     ): Promise<RunResult> {
-      const { execution } = options;
       let command: RunCommand;
       if (input.kind === 'http') {
         const parsed = await readTurn(input.request, request.signal, input.canResume === true);
@@ -153,7 +161,11 @@ export function bindAgent(
           result = await runtime.run(
             message,
             {
-              ...request,
+              signal,
+              instructions: request.instructions,
+              limits: request.limits,
+              output: request.output,
+              ephemeral: request.ephemeral,
               media,
               context,
               observation,
@@ -232,7 +244,6 @@ export function bindAgent(
     }
     async function pending(settings: Pick<ExecutionOptions, 'context' | 'signal'> = {}) {
       checkKeys(settings, ['context', 'signal'], 'pending');
-      const execution = options.execution;
       if (!lock || !execution) return;
       const request = resolve(settings);
       return serialize(
@@ -268,7 +279,7 @@ export function bindAgent(
     }
     return {
       id,
-      ...(options.execution && {
+      ...(execution && {
         pending,
         resume(input: InterruptDecision, settings: ThreadRunOptions = {}) {
           checkThreadOptions(settings);
@@ -292,8 +303,8 @@ export function bindAgent(
   ) {
     if ('session' in settings) throw new TypeError('Use handle with a session');
     if ('threadId' in settings) throw new TypeError('Use agent.thread({ id }) to reopen a conversation');
-    if (options.execution && 'prior' in settings) throw new TypeError('A thread owns its history');
-    const target = options.execution ? open(undefined) : open(null, priorDialogue(settings.prior));
+    if (execution && 'prior' in settings) throw new TypeError('A thread owns its history');
+    const target = execution ? open(undefined) : open(null, priorDialogue(settings.prior));
     return target.submit(commandFor(message), settings, emit, control);
   }
   async function handle(request: Request, settings: HttpOptions = {}) {
@@ -310,8 +321,8 @@ export function bindAgent(
     async function deliver(emit?: (event: StreamSignal) => void, control?: Control) {
       if (threadId != null && !validThreadId(threadId))
         return admissionFailure(crypto.randomUUID(), 'thread_not_found');
-      const { submit } = open(session || options.execution ? threadId : (threadId ?? null));
-      const canResume = threadId != null && !!options.execution;
+      const { submit } = open(session || execution ? threadId : (threadId ?? null));
+      const canResume = threadId != null && !!execution;
       return submit({ kind: 'http', request, canResume, session }, settings, emit, control);
     }
     if (session && threadId === undefined) {

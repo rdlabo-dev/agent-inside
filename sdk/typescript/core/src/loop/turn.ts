@@ -146,7 +146,10 @@ export async function runTurn<Context, Reply, Query extends { tools: readonly Tu
   for (;;) {
     switch (command) {
       case Command.Infer: {
-        if (stale()) await options.control!.apply();
+        if (stale()) {
+          await options.control!.apply();
+          host.redirect();
+        }
         if (canceled()) return options.aborted();
         step = host.step();
         context = undefined;

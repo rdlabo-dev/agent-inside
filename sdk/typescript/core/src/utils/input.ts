@@ -1,5 +1,9 @@
 import type { AgentInput, ClientInput, InputPart, MediaInput, UploadMedia, UploadPart } from '../types/input.js';
 
+export function attachment(type: unknown): type is Exclude<InputPart['type'], 'text'> {
+  return type === 'image' || type === 'audio' || type === 'file';
+}
+
 export const maxInputParts = 32;
 export const maxAttachmentBytes = 10 * 1024 * 1024;
 
@@ -20,21 +24,23 @@ export function start(input: ClientInput, mode: 'upload'): { kind: 'start'; inpu
 export function start(input: AgentInput, mode?: 'multipart'): { kind: 'start'; input: string; media?: MediaInput };
 export function start(input: ClientInput, mode?: 'upload' | 'multipart') {
   if (typeof input === 'string') return { kind: 'start', input };
-  if (!input || !Array.isArray(input.content) || input.content.length > maxInputParts) return invalid;
+  const content = input?.content;
+  if (!Array.isArray(content) || content.length > maxInputParts) return invalid;
   const parts: (InputPart | UploadPart)[] = [];
   const text: string[] = [];
   let bytes = 0;
-  for (const part of input.content) {
+  for (const part of content) {
     if (!part) return invalid;
     const { type } = part;
     if (type === 'text') {
-      if (typeof part.text !== 'string' || !part.text.trim()) return invalid;
-      parts.push({ type, text: part.text });
-      text.push(part.text);
+      const value = part.text;
+      if (typeof value !== 'string' || !value.trim()) return invalid;
+      parts.push({ type, text: value });
+      text.push(value);
       continue;
     }
     const { data, mediaType: declared } = part;
-    if (type !== 'image' && type !== 'audio' && type !== 'file') return invalid;
+    if (!attachment(type)) return invalid;
     const blob = mode === 'upload' && !(data instanceof Uint8Array);
     const size = blob ? blobSize(data) : data instanceof Uint8Array ? data.byteLength : 0;
     if (!size) return invalid;

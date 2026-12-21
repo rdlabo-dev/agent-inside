@@ -1,3 +1,4 @@
+import { fitsCharacters } from '../utils/json.js';
 import { jsonBytes } from './outputs.js';
 import { batchSources } from './retention.js';
 import { liveHistory } from './live-history.js';
@@ -58,9 +59,15 @@ export function restore(state?: Conversation) {
 // Limit retained prose without splitting a Unicode code point. Structured
 // observations and the independent display tail survive unchanged.
 export function compact(text: string) {
-  if (text.length <= 512) return text;
-  const chars = Array.from(text);
-  return chars.length > 512 ? chars.slice(0, 255).join('') + '…' + chars.slice(-256).join('') : text;
+  if (fitsCharacters(text, 512)) return text;
+  // Two UTF-16 units per retained code point suffice even for surrogate pairs.
+  const head = Array.from(text.slice(0, 2 * 255))
+    .slice(0, 255)
+    .join('');
+  const tail = Array.from(text.slice(-2 * 256))
+    .slice(-256)
+    .join('');
+  return head + '…' + tail;
 }
 
 function boundary(checkpoint: Checkpoint | undefined, length: number) {

@@ -33,15 +33,8 @@ export class Control {
   get stale() {
     return this.pending.length > 0;
   }
-  redirected = false;
   async apply() {
     for (const content of this.pending.splice(0)) this.instructions.push(Object.freeze({ role: 'user', content }));
-    this.redirected = true;
-  }
-  begin() {
-    const changed = this.redirected;
-    this.redirected = false;
-    return changed;
   }
   question(message: string) {
     return [message, ...this.instructions.map(m => m.content)].join('\n');

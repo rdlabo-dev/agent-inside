@@ -1,13 +1,12 @@
 import { currentFacts } from '../context/page-evidence.js';
 import type { Fact } from '../tools/reads.js';
 import { contextBytes, prepareConversation, snapshot, pastEvidence } from '../context/conversation.js';
-import type { Conversation } from '../context/conversation.js';
 import { fitMemory, memoryReserveBytes } from '../context/compaction.js';
 import type { Checkpoint } from '../context/compaction.js';
 import type { DialogueMessage } from '../types/structured-plan.js';
 
-export function prepareDialogue(state: Conversation | undefined, question: string) {
-  const { restored, memory, recentStart: start } = prepareConversation(state);
+export function prepareDialogue(history: ReturnType<typeof prepareConversation>, question: string) {
+  const { restored, memory, recentStart: start } = history;
   const messages = restored?.messages ?? [];
   if (messages.length % 2) throw new TypeError('Expected complete conversation turns');
   const visible = new Set<string>();

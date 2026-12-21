@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { prepareConversation } from './conversation.js';
 import { prepareDialogue } from '../conversation/store.js';
 
 it('does not bring superseded pages back on the next turn or erase other queries', () => {
@@ -14,8 +15,8 @@ it('does not bring superseded pages back on the next turn or erase other queries
     result: { text: 'FRESH', nextCursor: null, restarted: true },
   };
   const journal = [old, other, fresh];
-  const saved = prepareDialogue(undefined, 'stock').next('ok', undefined, journal);
-  const next = JSON.stringify(prepareDialogue(saved, 'again'));
+  const saved = prepareDialogue(prepareConversation(undefined), 'stock').next('ok', undefined, journal);
+  const next = JSON.stringify(prepareDialogue(prepareConversation(saved), 'again'));
   expect(next).not.toContain('STALE');
   expect(next).toContain('FRESH');
   expect(next).toContain('OTHER');

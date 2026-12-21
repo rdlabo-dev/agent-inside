@@ -1,4 +1,7 @@
 import { lookup as readMarker, evidenceInstructions } from '../tools/reads.js';
+import { prepareConversation } from '../context/conversation.js';
+import { decisions } from '../loop/decisions.js';
+import type { InvocationLimits } from '../usage/invocation.js';
 import { Observation } from '../conversation/observation.js';
 import { expect, it, vi } from 'vitest';
 import { createAgent, tool, ToolKind } from '../index.js';
@@ -31,15 +34,21 @@ const common = {
   instructions: 'base',
 };
 function runPlan(
-  config: Omit<ConnectedPlan, 'dialogue' | 'facts'> & Partial<Pick<ConnectedPlan, 'dialogue'>>,
+  config: Omit<ConnectedPlan, 'dialogue' | 'facts'> &
+    Partial<Pick<ConnectedPlan, 'dialogue'>> & { invocationLimits?: InvocationLimits },
   question: string,
-  signal?: AbortSignal,
+  signal = new AbortController().signal,
 ) {
+  const observation = new Observation();
+  const { invocationLimits: limits, connection } = config;
   return runStructuredTurn(
     { facts: [], dialogue: [{ role: 'user', content: question }], ...config },
-    question,
-    new Observation(),
-    signal,
+    {
+      question,
+      history: prepareConversation(undefined),
+      thread: { observation, signal, limits },
+      driver: decisions(question, { decide: connection.decide, invocation: limits }, observation, signal),
+    },
   );
 }
 function call(name: string, args: unknown = {}) {

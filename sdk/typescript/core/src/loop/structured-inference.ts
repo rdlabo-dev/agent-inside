@@ -88,8 +88,16 @@ export function structuredInference(
       const model = modelForAttempt(step);
       const result = await generation.run({ model, messages: query.input }, () =>
         invoke('generate', {
-          ...query,
-          input: query.input.slice(),
+          // Keep execution, validation and the original review evidence local.
+          // Give every attempt a fresh wire view, even when a transport mutates it.
+          input: structuredClone(query.input),
+          required: query.required,
+          tools: query.tools.map(({ name, description, parameters, strict }) => ({
+            name,
+            description,
+            parameters: structuredClone(parameters),
+            ...(strict !== undefined && { strict }),
+          })),
           model,
           ...(maxParallelReads > 1 && { maxParallelReads }),
         }),

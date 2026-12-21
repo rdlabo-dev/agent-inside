@@ -1,7 +1,8 @@
-import { indexTools } from '../../tools/access.js';
+import { connect, type ProviderTurn } from '../../agent/runtime.js';
+import type { AssistantTool } from '../../types/ai-sdk.js';
 import { loadSdk } from './sdk.js';
-import { mediaRouter, type MediaReviewer, type MediaSupport } from './media.js';
-import type { ConversationResult, ThreadExecution, Runtime, ModelFacts } from '../../types/runtime.js';
+import { mediaRouter } from './media.js';
+import type { ConversationResult, Runtime } from '../../types/runtime.js';
 
 import { inputLimits } from '../../context/live-history.js';
 import { repairs } from '../../loop/repair.js';
@@ -9,35 +10,48 @@ import { languageInstructions } from '../../tools/replies.js';
 import { isRead, evidenceInstructions } from '../../tools/reads.js';
 import { lookupQuestion, initialRead } from '../../routing/questions.js';
 import { registerTools, type AssistantTools } from './registry.js';
-import { prepareConversation, snapshot, recentWindow } from '../../context/conversation.js';
-import type { Conversation } from '../../context/conversation.js';
+import { snapshot, recentWindow } from '../../context/conversation.js';
 export type { Conversation } from '../../context/conversation.js';
-import type { LanguageModel } from 'ai';
+import type { LanguageModel, ToolSet } from 'ai';
 import { classifierMessage } from '../../routing/classifier.js';
-import type { DecisionProvider, Tier } from '../../types/provider.js';
-import { decisions } from '../../loop/decisions.js';
+import type { Tier } from '../../types/provider.js';
+import { decision, tiers, type SdkOptions, type SdkSettings } from './agent.js';
 import { runProviderTurn } from '../../loop/provider-turn.js';
 
-type ConnectedOptions = ModelFacts & {
-  tools?: AssistantTools;
-  provider: {
-    models: Record<Tier, LanguageModel>;
-    decide: DecisionProvider;
-    media?: MediaSupport;
-    reviewMedia?: MediaReviewer;
-  };
-};
+export function managedRuntime(options: SdkSettings & { tools?: SdkOptions['tools'] | AssistantTools }): Runtime {
+  const { model, media, reviewMedia, decide: judge, modelInputBytes, tools } = options;
+  const configured = tiers(model);
+  const models = configured as Record<Tier, LanguageModel>;
+  const automatic = typeof judge !== 'function';
+  const decide = decision(judge === undefined ? configured.routine : judge);
+  const reviewer =
+    reviewMedia === undefined
+      ? undefined
+      : {
+          mediaTypes: reviewMedia.mediaTypes,
+          maxBytes: reviewMedia.maxBytes,
+          decide: decision(reviewMedia.decide),
+        };
+  const { catalog, hosted } = registerTools(tools as AssistantTools | undefined);
+  const limits = inputLimits(modelInputBytes);
+  return connect(
+    {
+      catalog,
+      offered: catalog,
+      hosted,
+      decide,
+      decideMedia: reviewer?.decide,
+      mediaTiers: mediaRouter(models, media, reviewer),
+    },
+    run,
+  );
 
-export function managedRuntime(options: ConnectedOptions, automatic = false): Runtime {
-  const { provider } = options;
-  const { models, media, reviewMedia: reviewer } = provider;
-  const decide = provider.decide.bind(provider);
-  const decideMedia = reviewer?.decide.bind(reviewer);
-  const { catalog, hosted } = registerTools(options.tools);
-  const limits = inputLimits(options.modelInputBytes);
-  async function run(question: string, thread: ThreadExecution, state?: Conversation): Promise<ConversationResult> {
+  async function run(
+    { question, thread, state, history, driver }: ProviderTurn,
+    active: readonly AssistantTool[],
+    activeHosted: ToolSet,
+  ): Promise<ConversationResult> {
     const { signal, observation } = thread;
-    signal.throwIfAborted();
     const [sdk, { managedTools }, { sdkInference }, { runModelTurn }] = await Promise.all([
       loadSdk(),
       import('./managed-tools.js'),
@@ -46,30 +60,14 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
     ]);
     signal.throwIfAborted();
     const invocation = thread.limits;
-    const allowed = thread.activeNames;
-    const active = allowed ? catalog.filter(t => allowed.includes(t.name)) : catalog;
-    const activeHosted = allowed
-      ? Object.fromEntries(Object.entries(hosted).filter(([name]) => allowed.includes(name)))
-      : hosted;
     const hasHosted = Object.keys(activeHosted).length > 0;
     const reads = active.filter(isRead);
     const readQuestion = lookupQuestion(reads, !hasHosted && reads.length === active.length);
     const guidance = [languageInstructions, (active.length || hasHosted) && evidenceInstructions, thread.instructions]
       .filter(Boolean)
       .join(' ');
-    const driver = decisions(
-      question,
-      {
-        decide,
-        mediaReview: decideMedia && thread.media ? { decide: decideMedia, parts: thread.media.parts } : undefined,
-        invocation,
-      },
-      observation,
-      signal,
-      thread.output,
-    );
     const { ledger, progress, review } = driver;
-    const { restored, memory, projectHistory, live, dialogueStart } = prepareConversation(state);
+    const { restored, memory, projectHistory, live, dialogueStart } = history;
     const generation = driver.generation({ live, limits });
     const inference = sdkInference(sdk, {
       hasAttachments: !!thread.media,
@@ -86,6 +84,7 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
     const result = await runProviderTurn(driver, signal, memory, inference.summarize, async (control, checkpoint) => {
       const selection = managedTools(sdk, active, progress, review, invocation?.maxParallelReads);
       return runModelTurn(question, restored, {
+        sdk,
         control,
         progress,
         thread,
@@ -134,9 +133,4 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
     const { reply, usage, trace, checkpoint } = result;
     return { reply: reply.message, state: snapshot(reply.history, checkpoint), usage, trace };
   }
-  return {
-    ...indexTools(catalog, hosted),
-    run,
-    mediaTiers: mediaRouter(models, media, reviewer),
-  };
 }

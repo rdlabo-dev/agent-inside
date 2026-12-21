@@ -10,7 +10,8 @@ export interface ModelFacts {
   modelInputBytes?: import('../context/live-history.js').ModelInputBytes;
 }
 
-export interface ThreadExecution extends ResolvedRequest {
+export interface ThreadExecution extends Omit<ResolvedRequest, 'refresh' | 'onEvent'> {
+  activeNames?: ReadonlySet<string>;
   media?: MediaInput & { tiers: import('./provider.js').Tier[] };
   observation: Observation;
   signal: AbortSignal;
