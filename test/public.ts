@@ -153,3 +153,4 @@ stock({ sku: 1 });
 const _draft: Promise<{ output?: { quantity: number } }> = createAgent({ model, tools: { stock } }).run('Draft', {
   output: stock.outputSchema,
 });
+tables.inputSchema.safeParse({ guests: 4 });

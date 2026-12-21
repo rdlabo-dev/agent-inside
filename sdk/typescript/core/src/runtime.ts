@@ -155,10 +155,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
             return { finishReason: 'limit', text: null };
           onProgress?.('generate' in cmd ? 'generate' : 'review');
           signal?.throwIfAborted();
-          const { response, tokens } = await request.send(signal);
-          total = usage(total, tokens);
-          if (response === undefined || (controls.output && 'generate' in cmd && !response))
-            return { finishReason: 'error', text: null };
+          const reply = await request.send(signal);
+          total = usage(total, reply.tokens);
+          let response = reply.response;
           if ('generate' in cmd) {
             checked = undefined;
             const call = response && typeof response === 'object' && response.calls?.[0];
@@ -167,11 +166,12 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
               try {
                 checked = new CheckedInput(schema, await validate(schema, structuredClone(call.args)));
               } catch {
-                input = null;
-                continue;
+                response = null;
               }
             }
           }
+          if (response === undefined || (controls.output && 'generate' in cmd && !response))
+            return { finishReason: 'error', text: null };
           if (controls.output && response && typeof response === 'object' && typeof response.text === 'string') {
             try {
               output = await validate(controls.output, JSON.parse(response.text));

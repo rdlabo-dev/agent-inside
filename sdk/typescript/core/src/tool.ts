@@ -9,7 +9,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
 
 export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
   options: Reader<I, O, C>,
-): Omit<Read<C>, 'outputSchema'> & { readonly outputSchema: O } & ((
+): Omit<Read<C>, 'inputSchema' | 'outputSchema'> & { readonly inputSchema: I; readonly outputSchema: O } & ((
     input: Input<I>,
     ...access: Access<C>
   ) => Promise<Output<O>>);

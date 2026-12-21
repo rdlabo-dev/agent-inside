@@ -227,3 +227,17 @@ await assert.rejects(bulk.run('bad', { files: [new Blob(['x'])] }), /media type/
   assert.equal(answer.text, '3 seats');
   assert.equal(transforms, 1);
 }
+
+// Invalid arguments cannot satisfy a structured response contract.
+{
+  let attempts = 0;
+  const model = {
+    async doGenerate() {
+      attempts++;
+      return { content: [{ type: 'tool-call', toolName: 'tables', input: '{"guests":"four"}' }] };
+    },
+  };
+  const result = await createAgent({ model, tools: { tables } }).run('Draft a booking', { output });
+  assert.equal(result.finishReason, 'error');
+  assert.equal(attempts, 1);
+}
