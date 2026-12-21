@@ -5,6 +5,15 @@ export const maxAttachmentBytes = 10 * 1024 * 1024;
 
 const invalid = { kind: 'start', input: '' } as const;
 
+// The native getter accepts blobs from other windows and rejects lookalikes.
+function blobSize(data: unknown): number {
+  try {
+    return Reflect.get(Blob.prototype, 'size', data);
+  } catch {
+    return 0;
+  }
+}
+
 // Snapshot before the first await, including Buffer views. Only the text
 // representation is eligible for conversation history and classification.
 export function start(input: ClientInput, mode: 'upload'): { kind: 'start'; input: string; media?: UploadMedia };
@@ -25,16 +34,17 @@ export function start(input: ClientInput, mode?: 'upload') {
       continue;
     }
     const { data, mediaType: declared } = part;
-    const blob = mode === 'upload' && data instanceof Blob;
-    const mediaType = blob && declared === undefined ? data.type : declared;
-
     if (type !== 'image' && type !== 'audio' && type !== 'file') return invalid;
-    if (typeof mediaType !== 'string' || (blob && data.type && data.type !== mediaType.toLowerCase())) return invalid;
+    const blob = mode === 'upload' && !(data instanceof Uint8Array);
+    const size = blob ? blobSize(data) : data instanceof Uint8Array ? data.byteLength : 0;
+    if (!size) return invalid;
+    const mime = blob && declared === undefined ? data.type : declared;
+    if (typeof mime !== 'string') return invalid;
+    const mediaType = mime.toLowerCase();
+    if (blob && data.type && data.type !== mediaType) return invalid;
     const [category, subtype, extra] = mediaType.split('/');
     if (!category || !subtype || extra !== undefined || mediaType.trim() !== mediaType) return invalid;
     if (type !== 'file' && !mediaType.startsWith(type + '/')) return invalid;
-    const size = blob ? data.size : data instanceof Uint8Array ? data.byteLength : 0;
-    if (!size) return invalid;
     bytes += size;
     if (bytes > maxAttachmentBytes) return invalid;
     if (mode === 'upload') {

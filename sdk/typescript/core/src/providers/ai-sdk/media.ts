@@ -19,7 +19,7 @@ function accepts(rule: MediaRule) {
   const { maxBytes, mediaTypes } = rule;
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || !Array.isArray(mediaTypes))
     throw new TypeError('Invalid media support');
-  const types = new Set(mediaTypes);
+  const types = new Set(mediaTypes.map(type => type.toLowerCase()));
   return ({ bytes, parts }: MediaInput) =>
     bytes <= maxBytes && parts.every(part => part.type === 'text' || types.has(part.mediaType));
 }

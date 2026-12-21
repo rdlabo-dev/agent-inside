@@ -84,6 +84,23 @@ test('browser files and untyped blobs use the same ordered multipart contract as
   });
 });
 
+test('multipart normalizes explicit MIME types for files and bytes before dispatch', async () => {
+  const client = createAgentClient({
+    endpoint,
+    async fetch(url, init) {
+      const { message } = await readAgentRequest(new Request(url, init));
+      assert.equal(message.content[0].mediaType, 'image/png');
+      return ok();
+    },
+  });
+  const file = new File(['a'], 'private.png', { type: 'image/png' });
+  for (const data of [file, new Uint8Array([1])]) {
+    for (const mediaType of ['image/PNG', 'IMAGE/PNG']) {
+      await client.send({ content: [{ type: 'image', mediaType, data }] });
+    }
+  }
+});
+
 test('missing, duplicated, unexpected and mismatched file fields fail before dispatch', async () => {
   const image = { type: 'image', mediaType: 'image/png' };
   const body = JSON.stringify({ message: { content: [image] } });
@@ -121,6 +138,7 @@ test('invalid inputs never reach fetch', async () => {
   for (const content of [
     [],
     Array(33).fill(image),
+    [{ ...image, data: { [Symbol.toStringTag]: 'Blob', type: 'image/png', size: 1 } }],
     [{ type: 'image', data: new Blob(['x']) }],
     [{ ...image, data: new Blob([]) }],
     [{ ...image, data: new Blob(['x'], { type: 'image/jpeg' }) }],
