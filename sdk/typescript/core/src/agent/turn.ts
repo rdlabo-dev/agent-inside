@@ -29,6 +29,13 @@ export function failureReason(code: AgentErrorCode, maxStepsReached = false) {
   return maxStepsReached ? FinishReason.MaxSteps : FinishReason.Error;
 }
 
+// The observer assigns the run ID when publishing a finished turn.
+export type TurnResult<R = RunResult> = R extends RunResult ? Omit<R, 'runId'> : never;
+
+export function admissionFailure(threadId: string | null, errorCode: AgentErrorCode): RunResult {
+  return { ...finishTurn(threadId, undefined, { errorCode }), runId: crypto.randomUUID() };
+}
+
 export function finishTurn(
   threadId: string | null,
   accounting: TurnAccounting | undefined,
@@ -36,10 +43,9 @@ export function finishTurn(
     | { interrupt: Interrupt }
     | { text: string; actionStatus?: ResponseMetadata['actionStatus']; structured?: { data: unknown } }
     | { errorCode: AgentErrorCode; maxStepsReached?: boolean },
-): RunResult {
+): TurnResult {
   const { usage, trace = [] } = accounting ?? {};
   const details = {
-    runId: crypto.randomUUID(),
     threadId,
     trace,
     usage: publicUsage(usage),

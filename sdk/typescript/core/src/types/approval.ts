@@ -6,13 +6,6 @@ export interface InterruptDecision {
   readonly approved: boolean;
 }
 
-/** Configure versioned action approvals on a locked thread store. */
-export type ExecutionConfig = {
-  /** Change on incompatible handler or schema updates. */
-  readonly version: string;
-  readonly ttlMs?: number;
-};
-
 export interface Pending extends Interrupt {
   name: string;
   version: string;

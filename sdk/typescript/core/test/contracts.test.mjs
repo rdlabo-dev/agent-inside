@@ -555,6 +555,7 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
         assert.equal(events.at(-1).errorCode, turn.errorCode);
         assert.deepEqual(effects, ['load', 'red', 'save', 'end']);
         assert.equal(new Set(events.map(e => e.runId)).size, 1);
+        assert.equal(turn.runId, events[0].runId);
         assert.ok(events.every(e => Object.isFrozen(e) && e.runId === received[0].runId));
         assert.deepEqual(
           events.map(e => e.sequence),

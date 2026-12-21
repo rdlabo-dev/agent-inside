@@ -1,7 +1,6 @@
 export type { AgentResponse } from './types/wire.js';
 export type { AgentInput } from './types/input.js';
 export type { Interrupt } from './types/wire.js';
-export type { ExecutionConfig } from './types/approval.js';
 export type { ToolPreview } from './tools/preview.js';
 export { FinishReason, type AgentEvent } from './types/events.js';
 export { createAgent } from './agent/create.js';
@@ -25,4 +24,4 @@ export { AgentErrorCode, errorMessage } from './types/errors.js';
 export { agentError } from './transport/errors.js';
 export { readAgentRequest } from './transport/input.js';
 
-export type { ThreadStorage as AgentStorage } from './agent/assemble.js';
+export type { ThreadStorage as AgentStorage } from './conversation/thread-store.js';

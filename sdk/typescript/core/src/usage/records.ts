@@ -4,16 +4,13 @@ import type { Sample, UsageRecord } from '../types/usage.js';
 // Each attempt owns one sequence. Reading a snapshot never issues new IDs.
 export class Meter {
   private readonly records: UsageRecord[] = [];
-  runId: string;
   constructor(
-    private readonly attemptId: string,
+    private readonly runId: string,
     private readonly recorded?: (entry: UsageRecord) => void,
-  ) {
-    this.runId = attemptId;
-  }
+  ) {}
 
   private append(entry: Omit<UsageRecord, 'id' | 'runId'>) {
-    const id = this.attemptId + '/' + (this.records.length + 1);
+    const id = this.runId + '/' + (this.records.length + 1);
     const record = Object.freeze({ ...entry, runId: this.runId, id });
     this.records.push(record);
     this.recorded?.(record);

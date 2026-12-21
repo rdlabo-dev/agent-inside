@@ -1,3 +1,4 @@
+import type { ExecutionConfig } from '../conversation/thread-store.js';
 import writePolicy from '../tools/write-policy.js';
 import { policy as runtimePolicy, policyText } from '../wasm.js';
 import { encode } from '../utils/json.js';
@@ -8,12 +9,12 @@ import { type Write, type ThreadState, type Receipt } from '../conversation/thre
 import type { StateStore } from '../conversation/thread-store.js';
 import type { Observation } from '../conversation/observation.js';
 import { reconcilers, resolveWrite, resumable, RenewApproval, type Pause } from '../tools/confirmation.js';
-import type { ExecutionConfig, InterruptDecision } from '../types/approval.js';
+import type { InterruptDecision } from '../types/approval.js';
 import type { Runtime } from '../types/runtime.js';
 import type { TurnAccounting } from '../types/result.js';
 import { AccessRevoked } from '../tools/contract.js';
 import type { AuthorizedThread } from './authorization.js';
-import { finishTurn } from './turn.js';
+import { finishTurn, type TurnResult } from './turn.js';
 
 function append(state: Conversation | undefined, message: string, reply: string) {
   const history = restore(state) ?? { messages: [], observations: [] };
@@ -107,7 +108,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog }:
       state: ThreadState,
       claim: Write | Extract<Receipt, { state: 'claimed' }>,
       observation: Observation,
-    ) {
+    ): Promise<TurnResult> {
       const { key, activeNames: allowed, context, signal } = session;
       const conflict = () => finishTurn(id, undefined, { errorCode: 'thread_conflict' });
       const { name } = claim;
@@ -159,7 +160,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog }:
       message: string,
       pause: Pause,
       accounting: TurnAccounting,
-    ) {
+    ): Promise<TurnResult> {
       const { key } = session;
       const { nameOfTool: name, input, args, confirmation } = pause;
       if (!handlers.has(name)) throw new TypeError('Unknown interrupt action');
@@ -192,7 +193,7 @@ export function executionFor(settings: ExecutionConfig | undefined, { catalog }:
       state: ThreadState,
       answer: InterruptDecision,
       observation: Observation,
-    ) {
+    ): Promise<TurnResult> {
       const { key, activeNames: allowed, context, signal } = session;
       const command = state.interrupt;
       const { interruptId, approved } = answer;

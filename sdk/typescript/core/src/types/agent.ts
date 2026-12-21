@@ -1,7 +1,8 @@
+import type { ExecutionConfig } from '../conversation/thread-store.js';
 import type { AgentInput } from './input.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { ModelSchema } from '../schema.js';
-import type { ExecutionConfig, InterruptDecision } from './approval.js';
+import type { InterruptDecision } from './approval.js';
 import type { StreamEvent } from './events.js';
 import type { ExactKeys } from '../utils/options.js';
 import type { HttpOptions, RunOptions, ThreadOptions, ThreadRunOptions } from '../agent/request.js';

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking TypeScript change.** Runs, events and usage records share one run ID. The SDK no longer exports `ExecutionConfig`. Infer the agent type from `createAgent` or use `{ version: string }` as the second type argument of `Agent` or `Thread`. Use `{ readonly version: string; readonly ttlMs?: number }` for standalone approval settings and `AgentStorage` when including the store.
+
 - **Breaking TypeScript provider change.** Replace `provider(provider.models)` with `provider`. Choose tiers at construction. For custom providers, pass an object with `models`, `decide` and `transport` to `createAgent({ model: provider })`.
 
 - **Breaking TypeScript tool change.** Check for a `preview` method instead of reading `hasPreview`. Reads and previews without a schema or context accept an omitted input.

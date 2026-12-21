@@ -102,7 +102,6 @@ Generated from source comments by `npm run api:update`.
   - `storage.withLock` Hold a shared, exclusive lock for the entire read, execution and commit. Run work exactly once.
   - `storage.load` Read the saved conversation snapshot if present.
   - `storage.save` Persist the conversation snapshot under its opaque key.
-- `ExecutionConfig` Configure versioned action approvals on a locked thread store.
 - `Interrupt` Display this preview to the user and return its interruptId with their decision before it expires.
 - `PortableAction` An action registered with tool() that retains its input schema and required application context.
 - `PortableRead` A read registered with tool() that retains its input schema, result type and required context.

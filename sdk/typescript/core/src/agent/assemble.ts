@@ -1,6 +1,10 @@
 import { actionDefinition, chatTools, type ToolServices, type ToolOperation } from '../tools/registry.js';
-import { memoryThreadStore, stateStore, type ThreadStore } from '../conversation/thread-store.js';
-import type { ExecutionConfig } from '../types/approval.js';
+import {
+  memoryThreadStore,
+  stateStore,
+  type ExecutionConfig,
+  type ThreadStorage,
+} from '../conversation/thread-store.js';
 import { executionFor } from './interrupt.js';
 import { toolAvailability } from '../tools/access.js';
 
@@ -16,10 +20,6 @@ type Services<T extends Catalog> = [PortableEntry<T>] extends [never]
 
 type Entries<O> = O extends { tools: infer T extends Catalog } ? T : Record<never, never>;
 export type ThreadContext<O> = Services<Entries<O>>;
-/** Store conversation history, or enable approvals with a locked store and a contract version. */
-export type ThreadStorage =
-  | { storage?: ThreadStore; version?: undefined; ttlMs?: undefined }
-  | ({ storage: Required<ThreadStore> } & ExecutionConfig);
 type Action = { readonly [actionDefinition]: true };
 type HasAction<T extends Catalog> = keyof T extends never
   ? false
@@ -29,7 +29,7 @@ type HasAction<T extends Catalog> = keyof T extends never
       ? false
       : true;
 export type StorageFor<O> = O & (HasAction<Entries<Required<O>>> extends false ? { version?: undefined } : unknown);
-export type StorageMode<O> = O extends ExecutionConfig ? ExecutionConfig : undefined;
+export type StorageMode<O> = O extends ExecutionConfig ? { readonly version: string } : undefined;
 /** Infer required services and approval capabilities from the agent options. */
 export type AgentOf<O> = Agent<ThreadContext<O>, StorageMode<O>>;
 

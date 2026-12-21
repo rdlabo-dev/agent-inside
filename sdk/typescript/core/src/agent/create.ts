@@ -1,13 +1,8 @@
 import { decision, sdkRuntime, type SdkSettings, type SdkOptions, type Models } from '../providers/ai-sdk/agent.js';
 import type { Agent } from '../types/agent.js';
 import { directAssistant, isDirect } from './direct.js';
-import {
-  assembleAgent,
-  type ThreadContext,
-  type StorageMode,
-  type StorageFor,
-  type ThreadStorage,
-} from './assemble.js';
+import { assembleAgent, type ThreadContext, type StorageMode, type StorageFor } from './assemble.js';
+import type { ThreadStorage } from '../conversation/thread-store.js';
 import type { Provider } from './structured.js';
 import { checkKeys, type ExactKeys } from '../utils/options.js';
 import type { ModelFacts } from '../types/runtime.js';
