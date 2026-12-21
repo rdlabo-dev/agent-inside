@@ -27,10 +27,11 @@ for (const phase of ['immediate', 'proposal', 'resume']) {
         writes.push(item.sku);
       },
     });
-    const agent = createAgent({ ...sdkOptions(actionSdk([])), tools: { reserve } }).threads(
-      { conversations: lockedStore() },
-      { version: '1' },
-    );
+    const agent = createAgent({
+      ...sdkOptions(actionSdk([])),
+      tools: { reserve },
+      storage: { conversations: lockedStore(), version: '1' },
+    });
     const thread = agent.thread();
     let turn = await thread.run('Reserve red');
     if (phase !== 'immediate') {

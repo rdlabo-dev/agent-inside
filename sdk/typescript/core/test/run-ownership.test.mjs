@@ -45,7 +45,7 @@ test('the host applies current per-user limits to every entry point', async () =
   assert.equal(calls, 2);
 });
 
-test('attaching history never reconnects the model', () => {
+test('one stored agent connects the model once across conversations', () => {
   let count = 0;
   const provider = Object.assign(
     () => {
@@ -54,9 +54,9 @@ test('attaching history never reconnects the model', () => {
     },
     { models: model.models },
   );
-  const agent = createAgent({ model: provider });
-  agent.threads({ conversations: core.memoryThreadStore() });
-  agent.threads({ conversations: core.memoryThreadStore() });
+  const agent = createAgent({ model: provider, storage: { conversations: core.memoryThreadStore() } });
+  agent.thread();
+  agent.thread();
   assert.equal(count, 1);
 });
 

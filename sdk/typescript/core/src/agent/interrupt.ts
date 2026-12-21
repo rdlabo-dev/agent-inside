@@ -1,5 +1,4 @@
 import writePolicy from '../tools/write-policy.js';
-import { checkKeys } from '../utils/options.js';
 import { policy as runtimePolicy, policyText } from '../wasm.js';
 import { encode } from '../utils/json.js';
 import { validatePreview } from '../tools/preview.js';
@@ -23,16 +22,10 @@ function append(state: Conversation | undefined, message: string, reply: string)
 }
 
 export type ExecutionServices = NonNullable<ReturnType<typeof executionFor>>;
-const executionKeys = {
-  version: true,
-  ttlMs: true,
-} satisfies Record<keyof ExecutionConfig, true>;
-
 export function executionFor(settings: ExecutionConfig | undefined, { catalog }: Runtime, store: StateStore) {
   if (settings === undefined) return;
   if (!settings || typeof settings !== 'object' || typeof store.withLock !== 'function')
     throw new TypeError('Durable execution requires a durable conversation store with withLock');
-  checkKeys(settings, Object.keys(executionKeys), 'execution');
   const handlers = new Map<string, NonNullable<ReturnType<typeof resumable.get>>>();
   for (const operation of catalog) {
     const handler = resumable.get(operation);

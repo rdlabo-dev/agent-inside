@@ -24,8 +24,11 @@ function displays the preview and returns the guest’s explicit yes or no.
 ```ts
 import { createAgent } from '@agent-inside/core';
 
-const agent = createAgent({ model, tools: bookingTools })
-  .threads({ conversations }, { version: 'booking-v1', ttlMs: 300_000 });
+const agent = createAgent({
+  model,
+  tools: bookingTools,
+  storage: { conversations, version: 'booking-v1', ttlMs: 300_000 },
+});
 let turn = await agent.run('Change my booking to three', { context });
 while (turn.finishReason === 'interrupted') {
   const { interruptId, ...preview } = turn.interrupt;

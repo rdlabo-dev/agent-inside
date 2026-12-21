@@ -302,7 +302,7 @@ A new request needs its own run ID even when the question is identical.
 After a disconnect, use the same store and tool contract.
 
 ```python
-saved = Agent(model, tools=tools).threads(store, version="booking-v1")
+saved = Agent(model, tools=tools, storage=store, version="booking-v1")
 thread = saved.thread(id=thread_id)
 turn = await thread.resume(interrupt_id=interrupt_id, approved=True, context=services)
 ```

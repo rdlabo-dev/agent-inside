@@ -198,13 +198,14 @@ declare const invalidForward: AgentOptions<InventoryContext> & { decide: string 
 // @ts-expect-error A wrapper cannot add SDK-only settings to a direct connection.
 createAgent(invalidForward);
 const forwarded = forwardScoped(scopedConfig);
-forwarded.run(req, runOptions);
+forwarded.thread().run(req, runOptions);
 // @ts-expect-error Forwarding connection options must preserve required services.
-forwarded.run(req);
+forwarded.thread().run(req);
 // @ts-expect-error An unrelated context cannot provide inventory.
 forwarded.thread().run(req, { context: { db: 'other' } });
 const scopedAgent = createAgent(scopedConfig);
 scopedAgent.run(req, { ...runOptions });
+scopedAgent.thread().run(req, { ...runOptions });
 scopedAgent.handle(new Request('https://app.test'), { ...runOptions, session: {} });
 // @ts-expect-error A session and a manual ID cannot both own the conversation.
 scopedAgent.handle(new Request('https://app.test'), { ...runOptions, session: {}, threadId: 'another' });
@@ -380,11 +381,9 @@ const durableMixed = {
 } as const;
 // @ts-expect-error Register local tools with the portable tool API.
 createAgent({ model: durableMixed.model, tools: durableMixed.tools });
-createAgent({ model: durableMixed.model, tools: { scopedStock } }).threads(
-  durableMixed.storage,
-  // @ts-expect-error A read-only catalog does not support versioned approvals.
-  durableMixed.execution,
-);
+const readOnly = { model: durableMixed.model, tools: { scopedStock } };
+// @ts-expect-error Versioned storage requires an action.
+createAgent({ ...readOnly, storage: { ...durableMixed.storage, ...durableMixed.execution } });
 const dictionary = z.record(z.string(), z.string());
 createReplyDecoder({ replySchema: dictionary });
 createAgentClient({ endpoint: '/screen', replySchema: dictionary });
@@ -420,12 +419,13 @@ if (standardTurn.finishReason === 'completed') standardTurn.output.fields.map(fi
 const storedAgent = createAgent({
   model: preset.models,
   tools: portableTools,
-}).threads({
-  conversations: {
-    async load() {
-      return undefined;
+  storage: {
+    conversations: {
+      async load() {
+        return undefined;
+      },
+      async save() {},
     },
-    async save() {},
   },
 });
 storedAgent.thread();

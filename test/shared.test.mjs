@@ -75,10 +75,11 @@ async function setup(t, confirmation = false, skuSchema = z.string(), preview = 
     },
     { preview },
   );
-  const agent = createAgent({ model: sdkOptions(actionSdk(log)), tools }).threads(
-    { conversations: lockedStore() },
-    { version: '1' },
-  );
+  const agent = createAgent({
+    model: sdkOptions(actionSdk(log)),
+    tools,
+    storage: { conversations: lockedStore(), version: '1' },
+  });
   const mcp = createMcpServer({ name: 'shop', version: '1', tools, auth });
   const client = await connect(mcp, auth, ['stock.write']);
   t.after(() => client.close());

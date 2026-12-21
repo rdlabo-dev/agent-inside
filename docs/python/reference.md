@@ -7,10 +7,10 @@ Generated from source comments by `npm run api:update`.
 ### `Agent`
 
 ```python
-Agent(model, *, tools=())
+Agent(model, *, tools=(), storage=None, version=None)
 ```
 
-Bind a model to application tools. Plain functions are reads.
+Bind a model to application tools. Supply storage for history and a version for approvals.
 
 #### `handle`
 
@@ -19,14 +19,6 @@ handle(self, request, *, thread_id: str | None | Literal[False] = None, session:
 ```
 
 Pass a mutable session per chat, or use thread_id to manage history manually (False skips it).
-
-#### `threads`
-
-```python
-threads(storage, *, version=None)
-```
-
-Store completed turns. Supply a version to enable action approvals.
 
 #### `thread`
 

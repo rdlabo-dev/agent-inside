@@ -13,7 +13,7 @@ uses atomic replacement and plaintext files with a single writer.
 ## SQLite in one Node.js isolate
 
 Copy [sqlite-threads.mjs](../../examples/typescript/sqlite-threads.mjs).
-Create one store and pass it to each agent with `agent.threads({ conversations })`. Its queue lives in one instance. A second instance, worker thread
+Create one store and pass it to each agent with `createAgent({ model, tools, storage: { conversations } })`. Its queue lives in one instance. A second instance, worker thread
 or process opening the same database bypasses that queue.
 
 ```js

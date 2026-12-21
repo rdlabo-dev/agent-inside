@@ -255,8 +255,8 @@ for (const name of packages) {
         methods(runtime, target.flags & ts.SymbolFlags.Class ? 'static ' : '');
         returns(runtime, '');
       }
-      if (specifier === '@agent-inside/core' && ['Agent', 'AgentOf', 'StoredAgent', 'Thread'].includes(name)) {
-        const owner = name === 'Thread' ? 'Thread' : 'Agent';
+      if (specifier === '@agent-inside/core' && ['Agent', 'AgentOf', 'Thread'].includes(name)) {
+        const owner = name === 'AgentOf' ? 'Agent' : name;
         for (const method of members.keys()) {
           if (!method.includes('.')) operations.add(owner + '.' + method.replace(/[A-Z]/g, c => '_' + c.toLowerCase()));
         }

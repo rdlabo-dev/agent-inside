@@ -12,8 +12,11 @@ async function connect() {
     const previous = prompt.findLast(message => message.role === 'assistant');
     return { type: 'text', text: previous?.content[0].text === 'Four seats.' ? 'Yes, four.' : 'Four seats.' };
   });
-  return createAgent({ model: models.routine }).threads({
-    conversations: await fileThreads(dir),
+  return createAgent({
+    model: models.routine,
+    storage: {
+      conversations: await fileThreads(dir),
+    },
   });
 }
 try {

@@ -59,4 +59,4 @@ def memory_store(factory=PendingJournal):
 
 
 def action_thread(model, tools, *, store=None):
-    return Agent(model, tools=tools).threads(store or memory_store(), version="1").thread()
+    return Agent(model, tools=tools, storage=store or memory_store(), version="1").thread()

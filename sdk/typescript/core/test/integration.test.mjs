@@ -65,8 +65,7 @@ test('shared storage restores threads and model counts separately from server-on
   const storage = { conversations: memoryThreadStore() };
 
   const model = { ...provider(), models };
-  const first = await createAgent({ model })
-    .threads(storage)
+  const first = await createAgent({ model, storage })
     .thread()
     .run('secret', { limits: { tokenBudget: 500 } });
   assert.deepEqual(
@@ -77,16 +76,14 @@ test('shared storage restores threads and model counts separately from server-on
   assert.equal(first.trace[1].confidence, 1);
   assert.equal(first.trace[2].verdict, undefined);
   assert.ok(!JSON.stringify(first.trace).includes('secret'));
-  const response = await createAgent({ model })
-    .threads(storage)
-    .handle(
-      new Request('https://app.test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'again' }),
-      }),
-      { limits: { tokenBudget: 500 }, threadId: first.threadId },
-    );
+  const response = await createAgent({ model, storage }).handle(
+    new Request('https://app.test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'again' }),
+    }),
+    { limits: { tokenBudget: 500 }, threadId: first.threadId },
+  );
   const wire = await response.json();
   assert.ok(!('trace' in wire));
 });

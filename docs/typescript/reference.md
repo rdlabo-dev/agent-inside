@@ -83,19 +83,22 @@ Generated from source comments by `npm run api:update`.
 - `Agent` Run individual turns, handle HTTP requests or continue a conversation through a thread.
   - `run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
   - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
+  - `pending` Inspect a live approval without running a model or tool. A claimed write may only be reconciled.
+  - `resume` With interrupts enabled, submit the user's decision for a pending action.
   - `handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
   - `thread` Allocate a handle without saving, or reopen an ID authorized by the application.
 - `AgentEvent` A sequenced observation delivered to the host's onEvent callback during a run.
 - `AgentInput` A user message supplied as plain text or an ordered sequence of text and media parts.
-- `AgentOf` Agent with the context requirements and thread capabilities inferred from its tool definitions.
+- `AgentOf` Infer required services and approval capabilities from the agent options.
   - `run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
   - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
+  - `pending` Inspect a live approval without running a model or tool. A claimed write may only be reconciled.
+  - `resume` With interrupts enabled, submit the user's decision for a pending action.
   - `handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
   - `thread` Allocate a handle without saving, or reopen an ID authorized by the application.
-  - `threads` Attach a conversation store for authorized thread IDs. Use a store with exclusive locking to support action approvals.
 - `AgentOptions` Configure an AI SDK model or a direct transport with the same application tools.
 - `AgentResponse` Successful JSON body or terminal SSE reply, before client validation.
-- `AgentStorage` Conversation storage for an agent's threads.
+- `AgentStorage` Store conversation history, or enable approvals with a locked store and a contract version.
   - `conversations.withLock` Hold a shared, exclusive lock for the entire read, execution and commit. Run work exactly once.
   - `conversations.load` Read the saved conversation snapshot if present.
   - `conversations.save` Persist the conversation snapshot under its opaque key.
@@ -111,13 +114,6 @@ Generated from source comments by `npm run api:update`.
   - `onEvent` Observe events from this turn as they occur.
 - `RunResult` Inspect finishReason to distinguish a completed reply, a pending decision or a stopped run.
   - `toResponse` Convert the turn result to an HTTP response. Project structured output before returning it in an HTTP response.
-- `StoredAgent` A configured conversation store can also support resumable operations.
-  - `run` Run a turn with an output schema. Read output only when finishReason is completed. Run one turn and inspect finishReason before displaying the reply or requesting approval.
-  - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
-  - `pending` Inspect a live approval without running a model or tool. A claimed write may only be reconciled.
-  - `resume` With interrupts enabled, submit the user's decision for a pending action.
-  - `handle` Handle a POST request and return JSON or a stream of server-sent events based on the Accept header.
-  - `thread` Allocate a handle without saving, or reopen an ID authorized by the application.
 - `StreamedRun` A running turn with optional progress events, controls and an independently awaitable result.
   - `toResponse` Consume the events as an HTTP stream. For structured output, serialize only fields the client may see.
   - `steer` Queue a correction for this turn. Returns false if the run can no longer accept changes.

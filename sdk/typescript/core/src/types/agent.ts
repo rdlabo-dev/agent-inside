@@ -142,13 +142,9 @@ type Conversations<C extends object, E extends Mode> = {
  * Run individual turns, handle HTTP requests or continue a conversation through a thread.
  * @interface
  */
-export type Agent<C extends object = object> = AgentRuns<C> & Http<C, HttpOptions<C>> & Conversations<C, undefined>;
-/**
- * A configured conversation store can also support resumable operations.
- * @interface
- */
-export type StoredAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined
+export type Agent<C extends object = object, E extends Mode = undefined> = ([E] extends [undefined]
   ? AgentRuns<C>
-  : RunMethods<C, Omit<RunOptions<C>, 'prior'>, string> & Resume<C, ThreadRunOptions<C> & { threadId: string }>) &
-  Http<C, HttpOptions<C> & (E extends undefined ? unknown : { threadId?: string | undefined })> &
+  : RunMethods<C, Omit<RunOptions<C>, 'prior'>, E extends undefined ? null : string>) &
+  (E extends ExecutionConfig ? Resume<C, ThreadRunOptions<C> & { threadId: string }> : unknown) &
+  Http<C, HttpOptions<C> & ([E] extends [undefined] ? unknown : { threadId?: string | undefined })> &
   Conversations<C, E>;

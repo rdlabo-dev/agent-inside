@@ -41,8 +41,8 @@ class Session:
         self.source = source
         self.infer = infer
         module = importlib.import_module(source)
-        self.agent = Agent(self, tools=module.tools)
-        self.thread = self.agent.thread()
+        self.tools = module.tools
+        self.thread = Agent(self, tools=self.tools).thread()
 
     async def definitions(self):
         operations = self.thread._agent._operations
@@ -116,7 +116,7 @@ class Session:
 
         target = self.thread
         if self.source == "walkthrough" and self.name == "reserve":
-            target = self.agent.threads(demo_store, version="1").thread()
+            target = Agent(self, tools=self.tools, storage=demo_store, version="1").thread()
         reply = await target.run(
             question,
             limits={

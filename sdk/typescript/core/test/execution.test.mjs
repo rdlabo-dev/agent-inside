@@ -914,7 +914,7 @@ test('invalid budget and execution settings fail before writes or persistence', 
         ...options,
         execution: { version: '1', checkpoints: true },
       }),
-    /Unsupported execution setting: checkpoints/,
+    /Unsupported thread storage setting: checkpoints/,
   );
   assert.equal(calls, 0);
   assert.equal(store.rows.size, 0);

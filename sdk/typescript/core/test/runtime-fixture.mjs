@@ -9,8 +9,6 @@ export function fixtureAgent({ provider, tools, storage, execution, models, mode
     Object.assign(typeof provider === 'function' ? provider.bind(null) : {}, provider, models && { models }, {
       modelInputBytes,
     });
-  const agent = direct
-    ? createAgent({ model, tools, ...rest })
-    : createAgent({ ...sdkOptions(provider, models), tools, modelInputBytes, ...rest });
-  return storage || execution ? agent.threads(storage, execution) : agent;
+  const connection = direct ? { model } : { ...sdkOptions(provider, models), modelInputBytes };
+  return createAgent({ ...connection, tools, storage: execution ? { ...storage, ...execution } : storage, ...rest });
 }

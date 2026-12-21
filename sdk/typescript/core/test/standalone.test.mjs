@@ -57,13 +57,14 @@ test('Node: the public AI SDK agent reviews reads and restores only retained evi
     model,
     decide,
     tools,
-  }).threads({
-    conversations: {
-      async load() {
-        return state;
-      },
-      async save(key, next) {
-        state = next;
+    storage: {
+      conversations: {
+        async load() {
+          return state;
+        },
+        async save(key, next) {
+          state = next;
+        },
       },
     },
   });

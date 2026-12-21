@@ -373,9 +373,8 @@ test('registration settings cannot silently disappear on threads or runs', async
 
 test('incomplete persistent adapters fail before a request', () => {
   const { provider } = setup('sdk');
-  const agent = register({ model: sdkOptions(provider) });
   for (const key of ['conversations', 'artifacts', 'usage', 'modelHistory'])
-    assert.throws(() => agent.threads({ [key]: {} }), new RegExp(key));
+    assert.throws(() => register({ model: sdkOptions(provider), storage: { [key]: {} } }), new RegExp(key));
 });
 
 test('invalid limits fail before classification or generation', async () => {

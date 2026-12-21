@@ -10,7 +10,9 @@ type Portable<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 type Reply = First<Thread['run']>[1];
 
 // Compare the shared registration fields, excluding AI SDK connection settings.
-export type Constructor = Pick<AgentOptions, keyof AgentOptions>;
+// Both SDKs accept an optional version. TypeScript groups it with the store.
+export type Constructor = Pick<AgentOptions, keyof AgentOptions> &
+  Partial<Pick<NonNullable<AgentOptions['storage']>, 'version'>>;
 export type Open = NonNullable<Parameters<Agent['thread']>[0]>;
 export type Run = Options<Agent['run']>;
 export type Turn = Options<Thread['run']>;
