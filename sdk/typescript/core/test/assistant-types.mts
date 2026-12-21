@@ -85,8 +85,9 @@ declare const optionalRaw: { model: Provider; tools?: { raw: typeof raw } };
 // @ts-expect-error Optional tool maps must also contain registered tools.
 createAgent(optionalRaw);
 const retained = {
-  check: { tool: check, retain: result => result },
-} satisfies NonNullable<AgentOptions['tools']>;
+  check: { tool: check, retain: (result: unknown) => result },
+};
+// @ts-expect-error Register the application read directly.
 createAgent({ model: connection, tools: retained });
 const registry = { check, note };
 createAgent({ model: connection, tools: registry });

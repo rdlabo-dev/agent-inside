@@ -19,4 +19,4 @@ export type Limits = NonNullable<Run['limits']>;
 type Resume = Parameters<Thread<object, { version: string; interrupts: true }>['resume']>;
 export type Decision = Resume[0] & Pick<NonNullable<Resume[1]>, 'limits'>;
 export type Result = Portable<Reply, 'toResponse'>;
-export type Accounting = Omit<Reply['usage'], 'budgetStopped' | 'entries'>;
+export type Accounting = Reply['usage'];

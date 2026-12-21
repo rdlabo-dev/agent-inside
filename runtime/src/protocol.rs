@@ -41,8 +41,6 @@ pub(super) enum Proposal {
 pub(super) struct Receipt {
     pub(super) value: Value,
     pub(super) tokens: Option<u64>,
-    pub(super) max_tokens: Option<u64>,
-    pub(super) max_parallel_reads: Option<u64>,
     pub(super) terminal_instructions: Option<String>,
     #[serde(default)]
     pub(super) charge: Value,

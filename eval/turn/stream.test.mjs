@@ -204,7 +204,10 @@ test('a late selection cannot announce a read from an earlier generation', async
 test('Rust drops stale notices in the next generation and seals a cancelled stream', async () => {
   const { Turn } = await import('./dist/turn_probe.js');
   const parameters = { type: 'object', properties: {}, additionalProperties: false };
-  const turn = new Turn(2, JSON.stringify([{ name: 'stock', kind: 'read', parameters }]));
+  const turn = Turn.configured(
+    JSON.stringify({ maxSteps: 2 }),
+    JSON.stringify([{ name: 'stock', kind: 'read', parameters }]),
+  );
   try {
     turn.watch();
     const first = JSON.parse(turn.step('{"value":null}')).events.at(-1);

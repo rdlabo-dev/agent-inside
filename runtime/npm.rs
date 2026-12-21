@@ -93,8 +93,8 @@ thread_local! {static STATE:RefCell<State>=RefCell::new(State::new());}
 binding! {
     enum Admission {Allow,Steps,Budget}
     enum Offer {All,Reads,Named,Replies,ReplyOnly}
-    enum Command {Infer,Aborted,Exhausted,Unavailable,RecordAnswer,ReviewAnswer,DiscardAnswer,RejectAnswer,Answer,Validate,RemoteTerminal,Review,ReviewOne,RejectBatch,SkipBatch,Parallel,Record,Execute,Finalize,Done,Declined}
-    enum Verdict {Execute,Invalid,NotOffered,Provider}
+    enum Command {Infer,Aborted,Exhausted,Unavailable,RecordAnswer,ReviewAnswer,DiscardAnswer,RejectAnswer,Answer,Validate,RemoteCall,Review,ReviewOne,RejectBatch,SkipBatch,Parallel,Record,Execute,Finalize,Done,Declined}
+    enum Verdict {Execute,Invalid,NotOffered}
     enum Restriction {Allow,Empty,Multiple,Unavailable}
     enum Reason {None,Multiple,Unavailable,Invalid}
     enum Outcome {Accept,Retry,Arguments,Lookup,Clarify,Blocked,Unavailable,Exhausted}
@@ -111,11 +111,11 @@ binding! {
     fn answer_scope(accepted: bool, evidence: bool) -> ();
     fn next(aborted: bool) -> Command;
     fn step() -> f64;
-    fn sampled(unavailable: bool,  answer: bool,  aborted: bool, stale: bool, remote_terminal: bool) -> Command;
+    fn sampled(unavailable: bool,  answer: bool,  aborted: bool, stale: bool, remote_call: bool) -> Command;
     fn recorded_answer(aborted: bool) -> Command;
     fn reviewed_answer(accepted: bool,  aborted: bool,  stale: bool) -> Command;
-    fn begin(count: usize, local: usize, limit: f64, reads: bool) -> ();
-    fn check(i: usize,  ambiguous: bool, remote: bool, invalid: bool, offered: bool) -> bool;
+    fn begin(count: usize, limit: f64, reads: bool) -> ();
+    fn check(i: usize,  ambiguous: bool, invalid: bool, offered: bool) -> bool;
     fn parallel() -> bool;
     fn restrict(answer: bool, count: usize, limit: f64, offered: bool) -> Restriction;
     fn checked(i: usize, valid: bool, key: u32) -> ();

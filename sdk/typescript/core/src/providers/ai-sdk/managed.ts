@@ -9,16 +9,17 @@ import { repairs } from '../../loop/repair.js';
 import { languageInstructions } from '../../tools/replies.js';
 import { isRead, evidenceInstructions } from '../../tools/reads.js';
 import { lookupQuestion, initialRead } from '../../routing/questions.js';
-import { registerTools, type AssistantTools } from './registry.js';
+import { registerTools } from '../../tools/catalog.js';
+import type { Tools } from '../../tools/registry.js';
 import { snapshot, recentWindow } from '../../context/conversation.js';
 export type { Conversation } from '../../context/conversation.js';
-import type { LanguageModel, ToolSet } from 'ai';
+import type { LanguageModel } from 'ai';
 import { classifierMessage } from '../../routing/classifier.js';
 import type { Tier } from '../../types/provider.js';
-import { decision, tiers, type SdkOptions, type SdkSettings } from './agent.js';
+import { decision, tiers, type SdkSettings } from './agent.js';
 import { runProviderTurn } from '../../loop/provider-turn.js';
 
-export function managedRuntime(options: SdkSettings & { tools?: SdkOptions['tools'] | AssistantTools }): Runtime {
+export function managedRuntime(options: SdkSettings & { tools?: Tools }): Runtime {
   const { model, media, reviewMedia, decide: judge, modelInputBytes, tools } = options;
   const configured = tiers(model);
   const models = configured as Record<Tier, LanguageModel>;
@@ -32,13 +33,12 @@ export function managedRuntime(options: SdkSettings & { tools?: SdkOptions['tool
           maxBytes: reviewMedia.maxBytes,
           decide: decision(reviewMedia.decide),
         };
-  const { catalog, hosted } = registerTools(tools as AssistantTools | undefined);
+  const catalog = registerTools(tools);
   const limits = inputLimits(modelInputBytes);
   return connect(
     {
       catalog,
       offered: catalog,
-      hosted,
       decide,
       decideMedia: reviewer?.decide,
       mediaTiers: mediaRouter(models, media, reviewer),
@@ -49,7 +49,6 @@ export function managedRuntime(options: SdkSettings & { tools?: SdkOptions['tool
   async function run(
     { question, thread, state, history, driver }: ProviderTurn,
     active: readonly AssistantTool[],
-    activeHosted: ToolSet,
   ): Promise<ConversationResult> {
     const { signal, observation } = thread;
     const [sdk, { managedTools }, { sdkInference }, { runModelTurn }] = await Promise.all([
@@ -60,10 +59,9 @@ export function managedRuntime(options: SdkSettings & { tools?: SdkOptions['tool
     ]);
     signal.throwIfAborted();
     const invocation = thread.limits;
-    const hasHosted = Object.keys(activeHosted).length > 0;
     const reads = active.filter(isRead);
-    const readQuestion = lookupQuestion(reads, !hasHosted && reads.length === active.length);
-    const guidance = [languageInstructions, (active.length || hasHosted) && evidenceInstructions, thread.instructions]
+    const readQuestion = lookupQuestion(reads, reads.length === active.length);
+    const guidance = [languageInstructions, active.length && evidenceInstructions, thread.instructions]
       .filter(Boolean)
       .join(' ');
     const { ledger, progress, review } = driver;
@@ -91,7 +89,6 @@ export function managedRuntime(options: SdkSettings & { tools?: SdkOptions['tool
         start: dialogueStart(checkpoint),
         project: (first, bytes) => projectHistory(first, bytes, checkpoint),
         tools: active,
-        hosted: activeHosted,
         async route(hasPriorContext) {
           const { read, modelForAttempt } = await driver.route(
             models,

@@ -1,8 +1,7 @@
 // JNI uses byte arrays because Java's modified UTF-8 is not JSON UTF-8.
 object Replay {
     init { System.loadLibrary("turn_jni") }
-    private external fun open(steps: Long, catalog: ByteArray): Long
-    private external fun configured(limits: ByteArray, catalog: ByteArray): Long
+    private external fun configured(limits: ByteArray, catalog: ByteArray, watch: Boolean): Long
     private external fun canClassify(handle: Long): Boolean
     private external fun autoClassify(handle: Long, single: Boolean, publicOutput: Boolean, steered: Boolean): Boolean
     private external fun policy(): ByteArray
@@ -19,7 +18,7 @@ object Replay {
         val source = System.`in`.bufferedReader(Charsets.UTF_8)
         val catalog = source.readLine().encodeToByteArray()
         val probe = args.first() == "--interrupt"
-        val turn = if (probe) configured(args.last().encodeToByteArray(), catalog) else open(args.single().toLong(), catalog)
+        val turn = configured(args.last().encodeToByteArray(), catalog, probe)
         check(turn != 0L)
         try {
             fun send(input: String?, cancel: Boolean = false) {

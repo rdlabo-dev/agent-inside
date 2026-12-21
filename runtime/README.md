@@ -456,42 +456,13 @@ intersects the verified scopes with current membership. The SDK
 checks tool availability at discovery and dispatch. A prior listing grants
 nothing.
 
-## Compare isolated npm builds
+## Verify installed packages
 
-Use the [build prerequisites](#reproduce), Node 22.23.3, workerd from the
-lockfile, and a Git checkout with the full history of the [TypeScript
-reference](https://github.com/rdlabo-dev/agent-inside/tree/e380600de2bc0bc595467709381374a405f1007d).
-Run from the repository root after committing the candidate locally.
-The packer builds Git archives of both revisions, so uncommitted changes to
-the packages and binding are excluded. The measurement harness comes from
-the current working tree. Package installation can contact registries.
-The test makes no model requests and publishes nothing.
-
-```sh
-out=$(mktemp -d)
-node eval/turn/pack-baseline.mjs "$out" &&
-  node eval/turn/cold-start.mjs "$out"
-```
-
-- `manifest.json` records package and lockfile hashes, public declarations,
-  revisions and sizes. The Rust candidate adds private entries for Wasm and
-  the direct Workers binding. These are absent from published Core.
-  The two consumers install Core, MCP, Zod and Node types without the AI SDK.
-- `startup.json` records 30 fresh processes per engine per host. Each pair
-  alternates order. Timing begins before spawning Node or workerd and ends
-  when the parent sees the first generation request marker. It includes module
-  loading and Wasm compilation. The scripted gateway then requires one
-  `stock(red)` read and the answer `12`. Missing markers, incomplete runs
-  and incorrect reads cannot pass.
-- The provisional local limits are 600 KiB for Wasm, 300 KiB of compressed
-  Core archive growth and 50 ms for the increase in p95 on each host.
-  Compare the 29th sorted sample for Rust with the 29th for TypeScript.
-  These measure the two packaged read paths, including their different host
-  setup costs. They do not measure live model quality or prove a speedup.
-- Separately, `sh eval/turn/build.sh` writes `eval/turn/dist/parity.json`
-  with scripted scenario coverage and differences in execution decisions,
-  output, termination and usage. Inspect unsupported and untested operations
-  before enabling a new route. Neither report authorizes a runtime switch.
+Run `node scripts/consumer.mjs` to exercise the actual package exports in
+isolated consumers and check the browser, Node and workerd bundle budgets.
+`sh eval/turn/build.sh` also writes `eval/turn/dist/parity.json` with
+scripted coverage and differences in decisions, results and usage.
+These checks do not measure cold-start latency or live model quality.
 
 ## Versioned tools in the Rust replay
 

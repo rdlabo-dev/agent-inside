@@ -68,7 +68,7 @@ Generated from source comments by `npm run api:update`.
   - `thread().runStreamed().cancel` Request cancellation of pending work. Completed writes remain in effect.
   - `thread().pending` Inspect a live approval without running a model or tool. A claimed write may only be reconciled.
   - `thread().resume` Submit the person’s decision for the exact preview shown. Check actionStatus before reporting a change.
-- `AgentOptions` Configure an AI SDK model or a direct transport with the same application tools.
+- `AgentOptions` Connect the same application tools to a direct transport or AI SDK model.
   - `storage.withLock` Hold a shared, exclusive lock for the entire read, execution and commit. Run work exactly once.
   - `storage.load` Read the saved conversation snapshot if present.
   - `storage.save` Persist the conversation snapshot under its opaque key.

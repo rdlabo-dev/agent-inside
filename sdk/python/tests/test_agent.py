@@ -75,7 +75,7 @@ class TurnReplayTests(unittest.TestCase):
             return json.loads(turn.step(json.dumps({"value": value, **receipt})))
 
         def begin(saved):
-            turn = Turn(2, catalog)
+            turn = Turn.configured('{"maxSteps":2}', catalog)
             request = step(turn, None, operation="op", journal={"question": "book", "saved": saved})
             return turn, request
 

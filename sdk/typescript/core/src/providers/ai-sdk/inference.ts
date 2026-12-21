@@ -49,16 +49,12 @@ export function sdkInference(
   ) {
     const { tools: advertised, required } = selection;
     const modelId = typeof model === 'string' ? model : model.modelId;
-    const replaySafe = Object.values(advertised).every(
-      tool => tool.type === undefined || tool.type === 'function' || tool.type === 'dynamic',
-    );
     const singleCall =
       typeof model !== 'string' &&
       (model.provider === 'openai.responses' || model.provider === 'openai.chat') &&
-      replaySafe &&
       Object.keys(advertised).length > 0 &&
       (options.invocation?.maxParallelReads ?? policy.defaultParallelReads) === 1;
-    return generation.run({ model: modelId, messages, system: instructions, replaySafe }, async () => {
+    return generation.run({ model: modelId, messages, system: instructions }, async () => {
       // v7 rejects a missing mandatory call after reporting usage but before finalStep.
       let receipt: ReturnType<typeof aiSdkUsage> | undefined;
       const result = await generateText({
@@ -77,7 +73,7 @@ export function sdkInference(
       }).catch((error: unknown) => {
         if (required && receipt && ToolChoiceViolationError.isInstance(error) && error.toolChoice.type === 'required') {
           ledger.add({ stage: 'generate', ...receipt }, 'failed');
-          if (error.finishReason === 'stop' && replaySafe && !signal?.aborted)
+          if (error.finishReason === 'stop' && !signal?.aborted)
             return { status: 'calls' as const, calls: [], tokens: receipt.tokens };
           return { status: 'unavailable' as const, tokens: receipt.tokens };
         }

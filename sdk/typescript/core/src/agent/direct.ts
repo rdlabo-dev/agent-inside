@@ -6,10 +6,11 @@ import type { Fact } from '../tools/reads.js';
 import { prepareDialogue } from '../conversation/store.js';
 import { isOperation } from '../tools/terminal.js';
 import type { ReadTool } from '../types/tool.js';
-import { answerRead, lookup, checkReads, isRead, evidenceInstructions } from '../tools/reads.js';
+import { answerRead, lookup, isRead, evidenceInstructions } from '../tools/reads.js';
 import { jsonReplies, replyTools } from '../tools/replies.js';
 import { connect } from './runtime.js';
-import { toolEntries } from '../tools/registry.js';
+import { registerTools } from '../tools/catalog.js';
+import type { Tools } from '../tools/registry.js';
 import { decision, type SdkSettings } from '../providers/ai-sdk/agent.js';
 import type { Runtime } from '../types/runtime.js';
 import { modelIds } from '../providers/models.js';
@@ -22,15 +23,12 @@ export function isDirect(provider: unknown): provider is Provider {
 export function directRuntime(
   options: Pick<SdkSettings, 'decide' | 'modelInputBytes'> & {
     model: Provider;
-    tools?: Record<string, object>;
+    tools?: Tools;
   },
 ): Runtime {
   const { model: provider, tools = {}, decide, modelInputBytes } = options;
   if ('model' in provider) throw new TypeError('Choose one model provider or direct transport');
-  const catalog = toolEntries(tools).map(({ name, operation }) => {
-    if (!operation) throw new TypeError('Register direct model tools with tool(): ' + name);
-    return operation;
-  });
+  const catalog = registerTools(tools);
   const models = modelIds(provider.models);
   const operations = responseTools(catalog);
   const standard = replyTools();
@@ -44,7 +42,6 @@ export function directRuntime(
     {
       catalog,
       offered: operations,
-      hosted: {},
       decide: connection.decide,
       supportsMaxOutputTokens: !!connection.limitedModels,
     },
@@ -77,7 +74,6 @@ export function directRuntime(
 }
 
 function responseTools(catalog: readonly ReturnType<typeof bindOperation>[]) {
-  checkReads(catalog);
   const reads: ReadTool[] = [];
   const operations: ConnectedPlan['tools'][number][] = [];
   for (const tool of catalog) {

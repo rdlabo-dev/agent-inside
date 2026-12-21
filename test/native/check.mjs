@@ -21,7 +21,7 @@ function run(options, lines) {
 }
 
 function check(limit, receipts, expected, tools = catalog) {
-  const requests = run([String(limit)], [tools, ...receipts]);
+  const requests = run([JSON.stringify(typeof limit === 'number' ? { maxSteps: limit } : limit)], [tools, ...receipts]);
   assert.deepEqual(requests, expected);
   steps += requests.length;
 }
@@ -33,7 +33,11 @@ for (const { scenario } of reference) {
     receipts.push(receipt);
     expected.push(JSON.parse(reply));
   });
-  check(scenario.maxSteps ?? policy.defaultSteps, receipts, expected);
+  check(
+    { maxSteps: scenario.maxSteps ?? policy.defaultSteps, maxParallelReads: 2, maxTokens: scenario.maxTokens },
+    receipts,
+    expected,
+  );
 }
 
 // A stopped process leaves the acquired claim behind. Replay it in a new
@@ -62,7 +66,7 @@ const claimed = { ...pending, state: 'claimed' };
 function resume(saved, ...values) {
   const start = { value: null, operation: 'op', journal: { question: 'book', saved } };
   const lines = [start, ...values.map(value => ({ value }))].map(row => JSON.stringify(row));
-  const replay = new Turn(0, actions);
+  const replay = Turn.configured(JSON.stringify({ maxSteps: 0 }), actions);
   try {
     const requests = lines.map(line => JSON.parse(replay.step(line)));
     check(0, lines, requests, actions);
@@ -113,7 +117,7 @@ for (const [status, stop] of [['completed'], ['not_executed', 'not_executed'], [
 
 // JNI modified UTF-8 would corrupt non-BMP text. Include an escaped NUL.
 const receipts = [null, { text: '赤ワイン 🍷\u0000' }].map(value => JSON.stringify({ value }));
-const turn = new Turn(1, catalog);
+const turn = Turn.configured(JSON.stringify({ maxSteps: 1 }), catalog);
 try {
   check(
     1,
@@ -125,7 +129,7 @@ try {
 }
 // Hosts accept the full uint32 range, including recovery-only turns.
 for (const limit of [0, 2 ** 31, 2 ** 32 - 1]) {
-  const boundary = new Turn(limit, catalog);
+  const boundary = Turn.configured(JSON.stringify({ maxSteps: limit }), catalog);
   try {
     check(limit, [receipts[0]], [JSON.parse(boundary.step(receipts[0]))]);
   } finally {

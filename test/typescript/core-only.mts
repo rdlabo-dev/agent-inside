@@ -100,4 +100,4 @@ for await (const event of streamed.events) {
 function report(turn: typeof result): Usage {
   return turn.usage;
 }
-if (!report(result).entries.length) throw Error('Missing usage records');
+if (!report(result).calls.length) throw Error('Missing usage records');

@@ -2,18 +2,17 @@ import { completeTokens } from './cost.js';
 import { amount } from './decimal.js';
 import type { Sample, UsageRecord } from '../types/usage.js';
 
-// Each attempt owns one sequence. Reading a snapshot never issues new IDs.
+// Assign one stable ID per charge without retaining a second ledger.
 export class Meter {
-  private readonly records: UsageRecord[] = [];
+  private sequence = 0;
   constructor(
     private readonly runId: string,
     private readonly recorded?: (entry: UsageRecord) => void,
   ) {}
 
   private append(entry: Omit<UsageRecord, 'id' | 'runId'>) {
-    const id = this.runId + '/' + (this.records.length + 1);
+    const id = this.runId + '/' + ++this.sequence;
     const record = Object.freeze({ ...entry, runId: this.runId, id });
-    this.records.push(record);
     this.recorded?.(record);
   }
 
@@ -27,6 +26,7 @@ export class Meter {
   model(sample: Sample, knownTokens: number) {
     this.knownTokens = knownTokens;
     this.incomplete ||= sample.usageStatus === 'unknown';
+    if (!this.recorded) return;
     const status = sample.usageStatus ?? 'reported';
     this.append({
       source: sample.model ?? 'model',
@@ -47,10 +47,7 @@ export class Meter {
   }
 
   tool(name: string) {
-    this.append({ source: name, metric: 'tool.dispatch', quantity: 1, unit: 'call', status: 'reported' });
-  }
-
-  snapshot() {
-    return Object.freeze(this.records.slice());
+    if (this.recorded)
+      this.append({ source: name, metric: 'tool.dispatch', quantity: 1, unit: 'call', status: 'reported' });
   }
 }

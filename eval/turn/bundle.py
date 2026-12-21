@@ -112,13 +112,13 @@ def smoke(unpacked):
     subprocess.run([python, "-I", "examples/python/inventory.py"], cwd=unpacked, check=True)
     (library,) = (unpacked / "lib").glob("libturn_probe.*")
     abi = ctypes.CDLL(str(library))
-    abi.turn_open.argtypes = [ctypes.c_uint32, ctypes.c_char_p, ctypes.c_size_t]
-    abi.turn_open.restype = ctypes.c_void_p
+    abi.turn_configured.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_bool]
+    abi.turn_configured.restype = ctypes.c_void_p
     abi.turn_step.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]
     abi.turn_step.restype = ctypes.c_char_p
     abi.turn_close.argtypes = [ctypes.c_void_p]
     abi.turn_close.restype = None
-    handle = abi.turn_open(1, b"[]", 2)
+    handle = abi.turn_configured(b"{}", 2, b"[]", 2, False)
     if not handle:
         raise ValueError("Native turn did not open")
     try:
@@ -156,7 +156,7 @@ def verify(archive, expected):
             import { readFileSync } from 'node:fs';
             import { initSync, Turn } from './wasm/turn_probe.js';
             initSync({ module: readFileSync('wasm/turn_probe_bg.wasm') });
-            const turn = new Turn(1, '[]');
+            const turn = Turn.configured(JSON.stringify({maxSteps: 1}), '[]');
             try {
               if (!JSON.parse(turn.step('{"value":null}')).generate) throw Error('Missing generation');
             } finally {

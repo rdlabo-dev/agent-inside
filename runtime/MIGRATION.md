@@ -10,7 +10,7 @@ Start with the [ownership table and remaining work](BOUNDARIES.md#remaining-migr
    with the expected outcome and forbidden effects. Reproduce any observed
    failure before changing the implementation.
 2. Check the [frozen TypeScript reference](../eval/turn/reference.mjs).
-   The [comparison](../eval/turn/compare.mjs) checks its trace hash. Two
+   The [comparison](../eval/turn/compare.mjs) records the archived and current trace hashes. Two
    bindings can agree on a shared regression, so keep independent expectations.
    For behavior outside the reference, capture the pre-change trace in a
    separate checkout. Compare calls, arguments, evidence, approvals, event

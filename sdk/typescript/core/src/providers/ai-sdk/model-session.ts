@@ -23,7 +23,6 @@ export interface ModelTurn {
   sdk: typeof import('ai');
   route(hasPriorContext: boolean): Promise<(attempt: number) => LanguageModel>;
   tools: readonly AssistantTool[];
-  hosted: ToolSet;
   control: TurnControl;
   infer(model: LanguageModel, messages: ModelMessage[], tools: ToolSet): Promise<Inference>;
   review(
@@ -39,7 +38,7 @@ export interface ModelTurn {
 export async function runModelTurn(text: string, state: PackedTurns<Observation> | undefined, options: ModelTurn) {
   const { progress, thread } = options;
   const { observation, signal, media, ephemeral, limits, context } = thread;
-  const { sdkTools, turnTools: rawTools, projections } = normalizeTools(options.sdk, options.tools, options.hosted);
+  const { sdkTools, turnTools: rawTools } = normalizeTools(options.sdk, options.tools);
   const entries = state ? unpackTurns(state) : [];
   entries.push(text);
   function historyMessages() {
@@ -131,7 +130,7 @@ export async function runModelTurn(text: string, state: PackedTurns<Observation>
   });
   if (typeof reply !== 'string') return reply;
   const evidence = currentPages(items);
-  entries.push({ text: reply, context: { role: 'assistant', ...recordedTools(evidence, projections) } });
+  entries.push({ text: reply, context: { role: 'assistant', ...recordedTools(evidence) } });
   return { message: reply, history: packEntries(entries) };
 }
 

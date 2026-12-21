@@ -6,10 +6,9 @@ import { Observation } from '../conversation/observation.js';
 import type { RunResult } from '../types/result.js';
 
 function finish(observation: Observation, result: TurnResult): RunResult {
-  const usage = { ...result.usage, entries: observation.meter.snapshot() };
   // Approval can dispatch a tool without starting a model ledger.
   const trace = result.trace.length ? result.trace : observation.trace();
-  const run = { ...result, usage, trace, runId: observation.runId };
+  const run = { ...result, trace, runId: observation.runId };
   // A failed response or save must not erase a dispatched operation.
   const code = result.errorCode;
   const text = observation.receipt;

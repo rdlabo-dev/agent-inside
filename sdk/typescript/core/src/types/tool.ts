@@ -1,16 +1,14 @@
 import type { CallChannels } from '../tools/adapter.js';
 
-/** A model's requested operation and arguments, optionally accompanied by a provider-side result or error. */
+/** A model's requested operation and arguments. */
 export interface ToolCall {
   name: string;
   args: unknown;
   id?: string;
   /** Set when the provider rejected the arguments so the local handler never runs. */
   invalid?: boolean;
-  /** Set when the provider already ran the tool so the local handler never repeats the call. */
+  /** A provider-side dispatch invalidates the entire batch. */
   providerExecuted?: boolean;
-  result?: unknown;
-  error?: string;
 }
 
 // These policies must be bound by a builder before a handler can be dispatched.

@@ -3,7 +3,6 @@ import { omittedOutputs } from '../../context/page-evidence.js';
 import { reportedCost, tokenCount } from '../../usage/cost.js';
 
 import type { JSONValue, LanguageModel, ModelMessage, generateText } from 'ai';
-import { invalidCallIds } from '../../loop/turn.js';
 import type { Inference, ModelUsage } from '../../types/provider.js';
 import type { Item } from '../../types/turn.js';
 
@@ -69,68 +68,17 @@ export function fromAiSdkResult(result: {
     invalid?: boolean;
     providerExecuted?: boolean;
   }[];
-  // Provider-executed results are reattached to their calls so the recorded
-  // trajectory carries the provider's own output.
-  toolResults?: readonly { toolCallId?: string; toolName: string; output: unknown; providerExecuted?: boolean }[];
-  // Provider-executed failures surface as `tool-error` parts in `content`
-  // (toolResults only carries successes); they are reattached the same way
-  // so the recorded trajectory — and what the next step re-sends — keeps
-  // the provider's error instead of a placeholder.
-  content?: readonly { type: string; toolCallId?: string; toolName?: string; error?: unknown }[];
   text?: string;
   finishReason?: string;
   usage?: { totalTokens?: number };
 }): Inference {
-  const { toolCalls, toolResults, content, text, finishReason, usage } = result;
+  const { toolCalls, text, finishReason, usage } = result;
   const tokens = usage?.totalTokens ?? 0;
   if (finishReason === 'error' || finishReason === 'content-filter') {
     return { status: 'unavailable', tokens };
   }
   const truncated = finishReason === 'length';
-  // `error` is unknown — a circular or unserializable value must still
-  // describe to a string rather than throw the conversion (and the turn's
-  // recorded calls and usage) away.
-  function describeError(error: unknown): string {
-    if (typeof error === 'string') {
-      return error;
-    }
-    try {
-      if (error instanceof Error) {
-        return error.message || String(error);
-      }
-      const serialized = JSON.stringify(error);
-      if (serialized !== undefined) {
-        return serialized;
-      }
-      return String(error);
-    } catch {
-      try {
-        return String(error);
-      } catch {
-        return 'provider_executed';
-      }
-    }
-  }
-  // Only remote results need ID matching here. The turn checks all IDs before local dispatch.
-  const invalid =
-    !truncated && toolCalls?.some(call => call.providerExecuted)
-      ? invalidCallIds(toolCalls.map(call => call.toolCallId))
-      : undefined;
   const calls = (toolCalls ?? []).map(call => {
-    // A truncated response is unvalidated: nothing in it executes and
-    // partial provider-executed results do not replay.
-    const id = call.toolCallId;
-    const eligible = !truncated && call.providerExecuted === true && id !== undefined && !invalid?.has(id);
-    const successes = eligible ? (toolResults?.filter(result => result.toolCallId === id) ?? []) : [];
-    const failures = eligible
-      ? (content?.filter(part => part.type === 'tool-error' && part.toolCallId === id) ?? [])
-      : [];
-    const unique = successes.length + failures.length === 1;
-    const providerResult = unique && successes[0]?.toolName === call.toolName ? successes[0] : undefined;
-    const providerError =
-      unique && (failures[0]?.toolName === undefined || failures[0].toolName === call.toolName)
-        ? failures[0]
-        : undefined;
     return {
       name: call.toolName,
       args: call.input,
@@ -139,8 +87,6 @@ export function fromAiSdkResult(result: {
       // provider's own schema check — neither is a local execution candidate.
       ...((truncated || call.invalid === true) && { invalid: true }),
       ...(!truncated && call.providerExecuted === true && { providerExecuted: true }),
-      ...(providerResult !== undefined && { result: providerResult.output }),
-      ...(providerError !== undefined && { error: describeError(providerError.error) }),
     };
   });
   if (calls.length > 0) {
@@ -158,7 +104,6 @@ type Output = Extract<Item, { kind: 'output' }>;
 // document could silently change the meaning of a count or financial total.
 function feedback(
   output: Output | undefined,
-  remote: boolean,
   omitted?: { completed: true; outputOmitted: true; originalBytes: number },
 ) {
   let error = output?.error;
@@ -167,15 +112,14 @@ function feedback(
     if (error === undefined) return { type: 'json', value: omitted } as const;
     error = 'tool_error_details_omitted';
   }
-  if (error !== undefined)
-    return remote ? ({ type: 'error-json', value: error } as const) : ({ type: 'error-text', value: error } as const);
+  if (error !== undefined) return { type: 'error-text', value: error } as const;
   return { type: 'json', value: wireValue(output?.result) as JSONValue } as const;
 }
 
 // A call ID is scoped to one inference. Never borrow evidence from another
 // step or tool, or replay an unpaired result as a successful observation.
 export function toModelMessages(items: readonly Item[], maxToolOutputBytes?: number): ModelMessage[] {
-  const paired: { output: Output; remote: boolean; part: { output: ReturnType<typeof feedback> } }[] = [];
+  const paired: { output: Output; part: { output: ReturnType<typeof feedback> } }[] = [];
   const messages: ModelMessage[] = [];
   let step: number | undefined;
   const calls = new Map<string, Extract<Item, { kind: 'call' }> | null>();
@@ -185,24 +129,21 @@ export function toModelMessages(items: readonly Item[], maxToolOutputBytes?: num
     const local: ModelMessage[] = [];
     for (const [id, call] of calls) {
       if (!call) continue;
-      const remote = call.providerExecuted === true;
       content.push({
         type: 'tool-call',
         toolCallId: id,
         toolName: call.name,
         input: call.args,
-        ...(remote && { providerExecuted: true }),
       });
       const output = outputs.get(id);
       const part = {
         type: 'tool-result' as const,
         toolCallId: id,
         toolName: call.name,
-        output: feedback(output, remote),
+        output: feedback(output),
       };
-      if (output && maxToolOutputBytes !== undefined) paired.push({ output, remote, part });
-      if (remote) content.push(part);
-      else local.push({ role: 'tool', content: [part] });
+      if (output && maxToolOutputBytes !== undefined) paired.push({ output, part });
+      local.push({ role: 'tool', content: [part] });
     }
     if (content.length) messages.push({ role: 'assistant', content }, ...local);
     calls.clear();
@@ -230,7 +171,7 @@ export function toModelMessages(items: readonly Item[], maxToolOutputBytes?: num
   // Only paired results compete for space. An orphan cannot hide valid evidence.
   if (maxToolOutputBytes !== undefined) {
     const omitted = omittedOutputs(paired, ({ part }) => part.output.value, maxToolOutputBytes);
-    for (const [{ part, output, remote }, notice] of omitted) part.output = feedback(output, remote, notice);
+    for (const [{ part, output }, notice] of omitted) part.output = feedback(output, notice);
   }
   return messages;
 }

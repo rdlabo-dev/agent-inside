@@ -14,7 +14,7 @@ import { dispatchCall } from '../tools/arguments.js';
 import type { ToolCall } from '../types/tool.js';
 
 // Omitted IDs are valid for local adapters. An explicit ID must identify
-// exactly one call in this inference, including provider-executed calls.
+// exactly one call in this inference.
 export function invalidCallIds(ids: readonly (string | undefined)[]) {
   const seen = new Set<string>();
   const invalid = new Set<string>();
@@ -69,8 +69,6 @@ export async function runTurn<Context, Reply, Query extends { tools: readonly Tu
     const call = calls[index];
     items.push({ kind: 'call', ...call, step });
     switch (host.verdict(index)) {
-      case Verdict.Provider:
-        return output(call, call.result, call.error || 'provider_executed');
       case Verdict.Invalid:
         return output(call, undefined, 'invalid');
       case Verdict.NotOffered:
@@ -93,27 +91,13 @@ export async function runTurn<Context, Reply, Query extends { tools: readonly Tu
       calls.length > 1 &&
       calls.every(call => {
         const tool = offered(call);
-        return tool && !tool.terminal && (lookup in tool || isRead(tool)) && !call.providerExecuted;
+        return tool && !tool.terminal && (lookup in tool || isRead(tool));
       });
-    host.begin(
-      calls.length,
-      calls.filter(c => c.providerExecuted !== true).length,
-      options.maxParallelReads ?? policy.defaultParallelReads,
-      reads,
-    );
+    host.begin(calls.length, options.maxParallelReads ?? policy.defaultParallelReads, reads);
     const checked = await Promise.all(
       calls.map(async (call, i) => {
         const tool = offered(call);
-        if (
-          !host.check(
-            i,
-            call.id !== undefined && ambiguous.has(call.id),
-            call.providerExecuted === true,
-            call.invalid === true,
-            !!tool,
-          )
-        )
-          return;
+        if (!host.check(i, call.id !== undefined && ambiguous.has(call.id), call.invalid === true, !!tool)) return;
         try {
           const valid = (await tool!.validate?.(call)) !== false;
           const key =
@@ -131,7 +115,7 @@ export async function runTurn<Context, Reply, Query extends { tools: readonly Tu
     // without running application validators or transforms on discarded calls.
     const discarded = discardedCalls.get(result);
     return (discarded ?? calls).some((call, i) => {
-      if (call.providerExecuted || (!discarded && host.verdict(i) !== Verdict.Invalid)) return false;
+      if (!discarded && host.verdict(i) !== Verdict.Invalid) return false;
       const tool = offered(call);
       if (!tool?.parameters || !isOperation(tool)) return false;
       // A discarded call has no parsed value to compare. Never infer that
@@ -168,7 +152,7 @@ export async function runTurn<Context, Reply, Query extends { tools: readonly Tu
           result.status === 'answer',
           canceled(),
           stale(),
-          calls.some(call => call.providerExecuted && query.tools.some(t => t.terminal && t.name === call.name)),
+          calls.some(call => call.providerExecuted === true),
         );
         break;
       }
@@ -195,13 +179,13 @@ export async function runTurn<Context, Reply, Query extends { tools: readonly Tu
         items[items.length - 1] = { kind: 'answer', value: answer, rejected: true };
         command = host.next(canceled());
         break;
-      case Command.RemoteTerminal:
+      case Command.RemoteCall:
         options.onRejected?.('unavailable');
         return canceled() ? options.aborted() : options.exhausted();
       case Command.Validate: {
         calls = calls.map(call => dispatchCall(call, 'agent'));
         const undeclaredOperation = await validate();
-        const proposed = (discardedCalls.get(result) ?? calls).filter(call => !call.providerExecuted).map(offered);
+        const proposed = (discardedCalls.get(result) ?? calls).map(offered);
         const operation = proposed.some(tool => tool && isOperation(tool));
         const replyTool = proposed.some(tool => tool?.terminal && !isOperation(tool));
         command = host.validated(canceled(), stale(), undeclaredOperation, operation, replyTool);

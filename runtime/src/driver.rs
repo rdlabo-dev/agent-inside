@@ -1,5 +1,5 @@
-// Command adapter for hosts with native validators, provider-executed calls
-// and partial dispatch. Flow owns the shared rules for both host protocols.
+// The host validates and dispatches local calls. Flow owns the shared rules
+// for both host protocols.
 use crate::engine::{self, *};
 use crate::limits::{self, count};
 use crate::signals::SIGNALS;
@@ -158,7 +158,7 @@ impl State {
         answer: bool,
         aborted: bool,
         stale: bool,
-        remote_terminal: bool,
+        remote_call: bool,
     ) -> Command {
         if unavailable {
             if aborted {
@@ -173,8 +173,8 @@ impl State {
             Command::Declined
         } else if answer {
             Command::RecordAnswer
-        } else if remote_terminal {
-            Command::RemoteTerminal
+        } else if remote_call {
+            Command::RemoteCall
         } else {
             Command::Validate
         }
@@ -197,34 +197,23 @@ impl State {
             Command::Answer
         }
     }
-    pub fn begin(&mut self, count: usize, local: usize, limit: f64, reads: bool) {
+    pub fn begin(&mut self, count: usize, limit: f64, reads: bool) {
         self.parallel = count > 1
             && batch(
                 count as u64,
                 limits::count(limit).unwrap_or(limits::DEFAULT_PARALLEL_READS),
                 || reads,
             ) == Batch::Parallel;
-        self.single_violation = !self.parallel && local != 1;
+        self.single_violation = !self.parallel && count != 1;
         self.cursor = 0;
         self.missing = false;
         self.reason = Reason::None;
         self.verdicts = vec![Verdict::Execute; count];
         self.keys = vec![0; count];
     }
-    pub fn check(
-        &mut self,
-        i: usize,
-        ambiguous: bool,
-        remote: bool,
-        invalid: bool,
-        offered: bool,
-    ) -> bool {
-        self.missing |= !remote && !offered;
-        self.verdicts[i] = if ambiguous {
-            Verdict::Invalid
-        } else if remote {
-            Verdict::Provider
-        } else if invalid || self.single_violation {
+    pub fn check(&mut self, i: usize, ambiguous: bool, invalid: bool, offered: bool) -> bool {
+        self.missing |= !offered;
+        self.verdicts[i] = if ambiguous || invalid || self.single_violation {
             Verdict::Invalid
         } else if !offered {
             Verdict::NotOffered
@@ -519,7 +508,7 @@ mod tests {
     #[test]
     fn undeclared_operation_requires_new_input_before_another_write() {
         let mut turn = State::new();
-        turn.begin(1, 1, 1., false);
+        turn.begin(1, 1., false);
         turn.checked(0, false, 0);
         assert_eq!(
             turn.validated(false, false, true, true, false),
@@ -534,9 +523,8 @@ mod tests {
         let mut turn = State::new();
         assert_eq!(turn.recorded_answer(false), Command::ReviewAnswer);
         assert_eq!(turn.recorded_answer(true), Command::Aborted);
-        turn.begin(2, 1, 1., false);
-        assert!(!turn.check(0, false, true, false, false));
-        assert!(turn.check(1, false, false, false, true));
+        turn.begin(1, 1., false);
+        assert!(turn.check(0, false, false, true));
         assert_eq!(
             turn.validated(false, false, false, false, false),
             Command::Review
@@ -552,10 +540,10 @@ mod tests {
         let mut turn = State::new();
         turn.start(1.);
         assert_eq!(turn.next(false), Command::Infer);
-        turn.begin(3, 2, 1., false);
-        assert!(!turn.check(0, false, true, false, false));
-        assert!(!turn.check(1, false, false, false, true));
-        assert!(!turn.check(2, false, false, false, false));
+        turn.begin(3, 1., false);
+        assert!(!turn.check(0, false, false, false));
+        assert!(!turn.check(1, false, false, true));
+        assert!(!turn.check(2, false, false, false));
         assert_eq!(
             turn.validated(false, false, false, false, false),
             Command::Record

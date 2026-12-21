@@ -25,8 +25,6 @@ export function publicUsage(usage?: TurnUsage): Usage {
     outputTokens: Number.isNaN(output) ? null : output,
     cost,
     calls,
-    entries: [],
-    ...(usage?.budgetStopped && { budgetStopped: true }),
   };
 }
 
@@ -73,7 +71,6 @@ export function usageLedger(observation: Observation, limitTokens?: number) {
     return {
       calls: samples.map(sample => ({ ...sample })),
       totalTokens: meter.knownTokens,
-      ...(observation.budgetStopped && { budgetStopped: true as const }),
       cost,
     };
   }

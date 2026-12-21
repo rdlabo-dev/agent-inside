@@ -105,28 +105,21 @@ Public
 ```ts
 
 // agent/create.d.ts
-import type { SdkSettings, SdkOptions, Models } from '../providers/ai-sdk/agent.js';
+import type { SdkSettings, Models } from '../providers/ai-sdk/agent.js';
 import type { Agent } from '../types/agent.js';
 import type { ExecutionConfig, ThreadStorage } from '../conversation/thread-store.js';
 import type { Provider } from './structured.js';
 import { type ExactKeys } from '../utils/options.js';
 import type { ModelFacts } from '../types/runtime.js';
-import type { actionDefinition, ToolOperation, ToolServices } from '../tools/registry.js';
-type NamedCatalog = Record<string, object>;
-type PortableEntry<T extends NamedCatalog> = Extract<T[keyof T], ToolOperation<never>>;
-type Services<T extends NamedCatalog> = [
-    PortableEntry<T>
-] extends [
-    never
-] ? object : ToolServices<Record<string, PortableEntry<T>>>;
+import type { actionDefinition, ToolOperation, Tools, ToolServices } from '../tools/registry.js';
 type Entries<O> = O extends {
-    tools: infer T extends NamedCatalog;
+    tools: infer T extends Tools;
 } ? T : Record<never, never>;
-type ThreadContext<O> = Services<Entries<O>>;
+type ThreadContext<O> = keyof Entries<O> extends never ? object : ToolServices<Entries<O>>;
 type Action = {
     readonly [actionDefinition]: true;
 };
-type HasAction<T extends NamedCatalog> = keyof T extends never ? false : ToolOperation<Services<T>> extends T[keyof T] ? true : [
+type HasAction<T extends Tools> = keyof T extends never ? false : ToolOperation<ToolServices<T>> extends T[keyof T] ? true : [
     Extract<T[keyof T], Action>
 ] extends [
     never
@@ -139,25 +132,24 @@ type StorageMode<O> = O extends ExecutionConfig ? {
 } : undefined;
 export type AgentOf<O> = Agent<ThreadContext<O>, StorageMode<O>>;
 type Options = ThreadStorage & ModelFacts;
-type DirectOptions<C extends object = object, N extends string = string> = {
+type DirectOptions = {
     model: Provider;
     decide?: SdkSettings['decide'];
-} & (object extends C ? {
+};
+type Catalog<C extends object, N extends string = string> = object extends C ? {
     tools?: Record<N, ToolOperation<C>>;
 } : {
     tools: Record<N, ToolOperation<C>>;
-});
-export type AgentOptions<C extends object = object, N extends string = string> = (DirectOptions<C, N> | SdkOptions<C, N>) & Options;
+};
+export type AgentOptions<C extends object = object, N extends string = string> = Options & (DirectOptions | SdkSettings) & Catalog<C, N>;
 type Connection = Options & {
     model: AgentOptions['model'];
     tools?: object;
     decide?: SdkSettings['decide'];
 };
-type Catalog<C extends object> = {
-    tools?: Record<string, ToolOperation<C>>;
-};
-type SupportedTools = Catalog<object> | Catalog<never> | SdkOptions | SdkOptions<never>;
-export declare function createAgent<const O extends Connection>(input: O & (object extends O['tools'] ? unknown : O extends SupportedTools ? unknown : never) & StorageFor<O> & ExactKeys<O, AgentOptions> & ExactKeys<Exclude<O, SdkSettings>, DirectOptions & Options> & (O['model'] extends Models ? {
+export declare function createAgent<const O extends Connection>(input: O & (object extends O['tools'] ? unknown : O extends {
+    tools?: Tools;
+} ? unknown : never) & StorageFor<O> & ExactKeys<O, AgentOptions> & ExactKeys<Exclude<O, SdkSettings>, DirectOptions & Options & Catalog<never>> & (O['model'] extends Models ? {
     model: ExactKeys<O['model'], Models>;
 } : unknown)): Agent<ThreadContext<O>, StorageMode<O>>;
 
@@ -348,22 +340,14 @@ export declare function defineProvider<const Id extends string>(options: Provide
 export type { Provider } from './agent/create.js';
 
 // providers/ai-sdk/agent.d.ts
-import type { ToolOperation } from '../../tools/registry.js';
 import type { MediaRule, ModelFacts } from '../../types/runtime.js';
 import type { DecisionProvider, Tier } from '../../types/provider.js';
-import type { AssistantToolSpec } from './projections.js';
 type Model = string | {
     readonly specificationVersion: 'v2' | 'v3' | 'v4';
     readonly provider: string;
     readonly modelId: string;
     doGenerate: (...args: never[]) => unknown;
     doStream: (...args: never[]) => unknown;
-};
-type ManagedEntry<C extends object> = ToolOperation<C> | AssistantToolSpec | {
-    type: 'provider';
-    isProviderExecuted: true;
-    id: string;
-    args: object;
 };
 type Judge = Model | DecisionProvider;
 export type Models = Readonly<Record<Tier, Model>>;
@@ -375,25 +359,11 @@ export type SdkSettings = ModelFacts & {
         decide: Judge;
     };
 };
-export type SdkOptions<C extends object = object, N extends string = string> = SdkSettings & (object extends C ? {
-    tools?: Record<N, ManagedEntry<C>>;
-} : {
-    tools: Record<N, ManagedEntry<C>>;
-});
 
 // providers/ai-sdk/decisions.d.ts
 import type { LanguageModel } from 'ai';
 import type { DecisionProvider } from '../../types/provider.js';
 export declare function aiSdkDecisions(model: LanguageModel): DecisionProvider;
-
-// providers/ai-sdk/projections.d.ts
-import type { BoundOptions } from '../../types/tool.js';
-import type { PortableRead } from '../../tools/registry.js';
-export interface AssistantToolSpec extends BoundOptions {
-    tool: PortableRead<object, unknown>;
-    retain?(result: unknown): unknown;
-    references?(result: unknown): unknown;
-}
 
 // providers/cloudflare/binding.d.ts
 import { type DirectProvider } from '../models.js';
@@ -1263,13 +1233,12 @@ export type StructuredTransport = (query: StructuredQuery & {
 }, selected?: (name: string) => Promise<void>) => Promise<Inference>;
 
 // types/result.d.ts
-import type { TurnUsage, UsageRecord } from './usage.js';
+import type { TurnUsage } from './usage.js';
 import type { Interrupt, ResponseMetadata } from './wire.js';
 import type { FinishReason, TraceEntry } from './events.js';
 import type { AgentErrorCode } from './errors.js';
-export type Usage = Pick<TurnUsage, 'cost' | 'calls' | 'budgetStopped'> & {
+export type Usage = Pick<TurnUsage, 'cost' | 'calls'> & {
     totalTokens: number | null;
-    entries: readonly UsageRecord[];
     inputTokens: number | null;
     outputTokens: number | null;
 };
@@ -1336,8 +1305,6 @@ export interface ToolCall {
     id?: string;
     invalid?: boolean;
     providerExecuted?: boolean;
-    result?: unknown;
-    error?: string;
 }
 export type BoundOptions = {
     needsApproval?: never;
@@ -1403,7 +1370,6 @@ export interface TurnUsage {
     totalTokens: number;
     cost: number | null;
     calls: readonly Sample[];
-    budgetStopped?: true;
 }
 
 // types/wire.d.ts

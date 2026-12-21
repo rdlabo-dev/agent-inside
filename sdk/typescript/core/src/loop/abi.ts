@@ -23,7 +23,7 @@ export enum Command {
   RejectAnswer,
   Answer,
   Validate,
-  RemoteTerminal,
+  RemoteCall,
   Review,
   ReviewOne,
   RejectBatch,
@@ -39,7 +39,6 @@ export enum Verdict {
   Execute,
   Invalid,
   NotOffered,
-  Provider,
 }
 export enum Restriction {
   Allow,
@@ -96,11 +95,11 @@ export interface Runtime {
   answer_scope(accepted: boolean, evidence: boolean): void;
   next(aborted: boolean): Command;
   step(): number;
-  sampled(unavailable: boolean, answer: boolean, aborted: boolean, stale: boolean, remote_terminal: boolean): Command;
+  sampled(unavailable: boolean, answer: boolean, aborted: boolean, stale: boolean, remote_call: boolean): Command;
   recorded_answer(aborted: boolean): Command;
   reviewed_answer(accepted: boolean, aborted: boolean, stale: boolean): Command;
-  begin(count: number, local: number, limit: number, reads: boolean): void;
-  check(i: number, ambiguous: boolean, remote: boolean, invalid: boolean, offered: boolean): 0 | 1;
+  begin(count: number, limit: number, reads: boolean): void;
+  check(i: number, ambiguous: boolean, invalid: boolean, offered: boolean): 0 | 1;
   parallel(): 0 | 1;
   restrict(answer: boolean, count: number, limit: number, offered: boolean): Restriction;
   checked(i: number, valid: boolean, key: number): void;

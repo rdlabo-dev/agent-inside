@@ -96,10 +96,6 @@ impl Turn {
         Self::configured(limits, definitions).map_err(String::from)
     }
 
-    #[wasm_bindgen(constructor)]
-    pub fn new(steps: u32, definitions: &str) -> Result<Self, String> {
-        super::start(steps, definitions).map_err(String::from)
-    }
     pub fn step(&mut self, response: &str) -> Result<String, String> {
         self.step_json(response).map_err(String::from)
     }
@@ -172,11 +168,6 @@ impl Turn {
         Self::configured(limits, definitions).map_err(pyo3::exceptions::PyValueError::new_err)
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    #[new]
-    fn new(steps: u32, definitions: &str) -> PyResult<Self> {
-        super::start(steps, definitions).map_err(pyo3::exceptions::PyValueError::new_err)
-    }
     #[cfg(not(target_arch = "wasm32"))]
     fn step(&mut self, response: &str) -> PyResult<String> {
         self.step_json(response)

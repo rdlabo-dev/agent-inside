@@ -4,7 +4,7 @@ import { tool as sdkTool } from 'ai';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { tool } from '../../tools/registry.js';
-import { registerTools } from './registry.js';
+import { registerTools } from '../../tools/catalog.js';
 import { normalizeTools } from './catalog.js';
 
 const schema = z.object({ q: z.string(), limit: z.number().int().optional() });
@@ -24,32 +24,12 @@ it('rejects SDK definitions even when wrapped, gated or lacking an executor', ()
   expect(execute).not.toHaveBeenCalled();
 });
 
-it('keeps hosted tools on the provider side even when executable', () => {
-  const search = {
-    type: 'provider' as const,
-    isProviderExecuted: true as const,
-    id: 'sample.search' as const,
-    args: {},
-    inputSchema: schema,
-    execute: async () => 'result',
-    onInputStart: vi.fn(),
-    onInputDelta: vi.fn(),
-    onInputAvailable: vi.fn(),
-  };
-  const { catalog, hosted } = registerTools({ search });
-  const { sdkTools, turnTools } = normalizeTools(sdk, catalog, hosted);
-  expect(sdkTools.search).toMatchObject({ type: 'provider', id: 'sample.search', args: {} });
-  for (const key of ['execute', 'onInputStart', 'onInputDelta', 'onInputAvailable'])
-    expect(sdkTools.search).not.toHaveProperty(key);
-  expect(turnTools).toEqual([]);
-});
-
 it('offers strict defaulted fields in nested alternatives while retaining local defaults', async () => {
   const inputSchema = z.strictObject({
     scope: z.string().nullable().prefault(null),
     selection: z.strictObject({ active: z.boolean().prefault(false) }).nullable(),
   });
-  const { catalog } = registerTools({
+  const catalog = registerTools({
     read: tool({
       kind: ToolKind.Read,
       description: 'Select',
@@ -60,7 +40,7 @@ it('offers strict defaulted fields in nested alternatives while retaining local 
   });
   const {
     turnTools: [def, optional],
-  } = normalizeTools(sdk, catalog, {});
+  } = normalizeTools(sdk, catalog);
   expect(def.strict).toBe(true);
   expect(def.parameters).toMatchObject({
     required: expect.arrayContaining(['scope', 'selection']),
@@ -80,7 +60,7 @@ it('offers the bound input schema without handing the SDK a validator or an exec
     inputSchema,
     execute: async ({ label }) => label,
   });
-  const { sdkTools, turnTools } = normalizeTools(sdk, registerTools({ local }).catalog, {});
+  const { sdkTools, turnTools } = normalizeTools(sdk, registerTools({ local }));
   expect(sdkTools.local).not.toHaveProperty('execute');
   expect(sdkTools.local.inputSchema).toMatchObject({
     jsonSchema: turnTools[0].parameters,
@@ -89,28 +69,24 @@ it('offers the bound input schema without handing the SDK a validator or an exec
   expect(sdkTools.local.strict).toBe(turnTools[0].strict);
 });
 
-it('rejects provider-side execution that requires SDK approval before offering it', () => {
-  const approve = vi.fn(async () => true);
-  for (const needsApproval of [true, approve]) {
+it('rejects hosted definitions before invoking approval or execution', () => {
+  const execute = vi.fn();
+  const approve = vi.fn();
+  for (const needsApproval of [false, true, approve]) {
     const search = {
-      type: 'provider' as const,
-      isProviderExecuted: true as const,
-      id: 'sample.search' as const,
-      args: {},
+      type: 'provider',
+      isProviderExecuted: true,
+      id: 'sample.search',
       inputSchema: schema,
+      args: {},
       needsApproval,
+      execute,
     };
-    expect(() => registerTools({ search })).toThrow(/provider tools requiring approval/i);
+    // @ts-expect-error Only app tools can be registered.
+    expect(() => registerTools({ search })).toThrow(/Register application tools/);
   }
-  const inherited = Object.assign(Object.create({ needsApproval: approve }), {
-    type: 'provider',
-    isProviderExecuted: true,
-    id: 'sample.search',
-    args: {},
-    inputSchema: schema,
-  });
-  expect(() => registerTools({ search: inherited })).toThrow(/provider tools requiring approval/i);
   expect(approve).not.toHaveBeenCalled();
+  expect(execute).not.toHaveBeenCalled();
 });
 
 it('rejects SDK provider definitions requiring local execution', () => {

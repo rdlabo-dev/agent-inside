@@ -16,19 +16,18 @@ export interface ProviderTurn {
 }
 
 // The index holds the original operations for approvals. Adapters receive only
-// this turn's authorized view, including any provider-executed tools.
-export function connect<T extends Tool, H extends object>(
+// this turn's authorized view.
+export function connect<T extends Tool>(
   provider: Pick<Runtime, 'mediaTiers' | 'supportsMaxOutputTokens'> & {
     catalog: readonly Tool[];
     offered: readonly T[];
-    hosted: Record<string, H>;
     decide: DecisionProvider;
     decideMedia?: DecisionProvider;
   },
-  generate: (turn: ProviderTurn, tools: readonly T[], hosted: Record<string, H>) => Promise<ConversationResult>,
+  generate: (turn: ProviderTurn, tools: readonly T[]) => Promise<ConversationResult>,
 ): Runtime {
-  const { catalog, offered, hosted, decide, decideMedia, mediaTiers, supportsMaxOutputTokens } = provider;
-  const { tools, availableTools, select } = indexTools(catalog, offered, hosted);
+  const { catalog, offered, decide, decideMedia, mediaTiers, supportsMaxOutputTokens } = provider;
+  const { tools, availableTools } = indexTools(catalog);
   return {
     tools,
     availableTools,
@@ -38,7 +37,7 @@ export function connect<T extends Tool, H extends object>(
       const { signal, observation, limits, output, media } = thread;
       signal.throwIfAborted();
       const allowed = thread.activeNames ?? new Set(availableTools(thread.context));
-      const { local, external } = select(allowed);
+      const local = offered.filter(tool => allowed.has(tool.name));
       const driver = decisions(
         question,
         {
@@ -50,7 +49,7 @@ export function connect<T extends Tool, H extends object>(
         signal,
         output,
       );
-      return generate({ question, thread, state, history: prepareConversation(state), driver }, local, external);
+      return generate({ question, thread, state, history: prepareConversation(state), driver }, local);
     },
   };
 }

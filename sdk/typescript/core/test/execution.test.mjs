@@ -1097,16 +1097,8 @@ test('a mutating validator cannot alter the original command during approval', a
   assert.deepEqual(written, ['red-validated']);
 });
 
-test('an SDK provider tool prevents replay of a transient generation failure', async () => {
+test('rejects provider tools before inference', () => {
   const provider = actionSdk([]);
-  const attempts = [];
-  provider.models.routine.doGenerate = async ({ tools }) => {
-    attempts.push(tools.map(tool => tool.type));
-    throw Object.assign(new Error('unavailable'), {
-      statusCode: 503,
-      responseHeaders: { 'retry-after': '0' },
-    });
-  };
   const search = sdkTool({
     type: 'provider',
     isProviderExecuted: true,
@@ -1114,9 +1106,7 @@ test('an SDK provider tool prevents replay of a transient generation failure', a
     args: {},
     inputSchema: z.object({}),
   });
-  const result = await createAgent({ provider, tools: { search } }).run('search');
-  assert.equal(result.errorCode, 'unavailable');
-  assert.deepEqual(attempts, [['provider']]);
+  assert.throws(() => createAgent({ provider, tools: { search } }), /Register application tools/);
 });
 
 for (const approved of [true, false])

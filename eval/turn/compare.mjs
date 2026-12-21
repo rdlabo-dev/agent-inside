@@ -30,8 +30,8 @@ console.log({
   memoryBytes: runtime.memory.buffer.byteLength,
 });
 
-function withTurn(steps, tools, check) {
-  const turn = new Turn(steps, JSON.stringify(tools));
+function withTurn(steps, tools, check, reads = 1) {
+  const turn = Turn.configured(JSON.stringify({ maxSteps: steps, maxParallelReads: reads }), JSON.stringify(tools));
   try {
     check((value, metadata) => JSON.parse(turn.step(JSON.stringify({ value, ...metadata }))));
   } finally {
@@ -110,16 +110,21 @@ for (const result of [
 }
 
 // A malformed third call must not send the first one to review.
-withTurn(2, [stock], step => {
-  step(null, { maxParallelReads: 3 });
-  const calls = ['red', 'blue', 42].map(sku => ({ name: 'stock', args: { sku } }));
-  const retry = step({ calls });
-  assert.equal(retry.rejection, 'invalid_call');
-  assert.ok(retry.generate);
-  const end = step({ calls });
-  assert.equal(end.stop, 'max_steps');
-  assert.equal(end.errorCode, 'exhausted');
-});
+withTurn(
+  2,
+  [stock],
+  step => {
+    step(null);
+    const calls = ['red', 'blue', 42].map(sku => ({ name: 'stock', args: { sku } }));
+    const retry = step({ calls });
+    assert.equal(retry.rejection, 'invalid_call');
+    assert.ok(retry.generate);
+    const end = step({ calls });
+    assert.equal(end.stop, 'max_steps');
+    assert.equal(end.errorCode, 'exhausted');
+  },
+  3,
+);
 
 const cases = reference.map(row => row.scenario);
 const node = await Promise.all(cases.map(replay));

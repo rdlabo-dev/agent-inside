@@ -194,83 +194,12 @@ it('toModelMessages reconstructs one step of interleaved calls and outputs into 
   ]);
 });
 
-it('fromAiSdkResult reattaches provider tool results to their calls', () => {
-  expect(
-    fromAiSdkResult({
-      toolCalls: [{ toolCallId: 'c1', toolName: 'web_search', input: { q: 'a' }, providerExecuted: true }],
-      toolResults: [{ toolCallId: 'c1', toolName: 'web_search', output: { hits: 3 }, providerExecuted: true }],
-      usage: { totalTokens: 9 },
-    }),
-  ).toEqual({
-    status: 'calls',
-    tokens: 9,
-    calls: [{ name: 'web_search', args: { q: 'a' }, id: 'c1', providerExecuted: true, result: { hits: 3 } }],
-  });
-});
-
-it('fromAiSdkResult reattaches provider tool errors from content', () => {
-  // The SDK reports provider-executed failures as `tool-error` parts in
-  // `content`; `toolResults` only carries successes.
-  expect(
-    fromAiSdkResult({
-      toolCalls: [{ toolCallId: 'c1', toolName: 'web_search', input: { q: 'a' }, providerExecuted: true }],
-      content: [{ type: 'tool-error', toolCallId: 'c1', error: new Error('rate limited') }],
-      usage: { totalTokens: 9 },
-    }),
-  ).toEqual({
-    status: 'calls',
-    tokens: 9,
-    calls: [{ name: 'web_search', args: { q: 'a' }, id: 'c1', providerExecuted: true, error: 'rate limited' }],
-  });
-});
-
-it('keeps the call and usage when a provider error cannot be serialized', () => {
-  const circular: Record<string, unknown> = {};
-  circular.self = circular;
-  expect(
-    fromAiSdkResult({
-      toolCalls: [{ toolCallId: 'c1', toolName: 'web_search', input: {}, providerExecuted: true }],
-      content: [{ type: 'tool-error', toolCallId: 'c1', error: circular }],
-      usage: { totalTokens: 7 },
-    }),
-  ).toEqual({
-    status: 'calls',
-    tokens: 7,
-    calls: [{ name: 'web_search', args: {}, id: 'c1', providerExecuted: true, error: '[object Object]' }],
-  });
-});
-
-it.each([
-  { outcome: { result: { hits: 3 } }, output: { type: 'json', value: { hits: 3 } } },
-  { outcome: { error: 'rate limited' }, output: { type: 'error-json', value: 'rate limited' } },
-])('embeds provider output in the assistant message: $output.type', ({ outcome, output }) => {
-  const items: Item[] = [
-    { kind: 'call', name: 'web_search', args: {}, id: 'c1', providerExecuted: true, step: 0 },
-    { kind: 'output', name: 'web_search', callId: 'c1', ...outcome },
-  ];
-  expect(toModelMessages(items)).toEqual([
-    {
-      role: 'assistant',
-      content: [
-        { type: 'tool-call', toolCallId: 'c1', toolName: 'web_search', input: {}, providerExecuted: true },
-        {
-          type: 'tool-result',
-          toolCallId: 'c1',
-          toolName: 'web_search',
-          output,
-        },
-      ],
-    },
-  ]);
-});
-
 it('marks provider-executed calls invalid on a truncated response', () => {
   // A truncated response is unvalidated — partial provider results do not
   // replay, the calls go back for a retry like any invalid proposal.
   expect(
     fromAiSdkResult({
       toolCalls: [{ toolCallId: 'c1', toolName: 'web_search', input: { q: 'a' }, providerExecuted: true }],
-      toolResults: [{ toolCallId: 'c1', toolName: 'web_search', output: { hits: 3 }, providerExecuted: true }],
       finishReason: 'length',
       usage: { totalTokens: 5 },
     }),
@@ -279,41 +208,6 @@ it('marks provider-executed calls invalid on a truncated response', () => {
     tokens: 5,
     calls: [{ name: 'web_search', args: { q: 'a' }, id: 'c1', invalid: true }],
   });
-});
-
-it('toModelMessages mixes provider-executed and local results in one step', () => {
-  const items: Item[] = [
-    { kind: 'call', name: 'web_search', args: {}, id: 'c1', providerExecuted: true, step: 0 },
-    { kind: 'output', name: 'web_search', callId: 'c1', result: { hits: 3 } },
-    { kind: 'call', name: 'lookup', args: {}, id: 'c2', step: 0 },
-    { kind: 'output', name: 'lookup', callId: 'c2', result: 'rows' },
-  ];
-  expect(toModelMessages(items)).toEqual([
-    {
-      role: 'assistant',
-      content: [
-        { type: 'tool-call', toolCallId: 'c1', toolName: 'web_search', input: {}, providerExecuted: true },
-        {
-          type: 'tool-result',
-          toolCallId: 'c1',
-          toolName: 'web_search',
-          output: { type: 'json', value: { hits: 3 } },
-        },
-        { type: 'tool-call', toolCallId: 'c2', toolName: 'lookup', input: {} },
-      ],
-    },
-    {
-      role: 'tool',
-      content: [
-        {
-          type: 'tool-result',
-          toolCallId: 'c2',
-          toolName: 'lookup',
-          output: { type: 'json', value: 'rows' },
-        },
-      ],
-    },
-  ]);
 });
 
 it('reads generation cost from OpenRouter without treating an absent cost as zero', () => {
@@ -349,17 +243,15 @@ it('reads generation cost from OpenRouter without treating an absent cost as zer
 it('pairs feedback by step, tool name and ID, including reused provider IDs', () => {
   const items: Item[] = [
     { kind: 'output', name: 'a', callId: '1', result: 'orphan' },
-    { kind: 'call', step: 0, id: '1', name: 'a', args: {}, providerExecuted: true },
+    { kind: 'call', step: 0, id: '1', name: 'a', args: {} },
     { kind: 'output', name: 'b', callId: '1', result: 'wrong' },
     { kind: 'call', step: 1, id: '1', name: 'a', args: {} },
     { kind: 'output', name: 'a', callId: '1', result: 'ok' },
   ];
   const messages = toModelMessages(items);
-  expect(messages.map(m => m.role)).toEqual(['assistant', 'assistant', 'tool']);
-  expect(messages[0]).toMatchObject({
-    content: [{ providerExecuted: true }, { output: { type: 'error-json', value: 'missing_tool_result' } }],
-  });
-  expect(messages[2]).toMatchObject({ content: [{ output: { value: 'ok' } }] });
+  expect(messages.map(m => m.role)).toEqual(['assistant', 'tool', 'assistant', 'tool']);
+  expect(messages[1]).toMatchObject({ content: [{ output: { value: 'missing_tool_result' } }] });
+  expect(messages[3]).toMatchObject({ content: [{ output: { value: 'ok' } }] });
 });
 it('omits oversized UTF-8 values only from the live view', () => {
   const result = '€'.repeat(50);
@@ -372,37 +264,6 @@ it('omits oversized UTF-8 values only from the live view', () => {
   });
   expect(toModelMessages(items, 152)[1]).toMatchObject({ content: [{ output: { value: result } }] });
   expect(toModelMessages([items[0]!, ...items])).toEqual([]);
-});
-
-it('never attaches mismatched or ambiguous provider results', () => {
-  const call = { toolCallId: 'c', toolName: 'a', input: {}, providerExecuted: true };
-  const row = { ...call, output: 1 };
-  for (const toolResults of [[{ ...row, toolName: 'other' }], [row, row]]) {
-    expect(fromAiSdkResult({ toolCalls: [call], toolResults })).toEqual({
-      status: 'calls',
-      tokens: 0,
-      calls: [{ id: 'c', name: 'a', args: {}, providerExecuted: true }],
-    });
-  }
-});
-
-it('rejects ambiguous provider evidence across calls, successes and errors', () => {
-  const call = { toolCallId: 'x', toolName: 'stock', input: {}, providerExecuted: true };
-  const row = { ...call, output: 12 };
-  const error = { ...call, type: 'tool-error', error: 'failed' };
-  for (const extra of [
-    { toolCalls: [call, { ...call, input: { sku: 'b' } }] },
-    { content: [error] },
-    { toolResults: [], content: [error, error] },
-  ]) {
-    const result = fromAiSdkResult({ toolCalls: [call], toolResults: [row], ...extra });
-    expect(result.status).toBe('calls');
-    if (result.status === 'calls')
-      for (const c of result.calls) {
-        expect(c).not.toHaveProperty('result');
-        expect(c).not.toHaveProperty('error');
-      }
-  }
 });
 
 it('shares the result budget across steps and prefers the newest complete result', () => {

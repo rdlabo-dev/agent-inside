@@ -28,9 +28,8 @@ export function connect(model: LanguageModel) {
 ```
 
 For [images and audio](../client-input.md#attachments-with-ai-sdk-models), declare
-the supported formats on each eligible model. Only register remote tools the caller
-may use. Provider tools requiring SDK approval are rejected because the host cannot
-intervene before remote execution.
+the supported formats on each eligible model. Register operations with Core `tool()` so
+the host can authorize them before execution. Provider-hosted tools are unsupported.
 
 ### Separate generation and decisions
 

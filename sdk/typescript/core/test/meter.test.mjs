@@ -10,13 +10,22 @@ import { observeRun } from '../dist/agent/run-context.js';
 import { Observation } from '../dist/conversation/observation.js';
 import { usageLedger } from '../dist/usage/accounting.js';
 
-test('usage records distinguish unknown from zero and survive repeated snapshots', () => {
-  const ledger = usageLedger(new Observation());
+function metered() {
+  const entries = [];
+  const ledger = usageLedger(
+    new Observation(event => {
+      if (event.type === 'usage.recorded') entries.push(event.entry);
+    }),
+  );
+  return { ledger, entries };
+}
+
+test('usage events distinguish unknown from zero and preserve exact charges', () => {
+  const { ledger, entries } = metered();
   ledger.add({ stage: 'generate', model: 'm', tokens: 0, usageStatus: 'unknown' }, 'failed');
   ledger.add({ stage: 'generate', model: 'm', tokens: 1, inputTokens: 1, outputTokens: 0, cost: 1e-8 });
   ledger.add({ stage: 'review', tokens: 0, cost: 0 });
   const { cost } = ledger.total();
-  const entries = ledger.observation.meter.snapshot();
   assert.equal(cost, null);
   assert.deepEqual(
     entries.map(entry => entry.quantity),
@@ -26,7 +35,7 @@ test('usage records distinguish unknown from zero and survive repeated snapshots
   assert.deepEqual(entries[1].cost, { amount: '0.00000001', currency: 'USD' });
   assert.equal(entries[2].cost.amount, '0');
   assert.throws(() => (entries[1].cost.amount = '0'));
-  assert.deepEqual(entries, ledger.observation.meter.snapshot());
+  assert.ok(entries.every(Object.isFrozen));
 });
 
 test('resume meters its own run and never reuses a charge ID', async () => {
@@ -43,31 +52,33 @@ test('resume meters its own run and never reuses a charge ID', async () => {
     storage: lockedStore(),
     version: 'v1',
   }).thread();
-  const first = await thread.run('Reserve', {
-    onEvent() {
-      throw Error('offline');
-    },
-  });
+  const entries = [];
+  function onEvent(event) {
+    if (event.type === 'usage.recorded') entries.push(event.entry);
+    throw Error('offline');
+  }
+  const first = await thread.run('Reserve', { onEvent });
   const decision = { interruptId: first.interrupt.interruptId, approved: true };
-  const next = await thread.resume(decision);
+  const next = await thread.resume(decision, { onEvent });
   assert.equal(next.finishReason, 'completed');
-  const entries = [...first.usage.entries, ...next.usage.entries];
+  assert.ok(!('entries' in next.usage));
   assert.ok(entries.some(e => e.metric === 'tool.dispatch' && e.source === 'reserve'));
   assert.equal(new Set(entries.map(e => e.id)).size, entries.length);
-  for (const run of [first, next]) assert.ok(run.usage.entries.every(e => e.runId === run.runId));
+  assert.deepEqual([...new Set(entries.map(e => e.runId))], [first.runId, next.runId]);
   assert.equal(
     entries.filter(e => e.unit === 'token').reduce((sum, e) => sum + e.quantity, 0),
     first.usage.totalTokens + next.usage.totalTokens,
   );
   assert.doesNotMatch(JSON.stringify(entries), /secret|sku/);
-  assert.deepEqual((await thread.resume(decision)).usage.entries, []);
+  const count = entries.length;
+  await thread.resume(decision, { onEvent });
+  assert.equal(entries.length, count);
 });
 
 test('reported decimals and snapshots do not drift as work continues', () => {
-  const ledger = usageLedger(new Observation());
+  const { ledger, entries } = metered();
   ledger.add({ stage: 'generate', model: 'm', tokens: 2, inputTokens: 1, outputTokens: 1, cost: 3e-7 });
   const before = ledger.total();
-  const entries = ledger.observation.meter.snapshot();
   ledger.add({ stage: 'review', tokens: 2, cost: 0.1 });
   assert.equal(entries[0].cost.amount, '0.0000003');
   assert.equal(before.calls.length, 1);
@@ -76,14 +87,13 @@ test('reported decimals and snapshots do not drift as work continues', () => {
 });
 
 test('failed calls keep partial token counts as a lower bound', () => {
-  const ledger = usageLedger(new Observation());
+  const { ledger, entries } = metered();
   ledger.add({ stage: 'generate', tokens: 3, inputTokens: 3, usageStatus: 'unknown' }, 'failed');
-  const entries = ledger.observation.meter.snapshot();
   assert.equal(entries[0].status, 'unknown');
   assert.equal(entries[0].quantity, 3);
   assert.equal(ledger.total().totalTokens, 3);
   ledger.add({ stage: 'review', tokens: 0, inputTokens: 0, usageStatus: 'unknown' }, 'failed');
-  assert.equal(ledger.observation.meter.snapshot()[1].quantity, 0);
+  assert.equal(entries[1].quantity, 0);
 });
 
 test('non-scalar provider metadata cannot reach observers or the ledger', () => {

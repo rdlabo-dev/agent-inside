@@ -1,12 +1,11 @@
-import type { TurnUsage, UsageRecord } from './usage.js';
+import type { TurnUsage } from './usage.js';
 import type { Interrupt, ResponseMetadata } from './wire.js';
 import type { FinishReason, TraceEntry } from './events.js';
 import type { AgentErrorCode } from './errors.js';
 
 /** Calls and charges for the whole run, including review and retries. Incomplete totals are null. */
-export type Usage = Pick<TurnUsage, 'cost' | 'calls' | 'budgetStopped'> & {
+export type Usage = Pick<TurnUsage, 'cost' | 'calls'> & {
   totalTokens: number | null;
-  entries: readonly UsageRecord[];
   /** Null if any call omitted its input count. */
   inputTokens: number | null;
   /** Null if any call omitted its output count. */

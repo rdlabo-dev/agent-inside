@@ -46,7 +46,7 @@ separately using the counts in `usage.calls`.
 
 ## Per-attempt usage records
 
-Read `turn.usage.entries` on the server. Each immutable record carries a logical
+Use `onEvent` on the server and read `event.entry` when `event.type === "usage.recorded"`. Each immutable record carries a logical
 `runId` and a unique `id`. Deduplicate deliveries by record ID. A repeated receipt adds no work.
 
 - Model records use the stage as the metric, for example `model.generate`.

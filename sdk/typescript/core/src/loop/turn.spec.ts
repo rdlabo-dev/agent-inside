@@ -245,27 +245,26 @@ describe('execution policy', () => {
     expect(items[1]).toEqual({ kind: 'output', name: 'write', callId: 'c1', error: 'rejected' });
   });
 
-  it('records provider results after a terminal local call', async () => {
+  it('rejects a mixed batch before a terminal local call', async () => {
+    const execute = vi.fn(async () => 'A');
     const items: Item[] = [];
     const reply = await runTurn({
       ...reviewedTurn(),
       ...base,
       items,
-      query: () => ({ tools: [{ name: 'a', terminal: true, execute: async () => 'A' }] }),
+      query: () => ({ tools: [{ name: 'a', terminal: true, execute }] }),
       infer: async () => ({
         status: 'calls',
         tokens: 1,
         calls: [
           { name: 'a', args: {}, id: 'c1' },
-          { name: 'search', args: {}, id: 'c2', providerExecuted: true, result: 'hits' },
+          { name: 'search', args: {}, id: 'c2', providerExecuted: true },
         ],
       }),
     });
-    expect(reply).toBe('A');
-    expect(items.filter(i => i.kind === 'output')).toMatchObject([
-      { callId: 'c1', result: 'A' },
-      { callId: 'c2', result: 'hits' },
-    ]);
+    expect(reply).toBe('clarify');
+    expect(execute).not.toHaveBeenCalled();
+    expect(items).toEqual([]);
   });
 });
 
@@ -613,65 +612,6 @@ it('returns the aborted reply when infer rejects through cancellation', async ()
   expect(reply).toBe('stopped');
 });
 
-describe('provider-executed calls', () => {
-  const base = {
-    maxSteps: 1,
-    context: () => undefined,
-    query: () => ({ tools: [] }),
-    answer: () => 'answered',
-    unavailable: () => 'offline',
-    exhausted: () => 'clarify',
-  };
-
-  it('does not count provider-executed calls toward the single dispatch limit', async () => {
-    const executed: string[] = [];
-    const reply = await runTurn({
-      ...reviewedTurn(),
-      ...base,
-      infer: async () => ({
-        status: 'calls',
-        calls: [
-          { name: 'web_search', args: {}, id: 'c1', providerExecuted: true, result: 'hits' },
-          { name: 'a', args: {}, id: 'c2' },
-        ],
-        tokens: 1,
-      }),
-      query: () => ({
-        tools: [
-          {
-            name: 'a',
-            terminal: true,
-            async execute() {
-              executed.push('a');
-              return 'done';
-            },
-          },
-        ],
-      }),
-    });
-    expect(reply).toBe('done');
-    expect(executed).toEqual(['a']);
-  });
-
-  it.each([{ result: 'hits' }, { error: 'rate limited' }])('records provider outcome %j', async outcome => {
-    const items: Item[] = [];
-    await runTurn({
-      ...reviewedTurn(),
-      ...base,
-      items,
-      infer: async () => ({
-        status: 'calls',
-        calls: [{ name: 'web_search', args: {}, id: 'c1', providerExecuted: true, ...outcome }],
-        tokens: 1,
-      }),
-    });
-    expect(items).toEqual([
-      { kind: 'call', name: 'web_search', args: {}, id: 'c1', providerExecuted: true, step: 0, ...outcome },
-      { kind: 'output', name: 'web_search', callId: 'c1', ...outcome },
-    ]);
-  });
-});
-
 it('rejects the whole response when a valid call arrives with a provider-invalidated call', async () => {
   const executed: string[] = [];
   const items: Item[] = [];
@@ -708,7 +648,7 @@ it('rejects the whole response when a valid call arrives with a provider-invalid
   expect(items.filter(item => item.kind === 'output').map(item => item.error)).toEqual(['invalid', 'invalid']);
 });
 
-it('records provider-executed-only steps without marking them invalid under single', async () => {
+it('stops on unsolicited provider execution', async () => {
   const items: Item[] = [];
   const reply = await runTurn({
     ...reviewedTurn(),
@@ -723,13 +663,13 @@ it('records provider-executed-only steps without marking them invalid under sing
       !items.length
         ? {
             status: 'calls' as const,
-            calls: [{ name: 'web_search', args: {}, id: 'c1', providerExecuted: true, result: 'hits' }],
+            calls: [{ name: 'web_search', args: {}, id: 'c1', providerExecuted: true }],
             tokens: 1,
           }
         : { status: 'answer' as const, answer: 'done', tokens: 1 },
   });
-  expect(reply).toBe('answered');
-  expect(items.map(({ kind }) => kind)).toEqual(['call', 'output', 'answer']);
+  expect(reply).toBe('clarify');
+  expect(items).toEqual([]);
 });
 
 it('does not enable parallel reads for a NaN limit at the JS boundary', async () => {

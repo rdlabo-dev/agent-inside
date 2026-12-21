@@ -55,11 +55,8 @@ export function turnGeneration(options: {
     get remaining() {
       return gate.remaining;
     },
-    async run(
-      request: { model: string; messages: unknown[]; system?: string; replaySafe?: boolean },
-      infer: () => Promise<Inference>,
-    ) {
-      const { messages, model, system, replaySafe } = request;
+    async run(request: { model: string; messages: unknown[]; system?: string }, infer: () => Promise<Inference>) {
+      const { messages, model, system } = request;
       const restore = preserveEvidence(messages);
       const result = await gate
         .run(
@@ -71,7 +68,6 @@ export function turnGeneration(options: {
             });
           },
           () => live.shrink(messages),
-          replaySafe,
         )
         .finally(restore);
       // Each local read in a parallel proposal must pass its own review.

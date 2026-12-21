@@ -93,11 +93,12 @@ Infer required services and approval capabilities from the agent options.
 ### AgentOptions
 
 ```ts
-type AgentOptions<C extends object = object, N extends string = string> = (DirectOptions<C, N> | SdkOptions<C, N>) &
-  Options;
+type AgentOptions<C extends object = object, N extends string = string> = Options &
+  (DirectOptions | SdkSettings) &
+  Catalog<C, N>;
 ```
 
-Configure an AI SDK model or a direct transport with the same application tools.
+Connect the same application tools to a direct transport or AI SDK model.
 
 #### Type Parameters
 
@@ -262,18 +263,12 @@ Persist serialized conversations under the full opaque key. Durable execution al
 ### Usage
 
 ```ts
-type Usage = Pick<TurnUsage, 'cost' | 'calls' | 'budgetStopped'> & object;
+type Usage = Pick<TurnUsage, 'cost' | 'calls'> & object;
 ```
 
 Calls and charges for the whole run, including review and retries. Incomplete totals are null.
 
 #### Type Declaration
-
-##### entries
-
-```ts
-entries: readonly UsageRecord[];
-```
 
 ##### inputTokens
 

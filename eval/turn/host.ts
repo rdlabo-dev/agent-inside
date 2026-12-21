@@ -21,8 +21,10 @@ export function replay(scenario: Scenario) {
 }
 
 export async function drive(scenario: Scenario, capture?: (receipt: string, reply: string) => void) {
-  const turn = Turn.configured(JSON.stringify({ maxSteps: scenario.maxSteps, maxParallelReads: 2 }), catalog);
-  let maxParallelReads: number | undefined = 2;
+  const turn = Turn.configured(
+    JSON.stringify({ maxSteps: scenario.maxSteps, maxParallelReads: 2, maxTokens: scenario.maxTokens }),
+    catalog,
+  );
   const { calls, stock, reserve } = inventory();
   const tools = { stock, reserve };
   const approvals = [];
@@ -34,16 +36,13 @@ export async function drive(scenario: Scenario, capture?: (receipt: string, repl
   const offered: string[][] = [];
   const charges = scenario.charges.values();
   let usage = charges.next().value;
-  let maxTokens = scenario.maxTokens;
   let response: unknown = null;
   try {
     for (;;) {
-      const receipt = JSON.stringify({ value: response, ...usage, maxTokens, maxParallelReads });
+      const receipt = JSON.stringify({ value: response, ...usage });
       const reply = turn.step(receipt);
       capture?.(receipt, reply);
       const request = JSON.parse(reply);
-      maxTokens = undefined;
-      maxParallelReads = undefined;
       usage = undefined;
       if ('generate' in request) {
         usage = charges.next().value;

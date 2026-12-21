@@ -1,5 +1,5 @@
 // Private C ABI for the Swift and JNI probes. See test/native/turn.h for ownership.
-use super::{Turn, start};
+use super::Turn;
 use std::ffi::{CString, c_char};
 use std::{ptr, slice, str};
 
@@ -18,15 +18,6 @@ unsafe fn input<'a>(data: *const c_char, length: usize) -> &'a str {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn turn_open(
-    steps: u32,
-    data: *const c_char,
-    length: usize,
-) -> *mut TurnHandle {
-    open(start(steps, unsafe { input(data, length) }))
-}
-
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn turn_configured(
     limits: *const c_char,
     limits_len: usize,
@@ -34,19 +25,14 @@ pub unsafe extern "C" fn turn_configured(
     catalog_len: usize,
     watch: bool,
 ) -> *mut TurnHandle {
-    let mut turn = Turn::configured(unsafe { input(limits, limits_len) }, unsafe {
+    let Ok(mut turn) = Turn::configured(unsafe { input(limits, limits_len) }, unsafe {
         input(catalog, catalog_len)
-    });
-    if watch && let Ok(t) = &mut turn {
-        t.events = Some(Default::default());
-    }
-    open(turn)
-}
-
-fn open(result: Result<Turn, &'static str>) -> *mut TurnHandle {
-    let Ok(turn) = result else {
+    }) else {
         return ptr::null_mut();
     };
+    if watch {
+        turn.events = Some(Default::default());
+    }
     Box::into_raw(Box::new(TurnHandle {
         turn,
         output: CString::default(),
@@ -159,7 +145,7 @@ fn output(handle: &mut TurnHandle, reply: String) -> *const c_char {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn turn_close(handle: *mut TurnHandle) {
     if !handle.is_null() {
-        // The owner hands back exactly the allocation from turn_open.
+        // The owner hands back exactly the allocation from turn_configured.
         drop(unsafe { Box::from_raw(handle) });
     }
 }
@@ -172,9 +158,15 @@ fn automatic_classification_preserves_comparable_read_choices() {
         {"name":"b","kind":"read","parameters":params}
     ])
     .to_string();
-    // SAFETY: the catalog lives through turn_open and the handle is closed once.
+    // SAFETY: the catalog lives through turn_configured and the handle is closed once.
     unsafe {
-        let turn = turn_open(1, catalog.as_ptr().cast(), catalog.len());
+        let turn = turn_configured(
+            b"{}".as_ptr().cast(),
+            2,
+            catalog.as_ptr().cast(),
+            catalog.len(),
+            false,
+        );
         assert!(!turn.is_null());
         assert!(!turn_auto_classify(turn, true, true, false));
         assert!(turn_auto_classify(turn, true, false, false));
@@ -189,8 +181,20 @@ fn malformed_utf8_closes_only_the_receiving_handle() {
     let valid = br#"{"value":null}"#;
     // SAFETY: both allocations remain live and are closed exactly once.
     unsafe {
-        let first = turn_open(1, catalog.as_ptr().cast(), catalog.len());
-        let second = turn_open(1, catalog.as_ptr().cast(), catalog.len());
+        let first = turn_configured(
+            b"{}".as_ptr().cast(),
+            2,
+            catalog.as_ptr().cast(),
+            catalog.len(),
+            false,
+        );
+        let second = turn_configured(
+            b"{}".as_ptr().cast(),
+            2,
+            catalog.as_ptr().cast(),
+            catalog.len(),
+            false,
+        );
         assert!(!first.is_null() && !second.is_null());
         assert!(turn_step(first, [0xff_u8].as_ptr().cast(), 1).is_null());
         assert!(turn_step(first, valid.as_ptr().cast(), valid.len()).is_null());

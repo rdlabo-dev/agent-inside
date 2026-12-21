@@ -76,8 +76,7 @@ Fetch response with `toResponse()`. Python hosts use the Starlette handler.
 
 Both report token totals, cost and calls. Unknown counts are `null` in
 TypeScript and `None` in Python. A run can stop with `budget_exceeded`.
-TypeScript also includes individual model and tool dispatch entries in
-`usage.entries`. Python uses a locked row or a separate journal with `run_id` for
+TypeScript reports individual charges through the server-side `usage.recorded` event. Python uses a locked row or a separate journal with `run_id` for
 correlation. A changed journal revision can produce `version_conflict`.
 
 If access is revoked during review, before a read or the initial action

@@ -25,9 +25,7 @@ function clock() {
 export class Observation {
   tools?: ReadonlyMap<string, { title?: string }>;
   readonly runId = crypto.randomUUID();
-  readonly meter = new Meter(this.runId, entry => {
-    this.notify({ type: 'usage.recorded', runId: this.runId, entry });
-  });
+  readonly meter: Meter;
   private eventSequence = 0;
   readonly startedAt = Date.now();
   readonly elapsed = clock();
@@ -63,7 +61,15 @@ export class Observation {
   constructor(
     private readonly observer?: Observer,
     private readonly stream?: (event: ProgressEvent & EventMetadata) => void,
-  ) {}
+  ) {
+    this.meter = new Meter(
+      this.runId,
+      observer &&
+        (entry => {
+          this.notify({ type: 'usage.recorded', runId: this.runId, entry });
+        }),
+    );
+  }
   notify<T extends EventBody>(event: T): T & EventMetadata {
     const stamped = {
       ...event,

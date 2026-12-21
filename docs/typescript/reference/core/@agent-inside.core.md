@@ -508,12 +508,12 @@ The combined application context required by every tool in a map.
 ```ts
 function createAgent<O extends Connection>(
   input: O &
-    (object extends O['tools'] ? unknown : O extends SupportedTools ? unknown : never) &
+    (object extends O['tools'] ? unknown : O extends object ? unknown : never) &
     (HasAction<Entries<Required<O>>> extends false ? object : unknown) &
     ExactKeys<O, AgentOptions<object, string>> &
-    ExactKeys<Exclude<O, SdkSettings>, object & object & Options> &
+    ExactKeys<Exclude<O, SdkSettings>, DirectOptions & Options & { tools: Record<string, ToolOperation<never>> }> &
     (O['model'] extends Readonly<Record<Tier, Model>> ? object : unknown),
-): Agent<Services<Entries<O>>, StorageMode<O>>;
+): Agent<ThreadContext<O>, StorageMode<O>>;
 ```
 
 Connect a model to optional tools once, then reuse the agent with each caller's context.
@@ -526,13 +526,13 @@ Connect a model to optional tools once, then reuse the agent with each caller's 
 
 #### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Description                                                                                 |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `SupportedTools` ? `unknown` : `never`) & (`HasAction`\<`Entries`\<`Required`\<`O`\>\>\> _extends_ `false` ? `object` : `unknown`) & `ExactKeys`\<`O`, [`AgentOptions`](@agent-inside.core.server.md#agentoptions)\<`object`, `string`\>\> & `ExactKeys`\<`Exclude`\<`O`, `SdkSettings`\>, `object` & `object` & `Options`\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) | The model, tools and optional conversation storage. Supply a storage version for approvals. |
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Description                                                                                 |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `input`   | `O` & (`object` _extends_ `O`\[`"tools"`\] ? `unknown` : `O` _extends_ `object` ? `unknown` : `never`) & (`HasAction`\<`Entries`\<`Required`\<`O`\>\>\> _extends_ `false` ? `object` : `unknown`) & `ExactKeys`\<`O`, [`AgentOptions`](@agent-inside.core.server.md#agentoptions)\<`object`, `string`\>\> & `ExactKeys`\<`Exclude`\<`O`, `SdkSettings`\>, `DirectOptions` & Options & \{ tools: Record\<string, ToolOperation\<never\>\>; \}\> & (`O`\[`"model"`\] _extends_ `Readonly`\<`Record`\<`Tier`, `Model`\>\> ? `object` : `unknown`) | The model, tools and optional conversation storage. Supply a storage version for approvals. |
 
 #### Returns
 
-[`Agent`](#agent)\<`Services`\<`Entries`\<`O`\>\>, `StorageMode`\<`O`\>\>
+[`Agent`](#agent)\<`ThreadContext`\<`O`\>, `StorageMode`\<`O`\>\>
 
 #### Since
 

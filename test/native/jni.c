@@ -2,23 +2,14 @@
 #include <jni.h>
 #include <string.h>
 
-JNIEXPORT jlong JNICALL Java_Replay_open(JNIEnv *env, jobject owner, jlong steps, jbyteArray json) {
-    if (!json || steps < 0 || steps > UINT32_MAX) return 0;
-    jbyte *bytes = (*env)->GetByteArrayElements(env, json, NULL);
-    if (!bytes) return 0;
-    TurnHandle *turn = turn_open((uint32_t)steps, (const char *)bytes, (*env)->GetArrayLength(env, json));
-    (*env)->ReleaseByteArrayElements(env, json, bytes, JNI_ABORT);
-    return (jlong)(intptr_t)turn;
-}
-
-JNIEXPORT jlong JNICALL Java_Replay_configured(JNIEnv *env, jobject owner, jbyteArray limits, jbyteArray catalog) {
+JNIEXPORT jlong JNICALL Java_Replay_configured(JNIEnv *env, jobject owner, jbyteArray limits, jbyteArray catalog, jboolean watch) {
     jbyte *config = (*env)->GetByteArrayElements(env, limits, NULL);
     if (!config) return 0;
     jbyte *tools = (*env)->GetByteArrayElements(env, catalog, NULL);
     TurnHandle *turn = NULL;
     if (tools) {
         turn = turn_configured((const char *)config, (*env)->GetArrayLength(env, limits),
-                               (const char *)tools, (*env)->GetArrayLength(env, catalog), true);
+                               (const char *)tools, (*env)->GetArrayLength(env, catalog), watch);
         (*env)->ReleaseByteArrayElements(env, catalog, tools, JNI_ABORT);
     }
     (*env)->ReleaseByteArrayElements(env, limits, config, JNI_ABORT);

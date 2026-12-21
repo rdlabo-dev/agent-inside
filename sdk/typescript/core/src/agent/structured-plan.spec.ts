@@ -433,7 +433,7 @@ it.each(Object.values(ReplyTool))('returns %s without spending the last token on
   );
   expect(result.reply).toMatchObject({ message: 'approved' });
   expect(result.usage.totalTokens).toBe(3);
-  expect(result.usage.budgetStopped).toBeUndefined();
+  expect(result.errorCode).toBeUndefined();
 });
 
 it('never treats an operation with a reply name as budget-free', async () => {
@@ -448,7 +448,7 @@ it('never treats an operation with a reply name as budget-free', async () => {
     },
     'stock?',
   );
-  expect(result.usage.budgetStopped).toBe(true);
+  expect(result.errorCode).toBe('budget_exceeded');
   expect(execute).not.toHaveBeenCalled();
 });
 
@@ -556,7 +556,8 @@ it('counts a charged transient failure without exceeding the limit', async () =>
     },
     'current',
   );
-  expect(result.usage).toMatchObject({ budgetStopped: true, totalTokens: 4 });
+  expect(result.errorCode).toBe('budget_exceeded');
+  expect(result.usage.totalTokens).toBe(4);
   expect(transport).toHaveBeenCalledOnce();
 });
 

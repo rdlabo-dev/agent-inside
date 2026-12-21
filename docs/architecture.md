@@ -182,9 +182,8 @@ flowchart TD
 
 The classifier receives the question, recent messages and prior-context flag.
 Review sends model-visible messages, including tool results, and the
-proposal. Only supply data authorized for both services. The tool's
-`retain` and `references` hooks affect later history. They do not redact
-the current tool result.
+proposal. Only supply data authorized for both services. Return only fields
+authorized for the model and saved history. Store private references in the app.
 
 [Developer guide](README.md)
 

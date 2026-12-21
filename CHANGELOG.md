@@ -7,6 +7,11 @@ person the exact preview to approve, then check the receipt if the connection
 drops. [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
 without a key, or run the [offline examples](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/README.md).
 
+TypeScript reports each charge once through the server-side `usage.recorded` event.
+Use `usage.calls` for model details, `trace` for tool outcomes and
+`finishReason === 'budget_exceeded'` for a budget stop. The result no longer
+duplicates these facts in `usage.entries` and `usage.budgetStopped`.
+
 ### Before upgrading from 0.2.0
 
 This release breaks source and storage compatibility. For a new integration,
@@ -79,8 +84,10 @@ to check the receipt. Never start a second write to find out what happened.
   [Agent API](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/api.md) · [Screen proposals](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/screen.md)
 - Pass an AI SDK model directly as `model` instead of `provider: aiSdk(model)`.
   Upgrade to `ai@^7.1.15` and matching providers. For strict peer resolution
-  include `@ai-sdk/provider-utils@^5.0.96`. Use provider-executed hosted tools
-  only. Replace `openAICompatible`, `openRouter(key)` and `vercelGateway(key)`
+  include `@ai-sdk/provider-utils@^5.0.96`. Register app operations with Core `tool()`.
+  Hosted tools and the AI SDK-only `{ tool, retain, references }` wrapper
+  are rejected. Return only fields safe for model input and history.
+  Keep private references in the app. Replace `openAICompatible`, `openRouter(key)` and `vercelGateway(key)`
   with your own [model connection](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/providers/README.md).
   Replace the TypeScript `reviewer` option with `decide` for routing and review and import `decisions` from `@agent-inside/core/ai-sdk`
   in place of `aiSdkDecisions`.

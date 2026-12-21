@@ -425,7 +425,7 @@ test('reject misplaced transcripts, misspelled settings', async () => {
   assert.throws(() => createAgent({ ...options, execution: { ...execution, ttl: 1 } }), /ttl/);
 });
 
-test('an omitted projection drops the whole exchange while retaining host references', async () => {
+test('legacy projections fail closed before any private result can be stored', () => {
   const store = lockedStore();
   const reserve = {
     tool: tool({
@@ -437,18 +437,11 @@ test('an omitted projection drops the whole exchange while retaining host refere
     retain: () => undefined,
     references: () => 'host-only',
   };
-  const agent = createAgent({
-    provider: actionSdk([]),
-    tools: { reserve },
-    storage: store,
-  });
-  const turn = await agent.thread().run('reserve');
-  assert.equal(turn.finishReason, 'completed');
-  const [state] = store.rows.values();
-  const saved = state.history.observations.at(-1);
-  assert.equal(saved.tools, undefined);
-  assert.deepEqual(saved.references, [{ name: 'reserve', value: 'host-only' }]);
-  assert.doesNotMatch(JSON.stringify(state), /private-result/);
+  assert.throws(
+    () => createAgent({ provider: actionSdk([]), tools: { reserve }, storage: store }),
+    /Register application tools/,
+  );
+  assert.equal(store.rows.size, 0);
 });
 
 test('dates use the same UTC representation in model and history', async () => {

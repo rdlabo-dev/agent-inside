@@ -33,13 +33,15 @@ const accept: DecisionProvider = async ({ questions }) => {
   };
 };
 
-it('resolves the second item after restoring a thread with reused call IDs and omitted evidence', async () => {
+it('resolves the second item after restoring a thread with reused call IDs and app-selected evidence', async () => {
   const wines = [
     { id: 'w1', name: 'Morey-Saint-Denis', internalSku: 'SKU-001' },
     { id: 'w2', name: 'Chambolle-Musigny', internalSku: 'SKU-002' },
     { id: 'w3', name: 'Gevrey-Chambertin', internalSku: 'SKU-003' },
   ];
-  const search = vi.fn(async ({ q }: { q: string }) => (q === 'first' ? [] : wines));
+  const search = vi.fn(async ({ q }: { q: string }) =>
+    q === 'first' ? [] : wines.slice(0, 2).map(({ id, name }) => ({ id, name })),
+  );
   const details = vi.fn(async ({ id }: { id: string }) => 'details:' + id);
   let retained: unknown;
   let restored = '';
@@ -56,7 +58,7 @@ it('resolves the second item after restoring a thread with reused call IDs and o
         restored = text.text;
         const { tools } = JSON.parse(restored);
         retained = tools;
-        const presented = tools[0].result;
+        const presented = tools[1].result;
         return generation([call('getWineDetails', { id: presented[1].id })]);
       }
       return generation('Chambolle-Musigny');
@@ -66,19 +68,12 @@ it('resolves the second item after restoring a thread with reused call IDs and o
     model,
     decide: accept,
     tools: {
-      searchWines: {
-        tool: tool({
-          kind: ToolKind.Read,
-          description: 'Wine lookup',
-          inputSchema: z.strictObject({ q: z.string() }),
-          execute: search,
-        }),
-        retain(result: unknown) {
-          const rows = result as typeof wines;
-          return rows.length ? rows.slice(0, 2).map(({ id, name }) => ({ id, name })) : undefined;
-        },
-        references: (result: unknown) => (result as typeof wines).map(({ internalSku }) => internalSku),
-      },
+      searchWines: tool({
+        kind: ToolKind.Read,
+        description: 'Wine lookup',
+        inputSchema: z.strictObject({ q: z.string() }),
+        execute: search,
+      }),
       getWineDetails: tool({
         kind: ToolKind.Read,
         description: 'Wine details',
@@ -93,7 +88,10 @@ it('resolves the second item after restoring a thread with reused call IDs and o
   const next = await agent.thread({ id: first.threadId }).run('Tell me about the second wine');
   expect(next.text).toBe('Chambolle-Musigny');
   expect(details.mock.calls).toEqual([[{ id: 'w2' }, expect.anything()]]);
-  expect(retained).toMatchObject([{ args: { q: 'second' }, result: [{ id: 'w1' }, { id: 'w2' }] }]);
+  expect(retained).toMatchObject([
+    { args: { q: 'first' }, result: [] },
+    { args: { q: 'second' }, result: [{ id: 'w1' }, { id: 'w2' }] },
+  ]);
   expect(restored).not.toMatch(/w3|SKU-/);
 });
 

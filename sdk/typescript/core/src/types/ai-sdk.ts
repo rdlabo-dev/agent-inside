@@ -16,9 +16,4 @@ export interface AssistantTool extends BoundOptions {
   strict?: boolean;
   validate?(call: ToolCall): boolean | Promise<boolean>;
   execute?(call: ToolCall, context: ModelContext): Promise<unknown>;
-  // Project the raw result into the facts future inference needs — what the
-  // reply actually presented. Without it the whole result is retained.
-  retain?(result: unknown): unknown;
-  // App-only data kept on the entry — never rendered into model input.
-  references?(result: unknown): unknown;
 }

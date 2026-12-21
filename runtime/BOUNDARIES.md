@@ -62,9 +62,9 @@ limit return 429. HTTP negotiation and serialization stay outside Rust.
   the default of five and the unsigned 32-bit maximum to TypeScript.
   Set the generation limit per invocation. Zero skips
   model work, while saved approvals can still resume.
-- Workers and Python construct the turn before classifying input. Rust validates limits. Adapters reject values that
-  JSON would silently coerce. Native replay can supply limits on its
-  first receipt.
+- All hosts supply limits at construction before classification. Rust validates
+  the limits and rejects attempts to change them in a receipt. Adapters
+  reject values that JSON would silently coerce.
 - Rust selects visible dispatch indices and replacements separately for
   generation and review. A missing index hides a superseded page. A null
   replacement keeps the original host value. The hosts measure serialized
@@ -121,7 +121,7 @@ and rollback have been exercised with pending and claimed operations.
 | --- | --- |
 | Portable tool | Bind once to a host function. Present a schema to the model and keep the executable in the host. |
 | SDK application tool | Reject registration. Define the operation with Core and let the host enforce approval. |
-| Provider-defined tool | Reject approval requirements the host cannot enforce. Record remote execution separately from local operations. |
+| Provider-defined tool | Reject registration. Stop the batch on an unsolicited execution marker before local dispatch. |
 | Model response | The connection translates messages, media, streaming and usage. The runtime owns retry decisions. Disable automatic SDK retries where the runtime retries. |
 
 Keep raw provider messages at the connection boundary. Review sees authorized,

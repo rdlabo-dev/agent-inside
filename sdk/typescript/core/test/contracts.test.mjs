@@ -562,10 +562,12 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
           events.map((_, i) => i + 1),
         );
         assert.ok(events.every(e => typeof e.runId === 'string' && Number.isSafeInteger(e.timestamp)));
-        assert.deepEqual(
-          events.filter(e => e.type === 'usage.recorded').map(e => e.entry),
-          turn.usage.entries,
-        );
+        const entries = events.filter(e => e.type === 'usage.recorded').map(e => e.entry);
+        assert.ok(entries.length);
+        entries.forEach(({ id, runId }, index) => {
+          assert.equal(runId, turn.runId);
+          assert.equal(id, runId + '/' + (index + 1));
+        });
         assert.deepEqual(events.filter(e => e.type !== 'usage.recorded').slice(1, -1), received.slice(1, -1));
         assert.deepEqual(
           received.map(e => e.sequence),
@@ -596,14 +598,9 @@ for (const [name, connect] of Object.entries({ direct: workers, sdk: () => local
           assert.equal(row.status, ends[0].status);
         }
       }
-      const entries = turn.usage.entries.map(({ id, runId, ...record }, index) => {
-        assert.equal(runId, turn.runId);
-        assert.equal(id, runId + '/' + (index + 1));
-        return record;
-      });
       return {
         text: turn.text,
-        usage: { ...turn.usage, entries },
+        usage: turn.usage,
         trace: turn.trace.map(({ runId, startedAt, durationMs, ...step }) => step),
         effects: effects.filter(x => x !== 'end'),
       };
@@ -766,16 +763,19 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
     assert.equal(first.finishReason, 'interrupted');
     const calls = log.length;
     const decision = { interruptId: first.interrupt.interruptId, approved: true };
-    const result = await thread.resume(decision, { limits: { tokenBudget: 0 } });
+    const dispatches = [];
+    const result = await thread.resume(decision, {
+      limits: { tokenBudget: 0 },
+      onEvent(event) {
+        if (event.type === 'usage.recorded') dispatches.push(event.entry.metric);
+      },
+    });
     assert.equal(result.finishReason, 'completed');
     assert.equal(result.text, 'Action completed.');
     assert.equal(result.usage.totalTokens, 0);
     assert.equal(log.length, calls);
     assert.equal(writes.length, 1);
-    assert.deepEqual(
-      result.usage.entries.map(e => e.metric),
-      ['tool.dispatch'],
-    );
+    assert.deepEqual(dispatches, ['tool.dispatch']);
     assert.deepEqual(
       result.trace.map(e => [e.stage, e.name, e.status]),
       [['tool', 'reserve', 'completed']],

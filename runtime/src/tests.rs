@@ -1,6 +1,10 @@
 use super::*;
 use crate::tool::parameters;
 
+fn start(steps: u32, catalog: &str) -> Result<Turn, &'static str> {
+    Turn::configured(&json!({"maxSteps":steps}).to_string(), catalog)
+}
+
 fn step(turn: &mut Turn, request: Value) -> Value {
     serde_json::from_str(&turn.step_json(&request.to_string()).unwrap()).unwrap()
 }
@@ -176,7 +180,7 @@ fn reject_mixed_or_duplicate_batches_before_review() {
             .to_string(),
         )
         .unwrap();
-        turn.set_limits(None, Some(2)).unwrap();
+        turn.max_parallel_reads = 2;
         turn.advance(Value::Null).unwrap();
         let batch = json!({"calls":[{"name":"stock","args":{"sku":"red","qty":2}},
                                     {"name":name,"args":{"qty":2,"sku":"red"}}]});
@@ -194,7 +198,8 @@ fn reject_mixed_or_duplicate_batches_before_review() {
 #[test]
 fn rejected_generation_obeys_budget_and_cannot_replace_approval() {
     let mut turn = inventory();
-    turn.step_json(r#"{"value":null,"maxTokens":10}"#).unwrap();
+    turn.usage = usage::Usage::new(Some(10));
+    turn.step_json(r#"{"value":null}"#).unwrap();
     let receipt = r#"{"value":null,"tokens":5,"rejection":"invalid_call"}"#;
     let retry = turn.step_json(receipt).unwrap();
     assert!(serde_json::from_str::<Value>(&retry).unwrap()["generate"].is_object());
@@ -283,7 +288,8 @@ fn constraints_survive_without_a_native_validator() {
 #[test]
 fn redirect_discards_pending_approval_without_refunding_tokens() {
     let mut t = inventory();
-    t.step_json(r#"{"value":null,"maxTokens":10}"#).unwrap();
+    t.usage = usage::Usage::new(Some(10));
+    t.step_json(r#"{"value":null}"#).unwrap();
     t.step_json(r#"{"value":{"calls":[{"name":"reserve","args":{"sku":"red"}}]},"tokens":4}"#)
         .unwrap();
     let next = t
@@ -366,13 +372,13 @@ fn recovery_checks_the_operation_and_reconciles_without_new_inference() {
     step(&mut turn, json!({"value":diff}));
     let pending = step(&mut turn, json!({"value":false}))["pending"].clone();
     let mut blocked = booking();
-    blocked.set_limits(Some(0), None).unwrap();
+    blocked.usage = usage::Usage::new(Some(0));
     assert_eq!(
         step(&mut blocked, begin(Value::Null))["stop"],
         "budget_exceeded"
     );
     let mut resumed = booking();
-    resumed.set_limits(Some(0), None).unwrap();
+    resumed.usage = usage::Usage::new(Some(0));
     assert_eq!(step(&mut resumed, begin(pending.clone()))["preview"], call);
     assert_eq!(step(&mut resumed, json!({"value":diff}))["approve"], call);
     let claim = step(
@@ -405,7 +411,7 @@ fn recovery_checks_the_operation_and_reconciles_without_new_inference() {
         ("constructor", "stop", "thread_conflict"),
     ] {
         let mut recovered = booking();
-        recovered.set_limits(Some(0), None).unwrap();
+        recovered.usage = usage::Usage::new(Some(0));
         assert_eq!(
             step(&mut recovered, begin(claim.clone()))["reconcile"],
             call
@@ -480,13 +486,15 @@ fn a_start_receipt_cannot_expand_the_configured_read_limit() {
         &json!([{"name":"stock","kind":"read","parameters":parameters(&[("sku","string")])}])
             .to_string();
     let mut turn = Turn::configured(r#"{"maxSteps":3}"#, catalog).unwrap();
-    let request = turn
-        .step_json(r#"{"value":null,"maxParallelReads":2}"#)
-        .unwrap();
-    assert_eq!(
-        serde_json::from_str::<Value>(&request).unwrap()["generate"]["maxParallelReads"],
-        1
-    );
+    for key in ["maxParallelReads", "maxTokens"] {
+        let mut other = Turn::configured("{}", catalog).unwrap();
+        assert!(
+            other
+                .step_json(&json!({"value":null,(key):2}).to_string())
+                .is_err()
+        );
+    }
+    turn.step_json(r#"{"value":null}"#).unwrap();
     let pair = json!({"value":{"calls":[
         {"name":"stock","args":{"sku":"red"}},
         {"name":"stock","args":{"sku":"blue"}}
@@ -502,7 +510,7 @@ fn a_start_receipt_cannot_expand_the_configured_read_limit() {
 fn classification_needs_a_generation_and_token_capacity() {
     for (steps, tokens, allowed) in [(0, 1, false), (1, 0, false), (1, 1, true)] {
         let mut turn = start(steps, "[]").unwrap();
-        turn.set_limits(Some(tokens), None).unwrap();
+        turn.usage = usage::Usage::new(Some(tokens));
         assert_eq!(turn.can_classify(), allowed);
         turn.step_json(r#"{"value":null}"#).unwrap();
         assert!(!turn.can_classify());
@@ -512,7 +520,7 @@ fn classification_needs_a_generation_and_token_capacity() {
 #[test]
 fn completed_reads_reject_the_entire_batch_until_steering() {
     let mut turn = inventory();
-    turn.set_limits(None, Some(2)).unwrap();
+    turn.max_parallel_reads = 2;
     let red = json!({"name":"stock","args":{"sku":"red"}});
     let blue = json!({"name":"stock","args":{"sku":"blue"}});
     turn.advance(Value::Null).unwrap();

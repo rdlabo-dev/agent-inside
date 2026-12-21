@@ -7,7 +7,6 @@
 // Inputs are UTF-8 spans valid for the duration of the call. Copy the
 // returned UTF-8 JSON before the next call. NULL signals failure.
 typedef struct TurnHandle TurnHandle;
-TurnHandle *turn_open(uint32_t steps, const char *catalog, size_t length);
 TurnHandle *turn_configured(const char *limits, size_t limits_len,
                             const char *catalog, size_t catalog_len, bool watch);
 bool turn_can_classify(const TurnHandle *handle);

@@ -16,14 +16,6 @@ export interface ResponseMetadata {
   usage: { totalTokens: number | null };
 }
 
-/** Successful JSON body or terminal SSE reply, before client validation. */
-export type AgentResponse<T = { text: string; finishReason: 'completed' }> =
-  | { data: T; meta: ResponseMetadata & { interrupt?: never } }
-  | {
-      data: { text: string };
-      meta: ResponseMetadata & { threadId: string; interrupt: Interrupt };
-    };
-
 /** Validated business data or a control message, never both. */
 export type ClientResult<T = { text: string }> =
   | { finishReason: 'completed'; data: T; interrupt?: never; meta: ResponseMetadata }

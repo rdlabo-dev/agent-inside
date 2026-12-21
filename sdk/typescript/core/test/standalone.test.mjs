@@ -9,16 +9,15 @@ import { tool } from '@agent-inside/core';
 test('Node: the public AI SDK agent reviews reads and restores only retained evidence', async () => {
   const { openRouterJev } = await import('@agent-inside/core/openrouter');
   const tools = {
-    stock: {
-      tool: tool({
-        kind: 'read',
-        description: 'Read current bottle count by SKU',
-        inputSchema: z.strictObject({ sku: z.string() }),
-        execute: async ({ sku }) => ({ sku, count: sku === 'red' ? 12 : 0, internalId: 42 }),
-      }),
-      retain: ({ sku, count }) => ({ sku, count }),
-      references: ({ internalId }) => internalId,
-    },
+    stock: tool({
+      kind: 'read',
+      description: 'Read current bottle count by SKU',
+      inputSchema: z.strictObject({ sku: z.string() }),
+      execute: async ({ sku }) => {
+        const record = { sku, count: sku === 'red' ? 12 : 0, internalId: 42 };
+        return { sku: record.sku, count: record.count };
+      },
+    }),
   };
   const prompts = [];
   const checks = [];
@@ -81,7 +80,8 @@ test('Node: the public AI SDK agent reviews reads and restores only retained evi
   assert.ok(Math.abs(usage.cost - 0.006) < 1e-10);
   assert.equal(JSON.parse(state).state.history.observations[0].tools[0].result.count, 12);
   assert.deepEqual(JSON.parse(state).state.recent, ['stock?', '12']);
-  assert.equal(JSON.parse(state).state.history.observations[0].references[0].value, 42);
+  assert.doesNotMatch(state, /internalId|references/);
+  assert.doesNotMatch(JSON.stringify(prompts[1]), /internalId|references/);
   const next = await assistant.thread({ id: threadId }).run('repeat');
   assert.equal(next.text, '12');
   assert.doesNotMatch(JSON.stringify(prompts[2]), /internalId|references/);

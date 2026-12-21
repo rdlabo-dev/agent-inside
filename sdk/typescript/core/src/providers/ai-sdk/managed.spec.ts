@@ -218,25 +218,6 @@ it('retains metered work on errors and never dispatches after cancellation durin
   expect(failed.read).not.toHaveBeenCalled();
 });
 
-it('does not expose application references in restored prompts or review', async () => {
-  const h = setup([[call('red')], '12', '12']);
-  const assistant = managedRuntime({
-    model: h.models,
-    decide: h.decide,
-    tools: {
-      stock: {
-        tool: h.tools.stock,
-        references: () => 'secret-id',
-      },
-    },
-  });
-  const first = await assistant.run('red', execution());
-  expect(JSON.stringify(saved(first))).toContain('secret-id');
-  await assistant.run('repeat', execution(), saved(first));
-  expect(JSON.stringify(h.prompts)).not.toContain('secret-id');
-  expect(JSON.stringify(vi.mocked(h.decide).mock.calls)).not.toContain('secret-id');
-});
-
 it('reviews and reuses the checkpoint separately from the verbatim tail', async () => {
   const h = setup(['Corrected delivery: Monday', 'Monday', 'still Monday']);
   const assistant = managedRuntime({ model: h.models, decide: h.decide, tools: h.tools });
@@ -312,7 +293,8 @@ it.each([
   const result = await createAgent({ model: h.models, decide: h.decide, tools: h.tools }).run('stock?', {
     limits: { tokenBudget: limitTokens },
   });
-  expect(result.usage).toMatchObject({ totalTokens: tokens, budgetStopped: true });
+  expect(result.finishReason).toBe('budget_exceeded');
+  expect(result.usage.totalTokens).toBe(tokens);
   expect(h.read).not.toHaveBeenCalled();
   expect(result.errorCode).toBe('budget_exceeded');
   expect(h.seen.length).toBe(tokens >= 9 ? 1 : 0);
@@ -323,7 +305,7 @@ it('returns an accepted answer when no further work is needed', async () => {
     limits: { tokenBudget: 11 },
   });
   expect(result.text).toBe('12');
-  expect(result.usage.budgetStopped).toBeUndefined();
+  expect(result.errorCode).toBeUndefined();
 });
 it('bounds live evidence for generation without repeating the read', async () => {
   const h = setup([[call('red')], 'too large']);
@@ -346,7 +328,7 @@ it('does not advance an unreviewed checkpoint when summarization consumes the bu
   expect(result.errorCode).toBe('budget_exceeded');
   expect(result).not.toHaveProperty('state');
   expect(h.decide).not.toHaveBeenCalled();
-  expect(result.usage).toMatchObject({ totalTokens: 7, budgetStopped: true, calls: [{ stage: 'compact' }] });
+  expect(result.usage).toMatchObject({ totalTokens: 7, calls: [{ stage: 'compact' }] });
 });
 
 it('connects named tiers and instructions with one provider across restored turns', async () => {
@@ -514,38 +496,6 @@ it('routes a catalog read, reconsiders only reads without repeating the lookup',
   expect(write).not.toHaveBeenCalled();
   expect(h.read).toHaveBeenCalledOnce();
   expect(result.usage.totalTokens).toBe(27);
-});
-
-it('mixes hosted tools and portable reads while restricting an evidence retry to authorized reads', async () => {
-  const { tool: portable } = await import('../../tools/registry.js');
-  const h = setup([[call('white')], [call('red')], 'verified'], ['lookup', 'accept']);
-  const other = vi.fn(async () => 1);
-  const assistant = managedRuntime({
-    model: h.models,
-    decide: h.decide,
-    tools: {
-      stock: portable({
-        kind: ToolKind.Read,
-        description: 'Read stock',
-        inputSchema: z.strictObject({ sku: z.string() }),
-        execute: h.read,
-      }),
-      other: {
-        type: 'provider',
-        isProviderExecuted: true,
-        id: 'sample.other',
-        args: {},
-        inputSchema: z.strictObject({}),
-        execute: other,
-      },
-    },
-  });
-  const result = await assistant.run('stock?', execution());
-  expect(result.reply).toBe('verified');
-  expect(h.seen).toEqual(['small', 'small', 'small']);
-  expect(h.offered).toEqual([['other', 'stock'], ['stock'], ['stock']]);
-  expect(h.read).toHaveBeenCalledOnce();
-  expect(other).not.toHaveBeenCalled();
 });
 
 it('threads keep the approved conversation and hide the server-side state over HTTP', async () => {
@@ -781,7 +731,7 @@ it('reports missing reviews without saving fallback text across HTTP and threads
   expect(save).not.toHaveBeenCalled();
 });
 
-it.each(['wrapped', 'read'])('reviews the advertised %s tool description only on calls', async form => {
+it('reviews the advertised read description only on calls', async () => {
   const h = setup([[call('red')], '12']);
   const description = 'Read available inventory';
   const stock = tool({
@@ -790,7 +740,7 @@ it.each(['wrapped', 'read'])('reviews the advertised %s tool description only on
     inputSchema: z.strictObject({ sku: z.string() }),
     execute: h.read,
   });
-  const registry = { tools: { stock: form === 'wrapped' ? { tool: stock } : stock } };
+  const registry = { tools: { stock } };
   const assistant = createAgent({ model: h.models, decide: h.decide, ...registry });
   expect((await assistant.run('red stock')).text).toBe('12');
   const reviews = vi.mocked(h.decide).mock.calls.filter(([input]) => input.questions.review);

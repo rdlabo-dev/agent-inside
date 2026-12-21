@@ -6,10 +6,7 @@ import type { BoundOptions, ToolCall } from './tool.js';
 // step is decided by the app's query renderer. Protocol adapters can render
 // them back onto the wire (see toModelMessages). An output's `error` is one
 // of 'invalid' (rejected by the dispatch policy or the provider's schema
-// check), 'not_offered', 'provider_executed' (provider ran it but no output
-// was captured), 'skipped' (a terminal result or cancellation ended the turn first),
-// 'rejected' (execute returned undefined), 'aborted', or a provider-captured
-// error description.
+// check), 'not_offered', 'skipped', 'rejected' or 'aborted'.
 export type Item =
   | ({ kind: 'call' } & ToolCall & { step?: number })
   | { kind: 'output'; name: string; callId?: string; result?: unknown; error?: string }

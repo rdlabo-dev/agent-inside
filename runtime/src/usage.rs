@@ -19,21 +19,14 @@ pub struct Usage {
 }
 
 impl Usage {
-    pub fn new() -> Self {
+    pub fn new(limit: Option<u64>) -> Self {
         Self {
+            limit,
             tokens: Some(0),
             input: Some(0),
             output: Some(0),
             ..Default::default()
         }
-    }
-
-    pub fn limit(&mut self, limit: u64) -> Result<(), &'static str> {
-        if limit > MAX {
-            return Err("invalid token limit");
-        }
-        self.limit = Some(self.limit.map_or(limit, |n| n.min(limit)));
-        Ok(())
     }
 
     pub fn record(

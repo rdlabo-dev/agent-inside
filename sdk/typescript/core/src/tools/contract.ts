@@ -38,8 +38,6 @@ export function checkBoundTool(tool: object) {
       'execute',
       'terminal',
       'read',
-      'retain',
-      'references',
       'outputSchema',
       'enabled',
       'reviewKind',

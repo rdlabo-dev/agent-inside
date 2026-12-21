@@ -280,7 +280,7 @@ const retained = createAgent({
   storage,
   ...interrupts,
   model: sdkModel,
-  tools: { stock: { tool: plain.tools.stock, retain: () => undefined }, reserve: tool(action) },
+  tools: { stock: plain.tools.stock, reserve: tool(action) },
 });
 retained.thread().resume(decision);
 declare const useSdk: boolean;

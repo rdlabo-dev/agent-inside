@@ -146,7 +146,7 @@ async def _direct(operations, name, args, context, operation, journal):
     call = _wire({"name": name, "args": args})
 
     async def begin():
-        turn = Turn(1, catalog)
+        turn = Turn.configured('{"maxSteps":1}', catalog)
         saved = await _invoke(journal.load)
         return turn, json.loads(turn.begin_action(operation, call, _wire(saved)))
 

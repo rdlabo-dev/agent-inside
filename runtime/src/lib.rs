@@ -63,7 +63,7 @@ pub struct Turn {
     phase: Phase,
     events: Option<events::Events>,
     flow: Flow<Call>,
-    max_parallel_reads: Option<u64>,
+    max_parallel_reads: u64,
     terminal_instructions: Option<String>,
     usage: usage::Usage,
     operation: Option<journal::Operation>,
@@ -87,20 +87,51 @@ fn action_receipt(text: &Value) -> Value {
 impl Turn {
     // Host constructors must validate before reserving funds or classifying.
     // Parse before any Wasm u32 coercion or Python bool-to-int conversion.
-    fn configured(limits: &str, definitions: &str) -> Result<Self, &'static str> {
-        let mut limits: Limits = serde_json::from_str(limits).map_err(|_| "invalid_limit")?;
-        if limits.max_retries.is_some_and(|n| n > limits::MAX)
+    pub fn configured(limits: &str, definitions: &str) -> Result<Self, &'static str> {
+        let limits: Limits = serde_json::from_str(limits).map_err(|_| "invalid_limit")?;
+        if limits.max_tokens.is_some_and(|n| n > limits::MAX)
+            || limits
+                .max_parallel_reads
+                .is_some_and(|n| !(1..=limits::MAX).contains(&n))
+            || limits.max_retries.is_some_and(|n| n > limits::MAX)
             || limits
                 .max_tool_output_bytes
                 .is_some_and(|n| !(policy::MIN_TOOL_OUTPUT_BYTES..=limits::MAX).contains(&n))
         {
             return Err("invalid_limit");
         }
-        // Configured hosts pin the default. Legacy callers can supply it on the first receipt.
-        limits
-            .max_parallel_reads
-            .get_or_insert(limits::DEFAULT_PARALLEL_READS);
-        limits.start(definitions)
+        let catalog: Vec<Tool> =
+            serde_json::from_str(definitions).map_err(|_| "invalid tool catalog")?;
+        let mut names = std::collections::BTreeSet::new();
+        for tool in &catalog {
+            if !has_text(&tool.name) || !names.insert(tool.name.as_str()) {
+                return Err("empty or duplicate tool name");
+            }
+        }
+        let mut turn = Turn {
+            catalog,
+            phase: Phase::Start,
+            events: None,
+            flow: Flow::new(
+                limits.max_steps.unwrap_or(policy::DEFAULT_STEPS).into(),
+                limits.max_retries.unwrap_or(policy::DEFAULT_RETRIES),
+            ),
+            max_parallel_reads: limits
+                .max_parallel_reads
+                .unwrap_or(limits::DEFAULT_PARALLEL_READS),
+            terminal_instructions: None,
+            usage: usage::Usage::new(limits.max_tokens),
+            operation: None,
+            preview: None,
+            tiers: Vec::new(),
+            correction: None,
+            rejected_step: false,
+            required_reply: None,
+            snapshots: Default::default(),
+            dialogue: None,
+        };
+        turn.snapshots.output_bytes = limits.max_tool_output_bytes;
+        Ok(turn)
     }
 
     pub fn can_classify(&self) -> bool {
@@ -109,28 +140,6 @@ impl Turn {
 
     fn start_stop(&self) -> Option<limits::Stop> {
         limits::stop(self.flow.remaining > 0, self.usage.exhausted())
-    }
-
-    fn set_limits(&mut self, tokens: Option<u64>, reads: Option<u64>) -> Result<(), &'static str> {
-        if let Some(limit) = tokens {
-            if !matches!(self.phase, Phase::Start) {
-                return Err("invalid token limit");
-            }
-            self.usage.limit(limit)?;
-        }
-        if let Some(limit) = reads {
-            if !matches!(self.phase, Phase::Start) || !(1..=limits::MAX).contains(&limit) {
-                return Err("invalid parallel read limit");
-            }
-            self.max_parallel_reads =
-                Some(self.max_parallel_reads.map_or(limit, |cap| cap.min(limit)));
-        }
-        Ok(())
-    }
-
-    fn read_limit(&self) -> u64 {
-        self.max_parallel_reads
-            .unwrap_or(limits::DEFAULT_PARALLEL_READS)
     }
 
     fn selected(&self) -> Option<&str> {
@@ -173,7 +182,7 @@ impl Turn {
             _ => None,
         };
         json!({"generate":{"view":self.snapshots.view(),"system":system, "tier":self.tiers[0], "evidence":evidence, "tools":tools,
-            "maxParallelReads":self.read_limit(), "replies":replies, "required":required, "rejectedArguments":rejected}})
+            "maxParallelReads":self.max_parallel_reads, "replies":replies, "required":required, "rejectedArguments":rejected}})
     }
 
     fn promote(&mut self) {
@@ -296,7 +305,7 @@ impl Turn {
             return Ok(json!({"complete":PROMPTS.declined_operation["clarify"]}));
         }
         if calls.len() > 1 {
-            match engine::batch(calls.len() as u64, self.read_limit(), || {
+            match engine::batch(calls.len() as u64, self.max_parallel_reads, || {
                 calls.iter().all(|call| {
                     self.catalog
                         .iter()
@@ -535,8 +544,6 @@ impl Turn {
         if matches!(self.phase, Phase::End) {
             return Err("closed turn");
         }
-        self.set_limits(receipt.max_tokens, None)?;
-
         // A start receipt may only carry configuration. Charge an actual
         // classifier before any later configuration error can stop the turn.
         let classified = matches!(self.phase, Phase::Start)
@@ -560,7 +567,6 @@ impl Turn {
             }
             self.terminal_instructions = Some(instructions);
         }
-        self.set_limits(None, receipt.max_parallel_reads)?;
         let provider = matches!(self.phase, Phase::Generate | Phase::Review(..));
         if receipt.rejection.is_some()
             && (!matches!(self.phase, Phase::Generate)
@@ -642,15 +648,7 @@ impl Turn {
     }
 }
 
-pub fn start(remaining: u32, definitions: &str) -> Result<Turn, &'static str> {
-    Limits {
-        max_steps: Some(remaining),
-        ..Default::default()
-    }
-    .start(definitions)
-}
-
-#[derive(Default, serde::Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Limits {
     max_steps: Option<u32>,
@@ -659,42 +657,5 @@ struct Limits {
     max_tokens: Option<u64>,
     max_parallel_reads: Option<u64>,
 }
-impl Limits {
-    fn start(&self, definitions: &str) -> Result<Turn, &'static str> {
-        let catalog: Vec<Tool> =
-            serde_json::from_str(definitions).map_err(|_| "invalid tool catalog")?;
-        let mut names = std::collections::BTreeSet::new();
-        for tool in &catalog {
-            if !has_text(&tool.name) || !names.insert(tool.name.as_str()) {
-                return Err("empty or duplicate tool name");
-            }
-        }
-        let mut turn = Turn {
-            catalog,
-            phase: Phase::Start,
-            events: None,
-            flow: Flow::new(
-                self.max_steps.unwrap_or(policy::DEFAULT_STEPS).into(),
-                self.max_retries.unwrap_or(policy::DEFAULT_RETRIES),
-            ),
-            max_parallel_reads: None,
-            terminal_instructions: None,
-            usage: usage::Usage::new(),
-            operation: None,
-            preview: None,
-            tiers: Vec::new(),
-            correction: None,
-            rejected_step: false,
-            required_reply: None,
-            snapshots: Default::default(),
-            dialogue: None,
-        };
-        turn.snapshots.output_bytes = self.max_tool_output_bytes;
-        turn.set_limits(self.max_tokens, self.max_parallel_reads)
-            .map_err(|_| "invalid_limit")?;
-        Ok(turn)
-    }
-}
-
 #[cfg(test)]
 mod tests;

@@ -221,8 +221,8 @@ Proposals cannot have an output schema.
 
 Use fresh JSON values for concurrent reads. Copy shared buffers before returning
 them, including nested values. Project custom objects into public fields.
-On the AI SDK path, returning `undefined` from `retain` omits a read from later
-history. The current model still sees its result.
+The model and later history can see the returned fields. Keep private references
+in the app and return only the data needed for the answer.
 
 ## Dates in portable tools
 

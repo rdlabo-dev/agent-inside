@@ -47,7 +47,7 @@ for its own users while remaining optional for a basic chat.
 | `agent_inside` | `Interrupt`, `Result`, `Usage` | Access these through the returned turn. |
 | `agent_inside` | `Thread` | Open a conversation with `agent.thread()` or `agent.thread(id=key)`. |
 | `core` | `PortableTools` | Use `satisfies Tools` to preserve each definition's input and context. |
-| `core/ai-sdk` | `AgentTools` | Use `satisfies NonNullable<AgentOptions['tools']>` for hosted tools and retention callbacks. |
+| `core/ai-sdk` | `AgentTools` | Use `satisfies Tools` for application operations on either model path. |
 | `core/tools` | `ActionProjection` | Infer the projection from the action's `toModelOutput`. |
 | `core/provider` | `ModelCapabilities` | Infer from `defineProvider` or use `NonNullable<ProviderOptions<Id>['capabilities']>[Id]`. |
 | `core/cloudflare` | `JevBinding`, `ResponsesBinding` | Use `Parameters<typeof workersJev>[0]` for decisions or `WorkersProviderBinding` for both operations. |

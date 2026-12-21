@@ -2,10 +2,8 @@ import policy from '../../loop/policy.js';
 import type { LanguageModel } from 'ai';
 import { checkKeys } from '../../utils/options.js';
 
-import type { ToolOperation } from '../../tools/registry.js';
 import type { MediaRule, ModelFacts } from '../../types/runtime.js';
 import type { DecisionProvider, Tier } from '../../types/provider.js';
-import type { AssistantToolSpec } from './projections.js';
 
 // Only the model boundary is structural. Direct clients can emit declarations
 // without installing the optional AI SDK, its provider packages or Node types.
@@ -18,8 +16,6 @@ type Model =
       doGenerate: (...args: never[]) => unknown;
       doStream: (...args: never[]) => unknown;
     };
-type ManagedEntry<C extends object> =
-  ToolOperation<C> | AssistantToolSpec | { type: 'provider'; isProviderExecuted: true; id: string; args: object };
 type Judge = Model | DecisionProvider;
 export type Models = Readonly<Record<Tier, Model>>;
 export type SdkSettings = ModelFacts & {
@@ -31,9 +27,6 @@ export type SdkSettings = ModelFacts & {
   /** Only this opt-in reviewer receives original attachments. */
   reviewMedia?: MediaRule & { decide: Judge };
 };
-
-export type SdkOptions<C extends object = object, N extends string = string> = SdkSettings &
-  (object extends C ? { tools?: Record<N, ManagedEntry<C>> } : { tools: Record<N, ManagedEntry<C>> });
 
 function languageModel(value: unknown): value is Model {
   return typeof value === 'string'
