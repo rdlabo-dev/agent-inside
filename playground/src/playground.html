@@ -81,7 +81,7 @@
       </div>
       <div class="px-3 pt-2 max-sm:px-1">
         <div class="suggestions flex gap-2 mb-2 max-sm:gap-1">
-          @for (suggestion of demo().suggestions; track suggestion) {
+          @for (suggestion of deciding() ? ['Decline'] : demo().suggestions; track suggestion) {
             <button type="button" [disabled]="!!pending()" (click)="active() === 'Mock model' ? ask(suggestion) : draft().value.set(suggestion)">
               <app-icon [name]="demo().icon" />{{ t(suggestion) }}
             </button>
@@ -89,8 +89,8 @@
         </div>
         <form class="flex items-center gap-2 rounded-full p-1" (submit)="$event.preventDefault(); ask(draft().value()); draft().reset(''); message.focus()">
           <input #message [formField]="draft" class="min-w-0 flex-1 pl-4" aria-label="{{ t('Message') }}" autocomplete="off"
-            [placeholder]="t(demo().placeholder)" [readOnly]="!!pending()">
-          <button class="size-10 rounded-full" type="submit" aria-label="{{ t('Send') }}" [disabled]="!!pending() || draft().invalid()"><app-icon name="send" /></button>
+            [placeholder]="t(demo().placeholder)" [readOnly]="!!pending() || deciding()">
+          <button class="size-10 rounded-full" type="submit" aria-label="{{ t('Send') }}" [disabled]="!!pending() || deciding() || draft().invalid()"><app-icon name="send" /></button>
         </form>
         <footer class="text-center mt-1.5">
           @if (active() !== connection()) {

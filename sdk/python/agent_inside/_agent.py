@@ -32,6 +32,10 @@ def now():
     return time.time_ns() // 1_000_000
 
 
+class _Limit(Exception):
+    pass
+
+
 class Agent:
     def __init__(self, model, *, tools=(), storage=None, version=None):
         self.version = version
@@ -79,29 +83,30 @@ class Agent:
     async def _drive(self, question, context, opening=None, save=None, token_budget=None, on_progress=None):
         if token_budget is not None and (type(token_budget) is not int or token_budget < 0):
             raise ValueError("Invalid token budget")
-        if question is not None and len(question.encode()) > 16384:
-            return Result("limit")
+        from ._turn import Turn
+
+        question_bytes = len((question or "").encode())
         total = 0
 
         async def infer(method, *args, **kwargs):
             nonlocal total
+            size = len(json.dumps([args, kwargs], ensure_ascii=False).encode())
+            if not Turn.allows(question_bytes, size, total, token_budget):
+                raise _Limit
+            if on_progress:
+                on_progress("generate" if "tools" in kwargs else "review")
             response = await resolve(method(*args, **kwargs))
             value, tokens = response if isinstance(response, tuple) else (response, None)
             total = None if total is None or tokens is None else total + tokens
             return value
 
-        result = await self._loop(
-            question,
-            context,
-            opening,
-            save,
-            infer,
-            on_progress,
-            lambda: token_budget is not None and (total is None or total >= token_budget),
-        )
+        try:
+            result = await self._loop(question, context, opening, save, infer, on_progress)
+        except _Limit:
+            result = Result("limit")
         return replace(result, total_tokens=total)
 
-    async def _loop(self, question, context, opening, save, infer, on_progress, exhausted):
+    async def _loop(self, question, context, opening, save, infer, on_progress):
         from ._turn import Turn
 
         turn = Turn()
@@ -147,10 +152,6 @@ class Agent:
                 call = cmd["read"]
                 value = {"result": await self.tools[call["name"]].invoke(call["args"], context)}
                 continue
-            if exhausted():
-                return Result("limit")
-            if on_progress:
-                on_progress("review" if "review" in cmd else "generate")
             history = cmd["history"]
             if any(not self.tools[row["call"]["name"]].allowed(context) for row in history):
                 raise PermissionError("Access denied")
@@ -185,8 +186,6 @@ class Agent:
                 }
                 for name, fn in visible.items()
             }
-            if len(json.dumps([question, history, specs, cmd["generate"]], ensure_ascii=False).encode()) > 65536:
-                return Result("limit")
             value = await infer(self.model.generate, question, tools=specs, system=cmd["generate"], history=history)
             if isinstance(value, dict) and "calls" in value:
                 try:
@@ -251,4 +250,4 @@ class Thread:
                 "tools": names,
             }
             result = await self._agent._drive(question, context, opening, save, **controls)
-            return replace(result, thread_id=self.id)
+            return result if self._fresh else replace(result, thread_id=self.id)

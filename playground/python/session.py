@@ -6,30 +6,25 @@ from time import perf_counter
 from agent_inside import Agent
 
 
-@asynccontextmanager
-async def demo_store(key):
-    class Row:
-        async def load(self):
-            return rows.get(key)
-
-        async def save(self, snapshot):
-            rows[key] = snapshot
-
-    yield Row()
-
-
-rows = {}
-
-
 class Session:
     def __init__(self, source, infer=None):
         self.source = source
         self.infer = infer
         module = importlib.import_module(source)
         self.tools = module.tools
-        options = dict(storage=demo_store, version="1") if source == "walkthrough" else {}
-        self.agent = Agent(self, tools=self.tools, **options)
-        self.thread = self.agent.thread()
+        self.snapshot = None
+        options = dict(storage=self.store, version="1") if source == "walkthrough" else {}
+        self.thread = Agent(self, tools=self.tools, **options).thread()
+
+    @asynccontextmanager
+    async def store(self, key):
+        yield self
+
+    async def load(self):
+        return self.snapshot
+
+    async def save(self, snapshot):
+        self.snapshot = snapshot
 
     async def definitions(self):
         result = []
@@ -99,23 +94,23 @@ class Session:
         self.args, self.name = self.call.get("args"), self.call.get("name")
         self.trace = dict(model=[], reviews=[], events=[])
         started = perf_counter()
-        target = self.agent.thread() if self.name == "reserve" else self.thread
-        reply = await target.run(
-            question,
-            token_budget=0 if self.call.get("exhausted") else 12000,
-            on_progress=lambda stage: self.trace["events"].append(dict(type=stage + ".started")),
-        )
+        if self.call.get("decline"):
+            offer = await self.thread.restore()
+            reply = await self.thread.resume(interrupt_id=offer.interrupt.id, approved=False)
+        else:
+            reply = await self.thread.run(
+                question,
+                token_budget=0 if self.call.get("exhausted") else 12000,
+                on_progress=lambda stage: self.trace["events"].append(dict(type=stage + ".started")),
+            )
         self.trace["events"].append(
             dict(type="run.completed", totalTokens=reply.total_tokens, durationMs=(perf_counter() - started) * 1000)
         )
-        if target is not self.thread:
-            rows.pop(target.id, None)
         if reply.interrupt:
             preview = reply.interrupt.preview
             self.trace["result"] = {key: preview[key] for key in ("summary", "changes")}
         answer = reply.text or {
             "interrupted": "Confirmation required. No action taken.",
-            "limit": "Budget exhausted before generation.",
         }.get(reply.finish_reason, "Run failed. Check provider settings or start a new conversation.")
         self.trace.update(answer=answer, finishReason=reply.finish_reason, usage=dict(total_tokens=reply.total_tokens))
         return json.dumps(self.trace)

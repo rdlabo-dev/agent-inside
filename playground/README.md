@@ -7,7 +7,8 @@ and the available times narrow from 7 pm and 8 pm to 8 pm.
 
 **Mock model** runs the selected SDK with scripted replies and simulated
 token counts. Changing the language or demo starts a new thread. Walkthrough
-always uses Mock model and stops before writing. Your previous connection
+always uses Mock model and stops before writing. After **Reserve**, choose
+**Decline** to continue in the same conversation. Your previous connection
 resumes when you leave Walkthrough.
 
 Switch from **Chat** to **MCP** to compare the same source with the public

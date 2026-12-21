@@ -1,9 +1,15 @@
 import asyncio
 import json
 from contextlib import asynccontextmanager
+from typing import Literal, TypedDict
 
 from agent_inside import Agent, tool
 from pydantic import Field
+
+
+class Receipt(TypedDict):
+    status: Literal["completed"]
+    text: str
 
 
 async def main():
@@ -28,10 +34,12 @@ async def main():
     def preview(guests, *, context):
         return {"revision": "1", "summary": "Seats?", "changes": {"guests": guests}}
 
-    @tool(preview=preview, reconcile=lambda **kw: "completed", reply=lambda guests: f"Reserved {guests}")
-    def reserve(guests: int = Field(default_factory=lambda: n), *, context, expected_version, idempotency_key) -> int:
+    @tool(preview=preview, reconcile=lambda **kw: "completed")
+    def reserve(
+        guests: int = Field(default_factory=lambda: n), *, context, expected_version, idempotency_key
+    ) -> Receipt:
         writes.append(guests)
-        return guests
+        return {"status": "completed", "text": f"Reserved {guests}"}
 
     class Model:
         def generate(self, *args, **kwargs):
@@ -59,8 +67,8 @@ async def main():
         return body if stream or not body else json.loads(body)
 
     await post({"question": "Reserve four", "context": {}}, 400)
-    await post({"question": "Reserve four"}, 429, token_budget=0)
-    await post({"question": "Reserve four"}, 429, token_budget=7)
+    assert "threadId" not in await post({"question": "Reserve four"}, 429, token_budget=0)
+    assert "threadId" not in await post({"question": "Reserve four"}, 429, token_budget=7)
     await post({"question": "x" * 17000}, 429)
     await post({"question": "x" * 66000}, 413)
     offer = await post({"question": "Reserve four"})

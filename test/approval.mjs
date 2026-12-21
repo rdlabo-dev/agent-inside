@@ -16,13 +16,12 @@ const storage = {
 const change = tool({
   description: 'Reserve seats',
   inputSchema: z.object({ guests: z.int().default(() => n) }),
-  outputSchema: z.number(),
+  outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
   preview: ({ guests }) => ({ revision: '1', summary: 'Seats?', changes: { guests } }),
   execute: ({ guests }) => {
     writes.push(guests)
-    return guests
+    return { status: 'completed', text: 'Reserved ' + guests }
   },
-  reply: guests => 'Reserved ' + guests,
   reconcile: () => 'completed',
 })
 const model = {
@@ -70,7 +69,9 @@ async function post(body, controls = {}, stream = false, target = agent) {
   )
 }
 assert.equal((await post({ question: 'change', context: { allowed: true } })).status, 400)
-assert.equal((await post({ question: 'change' }, { tokenBudget: 0 })).status, 429)
+const blocked = await post({ question: 'change' }, { tokenBudget: 0 })
+assert.equal(blocked.status, 429)
+assert.ok(!('threadId' in (await blocked.json())))
 assert.equal((await post({ question: 'x'.repeat(17000) })).status, 429)
 assert.equal((await post({ question: 'x'.repeat(66000) })).status, 413)
 const offer = await (await post({ question: 'Reserve five' })).json()
@@ -119,3 +120,32 @@ const answer = await guarded.run('What would four cost?')
 assert.equal(answer.text, 'How many guests?')
 assert.equal(answer.totalTokens, 12)
 assert.deepEqual(writes, [4, 5])
+
+// A read has the same inference cost when an unrelated action is available.
+for (const enabled of [false, true]) {
+  const history = []
+  const lookup = tool({
+    description: 'Seats',
+    inputSchema: z.object({}),
+    outputSchema: z.number(),
+    execute: () => 4,
+  })
+  const a = createAgent({
+    ...options,
+    tools: enabled ? { lookup, change } : { lookup },
+    model: {
+      async doGenerate({ tools }) {
+        history.push(tools ? 'generate' : 'review')
+        const part =
+          history.length === 1
+            ? { type: 'tool-call', toolName: 'lookup', input: '{}' }
+            : { type: 'text', text: tools ? '4' : 'accept' }
+        return { content: [part], usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } } }
+      },
+    },
+  })
+  const result = await a.run('How many seats?', { tokenBudget: 6 })
+  assert.equal(result.text, '4')
+  assert.equal(result.totalTokens, 6)
+  assert.deepEqual(history, ['generate', 'review', 'generate'])
+}

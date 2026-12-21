@@ -2,11 +2,16 @@ import { tool, type ToolContext } from '@agent-inside/core'
 import { z } from 'zod'
 import { tables } from './tools.ts'
 
+const receipt = z.object({ status: z.literal('completed'), text: z.string() })
 type Booking = {
   canChange: boolean
   current(): { version: number; guests: number }
-  change(guests: number, revision: string, key: string): { guests: number } | { status: 'version_conflict' }
-  receipt(key: string): { status: 'completed'; text: string } | 'unknown' | 'not_executed'
+  change(
+    guests: number,
+    revision: string,
+    key: string,
+  ): z.output<typeof receipt> | { status: 'version_conflict' }
+  receipt(key: string): z.output<typeof receipt> | 'unknown' | 'not_executed'
 }
 
 const update = tool({
@@ -27,11 +32,10 @@ const update = tool({
       },
     }
   },
-  outputSchema: z.object({ guests: z.int() }),
+  outputSchema: receipt,
   execute({ guests }, { context, expectedVersion, idempotencyKey }) {
     return context.change(guests, expectedVersion, idempotencyKey)
   },
-  reply: ({ guests }) => 'Booking updated for ' + guests,
   reconcile: ({ context, idempotencyKey }) => context.receipt(idempotencyKey),
 })
 

@@ -16,9 +16,9 @@ export type Interrupt = {
 type Status = 'completed' | 'declined' | 'not_executed'
 type Decision = { interruptId: string; approved: boolean }
 type Controls = { tokenBudget?: number; signal?: AbortSignal; onProgress?: (stage: string) => void }
-type RunAccess<C> = object extends C
-  ? [options?: Controls & { context?: C }]
-  : [options: Controls & { context: C }]
+type RunAccess<C, Options = Controls> = object extends C
+  ? [options?: Options & { context?: C }]
+  : [options: Options & { context: C }]
 export type Result = {
   totalTokens?: number
   threadId?: string
@@ -113,10 +113,15 @@ export function createAgent<C extends object = object>({
     const { signal, tokenBudget, onProgress } = controls
     if (tokenBudget !== undefined && (!Number.isSafeInteger(tokenBudget) || tokenBudget < 0))
       throw new TypeError('Invalid token budget')
-    if (new TextEncoder().encode(question).length > 16384) return { finishReason: 'limit', text: null }
+    const { Turn } = await import('../dist/turn.js')
+    const encoder = new TextEncoder()
+    const questionBytes = encoder.encode(question).length
     async function generate(options: Parameters<LanguageModelV4['doGenerate']>[0]) {
       signal?.throwIfAborted()
-      if (new TextEncoder().encode(JSON.stringify(options)).length > 65536) return null
+      if (!Turn.allows(questionBytes, encoder.encode(JSON.stringify(options)).length, total, tokenBudget))
+        return null
+      onProgress?.(options.tools ? 'generate' : 'review')
+      signal?.throwIfAborted()
       const result = await model.doGenerate({ ...options, abortSignal: signal })
       const a = result.usage?.inputTokens?.total,
         b = result.usage?.outputTokens?.total
@@ -124,7 +129,6 @@ export function createAgent<C extends object = object>({
       return result.content
     }
     async function loop(): Promise<Result> {
-      const { Turn } = await import('../dist/turn.js')
       const turn = new Turn()
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined
       let input: unknown = session?.open ?? null
@@ -180,9 +184,6 @@ export function createAgent<C extends object = object>({
           }
           if (cmd.history.some(({ call }) => !catalog.get(call.name)?.allowed(context)))
             throw new Error('Access denied')
-          if (tokenBudget !== undefined && (total === undefined || total >= tokenBudget))
-            return { finishReason: 'limit', text: null }
-          onProgress?.('review' in cmd ? 'review' : 'generate')
           if ('review' in cmd) {
             const tool = 'call' in cmd ? catalog.get(cmd.call.name) : undefined
             if ('call' in cmd && !tool?.allowed(context)) throw new Error('Access denied')
@@ -274,7 +275,8 @@ export function createAgent<C extends object = object>({
           now: Date.now(),
           nextId: crypto.randomUUID(),
         }
-        return { ...(await drive(question ?? '', context, controls, { open, save })), threadId: row.id }
+        const result = await drive(question ?? '', context, controls, { open, save })
+        return row.saved ? { ...result, threadId: row.id } : result
       })
     }
     return {
@@ -291,7 +293,7 @@ export function createAgent<C extends object = object>({
   }
   return {
     thread,
-    handle(request: Request, ...[options]: RunAccess<C>) {
+    handle(request: Request, ...[options]: RunAccess<C, Pick<Controls, 'tokenBudget'>>) {
       const context = options?.context as C
       return serve(request, async (input, signal, onProgress) => {
         if (input.threadId && !storage) return { finishReason: 'thread_conflict', text: null }

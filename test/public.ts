@@ -32,3 +32,11 @@ saved.restore({ context: guest })
 bookingTools.update({ guests: 4 })
 // @ts-expect-error a write cannot be registered on a read-only MCP transport
 createMcpServer({ name: 'venue', version: '1', tools: bookingTools })
+
+agent.handle(request, { context: { allowed: true }, tokenBudget: 10 })
+// @ts-expect-error HTTP cancellation is owned by Request.signal
+agent.handle(request, { context: { allowed: true }, signal: new AbortController().signal })
+// @ts-expect-error HTTP progress is requested with the Accept header
+agent.handle(request, { context: { allowed: true }, onProgress: () => {} })
+// @ts-expect-error access still requires the host context
+agent.handle(request)

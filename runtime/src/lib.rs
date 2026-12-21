@@ -47,6 +47,19 @@ impl Turn {
         }
     }
 
+    // Adapters measure their serialized requests. Budgets restrict inference only,
+    // never a human decision or a receipt lookup.
+    pub fn allows(
+        question_bytes: usize,
+        request_bytes: usize,
+        used: Option<f64>,
+        budget: Option<f64>,
+    ) -> bool {
+        question_bytes <= LIMIT
+            && request_bytes <= 4 * LIMIT
+            && budget.is_none_or(|cap| used.is_some_and(|spent| spent >= 0.0 && spent < cap))
+    }
+
     // Hosts provide facts only. The exact proposal reviewed is the only one dispatched.
     pub fn step(&mut self, receipt: &str) -> String {
         let input = serde_json::from_str(receipt).unwrap_or(Value::Null);
@@ -93,7 +106,9 @@ impl Turn {
                         return json!({"stop":"limit"});
                     }
                     if let Some(session) = &mut self.session {
-                        if !session.actions.is_empty() {
+                        // Verified ordinary reads already passed review. Estimates and
+                        // ungrounded replies still need a check against false completion.
+                        if session.needs_answer_check(&self.history) {
                             self.phase = Phase::Answer(text.to_owned());
                             return json!({"review":CHECK,"answer":text,"history":self.history});
                         }
@@ -151,6 +166,17 @@ impl Turn {
         Self::new()
     }
 
+    #[staticmethod]
+    #[pyo3(name = "allows", signature = (question_bytes, request_bytes, used, budget))]
+    fn py_allows(
+        question_bytes: usize,
+        request_bytes: usize,
+        used: Option<f64>,
+        budget: Option<f64>,
+    ) -> bool {
+        Self::allows(question_bytes, request_bytes, used, budget)
+    }
+
     #[pyo3(name = "step")]
     fn py_step(&mut self, receipt: &str) -> String {
         self.step(receipt)
@@ -160,6 +186,16 @@ impl Turn {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn admission_bounds_each_request_and_unknown_usage() {
+        assert!(Turn::allows(LIMIT, LIMIT * 4, Some(0.), Some(1.)));
+        assert!(!Turn::allows(LIMIT + 1, 1, None, None));
+        assert!(!Turn::allows(1, LIMIT * 4 + 1, None, None));
+        assert!(!Turn::allows(1, 1, Some(2.), Some(2.)));
+        assert!(!Turn::allows(1, 1, None, Some(2.)));
+        assert!(Turn::allows(1, 1, None, None));
+    }
 
     #[test]
     fn rejection_does_not_become_evidence() {

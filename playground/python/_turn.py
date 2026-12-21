@@ -2,6 +2,10 @@ import turn_wasm as wasm
 
 
 class Turn:
+    @staticmethod
+    def allows(question_bytes, request_bytes, used, budget):
+        return wasm.Turn.allows(question_bytes, request_bytes, used, budget)
+
     def __init__(self):
         self.turn = wasm.Turn.new()
 

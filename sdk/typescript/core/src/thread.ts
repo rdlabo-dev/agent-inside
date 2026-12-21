@@ -15,7 +15,7 @@ export function conversation(storage?: ThreadStorage, id?: string) {
   ) {
     async function run() {
       const data = storage ? await storage.load(key) : memory
-      return work(data === undefined ? null : JSON.parse(data), fresh, async (row) => {
+      return work(data === undefined ? null : JSON.parse(data), fresh, async row => {
         const body = JSON.stringify(row)
         if (storage) await storage.save(key, body)
         else memory = body
@@ -30,5 +30,11 @@ export function conversation(storage?: ThreadStorage, id?: string) {
     )
     return task
   }
-  return { id: key, locked }
+  return {
+    id: key,
+    locked,
+    get saved() {
+      return !fresh
+    },
+  }
 }

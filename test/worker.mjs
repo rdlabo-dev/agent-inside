@@ -26,6 +26,7 @@ const storage = {
     if (mode === 'after-save') process.exit(85)
   },
 }
+const confirmation = guests => ({ status: 'completed', text: 'Booking updated for ' + guests })
 const context = {
   canChange: !mode.endsWith('revoked'),
   current: () => db.prepare('SELECT version, guests FROM booking ORDER BY version DESC LIMIT 1').get(),
@@ -42,13 +43,13 @@ const context = {
       .run(guests, key, revision, guests)
     if (!row.changes) return { status: 'version_conflict' }
     if (mode === 'lost') process.exit(86)
-    return { guests }
+    return confirmation(guests)
   },
   receipt(key) {
     assert.ok(this.canChange && mode === 'restore')
     if (db.prepare('SELECT 1 FROM cancelled WHERE key=?').get(key)) return 'not_executed'
     const row = db.prepare('SELECT guests FROM booking WHERE receipt=?').get(key)
-    return row ? { status: 'completed', text: 'Booking updated for ' + row.guests } : 'unknown'
+    return row ? confirmation(row.guests) : 'unknown'
   },
 }
 

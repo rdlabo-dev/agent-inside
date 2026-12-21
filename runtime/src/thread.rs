@@ -72,7 +72,7 @@ pub(super) struct Session {
     row: Row,
     question: String,
     // Each permitted action specifies whether its preview is visible in chat.
-    pub(super) actions: std::collections::BTreeMap<String, bool>,
+    actions: std::collections::BTreeMap<String, bool>,
     next_id: String,
 }
 
@@ -113,6 +113,17 @@ impl Session {
             question: input["question"].as_str().unwrap_or_default().to_owned(),
             next_id: input["nextId"].as_str()?.to_owned(),
         })
+    }
+
+    pub fn needs_answer_check(&self, history: &[Value]) -> bool {
+        !self.actions.is_empty()
+            && (history.is_empty()
+                || history.iter().any(|item| {
+                    item["call"]["name"]
+                        .as_str()
+                        .and_then(|name| name.strip_prefix("preview_"))
+                        .is_some_and(|name| self.actions.get(name) == Some(&true))
+                }))
     }
 
     pub fn prior(&self) -> Value {
@@ -183,9 +194,6 @@ impl Turn {
         };
         let restore = input["op"] == "restore";
         if input["op"] == "run" {
-            if s.question.len() > super::LIMIT {
-                return json!({"stop":"limit"});
-            }
             if s.question.trim().is_empty() {
                 return conflict();
             }
@@ -335,12 +343,16 @@ impl Turn {
     }
 
     pub(super) fn outcome(&mut self, input: Value) -> Value {
+        // Only an explicit public receipt may supply text. Never echo an arbitrary
+        // tool result, even one containing a field named "text".
+        let receipt = input.get("result").unwrap_or(&input);
+        let public = (receipt["status"] == "completed")
+            .then(|| receipt["text"].as_str())
+            .flatten();
         match input["status"].as_str() {
-            Some(status @ ("completed" | "not_executed")) => self
-                .session
-                .as_mut()
-                .unwrap()
-                .resolve(status, input["text"].as_str()),
+            Some(status @ ("completed" | "not_executed")) => {
+                self.session.as_mut().unwrap().resolve(status, public)
+            }
             _ => json!({"stop":"outcome_unknown"}),
         }
     }
@@ -417,6 +429,30 @@ mod tests {
             turn.advance(json!({"saved":true,"now":10+APPROVAL_MS}))["status"],
             "not_executed"
         );
+    }
+
+    #[test]
+    fn only_a_public_receipt_enters_history() {
+        for result in [
+            json!({"text":"internal"}),
+            json!("internal"),
+            json!({"status":"completed","text":"Four seats","private":"internal"}),
+        ] {
+            let mut turn = Turn::new();
+            turn.advance(pending());
+            turn.advance(json!({"terms":terms(),"now":11}));
+            turn.advance(json!({"saved":true,"now":12}));
+            let response = turn.advance(json!({"status":"completed","result":result}));
+            assert_eq!(
+                response["complete"],
+                if result["status"] == "completed" {
+                    "Four seats"
+                } else {
+                    "Action completed."
+                }
+            );
+            assert!(!response.to_string().contains("internal"));
+        }
     }
 
     #[test]

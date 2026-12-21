@@ -87,6 +87,7 @@ class Playground {
   readonly turns = signal<Turn[]>([]);
   readonly pending = signal('');
   readonly runs = signal<Entry[]>([]);
+  readonly deciding = computed(() => this.runs().at(-1)?.trace.finishReason === 'interrupted');
   readonly runIndex = signal(-1);
   readonly notice = signal('');
   readonly selected = computed(() => this.runs()[this.runIndex()]);

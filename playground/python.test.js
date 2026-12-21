@@ -97,11 +97,11 @@ test('Python walkthrough keeps history, rejects blue and stops before writing or
     const first = await ask('Check red');
     assert.deepEqual(
       first.reviews.map(r => r.decision),
-      ['arguments', 'accept', 'accept'],
+      ['arguments', 'accept'],
     );
     assert.equal(first.events.filter(e => e.type === 'tool.completed').length, 1);
-    assert.equal(first.usage.total_tokens, 24);
-    assert.equal(first.events.at(-1).totalTokens, 24);
+    assert.equal(first.usage.total_tokens, 23);
+    assert.equal(first.events.at(-1).totalTokens, 23);
     assert.ok(first.events.at(-1).durationMs >= 0);
     const fresh = create('walkthrough');
     try {
@@ -121,6 +121,9 @@ test('Python walkthrough keeps history, rejects blue and stops before writing or
     assert.deepEqual(reserve.result, preview.result);
     assert.match(reserve.answer, /from 12 to 11 bottles.*Reserve one red bottle\?.*No action taken/);
     assert.ok(!reserve.events.some(e => e.type === 'tool.completed'));
+    assert.equal(await ask('Preview'), null);
+    assert.equal((await ask('Decline')).answer, 'Action declined.');
+    assert.match((await ask('Use six')).answer, /Six bottles/);
     const empty = await ask('Budget');
     assert.equal(empty.finishReason, 'limit');
     assert.equal(empty.usage.total_tokens, 0);

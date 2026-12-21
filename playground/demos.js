@@ -16,14 +16,19 @@ const walkthroughSteps = {
 
 export function demoSession(demo, provider, run) {
   if (provider && demo === demos.walkthrough) throw Error('Scripted walkthrough only');
-  let stockAnswer;
+  let stockAnswer,
+    awaitingDecision = false;
   return {
     /** @returns {Promise<import('./src/trace').Trace | null>} */
     async ask(question) {
       if (provider) return run(question, {});
-      const call = demo.parse(question);
+      if (awaitingDecision && question !== 'Decline') return null;
+      const call = awaitingDecision ? { decline: true } : demo.parse(question);
       if (!call || (call.needsStock && !stockAnswer)) return null;
       const trace = await run(question, call.needsStock ? { ...call, stockAnswer } : call);
+      awaitingDecision = trace.finishReason === 'interrupted';
+      if (trace.finishReason === 'limit')
+        trace.answer = call.exhausted ? 'Token budget exhausted.' : 'Request limit reached.';
       if (demo === demos.walkthrough && call.name === 'reserve' && trace.result?.changes) {
         const { before, after } = trace.result.changes.available;
         trace.answer = `Stock would change from ${before} to ${after} bottles. ${trace.result.summary} No action taken.`;
@@ -70,7 +75,9 @@ export const demos = {
     },
     answer({ sku }, { count }) {
       const wine = sku === 'rose' ? 'rosé' : sku;
-      return count ? 'There are ' + count + ' bottles of ' + wine + ' in stock.' : 'The ' + wine + ' is out of stock.';
+      return count
+        ? 'There are ' + count + ' bottles of ' + wine + ' in stock.'
+        : 'The ' + wine + ' is out of stock.';
     },
   },
   shared: {

@@ -76,6 +76,8 @@ test('MCP can show Walkthrough with a live provider without sending requests or 
     .getByRole('log')
     .getByText(/from 12 to 11 bottles.*Reserve one red bottle/)
     .waitFor();
+  await page.getByRole('button', { name: 'Decline' }).click();
+  await page.getByRole('log').getByText('Action declined.').waitFor();
   await page.getByText('Preview', { exact: true }).click();
   await page
     .getByRole('log')
@@ -114,6 +116,8 @@ test('the packaged Python worker runs the restaurant and preview demos', async t
     .getByRole('log')
     .getByText(/from 12 to 11 bottles.*Reserve one red bottle/)
     .waitFor();
+  await page.getByRole('button', { name: 'Decline' }).click();
+  await page.getByRole('log').getByText('Action declined.').waitFor();
 });
 
 test('resizing keeps the current turn and restores each split independently', async t => {
@@ -162,10 +166,16 @@ test('resizing keeps the current turn and restores each split independently', as
   await rows.waitFor();
   assert.deepEqual(await size(), adjusted);
   await rows.press('ArrowDown');
-  await page.waitForFunction(h => globalThis.document.querySelector('.inspect').offsetHeight < h, adjusted[1]);
+  await page.waitForFunction(
+    h => globalThis.document.querySelector('.inspect').offsetHeight < h,
+    adjusted[1],
+  );
   assert.ok((await size())[1] < adjusted[1]);
   await rows.press('Enter');
-  await page.waitForFunction(h => globalThis.document.querySelector('.inspect').offsetHeight === h, original[1]);
+  await page.waitForFunction(
+    h => globalThis.document.querySelector('.inspect').offsetHeight === h,
+    original[1],
+  );
   assert.deepEqual(await size(), [adjusted[0], original[1]]);
   await columns.dblclick();
   assert.deepEqual(await size(), original);

@@ -2,7 +2,7 @@
 
 import json
 
-from ._agent import resolve
+from ._agent import _Limit, resolve
 
 
 def chat(create, *, model):
@@ -26,6 +26,14 @@ def chat(create, *, model):
             rows.append({"role": "tool", "tool_call_id": ref, "content": json.dumps(entry["result"])})
         return rows
 
+    async def request(rows, **options):
+        from ._turn import Turn
+
+        payload = dict(model=model, messages=rows, **options)
+        if not Turn.allows(0, len(json.dumps(payload).encode()), None, None):
+            raise _Limit
+        return await resolve(create(**payload))
+
     class Chat:
         async def generate(self, question, *, tools, system, history):
             functions = [
@@ -39,13 +47,7 @@ def chat(create, *, model):
                 }
                 for name, spec in tools.items()
             ]
-            response = await resolve(
-                create(
-                    model=model,
-                    messages=messages(system, question, history),
-                    **({"tools": functions} if functions else {}),
-                )
-            )
+            response = await request(messages(system, question, history), **({"tools": functions} if functions else {}))
             tokens = getattr(getattr(response, "usage", None), "total_tokens", None)
             reply = response.choices[0].message
             if not reply.tool_calls:
@@ -62,7 +64,7 @@ def chat(create, *, model):
         async def review(self, question, proposal, *, system, history, description):
             rows = messages(system, question, history)
             rows.append({"role": "user", "content": json.dumps({"proposal": proposal, "description": description})})
-            response = await resolve(create(model=model, messages=rows))
+            response = await request(rows)
             message = response.choices[0].message
             verdict = None if message.tool_calls else (message.content or "").strip()
             return verdict, getattr(getattr(response, "usage", None), "total_tokens", None)

@@ -6,7 +6,7 @@ from typing import get_type_hints
 from pydantic import ConfigDict, TypeAdapter, create_model
 
 
-def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None, reply=None):
+def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
     """Wrap a read or declare an approval-only action with a preview."""
     if preview_in_chat is not None and preview is not None:
         raise TypeError("Expected one preview")
@@ -18,8 +18,6 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None, re
 
     if quote is not None and not callable(reconcile):
         raise TypeError("Actions need receipt lookup")
-    if reply is not None and (quote is None or not callable(reply)):
-        raise TypeError("Expected an action reply function")
 
     def decorate(fn):
         hints = get_type_hints(fn)
@@ -65,7 +63,7 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None, re
                     if isinstance(result, dict) and result.get("status") == "version_conflict":
                         return {"status": "not_executed"}
                     output = outputs.validate_python(result, strict=True)
-                    return {"status": "completed", "text": reply(output) if reply else None}
+                    return {"status": "completed", "result": outputs.dump_python(output, mode="json")}
 
                 return terms, commit
 

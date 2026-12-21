@@ -29,7 +29,6 @@ type Reader<I extends z.ZodObject, O extends z.ZodType, C> = Definition<I, O, C>
 type Writer<I extends z.ZodObject, O extends z.ZodType, C> = Definition<I, O, C> &
   ({ preview: Preview<I, C>; previewInChat?: never } | { previewInChat: Preview<I, C>; preview?: never }) & {
     execute: (input: z.output<I>, options: Write<C>) => Maybe<z.input<O> | { status: 'version_conflict' }>
-    reply?: (result: z.output<O>) => string
     reconcile: (
       options: ToolContext<C> & { idempotencyKey: string },
     ) => Maybe<'completed' | 'unknown' | 'not_executed' | Outcome>
@@ -42,7 +41,12 @@ export type Action<C> = Omit<Read<C>, 'invoke'> & {
     prepare: (
       input: unknown,
       context: C,
-    ) => Promise<{ terms: Terms; commit: (options: Write<C>) => Promise<Outcome> }>
+    ) => Promise<{
+      terms: Terms
+      commit: (
+        options: Write<C>,
+      ) => Promise<{ status: 'completed'; result: unknown } | { status: 'not_executed' }>
+    }>
     reconcile: Writer<z.ZodObject, z.ZodType, C>['reconcile']
   }
 }
@@ -58,7 +62,7 @@ export function tool<I extends z.ZodObject, O extends z.ZodType, C extends objec
   const { description, outputSchema, enabled } = options
   const writing = 'preview' in options || 'previewInChat' in options
   const keys = ['description', 'outputSchema', 'inputSchema', 'enabled', 'execute']
-  if (writing) keys.push('preview', 'previewInChat', 'reconcile', 'reply')
+  if (writing) keys.push('preview', 'previewInChat', 'reconcile')
   if (Object.keys(options).some(key => !keys.includes(key))) throw new TypeError('Unsupported tool option')
   const allowed = (context: C) =>
     enabled === undefined || (typeof enabled === 'function' ? enabled(context) : enabled) === true
@@ -73,7 +77,7 @@ export function tool<I extends z.ZodObject, O extends z.ZodType, C extends objec
     const preview = options.previewInChat ?? options.preview
     if (typeof preview !== 'function' || ('preview' in options && 'previewInChat' in options))
       throw new TypeError('Expected one preview')
-    const { execute, reconcile, reply } = options
+    const { execute, reconcile } = options
     if (typeof reconcile !== 'function') throw new TypeError('Actions need receipt lookup')
     const action: Action<C> = {
       ...fields,
@@ -96,7 +100,7 @@ export function tool<I extends z.ZodObject, O extends z.ZodType, C extends objec
               )
                 return { status: 'not_executed' }
               const output = outputSchema.parse(result)
-              return { status: 'completed', text: reply?.(output) }
+              return { status: 'completed', result: output }
             },
           }
         },

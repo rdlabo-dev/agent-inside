@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace as Item
 
-from agent_inside import Agent
+from agent_inside import Agent, tool
 from agent_inside.providers import chat
 from tools import booking, calls, tables
 
@@ -49,3 +49,25 @@ cases = json.loads(Path(__file__).with_name("cases.json").read_text())
 for case in cases:
     asyncio.run(check(case))
 print("Python", len(cases), "shared cases passed")
+
+
+async def oversized_review():
+    @tool()
+    def lookup(query: str) -> str:
+        raise AssertionError("Unreviewed lookup")
+
+    lookup.__doc__ = "a" * 53000
+    for query in ["b" * 13200, "🍷" * 3000]:
+        calls = []
+
+        def create(**request):
+            calls.append(len(json.dumps(request).encode()))
+            assert calls[-1] <= 65536, calls
+            fn = Item(name="lookup", arguments=json.dumps({"query": query}))
+            return Item(choices=[Item(message=Item(tool_calls=[Item(function=fn)]))])
+
+        result = await Agent(chat(create, model="mock"), tools=[lookup]).run("find")
+        assert result.finish_reason == "limit" and len(calls) == 1, calls
+
+
+asyncio.run(oversized_review())

@@ -75,7 +75,7 @@ export function createSession(id, provider) {
       return result;
     },
   };
-  // This scripted session never commits. Isolate each draft from further questions.
+  // The walkthrough only permits declining the displayed reservation.
   const rows = new Map();
   let tail = Promise.resolve();
   const storage = {
@@ -96,29 +96,25 @@ export function createSession(id, provider) {
   return demoSession(demo, provider, async (question, call) => {
     const trace = { model: [], reviews: [], events: [] };
     turn = { trace, question, ...call, attempt: 0 };
-    const session = call.name === 'reserve' ? agent.thread() : thread;
     const start = performance.now();
-    const result = await session.run(question, {
-      context: demo.context,
-      tokenBudget: call.exhausted ? 0 : 12000,
-      signal: AbortSignal.timeout(limits.timeoutMs),
-      onProgress: stage => trace.events.push({ type: stage + '.started' }),
-    });
+    const result = call.decline
+      ? await thread.resume({ interruptId: (await thread.restore()).interrupt.interruptId, approved: false })
+      : await thread.run(question, {
+          context: demo.context,
+          tokenBudget: call.exhausted ? 0 : 12000,
+          signal: AbortSignal.timeout(limits.timeoutMs),
+          onProgress: stage => trace.events.push({ type: stage + '.started' }),
+        });
     if (result.interrupt) {
       const { summary, changes } = result.interrupt;
       trace.result = { summary, changes };
       trace.events.push({ type: 'approval.required', name: call.name });
-      rows.delete(session.id);
     }
     const totalTokens = result.totalTokens;
     trace.events.push({ type: 'run.completed', totalTokens, durationMs: performance.now() - start });
-    const status = result.finishReason === 'limit' ? 429 : 200;
     return {
       ...trace,
-      answer:
-        result.text ??
-        (status === 429 ? 'Budget exhausted. HTTP 429 before generation.' : 'No action taken.'),
-      status,
+      answer: result.text ?? 'No action taken.',
       finishReason: result.finishReason,
       usage: { totalTokens },
     };

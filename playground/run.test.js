@@ -145,9 +145,9 @@ test('walkthrough uses thread history, rejects blue, and blocks writes and over-
   const first = await session.ask('Check red');
   assert.deepEqual(
     first.reviews.map(r => r.decision),
-    ['arguments', 'accept', 'accept'],
+    ['arguments', 'accept'],
   );
-  assert.equal(first.usage.totalTokens, 24);
+  assert.equal(first.usage.totalTokens, 23);
   assert.equal(first.events.filter(e => e.type === 'tool.completed').length, 1);
   assert.match((await session.ask('Use six')).answer, /Six bottles/);
   assert.equal(await createSession('walkthrough').ask('Use six'), null);
@@ -163,7 +163,13 @@ test('walkthrough uses thread history, rejects blue, and blocks writes and over-
     ['reserve'],
   );
   assert.match(reserve.answer, /from 12 to 11 bottles.*Reserve one red bottle\?.*No action taken/);
-  assert.equal((await session.ask('Budget')).status, 429);
+  assert.equal(await session.ask('Preview'), null);
+  assert.equal((await session.ask('Decline')).answer, 'Action declined.');
+  assert.match((await session.ask('Use six')).answer, /Six bottles/);
+  const limit = await session.ask('Budget');
+  assert.equal(limit.finishReason, 'limit');
+  assert.equal('status' in limit, false);
+  assert.doesNotMatch(limit.answer, /HTTP/);
 });
 
 test('shared session can read both authorized tools', async () => {
@@ -192,7 +198,9 @@ for (const name of ['OpenRouter', 'Vercel'])
         }));
         return Response.json({
           model,
-          answers: Array.isArray(questions) ? values : Object.fromEntries(values.map(({ name, ...v }) => [name, v])),
+          answers: Array.isArray(questions)
+            ? values
+            : Object.fromEntries(values.map(({ name, ...v }) => [name, v])),
           usage: { input_tokens: 1, output_tokens: 1 },
         });
       }
@@ -274,7 +282,9 @@ test('ChatGPT adapter consumes completed Responses streams without storing respo
     return new Response('data: ' + JSON.stringify({ type: 'response.completed', response }) + '\n\n');
   });
   const model = chatProvider('test', 'example');
-  const result = await model.doGenerate({ prompt: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] });
+  const result = await model.doGenerate({
+    prompt: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
+  });
   assert.equal(result.content[0].text, 'Hello');
 });
 
