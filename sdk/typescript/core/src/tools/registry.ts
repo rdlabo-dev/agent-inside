@@ -186,18 +186,19 @@ export function tool<
 >(
   options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action | ToolKind.Proposal>,
 ): ToolOperation<C extends object ? C : object>;
-// Keep the ordinary read last so scalar arguments get a read diagnostic.
+// A required schema matches the first overload. A conditional schema can
+// return either form. Keep reads last for object-argument diagnostics.
 /** Register an existing read. Its argument is the object parsed by inputSchema. */
 export function tool<
   S extends ToolInput | undefined = undefined,
   Result = unknown,
   C extends object | undefined = undefined,
+  Output = FinalOutput<Result>,
+  Raw = unknown,
   const T extends object = object,
 >(
-  options: T &
-    ToolKeys<T> &
-    Explicit<S, Result, C, FinalOutput<Result>, unknown, ToolKind.Read> & { outputSchema?: never },
-): PortableRead<C extends object ? C : object, NoInfer<FinalOutput<Result>>, InputOf<S>, Paging<T>>;
+  options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read>,
+): PortableRead<C extends object ? C : object, NoInfer<FinalOutput<Result> | Output>, InputOf<S>, Paging<T>>;
 export function tool(options: object): unknown {
   checkKeys(options, toolKeys, 'tool');
   // Resolve getters once so the policy checked here is also the one dispatched.

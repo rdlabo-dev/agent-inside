@@ -14,6 +14,36 @@ tables({ guests: 4 }) satisfies Promise<string[]>;
 tool({ description: 'Find tables', inputSchema: guests, execute: (size: number) => [size] });
 
 type Venue = { canRead: boolean; name: string };
+// A caller can specify the read and context types without supplying an output schema.
+const typedTables = tool<typeof guests, string[], Venue, string[]>({
+  description: 'Find tables',
+  inputSchema: guests,
+  execute: findTables,
+});
+typedTables({ guests: 4 }, { context: { canRead: true, name: 'North' } }) satisfies Promise<string[]>;
+
+// Without a schema the result comes from the handler, even with explicit type arguments.
+const raw = tool<typeof guests, number, object, string>({
+  description: 'Count guests',
+  inputSchema: guests,
+  execute: ({ guests }) => guests,
+});
+// @ts-expect-error A type argument alone cannot transform the handler result.
+raw({ guests: 4 }) satisfies Promise<string>;
+
+declare const formatGuests: boolean;
+const count = tool({
+  description: 'Count guests',
+  inputSchema: guests,
+  execute: input => input.guests,
+  ...(formatGuests ? { outputSchema: z.number().transform(String) } : {}),
+});
+count({ guests: 4 }) satisfies Promise<string | number>;
+// @ts-expect-error The conditional schema can transform the number into a string.
+count({ guests: 4 }) satisfies Promise<number>;
+// @ts-expect-error With no schema, the number reaches the caller unchanged.
+count({ guests: 4 }) satisfies Promise<string>;
+
 const venueTools = {
   venue: tool({
     description: 'Get venue name',

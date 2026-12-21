@@ -1428,33 +1428,33 @@ function tool<
   S extends ToolInput | undefined = undefined,
   Result = unknown,
   C extends object | undefined = undefined,
+  Output = FinalOutput<Result>,
+  Raw = unknown,
   T extends object = object,
 >(
-  options: T &
-    ToolKeys<T> &
-    Explicit<S, Result, C, FinalOutput<Result>, unknown, ToolKind.Read, ActionContext<C>> & {
-      outputSchema?: undefined;
-    },
-): PortableRead<C extends object ? C : object, NoInfer<FinalOutput<Result>>, InputOf<S>, Paging<T>>;
+  options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read, ActionContext<C>>,
+): PortableRead<C extends object ? C : object, NoInfer<Output | FinalOutput<Result>>, InputOf<S>, Paging<T>>;
 ```
 
 Register an existing read. Its argument is the object parsed by inputSchema.
 
 ##### Type Parameters
 
-| Type Parameter                                                           | Default type |
-| ------------------------------------------------------------------------ | ------------ |
-| <a id="type-parameter-s-6"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
-| <a id="type-parameter-result-4"></a> `Result`                            | `unknown`    |
-| <a id="type-parameter-c-15"></a> `C` _extends_ `object` \| `undefined`   | `undefined`  |
-| <a id="type-parameter-t-11"></a> `T` _extends_ `object`                  | `object`     |
+| Type Parameter                                                           | Default type              |
+| ------------------------------------------------------------------------ | ------------------------- |
+| <a id="type-parameter-s-6"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`               |
+| <a id="type-parameter-result-4"></a> `Result`                            | `unknown`                 |
+| <a id="type-parameter-c-15"></a> `C` _extends_ `object` \| `undefined`   | `undefined`               |
+| <a id="type-parameter-output-2"></a> `Output`                            | `FinalOutput`\<`Result`\> |
+| <a id="type-parameter-raw-4"></a> `Raw`                                  | `unknown`                 |
+| <a id="type-parameter-t-11"></a> `T` _extends_ `object`                  | `object`                  |
 
 ##### Parameters
 
-| Parameter | Type                                                                                                                                                    |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `options` | `T` & `ToolKeys`\<`T`\> & Explicit\<S, Result, C, FinalOutput\<Result\>, unknown, ToolKind.Read, ActionContext\<C\>\> & \{ outputSchema?: undefined; \} |
+| Parameter | Type                                                                                           |
+| --------- | ---------------------------------------------------------------------------------------------- |
+| `options` | `T` & ToolKeys\<T\> & Explicit\<S, Result, C, Output, Raw, ToolKind.Read, ActionContext\<C\>\> |
 
 ##### Returns
 
-[`PortableRead`](#portableread)\<`C` _extends_ `object` ? `C` : `object`, `NoInfer`\<`FinalOutput`\<`Result`\>\>, `InputOf`\<`S`\>, `Paging`\<`T`\>\>
+[`PortableRead`](#portableread)\<`C` _extends_ `object` ? `C` : `object`, `NoInfer`\<`Output` \| `FinalOutput`\<`Result`\>\>, `InputOf`\<`S`\>, `Paging`\<`T`\>\>

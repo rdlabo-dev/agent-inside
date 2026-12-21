@@ -908,9 +908,7 @@ export declare function tool<S extends ToolInput | undefined = undefined, Result
     previewInChat: unknown;
 } ? true : false>;
 export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Raw = Fields, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, unknown, Raw, ToolKind.Action | ToolKind.Proposal>): ToolOperation<C extends object ? C : object>;
-export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, FinalOutput<Result>, unknown, ToolKind.Read> & {
-    outputSchema?: never;
-}): PortableRead<C extends object ? C : object, NoInfer<FinalOutput<Result>>, InputOf<S>, Paging<T>>;
+export declare function tool<S extends ToolInput | undefined = undefined, Result = unknown, C extends object | undefined = undefined, Output = FinalOutput<Result>, Raw = unknown, const T extends object = object>(options: T & ToolKeys<T> & Explicit<S, Result, C, Output, Raw, ToolKind.Read>): PortableRead<C extends object ? C : object, NoInfer<FinalOutput<Result> | Output>, InputOf<S>, Paging<T>>;
 
 // tools/result-page.d.ts
 export declare function pageToolResult<T>(value: T, cursor?: string | null): Promise<T | {
