@@ -1,4 +1,4 @@
-import { sdkOptions, scenarioAgent as createAgent } from '../test/model-fixture.mjs';
+import { singleConversation, sdkOptions, scenarioAgent as createAgent } from '../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import { MockLanguageModelV4 } from 'ai/test';
 import { threadSnapshot } from '../sdk/typescript/core/dist/context/snapshot.js';
@@ -23,15 +23,7 @@ const provider = { ...localProvider, model };
 const tools = {
   stock: tool({ ...lookup, execute: ({ sku }) => ({ sku, count: 12, large: 'x'.repeat(1000) }) }),
 };
-let wire;
-const conversations = {
-  async load() {
-    return wire;
-  },
-  async save(_, state) {
-    wire = state;
-  },
-};
+const conversations = singleConversation();
 function build() {
   return createAgent({ model: sdkOptions(provider), tools, storage: conversations });
 }
@@ -41,6 +33,7 @@ for (let turns = 1; turns <= 100; turns++) {
   const turn = await thread.run('red');
   assert.equal(turn.text, 'red: 12 bottles');
   if (![1, 10, 40, 100].includes(turns)) continue;
+  const wire = await conversations.load();
   const start = performance.now();
   const state = threadSnapshot.decode(wire);
   const decodeMs = performance.now() - start;
