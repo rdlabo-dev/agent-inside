@@ -5,7 +5,7 @@ object Replay {
     private external fun configured(limits: ByteArray, catalog: ByteArray): Long
     private external fun canClassify(handle: Long): Boolean
     private external fun usage(handle: Long): ByteArray
-    private external fun submit(handle: Long, receipt: ByteArray, cancel: Boolean): ByteArray?
+    private external fun submit(handle: Long, receipt: ByteArray?, cancel: Boolean): ByteArray?
     private external fun batchLength(total: Int, measured: Int, bytes: Int): Int
     private external fun summaryTarget(available: Int): Int
     private external fun admit(advanced: Boolean, before: Int, after: Int): Boolean
@@ -19,8 +19,8 @@ object Replay {
         val turn = if (probe) configured(args.last().encodeToByteArray(), catalog) else open(args.single().toLong(), catalog)
         check(turn != 0L)
         try {
-            fun send(input: String, cancel: Boolean = false) {
-                val reply = submit(turn, input.encodeToByteArray(), cancel)
+            fun send(input: String?, cancel: Boolean = false) {
+                val reply = submit(turn, input?.encodeToByteArray(), cancel)
                 println(checkNotNull(reply).decodeToString(throwOnInvalidSequence = true))
             }
             if (probe) {
@@ -31,8 +31,11 @@ object Replay {
                 val corrections = """[["Italy","🍷"],["Italy"]]""".encodeToByteArray()
                 check(retain(turn, corrections).decodeToString() == """["🍷","Italy"]""")
                 println(canClassify(turn))
-                send(source.readLine())
-                source.readLine()?.let { send(it, cancel = true) }
+                // EOF before a step or while waiting means there is no unrecorded receipt.
+                source.readLine()?.let { send(it) }
+                val pending = source.readLine()
+                send(pending, cancel = true)
+                send(pending, cancel = true)
                 println(usage(turn).decodeToString(throwOnInvalidSequence = true))
             } else {
                 source.forEachLine { send(it) }
