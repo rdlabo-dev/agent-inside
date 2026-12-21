@@ -745,7 +745,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
     function create() {
       const provider = connect(log);
       const model = name === 'sdk' ? sdkOptions(provider) : provider;
-      return createScreen({ model: model, tools: { reserve } }).threads({ conversations }, { version: '1' });
+      return createScreen({ model: model, tools: { reserve }, storage: { conversations, version: '1' } });
     }
 
     const thread = create().thread();
@@ -847,9 +847,7 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
       }
       const expected = structuredClone(conversations.rows.values().next().value.interrupt);
       const owner = {};
-      const other = createScreen({ model: workers() })
-        .threads({ conversations })
-        .thread({ id: thread.id, ...owner });
+      const other = createScreen({ model: workers(), storage: { conversations } }).thread({ id: thread.id, ...owner });
       assert.equal((await other.run('overwrite')).errorCode, 'thread_not_found');
       const same = createScreen({
         model: workers(),
@@ -861,9 +859,8 @@ for (const [name, connect] of Object.entries({ direct: actionWorkers, sdk: actio
             execute: assert.fail,
           }),
         },
-      })
-        .threads({ conversations })
-        .thread({ id: thread.id, ...owner });
+        storage: { conversations },
+      }).thread({ id: thread.id, ...owner });
       assert.equal((await same.run('overwrite')).errorCode, 'thread_conflict');
       assert.deepEqual(conversations.rows.values().next().value.interrupt, expected);
     });

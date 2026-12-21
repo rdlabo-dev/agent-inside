@@ -21,9 +21,9 @@ or a [custom provider](providers/README.md#implement-the-provider). The provider
 - `tools` registers [read functions](tools.md), writes and drafts together. Bind each to the caller’s authorized services.
 - Set `enabled` on `@tool`. The predicate receives the private context and can be sync or async. Return literal `True` to expose the tool and permit dispatch. Check access to the specific record in the handler.
 - Plain functions are reads. A preview identifies an action automatically. Mark writes without a preview with `@tool(kind=ToolKind.ACTION)` and [drafts](tools.md#draft-a-change) with `@tool(kind=ToolKind.PROPOSAL)`. Each name must be unique.
-- `agent.threads(store)` returns a new agent for [durable threads](conversations.md#recover-after-a-restart) with host locking.
+- Pass `storage=store` for [durable threads](conversations.md#recover-after-a-restart) with host locking.
 - Every action takes a keyword-only `expected_version`. For writes, use
-  `agent.threads(store, version="booking-v1")` with a [locked row](confirmation.md). A separate journal is optional.
+  `Agent(model, tools=tools, storage=store, version="booking-v1")` with a [locked row](confirmation.md). A separate journal is optional.
   Use `thread.run` or `thread.run_streamed` on this versioned agent. Direct
   runs and local threads can quote changes without offering writes.
 
@@ -34,7 +34,6 @@ or a [custom provider](providers/README.md#implement-the-provider). The provider
 | `agent.run(question, **options)` | Ask once without saving history |
 | `agent.run_streamed(question, **options)` | Iterate over progress and the final result |
 | `agent.handle(request, **options)` | Serve [JSON or progress events](http.md) |
-| `agent.threads(store, version=...)` | Attach [persistent storage](store-recipes.md) and a version for actions |
 | `agent.thread(id=None)` | Start a [conversation](conversations.md) or reopen one by ID after checking access |
 | `thread.run(question, **options)` | Continue with the handle’s ID |
 | `thread.run_streamed(question, **options)` | Continue with progress events |

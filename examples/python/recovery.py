@@ -95,7 +95,7 @@ async def main(path):
         db.execute("CREATE TABLE booking(version INTEGER PRIMARY KEY, guests INTEGER, receipt TEXT UNIQUE)")
         db.execute("INSERT INTO booking VALUES (1, 2, NULL)")
         db.commit()
-        agent = Agent(Provider(), tools=[update]).threads(sqlite_store(db), version="booking-v1")
+        agent = Agent(Provider(), tools=[update], storage=sqlite_store(db), version="booking-v1")
         thread = agent.thread()
         quote = await thread.run("What would four cost?", context=db)
         assert quote.text == "Quote for four: ¥19,500." and quote.interrupt is None
@@ -123,7 +123,7 @@ async def main(path):
             raise AssertionError("expected a lost response")
 
     with closing(sqlite3.connect(path)) as db:
-        agent = Agent(None, tools=[update]).threads(sqlite_store(db), version="booking-v1")
+        agent = Agent(None, tools=[update], storage=sqlite_store(db), version="booking-v1")
         restored = agent.thread(id=thread.id)
         blocked = await restored.run("Change to five", context=db)
         assert blocked.error_code == "thread_conflict"

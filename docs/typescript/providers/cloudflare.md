@@ -152,7 +152,8 @@ export function ask(env, question, storage, session, tools) {
     },
     decide: workersJev(env.AI, env.GATEWAY_ID),
     tools,
-  }).threads(storage);
+    storage,
+  });
   return agent.thread({ id: session.threadId }).run(question);
 }
 ```

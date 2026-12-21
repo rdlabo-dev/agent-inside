@@ -167,7 +167,8 @@ async function journey(row, live) {
     return createAgent({
       model: connection.model ?? sdkOptions(connection.provider),
       tools,
-    }).threads({ conversations }, { version: '1' });
+      storage: { conversations, version: '1' },
+    });
   }
   let thread = build().thread();
   const reconnect = () => build().thread({ id: thread.id });

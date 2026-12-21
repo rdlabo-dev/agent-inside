@@ -35,9 +35,11 @@ test('resume meters its own run and never reuses a charge ID', async () => {
     preview: () => ({ summary: 'Reserve', revision: 'v1', changes: {} }),
     execute: () => ({ secret: true }),
   });
-  const thread = createAgent({ ...sdkOptions(actionSdk([])), tools: { reserve } })
-    .threads({ conversations: lockedStore() }, { version: 'v1' })
-    .thread();
+  const thread = createAgent({
+    ...sdkOptions(actionSdk([])),
+    tools: { reserve },
+    storage: { conversations: lockedStore(), version: 'v1' },
+  }).thread();
   const first = await thread.run('Reserve', {
     onEvent() {
       throw Error('offline');

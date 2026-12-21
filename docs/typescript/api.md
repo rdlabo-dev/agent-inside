@@ -11,6 +11,13 @@ from `@agent-inside/core` for [all providers](providers/README.md).
 Core reviews proposed operations and conversation summaries. Ordinary text
 replies skip review. Confirm writes against business receipts.
 
+For [persistent conversations](conversations.md#persist-a-conversation), pass
+`storage: { conversations }`. For [approvals](confirmation.md), use a locking
+store and `storage: { conversations, version: 'booking-v1' }`. Reuse one agent
+per store. Each construction initializes the model adapter and tools.
+Use `satisfies AgentOptions` to preserve the storage mode. A wrapper that
+accepts either mode can use `agent.thread().run(...)` for both.
+
 The tool map determines which services each run requires. Declare them on the
 handler with `ToolContext<Services>` and supply them as `context` on each run.
 Use `satisfies` to preserve tool names and `AgentOf<typeof options>` for injection.
@@ -26,14 +33,13 @@ groups turns for one owner and conversation.
 | `agent.run(message, options?)`          | `Promise<RunResult>` | Ask once without saving history                   |
 | `agent.runStreamed(message, options?)`  | `StreamedRun`  | Observe live progress and await the final result    |
 | `agent.handle(request, options?)` | `Promise<Response>` | Serve [JSON or progress events](http.md) |
-| `agent.threads(storage, execution?)` | `StoredAgent` | Attach [persistent storage](store-recipes.md) and a version for actions |
 | `agent.thread({ id }?)` | `Thread` | Start a [conversation](conversations.md) or reopen one by ID after checking access |
 | `thread.run(message, options?)`         | `Promise<RunResult>` | Continue with the handle’s ID             |
 | `thread.runStreamed(message, options?)` | `StreamedRun`  | Continue with progress events                       |
 | `thread.pending(options?)` | Promise of an interrupt, unresolved marker or `undefined` | [Restore the approval screen](confirmation.md#restore-the-approval-screen) without running a turn. |
 | `thread.resume(decision, options?)` | `Promise<RunResult>` | With a versioned portable action. [Approve or decline a stored action](confirmation.md) |
 
-Use the agent returned by `threads` with a server-authorized thread ID.
+Use a server-authorized thread ID.
 A versioned agent requires a thread for programmatic runs. Direct runs
 on an unversioned agent skip storage and return `threadId: null`.
 For [HTTP](http.md), omit `threadId` for a new chat, supply an ID to continue,

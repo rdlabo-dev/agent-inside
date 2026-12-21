@@ -48,10 +48,10 @@ class Online:
 async def main():
     with TemporaryDirectory() as directory:
         path = Path(directory) / "bookings.db"
-        agent = Agent(Online()).threads(sqlite_store(path))
+        agent = Agent(Online(), storage=sqlite_store(path))
         thread = agent.thread()
         print((await thread.run("How many seats?")).text)
-        restored = Agent(Online()).threads(sqlite_store(path)).thread(id=thread.id)
+        restored = Agent(Online(), storage=sqlite_store(path)).thread(id=thread.id)
         print((await restored.run("Was that four?")).text)
 
 

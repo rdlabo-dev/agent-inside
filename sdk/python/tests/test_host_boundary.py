@@ -39,7 +39,7 @@ class HostBoundary(unittest.IsolatedAsyncioTestCase):
             raise ConnectionError
 
         def connect(model=None):
-            return Agent(model, tools=[change]).threads(store, version="1")
+            return Agent(model, tools=[change], storage=store, version="1")
 
         thread = connect(Model({"calls": [{"name": "change", "args": {"n": 4}}]})).thread()
         pending = await thread.run("change to 4")

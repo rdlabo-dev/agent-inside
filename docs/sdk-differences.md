@@ -85,8 +85,8 @@ These controls are specific to the execution environment.
 
 | Goal | TypeScript | Python |
 | --- | --- | --- |
-| Store completed text or typed answers | `agent.threads({ conversations })` | `agent.threads(store)` |
-| Enable action approvals | `agent.threads({ conversations }, { version })` | `agent.threads(store, version=version)` |
+| Store completed text or typed answers | `createAgent({ model, tools, storage: { conversations } })` | `Agent(model, tools=tools, storage=store)` |
+| Enable action approvals | `storage: { conversations, version }` | `storage=store, version=version` |
 | Restore a preview | `thread.pending({ context })` | `thread.pending(context=shop)` |
 | Answer a preview | `thread.resume({ interruptId, approved }, { context })` | `thread.resume(interrupt_id=key, approved=approved, context=shop)` |
 

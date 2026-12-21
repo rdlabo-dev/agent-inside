@@ -166,9 +166,8 @@ export async function run(id, channel, live) {
     const thread = createAgent({
       model: connection.model ?? sdkOptions(connection.provider),
       tools: { reserve },
-    })
-      .threads({ conversations: lockedStore() }, { version: '1' })
-      .thread();
+      storage: { conversations: lockedStore(), version: '1' },
+    }).thread();
     const prompt = capture(
       await thread.run(request, {
         instructions: JSON.stringify({ store, calendar }),

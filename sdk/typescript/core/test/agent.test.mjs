@@ -21,14 +21,14 @@ async function consume({ events, result }) {
   return turn;
 }
 
-test('threads rejects execution and run settings misplaced in storage', () => {
-  const agent = createAgent({ ...sdkOptions(provider), tools });
+test('storage rejects unsupported settings', () => {
+  const configure = storage => createAgent({ ...sdkOptions(provider), tools, storage });
   const conversations = { load: assert.fail, save: assert.fail };
-  for (const key of ['requireApproval', 'version', 'limits', 'budget', 'usage', 'modelHistory']) {
-    assert.throws(() => agent.threads({ conversations, [key]: true }), new RegExp(key));
+  for (const key of ['requireApproval', 'checkpoints', 'limits', 'budget', 'usage', 'modelHistory']) {
+    assert.throws(() => configure({ conversations, [key]: true }), new RegExp(key));
   }
   const inherited = Object.assign(Object.create({ requireApproval: true }), { conversations });
-  assert.throws(() => agent.threads(inherited), /requireApproval/);
+  assert.throws(() => configure(inherited), /requireApproval/);
 });
 
 test('new and reopened handles serialize through the same stored history', async () => {
@@ -43,7 +43,7 @@ test('new and reopened handles serialize through the same stored history', async
       },
     },
   };
-  const agent = createAgent({ ...sdkOptions(provider), tools }).threads(storage);
+  const agent = createAgent({ ...sdkOptions(provider), tools, storage });
   assert.equal(agent.threads, undefined, 'a stored agent cannot rebind its store');
 
   const thread = agent.thread();
@@ -130,7 +130,7 @@ test('a step limit is distinguishable from a provider failure', async () => {
 test('bounded memory evicts by last successful save and never silently restarts a thread', async () => {
   const { memoryThreadStore } = await import('@agent-inside/core');
   assert.throws(() => memoryThreadStore(0), RangeError);
-  const agent = createAgent({ ...sdkOptions(provider), tools }).threads({ conversations: memoryThreadStore(2) });
+  const agent = createAgent({ ...sdkOptions(provider), tools, storage: { conversations: memoryThreadStore(2) } });
   const first = await agent.thread().run('red');
   const second = await agent.thread().run('blue');
   await agent.thread({ id: first.threadId }).run('blue');
@@ -149,7 +149,7 @@ test('a fresh agent restores the file store only for the original owner and tool
   const directory = await mkdtemp(join(tmpdir(), 'agent-inside-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const open = async () =>
-    createAgent({ ...sdkOptions(provider), tools }).threads({ conversations: await fileThreads(directory) });
+    createAgent({ ...sdkOptions(provider), tools, storage: { conversations: await fileThreads(directory) } });
   const options = {};
   const first = await (await open()).thread(options).run('red');
   const agent = await open();
@@ -196,7 +196,7 @@ test('separate store instances lock the entire turn under the opaque conversatio
         rows.set(key, state);
       },
     };
-    return createAgent({ ...sdkOptions(provider), tools }).threads({ conversations });
+    return createAgent({ ...sdkOptions(provider), tools, storage: { conversations } });
   }
   const a = connect(),
     b = connect();
@@ -229,7 +229,7 @@ test('a lock failure cannot replay tools or discard billed usage', async () => {
       return run();
     },
   };
-  const agent = createAgent({ ...sdkOptions(provider), tools }).threads({ conversations });
+  const agent = createAgent({ ...sdkOptions(provider), tools, storage: { conversations } });
   const turn = await agent.thread().run('red');
   assert.equal(turn.errorCode, 'internal_error');
   assert.ok(turn.usage.totalTokens > 0);
@@ -261,7 +261,7 @@ test('stored agents reject removed identity settings before any read or write', 
       touched++;
     },
   };
-  const agent = createAgent({ ...sdkOptions(provider), tools }).threads({ conversations });
+  const agent = createAgent({ ...sdkOptions(provider), tools, storage: { conversations } });
   assert.throws(() => agent.thread({ scope: ['old'] }), /scope/);
   for (const turn of [await agent.run('red'), await consume(agent.runStreamed('blue'))]) {
     assert.equal(turn.finishReason, FinishReason.Completed);
@@ -299,7 +299,7 @@ test('a fixed catalog change also isolates history without any enabled predicate
     inputSchema: z.object({ sku: z.string() }),
     execute: () => ({ count: 17 }),
   });
-  const open = tools => createAgent({ ...sdkOptions(provider), tools }).threads(storage);
+  const open = tools => createAgent({ ...sdkOptions(provider), tools, storage });
   const first = await open({ stock }).thread().run('red');
   assert.equal(first.finishReason, FinishReason.Completed);
   const { threadId } = first;
@@ -375,14 +375,22 @@ test('locked threads expose resume only for catalogs with actions', async () => 
     preview: () => ({ revision: '1', summary: 'Reserve', changes: {} }),
     execute: assert.fail,
   });
-  const agent = createAgent({ ...options, tools: { reserve } });
-  assert.equal(typeof agent.threads(storage, { version: 'v1' }).thread(owner).resume, 'function');
-  assert.throws(() => agent.threads(storage, { version: 'v1', checkpoints: true }), /checkpoints/);
-  const read = createAgent({
-    ...options,
-    tools: { stock: tool({ description: 'Stock', execute: () => 1 }) },
-  });
-  assert.throws(() => read.threads(storage, { version: 'v1' }), /action/);
+  const configure = storage => createAgent({ ...options, tools: { reserve }, storage });
+  assert.equal(typeof configure({ ...storage, version: 'v1' }).thread(owner).resume, 'function');
+  assert.equal(typeof configure({ ...storage, version: undefined }).run, 'function');
+  assert.throws(() => configure({ ...storage, ttlMs: 1 }), /version/);
+  assert.throws(() => configure({ ...storage, version: 'v1', checkpoints: true }), /checkpoints/);
+  assert.throws(
+    () =>
+      createAgent({
+        ...options,
+        storage: { ...storage, version: 'v1' },
+        tools: {
+          stock: tool({ description: 'Stock', execute: () => 1 }),
+        },
+      }),
+    /action/,
+  );
 });
 
 test('one agent accepts a new run budget and refuses a misplaced allowance', async () => {

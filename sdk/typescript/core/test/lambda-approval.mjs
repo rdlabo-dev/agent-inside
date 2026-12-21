@@ -45,10 +45,11 @@ const reserve = tool({
     );
   },
 });
-const agent = createAgent({ model: sdkOptions(actionSdk([])), tools: { reserve } }).threads(
-  { conversations },
-  { version: '1' },
-);
+const agent = createAgent({
+  model: sdkOptions(actionSdk([])),
+  tools: { reserve },
+  storage: { conversations, version: '1' },
+});
 
 async function handler(event) {
   const principal = event.requestContext.authorizer;

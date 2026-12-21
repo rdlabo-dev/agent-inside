@@ -118,7 +118,8 @@ export async function run(id, channel, live, reverse = false, warehouse = 'W001'
       );
     }),
     tools,
-  }).threads({ conversations: lockedStore() }, { version: '1' });
+    storage: { conversations: lockedStore(), version: '1' },
+  });
   const result = await agent.thread().run(question, {
     context: { sites },
     instructions: '現在の倉庫は ' + warehouse + '。金額は円、数量は本。日本語で答えてください。',

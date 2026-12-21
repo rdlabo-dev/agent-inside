@@ -1073,7 +1073,7 @@ test('a rejected parallel buffer leaves no partial history', async () => {
     },
     true,
   );
-  const agent = createAgent({ model: provider, tools: { stock } }).threads({ conversations });
+  const agent = createAgent({ model: provider, tools: { stock }, storage: { conversations } });
   const thread = agent.thread();
   assert.equal(
     (

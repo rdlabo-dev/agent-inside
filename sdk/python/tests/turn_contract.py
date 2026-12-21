@@ -61,18 +61,14 @@ async def observe(case):
         turn = await Agent(model, tools=[update] if name == "unmetered" else []).run("count", limits=limits)
         return dict(status=turn.status, code=turn.error_code, trace=trace, tokens=turn.usage.total_tokens)
     if "storage" in case:
-        agent = Agent(model)
-        if case.get("storage") != "local":
-            agent = agent.threads(memory_store())
+        agent = Agent(model, storage=None if case.get("storage") == "local" else memory_store())
         thread = agent.thread()
         if name.startswith("lifecycle-"):
             failed = await thread.run("count", limits={"token_budget": 0})
             reopen = await agent.thread(id=thread.id).run("retry")
             missing = await agent.thread(id=str(uuid.uuid4())).run("retry")
             saved = await thread.run("count")
-            other = Agent(model)
-            if case.get("storage") != "local":
-                other = other.threads(memory_store())
+            other = Agent(model, storage=None if case.get("storage") == "local" else memory_store())
             foreign = await other.thread(id=thread.id).run("repeat")
             return dict(
                 failed=failed.error_code,
@@ -183,7 +179,7 @@ async def observe(case):
         raise AssertionError("Inspection must reproduce the offer without dispatch")
     trace.append("interrupted")
     if name == "replace-expired":
-        reopened = Agent(model, tools=[update]).threads(store, version="1").thread(id=thread.id)
+        reopened = Agent(model, tools=[update], storage=store, version="1").thread(id=thread.id)
         deadline = pending.interrupt.expires_at
         with patch("agent_inside._journal._now_ms", return_value=deadline - 1) as clock:
             before = await reopened.run("hello", context=context)
@@ -223,7 +219,7 @@ async def observe(case):
                 tokens.append(error.usage.total_tokens)
             else:
                 raise AssertionError("Expected original application exception")
-            restarted = Agent(model, tools=[update]).threads(store, version="1").thread(id=thread.id)
+            restarted = Agent(model, tools=[update], storage=store, version="1").thread(id=thread.id)
             if await restarted.pending(context=context) != {
                 "status": "outcome_unknown",
                 "interrupt_id": pending.interrupt.id,

@@ -156,7 +156,7 @@ class Guides(unittest.IsolatedAsyncioTestCase):
         session = dict(tenant_id="tenant", user_id="user")
         model = Model({"calls": [{"name": "update", "args": {"guests": 3}}]})
         store = memory_store()
-        agent = Agent(model, tools=tools).threads(store, version="booking-v1")
+        agent = Agent(model, tools=tools, storage=store, version="booking-v1")
         handler = example("http", "Share one agent").chat
 
         binding = (ctx.venue_id, ctx.booking_id, ctx.membership_revision)

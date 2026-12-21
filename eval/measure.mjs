@@ -157,14 +157,14 @@ export async function measure(
   };
   const tools = fixture(task, calls, native ? tool : undefined);
   const model = native ? null : sdkOptions(provider, models);
-  const assistant = native ? null : createAgent({ model, tools });
+  const assistant = native ? null : createAgent({ model, tools, storage: resume?.storage });
   const before = performance.now();
   let reply, usage, error, finishReason;
   try {
     const prompt = task.context + '\n' + task.question;
     const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(60000)]);
     const turn = assistant
-      ? await (resume ? resume(assistant) : assistant).run(prompt, {
+      ? await (resume ? assistant.thread({ id: resume.id }) : assistant).run(prompt, {
           signal,
           onEvent(event) {
             if (event.type === 'stage.started') activeStage = event.stage;

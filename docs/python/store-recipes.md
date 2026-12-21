@@ -8,7 +8,7 @@
 
 ## Shared storage
 
-For completed turns, including typed answers, use `agent.threads(store)`. For [action approvals](confirmation.md), bind a version before the first turn. The host supplies
+For completed turns, including typed answers, use `Agent(model, tools=tools, storage=store)`. For [action approvals](confirmation.md), bind a version before the first turn. The host supplies
 an async context manager `store(thread_id)` holding an exclusive lock
 across the turn. It yields an object with async `load()` and `save(snapshot)`.
 Load returns the saved dictionary or `None` for a new conversation. Each save

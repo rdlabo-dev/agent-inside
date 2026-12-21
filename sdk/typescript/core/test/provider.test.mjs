@@ -109,8 +109,7 @@ function scriptedAgent(path, config, decide, next) {
   });
   const sdk = { models: { routine: model, reasoning: model, advanced: model }, decide };
   if (path !== 'direct') return createSdkAgent({ provider: sdk, ...config });
-  const agent = createAgent({ model: direct, tools: config.tools });
-  return config.storage ? agent.threads(config.storage, config.execution) : agent;
+  return createAgent({ model: direct, tools: config.tools, storage: config.storage });
 }
 
 const scenarios = [

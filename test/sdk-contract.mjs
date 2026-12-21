@@ -164,15 +164,16 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
     return { status: turn.finishReason, code: turn.errorCode, trace, tokens: turn.usage.totalTokens };
   }
   if (storage) {
-    const base = createAgent({ model });
-    const agent = storage === 'local' ? base : base.threads({ conversations: lockedStore() });
+    const open = () =>
+      createAgent({ model, storage: storage === 'local' ? undefined : { conversations: lockedStore() } });
+    const agent = open();
     const thread = agent.thread();
     if (id.startsWith('lifecycle-')) {
       const failed = await thread.run('count', { limits: { tokenBudget: 0 } });
       const reopen = await agent.thread({ id: thread.id }).run('retry');
       const missing = await agent.thread({ id: crypto.randomUUID() }).run('retry');
       const saved = await thread.run('count');
-      const other = storage === 'local' ? createAgent({ model }) : base.threads({ conversations: lockedStore() });
+      const other = open();
       const foreign = await other.thread({ id: thread.id }).run('repeat');
       return {
         failed: failed.errorCode,
@@ -286,7 +287,7 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
       if (interrupt?.state === 'pending') Date.now = () => interrupt.expiresAt;
     };
   }
-  const connect = () => createAgent({ model, tools: { update } }).threads({ conversations }, { version: '1' });
+  const connect = () => createAgent({ model, tools: { update }, storage: { conversations, version: '1' } });
   const thread = connect().thread();
   const pending = await thread.run('change').finally(() => {
     Date.now = now;

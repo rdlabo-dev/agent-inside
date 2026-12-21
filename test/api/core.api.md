@@ -24,7 +24,6 @@ Public
 - RunEvent
 - RunOptions
 - RunResult
-- StoredAgent
 - StreamedRun
 - Thread
 - ThreadRunOptions
@@ -103,11 +102,11 @@ Public
 ```ts
 
 // agent/assemble.d.ts
-import { actionDefinition, type ToolServices, type ToolOperation, type Tools } from '../tools/registry.js';
+import { actionDefinition, type ToolServices, type ToolOperation } from '../tools/registry.js';
 import { type ThreadStore } from '../conversation/thread-store.js';
 import type { ExecutionConfig } from '../types/approval.js';
 import { type ExactKeys } from '../utils/options.js';
-import type { StoredAgent, Agent } from '../types/agent.js';
+import type { Agent } from '../types/agent.js';
 type Catalog = Record<string, object>;
 type PortableEntry<T extends Catalog> = Extract<T[keyof T], ToolOperation<never>>;
 type Services<T extends Catalog> = [
@@ -118,30 +117,39 @@ type Services<T extends Catalog> = [
 type Entries<O> = O extends {
     tools: infer T extends Catalog;
 } ? T : Record<never, never>;
-type ThreadContext<O> = Services<Entries<O>>;
+export type ThreadContext<O> = Services<Entries<O>>;
 export type ThreadStorage = {
     conversations: ThreadStore;
-};
-type LockedStorage = ThreadStorage & {
-    conversations: Required<ThreadStorage['conversations']>;
-};
+    version?: undefined;
+    ttlMs?: undefined;
+} | ({
+    conversations: Required<ThreadStore>;
+} & ExecutionConfig);
 type Action = {
     readonly [actionDefinition]: true;
 };
-type HasAction<T extends Catalog> = keyof T extends never ? false : Tools<Services<T>> extends T ? true : [
+type HasAction<T extends Catalog> = keyof T extends never ? false : ToolOperation<Services<T>> extends T[keyof T] ? true : [
     Extract<T[keyof T], Action>
 ] extends [
     never
 ] ? false : true;
-type Threads<O> = {
-    threads(storage: ThreadStorage): StoredAgent<ThreadContext<O>, undefined>;
-    threads<const E extends ExecutionConfig>(storage: LockedStorage, execution: E & ExactKeys<E, ExecutionConfig> & (HasAction<Entries<O>> extends false ? never : unknown)): StoredAgent<ThreadContext<O>, E>;
+export type StorageFor<O> = O extends {
+    storage?: infer S;
+} ? O & {
+    storage?: ExactKeys<S, ThreadStorage> & (HasAction<Entries<Required<O>>> extends false ? {
+        version?: undefined;
+    } : unknown);
+} : {
+    storage?: never;
 };
-export type AgentOf<O> = Agent<ThreadContext<O>> & Threads<O>;
+type Mode<S> = S extends ExecutionConfig ? ExecutionConfig : undefined;
+export type StorageMode<O> = O extends unknown ? ('storage' extends keyof O ? Mode<O['storage']> : undefined) : never;
+export type AgentOf<O> = Agent<ThreadContext<O>, StorageMode<O>>;
 
 // agent/create.d.ts
 import { type SdkSettings, type SdkOptions, type Models } from '../providers/ai-sdk/agent.js';
-import { type AgentOf } from './assemble.js';
+import type { Agent } from '../types/agent.js';
+import { type ThreadContext, type StorageMode, type StorageFor, type ThreadStorage } from './assemble.js';
 import type { Provider } from './structured.js';
 import { type ExactKeys } from '../utils/options.js';
 import type { ModelFacts } from '../types/runtime.js';
@@ -150,11 +158,9 @@ type PortableOptions<C extends object> = {
     model: AgentOptions['model'];
     tools?: Record<string, ToolOperation<C>>;
 };
-type ToolOptions<O> = O extends {
-    tools: infer T;
-} ? {
-    tools: T;
-} : object;
+type Options = {
+    storage?: ThreadStorage;
+};
 type DirectOptions<C extends object = object, N extends string = string> = {
     model: Provider & ModelFacts;
 } & (object extends C ? {
@@ -162,20 +168,20 @@ type DirectOptions<C extends object = object, N extends string = string> = {
 } : {
     tools: Record<N, ToolOperation<C>>;
 });
-export type AgentOptions<C extends object = object, N extends string = string> = DirectOptions<C, N> | SdkOptions<C, N>;
-export declare function createAgent<const O extends {
+export type AgentOptions<C extends object = object, N extends string = string> = (DirectOptions<C, N> | SdkOptions<C, N>) & Options;
+export declare function createAgent<const O extends Options & {
     model: AgentOptions['model'];
     tools?: object;
     decide?: never;
-}>(input: O & (object extends O['tools'] ? unknown : O extends PortableOptions<object> | PortableOptions<never> ? unknown : never) & ExactKeys<O, DirectOptions> & (O['model'] extends Models ? {
+}>(input: O & (object extends O['tools'] ? unknown : O extends PortableOptions<object> | PortableOptions<never> ? unknown : never) & StorageFor<O> & ExactKeys<O, DirectOptions & Options> & (O['model'] extends Models ? {
     model: ExactKeys<O['model'], Models>;
-} : unknown)): AgentOf<ToolOptions<O>>;
-export declare function createAgent<const O extends SdkSettings & {
+} : unknown)): Agent<ThreadContext<O>, StorageMode<O>>;
+export declare function createAgent<const O extends Options & SdkSettings & {
     tools?: object;
-}>(input: O & (object extends O['tools'] ? unknown : O extends SdkOptions | SdkOptions<never> ? unknown : never) & ExactKeys<O, SdkOptions> & (O['model'] extends Models ? {
+}>(input: O & (object extends O['tools'] ? unknown : O extends SdkOptions | SdkOptions<never> ? unknown : never) & StorageFor<O> & ExactKeys<O, SdkOptions & Options> & (O['model'] extends Models ? {
     model: ExactKeys<O['model'], Models>;
-} : unknown)): AgentOf<ToolOptions<O>>;
-export declare function createAgent<const O extends AgentOptions | AgentOptions<never>>(input: O & ExactKeys<O, AgentOptions> & ExactKeys<Exclude<O, SdkSettings>, DirectOptions> & (AgentOptions['model'] extends O['model'] ? unknown : never)): AgentOf<ToolOptions<O>>;
+} : unknown)): Agent<ThreadContext<O>, StorageMode<O>>;
+export declare function createAgent<const O extends AgentOptions | AgentOptions<never>>(input: O & ExactKeys<O, AgentOptions> & StorageFor<O> & ExactKeys<Exclude<O, SdkSettings>, DirectOptions & Options> & (AgentOptions['model'] extends O['model'] ? unknown : never)): Agent<ThreadContext<O>, StorageMode<O>>;
 
 // agent/request.d.ts
 import type { ModelSchema } from '../schema.js';
@@ -334,7 +340,7 @@ export { FinishReason, type AgentEvent } from './types/events.js';
 export { createAgent } from './agent/create.js';
 export type { AgentOptions, Provider } from './agent/create.js';
 export type { AgentOf } from './agent/assemble.js';
-export type { Agent, StoredAgent, Thread, StreamedRun, RunEvent } from './types/agent.js';
+export type { Agent, Thread, StreamedRun, RunEvent } from './types/agent.js';
 export type { RunOptions, ThreadRunOptions } from './agent/request.js';
 export { type RunResult, type Usage } from './types/result.js';
 export type { ActionContext, ToolContext } from './types/tool.js';
@@ -979,8 +985,11 @@ type SingleTurn<C extends object> = RunMethods<C, RunOptions<C>, null>;
 type Conversations<C extends object, E extends Mode> = {
     thread<T extends object = ThreadOptions>(options?: T & ThreadOptions & ExactKeys<T, ThreadOptions>): Thread<C, E>;
 };
-export type Agent<C extends object = object> = SingleTurn<C> & Http<C, HttpOptions<C>> & Conversations<C, undefined>;
-export type StoredAgent<C extends object, E extends Mode = ExecutionConfig> = (E extends undefined ? SingleTurn<C> : unknown) & Http<C, HttpOptions<C> & (E extends undefined ? unknown : {
+export type Agent<C extends object = object, E extends Mode = undefined> = (E extends undefined ? SingleTurn<C> : unknown) & Http<C, HttpOptions<C> & ([
+    E
+] extends [
+    undefined
+] ? unknown : {
     threadId?: string | undefined;
 })> & Conversations<C, E>;
 

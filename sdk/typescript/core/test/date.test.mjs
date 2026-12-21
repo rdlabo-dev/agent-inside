@@ -20,10 +20,11 @@ test('an approved date cannot drift across midnight', async t => {
       return { ok: true };
     },
   });
-  const agent = createAgent({ ...sdkOptions(actionSdk([], { date: '2027-01-02' })), tools: { reserve } }).threads(
-    { conversations: lockedStore() },
-    { version: 'v1', ttlMs: 172800000 },
-  );
+  const agent = createAgent({
+    ...sdkOptions(actionSdk([], { date: '2027-01-02' })),
+    tools: { reserve },
+    storage: { conversations: lockedStore(), version: 'v1', ttlMs: 172800000 },
+  });
   const thread = agent.thread();
   const first = await thread.run('reserve tomorrow', { instructions: 'Business date: 2027-01-01.' });
   assert.equal(first.interrupt?.summary, '2027-01-02');

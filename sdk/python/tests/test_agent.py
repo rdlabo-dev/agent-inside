@@ -484,7 +484,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 journal.preview_result = case.get("resumedPreview", initial)
                 if "versionAtWrite" in case:
                     db.execute("UPDATE reservations SET revision=?", (case["versionAtWrite"],))
-                resumed = Agent(None, tools=[updateReservation]).threads(store, version="1").thread(id=first.id)
+                resumed = Agent(None, tools=[updateReservation], storage=store, version="1").thread(id=first.id)
 
                 async def confirm():
                     return await resumed.resume(
@@ -611,7 +611,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_invalid_limits_do_not_block_a_new_turn(self):
         store = memory_store()
-        thread = Agent(Script({"text": "ready"})).threads(store).thread()
+        thread = Agent(Script({"text": "ready"}), storage=store).thread()
         with self.assertRaises(ValueError):
             await thread.run("invalid", limits={"max_parallel_reads": 0})
         self.assertFalse(store.records)
@@ -731,7 +731,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         pending = await thread.run("reserve", limits={"token_budget": 100})
         with self.assertRaises(ConnectionError):
             await thread.resume(interrupt_id=pending.interrupt.id, approved=True, limits={"token_budget": 100})
-        agent = Agent(classifier(self.fail), tools=[reserve]).threads(store, version="1")
+        agent = Agent(classifier(self.fail), tools=[reserve], storage=store, version="1")
         resumed = agent.thread(id=thread.id)
         result = await resumed.resume(interrupt_id=pending.interrupt.id, approved=True, limits={"token_budget": 0})
         self.assertEqual(result.text, "saved")
@@ -936,7 +936,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         run.cancel()
         with self.assertRaises(asyncio.CancelledError):
             await run
-        agent = Agent(None, tools=[reserve]).threads(store, version="1")
+        agent = Agent(None, tools=[reserve], storage=store, version="1")
         result = await agent.thread(id=thread.id).resume(interrupt_id=pending.interrupt.id, approved=True)
         self.assertEqual(result.text, "Reserved red")
         self.assertEqual(writes, ["red"])
@@ -1257,8 +1257,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         result = await thread.resume(interrupt_id=pending.interrupt.id, approved=True)
         self.assertEqual(result.finish_reason, "thread_conflict")
         denied = (
-            await Agent(None)
-            .threads(store)
+            await Agent(None, storage=store)
             .thread(id=thread.id)
             .resume(interrupt_id=pending.interrupt.id, approved=True)
         )

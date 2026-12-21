@@ -1,4 +1,4 @@
-import { tool, type ActionContext, type ToolContext } from '@agent-inside/core';
+import { tool, type ToolContext } from '@agent-inside/core';
 import { z } from 'zod';
 
 type Services = {
@@ -43,8 +43,7 @@ const updateStock = tool({
       changes: { quantity: { before: current.quantity, after: quantity } },
     };
   },
-  execute({ sku, quantity }, { context, expectedVersion, idempotencyKey }: ActionContext<Services>) {
-    if (!expectedVersion || !idempotencyKey) throw new Error('Missing write preconditions');
+  execute({ sku, quantity }, { context, expectedVersion, idempotencyKey }) {
     return context.inventory.updateOnce(sku, quantity, expectedVersion, idempotencyKey);
   },
   toModelOutput: result => ('quantity' in result ? { quantity: result.quantity } : { status: result.status }),

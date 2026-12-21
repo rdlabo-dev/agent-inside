@@ -36,7 +36,7 @@ Attach a [store](store-recipes.md) once. For separate requests, save
 Use `None` for a new conversation and supply its ID to continue.
 
 ```python
-saved = agent.threads(store)
+saved = Agent(model, tools=tools, storage=store)
 
 async def reply(session, question, shop):
     thread = saved.thread(id=session.thread_id)
@@ -60,7 +60,7 @@ from current access for the same reservation. Pass the
 guest’s explicit decision with the ID of the preview they saw.
 
 ```python
-saved = agent.threads(store, version="booking-v1")
+saved = Agent(model, tools=tools, storage=store, version="booking-v1")
 thread = saved.thread(id=thread_id)
 turn = await thread.resume(interrupt_id=interrupt_id, approved=approved, context=ctx)
 ```

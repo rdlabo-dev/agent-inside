@@ -235,10 +235,11 @@ test('review does not replace human approval', async () => {
       tokens: 2,
     }),
   });
-  const pendingAgent = createAgent({ model: pendingModel, tools: { book } }).threads(
-    { conversations: lockedStore() },
-    { version: '1', ttlMs: 60_000 },
-  );
+  const pendingAgent = createAgent({
+    model: pendingModel,
+    tools: { book },
+    storage: { conversations: lockedStore(), version: '1', ttlMs: 60_000 },
+  });
   const pendingClient = createAgentClient({
     endpoint: 'https://example.test/chat',
     fetch: async () => pendingAgent.thread().runStreamed('Book for 4').toResponse(),
