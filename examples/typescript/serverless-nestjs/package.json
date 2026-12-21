@@ -2,7 +2,7 @@
   "name": "serverless-nestjs",
   "version": "0.0.0",
   "description": "Minimal NestJS app for AWS Lambda and API Gateway",
-  "private": true,
+  "private": false,
   "license": "MIT",
   "type": "module",
   "engines": {
