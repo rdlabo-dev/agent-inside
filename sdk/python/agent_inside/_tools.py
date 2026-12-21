@@ -7,6 +7,7 @@ from copy import copy, deepcopy
 from enum import StrEnum
 from typing import Callable, NamedTuple, get_args, get_type_hints
 
+from ._contracts import _COMPLETED_ACTION
 from ._schema import _matches, _object, _schema
 from ._turn import Turn, chat_previews, page_contract, page_result
 from ._utils import _invoke, _optional_keyword, _wire
@@ -302,8 +303,16 @@ class Operations:
                 receipt = await _invoke(lookup, idempotency_key=operation, **_context_args(lookup, context))
             else:
                 receipt = await _invoke(journal.reconcile, request["reconcile"])
-            if isinstance(receipt, dict) and receipt.get("status") == "completed" and "text" in receipt:
-                return {**receipt, "text": await self._public_receipt(name, receipt["text"], context)}
+            if isinstance(receipt, str):
+                receipt = {"status": receipt}
+            if isinstance(receipt, dict) and receipt.get("status") == "completed":
+                # Only explicit receipt data goes through the application's public projection.
+                text = (
+                    await self._public_receipt(name, receipt["text"], context)
+                    if "text" in receipt
+                    else _COMPLETED_ACTION
+                )
+                return {"status": "completed", "text": text}
             return receipt
         (call,) = request["execute"]
         name = call["name"]

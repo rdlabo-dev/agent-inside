@@ -134,7 +134,7 @@ class Session:
             preview = reply.interrupt.preview
             self.trace["result"] = {key: preview[key] for key in ("summary", "changes")}
         answer = reply.text or {
-            "confirmation_required": "Confirmation required. No action taken.",
+            "interrupted": "Confirmation required. No action taken.",
             "budget_exceeded": "Budget exhausted before generation.",
         }.get(reply.finish_reason, "Run failed. Check provider settings or start a new conversation.")
         self.trace.update(answer=answer, finishReason=reply.finish_reason, usage=asdict(reply.usage))

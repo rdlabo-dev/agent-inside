@@ -123,6 +123,8 @@ class ChatHTTP(unittest.IsolatedAsyncioTestCase):
             async with self.client(agent, {"context": ctx}) as client:
                 data = await self.send(client, accept, "change")
                 thread_id = data["meta"]["threadId"]
+                restored = await agent.pending(thread_id=thread_id, context=ctx)
+                self.assertEqual(restored.to_dict(), data["meta"]["interrupt"])
                 key = data["meta"]["interrupt"]["interruptId"]
                 expires = data["meta"]["interrupt"]["expiresAt"]
                 self.assertGreater(expires, 0)

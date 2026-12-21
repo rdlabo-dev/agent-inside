@@ -33,9 +33,9 @@ async def ask(model, reviewer, question):
     async for event in agent.run_streamed(question):
         if event["type"] == "run.completed":
             result = event["result"]
-            if result.status == "completed":
+            if result.finish_reason == "completed":
                 return result.text
-            raise RuntimeError(result.error_code or result.status)
+            raise RuntimeError(result.error_code or result.finish_reason)
 ```
 
 Only the final stream event contains the result. Earlier events expose

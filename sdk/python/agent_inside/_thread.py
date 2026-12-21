@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from copy import deepcopy
 from dataclasses import replace
 
-from ._contracts import Result, Usage, _attach_usage
+from ._contracts import _COMPLETED_ACTION, Result, Usage, _attach_usage, _Claim
 from ._driver import run_turn
 from ._journal import (
     _ActionJournal,
@@ -49,7 +49,7 @@ async def _stream(run, question, options):
         yield {
             **(event or {"type": "run.completed", "sequence": 1}),
             "run_id": result.run_id,
-            "status": result.status,
+            "status": result.finish_reason,
             "result": result,
         }
     finally:
@@ -194,7 +194,7 @@ class Thread:
             self._action["question"] = question
         offered = self._action and (self._action.get("pending") or self._action.get("next_pending"))
         if not offered or (
-            result.interrupt is None and result.finish_reason not in ("thread_conflict", "outcome_unknown")
+            result.interrupt is None and result._runtime_reason not in ("thread_conflict", "outcome_unknown")
         ):
             self._action = None
         if row is None:
@@ -234,7 +234,7 @@ class Thread:
                     if row is None:
                         del agent._running[key]
         except _ThreadError as error:
-            return Result(
+            return Result._from_runtime(
                 None,
                 error.code,
                 getattr(error, "usage", Usage(0, 0, 0, 0)),
@@ -253,17 +253,15 @@ class Thread:
             receipt = self._receipt
             key, approved = decision
             if receipt["state"] == "not_executed" and approved and key == receipt["id"]:
-                return Result(
+                return Result._from_runtime(
                     None,
                     "not_executed",
                     Usage(0, 0, 0, 0),
                     run_id=receipt["run_id"],
-                    action_status="not_executed",
-                    error_code="not_executed",
                 ), None
             if resume_decision(receipt["state"], approved, key == receipt["id"], False, True) != "acknowledge":
                 raise _ThreadError("invalid_request")
-            text = "Action completed." if approved else "Action declined. No action taken."
+            text = _COMPLETED_ACTION if approved else "Action declined. No action taken."
             return Result(
                 text, "completed", Usage(0, 0, 0, 0), run_id=receipt["run_id"], action_status=receipt["state"]
             ), None
@@ -287,9 +285,9 @@ class Thread:
             result = await run_turn(
                 self._agent._model, self._agent._operations, messages[0], self._prior, journal, bind_catalog, **options
             )
-        if result.finish_reason == "not_executed":
+        if result.action_status == "not_executed":
             self._receipt = dict(id=decision[0], run_id=result.run_id, state="not_executed")
-            return replace(result, action_status="not_executed"), messages
+            return result, messages
         if result.finish_reason == "completed" and self._action and self._action.get("pending"):
             self._receipt = dict(
                 id=self._action["interrupt_id"],
@@ -325,7 +323,7 @@ class Thread:
                 binding = _ActionJournal(journal, action, lambda: self._save(row), None)
                 binding.select(key)
                 if record["state"] == "claimed":
-                    return {"status": "outcome_unknown", "interrupt_id": action["interrupt_id"]}
+                    return _Claim(action["interrupt_id"])
                 if record["state"] == "pending":
                     return binding.public_interrupt(record)
         except _ThreadError:

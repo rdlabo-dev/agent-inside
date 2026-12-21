@@ -339,7 +339,14 @@ async function observe({ id, limits, script, revokeOnReview, storage }, workers 
         .thread({ id: thread.id })
         .resume({ interruptId, approved: true }, { limits: { tokenBudget: 0 } });
       tokens.push(recovered.usage.totalTokens);
-      return { status: recovered.finishReason, writes, trace, tokens };
+      return {
+        status: recovered.finishReason,
+        actionStatus: recovered.actionStatus,
+        text: recovered.text,
+        writes,
+        trace,
+        tokens,
+      };
     }
     if (id === 'changed-price')
       return {

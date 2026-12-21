@@ -45,11 +45,16 @@ another decision. The service must enforce the approved revision at commit.
 
 ## Restore the approval screen
 
-Reopen the authorized thread and call `await agent.pending(thread_id=thread_id, context=ctx)`. Show the returned
-interrupt exactly as on the first response. No model, preview function or
-write runs. A missing, expired or inaccessible offer returns `None`.
-A claimed write returns a marker with `status` set to `outcome_unknown` and
-`interrupt_id`. Hide the decision buttons. Retry the original approval to reconcile
+Restore the same public fields as the HTTP response without calling the model,
+preview function or write handler.
+
+```python
+offer = await agent.pending(thread_id=thread_id, context=ctx)
+public_offer = offer.to_dict() if offer else None
+```
+
+A missing, expired or inaccessible offer returns `None`. A claimed write
+serializes to only `status="outcome_unknown"` and `interruptId`. Hide the decision buttons. Retry the original approval to reconcile
 the receipt. Never submit a new write while the outcome is unknown.
 
 ## Resume the operation
@@ -57,10 +62,12 @@ the receipt. Never submit a new write while the outcome is unknown.
 By default, the locked row needs only load and save. For a write that can
 lose its response, use `@tool(preview=quote, reconcile=lookup)`. The SDK
 calls `lookup(*, idempotency_key, context)` after an exact retry of a claimed
-write. Return `{"status": "completed", "text": receipt}` from the business
-ledger, `{"status": "not_executed"}` only when certain, or `{"status": "unknown"}`.
-A confirmed non-execution returns `meta.actionStatus: "not_executed"` over HTTP.
-The Python result retains `finish_reason="not_executed"` and sets `action_status` to the same value.
+write. Return `"completed"` after verifying the matching business receipt,
+`"not_executed"` only if no effect is possible, or `"unknown"` when unsure.
+For a custom confirmation return `{"status": "completed", "text": receipt}`.
+A verified completion without text uses `Action completed.`
+A confirmed non-execution has `finish_reason="completed"` and
+`action_status="not_executed"`. Check the action status before showing success.
 An unknown receipt keeps the claim and returns `thread_conflict` in chat. Retry the same approval after the business service is available.
 The SDK cannot infer success from a missing receipt.
 

@@ -73,7 +73,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             {"write": "action", "lookup": "read", "draft": "proposal"},
         )
         self.assertEqual(result.proposal, call)
-        self.assertEqual(result.status, "interrupted")
+        self.assertEqual(result.finish_reason, "interrupted")
         with self.assertRaisesRegex(TypeError, "one tool role"):
             tool(kind=ToolKind.READ)(write)
 
@@ -163,7 +163,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         with patch.object(journal, "pending", side_effect=AssertionError("recovery rewrote the pending quote")):
             self.assertEqual(await thread.pending(context=ctx), first.interrupt)
         changed = await thread.resume(interrupt_id=first.interrupt.id, approved=True, context=ctx)
-        self.assertEqual(changed.finish_reason, "confirmation_required")
+        self.assertEqual(changed.finish_reason, "interrupted")
         self.assertNotEqual(first.interrupt.id, changed.interrupt.id)
         with self.assertRaises(ValueError):
             await thread.resume(interrupt_id=changed.interrupt.id, approved=1, context=ctx)
@@ -185,7 +185,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         agent = Agent(model, tools=[update], storage=store, version="booking-v1")
         ctx = dict(revision="v1", writes=[])
         pending = await agent.run("change", context=ctx)
-        self.assertEqual(pending.status, "interrupted")
+        self.assertEqual(pending.finish_reason, "interrupted")
         self.assertFalse(ctx["writes"])
         with self.assertRaises(ValueError):
             await agent.pending(thread_id=None, context=ctx)
@@ -193,7 +193,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             await agent.run("change", thread_id=False, context=ctx)
         thread = agent.thread(id=pending.thread_id)
         result = await agent.resume(thread_id=thread.id, interrupt_id=pending.interrupt.id, approved=True, context=ctx)
-        self.assertEqual(result.status, "completed")
+        self.assertEqual(result.finish_reason, "completed")
         self.assertEqual(len(journals), 1)
         self.assertEqual(ctx["keys"], [pending.run_id])
         self.assertEqual(ctx["writes"], [4])
@@ -410,7 +410,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             ]
             self.assertEqual(model.requests[2]["history"], prior[:1])
             self.assertEqual(model.requests[4]["history"], prior)
-            self.assertEqual(pending.finish_reason, "confirmation_required")
+            self.assertEqual(pending.finish_reason, "interrupted")
             self.assertFalse(writes)
             self.assertEqual(confirmations[0]["summary"], "予約A 2026-12-24")
             self.assertEqual(confirmations[0]["changes"]["guests"], {"before": 2, "after": 3})
@@ -424,7 +424,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
                     await approved.resume(interrupt_id=pending.interrupt.id, approved=True)
             if case in ("withdraw", "stop-before"):
                 declined = await thread.resume(interrupt_id=pending.interrupt.id, approved=False)
-                self.assertEqual(declined.status, "completed")
+                self.assertEqual(declined.finish_reason, "completed")
             else:
                 result = await approved.resume(interrupt_id=pending.interrupt.id, approved=True)
                 if case in ("lost", "stop-after"):
@@ -630,7 +630,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         thread = action_thread(model, [update], store=memory_store(lambda: journal))
         ctx = dict(revision="private", view=False, writes=[])
         result = await thread.run("Change to four", run_id="change-1", context=ctx)
-        self.assertEqual(result.finish_reason, "confirmation_required")
+        self.assertEqual(result.finish_reason, "interrupted")
         self.assertEqual(set(model.requests[0]["tools"]), {"preview_update", "update"})
         self.assertEqual(journal.record["previewResult"], quote(4, context=ctx))
         self.assertEqual(ctx["writes"], [])
@@ -789,7 +789,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         for target in (agent, agent.thread()):
             seen.clear()
             streamed = [event async for event in target.run_streamed("question", on_event=observe)]
-            self.assertEqual(streamed[-1].pop("result").status, "completed")
+            self.assertEqual(streamed[-1].pop("result").finish_reason, "completed")
             self.assertEqual(streamed, seen)
 
     async def test_local_id_waits_for_initial_save_and_recovers_from_cancellation(self):
@@ -923,7 +923,7 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         with patch("agent_inside._journal._now_ms", return_value=pending.interrupt.expires_at):
             with patch.object(journal, "cancel", side_effect=AssertionError("duplicate cancellation")):
                 replay = await reopened.resume(**decision)
-                self.assertEqual(replay.status, "completed")
+                self.assertEqual(replay.finish_reason, "completed")
                 self.assertEqual(replay.text, "Action declined. No action taken.")
         self.assertEqual(len(model.requests), 1)
         self.assertFalse(ctx["writes"])
@@ -1007,7 +1007,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
             denied = await thread.resume(interrupt_id=turn.interrupt.id, approved=True, context=ctx)
             self.assertEqual(denied.error_code, "thread_conflict")
             self.assertEqual(
-                await thread.pending(context=ctx), {"status": "outcome_unknown", "interrupt_id": turn.interrupt.id}
+                (await thread.pending(context=ctx)).to_dict(),
+                {"status": "outcome_unknown", "interruptId": turn.interrupt.id},
             )
         self.assertEqual(ctx["writes"], [])
 

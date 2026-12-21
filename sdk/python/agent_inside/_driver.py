@@ -184,7 +184,7 @@ async def run_turn(
             if failure:
                 code = Turn.failure_reason(_wire(failure)) or reason
             usage = _usage(turn, request.get("usage"))
-            return Result(
+            return Result._from_runtime(
                 request.get("complete"),
                 reason,
                 usage,

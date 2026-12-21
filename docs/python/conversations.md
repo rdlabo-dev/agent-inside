@@ -25,7 +25,7 @@ if first.finish_reason == "completed":
 Expect 7 or 8 pm for four and only 8 pm for six. The agent keeps the 100
 most recently saved conversations in memory. A restart or eviction clears
 them. With either storage option, an unknown ID returns
-`status="error"` and `error_code="thread_not_found"` before inference.
+`finish_reason="error"` and `error_code="thread_not_found"` before inference.
 If the first turn fails before the first save, retry on the original thread.
 Its ID becomes available to other requests after the first completed turn.
 

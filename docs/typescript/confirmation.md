@@ -135,6 +135,10 @@ authoritative business ledger using the same key you forwarded in `execute`.
 Return `completed`, `not_executed` (definitively no effect, including in-flight
 work), or `unknown`. Absence from an eventually consistent index is unknown.
 
+For a verified completion, the default chat receipt is `Action completed.`
+Return `{ status: 'completed', text: 'Reserved four seats.' }` to supply a public
+message for the reconciled approval. Keep private ledger data out of this text.
+
 For a claimed approval, submit the original decision again. Under the thread lock, the runtime
 rechecks authorization and the execution version.
 

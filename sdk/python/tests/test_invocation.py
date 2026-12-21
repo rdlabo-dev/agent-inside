@@ -112,7 +112,7 @@ class Invocation(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(TypeError):
             await agent.run("bad", budget={})
         result = await agent.run("now", limits={"max_output_tokens": 10, "max_retries": 0})
-        self.assertEqual(result.finish_reason, "unavailable")
+        self.assertEqual(result.finish_reason, "error")
         self.assertEqual(calls, [10])
 
     async def test_timeout_includes_the_thread_queue(self):

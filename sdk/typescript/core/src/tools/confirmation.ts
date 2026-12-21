@@ -36,16 +36,28 @@ export class Pause extends Error {
 }
 
 type Resolution = keyof typeof writePolicy.reconcile;
-export function resolveWrite(status: Resolution) {
-  return typeof status === 'string' && Object.hasOwn(writePolicy.reconcile, status)
-    ? writePolicy.reconcile[status]
-    : 'conflict';
+type Receipt = Resolution | { status: 'completed'; text?: string };
+export function resolveWrite(receipt: Receipt) {
+  let status: Resolution;
+  let text: string | undefined;
+  if (typeof receipt === 'string') status = receipt;
+  else {
+    if (!receipt || Array.isArray(receipt) || !Object.hasOwn(receipt, 'status') || receipt.status !== 'completed')
+      return { state: 'conflict' } as const;
+    status = 'completed';
+    text = Object.hasOwn(receipt, 'text') ? receipt.text : undefined;
+    if (text !== undefined && (typeof text !== 'string' || !text.trim())) return { state: 'conflict' } as const;
+  }
+  return {
+    state: Object.hasOwn(writePolicy.reconcile, status) ? writePolicy.reconcile[status] : 'conflict',
+    text,
+  } as const;
 }
 export type Reconcile<C> = (request: {
   idempotencyKey: string;
   context: C;
   abortSignal?: AbortSignal;
-}) => Resolution | Promise<Resolution>;
+}) => Receipt | Promise<Receipt>;
 export const reconcilers = new WeakMap<object, Reconcile<unknown>>();
 export const resumable = new WeakMap<
   object,
