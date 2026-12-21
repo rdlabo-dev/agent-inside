@@ -45,6 +45,9 @@ Your service still checks permissions and the approved version when it saves.
 
 ## One lookup, three ways to use it
 
+[Run the example locally without an API key](docs/README.md#compare-chat-and-mcp-offline).
+Change one time in the lookup and see it change in your app, chat and MCP.
+
 Wrap your existing `venue` lookup once. Pass the same
 `tools` to chat and MCP. These examples assume a public venue and a
 configured model. Authenticate requests before serving MCP.

@@ -18,6 +18,8 @@ const tools = bindTools({
 });
 
 const available = await tools.tables({ guests: 4 });
+console.log('App:', available.join(' or '));
+
 const provider = offlineProvider('tables', prompt => {
   const last = prompt.at(-1);
   if (last.role === 'tool') return { type: 'text', text: last.content[0].output.value.join(' or ') };
@@ -38,7 +40,6 @@ try {
     }),
   );
   const reply = await client.callTool({ name: 'tables', arguments: { guests: 4 } });
-  assert.deepEqual(available, ['7 pm', '8 pm']);
   assert.deepEqual(reply.structuredContent.result, available);
   const answer = reply.structuredContent.result.join(' or ');
   assert.equal(answer, result.text);

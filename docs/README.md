@@ -84,12 +84,19 @@ python -m pip install './sdk/python[mcp]'
 python -I examples/python/shared.py
 ```
 
-Both clients call `tables` for four guests. Check the two replies.
+The app calls `tables` directly, then chat and MCP call the same lookup
+for four guests. All three should agree.
 
 ```text
+App: 7 pm or 8 pm
 Chat: 7 pm or 8 pm
 MCP: 7 pm or 8 pm
 ```
+
+Change `7 pm` to `6 pm` in the lookup and rerun the example. All three
+lines should now say `6 pm or 8 pm`. Only the lookup knows the times.
+The model is scripted to ask for four guests, so this checks the wiring
+without testing a model's ability to choose a tool.
 
 [Connect your TypeScript server](typescript/mcp.md#share-a-lookup) or
 [Python server](python/mcp.md#share-a-lookup) to the same lookup.

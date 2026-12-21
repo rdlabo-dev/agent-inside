@@ -5,7 +5,10 @@ Ask for a table for four, then change the party size without repeating the quest
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
 with **Python** and **Mock model**. Select **5 guests** to see the available times
 narrow to 8 pm. No installation or API key is needed.
-[Compare chat and MCP locally](../README.md#compare-chat-and-mcp-offline) or [try approval](../README.md#run-the-booking-demo-offline).
+
+To try your own change without a key, [run the lookup locally](../README.md#compare-chat-and-mcp-offline).
+Edit one time and check that the app, chat and MCP all return it.
+Then [try a booking with approval](../README.md#run-the-booking-demo-offline).
 
 ## Ask about a table
 

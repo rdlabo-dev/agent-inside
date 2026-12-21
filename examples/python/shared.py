@@ -56,7 +56,7 @@ async def main():
     tools = [tables]
     agent = Agent(OfflineModel(), tools=tools)
     available = tables(4)
-    assert available == ["7 pm", "8 pm"]
+    print("App:", " or ".join(available))
     result = await agent.run("A table for four tonight?")
     assert result.finish_reason == "completed"
     print("Chat:", result.text)
