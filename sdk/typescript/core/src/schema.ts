@@ -16,13 +16,14 @@ export async function check(schema: Schema, value: unknown) {
     const result = await schema.safeParseAsync(value);
     return result.success
       ? { value: result.data as unknown }
-      : { issues: result.error.issues as { message: string }[] };
+      : { issues: result.error.issues as { message: string }[], error: result.error as Error };
   }
   return schema['~standard'].validate(value);
 }
 
 export async function validate<S extends Schema>(schema: S, value: unknown): Promise<Output<S>> {
   const result = await check(schema, value);
+  if (result.issues && 'error' in result) throw result.error;
   if (result.issues) throw new TypeError(result.issues.map(issue => issue.message).join(', '));
   return result.value as Output<S>;
 }
