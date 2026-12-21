@@ -25,7 +25,7 @@ and replaces its filename with a part index. Supply `mediaType` when the
 type is empty or when sending a `Uint8Array`. A conflicting type is rejected
 before upload.
 
-Use `readAgentRequest` from `@agent-inside/core` for a custom endpoint.
+Use `readAgentRequest` from `@agent-inside/core/server` for a custom endpoint.
 It reads a Fetch `Request` once and returns `{ message, body }`. Pass
 `message` to `agent.run` after validating the attachments. Treat `body`
 as untrusted application input and select only expected fields. Obtain

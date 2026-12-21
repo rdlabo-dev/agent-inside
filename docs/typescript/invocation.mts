@@ -1,10 +1,13 @@
 // Compile the examples against the installed packages in strict and exact-optional mode.
-import { createAgent, tool, type Provider, type ToolContext, type ThreadStore } from '@agent-inside/core';
+import { createAgent, tool } from '@agent-inside/core';
+import { type Provider } from '@agent-inside/core/provider';
+import { type ToolContext } from '@agent-inside/core/tools';
+import { type ThreadStore } from '@agent-inside/core/server';
 import { z } from 'zod';
 
 declare const model: Provider;
 declare const conversations: Required<ThreadStore>;
-declare function requestApproval(interrupt: import('@agent-inside/core').Interrupt): Promise<boolean>;
+declare function requestApproval(interrupt: import('@agent-inside/core/server').Interrupt): Promise<boolean>;
 declare function reserveStock(quantity: number, key: string, expectedVersion: string): Promise<void>;
 
 const reserve = tool({
@@ -64,8 +67,8 @@ await thread.run('stock', { limits: { usedTokens: 10 } });
 // @ts-expect-error Storage and approval configuration belong on createAgent.
 createAgent({ model, storage: conversations, execution: { version: '1' } });
 
-const textOptions: import('@agent-inside/core').RunOptions = { limits: { maxSteps: 2 } };
-const threadOptions: import('@agent-inside/core').ThreadRunOptions = { limits: { maxSteps: 2 } };
+const textOptions: import('@agent-inside/core/server').RunOptions = { limits: { maxSteps: 2 } };
+const threadOptions: import('@agent-inside/core/server').ThreadRunOptions = { limits: { maxSteps: 2 } };
 createAgent({ model }).run('stock', textOptions);
 createAgent({ model }).thread().run('stock', threadOptions);
 declare const ambiguous: { output?: z.ZodType };

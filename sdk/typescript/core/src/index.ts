@@ -1,4 +1,3 @@
-// Restore a public name only when the booking application or another package needs it.
 export { createAgent } from './agent/create.js';
 export { tool } from './tools/registry.js';
 export { ToolKind } from './tools/define.js';

@@ -107,6 +107,24 @@ Classification and review decision callback for a provider.
 
 ---
 
+### Provider
+
+```ts
+type Provider = Transport & object;
+```
+
+A provider that also ships default model ids per tier.
+
+#### Type Declaration
+
+##### models
+
+```ts
+models: Record<Tier, string>;
+```
+
+---
+
 ### StructuredTransport
 
 ```ts

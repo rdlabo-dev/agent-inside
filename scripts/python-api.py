@@ -104,14 +104,14 @@ for group, name in (("Result", "Result"), ("Accounting", "Usage")):
     # represents a payload present only on particular outcomes.
     attributes = {
         k: "?" if v.value is not None and str(v.value) == "None" else "!"
-        for k, v in package[name].members.items()
+        for k, v in package["_contracts." + name].members.items()
         if v.is_attribute and not k.startswith("_")
     }
     if name == "Result":
         del attributes["proposal"], attributes["retry_after_ms"]
     fields(group, attributes)
 
-for status in literal_eval(str(package["Result.finish_reason"].annotation).removeprefix("Literal")):
+for status in literal_eval(str(package["_contracts.Result.finish_reason"].annotation).removeprefix("Literal")):
     operations.add(f"Status.{status}")
 for code, (status, _) in literal_eval(str(package["_http_errors.HTTP_ERRORS"].value)).items():
     operations.add(f"HTTP.{code}={status}")

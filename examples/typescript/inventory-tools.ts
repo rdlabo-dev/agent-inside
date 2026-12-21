@@ -1,4 +1,5 @@
-import { tool, type ToolContext } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
+import { type ToolContext } from '@agent-inside/core/tools';
 import { z } from 'zod';
 
 type Services = {

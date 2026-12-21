@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { memoryThreadStore } from '@agent-inside/core';
+import { memoryThreadStore } from '@agent-inside/core/server';
 import { testThreadStore } from '../../../../test/thread-store.ts';
 
 function lockedMemoryThreadStore() {

@@ -1,13 +1,5 @@
-import {
-  createAgent,
-  tool,
-  ToolKind,
-  readAgentRequest,
-  agentError,
-  errorMessage,
-  AgentErrorCode,
-  type Usage,
-} from '@agent-inside/core';
+import { createAgent, tool, ToolKind } from '@agent-inside/core';
+import { readAgentRequest, agentError, errorMessage, AgentErrorCode, type Usage } from '@agent-inside/core/server';
 import { defineProvider } from '@agent-inside/core/provider';
 
 let listed = false;
@@ -94,7 +86,8 @@ const body = await response.json();
 if (!response.ok || body.data.text !== '12 bottles' || body.meta.threadId !== null)
   throw new Error('HTTP failed without peers');
 
-import type { RunEvent, StreamedRun } from '@agent-inside/core';
+import type { RunEvent } from '@agent-inside/core/server';
+import type { StreamedRun } from '@agent-inside/core';
 const streamed: StreamedRun = agent.runStreamed('red');
 for await (const event of streamed.events) {
   const progress: RunEvent = event;

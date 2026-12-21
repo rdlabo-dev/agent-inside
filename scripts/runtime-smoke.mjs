@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { createAgent, memoryThreadStore, tool } from '@agent-inside/core';
+import { createAgent, tool } from '@agent-inside/core';
+import { memoryThreadStore } from '@agent-inside/core/server';
 import { createAgentClient } from '@agent-inside/core/client';
 import { defineProvider } from '@agent-inside/core/provider';
 import { testThreadStore } from '../test/thread-store.ts';

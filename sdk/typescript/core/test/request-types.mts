@@ -1,4 +1,5 @@
-import { ToolKind, tool, createAgent, type Provider } from '@agent-inside/core';
+import { ToolKind, tool, createAgent } from '@agent-inside/core';
+import { type Provider } from '@agent-inside/core/provider';
 declare const provider: Provider;
 const assistant = createAgent({ model: provider, tools: {} });
 await assistant.run('Hello', { limits: { tokenBudget: 0 } });

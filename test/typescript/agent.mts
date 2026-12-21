@@ -1,5 +1,8 @@
 import * as v from 'valibot';
-import { ToolKind, createAgent, tool, type Provider, type RunOptions, type ToolContext } from '@agent-inside/core';
+import { ToolKind, createAgent, tool } from '@agent-inside/core';
+import { type Provider } from '@agent-inside/core/provider';
+import { type RunOptions } from '@agent-inside/core/server';
+import { type ToolContext } from '@agent-inside/core/tools';
 import { z } from 'zod';
 
 declare const provider: Provider;
@@ -176,7 +179,7 @@ agent.run('red', misplaced);
 const badRegistration = { model: provider, maxSteps: 1 };
 // @ts-expect-error The registration cannot own step ceilings.
 createAgent(badRegistration);
-declare const conversations: Required<import('@agent-inside/core').ThreadStore>;
+declare const conversations: Required<import('@agent-inside/core/server').ThreadStore>;
 const storage = conversations;
 const interrupts = { version: '1' } as const;
 // @ts-expect-error Intermediate run storage has been removed.
@@ -298,7 +301,7 @@ const preset = {
   decide: async () => undefined,
 };
 
-export function forwarded(options: import('@agent-inside/core').AgentOptions) {
+export function forwarded(options: import('@agent-inside/core/server').AgentOptions) {
   const agent = createAgent(options);
   return agent.run('red');
 }
@@ -311,7 +314,7 @@ export function optionsFor(id: string) {
   return { context: { id } };
 }
 
-import type { AgentOf, AgentInput } from '@agent-inside/core';
+import type { AgentOf, AgentInput } from '@agent-inside/core/server';
 const injected: AgentOf<typeof options> = agent;
 declare const input: AgentInput;
 // @ts-expect-error The inferred agent still needs a service context.
@@ -340,15 +343,15 @@ const misplacedTranscript = { model: provider, transcript: {} };
 createAgent(misplacedTranscript);
 // @ts-expect-error Unknown execution keys must not silently select a default TTL.
 createAgent({ ...plain, storage, ...interrupts, ttl: 1 });
-const historyOptions = { model: provider, storage } satisfies import('@agent-inside/core').AgentOptions;
+const historyOptions = { model: provider, storage } satisfies import('@agent-inside/core/server').AgentOptions;
 createAgent(historyOptions).run('red');
 createAgent({ model: provider, storage: conversations, version: undefined }).run('red');
 const versioned = { storage, version: '1' };
-const registered: import('@agent-inside/core').AgentStorage = versioned;
+const registered: import('@agent-inside/core/server').AgentStorage = versioned;
 const stored = createAgent({ ...protectedOptions, ...registered });
 (await stored.run('red', { context })).threadId satisfies string;
 stored.thread().resume(decision, { context });
-declare const uncertain: import('@agent-inside/core').AgentStorage;
+declare const uncertain: import('@agent-inside/core/server').AgentStorage;
 const mixed = createAgent({ ...protectedOptions, ...uncertain });
 (await mixed.run('red', { context })).threadId satisfies string | null;
 // @ts-expect-error A versioned agent owns its history.

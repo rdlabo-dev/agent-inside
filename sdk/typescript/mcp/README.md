@@ -35,7 +35,8 @@ For private stock counts, the request supplies the inventory service for
 the authenticated tenant. Define the tool once for all tenants.
 
 ```ts
-import { tool, type ToolContext } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
+import { type ToolContext } from '@agent-inside/core/tools';
 import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
 

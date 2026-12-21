@@ -57,3 +57,4 @@ export function defineProvider<const Id extends string>(options: ProviderOptions
     ...(limitedModels && { limitedModels }),
   });
 }
+export type { Provider } from './agent/create.js';

@@ -1,5 +1,6 @@
 import { createMcpServer } from '@agent-inside/mcp';
-import { tool, ToolKind, type ToolContext } from '@agent-inside/core';
+import { tool, ToolKind } from '@agent-inside/core';
+import { type ToolContext } from '@agent-inside/core/tools';
 import { z } from 'zod';
 
 const stock = tool({

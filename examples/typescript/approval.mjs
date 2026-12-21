@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { tool, createAgent } from '@agent-inside/core';
 
 import { createAgentClient } from '@agent-inside/core/client';
-import { agentError, readAgentRequest } from '@agent-inside/core';
+import { agentError, readAgentRequest } from '@agent-inside/core/server';
 import { createMcpServer } from '@agent-inside/mcp';
 import { fileThreads } from './file-threads.mjs';
 import { connect, localAuth, principal } from './support/local-auth.mjs';

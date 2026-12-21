@@ -1,4 +1,6 @@
-import { ToolKind, createAgent, type Provider, type Tools, tool, type ToolContext } from '@agent-inside/core';
+import { ToolKind, createAgent, type Tools, tool } from '@agent-inside/core';
+import { type Provider } from '@agent-inside/core/provider';
+import { type ToolContext } from '@agent-inside/core/tools';
 import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
 

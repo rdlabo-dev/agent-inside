@@ -24,17 +24,18 @@ for its own users while remaining optional for a basic chat.
 | --- | --- | --- |
 | `auth` | `Access`, `AuthOptions`, `Grant`, `Identity`, `OAuthVerifier`, `PersonalToken`, `Principal`, `ResourceAuth`, `TokenInput`, `TokenStore`, `createAuth` | Validate a token for the resource and pass the verified identity and grant to the host. Personal tokens use the same revocation boundary. |
 | `auth/cloudflare` | `cloudflare` | Adapt a private authorization Service Binding to MCP without bundling the issuer. |
-| `core` | `ActionContext`, `Agent`, `AgentErrorCode`, `AgentEvent`, `AgentInput`, `AgentOf`, `AgentOptions`, `AgentResponse`, `AgentStorage`, `FinishReason`, `Interrupt`, `PortableAction`, `PortableRead`, `Provider`, `RunEvent`, `RunOptions`, `RunResult`, `StreamedRun`, `Thread`, `ThreadRunOptions`, `ThreadStore`, `ToolContext`, `ToolKind`, `ToolOperation`, `ToolPreview`, `ToolServices`, `Tools`, `Usage`, `agentError`, `createAgent`, `errorMessage`, `memoryThreadStore`, `readAgentRequest`, `tool` | Define operations, run and observe a turn, carry the caller’s context, persist threads and resume a reviewed change. Storage and HTTP integration are optional. |
-| `core/provider` | `DecisionProvider`, `DirectProvider`, `ProviderOptions`, `StructuredTransport`, `defineProvider` | Connect a custom provider and report model capabilities. |
+| `core` | `Agent`, `AgentEvent`, `PortableAction`, `PortableRead`, `RunResult`, `StreamedRun`, `Thread`, `ToolKind`, `ToolPreview`, `ToolServices`, `Tools`, `createAgent`, `tool` | Define operations, run and observe a turn, carry the caller’s context, persist threads and resume a reviewed change. Storage and HTTP integration are optional. |
+| `core/server` | `AgentErrorCode`, `AgentInput`, `AgentOf`, `AgentOptions`, `AgentStorage`, `FinishReason`, `Interrupt`, `RunEvent`, `RunOptions`, `ThreadRunOptions`, `ThreadStore`, `Usage`, `agentError`, `errorMessage`, `memoryThreadStore`, `readAgentRequest` | Attach HTTP handlers, errors, metering and storage to the host. |
+| `core/provider` | `DecisionProvider`, `DirectProvider`, `Provider`, `ProviderOptions`, `StructuredTransport`, `defineProvider` | Connect a custom provider and report model capabilities. |
 | `core/client` | `AgentClient`, `AgentClientError`, `ClientResult`, `createAgentClient`, `createReplyDecoder` | Send messages and decode streams. The [host posts approval decisions](../examples/typescript/approval-chat.mjs) to its own endpoint. |
 | `core/cloudflare` | `DirectProvider`, `WorkersProviderBinding`, `WorkersProviderOptions`, `workersJev`, `workersProvider` | Use Workers bindings for inference and separate decisions without an HTTP proxy. |
-| `core/tools` | `bindTools`, `BoundTools`, `pageToolResult` | Project approved actions and page long tool results for direct callers. This paging is separate from MCP list cursors. |
+| `core/tools` | `BoundTools`, `ToolContext`, `bindTools`, `pageToolResult` | Project approved actions and page long tool results for direct callers. This paging is separate from MCP list cursors. |
 | `core/ai-sdk` | `decisions` | Convert an AI SDK model to a decision callback. |
 | `core/openrouter` | `openRouterJev` | Select OpenRouter generation and review providers independently. |
 | `core/vercel` | `vercelDecisions` | Preserve Vercel decision usage and refusal handling. |
 | `mcp` | `AuthenticatedMcpServer`, `AuthenticatedMcpServerOptions`, `McpAuth`, `McpRequestOptions`, `McpServer`, `McpServerOptions`, `createMcpServer` | Publish the same eligible operations through the official protocol server and check the caller again at invocation. |
 | `otel` | `openTelemetry` | Forward sampled events through an optional OpenTelemetry integration. |
-| `agent_inside` | `Agent`, `Interrupt`, `Metered`, `ProviderFailure`, `Result`, `Usage`, `ToolKind`, `tool` | Define the same operations, run a turn, inspect usage and interruptions, and resume on the same thread. Metered failures preserve spent tokens. |
+| `agent_inside` | `Agent`, `Metered`, `ProviderFailure`, `ToolKind`, `tool` | Define the same operations, run a turn, inspect usage and interruptions, and resume on the same thread. Metered failures preserve spent tokens. |
 | `agent_inside.providers` | `chat` | Reuse an async Chat Completions function for generation and review. |
 | `agent_inside.mcp` | `create_mcp_server` | Expose eligible operations to official MCP clients from Python. |
 
@@ -46,6 +47,7 @@ for its own users while remaining optional for a basic chat.
 | `core` | `PortableTools` | Use `satisfies Tools` to preserve each definition's input and context. |
 | `core/ai-sdk` | `AgentTools` | Use `satisfies NonNullable<AgentOptions['tools']>` for hosted tools and retention callbacks. |
 | `core/tools` | `ActionProjection` | Infer the projection from the action's `toModelOutput`. |
+| `core/server` | `AgentErrorCode`, `AgentInput`, `AgentOf`, `AgentOptions`, `AgentStorage`, `FinishReason`, `Interrupt`, `RunEvent`, `RunOptions`, `ThreadRunOptions`, `ThreadStore`, `Usage`, `agentError`, `errorMessage`, `memoryThreadStore`, `readAgentRequest` | Attach HTTP handlers, errors, metering and storage to the host. |
 | `core/provider` | `ModelCapabilities` | Infer from `defineProvider` or use `NonNullable<ProviderOptions<Id>['capabilities']>[Id]`. |
 | `core/cloudflare` | `JevBinding`, `ResponsesBinding` | Use `Parameters<typeof workersJev>[0]` for decisions or `WorkersProviderBinding` for both operations. |
 | `core` | `BudgetPolicyStore`, `BudgetStore`, `createBudget`, `memoryBudgetStore`, `monthlyBudget`, `reservedTokens` | The authenticated application reserves and settles balances. Pass the remaining allowance to each run or recovery. |

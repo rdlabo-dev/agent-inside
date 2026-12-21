@@ -47,7 +47,7 @@ See the [HTTP example](http.md#share-one-agent) for session locking.
 ### Choose a store
 
 By default the agent keeps the 100 most recently saved chats in memory.
-To change the capacity, import `memoryThreadStore` from the root package
+To change the capacity, import `memoryThreadStore` from `@agent-inside/core/server`
 and set `storage: memoryThreadStore(500)`. This limits
 chat count. A restart clears local history.
 An evicted ID returns `thread_not_found` before inference.
@@ -60,7 +60,7 @@ instance sharing the same backing store. For example, a store backed by
 a service with a keyed exclusive lock can delegate to it.
 
 ```ts
-import type { ThreadStore } from '@agent-inside/core';
+import type { ThreadStore } from '@agent-inside/core/server';
 
 const conversations: ThreadStore = {
   load: (key) => db.load(key),

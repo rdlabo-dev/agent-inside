@@ -5,8 +5,8 @@ For exact types, use the [API index](reference.md).
 
 ## Create an agent
 
-Call `createAgent({ model, tools })` once. Import `createAgent` and `AgentOptions`
-from `@agent-inside/core` for [all providers](providers/README.md).
+Call `createAgent({ model, tools })` once. Import `createAgent` from
+`@agent-inside/core` for [all providers](providers/README.md).
 
 Core reviews proposed operations and conversation summaries. Ordinary text
 replies skip review. Confirm writes against business receipts.
@@ -15,11 +15,12 @@ For [persistent conversations](conversations.md#persist-a-conversation), pass
 `storage: conversations`. For [approvals](confirmation.md), use a locking
 store and `storage: conversations, version: 'booking-v1'`. Reuse one agent
 per store. Each construction initializes the model adapter and tools.
+Import `AgentOptions` and `AgentOf` from `@agent-inside/core/server` when needed.
 Use `satisfies AgentOptions` to preserve the storage mode. A wrapper that
 accepts either mode can use `agent.thread().run(...)` for both.
 
 The tool map determines which services each run requires. Declare them on the
-handler with `ToolContext<Services>` and supply them as `context` on each run.
+handler with `ToolContext<Services>` from `@agent-inside/core/tools` and supply them as `context` on each run.
 Use `satisfies` to preserve tool names and `AgentOf<typeof options>` for injection.
 
 `AgentInput` accepts text or [ordered content parts](client-input.md). Both

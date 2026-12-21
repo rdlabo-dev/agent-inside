@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { relative, resolve, sep } from 'node:path';
 import { Application, Comment, Context } from 'typedoc';
 import ts from 'typescript';
-import { AgentErrorCode, agentError, FinishReason } from '@agent-inside/core';
+import { AgentErrorCode, agentError, FinishReason } from '@agent-inside/core/server';
 
 const write = process.argv.includes('--write');
 const printer = ts.createPrinter({ removeComments: true, newLine: ts.NewLineKind.LineFeed });

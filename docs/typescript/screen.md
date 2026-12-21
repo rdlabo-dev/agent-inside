@@ -62,7 +62,8 @@ Pass trusted services in `context` on each run. A screen can use portable reads 
 
 ```ts
 import { createAgent } from '@agent-inside/core';
-import { tool, type ToolContext } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
+import { type ToolContext } from '@agent-inside/core/tools';
 import { workersProvider, type WorkersProviderBinding } from '@agent-inside/core/cloudflare';
 import { z } from 'zod';
 

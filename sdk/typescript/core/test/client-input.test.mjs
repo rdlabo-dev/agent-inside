@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAgentClient } from '@agent-inside/core/client';
-import { readAgentRequest } from '@agent-inside/core';
+import { readAgentRequest } from '@agent-inside/core/server';
 
 const endpoint = 'https://example.com/agent';
 function ok() {

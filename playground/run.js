@@ -1,4 +1,5 @@
-import { memoryThreadStore, createAgent } from '@agent-inside/core';
+import { memoryThreadStore } from '@agent-inside/core/server';
+import { createAgent } from '@agent-inside/core';
 import { sdkOptions } from '../examples/typescript/support/models.mjs';
 import { demoSession, demos } from './demos.js';
 

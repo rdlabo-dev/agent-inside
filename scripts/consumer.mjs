@@ -129,7 +129,7 @@ const consumers = {
   client: {
     packages: ['core'],
     peers: [],
-    entries: ['', '/client', '/provider', '/tools', '/openrouter', '/vercel'],
+    entries: ['', '/server', '/client', '/provider', '/tools', '/openrouter', '/vercel'],
   },
   tools: { packages: ['core'], peers: ['zod'], entries: ['/cloudflare'] },
   runtime: { packages: ['core'], peers: ['ai', 'zod', '@types/node'], entries: ['', '/ai-sdk'] },
@@ -349,7 +349,7 @@ try {
       writeFileSync(
         join(cwd, 'approval-client.mts'),
         `
-        import type { Interrupt } from '@agent-inside/core';
+        import type { Interrupt } from '@agent-inside/core/server';
         declare function showConfirmation(preview: Interrupt): Promise<boolean>;
         declare function renderAnswer(text: string): void;
         ${toolExample('Connect one endpoint', readFileSync('docs/typescript/headless-ui.md', 'utf8'))}
@@ -385,7 +385,7 @@ try {
           }>;
           change(guests: number, options: { expectedVersion: string; idempotencyKey: string }): Promise<{ guests: number; totalJPY: number }>;
         }
-        import type { ThreadStore, Interrupt } from '@agent-inside/core';
+        import type { ThreadStore, Interrupt } from '@agent-inside/core/server';
         declare const model: import('ai').LanguageModel;
         declare const conversations: Required<ThreadStore>;
         declare const tenantId: string, userId: string, venueId: string, bookingId: string, membershipRevision: string;

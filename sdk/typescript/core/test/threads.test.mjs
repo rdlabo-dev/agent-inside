@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAgent, memoryThreadStore, tool } from '@agent-inside/core';
+import { createAgent, tool } from '@agent-inside/core';
+import { memoryThreadStore } from '@agent-inside/core/server';
 import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
 import { z } from 'zod';
 import { lockedStore } from './action-fixture.mjs';

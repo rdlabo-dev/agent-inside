@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { bindTools } from '@agent-inside/core/tools';
 declare const provider: Provider;
 const models = { routine: 'r', reasoning: 'm', advanced: 'l' };
-import { ToolKind, type Agent, createAgent, tool, type AgentOptions, type Provider } from '@agent-inside/core';
+import { ToolKind, type Agent, createAgent, tool } from '@agent-inside/core';
+import { type AgentOptions } from '@agent-inside/core/server';
+import { type Provider } from '@agent-inside/core/provider';
 import { createGateway } from 'ai';
 const preset = { model: createGateway({ apiKey: 'test' }), models, decide: async () => undefined };
 const base = { description: 'Reserve one bottle', inputSchema: z.strictObject({ sku: z.string() }) };
@@ -143,7 +145,7 @@ const selected: Agent<object> = createAgent(directOptions);
 (await selected.thread().run('Check stock')).text satisfies string;
 selected.thread({ id: crypto.randomUUID() });
 
-import type { ToolContext } from '@agent-inside/core';
+import type { ToolContext } from '@agent-inside/core/tools';
 type InventoryContext = { inventory: { count(sku: string): number } };
 const scopedStock = operation({
   kind: ToolKind.Read,
@@ -210,7 +212,8 @@ scopedAgent.handle(new Request('https://app.test'), { ...runOptions, session: {}
 // @ts-expect-error A session and a manual ID cannot both own the conversation.
 scopedAgent.handle(new Request('https://app.test'), { ...runOptions, session: {}, threadId: 'another' });
 
-import { FinishReason, type RunResult } from '@agent-inside/core';
+import { FinishReason } from '@agent-inside/core/server';
+import { type RunResult } from '@agent-inside/core';
 const resumed = shared.thread({ id: 'id' });
 const streamed: Promise<RunResult> = resumed.runStreamed(req, { context: scopeOptions.context }).result;
 // @ts-expect-error Streamed runs need the current services too.

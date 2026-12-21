@@ -1,4 +1,5 @@
-import { ToolKind, createAgent, tool, type ThreadStore } from '@agent-inside/core';
+import { ToolKind, createAgent, tool } from '@agent-inside/core';
+import { type ThreadStore } from '@agent-inside/core/server';
 import { defineProvider } from '@agent-inside/core/provider';
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
 /** Configure the thread store contract tests. */

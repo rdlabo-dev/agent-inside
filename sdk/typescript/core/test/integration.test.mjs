@@ -3,7 +3,8 @@ import { bindTools } from '@agent-inside/core/tools';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { createAgent, memoryThreadStore, tool, ToolKind } from '@agent-inside/core';
+import { createAgent, tool, ToolKind } from '@agent-inside/core';
+import { memoryThreadStore } from '@agent-inside/core/server';
 import { ReplyTool } from '../dist/tools/replies.js';
 import { createAgentClient, createReplyDecoder, AgentClientError } from '@agent-inside/core/client';
 

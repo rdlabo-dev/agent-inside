@@ -204,7 +204,7 @@ review is `unavailable`. A rejected proposal that exhausts its attempts
 is `exhausted`.
 
 Default errors provide a stable `code` and an English `message`. Import
-`AgentErrorCode` from `@agent-inside/core` in the client to
+`AgentErrorCode` from `@agent-inside/core/server` in the client to
 translate them. For example, HTTP 429 can mean `BudgetExceeded` (no allowance), or `RateLimited` (request
 frequency). The application knows when its allowance resets.
 

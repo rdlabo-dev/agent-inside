@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as core from '@agent-inside/core';
+import { createAgent } from '@agent-inside/core';
+import { memoryThreadStore } from '@agent-inside/core/server';
 import { localProvider } from '../../../../examples/typescript/support/local-provider.mjs';
-const { createAgent } = core;
 const model = {
   models: { routine: 'a', reasoning: 'b', advanced: 'c' },
   decide: localProvider.decide,
@@ -54,7 +54,7 @@ test('one stored agent connects the model once across conversations', () => {
       return model.models;
     },
   };
-  const agent = createAgent({ model: provider, storage: core.memoryThreadStore() });
+  const agent = createAgent({ model: provider, storage: memoryThreadStore() });
   agent.thread();
   agent.thread();
   assert.equal(count, 1);

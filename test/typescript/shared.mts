@@ -1,4 +1,6 @@
-import { createAgent, tool, type Provider, type ToolContext, type Tools, ToolKind } from '@agent-inside/core';
+import { createAgent, tool, type Tools, ToolKind } from '@agent-inside/core';
+import { type Provider } from '@agent-inside/core/provider';
+import { type ToolContext } from '@agent-inside/core/tools';
 import { createAuth, type ResourceAuth, type Grant, type TokenStore } from '@agent-inside/auth';
 import { bindTools } from '@agent-inside/core/tools';
 

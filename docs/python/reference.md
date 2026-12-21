@@ -44,22 +44,6 @@ run(question: str, *, prior=(), **options) -> Result
 
 Run a single turn. Versioned agents automatically start a new thread.
 
-### `Interrupt`
-
-```python
-Interrupt(id: str, preview: dict, expires_at: int)
-```
-
-A decision identifier and the public change shown to the person approving it.
-
-#### `to_dict`
-
-```python
-to_dict()
-```
-
-Return the same public preview as HTTP meta.interrupt.
-
 ### `Metered`
 
 ```python
@@ -75,25 +59,6 @@ ProviderFailure(reason: str | None = None, retry_after_ms: int | None = None, re
 ```
 
 Report a failed provider call. Set replay_safe only when the generation can safely be retried.
-
-### `Result`
-
-```python
-text: str | None
-finish_reason: Literal['completed', 'interrupted', 'max_steps', 'budget_exceeded', 'cancelled', 'error']
-usage: Usage
-run_id: str
-error_code: str | None
-retry_after_ms: int | None
-output: object
-proposal: dict | None
-interrupt: Interrupt | None
-trace: tuple
-thread_id: str | None
-action_status: Literal['completed', 'declined', 'not_executed'] | None
-```
-
-Show interrupt when present. Only action_status of "completed" confirms a write. Use finish_reason for the turn itself.
 
 ### `Thread`
 
@@ -134,14 +99,6 @@ Yield progress for this turn and save the conversation before yielding the final
 ### `ToolKind`
 
 Choose a read, an approved write, or a draft returned without execution.
-
-### `Usage`
-
-```python
-Usage(input_tokens: int | None, output_tokens: int | None, total_tokens: int | None, cost: float | None, calls: tuple = ())
-```
-
-Token counts and cost in USD for a turn, with per-call details. Unknown totals are None.
 
 ### `tool`
 

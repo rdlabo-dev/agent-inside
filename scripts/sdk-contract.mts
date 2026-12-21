@@ -1,6 +1,7 @@
 // Instantiate the public generics for a caller without required context.
 // Project host services out at their boundary (see docs/sdk-differences.md).
-import type { Agent, AgentOptions, Thread } from '../sdk/typescript/core/src/index.js';
+import type { Agent, Thread } from '../sdk/typescript/core/src/index.js';
+import type { AgentOptions } from '../sdk/typescript/core/src/server.js';
 
 type First<F> = F extends { (...args: infer A): infer R; (...args: never[]): unknown } ? [A, Awaited<R>] : never;
 type Text<F extends Agent['run'] | Thread['run']> = NonNullable<Parameters<F>[1]>;

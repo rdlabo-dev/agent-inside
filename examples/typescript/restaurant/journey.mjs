@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { memoryThreadStore, tool, createAgent } from '@agent-inside/core';
+import { memoryThreadStore } from '@agent-inside/core/server';
+import { tool, createAgent } from '@agent-inside/core';
 import { inventory, lookup } from '../support/inventory.mjs';
 import { offlineProvider } from '../support/local-provider.mjs';
 

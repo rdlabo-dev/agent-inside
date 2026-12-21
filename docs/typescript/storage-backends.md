@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS agent_threads (
 
 ```ts
 import type { Pool } from 'pg';
-import type { ThreadStore } from '@agent-inside/core';
+import type { ThreadStore } from '@agent-inside/core/server';
 
 export function postgresThreadStore(pool: Pool, withLock: Required<ThreadStore>['withLock']): ThreadStore {
   return {
@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS agent_threads (
 ```
 
 ```ts
-import type { ThreadStore } from '@agent-inside/core';
+import type { ThreadStore } from '@agent-inside/core/server';
 
 export function d1ThreadStore(db: D1Database, withLock: Required<ThreadStore>['withLock']): ThreadStore {
   return {
@@ -94,7 +94,7 @@ key by itself cannot provide the lock contract.
 
 ```ts
 import type { Redis } from 'ioredis';
-import type { ThreadStore } from '@agent-inside/core';
+import type { ThreadStore } from '@agent-inside/core/server';
 
 export function redisThreadStore(redis: Redis, withLock: Required<ThreadStore>['withLock']): ThreadStore {
   return {

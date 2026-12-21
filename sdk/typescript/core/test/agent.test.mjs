@@ -1,7 +1,8 @@
 import { sdkOptions } from '../../../../test/model-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ToolKind, FinishReason, tool, createAgent } from '@agent-inside/core';
+import { ToolKind, tool, createAgent } from '@agent-inside/core';
+import { FinishReason } from '@agent-inside/core/server';
 import { decisions } from '@agent-inside/core/ai-sdk';
 import { z } from 'zod';
 import {
@@ -129,7 +130,7 @@ test('a step limit is distinguishable from a provider failure', async () => {
 });
 
 test('bounded memory evicts by last successful save and never silently restarts a thread', async () => {
-  const { memoryThreadStore } = await import('@agent-inside/core');
+  const { memoryThreadStore } = await import('@agent-inside/core/server');
   assert.throws(() => memoryThreadStore(0), RangeError);
   const agent = createAgent({ ...sdkOptions(provider), tools, storage: memoryThreadStore(2) });
   const first = await agent.thread().run('red');

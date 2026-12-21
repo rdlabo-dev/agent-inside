@@ -65,8 +65,13 @@ to check the receipt. Never start a second write to find out what happened.
   After a decision, check `turn.actionStatus === 'completed'` on the server
   or `turn.meta.actionStatus === 'completed'` on the client before showing a save.
 
-- Import `createAgent`, `tool`, `ToolKind`, `Tools`, `Usage`, `readAgentRequest`
-  and `agentError` from `@agent-inside/core`. Replace `createStructuredAgent` and
+- Keep `createAgent`, `tool`, `ToolKind` and `Tools` at `@agent-inside/core`.
+  Import `ToolContext` from `@agent-inside/core/tools` and `Provider` from
+  `@agent-inside/core/provider`. Import storage, HTTP helpers, error codes,
+  `FinishReason`, `Usage`, `Interrupt` and agent configuration types from
+  `@agent-inside/core/server`. Infer action contexts, registered operations
+  and wire responses from the handlers instead of importing `ActionContext`,
+  `ToolOperation` and `AgentResponse`. Replace `createStructuredAgent` and
   `createAgentHandler` with `createAgent`. Use `agent.run(message, { output })`
   for typed answers and `agent.handle(request)` for HTTP in place of `handleAgent`. Return
   immediate responses in your application instead of using `immediateReply`. Remove imports from
@@ -102,6 +107,9 @@ to check the receipt. Never start a second write to find out what happened.
   NestJS providers. [Serverless example](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/examples/typescript/serverless-nestjs/README.md)
 
 ### Python
+
+- Read results, usage and pending decisions from the returned turn. The
+  package no longer exports `Result`, `Usage` or `Interrupt` by name.
 
 - Replace `openai_compatible` and the `[chat]` extra with
   [`chat(client.chat.completions.create, model=...)`](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/python/providers/chat-completions.md).

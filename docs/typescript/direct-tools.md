@@ -4,7 +4,8 @@ Define each operation once. Call reads directly from your app.
 You can also pass the original definitions directly to chat and MCP.
 
 ```ts
-import { tool, type ToolContext } from '@agent-inside/core';
+import { tool } from '@agent-inside/core';
+import { type ToolContext } from '@agent-inside/core/tools';
 import { z } from 'zod';
 
 type Services = { inventory: { count(sku: string): Promise<number> } };

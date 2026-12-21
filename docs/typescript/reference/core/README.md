@@ -12,5 +12,6 @@
 - [@agent-inside/core/cloudflare](@agent-inside.core.cloudflare.md)
 - [@agent-inside/core/openrouter](@agent-inside.core.openrouter.md)
 - [@agent-inside/core/provider](@agent-inside.core.provider.md)
+- [@agent-inside/core/server](@agent-inside.core.server.md)
 - [@agent-inside/core/tools](@agent-inside.core.tools.md)
 - [@agent-inside/core/vercel](@agent-inside.core.vercel.md)

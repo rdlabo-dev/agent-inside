@@ -4,6 +4,73 @@
 
 # @agent-inside/core/tools
 
+## Interfaces
+
+### ToolContext
+
+Private application services, call ID and optional cancellation and progress channels for one invocation.
+
+#### Extends
+
+- `CallChannels`
+
+#### Type Parameters
+
+| Type Parameter                    |
+| --------------------------------- |
+| <a id="type-parameter-c"></a> `C` |
+
+#### Properties
+
+##### abortSignal?
+
+```ts
+readonly abortSignal?: AbortSignal;
+```
+
+###### Inherited from
+
+`CallChannels.abortSignal`
+
+##### context
+
+```ts
+readonly context: C;
+```
+
+Private server services. Never included in a model prompt.
+
+##### progress?
+
+```ts
+readonly progress?: (stage: string, detail?: string) => Promise<void>;
+```
+
+Optional screen progress channel. Use only display-safe stage and detail values.
+
+###### Parameters
+
+| Parameter | Type     |
+| --------- | -------- |
+| `stage`   | `string` |
+| `detail?` | `string` |
+
+###### Returns
+
+`Promise`\<`void`\>
+
+###### Inherited from
+
+`CallChannels.progress`
+
+##### toolCallId
+
+```ts
+readonly toolCallId: string;
+```
+
+Provider call ID, or a fresh ID for a local invocation.
+
 ## Type Aliases
 
 ### BoundTools
