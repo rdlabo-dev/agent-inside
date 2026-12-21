@@ -75,7 +75,7 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
   const { invocationLimits: invocation, outputContract: output } = config;
   const { automatic, limitedModels, limits, decide, transport } = config.connection;
   const models = invocation?.maxOutputTokens && limitedModels ? limitedModels : config.connection.models;
-  const maxSteps = stepLimit(invocation?.maxSteps);
+  const maxSteps = stepLimit(invocation);
   const outputBytes = outputLimit(invocation?.maxToolOutputBytes);
   return {
     async ask(question: string, observation: Observation, signal?: AbortSignal) {

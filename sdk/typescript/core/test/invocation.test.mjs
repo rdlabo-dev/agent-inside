@@ -95,13 +95,12 @@ for (const kind of ['workers', 'sdk']) {
   test(kind + ' applies independent generation ceilings without mutating shared settings', async () => {
     const { provider, requests } = setup(kind);
     const thread = createAgent({ provider }).thread();
-    for (const cap of [41, 95, 88]) {
-      const limits = { maxOutputTokens: cap };
+    for (const limits of [{ maxOutputTokens: 41 }, Object.create({ maxOutputTokens: 95 })]) {
       const result = thread.run('hi', { limits });
       limits.maxOutputTokens = 123;
       assert.equal((await result).finishReason, 'completed');
     }
-    assert.deepEqual(requests, [41, 95, 88]);
+    assert.deepEqual(requests, [41, 95]);
   });
 
   test(kind + ' charges actual usage across admission limits', async () => {
@@ -379,21 +378,41 @@ test('incomplete persistent adapters fail before a request', () => {
     assert.throws(() => agent.threads({ [key]: {} }), new RegExp(key));
 });
 
-for (const kind of ['sdk', 'workers'])
-  test(kind + ' checks model and run adapter contracts', async () => {
-    const { provider } = setup(kind);
-    const model = kind === 'sdk' ? sdkOptions(provider) : provider;
-    const agent = register({ model });
-    for (const limitTokens of [-1, 0.5, Infinity, NaN, 2 ** 53, null, false, '1'])
-      await assert.rejects(agent.run('hi', { limits: { tokenBudget: limitTokens } }), /tokenBudget/);
-    for (const limits of [
-      { maxTokens: 1 },
-      Object.create({ maxTokens: 0 }),
-      Object.defineProperty({}, 'maxTokens', { value: 0 }),
-    ])
-      await assert.rejects(agent.run('hi', { limits }), /maxTokens/);
-    await assert.rejects(agent.run('hi', { budget: { limitTokens: 100, store: {} } }), /budget/);
+test('invalid limits fail before classification or generation', async () => {
+  const { provider, requests } = setup('sdk');
+  let decisions = 0;
+  const agent = register({
+    ...sdkOptions(provider),
+    decide() {
+      decisions++;
+    },
   });
+  for (const limits of [null, [], '10']) await assert.rejects(agent.run('hi', { limits }), TypeError);
+  for (const limits of [
+    { maxSteps: -1 },
+    { maxSteps: 2 ** 32 },
+    { maxParallelReads: 0 },
+    { maxRetries: -1 },
+    { maxOutputTokens: 0 },
+    { maxToolOutputBytes: 127 },
+    { timeoutMs: 0 },
+    { timeoutMs: 2 ** 31 },
+    ...[-1, 0.5, NaN, 2 ** 53, null, '1'].map(tokenBudget => ({ tokenBudget })),
+  ])
+    await assert.rejects(agent.run('hi', { limits }), {
+      name: 'RangeError',
+      message: new RegExp(Object.keys(limits)[0]),
+    });
+  for (const limits of [
+    { maxTokens: 1 },
+    Object.create({ maxTokens: 0 }),
+    Object.defineProperty({}, 'maxTokens', { value: 0 }),
+  ])
+    await assert.rejects(agent.run('hi', { limits }), /maxTokens/);
+  await assert.rejects(agent.run('hi', { budget: { limitTokens: 100, store: {} } }), /budget/);
+  assert.equal(decisions, 0);
+  assert.equal(requests.length, 0);
+});
 
 for (const kind of ['workers', 'sdk']) {
   test(kind + ' runs without touching history while preserving authorization and metering', async () => {

@@ -2,12 +2,6 @@ import minToolOutputBytes from '../context/min-output.js';
 import policy from '../loop/policy.js';
 import { checkKeys } from '../utils/options.js';
 
-export function stepLimit(maxSteps: number = policy.defaultSteps) {
-  if (!Number.isInteger(maxSteps) || maxSteps < 0 || maxSteps > policy.maxSteps)
-    throw new RangeError('Invalid invocation limit: maxSteps');
-  return maxSteps;
-}
-
 /** Ceilings for a single run. An in-flight call can cross the admission threshold. */
 export interface InvocationLimits {
   /** Maximum independent lookups per model step. Defaults to one. */
@@ -21,6 +15,10 @@ export interface InvocationLimits {
   readonly timeoutMs?: number;
 }
 
+export function stepLimit(limits?: InvocationLimits) {
+  return limits?.maxSteps ?? policy.defaultSteps;
+}
+
 const minima = {
   maxParallelReads: 1,
   maxSteps: 0,
@@ -29,7 +27,7 @@ const minima = {
   maxRetries: 0,
   maxOutputTokens: 1,
   timeoutMs: 1,
-} as const;
+} satisfies Record<keyof InvocationLimits, number>;
 const keys = Object.keys(minima) as (keyof InvocationLimits)[];
 
 // A misplaced ceiling must never silently allow a billable call.
@@ -46,8 +44,12 @@ export function validateLimits(limits?: InvocationLimits): InvocationLimits | un
   for (const key of keys) {
     const value = limits[key];
     if (value === undefined) continue;
-    if (key === 'maxSteps') stepLimit(value);
-    else if (!Number.isSafeInteger(value) || value < minima[key] || (key === 'timeoutMs' && value > 2_147_483_647))
+    if (
+      !Number.isSafeInteger(value) ||
+      value < minima[key] ||
+      (key === 'maxSteps' && value > policy.maxSteps) ||
+      (key === 'timeoutMs' && value > 2_147_483_647)
+    )
       throw new RangeError('Invalid invocation limit: ' + key);
     snapshot[key] = value;
   }

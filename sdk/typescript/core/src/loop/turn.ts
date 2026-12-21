@@ -1,4 +1,3 @@
-import { stepLimit } from '../usage/invocation.js';
 import prompts from './prompts.js';
 import policy from './policy.js';
 import type { TurnTool, TurnOptions } from '../types/turn.js';
@@ -43,7 +42,7 @@ export async function runTurn<Context, Reply, Query extends { tools: readonly Tu
   options: TurnOptions<Context, Reply, Query>,
 ): Promise<Reply> {
   const { core: host, id } = options.runtime;
-  host.start(stepLimit(options.maxSteps));
+  host.start(options.maxSteps);
   const items = options.items ?? [];
   const canceled = () => options.signal?.aborted === true;
   const stale = () => options.control?.stale === true;
