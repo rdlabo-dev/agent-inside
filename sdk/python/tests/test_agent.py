@@ -121,6 +121,29 @@ class TurnReplayTests(unittest.TestCase):
 
 
 class AgentTests(unittest.IsolatedAsyncioTestCase):
+    def test_only_agent_opens_threads(self):
+        import agent_inside
+
+        self.assertFalse(hasattr(agent_inside, "Thread"))
+        for key in ("", "  ", 42):
+            with self.assertRaises(ValueError):
+                Agent(None).thread(id=key)
+
+    async def test_independent_reviewer_for_runs_and_threads(self):
+        def stock() -> int:
+            return 1
+
+        read = {"calls": [call("stock")]}
+        model = Script(read, {"text": "one"}, read, {"text": "two"})
+        reviewer = Script()
+        agent = Agent(model, tools=[stock], reviewer=reviewer)
+        self.assertEqual((await agent.run("First?")).text, "one")
+        self.assertEqual((await agent.thread().run("Next?")).text, "two")
+        self.assertEqual(model.reviews, [])
+        self.assertEqual(len(reviewer.reviews), 2)
+        with self.assertRaises(TypeError):
+            Agent(model, reviewer=object())
+
     async def test_typed_price_maps_preserve_finite_decimals(self):
         class Stock(TypedDict):
             prices: dict[str, float]

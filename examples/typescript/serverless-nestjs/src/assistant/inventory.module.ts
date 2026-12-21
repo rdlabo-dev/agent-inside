@@ -28,7 +28,7 @@ function register(inventory: Inventory) {
     }),
   };
   return {
-    agent: createAgent({ model: provider.models, decide: provider.decide, tools }),
+    agent: createAgent({ ...provider, tools }),
     mcp: createMcpServer({ name: 'inventory', version: '1.0.0', tools }),
   };
 }

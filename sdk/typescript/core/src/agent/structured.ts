@@ -1,5 +1,4 @@
-import { automaticClassification } from '../routing/model-decisions.js';
-import { stepLimit } from '../usage/invocation.js';
+import { automaticClassification, type Connection } from '../providers/models.js';
 import type { InvocationLimits } from '../usage/invocation.js';
 import type { OutputContract } from '../loop/output.js';
 import type { Observation } from '../conversation/observation.js';
@@ -13,7 +12,6 @@ import { contextBytes } from '../context/conversation.js';
 import { resumeMemory, fitPending } from '../context/compaction.js';
 import type { Memory } from '../context/compaction.js';
 import { decisions } from '../loop/decisions.js';
-import type { DirectProvider } from '../provider.js';
 import type { Tier } from '../types/provider.js';
 import { routeForTurn } from '../routing/route-model.js';
 import { runTurn } from '../loop/turn.js';
@@ -34,11 +32,8 @@ export type ConnectedPlan<Reply, Context extends object> = StructuredPlan<Contex
     aborted(): Reply;
   };
 
-type Connection = ReturnType<DirectProvider<string>> & {
-  limitedModels?: Record<Tier, string>;
-};
 /** Builds the `{decide, transport}` connection once per model-id set. */
-export type StructuredFactory = (models: Record<Tier, string>) => Connection;
+type StructuredFactory = (models: Record<Tier, string>) => Connection;
 /** A direct `{decide, transport}` connection or a factory that builds one per model set. */
 type Transport = (Connection | StructuredFactory) & {
   /** The transport enforces query.maxOutputTokens for every generation, including summaries. */
@@ -75,19 +70,18 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
   const { invocationLimits: invocation, outputContract: output } = config;
   const { automatic, limitedModels, limits, decide, transport } = config.connection;
   const models = invocation?.maxOutputTokens && limitedModels ? limitedModels : config.connection.models;
-  const maxSteps = stepLimit(invocation);
   const outputBytes = outputLimit(invocation?.maxToolOutputBytes);
   return {
     async ask(question: string, observation: Observation, signal?: AbortSignal) {
-      const limitTokens = invocation?.tokenBudget;
       const {
         ledger,
         classify,
         progress,
         review,
+        maxSteps,
         generation: createGeneration,
         checkpoint: advance,
-      } = decisions(question, { decide, limitTokens }, observation, signal, output);
+      } = decisions(question, { decide, invocation }, observation, signal, output);
       const plan = preparePlan(config, question);
       const classification = turnQuestions(plan.readQuestion, config.dialogue);
       let checkpoint = config.memory?.checkpoint;
@@ -128,8 +122,6 @@ export function structuredRuntime<Reply, Context extends object = Record<never, 
         );
         const live = liveHistory();
         const generation = createGeneration({
-          steps: maxSteps,
-          maxRetries: invocation?.maxRetries,
           live,
           limits,
         });

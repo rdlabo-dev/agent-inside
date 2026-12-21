@@ -54,7 +54,7 @@ Generated from source comments by `npm run api:update`.
 
 ### Values
 
-- `cloudflare` Verify OAuth tokens through a private Cloudflare Service Binding. Pass the result to createAuth as oauth. Store credentialVersion and any tenantId, scopeId and resourceIds in props at consent.
+- `cloudflare` Verify OAuth tokens through a private Cloudflare Service Binding. Pass the result to createAuth as oauth. Store credentialVersion, selected principal identifiers and resourceIds in props at consent.
   - `verify` Use the issuer SDK to validate signature, issuer, expiration and resource.
 
 [Full @agent-inside/core reference](reference/core/README.md)
@@ -175,6 +175,7 @@ Generated from source comments by `npm run api:update`.
 
 ### Types
 
+- `DirectProvider` Bind a transport to the provider's configured model tiers.
 - `WorkersProviderBinding` Workers AI binding supporting both decisions and generation.
   - `run` Run the selected model through the configured gateway.
 - `WorkersProviderOptions` Request overrides and the default generation output limit.

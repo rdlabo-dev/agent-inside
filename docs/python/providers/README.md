@@ -16,7 +16,7 @@ For your own transport, [implement the provider](#implement-the-provider).
 
 ## Progress and independent review
 
-For separate endpoints, bind generation and review to their respective providers.
+For separate endpoints, pass a second provider as `reviewer`. Only its `review` method is used.
 Only send conversation and evidence to an authorized reviewer. Reuse the application's async clients
 across runs and close them on shutdown.
 
@@ -25,11 +25,7 @@ from agent_inside import Agent
 from first import tools
 
 async def ask(model, reviewer, question):
-    class Provider:
-        generate = model.generate
-        review = reviewer.review
-
-    agent = Agent(Provider(), tools=tools)
+    agent = Agent(model, tools=tools, reviewer=reviewer)
     async for event in agent.run_streamed(question):
         if event["type"] == "run.completed":
             result = event["result"]

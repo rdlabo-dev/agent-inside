@@ -1,8 +1,31 @@
 import type { Identity, OAuthVerifier } from './index.js';
-import { validExpiry } from './policy.js';
+import { snapshot, validExpiry } from './policy.js';
 import { checkKeys } from './options.generated.js';
 
-type Consent = { tenantId?: string; scopeId?: string | null } & Pick<Identity, 'credentialVersion' | 'resourceIds'>;
+type Consent = Pick<Identity, 'credentialVersion' | 'resourceIds'> &
+  (
+    | { principal: Readonly<Record<string, string | null>> & { userId?: never }; tenantId?: never; scopeId?: never }
+    | { principal?: never; tenantId?: string; scopeId?: string | null }
+  );
+
+function owner(userId: string, props: Consent) {
+  if (!('principal' in props)) return { userId, tenantId: props.tenantId, scopeId: props.scopeId };
+  const fields = props.principal;
+  if (
+    !fields ||
+    typeof fields !== 'object' ||
+    Array.isArray(fields) ||
+    'userId' in fields ||
+    'tenantId' in props ||
+    'scopeId' in props
+  )
+    return null;
+  try {
+    return snapshot({ ...fields, userId });
+  } catch {
+    return null;
+  }
+}
 
 // Structural subset of Cloudflare's AuthorizationServerBinding<Consent>.
 // The resource Worker does not load the issuer package.
@@ -20,7 +43,7 @@ interface Binding {
 }
 
 /** Verify OAuth tokens through a private Cloudflare Service Binding. Pass the result to createAuth as oauth.
- * Store credentialVersion and any tenantId, scopeId and resourceIds in props at consent.
+ * Store credentialVersion, selected principal identifiers and resourceIds in props at consent.
  */
 export function cloudflare(options: { issuer: string; binding: Binding }): OAuthVerifier {
   checkKeys(options, ['issuer', 'binding'], 'cloudflare');
@@ -35,9 +58,12 @@ export function cloudflare(options: { issuer: string; binding: Binding }): OAuth
       if (typeof verified.expiresAt !== 'number') return null;
       const expiresAt = verified.expiresAt * 1000;
       if (!validExpiry(expiresAt)) return null;
-      const { tenantId, scopeId, credentialVersion, resourceIds } = props;
+      if (typeof props !== 'object' || Array.isArray(props)) return null;
+      const principal = owner(userId, props);
+      if (!principal) return null;
+      const { credentialVersion, resourceIds } = props;
       return {
-        principal: { userId, tenantId, scopeId },
+        principal,
         credentialVersion,
         scopes: scope,
         resourceIds,

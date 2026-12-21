@@ -556,3 +556,58 @@ test('structured threads isolate prior replies when enabled changes', async () =
   assert.equal((await thread.run('again', { context: { member: false } })).errorCode, 'thread_not_found');
   assert.equal(requests.length, before);
 });
+
+test('a single Workers model skips routing but still reviews writes and honors agent overrides', async () => {
+  const calls = [];
+  const model = workersProvider(
+    {
+      async run(id, body) {
+        calls.push(body.questions ? Object.keys(body.questions)[0] : id);
+        if (body.questions)
+          return {
+            answers: { review: { type: 'choice', choice: 'accept' } },
+            usage: { input_tokens: 1, output_tokens: 1 },
+          };
+        return {
+          status: 'completed',
+          output: [{ type: 'function_call', name: 'update', arguments: '{}' }],
+          usage: { total_tokens: 3 },
+        };
+      },
+    },
+    'gw',
+    { models: 'small' },
+  );
+  let writes = 0;
+  const tools = {
+    update: tool({
+      description: 'Update',
+      kind: ToolKind.Action,
+      approval: 'not_required',
+      execute() {
+        writes++;
+        return 'done';
+      },
+    }),
+  };
+  const agent = createAgent({ model, tools });
+  await agent.run('Update');
+  assert.equal(writes, 1);
+  assert.deepEqual(calls, ['openai/small', 'review']);
+  calls.length = 0;
+  const other = createAgent({
+    model,
+    tools,
+    async decide({ questions }) {
+      const key = questions.difficulty ? 'difficulty' : 'review';
+      calls.push('custom.' + key);
+      return {
+        tokens: 1,
+        answers: { [key]: { type: 'choice', choice: key === 'difficulty' ? 'routine' : 'accept', confidence: 1 } },
+      };
+    },
+  });
+  await other.run('Update');
+  assert.equal(writes, 2);
+  assert.deepEqual(calls, ['custom.difficulty', 'openai/small', 'custom.review']);
+});

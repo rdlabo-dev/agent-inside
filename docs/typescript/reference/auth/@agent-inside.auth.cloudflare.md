@@ -13,7 +13,7 @@ function cloudflare(options: object): OAuthVerifier;
 ```
 
 Verify OAuth tokens through a private Cloudflare Service Binding. Pass the result to createAuth as oauth.
-Store credentialVersion and any tenantId, scopeId and resourceIds in props at consent.
+Store credentialVersion, selected principal identifiers and resourceIds in props at consent.
 
 #### Parameters
 

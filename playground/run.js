@@ -1,4 +1,5 @@
 import { memoryThreadStore, createAgent } from '@agent-inside/core';
+import { sdkOptions } from '../examples/typescript/support/models.mjs';
 import { demoSession, demos } from './demos.js';
 
 export async function connect(kind, key) {
@@ -140,7 +141,6 @@ export function createSession(id, provider) {
   let turn;
   const current = () => turn;
   const observed = observe(provider ?? scripted(demo, current), current);
-  const model = Object.fromEntries(Object.entries(observed.models).map(([tier, id]) => [tier, observed.model(id)]));
   function onEvent(event) {
     if (
       event.type.endsWith('.completed') ||
@@ -148,8 +148,8 @@ export function createSession(id, provider) {
     )
       turn.trace.events.push(event);
   }
-  const options = { model, decide: observed.decide, tools: demo.tools };
-  const thread = createAgent(options).thread(demo.context ? {} : {});
+  const options = { ...sdkOptions(observed), tools: demo.tools };
+  const thread = createAgent(options).thread();
   return demoSession(demo, provider, async (question, call) => {
     const trace = { model: [], reviews: [], events: [] };
     turn = { trace, ...call, attempt: 0 };
