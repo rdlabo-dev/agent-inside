@@ -37,7 +37,7 @@ function requestOptions(options) {
   return runOptions;
 }
 
-// One server-owned session object per chat. Serialize ID allocation as well as subsequent saves.
+// Serialize session updates until handle returns. The SDK queues turns on the same thread during SSE.
 const queues = new WeakMap();
 export async function handleInventory(agent, request, user, session) {
   const identity = [user.tenantId, user.userId];
