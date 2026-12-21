@@ -43,7 +43,7 @@ else console.log(turn.finishReason, turn.text);
 
 Derive [access and context](http.md#per-user-tool-permissions) from the current
 server session. [Send both inputs to the same endpoint](headless-ui.md#connect-one-endpoint)
-with `agent.handle`. For a custom approval route, pass the authorized thread ID and fresh context to `resume`.
+with `agent.handle`. For a custom approval route, open `agent.thread({ id })` with the authorized ID and pass fresh context to `thread.resume`.
 Forward only `{ interruptId, approved }` from the explicit decision UI. The runtime
 rejects extra fields. Never treat a free-text reply as approval.
 
@@ -54,7 +54,7 @@ the original booking. If the outcome is unknown, [check the receipt](#reconcile-
 
 Versioned threads require at least one action.
 
-The preview expires after five minutes by default. Change `storage.version` when the
+The preview expires after five minutes by default. Change the agent’s `version` when the
 tool implementation or schema changes incompatibly. Arguments must round-trip
 through JSON. The runtime revalidates the original input and checks the
 parsed result against the saved arguments. A successful `resume` returns

@@ -2,6 +2,8 @@
 
 [Try the Playground](#try-the-playground) · [Compare chat and MCP](#compare-chat-and-mcp-offline) · [Run the booking demo](#run-the-booking-demo-offline)
 
+Upgrading from 0.2.0? [Check stored conversations, pending approvals and SDK changes](../CHANGELOG.md#030).
+
 Choose a task and follow the column for your SDK.
 
 ## Start with a lookup
