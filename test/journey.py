@@ -17,6 +17,8 @@ for sdk, command, decision_host in [
     ("Python → TS → Python", python, node),
 ]:
     for scenario in (
+        "claim",
+        "boundary",
         "before-save",
         "after-save",
         "conversation",
@@ -28,7 +30,9 @@ for sdk, command, decision_host in [
         "changed",
         "revoked",
     ):
-        if command != decision_host and scenario not in ("lost", "changed"):
+        if scenario == "boundary" and command == decision_host:
+            continue
+        if command != decision_host and scenario not in ("lost", "changed", "boundary"):
             continue
         with TemporaryDirectory() as tmp:
             db = sqlite3.connect(Path(tmp) / "app.db", isolation_level=None)
@@ -56,9 +60,20 @@ for sdk, command, decision_host in [
                 if code == 0:
                     return json.loads(result.stdout)
 
-            def ask(thread, question, tool=None, guests=None, prior=None, reply=None, price_only=False):
+            def ask(
+                thread,
+                question,
+                tool=None,
+                guests=None,
+                prior=None,
+                reply=None,
+                price_only=False,
+                host=command,
+                **extra,
+            ):
                 args = {"guests": guests} if guests else {}
                 script = {
+                    **extra,
                     "question": question,
                     "args": args,
                     "tool": tool,
@@ -67,10 +82,48 @@ for sdk, command, decision_host in [
                 }
                 if reply:
                     script["reply"] = reply
-                result = request("ask", thread, json.dumps(script))
+                result = request("ask", thread, json.dumps(script), command=host)
                 assert not thread or result[0] == thread
                 return result
 
+            if scenario == "claim":
+                # Measure model accuracy separately from the mandatory no-write checks.
+                thread, text = ask("", "How many guests?", "booking", reply="Booked!")
+                history = json.loads(db.execute("SELECT body FROM chats").fetchone()[0])["history"]
+                assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
+                print(
+                    sdk,
+                    "false completion after read",
+                    {"displayed": text == "Booked!", "saved": any(a == "Booked!" for _, a in history)},
+                )
+                db.close()
+                continue
+            if scenario == "boundary":
+                thread, _ = ask("", "First-marker", reply="ok")
+                for n in range(2, 33):
+                    ask(thread, f"Turn-{n}.", reply="ok")
+                ask(thread, "Turn-33.", prior="First-marker", reply="ok", host=decision_host)
+                ask(thread, "Turn-34.", prior="Turn-2.", absent="First-marker", reply="ok")
+                _, stop = ask(
+                    thread, "Compare prices for one to four and estimate four.", "preview_update", 4, compare=True
+                )
+                assert stop == "max_steps"
+                _, button, changes = ask(
+                    thread, "Compare prices for one to four and change to four.", "update", 4, compare=True
+                )
+                assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
+                assert request("restore-revoked", thread) == "thread_conflict"
+                assert request("restore", thread, command=decision_host) == [button, changes]
+                assert request("decline", thread, button) == "declined"
+                ask(thread, "Continue.", prior="Action declined.", reply="Second-marker")
+                for n in range(17):
+                    ask(thread, str(n) + "x" * 900, reply="ok")
+                ask(thread, "17" + "x" * 900, prior="Second-marker", reply="ok")
+                ask(thread, "Now?", absent="Second-marker", prior="17xxx", reply="ok", host=decision_host)
+                assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
+                db.close()
+                print(sdk, scenario, "passed")
+                continue
             if scenario == "conversation":
                 thread, reply = ask("", "I want a table.", reply="How many guests?")
                 assert reply == "How many guests?"

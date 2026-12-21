@@ -2,10 +2,24 @@ import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace as Item
+from typing import TypedDict
 
 from agent_inside import Agent, tool
 from agent_inside.providers import chat
 from tools import booking, calls, tables
+
+
+class Page(TypedDict):
+    items: list[int]
+    nextCursor: str | None
+
+
+@tool()
+def page(cursor: str) -> Page:
+    """List items starting at the supplied cursor"""
+    calls.append(cursor)
+    n = int(cursor[1:])
+    return {"items": [n], "nextCursor": f"p{n + 1}" if n < 5 else None}
 
 
 async def check(case):
@@ -26,6 +40,13 @@ async def check(case):
             if step == "revoke":
                 context.allowed = False
                 step = "accept"
+        if step in ("$next", "$items"):
+            pages = [json.loads(m["content"]) for m in messages if m["role"] == "tool"]
+            step = (
+                ["page", {"cursor": pages[-1]["nextCursor"]}]
+                if step == "$next"
+                else ",".join(str(i) for p in pages for i in p["items"])
+            )
         if step == "$result":
             result = json.loads(messages[-1]["content"])
             step = str(result["totalJPY"] if isinstance(result, dict) else result[0])
@@ -39,13 +60,17 @@ async def check(case):
             reply = Item(content=step, tool_calls=[])
         return Item(choices=[Item(message=reply)])
 
-    agent = Agent(chat(create, model="offline"), tools=[tables, booking])
+    events = []
+    paging = case["steps"][0][0] == "page"
+    agent = Agent(chat(create, model="offline"), tools=[tables, booking, page])
     try:
-        result = await agent.run(case["question"], context=context)
+        result = await agent.run(case["question"], context=context, on_progress=events.append)
     except PermissionError:
         assert case["stop"] == "denied"
     else:
         assert result.finish_reason == case.get("stop", "completed") and result.text == case.get("text"), result
+    if paging:
+        assert events == ["generate", "review", "read"] * len(case["calls"]) + ["generate"]
     assert calls == case["calls"] and not case["steps"]
 
 
@@ -90,3 +115,36 @@ async def invalid_usage():
 
 
 asyncio.run(invalid_usage())
+
+
+async def observation():
+    events = []
+
+    def record(stage):
+        events.append(stage)
+        raise OSError("export failed")
+
+    def observe(stage):
+        try:
+            record(stage)
+        except OSError:
+            pass
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("model failed")
+
+    model = Item(generate=lambda *args, **kwargs: {"text": "ok"})
+    agent = Agent(model)
+    assert (await agent.run("Hello", on_progress=observe)).text == "ok"
+    assert events == ["generate"]
+    for callback, message in [(record, "export failed"), (observe, "model failed")]:
+        try:
+            await agent.run("Hello", on_progress=callback)
+        except (RuntimeError, OSError) as error:
+            assert str(error) == message
+        else:
+            raise AssertionError("Error swallowed")
+        model.generate = fail
+
+
+asyncio.run(observation())

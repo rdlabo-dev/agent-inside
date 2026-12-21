@@ -5,6 +5,17 @@ import { createAgent, tool } from '@agent-inside/core';
 import { tables, booking, calls } from './tools.ts';
 import cases from './cases.json' with { type: 'json' };
 
+const page = tool({
+  description: 'List items starting at the supplied cursor',
+  inputSchema: z.object({ cursor: z.string() }),
+  outputSchema: z.object({ items: z.array(z.number()), nextCursor: z.string().nullable() }),
+  execute({ cursor }) {
+    calls.push(cursor);
+    const n = Number(cursor.slice(1));
+    return { items: [n], nextCursor: n < 5 ? 'p' + (n + 1) : null };
+  },
+});
+
 for (const { question, steps, text, stop, allowed = true, calls: expected } of cases) {
   calls.length = 0;
   const context = { allowed };
@@ -30,6 +41,10 @@ for (const { question, steps, text, stop, allowed = true, calls: expected } of c
           step = 'accept';
         }
       }
+      if (step === '$next' || step === '$items') {
+        const pages = prompt.filter(m => m.role === 'tool').map(m => m.content[0].output.value);
+        step = step === '$next' ? ['page', { cursor: pages.at(-1).nextCursor }] : pages.flatMap(p => p.items).join(',');
+      }
       if (step === '$result') {
         const result = prompt.at(-1).content[0].output.value;
         step = String(result.totalJPY ?? result[0]);
@@ -54,7 +69,12 @@ for (const { question, steps, text, stop, allowed = true, calls: expected } of c
       };
     },
   });
-  const run = createAgent({ model, tools: { tables, booking } }).run(question, { context });
+  const events = [];
+  const paging = steps[0][0] === 'page';
+  const run = createAgent({ model, tools: { tables, booking, page } }).run(question, {
+    context,
+    onProgress: stage => events.push(stage),
+  });
   if (stop === 'denied') await assert.rejects(run, /Access denied/);
   else {
     const result = await run;
@@ -62,6 +82,8 @@ for (const { question, steps, text, stop, allowed = true, calls: expected } of c
     assert.equal(result.text, text ?? null);
     assert.ok(result.totalTokens > 0);
   }
+  if (paging)
+    assert.deepEqual(events, [...Array(expected.length).fill(['generate', 'review', 'read']).flat(), 'generate']);
   assert.deepEqual(calls, expected);
   assert.equal(steps.length, 0);
 }
@@ -110,4 +132,33 @@ assert.equal(generations, 1);
   assert.equal(requests, 2);
   assert.equal(result.finishReason, 'limit');
   assert.equal(result.totalTokens, undefined);
+}
+
+// Wrap only the telemetry sink. The SDK still propagates application failures.
+{
+  const events = [];
+  function record(stage) {
+    events.push(stage);
+    throw new Error('export failed');
+  }
+  function onProgress(stage) {
+    try {
+      record(stage);
+    } catch {
+      /* best effort */
+    }
+  }
+  const model = {
+    async doGenerate() {
+      return { content: [{ type: 'text', text: 'ok' }] };
+    },
+  };
+  const agent = createAgent({ model });
+  assert.equal((await agent.run('Hello', { onProgress })).text, 'ok');
+  assert.deepEqual(events, ['generate']);
+  await assert.rejects(agent.run('Hello', { onProgress: record }), /export failed/);
+  model.doGenerate = async () => {
+    throw new Error('model failed');
+  };
+  await assert.rejects(agent.run('Hello', { onProgress }), /model failed/);
 }

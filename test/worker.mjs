@@ -29,9 +29,14 @@ const storage = {
 function confirmation(guests) {
   return { status: 'completed', text: 'Booking updated for ' + guests };
 }
+let currentReads = 0,
+  reviews = 0;
 const context = {
   canChange: !mode.endsWith('revoked'),
-  current: () => db.prepare('SELECT version, guests FROM booking ORDER BY version DESC LIMIT 1').get(),
+  current() {
+    currentReads++;
+    return db.prepare('SELECT version, guests FROM booking ORDER BY version DESC LIMIT 1').get();
+  },
   change(guests, revision, key) {
     db.exec('INSERT INTO attempts DEFAULT VALUES');
     if (mode === 'cancelled') db.prepare('INSERT INTO cancelled VALUES (?)').run(key);
@@ -61,15 +66,20 @@ const model = new MockLanguageModelV4({
   modelId: 'offline',
   async doGenerate({ prompt, tools }) {
     assert.ok(script);
-    if (!tools)
+    if (!tools) {
+      reviews++;
       return {
         content: [{ type: 'text', text: 'accept' }],
         finishReason: { unified: 'stop' },
         usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
         warnings: [],
       };
+    }
+    if (script.absent) assert.ok(!JSON.stringify(prompt).includes(script.absent));
     if (script.prior) assert.ok(JSON.stringify(prompt).includes(script.prior), JSON.stringify(prompt));
-    const toolName = step++ ? null : script.tool;
+    const compare = script.compare && step < 4;
+    const toolName = compare ? 'tables' : step === (script.compare ? 4 : 0) ? script.tool : null;
+    step++;
     if (toolName)
       assert.ok(
         tools.some(t => t.name === toolName),
@@ -77,7 +87,12 @@ const model = new MockLanguageModelV4({
       );
     const value = prompt.at(-1).content[0].output?.value;
     const part = toolName
-      ? { type: 'tool-call', toolCallId: crypto.randomUUID(), toolName, input: JSON.stringify(script.args) }
+      ? {
+          type: 'tool-call',
+          toolCallId: crypto.randomUUID(),
+          toolName,
+          input: JSON.stringify(compare ? { guests: step } : script.args),
+        }
       : { type: 'text', text: script.reply ?? JSON.stringify(script.priceOnly ? value.totalJPY : value) };
     return {
       content: [part],
@@ -92,6 +107,16 @@ const thread = id ? agent.thread({ id }) : agent.thread();
 async function request() {
   if (script) {
     const result = await thread.run(script.question, { context });
+    assert.equal(result.actionStatus, undefined);
+    if (script.compare) {
+      const change = script.tool === 'update';
+      assert.deepEqual([step, reviews, currentReads], [5, change ? 5 : 4, change ? 1 : 0]);
+      if (!change) {
+        assert.equal(result.finishReason, 'max_steps');
+        assert.equal(result.text, null);
+        return [result.threadId, result.finishReason];
+      }
+    }
     if (result.interrupt) return [result.threadId, result.interrupt.interruptId, result.interrupt.changes];
     assert.equal(result.finishReason, 'completed', JSON.stringify(result));
     return [result.threadId, script.reply ? result.text : JSON.parse(result.text)];

@@ -122,8 +122,20 @@ Rust records completed question and answer pairs and the authorized catalog. App
 - Rust owns single-turn progression, correction after rejection, duplicate read suppression and stopping after five generation requests. When actions are available, a final answer based only on reviewed ordinary reads skips a second check. Estimates and replies without tool evidence (including greetings) still undergo review for unsupported completion claims. Review is fallible. Only a verified receipt sets the action status. Each proposed read must pass input validation and review. Only accepted results become evidence.
 - The host owns identity and business authorization. Resolve trusted context for every request. Use a scoped service that enforces its own access rules. An enabled predicate controls visibility and is checked again around execution. MCP requires an explicit grant for every registered tool. Optional OAuth middleware connects to the issuer’s verifier.
 - The tests exercise legacy and 2026-07-28 Streamable HTTP clients, including private read revocation, bad inputs, array output and object output. The MCP change tests also cover host approval, rejection, changed terms, revoked access and lost replies. They do not implement a complete authorization server or certify every protocol feature.
-- The store uses the new snapshot format. No migration from previous SDK versions is included. The runtime keeps up to 32 complete question and answer pairs within 16 KiB and drops oldest pairs first. Oversized evidence stops the turn.
+- The store uses the new snapshot format. No migration from previous SDK versions is included. See [paging and conversation limits](#paging-and-conversation-limits).
 - [test/cases.json](test/cases.json) supplies the same scripted provider steps and expected service calls to both bindings. This measures control flow and forbidden dispatches. Live model accuracy, billed tokens and latency remain unmeasured.
+
+## Paging and conversation limits
+
+For a count or total, let the app calculate it. To browse, expose a normal read tool returning `{ items, nextCursor }` through its public result schema. Validate the cursor and access to each page in the app. See the [TypeScript](test/agent.mjs) and [Python](test/agent.py) examples.
+
+A turn allows five generations. Four page reads leave one generation for an answer if no corrections were needed. A fifth read or estimate stops with `max_steps` before review or execution. A proposed change can still go through review and preview for human approval. Accumulated evidence can hit `limit` earlier because the serialized runtime command must fit in 16 KiB before prior conversation is attached.
+
+Only questions and final replies carry into later turns. Tool results and cursors do not carry over automatically. The runtime drops oldest pairs first to fit 32 pairs and 16 KiB of serialized history, without summarizing. The latest action receipt is an exception. The runtime can drop its question and keep the receipt even if the serialized history still exceeds 16 KiB. Pending approvals are stored separately. Scope storage to the guest and resource even when the same tools are available. Recheck important facts with the service. Generated text can incorrectly claim success after a read.
+
+## Observing calls
+
+Wrap `run`, `resume` and `restore` in the host's tracer. Record the operation, finish reason and reported token count. Use `onProgress` or `on_progress` for generation, review and read events. These events do not time writes or recovery. Keep user data out of traces. Isolate exporter failures inside the observer. A throwing progress callback interrupts the operation.
 
 ## App HTTP endpoint
 

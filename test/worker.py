@@ -42,7 +42,10 @@ def confirmation(guests):
 class Booking:
     can_change = not mode.endswith("revoked")
 
+    reads = 0
+
     def current(self):
+        self.reads += 1
         return db.execute("SELECT version, guests FROM booking ORDER BY version DESC LIMIT 1").fetchone()
 
     def change(self, guests, revision, key):
@@ -75,13 +78,22 @@ script = json.loads(ids[1]) if mode == "ask" else None
 
 
 class Model:
+    step = reviews = 0
+
     def generate(self, question, *, history, **kwargs):
         assert script
+        self.step += 1
+        if script.get("absent"):
+            assert script["absent"] not in json.dumps(history)
         if script.get("prior"):
             assert script["prior"] in json.dumps(history), history
-        if "reply" in script:
+        if script.get("compare") and self.step <= 4:
+            return {"calls": [{"name": "tables", "args": {"guests": self.step}}]}
+        if "reply" in script and not script.get("tool"):
             return {"text": script["reply"]}
-        if history and "result" in history[-1]:
+        if history and "result" in history[-1] and not script.get("compare"):
+            if "reply" in script:
+                return {"text": script["reply"]}
             result = history[-1]["result"]
             return {"text": json.dumps(result["totalJPY"] if script["priceOnly"] else result)}
         assert script["tool"] in kwargs["tools"], kwargs["tools"]
@@ -89,15 +101,24 @@ class Model:
 
     def review(self, *args, **kwargs):
         assert script
+        self.reviews += 1
         return "accept"
 
 
 async def request():
     context = Booking()
-    agent = Agent(Model() if script else None, tools=booking_tools, storage=storage, version="booking-v1")
+    model = Model() if script else None
+    agent = Agent(model, tools=booking_tools, storage=storage, version="booking-v1")
     thread = agent.thread(id=ids[0] if ids and ids[0] else None)
     if script:
         result = await thread.run(script["question"], context=context)
+        assert result.action_status is None
+        if script.get("compare"):
+            change = script["tool"] == "update"
+            assert (model.step, model.reviews, context.reads) == (5, 5 if change else 4, int(change))
+            if not change:
+                assert result.finish_reason == "max_steps" and result.text is None
+                return [result.thread_id, result.finish_reason]
         if result.interrupt:
             return [result.thread_id, result.interrupt.id, result.interrupt.preview["changes"]]
         assert result.finish_reason == "completed", result

@@ -74,5 +74,27 @@
     "steps": [["booking", { "context": { "allowed": true } }], "Invalid request"],
     "text": "Invalid request",
     "calls": []
+  },
+  {
+    "question": "List the first four items.",
+    "steps": [
+      ["page", { "cursor": "p1" }],
+      "accept",
+      "$next",
+      "accept",
+      "$next",
+      "accept",
+      "$next",
+      "accept",
+      "$items"
+    ],
+    "text": "1,2,3,4",
+    "calls": ["p1", "p2", "p3", "p4"]
+  },
+  {
+    "question": "List the first five items.",
+    "steps": [["page", { "cursor": "p1" }], "accept", "$next", "accept", "$next", "accept", "$next", "accept", "$next"],
+    "stop": "max_steps",
+    "calls": ["p1", "p2", "p3", "p4"]
   }
 ]

@@ -118,6 +118,10 @@ impl Session {
         })
     }
 
+    pub(super) fn is_action(&self, name: &str) -> bool {
+        self.actions.contains_key(name)
+    }
+
     fn preview_target<'a>(&self, name: &'a str) -> Option<&'a str> {
         name.strip_prefix("preview_")
             .filter(|n| self.actions.get(*n) == Some(&true))
@@ -207,8 +211,7 @@ impl Turn {
             let Some(name) = call["name"].as_str() else {
                 return conflict();
             };
-            if input["fresh"] != true || !s.actions.contains_key(name) || !call["args"].is_object()
-            {
+            if input["fresh"] != true || !s.is_action(name) || !call["args"].is_object() {
                 return conflict();
             }
             if call.to_string().len() > super::LIMIT {
@@ -259,7 +262,7 @@ impl Turn {
             {
                 json!({"status":status,"complete":s.row.history.last().map(|h| &h[1])})
             }
-            Some(Action::Claimed { id, name, .. }) if restore && s.actions.contains_key(name) => {
+            Some(Action::Claimed { id, name, .. }) if restore && s.is_action(name) => {
                 // Only restore can request a receipt. A repeated click never reclaims a write.
                 self.phase = Phase::Outcome;
                 json!({"lookup":name,"idempotencyKey":id})
@@ -273,7 +276,7 @@ impl Turn {
     pub(super) fn dispatch(&mut self, call: Value) -> Value {
         if let Some(s) = &self.session {
             let name = call["name"].as_str().unwrap_or_default();
-            let target = if s.actions.contains_key(name) {
+            let target = if s.is_action(name) {
                 Some(name)
             } else {
                 s.preview_target(name)
@@ -390,6 +393,21 @@ mod tests {
     fn terms() -> Value {
         json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4}},"warnings":["fee"],"private":"hidden"})
     }
+    #[test]
+    fn final_generation_still_checks_answers_and_actions_without_chat_estimates() {
+        for proposal in [
+            json!({"text":"Booked!"}),
+            json!({"calls":[{"name":"book","args":{}}]}),
+        ] {
+            let mut turn = Turn::new();
+            turn.advance(request());
+            for _ in 0..4 {
+                assert!(turn.advance(Value::Null).get("generate").is_some());
+            }
+            assert!(turn.advance(proposal).get("review").is_some());
+        }
+    }
+
     fn pending() -> Value {
         let mut turn = Turn::new();
         turn.advance(request());

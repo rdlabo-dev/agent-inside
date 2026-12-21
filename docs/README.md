@@ -54,5 +54,6 @@ The [restart tests](../test/journey.py) stop the app before and after a write, t
 
 - [Model connections, images and typed replies](models.md)
 - [Protect MCP and approve changes](mcp.md)
+- [Page through results and understand conversation limits](../BUILD.md#paging-and-conversation-limits)
 - [Serve chat over HTTP](../BUILD.md#app-http-endpoint)
 - [Differences from the previous SDK](migration.md)

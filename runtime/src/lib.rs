@@ -136,10 +136,16 @@ impl Turn {
                     return json!({"complete":text});
                 }
                 if let Some([call]) = input["calls"].as_array().map(Vec::as_slice)
-                    && call["name"].is_string()
+                    && let Some(name) = call["name"].as_str()
                     && call["args"].is_object()
                     && input.get("text").is_none()
                 {
+                    // Only an action can reach approval without another generation.
+                    if self.remaining == 0
+                        && !self.session.as_ref().is_some_and(|s| s.is_action(name))
+                    {
+                        return json!({"stop":"max_steps"});
+                    }
                     if self.history.iter().any(|e| e["call"] == *call) {
                         return self.generate("already answered");
                     }

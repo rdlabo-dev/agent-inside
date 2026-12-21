@@ -1,7 +1,7 @@
 import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 
-export const calls: number[] = [];
+export const calls: (number | string)[] = [];
 export const tables = tool({
   description: 'Find available times and total price tonight',
   enabled: true,
