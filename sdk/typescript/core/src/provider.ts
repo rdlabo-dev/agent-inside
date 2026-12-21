@@ -4,7 +4,7 @@ import { prepareDecision } from './decisions.js';
 import type { z } from 'zod';
 import type { JSONSchema7 } from 'json-schema';
 import type { LanguageModelV4Prompt, LanguageModelV4 } from '@ai-sdk/provider';
-import type { Image, Entry, Inference, Catalog, Model, Reviewer } from './types.js';
+import type { ModelTool, Image, Entry, Inference, Catalog, Model, Reviewer } from './types.js';
 
 function prompt(system: string, question: string, history: Entry[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
@@ -38,6 +38,21 @@ function jsonBytes(value: unknown) {
   return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
+function inputSchema(tool: ModelTool) {
+  return tool.inputSchema.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7;
+}
+
+function reviewDescription(visible: Catalog, name: string, fields?: string[]) {
+  const tool = visible.get(name)!;
+  const reads = tool.read ? [...visible].filter(([, entry]) => entry.read) : [];
+  const facts = {
+    fields,
+    input: inputSchema(tool),
+    reads: reads.length > 1 ? reads.map(([id, entry]) => [id, inputSchema(entry), entry.outputSchema()]) : [],
+  };
+  return tool.description + loadTurn().review_context(JSON.stringify(facts));
+}
+
 export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? model) {
   return function prepare(
     cmd: Inference,
@@ -52,7 +67,7 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
     if ('review' in cmd) {
       const proposal =
         'name' in cmd.proposal
-          ? { proposal: cmd.proposal, description: visible.get(cmd.proposal.name)!.description }
+          ? { proposal: cmd.proposal, description: reviewDescription(visible, cmd.proposal.name, cmd.fields) }
           : cmd.proposal;
       messages.push({ role: 'user', content: [{ type: 'text', text: JSON.stringify(proposal) }] });
     } else {
@@ -63,12 +78,14 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
           schema: output.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
         };
       }
-      options.tools = [...visible].map(([name, tool]) => ({
-        type: 'function',
-        name,
-        description: loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema())),
-        inputSchema: tool.inputSchema.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
-      }));
+      options.tools = cmd.answerOnly
+        ? []
+        : [...visible].map(([name, tool]) => ({
+            type: 'function',
+            name,
+            description: loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema())),
+            inputSchema: inputSchema(tool),
+          }));
     }
     // Measure only the selected provider's payload. Rust budgets images separately.
     const provider = 'review' in cmd ? reviewer : model;
@@ -105,6 +122,20 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
   };
 }
 
+// Zod clones composite inputs. Compare their JSON structure without serializing transformed values.
+function unchanged(raw: unknown, parsed: unknown): boolean {
+  if (Object.is(raw, parsed)) return true;
+  if (!raw || !parsed || typeof raw !== 'object' || typeof parsed !== 'object') return false;
+  if (Array.isArray(raw) !== Array.isArray(parsed) || Object.getPrototypeOf(raw) !== Object.getPrototypeOf(parsed))
+    return false;
+  return (
+    Object.keys(raw).length === Object.keys(parsed).length &&
+    Object.entries(raw).every(
+      ([key, value]) => Object.hasOwn(parsed, key) && unchanged(value, (parsed as Record<string, unknown>)[key]),
+    )
+  );
+}
+
 function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV4['doGenerate']>>, visible: Catalog) {
   const reason = result.finishReason?.unified;
   if (reason && reason !== 'stop' && !('generate' in cmd && reason === 'tool-calls')) return null;
@@ -121,7 +152,7 @@ function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV
         .map(part => part.text)
         .join(''),
     };
-  if (calls.length !== 1 || calls[0].providerExecuted) return null;
+  if (cmd.answerOnly || calls.length !== 1 || calls[0].providerExecuted) return null;
   const { toolName: name, input: raw } = calls[0];
   let args: unknown;
   try {
@@ -129,5 +160,10 @@ function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV
   } catch {
     return null;
   }
-  return visible.get(name)?.inputSchema.safeParse(args).success ? { calls: [{ name, args }] } : null;
+  const parsed = visible.get(name)?.inputSchema.safeParse(args);
+  if (!parsed?.success) return null;
+  const fields = Object.entries(args as Record<string, unknown>)
+    .filter(([key, value]) => unchanged(value, parsed.data[key]))
+    .map(([key]) => key);
+  return { calls: [{ name, args }], fields };
 }

@@ -12,9 +12,13 @@ pub(super) struct Guidance {
 }
 
 pub(super) enum Phase {
-    Answer(String),
+    Answer {
+        text: String,
+        repaired: bool,
+    },
     Start,
     Generate,
+    RepairOutput,
     Review(Value),
     Read(Value),
     Preview {
@@ -37,6 +41,7 @@ pub struct Turn {
     pub(super) guidance: Guidance,
     pub(super) session: Option<Session>,
     pub(super) remaining: u8,
+    pub(super) rejected: Vec<Value>,
     pub(super) history: Vec<Value>,
 }
 

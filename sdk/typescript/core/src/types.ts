@@ -84,6 +84,7 @@ type ActionKeys<T> = {
 export type HasKnownAction<T> = string extends keyof T ? false : [ActionKeys<T>] extends [never] ? false : true;
 
 export type ModelTool = {
+  read: boolean;
   description: string;
   inputSchema: z.ZodObject;
   outputSchema: () => unknown;
@@ -143,8 +144,14 @@ export type Image = { mediaType: string; data: Uint8Array };
 export type Entry = { call: Call; result: JSONValue } | { user: string; assistant: string };
 
 export type Inference = (
-  | { generate: string; history: Entry[] }
-  | { review: string; history: Entry[]; criteria: Record<string, string>; proposal: Call | { answer: string } }
+  | { generate: string; history: Entry[]; answerOnly?: boolean }
+  | {
+      review: string;
+      fields?: string[];
+      history: Entry[];
+      criteria: Record<string, string>;
+      proposal: Call | { answer: string };
+    }
 ) & { screen?: string };
 
 export type Catalog = ReadonlyMap<string, ModelTool>;

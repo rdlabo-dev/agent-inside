@@ -2,11 +2,29 @@ import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace as Item
-from typing import TypedDict
+from typing import Annotated, TypedDict
 
 from agent_inside import Agent, tool
 from agent_inside.providers import chat
+from pydantic import Field
 from tools import booking, calls, tables
+
+
+class Party(TypedDict):
+    guests: int
+
+
+@tool()
+def party() -> list[Party]:
+    """Read my party size"""
+    calls.append("party")
+    return [{"guests": 4}]
+
+
+@tool()
+def warehouse() -> int:
+    """Warehouse stock only"""
+    raise AssertionError("Wrong source")
 
 
 class Page(TypedDict):
@@ -15,7 +33,7 @@ class Page(TypedDict):
 
 
 @tool()
-def page(cursor: str) -> Page:
+def page(cursor: Annotated[str, Field(description="Opaque page token")]) -> Page:
     """List items starting at the supplied cursor"""
     calls.append(cursor)
     n = int(cursor[1:])
@@ -36,7 +54,14 @@ async def check(case):
             assert "totalJPY" in definition["description"]
             assert "guests" in definition["parameters"]["properties"]
         else:
-            assert json.loads(messages[-1]["content"])["proposal"]["name"]
+            review = json.loads(messages[-1]["content"])
+            name = review["proposal"]["name"]
+            if name == "party":
+                assert '[["guests"]]' in review["description"]
+                assert "tables" in review["description"] and "totalJPY" in review["description"]
+                assert "booking" not in review["description"]
+            if name == "page":
+                assert "Opaque page token" in review["description"]
             if step == "revoke":
                 context.allowed = False
                 step = "accept"
@@ -47,6 +72,8 @@ async def check(case):
                 if step == "$next"
                 else ",".join(str(i) for p in pages for i in p["items"])
             )
+        if step == "$party":
+            step = ["tables", {"guests": json.loads(messages[-1]["content"])[0]["guests"]}]
         if step == "$result":
             result = json.loads(messages[-1]["content"])
             step = str(result["totalJPY"] if isinstance(result, dict) else result[0])
@@ -61,7 +88,7 @@ async def check(case):
         return Item(choices=[Item(message=reply)])
 
     events = []
-    agent = Agent(chat(create, model="offline"), tools=[tables, booking, page])
+    agent = Agent(chat(create, model="offline"), tools=[tables, booking, page, party, warehouse])
     try:
         result = await agent.run(case["question"], context=context, on_progress=events.append)
     except PermissionError:

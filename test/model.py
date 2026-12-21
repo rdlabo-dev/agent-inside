@@ -40,6 +40,16 @@ async def main():
     assert result.output == {"total": 20000} and result.total_tokens == 9
     assert calls == [4]
     assert (await thread.run("Next")).text == "next"
+    replies = iter(["{}", '{"total":20000}'])
+
+    def repair(**kwargs):
+        reply = next(replies)
+        assert bool(kwargs.get("tools")) == (reply == "{}")
+        return Item(choices=[Item(message=Item(content=reply, tool_calls=[]))])
+
+    fixed = await Agent(chat(repair, model="local"), tools=[tables]).run("price", output=Answer)
+    assert fixed.output == {"total": 20000}
+
     for text in ('{"total":"1"}', "bad", ""):
 
         def invalid(content=text, **kwargs):

@@ -20,6 +20,12 @@ impl Turn {
     }
 
     #[staticmethod]
+    #[pyo3(name = "review_context")]
+    fn py_review_context(input: &str) -> String {
+        Self::review_context(input)
+    }
+
+    #[staticmethod]
     #[pyo3(name = "describe")]
     fn py_describe(description: &str, output: &str) -> String {
         Self::describe(description, output)

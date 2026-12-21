@@ -5,9 +5,27 @@ import { createAgent, tool } from '@agent-inside/core';
 import { tables, booking, calls } from './tools.ts';
 import cases from './cases.json' with { type: 'json' };
 
+const party = tool({
+  description: 'Read my party size',
+  inputSchema: z.object({}),
+  outputSchema: z.array(z.object({ guests: z.int() })),
+  execute() {
+    calls.push('party');
+    return [{ guests: 4 }];
+  },
+});
+const warehouse = tool({
+  description: 'Warehouse stock only',
+  inputSchema: z.object({}),
+  outputSchema: z.int(),
+  execute() {
+    throw Error('Wrong source');
+  },
+});
+
 const page = tool({
   description: 'List items starting at the supplied cursor',
-  inputSchema: z.object({ cursor: z.string() }),
+  inputSchema: z.object({ cursor: z.string().describe('Opaque page token') }),
   outputSchema: z.object({ items: z.array(z.number()), nextCursor: z.string().nullable() }),
   execute({ cursor }) {
     calls.push(cursor);
@@ -35,7 +53,15 @@ for (const { question, steps, text, stop, allowed = true, calls: expected, event
         assert.ok(def.description.includes('totalJPY'));
         assert.ok(def.inputSchema.properties.guests);
       } else {
-        assert.ok(JSON.parse(prompt.at(-1).content[0].text).proposal.name);
+        const { proposal, description } = JSON.parse(prompt.at(-1).content[0].text);
+        assert.ok(proposal.name);
+        if (proposal.name === 'party') {
+          assert.ok(description.includes('[["guests"]]'));
+          assert.match(description, /tables/);
+          assert.match(description, /totalJPY/);
+          assert.doesNotMatch(description, /booking/);
+        }
+        if (proposal.name === 'page') assert.match(description, /Opaque page token/);
         if (step === 'revoke') {
           context.allowed = false;
           step = 'accept';
@@ -45,6 +71,7 @@ for (const { question, steps, text, stop, allowed = true, calls: expected, event
         const pages = prompt.filter(m => m.role === 'tool').map(m => m.content[0].output.value);
         step = step === '$next' ? ['page', { cursor: pages.at(-1).nextCursor }] : pages.flatMap(p => p.items).join(',');
       }
+      if (step === '$party') step = ['tables', { guests: prompt.at(-1).content[0].output.value[0].guests }];
       if (step === '$result') {
         const result = prompt.at(-1).content[0].output.value;
         step = String(result.totalJPY ?? result[0]);
@@ -70,7 +97,7 @@ for (const { question, steps, text, stop, allowed = true, calls: expected, event
     },
   });
   const events = [];
-  const run = createAgent({ model, tools: { tables, booking, page } }).run(question, {
+  const run = createAgent({ model, tools: { tables, booking, page, party, warehouse } }).run(question, {
     context,
     onProgress: stage => events.push(stage),
   });
@@ -159,4 +186,35 @@ assert.equal(generations, 1);
     throw new Error('model failed');
   };
   await assert.rejects(agent.run('Hello', { onProgress }), /model failed/);
+}
+
+// Validation can clone one array and change the meaning of another.
+{
+  const lookup = tool({
+    description: 'Read',
+    inputSchema: z.object({
+      ids: z.array(z.int()).describe('Chosen IDs'),
+      amounts: z
+        .array(z.int())
+        .transform(values => values.map(n => n * 100))
+        .describe('Original units'),
+      count: z.int().default(2).describe('Default count'),
+    }),
+    outputSchema: z.int(),
+    execute: () => 1,
+  });
+  let requests = 0;
+  const model = {
+    async doGenerate({ prompt }) {
+      if (++requests === 1)
+        return { content: [{ type: 'tool-call', toolName: 'lookup', input: '{"ids":[1],"amounts":[2]}' }] };
+      if (requests === 2) {
+        const { description } = JSON.parse(prompt.at(-1).content[0].text);
+        assert.match(description, /Chosen IDs/);
+        assert.doesNotMatch(description, /Original units|Default count/);
+      }
+      return { content: [{ type: 'text', text: requests === 2 ? 'accept' : 'done' }] };
+    },
+  };
+  assert.equal((await createAgent({ model, tools: { lookup } }).run('Read')).text, 'done');
 }

@@ -16,6 +16,7 @@ export function indexTools<C>(tools: Tools<C>) {
     const tool = registered.get(source)!;
     catalog.set(name, {
       tool,
+      read: !actions.has(source),
       description,
       inputSchema: tool.inputSchema,
       outputSchema: () => outputSchema ?? tool.outputSchema.toJSONSchema(),

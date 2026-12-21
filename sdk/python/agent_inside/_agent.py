@@ -223,7 +223,7 @@ class Agent:
                         output = adapter.validate_json(raw, strict=True)
                         value = {"text": adapter.dump_json(output).decode()}
                     except (TypeError, ValueError):
-                        return Result("error")
+                        value = {"invalidOutput": True}
 
     async def _model_step(self, cmd, question, context, infer):
         if "screen" in cmd:
@@ -231,14 +231,23 @@ class Agent:
         history = cmd["history"]
         if any(not self.tools[row["call"]["name"]]._allowed(context) for row in history if "call" in row):
             raise PermissionError("Access denied")
+        visible = dict(self._visible_tools(context))
         if "review" in cmd:
+            from ._turn import Turn
+
             description = "Proposed answer"
             proposal = cmd["proposal"]
             if "name" in proposal:
-                fn = self.tools[proposal["name"]]
-                if not fn._allowed(context):
+                name = proposal["name"]
+                if name not in visible:
                     raise PermissionError("Access denied")
-                description = self._catalog[proposal["name"]]["description"]
+                reads = [key for key in visible if self._catalog[key]["source"] not in self.actions]
+                facts = {"fields": cmd["fields"], "input": visible[name].inputs.model_json_schema(), "reads": []}
+                if name in reads and len(reads) > 1:
+                    for key in reads:
+                        spec = self._spec(key, visible[key])
+                        facts["reads"].append([key, spec["inputSchema"], spec["outputSchema"]])
+                description = self._catalog[name]["description"] + Turn.review_context(json.dumps(facts))
             return await infer(
                 self.reviewer.review,
                 question,
@@ -249,14 +258,16 @@ class Agent:
                 **({"criteria": cmd["criteria"]} if isinstance(self.reviewer, ChoiceReviewer) else {}),
             )
 
-        visible = dict(self._visible_tools(context))
+        if cmd.get("answerOnly"):
+            visible = {}
         specs = {name: self._spec(name, fn) for name, fn in visible.items()}
         value = await infer(self.model.generate, question, tools=specs, system=cmd["generate"], history=history)
         if isinstance(value, dict) and "calls" in value:
             try:
                 (call,) = value["calls"]
-                visible[call["name"]].inputs.model_validate(call["args"])
-                return {"calls": [{"name": call["name"], "args": call["args"]}]}
+                parsed = visible[call["name"]].inputs.model_validate(call["args"])
+                fields = [key for key, raw in call["args"].items() if getattr(parsed, key, None) == raw]
+                return {"calls": [{"name": call["name"], "args": call["args"]}], "fields": fields}
             except (ValueError, TypeError, KeyError):
                 return None
         return value

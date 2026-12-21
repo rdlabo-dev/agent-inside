@@ -133,9 +133,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
           }
           if (cmd.history.some(row => 'call' in row && !catalog.get(row.call.name)?.tool.allowed(context)))
             throw new Error('Access denied');
-          if ('review' in cmd && 'name' in cmd.proposal && !catalog.get(cmd.proposal.name)?.tool.allowed(context))
+          const visible = new Map(visibleTools(context));
+          if ('review' in cmd && 'name' in cmd.proposal && !visible.has(cmd.proposal.name))
             throw new Error('Access denied');
-          const visible = 'generate' in cmd ? new Map(visibleTools(context)) : catalog;
           if (!prepare) throw new Error('Unexpected inference');
           const request = prepare(cmd, question, visible, {
             images,
@@ -156,7 +156,8 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
               output = controls.output.parse(JSON.parse(response.text));
               response.text = JSON.stringify(output);
             } catch {
-              return { finishReason: 'error', text: null };
+              input = { invalidOutput: true };
+              continue;
             }
           }
           input = response;
