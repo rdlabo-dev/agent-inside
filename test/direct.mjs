@@ -46,21 +46,26 @@ await assert.rejects(bad({}));
     current: () => ({ version: 1, guests: 2 }),
     change(guests, revision, key) {
       assert.equal(revision, '1');
-      assert.ok(key);
+      assert.equal(key, offer.actionId);
       writes.push(guests);
       return { status: 'completed', text: 'Updated' };
     },
   };
   const options = { tools: bookingTools, storage, version: '1' };
   const offer = await createAgent(options).run({ name: 'update', args: edited }, { context });
+  assert.ok(offer.actionId);
   assert.deepEqual(offer.interrupt.changes.guests, { before: 2, after: 3 });
   const reopened = createAgent(options).thread({ id: offer.threadId });
   const pending = await reopened.restore({ context });
   assert.deepEqual(pending.interrupt, offer.interrupt);
+  assert.equal(pending.actionId, offer.actionId);
   assert.deepEqual(writes, []);
-  const decision = { interruptId: pending.interrupt.interruptId, approved: true };
+  const decision = { actionId: pending.actionId, approved: true };
   for (let click = 0; click < 2; click++) {
-    assert.equal((await reopened.resume(decision, { context })).actionStatus, 'completed');
+    const result = await reopened.resume(decision, { context });
+    assert.equal(result.actionStatus, 'completed');
+    assert.equal(result.actionId, offer.actionId);
   }
+  assert.equal((await reopened.restore({ context })).actionId, offer.actionId);
   assert.deepEqual(writes, [3]);
 }

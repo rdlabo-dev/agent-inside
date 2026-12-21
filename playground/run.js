@@ -90,12 +90,13 @@ export function createSession(id, provider) {
     ...(id === 'walkthrough' ? { storage, version: '1' } : {}),
   });
   const thread = agent.thread();
+  let actionId;
   return demoSession(demo, provider, async (question, call) => {
     const trace = { model: [], reviews: [], events: [] };
     turn = { trace, question, ...call, attempt: 0 };
     const start = performance.now();
     const result = call.decline
-      ? await thread.resume({ interruptId: (await thread.restore()).interrupt.interruptId, approved: false })
+      ? await thread.resume({ actionId, approved: false })
       : await thread.run(question, {
           context: demo.context,
           tokenBudget: call.exhausted ? 0 : 12000,
@@ -103,6 +104,7 @@ export function createSession(id, provider) {
           onProgress: stage => trace.events.push({ type: stage + '.started' }),
         });
     if (result.interrupt) {
+      actionId = result.actionId;
       const { summary, changes } = result.interrupt;
       trace.result = { summary, changes };
       trace.events.push({ type: 'approval.required', name: call.name });

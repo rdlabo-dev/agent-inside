@@ -26,14 +26,14 @@ class Receipt(TypedDict):
     text: str
 
 
-def lookup(*, context, idempotency_key):
-    return context.receipt(idempotency_key)
+def lookup(*, context, action_id):
+    return context.receipt(action_id)
 
 
 @tool(enabled=lambda booking: booking.can_change, preview_in_chat=preview, reconcile=lookup)
-def update(guests: int, *, context, expected_version, idempotency_key) -> Receipt:
+def update(guests: int, *, context, expected_version, action_id) -> Receipt:
     """Change the number of guests on the selected booking"""
-    return context.change(guests, expected_version, idempotency_key)
+    return context.change(guests, expected_version, action_id)
 
 
 class Current(TypedDict):

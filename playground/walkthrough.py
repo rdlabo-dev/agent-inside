@@ -27,7 +27,7 @@ def quote(sku: str, *, context):
 
 
 @tool(enabled=True, preview_in_chat=quote, reconcile=lambda **_: "not_executed")
-def reserve(sku: str, *, context, expected_version, idempotency_key) -> Stock:
+def reserve(sku: str, *, context, expected_version, action_id) -> Stock:
     """Reserve a bottle"""
     raise RuntimeError("This walkthrough never writes")
 

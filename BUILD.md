@@ -75,12 +75,13 @@ const offer = await thread.run('Go ahead.', { context })
 
 // On reopening, after the host authorizes the saved ID for this guest
 const reopened = agent.thread({ id: thread.id })
-const state = await reopened.restore({ context })
+let result = await reopened.restore({ context })
 
-// From a guest's explicit decision on the displayed interrupt
-async function onClick(interruptId: string, approved: boolean) {
-  return reopened.resume({ interruptId, approved }, { context })
+if (result.interrupt) {
+  const approved = await confirmInApp(result.interrupt)
+  result = await reopened.resume({ actionId: result.actionId, approved }, { context })
 }
+if (result.actionStatus === 'completed') await context.receipt(result.actionId)
 ```
 
 ### Python
@@ -96,24 +97,31 @@ quote = await thread.run("What if I changed my booking to four?", context=contex
 offer = await thread.run("Go ahead.", context=context)
 
 reopened = agent.thread(id=thread.id)
-state = await reopened.restore(context=context)
+result = await reopened.restore(context=context)
 
-async def on_click(interrupt_id, approved):
-    return await reopened.resume(interrupt_id=interrupt_id, approved=approved, context=context)
+if result.interrupt:
+    approved = await confirm_in_app(result.interrupt)
+    result = await reopened.resume(action_id=result.action_id, approved=approved, context=context)
+if result.action_status == "completed":
+    context.receipt(result.action_id)
 ```
+
+The app supplies the confirmation UI. Bind each button to the action ID from the displayed result. Never fetch a newer ID on click. When `restore` returns a completed action, look up its receipt the same way. The ID alone does not establish success. The next saved turn replaces the previous decision.
+
+In Python actions, `action_id` is a keyword-only host argument alongside `context` and `expected_version`. Give a separate business field a distinct name in the tool and map it to the existing function.
 
 ### What the host guarantees
 
 - Use a fresh, authenticated context for each call. Scope the store and service to the authorized guest and resource. An ID and a matching tool list cannot establish identity.
 - An action needs an exclusive thread lock, durable storage and a contract version. Change that version when the meaning of a stored operation changes. TypeScript uses `withLock`, `load` and `save`. Python uses an async context manager yielding a row with `load` and `save`. Each save must commit before it returns, even if a later step crashes. The SQLite fixtures separate the lock from the data transaction.
 - Show the full interrupt, including warnings and expiry. The runtime sets a 15-minute deadline. Approval repeats the preview and compares revision, summary, changes and warnings. Changed terms require a fresh interrupt. A refusal closes the offer without dispatch.
-- The business service must check current authority and the expected revision and enforce uniqueness of the operation key atomically. A successful callback must mean a committed change. Return `{status: "version_conflict"}` only if the service has ruled out any effect. Other ambiguous failures must raise. Success values are checked against the action's output schema.
-- Every action supplies `reconcile` to look up a receipt using the original key. Report `completed` only with a matching receipt or `not_executed` only when the original operation can never commit. Missing or inconclusive evidence leaves the thread blocked with `outcome_unknown`. A crash after the claim and before dispatch can also require service-side resolution. Opening a thread never issues a second write.
+- The business service must check current authority and the expected revision and enforce uniqueness of the action ID atomically. A successful callback must mean a committed change. Return `{status: "version_conflict"}` only if the service has ruled out any effect. Other ambiguous failures must raise. Success values are checked against the action's output schema.
+- Every action supplies `reconcile` to look up a receipt using the same action ID. Report `completed` only with a matching receipt or `not_executed` only when the original operation can never commit. Missing or inconclusive evidence leaves the thread blocked with `outcome_unknown`. A crash after the claim and before dispatch can also require service-side resolution. Opening a thread never issues a second write.
 - Restore returns the same result type as run and resume. Show the interrupt when present. A thread conflict means the saved state could not be reopened. Check the owner, authorized tools and contract version before using the original service to resolve the operation. An empty result cannot prove success. Check `actionStatus` or `action_status` for the confirmed decision. Opening the thread again repeats the last authorized receipt until a new turn replaces it. To show a public confirmation, return the same `{ status: 'completed', text }` receipt from execution and reconciliation. Both paths validate the receipt against the same output schema before publishing its text. Include both fields in that schema. Other successful results receive a generic confirmation. This message becomes part of the dialogue, so exclude private data. A repeated identical decision can return the most recent receipt. A stale or opposite decision cannot write.
 
 ### Stored state and tests
 
-Rust records completed question and answer pairs and the authorized catalog. Approval adds the current question, operation key, call, terms and expiry. Before dispatch the operation retains just its state, key, name and question. The question becomes part of the dialogue at resolution. Only the last decision key and status are needed for redelivery.
+Rust records completed question and answer pairs and the authorized catalog. Approval adds the current question, action ID, call, terms and expiry. Before dispatch the operation retains just its state, ID, name and question. The question becomes part of the dialogue at resolution. Only the last action ID and status are needed for redelivery.
 
 [test/journey.py](test/journey.py) starts a fresh process for each request. It counts service attempts separately from commits, forces process exits before and after the durable claim and service write, and checks conversation continuity after recovery. The lost reply and updated quote scenarios also switch languages for the decision and return to the original binding for restoration.
 
@@ -141,7 +149,7 @@ Wrap `run`, `resume` and `restore` in the host's tracer. Record the operation, f
 
 Use one authenticated POST route. In TypeScript return `agent.handle(request, { context })`. In Python await `agent.handle(scope, receive, send, context=context)` from an ASGI HTTP route. Authorize each thread against the current owner in the scoped store before loading it. The host owns authentication and CSRF protection. Reopening across requests requires storage.
 
-Send JSON with `{ "question": "A table for four?" }`. Use the returned `threadId` with the next question. If a first request stops before saving anything, retry without an ID. Reopen with `{ "threadId": "...", "restore": true }` or submit the displayed choice with `{ "threadId": "...", "interruptId": "...", "approved": true }`. Clients cannot supply context or spending limits. Request `text/event-stream` for progress followed by a result. Disconnecting stops waiting for the answer. In Fetch, cancellation before dispatch prevents the write. Once execution starts, the server still records its receipt. Always restore an uncertain write before offering another change.
+Send JSON with `{ "question": "A table for four?" }`. Use the returned `threadId` with the next question. If a first request stops before saving anything, retry without an ID. Reopen with `{ "threadId": "...", "restore": true }` or submit the displayed choice with `{ "threadId": "...", "actionId": "...", "approved": true }`. JSON and SSE expose the action ID only with a pending interrupt, at the top level. Clients cannot supply context or spending limits. Request `text/event-stream` for progress followed by a result. Disconnecting stops waiting for the answer. In Fetch, cancellation before dispatch prevents the write. Once execution starts, the server still records its receipt. Always restore an uncertain write before offering another change.
 
 Rust limits questions to 16 KiB and serialized model requests to 64 KiB before adding image parts. Images have a separate limit of 16 files and 4 MiB combined per turn. See [models](docs/models.md).
 

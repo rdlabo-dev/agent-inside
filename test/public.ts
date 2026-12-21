@@ -25,8 +25,10 @@ import type { ThreadStorage } from '@agent-inside/core';
 declare const storage: ThreadStorage;
 declare const guest: Parameters<typeof bookingTools.booking>[1]['context'];
 const saved = createAgent({ model, tools: bookingTools, storage, version: '1' }).thread();
-saved.run('Change my booking', { context: guest });
-saved.resume({ interruptId: 'abc', approved: true }, { context: guest });
+const offer = await saved.run('Change my booking', { context: guest });
+if (offer.interrupt) saved.resume({ actionId: offer.actionId, approved: true }, { context: guest });
+if (offer.actionStatus === 'completed') offer.actionId.toUpperCase();
+saved.resume({ actionId: 'abc', approved: true }, { context: guest });
 saved.restore({ context: guest });
 // @ts-expect-error the chat action cannot be invoked like a read
 bookingTools.update({ guests: 4 });
@@ -65,7 +67,7 @@ direct.run({ name: 'update', args: { guests: 3 } });
 // @ts-expect-error no model is configured
 direct.run('Change to four', { context: guest });
 // @ts-expect-error a read-only thread cannot approve changes
-agent.thread().resume({ interruptId: 'id', approved: true }, { context: { allowed: true } });
+agent.thread().resume({ actionId: 'id', approved: true }, { context: { allowed: true } });
 // @ts-expect-error a thread owns its history
 saved.run('again', { context: guest, prior: [] });
 const draft = await createAgent({ model }).run('Add two guests', {

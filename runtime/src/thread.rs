@@ -20,9 +20,8 @@ impl Terms {
         result
     }
 
-    fn interrupt(&self, id: &str, expires: u64) -> Value {
+    fn interrupt(&self, expires: u64) -> Value {
         let mut out = self.public();
-        out["interruptId"] = json!(id);
         out["expiresAt"] = json!(expires);
         out
     }
@@ -188,7 +187,10 @@ impl Session {
             _ => return conflict(),
         };
         self.question = question;
-        self.row.action = Some(Action::Receipt { id, status });
+        self.row.action = Some(Action::Receipt {
+            id: id.clone(),
+            status,
+        });
         let text = match status {
             Status::Completed => public
                 .filter(|s| !s.trim().is_empty() && s.len() <= 4096)
@@ -198,6 +200,7 @@ impl Session {
         };
         let mut result = self.finish(text);
         result["status"] = json!(status);
+        result["actionId"] = json!(id);
         result
     }
 }
@@ -245,7 +248,7 @@ impl Turn {
             Some("restore") => None,
             Some("resume") => {
                 let (Some(id), Some(approved)) = (
-                    decision["interruptId"].as_str(),
+                    decision["actionId"].as_str(),
                     decision["approved"].as_bool(),
                 ) else {
                     return conflict();
@@ -267,10 +270,10 @@ impl Turn {
                 terms,
                 ..
             }) if *expires > now && call["name"].as_str().is_some_and(|name| s.is_action(name)) => {
-                let Some((interrupt_id, approved)) = decision else {
-                    return json!({"interrupt":terms.interrupt(id, *expires)});
+                let Some((action_id, approved)) = decision else {
+                    return json!({"interrupt":terms.interrupt(*expires),"actionId":id});
                 };
-                if interrupt_id != id {
+                if action_id != id {
                     return conflict();
                 }
                 if !approved {
@@ -283,16 +286,16 @@ impl Turn {
                 json!({"preview":call})
             }
             Some(Action::Receipt { id, status })
-                if decision.is_none_or(|(interrupt_id, approved)| {
-                    interrupt_id == id && approved == (*status != Status::Declined)
+                if decision.is_none_or(|(action_id, approved)| {
+                    action_id == id && approved == (*status != Status::Declined)
                 }) =>
             {
-                json!({"status":status,"complete":s.row.history.last().map(|h| &h[1])})
+                json!({"actionId":id,"status":status,"complete":s.row.history.last().map(|h| &h[1])})
             }
             Some(Action::Claimed { id, name, .. }) if decision.is_none() && s.is_action(name) => {
                 // Only restore can request a receipt. A repeated click never reclaims a write.
                 self.phase = Phase::Outcome;
-                json!({"lookup":name,"idempotencyKey":id})
+                json!({"lookup":name,"actionId":id})
             }
             Some(Action::Claimed { .. }) => conflict(),
             _ if decision.is_none() => json!({"empty":true}),
@@ -369,7 +372,7 @@ impl Turn {
             }
         }
         let expires = now + APPROVAL_MS;
-        let interrupt = terms.interrupt(&s.next_id, expires);
+        let interrupt = terms.interrupt(expires);
         s.row.action = Some(Action::Pending {
             id: s.next_id.clone(),
             question: std::mem::take(&mut s.question),
@@ -377,7 +380,7 @@ impl Turn {
             terms,
             expires,
         });
-        json!({"save":s.row,"interrupt":interrupt})
+        json!({"save":s.row,"interrupt":interrupt,"actionId":s.next_id})
     }
 
     pub(super) fn claimed(
@@ -398,7 +401,7 @@ impl Turn {
             return s.resolve(Status::NotExecuted, None);
         }
         self.phase = Phase::Outcome;
-        json!({"execute":call,"expectedVersion":revision,"idempotencyKey":id})
+        json!({"execute":call,"expectedVersion":revision,"actionId":id})
     }
 
     pub(super) fn outcome(&mut self, input: Value) -> Value {
@@ -455,7 +458,7 @@ mod tests {
         open["fresh"] = json!(false);
         open["op"] = json!("resume");
         open["nextId"] = json!("two");
-        open["decision"] = json!({"approved":true,"interruptId":"one"});
+        open["decision"] = json!({"approved":true,"actionId":"one"});
         open
     }
 
@@ -478,7 +481,7 @@ mod tests {
             ("/version", json!("2")),
             ("/tools", json!([])),
             ("/actions", json!({})),
-            ("/decision/interruptId", json!("old")),
+            ("/decision/actionId", json!("old")),
             ("/decision/approved", json!("true")),
             ("/op", json!("run")),
         ] {
@@ -501,7 +504,7 @@ mod tests {
             let mut new = terms();
             new[field] = value;
             let changed = turn.advance(json!({"terms":new,"now":11}));
-            assert_eq!(changed["interrupt"]["interruptId"], "two");
+            assert_eq!(changed["actionId"], "two");
             assert!(changed.get("execute").is_none());
         }
         let mut turn = Turn::new();
@@ -561,7 +564,7 @@ mod tests {
         turn.advance(open.clone());
         let saved = turn.advance(json!({"terms":terms(),"now":15}))["save"].take();
         assert_eq!(
-            turn.advance(json!({"saved":true,"now":16}))["idempotencyKey"],
+            turn.advance(json!({"saved":true,"now":16}))["actionId"],
             "one"
         );
         open["saved"] = saved;
@@ -573,7 +576,7 @@ mod tests {
         let mut recovery = Turn::new();
         assert_eq!(
             recovery.advance(open),
-            json!({"lookup":"book","idempotencyKey":"one"})
+            json!({"lookup":"book","actionId":"one"})
         );
         assert_eq!(
             recovery.advance(json!({"status":"unknown"})),

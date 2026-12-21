@@ -120,15 +120,16 @@ async def request():
                 assert result.finish_reason == "max_steps" and result.text is None
                 return [result.thread_id, result.finish_reason]
         if result.interrupt:
-            return [result.thread_id, result.interrupt.id, result.interrupt.preview["changes"]]
+            return [result.thread_id, result.action_id, result.interrupt.preview["changes"]]
         assert result.finish_reason == "completed", result
         return [result.thread_id, result.text if "reply" in script else json.loads(result.text)]
     if mode.startswith("restore"):
         state = await thread.restore(context=context)
         if state.action_status == "completed":
             assert state.text == "Booking updated for 4"
+            assert db.execute("SELECT guests FROM booking WHERE receipt=?", (state.action_id,)).fetchone()[0] == 4
         if state.interrupt:
-            return [state.interrupt.id, state.interrupt.preview["changes"]]
+            return [state.action_id, state.interrupt.preview["changes"]]
         return state.action_status or (None if state.finish_reason == "completed" else state.finish_reason)
     assert mode in (
         "approve",
@@ -141,12 +142,12 @@ async def request():
         "cancelled",
         "lost",
     )
-    result = await thread.resume(interrupt_id=ids[1], approved=mode != "decline", context=context)
+    result = await thread.resume(action_id=ids[1], approved=mode != "decline", context=context)
     if mode in ("revoked", "stale"):
         assert not result.interrupt and not result.action_status and result.finish_reason == "thread_conflict", result
         return "blocked"
     if result.interrupt:
-        return [result.interrupt.id, result.interrupt.preview["changes"]]
+        return [result.action_id, result.interrupt.preview["changes"]]
     assert result.finish_reason == "completed", result
     return result.action_status
 

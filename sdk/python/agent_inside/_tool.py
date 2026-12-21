@@ -29,9 +29,9 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
         sig = signature(fn)
         params = sig.parameters
         for name, param in params.items():
-            if name == "context" or (quote is not None and name in ("expected_version", "idempotency_key")):
+            if name == "context" or (quote is not None and name in ("expected_version", "action_id")):
                 if param.kind != Parameter.KEYWORD_ONLY:
-                    raise TypeError("context must be keyword-only")
+                    raise TypeError(f"{name} must be keyword-only")
                 continue
             if param.kind not in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.KEYWORD_ONLY):
                 raise TypeError("Expected named arguments")
@@ -43,7 +43,7 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
             return enabled is None or (enabled(context) if callable(enabled) else enabled) is True
 
         if quote is not None:
-            required = {"context", "expected_version", "idempotency_key"}
+            required = {"context", "expected_version", "action_id"}
             if not required.issubset(params):
                 raise TypeError("Missing action parameters")
 
@@ -51,8 +51,8 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
                 output = outputs.validate_python(result, strict=True)
                 return {"status": "completed", "result": outputs.dump_python(output, mode="json")}
 
-            async def lookup(*, context, idempotency_key):
-                receipt = await resolve(reconcile(context=context, idempotency_key=idempotency_key))
+            async def lookup(*, context, action_id):
+                receipt = await resolve(reconcile(context=context, action_id=action_id))
                 if isinstance(receipt, dict):
                     if receipt.get("status") == "completed" and "text" in receipt:
                         return completed(receipt)

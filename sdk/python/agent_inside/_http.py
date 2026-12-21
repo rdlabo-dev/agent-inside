@@ -9,7 +9,7 @@ def parse(body):
     item = json.loads(body)
     if not isinstance(item, dict):
         raise ValueError()
-    for key in ("threadId", "interruptId"):
+    for key in ("threadId", "actionId"):
         if key in item and (not isinstance(item[key], str) or str(UUID(item[key])) != item[key]):
             raise ValueError()
     if set(item) in ({"question"}, {"question", "threadId"}):
@@ -17,7 +17,7 @@ def parse(body):
             return item
     if set(item) == {"threadId", "restore"} and item["restore"] is True:
         return item
-    if set(item) == {"threadId", "interruptId", "approved"} and type(item["approved"]) is bool:
+    if set(item) == {"threadId", "actionId", "approved"} and type(item["approved"]) is bool:
         return item
     raise ValueError()
 
@@ -31,7 +31,8 @@ def wire(result):
     if result.action_status:
         response["actionStatus"] = result.action_status
     if event := result.interrupt:
-        response["interrupt"] = dict(event.preview, interruptId=event.id, expiresAt=event.expires_at)
+        response["actionId"] = result.action_id
+        response["interrupt"] = dict(event.preview, expiresAt=event.expires_at)
     return response
 
 
@@ -89,7 +90,7 @@ async def serve(agent, scope, receive, send, context, **controls):
         elif "restore" in item:
             result = await thread.restore(context=context)
         else:
-            result = await thread.resume(interrupt_id=item["interruptId"], approved=item["approved"], context=context)
+            result = await thread.resume(action_id=item["actionId"], approved=item["approved"], context=context)
         return wire(result)
 
     async def emit(name, data):

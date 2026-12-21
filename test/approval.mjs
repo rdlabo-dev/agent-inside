@@ -35,9 +35,9 @@ const model = {
 const options = { model, tools: { change }, storage, version: '1' };
 const agent = createAgent(options);
 const thread = agent.thread();
-const { interrupt } = await thread.run('Reserve four');
+const { interrupt, actionId } = await thread.run('Reserve four');
 assert.equal(interrupt.changes.guests, 4);
-const decision = { interruptId: interrupt.interruptId, approved: true };
+const decision = { actionId, approved: true };
 await thread.resume(decision);
 assert.deepEqual(writes, [4]);
 const reopened = agent.thread({ id: thread.id });
@@ -77,10 +77,16 @@ assert.equal((await post({ question: 'x'.repeat(17000) })).status, 429);
 assert.equal((await post({ question: 'x'.repeat(66000) })).status, 413);
 const offer = await (await post({ question: 'Reserve five' })).json();
 const id = offer.threadId;
-const resume = { threadId: id, interruptId: offer.interrupt.interruptId, approved: true };
+const resume = { threadId: id, actionId: offer.actionId, approved: true };
 const restored = await (await post({ threadId: id, restore: true })).json();
 assert.deepEqual(restored.interrupt, offer.interrupt);
-assert.equal((await (await post(resume)).json()).text, 'Reserved 5');
+assert.equal(restored.actionId, offer.actionId);
+assert.ok(offer.actionId && !('actionId' in offer.interrupt));
+const committed = await (await post(resume)).json();
+assert.equal(committed.text, 'Reserved 5');
+assert.ok(!('actionId' in committed));
+const replayStream = await post({ threadId: id, restore: true }, {}, true);
+assert.doesNotMatch(await replayStream.text(), /actionId/);
 assert.equal((await (await post({ threadId: id, restore: true })).json()).text, 'Reserved 5');
 assert.equal((await post({ ...resume, approved: false })).status, 409);
 assert.deepEqual(writes, [4, 5]);
@@ -177,7 +183,7 @@ for (const during of ['load', 'claim', 'execute']) {
     signal: controller.signal,
     body: JSON.stringify({
       threadId: offer.threadId,
-      interruptId: offer.interrupt.interruptId,
+      actionId: offer.actionId,
       approved: true,
     }),
   });
@@ -207,11 +213,12 @@ for (const during of ['load', 'claim', 'execute']) {
       }),
     },
   }).thread();
-  const { interrupt } = await recovery.run('Reserve four');
-  await assert.rejects(recovery.resume({ interruptId: interrupt.interruptId, approved: true }), /Lost reply/);
+  const { actionId: lostId } = await recovery.run('Reserve four');
+  await assert.rejects(recovery.resume({ actionId: lostId, approved: true }), /Lost reply/);
   const result = await recovery.restore();
   assert.equal(result.actionStatus, 'completed');
   assert.equal(result.text, 'Action completed.');
+  assert.equal(result.actionId, lostId);
   assert.ok(!rows.get(recovery.id).includes('Private service note'));
   assert.equal(attempts, 1);
 }

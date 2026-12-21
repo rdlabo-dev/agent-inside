@@ -44,7 +44,10 @@ async def main():
 
         yield SimpleNamespace(load=load, save=save)
 
+    displayed = []
+
     def change(guests, expected, key):
+        assert key == displayed[-1]
         assert guests == 4 and expected == str(revision)
         writes.append(key)
         if mode == "lost":
@@ -57,8 +60,10 @@ async def main():
 
     guest = SimpleNamespace(can_change=True, current=lambda: (revision, 2), change=change, receipt=receipt)
 
-    def approve(*, thread_id, interrupt, context):
+    def approve(*, thread_id, action_id, interrupt, context):
         nonlocal revision
+        assert action_id
+        displayed.append(action_id)
         calls.append(thread_id)
         assert context is guest and interrupt.preview["changes"]["guests"]["after"] == 4
         if mode == "changed":
@@ -101,15 +106,15 @@ async def main():
                     )
                 else:
                     assert result.is_error and "Do not retry" in result.content[0].text
-                assert "secret" not in str(result)
+                assert "secret" not in str(result) and displayed[-1] not in str(result)
                 assert len(writes) == {"approve": 1, "lost": 2}.get(mode, 0)
                 if mode in ("lost", "changed"):
                     thread = Agent(None, **options).thread(id=calls[-1])
                     restored = await thread.restore(context=guest)
                     if mode == "lost":
-                        assert restored.action_status == "completed"
+                        assert restored.action_status == "completed" and restored.action_id == displayed[-1]
                     else:
-                        assert restored.finish_reason == "interrupted"
+                        assert restored.finish_reason == "interrupted" and restored.action_id != displayed[-1]
             assert len(writes) == 2
 
 

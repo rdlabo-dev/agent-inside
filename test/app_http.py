@@ -35,9 +35,7 @@ async def main():
         return {"revision": "1", "summary": "Seats?", "changes": {"guests": guests}}
 
     @tool(preview=preview, reconcile=lambda **kw: "completed")
-    def reserve(
-        guests: int = Field(default_factory=lambda: n), *, context, expected_version, idempotency_key
-    ) -> Receipt:
+    def reserve(guests: int = Field(default_factory=lambda: n), *, context, expected_version, action_id) -> Receipt:
         writes.append(guests)
         return {"status": "completed", "text": f"Reserved {guests}"}
 
@@ -78,8 +76,12 @@ async def main():
     key = offer["threadId"]
     restore = {"threadId": key, "restore": True}
     assert (await post(restore))["interrupt"] == offer["interrupt"]
-    decision = {"threadId": key, "interruptId": offer["interrupt"]["interruptId"], "approved": True}
-    assert (await post(decision))["text"] == "Reserved 4"
+    decision = {"threadId": key, "actionId": offer["actionId"], "approved": True}
+    assert offer["actionId"] and "actionId" not in offer["interrupt"]
+    assert (await post(restore))["actionId"] == offer["actionId"]
+    committed = await post(decision)
+    assert committed["text"] == "Reserved 4" and "actionId" not in committed
+    assert b"actionId" not in await post(restore, stream=True)
     assert (await post(restore))["text"] == "Reserved 4"
     await post(dict(decision, approved=False), 409)
     assert writes == [4]
@@ -92,14 +94,14 @@ async def main():
         status: Literal["completed"]
 
     @tool(preview=preview, reconcile=lambda **kw: {"status": "completed", "text": "Private service note"})
-    def reserve(guests: int = 4, *, context, expected_version, idempotency_key) -> StatusOnly:
+    def reserve(guests: int = 4, *, context, expected_version, action_id) -> StatusOnly:
         writes.append(guests)
         raise RuntimeError("Lost reply")
 
     agent = Agent(Model(), tools=[reserve], storage=store, version="2")
     offer = await post({"question": "Reserve four"})
     key = offer["threadId"]
-    await post({"threadId": key, "interruptId": offer["interrupt"]["interruptId"], "approved": True}, 500)
+    await post({"threadId": key, "actionId": offer["actionId"], "approved": True}, 500)
     result = await post({"threadId": key, "restore": True})
     assert result["actionStatus"] == "completed"
     assert result["text"] == "Action completed.", result

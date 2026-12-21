@@ -5,8 +5,12 @@ const id = z.uuid();
 const body = z.union([
   z.strictObject({ question: z.string().trim().min(1), threadId: id.optional() }),
   z.strictObject({ threadId: id, restore: z.literal(true) }),
-  z.strictObject({ threadId: id, interruptId: id, approved: z.boolean() }),
+  z.strictObject({ threadId: id, actionId: id, approved: z.boolean() }),
 ]);
+
+function wire({ finishReason, text, threadId, totalTokens, interrupt, actionId, actionStatus }: Result) {
+  return { finishReason, text, threadId, totalTokens, actionStatus, ...(interrupt && { interrupt, actionId }) };
+}
 
 export async function serve(
   request: Request,
@@ -41,7 +45,7 @@ export async function serve(
     try {
       const result = await dispatch(data, request.signal);
       const status = result.finishReason === 'limit' ? 429 : result.finishReason === 'thread_conflict' ? 409 : 200;
-      return Response.json(result, { status, headers });
+      return Response.json(wire(result), { status, headers });
     } catch {
       return fail(500);
     }
@@ -55,7 +59,7 @@ export async function serve(
           controller.enqueue(new TextEncoder().encode('event: ' + event + '\ndata: ' + JSON.stringify(value) + '\n\n'));
       };
       try {
-        emit('result', await dispatch(data, signal, stage => emit('progress', stage)));
+        emit('result', wire(await dispatch(data, signal, stage => emit('progress', stage))));
       } catch {
         emit('error', { finishReason: 'error' });
       } finally {

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createAgent } from '@agent-inside/core';
 import { bookingTools } from './booking.ts';
 
-const [dir, mode, id, interruptId] = process.argv.slice(2);
+const [dir, mode, id, actionId] = process.argv.slice(2);
 const db = new DatabaseSync(dir + '/app.db');
 // Keep the exclusive lock separate so every snapshot commits before dispatch.
 const lock = new DatabaseSync(dir + '/lock.db');
@@ -60,7 +60,7 @@ const context = {
   },
 };
 
-const script = mode === 'ask' ? JSON.parse(interruptId) : null;
+const script = mode === 'ask' ? JSON.parse(actionId) : null;
 let step = 0;
 const model = new MockLanguageModelV4({
   modelId: 'offline',
@@ -117,14 +117,17 @@ async function request() {
         return [result.threadId, result.finishReason];
       }
     }
-    if (result.interrupt) return [result.threadId, result.interrupt.interruptId, result.interrupt.changes];
+    if (result.interrupt) return [result.threadId, result.actionId, result.interrupt.changes];
     assert.equal(result.finishReason, 'completed', JSON.stringify(result));
     return [result.threadId, script.reply ? result.text : JSON.parse(result.text)];
   }
   if (mode.startsWith('restore')) {
     const state = await thread.restore({ context });
-    if (state.actionStatus === 'completed') assert.equal(state.text, 'Booking updated for 4');
-    if (state.interrupt) return [state.interrupt.interruptId, state.interrupt.changes];
+    if (state.actionStatus === 'completed') {
+      assert.equal(state.text, 'Booking updated for 4');
+      assert.equal(db.prepare('SELECT guests FROM booking WHERE receipt=?').get(state.actionId).guests, 4);
+    }
+    if (state.interrupt) return [state.actionId, state.interrupt.changes];
     return state.actionStatus ?? (state.finishReason === 'completed' ? null : state.finishReason);
   }
   assert.ok(
@@ -140,7 +143,7 @@ async function request() {
       'lost',
     ].includes(mode),
   );
-  const result = await thread.resume({ interruptId, approved: mode !== 'decline' }, { context });
+  const result = await thread.resume({ actionId, approved: mode !== 'decline' }, { context });
   if (mode === 'revoked' || mode === 'stale') {
     assert.ok(
       !result.interrupt && !result.actionStatus && result.finishReason === 'thread_conflict',
@@ -148,7 +151,7 @@ async function request() {
     );
     return 'blocked';
   }
-  if (result.interrupt) return [result.interrupt.interruptId, result.interrupt.changes];
+  if (result.interrupt) return [result.actionId, result.interrupt.changes];
   assert.equal(result.finishReason, 'completed', JSON.stringify(result));
   return result.actionStatus;
 }

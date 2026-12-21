@@ -38,6 +38,24 @@ else:
     raise AssertionError("Invalid output")
 
 
+@tool()
+def read_id(action_id: str) -> str:
+    return action_id
+
+
+assert read_id("business") == "business"
+assert "action_id" not in update.inputs.model_fields
+try:
+
+    @tool(preview=lambda: None, reconcile=lambda: None)
+    def ambiguous(action_id: str, *, context, expected_version) -> str:
+        return action_id
+except TypeError as error:
+    assert "action_id" in str(error)
+else:
+    raise AssertionError("Host arguments must be keyword-only")
+
+
 async def edit_draft():
     def generate(question, *, tools, output, **kwargs):
         assert not tools and "guests" in output["properties"]
@@ -61,20 +79,24 @@ async def edit_draft():
         yield SimpleNamespace(load=load, save=save)
 
     def change(guests, revision, key):
-        assert revision == "1" and key
+        assert revision == "1" and key == offer.action_id
         writes.append(guests)
         return {"status": "completed", "text": "Updated"}
 
     context = SimpleNamespace(can_change=True, current=lambda: (1, 2), change=change)
     options = dict(tools=booking_tools, storage=storage, version="1")
     offer = await Agent(**options).run({"name": "update", "args": edited}, context=context)
+    assert offer.action_id
     assert offer.interrupt.preview["changes"]["guests"] == {"before": 2, "after": 3}
     reopened = Agent(**options).thread(id=offer.thread_id)
     pending = await reopened.restore(context=context)
+    assert pending.action_id == offer.action_id
     assert pending.interrupt == offer.interrupt and writes == []
     for _ in range(2):
-        result = await reopened.resume(interrupt_id=pending.interrupt.id, approved=True, context=context)
+        result = await reopened.resume(action_id=pending.action_id, approved=True, context=context)
         assert result.action_status == "completed"
+        assert result.action_id == offer.action_id
+    assert (await reopened.restore(context=context)).action_id == offer.action_id
     assert writes == [3]
 
 

@@ -47,15 +47,15 @@ Register the same enabled booking action and reads as chat. In addition to the r
 ```ts
 const server = createMcpServer({
   name: 'venue', version: '1', tools, storage,
-  async approve({ threadId, context, ...interrupt }) {
-    return await context.confirmInApp(threadId, interrupt)
+  async approve({ threadId, actionId, context, ...interrupt }) {
+    return await context.confirmInApp(threadId, actionId, interrupt)
   },
 })
 ```
 
 ```python
-async def approve(*, thread_id, interrupt, context):
-    return await context.confirm_in_app(thread_id, interrupt)
+async def approve(*, thread_id, action_id, interrupt, context):
+    return await context.confirm_in_app(thread_id, action_id, interrupt)
 
 app = create_mcp_server("venue", version="1", tools=tools, storage=storage,
     approve=approve, context=authenticated_guest, allowed_hosts=["example.org"])

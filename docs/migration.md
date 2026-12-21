@@ -16,3 +16,7 @@ Resolve pending writes with the original service before switching. Start a new s
 | Framework and deployment examples | Runnable service, HTTP, SQL and MCP cases in [test](../test) and the [Playground](../playground). |
 
 The [earlier source](https://github.com/rdlabo-dev/agent-inside/tree/3d41b0a2198b9227476de00765d27fc3dd6f43ca) includes the retired integrations, evaluation suites and Serverless NestJS example. The [comparison](../BUILD.md#offline-comparison-and-playground) scores observable business calls separately from exact answers. It does not establish live model accuracy.
+
+## Updating an earlier standalone build
+
+Use the top-level `result.actionId` in place of `result.interrupt.interruptId`. Pass `actionId` to `resume` and use it in place of `idempotencyKey` in the tool and receipt lookup. In Python, replace `result.interrupt.id`, `interrupt_id` and `idempotency_key` with `result.action_id` and the `action_id` keyword. The MCP host approval callback receives the ID alongside the preview. Update HTTP clients and handlers together. This rename keeps the standalone storage format.

@@ -8,7 +8,7 @@ import { handlers } from './tool.js';
 import { conversation, type ThreadStorage } from './thread.js';
 import type { Read, Access, Action } from './tool.js';
 
-type Decision = { interruptId: string; approved: boolean };
+type Decision = { actionId: string; approved: boolean };
 type Operation =
   | { op: 'run'; question: string }
   | { op: 'resume'; decision: Decision }
@@ -29,14 +29,15 @@ type RunAccess<C, Options = Controls> = object extends C
   : [options: Options & { context: C }];
 type Command =
   | { preview: Call }
-  | { lookup: string; idempotencyKey: string }
+  | { lookup: string; actionId: string }
   | { claim: true }
-  | { execute: Call; expectedVersion: string; idempotencyKey: string }
-  | { interrupt: Interrupt }
+  | { execute: Call; expectedVersion: string; actionId: string }
+  | { interrupt: Interrupt; actionId: string }
   | { empty: true }
   | Inference
   | { read: Call }
-  | { complete: string; status?: Result['actionStatus'] }
+  | { complete: string; status?: never }
+  | { complete: string; status: NonNullable<Result['actionStatus']>; actionId: string }
   | { stop: 'error' | 'max_steps' | 'limit' | 'thread_conflict' | 'outcome_unknown' };
 
 type AgentOptions<C extends object> = {
@@ -148,7 +149,7 @@ function runtime<C extends object>({ model, decide, tools = {}, storage, version
           if (cmd.save) await session!.save(cmd.save);
           if ('lookup' in cmd) {
             const lookup = action(cmd.lookup, context).reconcile;
-            input = await lookup({ context, idempotencyKey: cmd.idempotencyKey });
+            input = await lookup({ context, actionId: cmd.actionId });
             continue;
           }
           if ('claim' in cmd) {
@@ -158,7 +159,8 @@ function runtime<C extends object>({ model, decide, tools = {}, storage, version
             continue;
           }
           if ('empty' in cmd) return { finishReason: 'completed', text: null };
-          if ('interrupt' in cmd) return { finishReason: 'interrupted', text: null, interrupt: cmd.interrupt };
+          if ('interrupt' in cmd)
+            return { finishReason: 'interrupted', text: null, interrupt: cmd.interrupt, actionId: cmd.actionId };
           if ('preview' in cmd) {
             prepared = await action(cmd.preview.name, context).prepare(cmd.preview.args, context);
             input = { terms: prepared.terms, now: Date.now() };
@@ -169,17 +171,20 @@ function runtime<C extends object>({ model, decide, tools = {}, storage, version
             input = await prepared.commit({
               context,
               expectedVersion: cmd.expectedVersion,
-              idempotencyKey: cmd.idempotencyKey,
+              actionId: cmd.actionId,
             });
             continue;
           }
-          if ('complete' in cmd)
-            return {
-              finishReason: 'completed',
-              text: cmd.complete,
-              ...(output !== undefined && { output }),
-              ...(cmd.status && { actionStatus: cmd.status }),
-            };
+          if ('complete' in cmd) {
+            if (cmd.status)
+              return {
+                finishReason: 'completed',
+                text: cmd.complete,
+                actionStatus: cmd.status,
+                actionId: cmd.actionId,
+              };
+            return { finishReason: 'completed', text: cmd.complete, ...(output !== undefined && { output }) };
+          }
           if ('stop' in cmd) return { finishReason: cmd.stop, text: null };
           if ('read' in cmd) {
             onProgress?.('read');
@@ -256,8 +261,8 @@ function runtime<C extends object>({ model, decide, tools = {}, storage, version
         options && 'prior' in options
           ? Promise.resolve<Result<z.output<O>>>({ finishReason: 'thread_conflict', text: null })
           : (request({ op: 'run', question }, options?.context as C, options) as Promise<Result<z.output<O>>>),
-      resume: ({ interruptId, approved }: Decision, ...[options]: RunAccess<C, { signal?: AbortSignal }>) =>
-        request({ op: 'resume', decision: { interruptId, approved } }, options?.context as C, {
+      resume: ({ actionId, approved }: Decision, ...[options]: RunAccess<C, { signal?: AbortSignal }>) =>
+        request({ op: 'resume', decision: { actionId, approved } }, options?.context as C, {
           signal: options?.signal ?? signal,
         }),
       restore: (...[options]: Access<C>) => request({ op: 'restore' }, options?.context as C),

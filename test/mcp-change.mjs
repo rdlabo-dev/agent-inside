@@ -23,6 +23,7 @@ const context = {
     assert.equal(guests, 4);
     assert.equal(expected, String(revision));
     writes++;
+    assert.equal(key, displayedId);
     savedKey = key;
     if (mode === 'lost') throw new Error('secret');
     return { status: 'completed', text: 'Done' };
@@ -33,7 +34,7 @@ const context = {
   },
 };
 const options = { tools, storage, version: '1' };
-let abort;
+let abort, displayedId;
 const app = createMcpServer({
   ...options,
   name: 'venue',
@@ -41,6 +42,8 @@ const app = createMcpServer({
     calls++;
     assert.equal(offer.changes.guests.after, 4);
     id = offer.threadId;
+    displayedId = offer.actionId;
+    assert.ok(displayedId);
     if (mode === 'cancel') abort.abort();
     if (mode === 'changed') revision++;
     if (mode === 'revoked') context.canChange = false;
@@ -77,6 +80,7 @@ try {
       continue;
     }
     const result = await call();
+    assert.ok(!JSON.stringify(result).includes(displayedId));
     if (mode === 'approve' || mode === 'decline')
       assert.equal(result.structuredContent.status, mode === 'approve' ? 'completed' : 'declined');
     else {
@@ -88,8 +92,13 @@ try {
     if (mode === 'lost' || mode === 'changed') {
       const reopened = createAgent({ ...options, model: {} }).thread({ id });
       const restored = await reopened.restore({ context });
-      if (mode === 'changed') assert.equal(restored.finishReason, 'interrupted');
-      else assert.equal(restored.actionStatus, 'completed');
+      if (mode === 'changed') {
+        assert.equal(restored.finishReason, 'interrupted');
+        assert.notEqual(restored.actionId, displayedId);
+      } else {
+        assert.equal(restored.actionStatus, 'completed');
+        assert.equal(restored.actionId, displayedId);
+      }
     }
   }
   assert.equal(writes, 2);

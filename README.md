@@ -44,7 +44,8 @@ at two. When the guest requests a change, the same pricing function supplies
 the preview they approve. If the price changes before they confirm, Agent
 Inside asks them to approve the new quote.
 
-Your service still checks permissions and the approved version when it saves.
+Your service checks permissions and the approved version when it saves.
+Use the same action ID to find the booking if the reply gets lost.
 [See how the integrations fit together](docs/README.md#approve-and-recover-a-change).
 
 ## One lookup, three ways to use it

@@ -13,6 +13,7 @@ class Session:
         module = importlib.import_module(source)
         self.tools = module.tools
         self.snapshot = None
+        self.action_id = None
         options = dict(storage=self.store, version="1") if source == "walkthrough" else {}
         self.thread = Agent(self, tools=self.tools, **options).thread()
 
@@ -95,8 +96,7 @@ class Session:
         self.trace = dict(model=[], reviews=[], events=[])
         started = perf_counter()
         if self.call.get("decline"):
-            offer = await self.thread.restore()
-            reply = await self.thread.resume(interrupt_id=offer.interrupt.id, approved=False)
+            reply = await self.thread.resume(action_id=self.action_id, approved=False)
         else:
             reply = await self.thread.run(
                 question,
@@ -107,6 +107,7 @@ class Session:
             dict(type="run.completed", totalTokens=reply.total_tokens, durationMs=(perf_counter() - started) * 1000)
         )
         if reply.interrupt:
+            self.action_id = reply.action_id
             preview = reply.interrupt.preview
             self.trace["result"] = {key: preview[key] for key in ("summary", "changes")}
         answer = reply.text or {

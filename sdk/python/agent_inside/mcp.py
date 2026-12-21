@@ -93,11 +93,13 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
                 if not offer.interrupt or not offer.thread_id:
                     raise ValueError("Missing approval")
                 thread = agent.thread(id=offer.thread_id)
-                interrupt_id = offer.interrupt.id
-                approved = await resolve(approve(thread_id=thread.id, interrupt=offer.interrupt, context=host))
+                action_id = offer.action_id
+                approved = await resolve(
+                    approve(thread_id=thread.id, action_id=action_id, interrupt=offer.interrupt, context=host)
+                )
                 if type(approved) is not bool:
                     raise TypeError("Expected a host decision")
-                outcome = await thread.resume(interrupt_id=interrupt_id, approved=approved, context=host)
+                outcome = await thread.resume(action_id=action_id, approved=approved, context=host)
                 if not outcome.action_status:
                     raise ValueError("Check the original thread")
                 result = {"status": outcome.action_status, "text": outcome.text}

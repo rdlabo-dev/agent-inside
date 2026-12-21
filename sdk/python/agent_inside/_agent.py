@@ -15,7 +15,6 @@ from ._limits import Limit, check_request, token_count
 
 @dataclass(frozen=True)
 class Interrupt:
-    id: str
     preview: dict
     expires_at: int
 
@@ -26,6 +25,7 @@ class Result:
     text: str | None = None
     thread_id: str | None = None
     interrupt: Interrupt | None = None
+    action_id: str | None = None
     action_status: str | None = None
     total_tokens: int | None = None
     output: object = None
@@ -187,7 +187,7 @@ class Agent:
                 fn = self.actions[cmd["lookup"]]
                 if not fn.allowed(context):
                     raise PermissionError("Access denied")
-                value = await fn._reconcile(context=context, idempotency_key=cmd["idempotencyKey"])
+                value = await fn._reconcile(context=context, action_id=cmd["actionId"])
                 continue
             if "claim" in cmd:
                 value = {"saved": True, "now": now()}
@@ -196,19 +196,25 @@ class Agent:
                 return Result("completed")
             if "interrupt" in cmd:
                 data = cmd["interrupt"]
-                interrupt = Interrupt(data.pop("interruptId"), data, data.pop("expiresAt"))
-                return Result("interrupted", interrupt=interrupt)
+                interrupt = Interrupt(data, data.pop("expiresAt"))
+                return Result("interrupted", interrupt=interrupt, action_id=cmd["actionId"])
             if "preview" in cmd:
                 call = cmd["preview"]
                 terms, commit = await self.actions[call["name"]]._prepare(call["args"], context)
                 value = {"terms": terms, "now": now()}
                 continue
             if "execute" in cmd:
-                write = {"expected_version": cmd["expectedVersion"], "idempotency_key": cmd["idempotencyKey"]}
+                write = {"expected_version": cmd["expectedVersion"], "action_id": cmd["actionId"]}
                 value = await commit(write)
                 continue
             if "complete" in cmd:
-                return Result("completed", cmd["complete"], action_status=cmd.get("status"), output=output)
+                return Result(
+                    "completed",
+                    cmd["complete"],
+                    action_status=cmd.get("status"),
+                    action_id=cmd.get("actionId"),
+                    output=output,
+                )
             if "stop" in cmd:
                 return Result(cmd["stop"])
             if "read" in cmd:
@@ -331,10 +337,8 @@ class Thread(_Thread):
 
 
 class _ApprovalThread(_Thread):
-    async def resume(self, *, interrupt_id, approved, context=None):
-        return await self._request(
-            {"op": "resume", "decision": {"interruptId": interrupt_id, "approved": approved}}, context
-        )
+    async def resume(self, *, action_id, approved, context=None):
+        return await self._request({"op": "resume", "decision": {"actionId": action_id, "approved": approved}}, context)
 
     async def restore(self, *, context=None):
         return await self._request({"op": "restore"}, context)

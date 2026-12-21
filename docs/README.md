@@ -48,6 +48,8 @@ Run `./check.sh` from the root. The same tables tool is invoked directly, throug
 
 Start with the [TypeScript](../test/booking.ts) or [Python](../test/booking.py) booking service. Reuse the quote for estimates and approval. A preview is side-effect free. Bind the store to the signed-in guest and selected booking. Follow the [thread examples](../BUILD.md#from-a-question-to-a-confirmed-change) and [host guarantees](../BUILD.md#what-the-host-guarantees).
 
+The thread ID identifies the conversation. The action ID identifies one proposal. Keep the ID shown with the offer and send it back with the decision. A revised offer has a new ID. After a completed change, use the SDK result’s `actionId` (Python `action_id`) to find the service receipt, even after reopening the thread before the next turn.
+
 The [restart tests](../test/journey.py) stop the app before and after a write, then reopen the same thread. If a receipt is missing, resolve the outcome with the original service before retrying. Never infer a booking from generated text.
 
 ## Next steps

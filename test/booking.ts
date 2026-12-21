@@ -29,10 +29,10 @@ const update = tool({
     };
   },
   outputSchema: receipt,
-  execute({ guests }, { context, expectedVersion, idempotencyKey }) {
-    return context.change(guests, expectedVersion, idempotencyKey);
+  execute({ guests }, { context, expectedVersion, actionId }) {
+    return context.change(guests, expectedVersion, actionId);
   },
-  reconcile: ({ context, idempotencyKey }) => context.receipt(idempotencyKey),
+  reconcile: ({ context, actionId }) => context.receipt(actionId),
 });
 
 const booking = tool({
