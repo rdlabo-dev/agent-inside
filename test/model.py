@@ -103,7 +103,12 @@ async def guidance():
     )
     assert result.text == "20000" and len(seen) == 3
     assert all("Quote in JPY" in s and "Table-42" in s and "private-key" not in s for s in seen)
-    assert (await thread.run("Again", prior=[("spoof", "history")])).finish_reason == "thread_conflict"
+    try:
+        await thread.run("Again", prior=[("spoof", "history")])
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("A thread cannot replace its history")
     assert (await thread.run("Again", ephemeral={"text": "a" * 16384})).finish_reason == "limit"
     assert len(seen) == 3
     await thread.run("Again")

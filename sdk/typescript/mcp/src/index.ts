@@ -1,5 +1,5 @@
 import type { Access, Read, Action, Interrupt, ThreadStorage } from '@agent-inside/core';
-import { createProposals } from '@agent-inside/core/mcp';
+import { createAgent } from '@agent-inside/core';
 import { z } from 'zod';
 import { createMcpHandler, fromJsonSchema, type JsonSchemaType, McpServer } from '@modelcontextprotocol/server';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/server/validators/cf-worker';
@@ -27,14 +27,14 @@ export function createMcpServer<C extends object = object>(
   const { name, version, tools } = options;
   if (Object.keys(options).some(key => !['name', 'version', 'tools', 'storage', 'approve'].includes(key)))
     throw new TypeError('Unexpected MCP option');
-  const propose =
-    options.storage && typeof options.approve === 'function'
-      ? createProposals<C>({ tools, storage: options.storage, version })
+  const agent =
+    options.storage && typeof options.approve === 'function' && Object.values(tools).some(t => !('invoke' in t))
+      ? createAgent<C>({ tools, storage: options.storage, version })
       : undefined;
   const catalog = Object.entries<Read<C> | Action<C>>(tools).map(([key, tool]) => {
     const read = 'invoke' in tool;
     if (tool.enabled === undefined) throw new TypeError('Declare enabled on MCP tool: ' + key);
-    if (!read && !propose) throw new TypeError('MCP actions need storage and approval: ' + key);
+    if (!read && !agent) throw new TypeError('MCP actions need storage and approval: ' + key);
     // Validate the wire format here. Only Core applies the application's Zod transforms.
     const definition = {
       description: tool.description,
@@ -54,7 +54,13 @@ export function createMcpServer<C extends object = object>(
           if ('invoke' in tool) structuredContent = await tool.invoke(args, context);
           else {
             const signal = requestSignal ? AbortSignal.any([requestSignal, mcpReq.signal]) : mcpReq.signal;
-            const outcome = await propose!(key, args, context, options.approve!, signal);
+            const offer = await agent!.run({ name: key, args }, { context, signal });
+            if (!offer.interrupt || !offer.threadId) throw new Error('Missing approval');
+            const { interruptId } = offer.interrupt;
+            const session = agent!.thread({ id: offer.threadId });
+            const approved = await options.approve!({ ...offer.interrupt, threadId: session.id, context });
+            if (typeof approved !== 'boolean') throw new TypeError('Expected a host decision');
+            const outcome = await session.resume({ interruptId, approved }, { context, signal });
             if (!outcome.actionStatus) throw new Error('Check the original thread');
             structuredContent = { status: outcome.actionStatus, text: outcome.text };
           }

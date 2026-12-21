@@ -42,5 +42,5 @@ const corrupt = createAgent({
   },
 });
 const previous = model.doGenerateCalls.length;
-assert.equal((await corrupt.thread({ id: 'saved' }).restore()).finishReason, 'error');
+assert.equal((await corrupt.thread({ id: 'saved' }).run('hello')).finishReason, 'error');
 assert.equal(model.doGenerateCalls.length, previous);

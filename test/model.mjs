@@ -72,10 +72,10 @@ await assert.rejects(thread.run('many', { images: Array(130000).fill(images[0]) 
         return { content: [{ type: 'text', text: '20000' }] };
       },
     },
-    async decide({ state, questions }) {
-      assert.equal(questions.review.type, 'choice');
-      seen.push(JSON.stringify({ state, questions }));
-      return { answers: { review: { type: 'choice', choice: 'accept' } }, tokens: 2 };
+    async decide({ messages, instructions, criteria }) {
+      assert.ok(criteria.accept);
+      seen.push(JSON.stringify({ messages, instructions }));
+      return { choice: 'accept', tokens: 2 };
     },
   });
   const thread = agent.thread();
@@ -127,10 +127,24 @@ await assert.rejects(thread.run('many', { images: Array(130000).fill(images[0]) 
   const blocked = await createAgent({ model, decide, tools: { tables } }).run('How many?', { tokenBudget: 5 });
   assert.equal(blocked.finishReason, 'limit');
   assert.equal(blocked.totalTokens, 5);
+  const textReview = async () => assert.fail('Image was sent to a text reviewer');
+  const vision = createAgent({
+    model: {
+      async doGenerate() {
+        return { content: [{ type: 'text', text: 'four' }] };
+      },
+    },
+    decide: textReview,
+  });
+  assert.equal((await vision.run('Seats?', { images })).text, 'four');
   const textOnly = createAgent({
-    model,
+    model: {
+      async doGenerate() {
+        assert.fail('Unreviewable request reached the model');
+      },
+    },
     tools: { tables },
-    decide: async () => assert.fail('Image was sent to a text reviewer'),
+    decide: textReview,
   });
   assert.equal((await textOnly.run('Seats?', { images })).finishReason, 'error');
   assert.deepEqual(calls, []);

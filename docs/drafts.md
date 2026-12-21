@@ -14,7 +14,7 @@ if (draft.output) form.fill(draft.output)
 
 // On Review, with the edited form values
 const actions = createAgent({ tools: bookingTools, storage, version: '1' })
-const offer = await actions.thread().propose('update', form.values(), { context })
+const offer = await actions.run({ name: 'update', args: form.values() }, { context })
 ```
 
 ### Python
@@ -28,9 +28,9 @@ if draft.output is not None:
 
 # On Review, with the edited form values
 actions = Agent(tools=booking_tools, storage=storage, version="1")
-offer = await actions.thread().propose("update", form.values(), context=context)
+offer = await actions.run({"name": "update", "args": form.values()}, context=context)
 ```
 
-The host selects the action and supplies the authenticated guest's booking context and [scoped store](../BUILD.md#what-the-host-guarantees). Start a fresh thread for the offer. Show its preview of three guests and the new price. No model runs during approval. Only resume after an explicit decision on that preview.
+The host selects the action and supplies the authenticated guest's booking context and [scoped store](../BUILD.md#what-the-host-guarantees). Running a named action starts a fresh thread. Reopen it with the returned thread ID to restore or resume the offer. Show its preview of three guests and the new price. No model runs during approval. Only resume after an explicit decision on that preview.
 
 Run the [TypeScript](../test/direct.mjs) and [Python](../test/direct.py) examples with `./check.sh`. Both reopen the saved thread, restore the offer and verify that approval writes three guests exactly once.

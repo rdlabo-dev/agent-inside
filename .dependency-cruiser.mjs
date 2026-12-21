@@ -8,10 +8,16 @@ export default {
     },
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
     {
-      name: 'adapters-without-agent-root',
+      name: 'mcp-uses-public-core',
       severity: 'error',
-      from: { path: '^sdk/typescript/(auth|mcp)/src/' },
-      to: { path: '^sdk/typescript/core/src/index[.]ts$', dependencyTypesNot: ['type-only'] },
+      from: { path: '^sdk/typescript/mcp/src/' },
+      to: { path: '^sdk/typescript/core/src/', pathNot: '/index[.]ts$' },
+    },
+    {
+      name: 'auth-without-agent',
+      severity: 'error',
+      from: { path: '^sdk/typescript/auth/src/' },
+      to: { path: '^sdk/typescript/core/src/', dependencyTypesNot: ['type-only'] },
     },
   ],
   options: {

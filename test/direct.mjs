@@ -52,7 +52,7 @@ await assert.rejects(bad({}));
     },
   };
   const options = { tools: bookingTools, storage, version: '1' };
-  const offer = await createAgent(options).thread().propose('update', edited, { context });
+  const offer = await createAgent(options).run({ name: 'update', args: edited }, { context });
   assert.deepEqual(offer.interrupt.changes.guests, { before: 2, after: 3 });
   const reopened = createAgent(options).thread({ id: offer.threadId });
   const pending = await reopened.restore({ context });

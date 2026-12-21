@@ -1,17 +1,21 @@
 import type { LanguageModelV4 } from '@ai-sdk/provider';
 
-type Choice = { type: 'choice'; instructions: string; criteria: Record<string, string> };
-export type DecisionInput = { state: Record<string, unknown>; questions: { review: Choice } };
+type Review = {
+  instructions: string;
+  messages: Parameters<LanguageModelV4['doGenerate']>[0]['prompt'];
+  criteria: Record<string, string>;
+};
 export type DecisionProvider = (
-  input: DecisionInput,
+  input: Review,
   signal?: AbortSignal,
-) => Promise<{ answers: unknown; tokens?: number }>;
+) => Promise<{ choice: string | null; tokens?: number }>;
+
+export function jevInput({ messages, instructions, criteria }: Review) {
+  return { state: { messages }, questions: { review: { type: 'choice' as const, instructions, criteria } } };
+}
 
 // A decision service judges one proposal. Rust still owns the transition.
-export function decisionInput(
-  prompt: Parameters<LanguageModelV4['doGenerate']>[0]['prompt'],
-  answer: boolean,
-): DecisionInput {
+export function decisionInput(prompt: Parameters<LanguageModelV4['doGenerate']>[0]['prompt'], answer: boolean): Review {
   const system = prompt[0];
   if (system.role !== 'system') throw new Error('Expected review instructions');
   const criteria: Record<string, string> = {
@@ -19,10 +23,7 @@ export function decisionInput(
     intent: 'Wrong intent or false completion',
   };
   if (!answer) criteria.arguments = 'Missing or unsupported arguments';
-  return {
-    state: { messages: prompt.slice(1) },
-    questions: { review: { type: 'choice', instructions: system.content, criteria } },
-  };
+  return { messages: prompt.slice(1), instructions: system.content, criteria };
 }
 
 export function verdict(answers: unknown) {
@@ -45,6 +46,11 @@ export function tokenCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
-export function usage(input: unknown, output: unknown) {
-  return tokenCount(input) && tokenCount(output) && tokenCount(input + output) ? input + output : undefined;
+export function usage(...counts: unknown[]) {
+  let total = 0;
+  for (const count of counts) {
+    if (!tokenCount(count)) return undefined;
+    total += count;
+  }
+  return tokenCount(total) ? total : undefined;
 }

@@ -67,7 +67,7 @@ async def edit_draft():
 
     context = SimpleNamespace(can_change=True, current=lambda: (1, 2), change=change)
     options = dict(tools=booking_tools, storage=storage, version="1")
-    offer = await Agent(**options).thread().propose("update", edited, context=context)
+    offer = await Agent(**options).run({"name": "update", "args": edited}, context=context)
     assert offer.interrupt.preview["changes"]["guests"] == {"before": 2, "after": 3}
     reopened = Agent(**options).thread(id=offer.thread_id)
     pending = await reopened.restore(context=context)

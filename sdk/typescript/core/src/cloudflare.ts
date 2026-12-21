@@ -1,5 +1,5 @@
 import type { LanguageModelV4 } from '@ai-sdk/provider';
-import { type DecisionProvider, usage } from './decisions.js';
+import { type DecisionProvider, usage, verdict, jevInput } from './decisions.js';
 
 const jev = 'typesafe/jev-1.14.0';
 type Binding<Model extends string> = {
@@ -35,11 +35,11 @@ async function run<M extends string>(
 
 export function workersJev(ai: Binding<typeof jev>, gatewayId: string): DecisionProvider {
   return async (input, signal) => {
-    const result = await run(ai, gatewayId, jev, input, signal);
+    const result = await run(ai, gatewayId, jev, jevInput(input), signal);
     if (!record(result)) throw new Error('Invalid decision');
     const report = record(result.usage) ? result.usage : {};
     return {
-      answers: result.truncated ? undefined : result.answers,
+      choice: result.truncated ? null : verdict(result.answers),
       tokens: usage(report.input_tokens, report.output_tokens),
     };
   };
@@ -51,18 +51,23 @@ export function workersProvider(
   gatewayId: string,
   model: string,
 ): Pick<LanguageModelV4, 'doGenerate'> & { decide: DecisionProvider } {
+  async function load() {
+    const { createOpenAI } = await import('@ai-sdk/openai');
+    const client = createOpenAI({
+      apiKey: 'binding',
+      async fetch(_url, init) {
+        const { model: _, ...body } = JSON.parse(String(init?.body));
+        return Response.json(await run(ai, gatewayId, `openai/${model}`, { ...body, store: false }, init?.signal));
+      },
+    });
+    return client.responses(model);
+  }
+  let connection: ReturnType<typeof load> | undefined;
   return {
     decide: workersJev(ai, gatewayId),
     async doGenerate(options) {
-      const { createOpenAI } = await import('@ai-sdk/openai');
-      const client = createOpenAI({
-        apiKey: 'binding',
-        async fetch(_url, init) {
-          const { model: _, ...body } = JSON.parse(String(init?.body));
-          return Response.json(await run(ai, gatewayId, `openai/${model}`, { ...body, store: false }, init?.signal));
-        },
-      });
-      return client.responses(model).doGenerate(options);
+      connection ??= load();
+      return (await connection).doGenerate(options);
     },
   };
 }

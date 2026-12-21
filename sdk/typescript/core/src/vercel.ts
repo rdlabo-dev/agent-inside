@@ -1,9 +1,8 @@
-import { type DecisionProvider, usage } from './decisions.js';
+import { type DecisionProvider, usage, verdict } from './decisions.js';
 
 export function vercelDecisions(key: string): DecisionProvider {
   if (!key?.trim()) throw new TypeError('A Vercel AI Gateway API key is required');
-  return async ({ state, questions: { review } }, signal) => {
-    const { instructions, criteria } = review;
+  return async ({ messages, instructions, criteria }, signal) => {
     const choices = Object.entries(criteria).map(([value, description]) => ({ value, description }));
     const response = await fetch('https://ai-gateway.vercel.sh/v1/decisions', {
       method: 'POST',
@@ -11,7 +10,7 @@ export function vercelDecisions(key: string): DecisionProvider {
       signal,
       body: JSON.stringify({
         model: 'typesafe-ai/jev',
-        input: JSON.stringify(state),
+        input: JSON.stringify({ messages }),
         questions: [{ name: 'review', type: 'choice', instructions, choices }],
       }),
     });
@@ -19,7 +18,7 @@ export function vercelDecisions(key: string): DecisionProvider {
     const data = await response.json();
     const answer = Array.isArray(data.answers) && data.answers.length === 1 ? data.answers[0] : undefined;
     return {
-      answers: answer?.name === 'review' && !data.truncated ? { review: answer } : undefined,
+      choice: answer?.name === 'review' && !data.truncated ? verdict({ review: answer }) : null,
       tokens: usage(data.usage?.input_tokens, data.usage?.output_tokens),
     };
   };

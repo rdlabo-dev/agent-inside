@@ -8,10 +8,6 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./mcp": {
-      "types": "./dist/mcp.d.ts",
-      "default": "./dist/mcp.js"
-    },
     "./openrouter": {
       "types": "./dist/openrouter.d.ts",
       "default": "./dist/openrouter.js"

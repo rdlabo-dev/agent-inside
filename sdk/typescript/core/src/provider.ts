@@ -1,3 +1,4 @@
+import { decisionInput, usage, type DecisionProvider } from './decisions.js';
 import type { z } from 'zod';
 import type { JSONSchema7 } from 'json-schema';
 import type { LanguageModelV4, LanguageModelV4Prompt, JSONValue } from '@ai-sdk/provider';
@@ -36,59 +37,89 @@ function prompt(system: string, question: string, history: Entry[], prior: [stri
   return { messages, user };
 }
 
-export function modelRequest<C extends object>(
-  cmd: Inference,
-  question: string,
-  visible: Catalog<C>,
-  actions: ReadonlyMap<string, Action<C>>,
-  images: readonly Image[],
-  output?: z.ZodObject,
-) {
-  const describe = (name: string, tool: Read<C> | Action<C>) => {
-    if (handlers in tool)
-      return actions.has(name)
-        ? 'Request a change requiring approval: ' + tool.description
-        : 'Estimate only, without changing anything: ' +
-            tool.description +
-            '; returns summary, changes and optional warnings';
-    return tool.description;
-  };
-
-  if (cmd.screen) question = cmd.screen + '\nUser request: ' + question;
-  const { messages, user } = prompt('review' in cmd ? cmd.review : cmd.generate, question, cmd.history, cmd.prior);
-  const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
-  if ('review' in cmd) {
-    const proposal =
-      'call' in cmd
-        ? { proposal: cmd.call, description: describe(cmd.call.name, visible.get(cmd.call.name)!) }
-        : { answer: cmd.answer };
-    messages.push({ role: 'user', content: [{ type: 'text', text: JSON.stringify(proposal) }] });
-  } else {
-    if (output) {
-      options.responseFormat = {
-        type: 'json',
-        name: 'answer',
-        schema: output.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
-      };
-    }
-    options.tools = [...visible].map(([name, tool]) => ({
-      type: 'function',
-      name,
-      description:
-        describe(name, tool) +
-        (handlers in tool && !actions.has(name) ? '' : '\nOutput: ' + JSON.stringify(tool.outputSchema.toJSONSchema())),
-      inputSchema: tool.inputSchema.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
-    }));
-  }
-  // Rust budgets binary attachments separately from the serialized text request.
-  const bytes = new TextEncoder().encode(JSON.stringify(options)).length;
-  for (const { mediaType, data } of images) {
-    user.content.push({ type: 'file', mediaType, data: { type: 'data', data: data.slice() } });
-  }
-  return { options, bytes };
+function jsonBytes(value: unknown) {
+  return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
-export function modelResponse<C extends object>(
+export type Model = (LanguageModelV4 | Pick<LanguageModelV4, 'doGenerate'>) & { decide?: DecisionProvider };
+export type Reviewer = DecisionProvider | Model;
+export function connect(model: Model, reviewer: Reviewer = model.decide ?? model) {
+  return function prepare<C extends object>(
+    cmd: Inference,
+    question: string,
+    visible: Catalog<C>,
+    actions: ReadonlyMap<string, Action<C>>,
+    { images, output }: { images: readonly Image[]; output?: z.ZodObject },
+  ) {
+    const provider = 'review' in cmd ? reviewer : model;
+    if (images.length && typeof reviewer === 'function' && ('review' in cmd || visible.size)) return null;
+    const describe = (name: string, tool: Read<C> | Action<C>) => {
+      if (handlers in tool)
+        return actions.has(name)
+          ? 'Request a change requiring approval: ' + tool.description
+          : 'Estimate only, without changing anything: ' +
+              tool.description +
+              '; returns summary, changes and optional warnings';
+      return tool.description;
+    };
+
+    if (cmd.screen) question = cmd.screen + question;
+    const { messages, user } = prompt('review' in cmd ? cmd.review : cmd.generate, question, cmd.history, cmd.prior);
+    const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
+    if ('review' in cmd) {
+      const proposal =
+        'call' in cmd
+          ? { proposal: cmd.call, description: describe(cmd.call.name, visible.get(cmd.call.name)!) }
+          : { answer: cmd.answer };
+      messages.push({ role: 'user', content: [{ type: 'text', text: JSON.stringify(proposal) }] });
+    } else {
+      if (output) {
+        options.responseFormat = {
+          type: 'json',
+          name: 'answer',
+          schema: output.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
+        };
+      }
+      options.tools = [...visible].map(([name, tool]) => ({
+        type: 'function',
+        name,
+        description:
+          describe(name, tool) +
+          (handlers in tool && !actions.has(name)
+            ? ''
+            : '\nOutput: ' + JSON.stringify(tool.outputSchema.toJSONSchema())),
+        inputSchema: tool.inputSchema.toJSONSchema({ target: 'draft-7', io: 'input' }) as JSONSchema7,
+      }));
+    }
+    // Measure only the selected provider's payload. Rust budgets images separately.
+    if (typeof provider === 'function') {
+      const input = decisionInput(messages, 'answer' in cmd);
+      return {
+        bytes: jsonBytes(input),
+        async send(signal?: AbortSignal) {
+          const result = await provider(input, signal);
+          return { response: result?.choice ?? null, tokens: result?.tokens };
+        },
+      };
+    }
+    const bytes = jsonBytes(options);
+    for (const { mediaType, data } of images) {
+      user.content.push({ type: 'file', mediaType, data: { type: 'data', data: data.slice() } });
+    }
+    return {
+      bytes,
+      async send(signal?: AbortSignal) {
+        const result = await provider.doGenerate({ ...options, abortSignal: signal });
+        const tokens = usage(result.usage?.inputTokens?.total, result.usage?.outputTokens?.total);
+        const unsupported =
+          images.length && result.warnings?.some(w => w.type === 'unsupported' && /image|file/i.test(w.feature));
+        return { tokens, response: unsupported ? undefined : modelResponse(cmd, result, visible) };
+      },
+    };
+  };
+}
+
+function modelResponse<C extends object>(
   cmd: Inference,
   result: Awaited<ReturnType<LanguageModelV4['doGenerate']>>,
   visible: Catalog<C>,

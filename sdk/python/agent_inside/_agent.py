@@ -1,9 +1,11 @@
 import asyncio
 import json
 import time
+from collections.abc import Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from inspect import isawaitable
+from typing import TypedDict, Unpack
 from uuid import uuid4
 
 from pydantic import TypeAdapter
@@ -43,6 +45,15 @@ class _Limit(Exception):
     pass
 
 
+class _RunOptions(TypedDict, total=False):
+    token_budget: int | None
+    on_progress: Callable[[str], None] | None
+    output: type | None
+    images: Sequence[tuple[str, bytes]]
+    instructions: str | None
+    ephemeral: dict | None
+
+
 class Agent:
     def __init__(self, model=None, *, reviewer=None, tools=(), storage=None, version=None):
         self.version = version
@@ -54,6 +65,8 @@ class Agent:
             raise ValueError("Duplicate tool name")
 
         self.actions = {name: fn for name, fn in self.tools.items() if hasattr(fn, "_prepare")}
+        if model is None and not self.actions:
+            raise ValueError("A model or action is required")
         if self.actions and (storage is None or not isinstance(version, str) or not version.strip()):
             raise ValueError("Actions need storage and a version")
         for name, fn in self.actions.items():
@@ -70,35 +83,18 @@ class Agent:
             return "Request a change requiring approval: " + (fn.__doc__ or name)
         return "Estimate only, without changing anything: " + (fn.__doc__ or name)
 
-    async def run(
-        self,
-        question,
-        *,
-        context=None,
-        token_budget=None,
-        on_progress=None,
-        output=None,
-        images=(),
-        instructions=None,
-        ephemeral=None,
-        prior=None,
-    ):
-        run = self.thread().run if self.actions else self._drive
-        return await run(
-            question,
-            context=context,
-            token_budget=token_budget,
-            on_progress=on_progress,
-            output=output,
-            images=images,
-            instructions=instructions,
-            ephemeral=ephemeral,
-            prior=prior,
-        )
+    async def run(self, question, *, context=None, prior=None, **options: Unpack[_RunOptions]):
+        if self.model is None:
+            if not isinstance(question, dict) or set(question) != {"name", "args"} or options or prior is not None:
+                raise TypeError("Expected a direct action with name and args")
+            return await _Thread(self, None)._request({"op": "propose", "proposal": question}, context)
+        if not isinstance(question, str):
+            raise TypeError("Expected a question")
+        if self.actions:
+            return await self.thread()._request({"op": "run", "question": question}, context, prior=prior, **options)
+        return await self._drive(question, context, None, None, prior=prior, **options)
 
-    async def handle(
-        self, scope, receive, send, *, context=None, token_budget=None, instructions=None, ephemeral=None, prior=None
-    ):
+    async def handle(self, scope, receive, send, *, context=None, token_budget=None, instructions=None, ephemeral=None):
         from ._http import serve
 
         await serve(
@@ -110,11 +106,14 @@ class Agent:
             token_budget=token_budget,
             instructions=instructions,
             ephemeral=ephemeral,
-            prior=prior,
         )
 
     def thread(self, *, id=None):
-        return Thread(self, id)
+        if self.model is None:
+            if id is None:
+                raise ValueError("A saved thread ID is required")
+            return _ApprovalThread(self, id)
+        return _ActionThread(self, id) if self.actions else Thread(self, id)
 
     def _names(self, context):
         return [name for name, fn in self.tools.items() if fn.allowed(context)]
@@ -123,8 +122,9 @@ class Agent:
         self,
         question,
         context,
-        opening=None,
-        save=None,
+        opening,
+        save,
+        *,
         token_budget=None,
         on_progress=None,
         output=None,
@@ -242,7 +242,7 @@ class Agent:
 
     async def _model_step(self, cmd, question, context, infer):
         if "screen" in cmd:
-            question = cmd["screen"] + "\nUser request: " + question
+            question = cmd["screen"] + question
         history = cmd["history"]
         if any(not self.tools[row["call"]["name"]].allowed(context) for row in history):
             raise PermissionError("Access denied")
@@ -287,7 +287,7 @@ class Agent:
         return value
 
 
-class Thread:
+class _Thread:
     def __init__(self, agent, id):
         if id is not None and (not agent.storage or not id.strip()):
             raise ValueError("Cannot reopen thread")
@@ -310,52 +310,7 @@ class Thread:
             async with self._lock:
                 yield self._memory, save
 
-    async def run(
-        self,
-        question,
-        *,
-        context=None,
-        token_budget=None,
-        on_progress=None,
-        output=None,
-        images=(),
-        instructions=None,
-        ephemeral=None,
-        prior=None,
-    ):
-        return await self._request(
-            "run",
-            context,
-            question,
-            token_budget=token_budget,
-            on_progress=on_progress,
-            output=output,
-            images=images,
-            instructions=instructions,
-            ephemeral=ephemeral,
-            prior=prior,
-        )
-
-    async def resume(self, *, interrupt_id, approved, context=None):
-        return await self._request("resume", context, decision={"interruptId": interrupt_id, "approved": approved})
-
-    async def restore(self, *, context=None):
-        return await self._request("restore", context)
-
-    async def propose(self, name, args, *, context=None):
-        return await self._request("propose", context, proposal={"name": name, "args": args})
-
-    async def _propose(self, name, args, context, approve):
-        offer = await self.propose(name, args, context=context)
-        if not offer.interrupt:
-            return offer
-        interrupt_id = offer.interrupt.id
-        approved = await resolve(approve(thread_id=self.id, interrupt=offer.interrupt, context=context))
-        if type(approved) is not bool:
-            raise TypeError("Expected a host decision")
-        return await self.resume(interrupt_id=interrupt_id, approved=approved, context=context)
-
-    async def _request(self, op, context, question=None, decision=None, proposal=None, **controls):
+    async def _request(self, operation, context, **controls):
         async with self._row() as (saved, write):
 
             async def save(value):
@@ -364,9 +319,7 @@ class Thread:
 
             names = self._agent._names(context)
             opening = {
-                "op": op,
-                "decision": decision,
-                "proposal": proposal,
+                **operation,
                 "actions": {n: self._agent.actions[n].in_chat for n in names if n in self._agent.actions},
                 "version": self._agent.version,
                 "now": now(),
@@ -374,8 +327,28 @@ class Thread:
                 "id": self.id,
                 "saved": saved,
                 "fresh": self._fresh,
-                "question": question,
                 "tools": names,
             }
-            result = await self._agent._drive(question, context, opening, save, **controls)
+            result = await self._agent._drive(operation.get("question"), context, opening, save, **controls)
             return result if self._fresh else replace(result, thread_id=self.id)
+
+
+class Thread(_Thread):
+    async def run(self, question, *, context=None, **options: Unpack[_RunOptions]):
+        if "prior" in options:
+            raise TypeError("Only Agent.run accepts prior")
+        return await self._request({"op": "run", "question": question}, context, **options)
+
+
+class _ApprovalThread(_Thread):
+    async def resume(self, *, interrupt_id, approved, context=None):
+        return await self._request(
+            {"op": "resume", "decision": {"interruptId": interrupt_id, "approved": approved}}, context
+        )
+
+    async def restore(self, *, context=None):
+        return await self._request({"op": "restore"}, context)
+
+
+class _ActionThread(Thread, _ApprovalThread):
+    pass

@@ -58,12 +58,16 @@ createMcpServer({
   },
 });
 
-const direct = createAgent({ tools: bookingTools, storage, version: '1' }).thread();
-direct.propose('update', { guests: 3 }, { context: guest });
+const direct = createAgent({ tools: bookingTools, storage, version: '1' });
+direct.run({ name: 'update', args: { guests: 3 } }, { context: guest });
 // @ts-expect-error proposal requires the authenticated host context
-direct.propose('update', { guests: 3 });
+direct.run({ name: 'update', args: { guests: 3 } });
 // @ts-expect-error no model is configured
 direct.run('Change to four', { context: guest });
+// @ts-expect-error a read-only thread cannot approve changes
+agent.thread().resume({ interruptId: 'id', approved: true }, { context: { allowed: true } });
+// @ts-expect-error a thread owns its history
+saved.run('again', { context: guest, prior: [] });
 const draft = await createAgent({ model }).run('Add two guests', {
   output: bookingTools.update.inputSchema,
   ephemeral: { guests: 2 },

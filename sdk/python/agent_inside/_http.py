@@ -84,6 +84,8 @@ async def serve(agent, scope, receive, send, context, **controls):
                 **controls,
                 on_progress=queue.put_nowait if stream else None,
             )
+        elif not agent.actions:
+            return {"finishReason": "thread_conflict", "text": None}
         elif "restore" in item:
             result = await thread.restore(context=context)
         else:
