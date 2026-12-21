@@ -4,11 +4,14 @@ mod billing;
 mod bindings;
 #[cfg(any(test, target_arch = "wasm32", feature = "python"))]
 mod chat_previews;
+pub mod compaction;
 mod dialogue;
 mod engine;
 mod events;
 mod evidence;
 mod failure;
+#[cfg(all(not(target_arch = "wasm32"), not(feature = "python")))]
+mod handoff;
 mod interrupt;
 mod journal;
 mod limits;
@@ -88,7 +91,6 @@ fn action_receipt(text: &Value) -> Value {
 impl Turn {
     // Host constructors must validate before reserving funds or classifying.
     // Parse before any Wasm u32 coercion or Python bool-to-int conversion.
-    #[cfg(any(test, target_arch = "wasm32", feature = "python"))]
     fn configured(limits: &str, definitions: &str) -> Result<Self, &'static str> {
         #[derive(serde::Deserialize)]
         #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -266,6 +268,11 @@ impl Turn {
     // Preserve the current tool restrictions and any completed reads.
     fn reject(&mut self, reason: &str) -> Value {
         let mut request = self.regenerate();
+        if reason == "invalid_output"
+            && let Some(generate) = request.get_mut("generate")
+        {
+            generate["outputCorrection"] = json!(PROMPTS.invalid_output);
+        }
         request["rejection"] = json!(reason);
         request
     }

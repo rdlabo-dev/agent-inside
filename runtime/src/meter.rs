@@ -14,13 +14,8 @@ pub extern "C" fn buffer(size: usize) -> *mut u8 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn batch_length(total: usize, measured: usize, bytes: usize) -> i32 {
-    crate::compaction::batch_length(total, measured, bytes).map_or(-1, |n| n as i32)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn admit_checkpoint(advanced: bool, before: usize, after: usize) -> bool {
-    crate::compaction::admit(advanced, before, after)
+pub extern "C" fn retain_statements() -> usize {
+    transform(crate::handoff::retain)
 }
 
 #[unsafe(no_mangle)]

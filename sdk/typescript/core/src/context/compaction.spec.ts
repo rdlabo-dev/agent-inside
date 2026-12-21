@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { readSnapshot } from './snapshot-v1.js';
 import { planCompaction, fitMemory, memoryReserveBytes, handoffBytes } from './compaction.js';
 import { Observation } from '../conversation/observation.js';
 import { decisions } from '../loop/decisions.js';
@@ -98,4 +99,31 @@ it('keeps the transcript without buying a handoff when even its envelope cannot 
     throw Error('impossible to shrink');
   });
   expect(result).toBeUndefined();
+});
+
+it('preserves a reviewed correction at the Unicode character limit through storage', async () => {
+  const correction = '🍷'.repeat(1024);
+  const messages = [correction, 'a'.repeat(6800), 'q', 'a', 'q', 'a', 'q', 'a'];
+  const state = { history: { messages }, recent: messages.slice(-6) };
+  const { memory } = prepareConversation(state);
+  const driver = decisions(
+    'continue',
+    {
+      decide: async () => ({
+        tokens: 1,
+        answers: {
+          review: { type: 'choice', choice: 'accept' },
+          retain_0: { type: 'choice', choice: 'keep' },
+        },
+      }),
+    },
+    new Observation(),
+  );
+  const checkpoint = await driver.checkpoint(memory, undefined, async () => 'Wine selection');
+  expect(checkpoint?.constraints).toEqual([correction]);
+  const saved = { schemaVersion: 1, state: { ...state, checkpoint } };
+  expect(readSnapshot(saved).checkpoint).toEqual(checkpoint);
+  expect(() =>
+    readSnapshot({ ...saved, state: { ...state, checkpoint: { ...checkpoint, constraints: [correction + '!'] } } }),
+  ).toThrow();
 });

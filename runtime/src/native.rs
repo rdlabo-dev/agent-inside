@@ -23,13 +23,49 @@ pub unsafe extern "C" fn turn_open(
     data: *const c_char,
     length: usize,
 ) -> *mut TurnHandle {
-    let Ok(turn) = start(steps, unsafe { input(data, length) }) else {
+    open(start(steps, unsafe { input(data, length) }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn turn_configured(
+    limits: *const c_char,
+    limits_len: usize,
+    catalog: *const c_char,
+    catalog_len: usize,
+    watch: bool,
+) -> *mut TurnHandle {
+    let mut turn = Turn::configured(unsafe { input(limits, limits_len) }, unsafe {
+        input(catalog, catalog_len)
+    });
+    if watch && let Ok(t) = &mut turn {
+        t.events = Some(Default::default());
+    }
+    open(turn)
+}
+
+fn open(result: Result<Turn, &'static str>) -> *mut TurnHandle {
+    let Ok(turn) = result else {
         return ptr::null_mut();
     };
     Box::into_raw(Box::new(TurnHandle {
         turn,
         output: CString::default(),
     }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn turn_retain_statements(
+    handle: *mut TurnHandle,
+    data: *const c_char,
+    length: usize,
+) -> *const c_char {
+    let Some(handle) = (unsafe { handle.as_mut() }) else {
+        return ptr::null();
+    };
+    match super::handoff::retain(unsafe { input(data, length) }) {
+        Some(json) => output(handle, json),
+        None => ptr::null(),
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -45,6 +81,39 @@ pub unsafe extern "C" fn turn_step(
     let Ok(reply) = handle.turn.step_json(unsafe { input(data, length) }) else {
         return ptr::null();
     };
+    output(handle, reply)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn turn_can_classify(handle: *const TurnHandle) -> bool {
+    unsafe { handle.as_ref() }.is_some_and(|h| h.turn.can_classify())
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn turn_usage(handle: *mut TurnHandle) -> *const c_char {
+    let Some(handle) = (unsafe { handle.as_mut() }) else {
+        return ptr::null();
+    };
+    let usage = handle.turn.usage.summary();
+    output(handle, usage.to_string())
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn turn_finish(
+    handle: *mut TurnHandle,
+    cancelled: bool,
+    pending: *const c_char,
+    length: usize,
+) -> *const c_char {
+    let Some(handle) = (unsafe { handle.as_mut() }) else {
+        return ptr::null();
+    };
+    let receipt = (!pending.is_null()).then(|| unsafe { input(pending, length) });
+    let events = handle.turn.interrupt(cancelled, receipt);
+    output(handle, events)
+}
+
+fn output(handle: &mut TurnHandle, reply: String) -> *const c_char {
     let Ok(text) = CString::new(reply) else {
         return ptr::null();
     };
@@ -72,6 +141,13 @@ fn malformed_utf8_closes_only_the_receiving_handle() {
         assert!(turn_step(first, [0xff_u8].as_ptr().cast(), 1).is_null());
         assert!(turn_step(first, valid.as_ptr().cast(), valid.len()).is_null());
         assert!(!turn_step(second, valid.as_ptr().cast(), valid.len()).is_null());
+        // A failed provider receipt can still contain a known charge.
+        let invalid = br#"{"value":null,"tokens":-1,"charge":{"cost":0.25}}"#;
+        assert!(turn_step(second, invalid.as_ptr().cast(), invalid.len()).is_null());
+        let usage = std::ffi::CStr::from_ptr(turn_usage(second));
+        let summary: serde_json::Value = serde_json::from_slice(usage.to_bytes()).unwrap();
+        assert_eq!(summary["cost"], 0.25);
+        assert!(summary["totalTokens"].is_null());
         turn_close(first);
         turn_close(second);
     }

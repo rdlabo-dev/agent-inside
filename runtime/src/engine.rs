@@ -1,3 +1,10 @@
+// Match String.trim in the TypeScript contract, including the byte order mark.
+pub fn has_text(value: &str) -> bool {
+    value
+        .chars()
+        .any(|c| c != '\u{feff}' && (!c.is_whitespace() || c == '\u{85}'))
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
     Read,

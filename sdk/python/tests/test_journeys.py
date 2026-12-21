@@ -732,6 +732,8 @@ class Journeys(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(result.usage.calls), 2)
         self.assertEqual(len(model.requests), 2)
         self.assertNotIn("false", str(model.requests[1]["history"]))
+        self.assertNotIn("failed validation", model.requests[0]["system"])
+        self.assertIn("failed validation", model.requests[1]["system"])
         self.assertEqual(result.text, '{"count":12}')
 
     async def test_paged_projection(self):

@@ -232,8 +232,8 @@ async def run_turn(
                     history.append({"results": data["evidence"]})
                 offered = operations.chat_specs(data["tools"])
                 system = data["system"] + guidance
-                if request.get("rejection") == "invalid_output":
-                    system += "\nThe last answer failed validation. Correct the JSON response."
+                if "outputCorrection" in data:
+                    system += "\n" + data["outputCorrection"]
                 generation_history = _visible(history, view["generation"])
                 if temporary is not None:
                     boundary = next(

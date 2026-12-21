@@ -1,3 +1,4 @@
+import routing from '../loop/policy.js';
 import type { Runtime } from '../loop/abi.js';
 import type { Tier } from '../types/provider.js';
 
@@ -22,8 +23,6 @@ export interface RoutingPolicy<Model> {
   >;
 }
 
-const allTiers: Tier[] = ['routine', 'reasoning', 'advanced'];
-
 // WebAssembly coerces strings and null to numbers. Preserve invalid inputs
 // as missing data so both Rust entry points see the same facts.
 function number(value: unknown) {
@@ -46,15 +45,15 @@ export async function routeForTurn<Model>(
     result?.choice === 'advanced',
     number(confidence),
   );
-  for (const [index, name] of allTiers.entries()) {
-    if (index < minimum || (policy.eligible && !policy.eligible.includes(name))) continue;
+  for (const [index, name] of routing.tiers.entries()) {
+    if (policy.eligible && !policy.eligible.includes(name)) continue;
     core.route_offer(index);
   }
   const attempts: Tier[] = [];
-  for (let tier = allTiers[core.route_next()]; tier; tier = allTiers[core.route_next()]) attempts.push(tier);
+  for (let tier = routing.tiers[core.route_next()]; tier; tier = routing.tiers[core.route_next()]) attempts.push(tier);
   const tier = attempts[0];
   if (!tier) throw new Error('No eligible model meets the required tier');
-  policy.onRoute?.(allTiers[minimum]!, tier, confidence);
+  policy.onRoute?.(routing.tiers[minimum]!, tier, confidence);
   return {
     read: result?.read,
     modelForAttempt(attempt: number) {
