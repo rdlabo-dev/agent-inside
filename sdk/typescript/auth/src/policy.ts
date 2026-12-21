@@ -81,8 +81,8 @@ export function snapshot(input: Principal): Principal {
   fields.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return Object.freeze(Object.fromEntries(fields)) as Principal;
 }
-export async function resolveAccess<C extends object>(policy: Policy<C>, input: Principal) {
-  const access = await policy.authorize(snapshot(input));
+export async function resolveAccess<C extends object>(policy: Policy<C>, principal: Principal) {
+  const access = await policy.authorize(principal);
   if (!access) return null;
   const { scopes, resourceIds, accessVersion, credentialVersion = accessVersion } = access;
   if (
@@ -118,7 +118,8 @@ export async function grant<C extends object>(
     });
   const forbidden = () => new Response('Forbidden', { status: 403 });
   try {
-    const current = await resolveAccess(policy, identity.principal);
+    const principal = snapshot(identity.principal);
+    const current = await resolveAccess(policy, principal);
     const { resourceIds } = identity;
     if (
       !current ||
@@ -156,7 +157,7 @@ export async function grant<C extends object>(
       context,
       ...(access.consumeApproval && { consumeApproval: access.consumeApproval.bind(access) }),
       accessVersion: JSON.stringify([
-        snapshot(identity.principal),
+        principal,
         current.accessVersion,
         current.credentialVersion,
         resourceIds && [...resourceIds].sort(),

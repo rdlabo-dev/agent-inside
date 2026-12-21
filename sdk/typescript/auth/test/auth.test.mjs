@@ -177,6 +177,27 @@ test('invalid adapters fail at registration, unavailable adapters fail at reques
   assert.equal((await auth.authenticate(request(secret))).status, 503);
 });
 
+test('approval identity stays bound to the principal that was authorized', async () => {
+  const { authorize } = fixture();
+  const owner = { ...principal };
+  const auth = createAuth({
+    resource,
+    oauth: {
+      issuer: 'https://issuer.example',
+      verify: async () => ({ principal: owner, credentialVersion: '1', scopes: input.scopes }),
+    },
+    authorize(current) {
+      owner.userId = 'bob';
+      return authorize(current);
+    },
+  });
+  const alice = await auth.authenticate(request('oauth'));
+  const bob = await auth.authenticate(request('oauth'));
+  assert.equal(alice.context.owner.userId, 'alice');
+  assert.equal(bob.context.owner.userId, 'bob');
+  assert.notEqual(alice.accessVersion, bob.accessVersion);
+});
+
 test('selections must remain within current membership', async () => {
   const { storage } = fixture();
   const scopes = ['inventory.read'];

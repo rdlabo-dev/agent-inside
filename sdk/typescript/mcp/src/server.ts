@@ -344,10 +344,9 @@ function buildServer<T extends Tools>(options: ServerOptions<T> & { auth?: McpAu
           String(offset) !== cursor)
       )
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Invalid cursor');
-      const start = pageSize ? offset : 0;
-      const end = pageSize ? start + pageSize : offered.length;
+      const end = pageSize ? offset + pageSize : offered.length;
       return {
-        tools: offered.slice(start, end).map(({ tool }) => tool),
+        tools: offered.slice(offset, end).map(({ tool }) => tool),
         ...(end < offered.length && { nextCursor: String(end) }),
       };
     });
