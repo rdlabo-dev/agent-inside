@@ -8,6 +8,8 @@ Let users preview changes and approve exactly what gets saved.
 
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) · [TypeScript quickstart](docs/typescript/README.md) · [Python quickstart](docs/python/README.md)
 
+Upgrading from 0.2.0? [Check stored conversations, pending approvals and SDK changes](CHANGELOG.md#030).
+
 > This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
 
 ## Why Agent Inside?
