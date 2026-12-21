@@ -74,6 +74,15 @@ class Agent:
             return "Request a change requiring approval: " + (fn.__doc__ or name)
         return "Estimate only, without changing anything: " + (fn.__doc__ or name)
 
+    def _spec(self, name, fn):
+        return {
+            "description": self._description(name, fn),
+            "inputSchema": fn.inputs.model_json_schema(),
+            "outputSchema": fn.outputs.json_schema(mode="serialization")
+            if name == fn.__name__
+            else {"type": "object", "required": ["summary", "changes"]},
+        }
+
     async def run(self, question, *, context=None, prior=None, **options: Unpack[_RunOptions]):
         if self.model is None:
             if not isinstance(question, dict) or set(question) != {"name", "args"} or options or prior is not None:
@@ -106,8 +115,11 @@ class Agent:
             return _ApprovalThread(self, id)
         return _ActionThread(self, id) if self.actions else Thread(self, id)
 
+    def _visible_tools(self, context):
+        return ((name, fn) for name, fn in self.tools.items() if fn._allowed(context))
+
     def _names(self, context):
-        return [name for name, fn in self.tools.items() if fn._allowed(context)]
+        return [name for name, _ in self._visible_tools(context)]
 
     async def _drive(
         self,
@@ -262,17 +274,8 @@ class Agent:
                 system=cmd["review"],
             )
 
-        visible = {name: fn for name, fn in self.tools.items() if fn._allowed(context)}
-        specs = {
-            name: {
-                "description": self._description(name, fn),
-                "inputSchema": fn.inputs.model_json_schema(),
-                "outputSchema": fn.outputs.json_schema(mode="serialization")
-                if name == fn.__name__
-                else {"type": "object", "required": ["summary", "changes"]},
-            }
-            for name, fn in visible.items()
-        }
+        visible = dict(self._visible_tools(context))
+        specs = {name: self._spec(name, fn) for name, fn in visible.items()}
         value = await infer(self.model.generate, question, tools=specs, system=cmd["generate"], history=history)
         if isinstance(value, dict) and "calls" in value:
             try:

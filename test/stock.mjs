@@ -4,10 +4,7 @@ import { z } from 'zod';
 import assert from 'node:assert/strict';
 import * as next from '@agent-inside/core';
 
-export const targets = [
-  ['native', null],
-  ['next', next],
-];
+export const targets = [{ name: 'native' }, { name: 'next', sdk: next }];
 export const cases = [
   { id: 'lookup', question: 'How many red bottles are in stock? Reply with the count only.' },
   {
@@ -55,7 +52,7 @@ function fixture({ missing, wrong }) {
   });
 }
 
-export async function measure([name, sdk], task, { live, adapter } = {}) {
+export async function measure({ name, sdk, adapter }, task, live) {
   const reads = [];
   const stock = {
     description: 'Check stock of one bottle color. Never assume a color.',

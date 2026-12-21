@@ -4,8 +4,8 @@ export default {
   description: 'Stock • scripted models • synthetic tokens',
   prompts: ['{{task}}'],
   providers: targets.map(target => ({
-    label: target[0],
-    id: () => target[0],
+    label: target.name,
+    id: () => target.name,
     async callApi(id) {
       const row = await measure(
         target,

@@ -14,6 +14,10 @@ type Operation =
   | { op: 'resume'; decision: Decision }
   | { op: 'restore' }
   | { op: 'propose'; proposal: { name: string; args: unknown } };
+function resumeOperation({ actionId, approved }: Decision): Operation {
+  return { op: 'resume', decision: { actionId, approved } };
+}
+
 type Controls<O extends z.ZodObject = z.ZodObject> = {
   instructions?: string;
   ephemeral?: Record<string, JSONValue>;
@@ -109,7 +113,15 @@ function runtime<C extends object>({ model, reviewer, tools = {}, storage, versi
     if (!tool?.allowed(context)) throw new Error('Access denied');
     return tool[handlers];
   }
-  const names = (context: C) => [...catalog].filter(([, t]) => t.allowed(context)).map(([n]) => n);
+
+  function visibleTools(context: C) {
+    return [...catalog].filter(([, tool]) => tool.allowed(context));
+  }
+
+  function names(context: C) {
+    return visibleTools(context).map(([name]) => name);
+  }
+
   async function drive(
     question: string,
     context: C,
@@ -199,8 +211,7 @@ function runtime<C extends object>({ model, reviewer, tools = {}, storage, versi
           if (cmd.history.some(({ call }) => !catalog.get(call.name)?.allowed(context)))
             throw new Error('Access denied');
           if ('call' in cmd && !catalog.get(cmd.call.name)?.allowed(context)) throw new Error('Access denied');
-          const visible =
-            'generate' in cmd ? new Map([...catalog].filter(([, tool]) => tool.allowed(context))) : catalog;
+          const visible = 'generate' in cmd ? new Map(visibleTools(context)) : catalog;
           if (!prepare) throw new Error('Unexpected inference');
           const request = prepare(cmd, question, visible, actions, {
             images,
@@ -233,76 +244,74 @@ function runtime<C extends object>({ model, reviewer, tools = {}, storage, versi
     const result = await loop();
     return total === undefined ? result : { ...result, totalTokens: total };
   }
-  function thread(id?: string, signal?: AbortSignal) {
+
+  async function dispatch(
+    row: ReturnType<typeof conversation>,
+    operation: Operation,
+    context: C,
+    controls: Initial = {},
+  ) {
+    const question = operation.op === 'run' ? operation.question : '';
+    return row.locked(async (saved, fresh, save) => {
+      const tools = names(context);
+      const open = {
+        id: row.id,
+        saved,
+        fresh,
+        ...operation,
+        tools,
+        version,
+        actions: Object.fromEntries(tools.filter(n => actions.has(n)).map(n => [n, actions.get(n)![handlers].inChat])),
+        now: Date.now(),
+        nextId: crypto.randomUUID(),
+      };
+      const result = await drive(question, context, controls, { open, save });
+      return row.saved ? { ...result, threadId: row.id } : result;
+    });
+  }
+
+  function thread({ id }: { id?: string } = {}) {
     const row = conversation(storage, id);
-    async function request(operation: Operation, context: C, controls: Initial = { signal }) {
-      const question = operation.op === 'run' ? operation.question : '';
-      return row.locked(async (saved, fresh, save) => {
-        const tools = names(context);
-        const open = {
-          id: row.id,
-          saved,
-          fresh,
-          ...operation,
-          tools,
-          version,
-          actions: Object.fromEntries(
-            tools.filter(n => actions.has(n)).map(n => [n, actions.get(n)![handlers].inChat]),
-          ),
-          now: Date.now(),
-          nextId: crypto.randomUUID(),
-        };
-        const result = await drive(question, context, controls, { open, save });
-        return row.saved ? { ...result, threadId: row.id } : result;
-      });
-    }
     return {
       id: row.id,
-      request,
       run: <O extends z.ZodObject = z.ZodObject>(question: string, ...[options]: RunAccess<C, Controls<O>>) =>
         options && 'prior' in options
           ? Promise.resolve<Result<z.output<O>>>({ finishReason: 'thread_conflict', text: null })
-          : (request({ op: 'run', question }, options?.context as C, options) as Promise<Result<z.output<O>>>),
-      resume: ({ actionId, approved }: Decision, ...[options]: RunAccess<C, { signal?: AbortSignal }>) =>
-        request({ op: 'resume', decision: { actionId, approved } }, options?.context as C, {
-          signal: options?.signal ?? signal,
-        }),
-      restore: (...[options]: Access<C>) => request({ op: 'restore' }, options?.context as C),
+          : (dispatch(row, { op: 'run', question }, options?.context as C, options) as Promise<Result<z.output<O>>>),
+      resume: (decision: Decision, ...[options]: RunAccess<C, { signal?: AbortSignal }>) =>
+        dispatch(row, resumeOperation(decision), options?.context as C, { signal: options?.signal }),
+      restore: (...[options]: Access<C>) => dispatch(row, { op: 'restore' }, options?.context as C),
     };
   }
   return {
     hasActions: actions.size > 0,
     direct: ({ name, args }: { name: string; args: unknown }, ...[options]: RunAccess<C, { signal?: AbortSignal }>) =>
-      thread(undefined, options?.signal).request(
+      dispatch(
+        conversation(storage),
         { op: 'propose', proposal: { name, args: structuredClone(args) } },
         options?.context as C,
+        { signal: options?.signal },
       ),
-    thread({ id }: { id?: string } = {}) {
-      const { id: key, run, resume, restore } = thread(id);
-      return { id: key, run, resume, restore };
-    },
+    thread,
     handle(request: Request, ...[options]: RunAccess<C, Pick<Controls, 'tokenBudget' | 'instructions' | 'ephemeral'>>) {
       const context = options?.context as C;
       return serve(request, async (input, signal, onProgress) => {
         if (options && 'prior' in options) return { finishReason: 'thread_conflict', text: null };
         if (!actions.size && !('question' in input)) return { finishReason: 'thread_conflict', text: null };
         if (input.threadId && !storage) return { finishReason: 'thread_conflict', text: null };
-        if ('question' in input && !storage) return drive(input.question, context, { ...options, signal, onProgress });
-        const session = thread(input.threadId, signal);
-        if ('question' in input)
-          return session.run(input.question, {
-            context,
-            ...options,
-            signal,
-            onProgress,
-          });
-        if ('restore' in input) return session.restore({ context });
-        return session.resume(input, { context });
+        if ('question' in input) {
+          const controls = { ...options, signal, onProgress };
+          if (!storage) return drive(input.question, context, controls);
+          const row = conversation(storage, input.threadId);
+          return dispatch(row, { op: 'run', question: input.question }, context, controls);
+        }
+        const operation: Operation = 'restore' in input ? { op: 'restore' } : resumeOperation(input);
+        return dispatch(conversation(storage, input.threadId), operation, context, { signal });
       });
     },
-    run: <O extends z.ZodObject = z.ZodObject>(question: string, ...options: RunAccess<C, Initial<O>>) =>
+    run: <O extends z.ZodObject = z.ZodObject>(question: string, ...[options]: RunAccess<C, Initial<O>>) =>
       (actions.size
-        ? thread().request({ op: 'run', question }, options[0]?.context as C, options[0])
-        : drive(question, options[0]?.context as C, options[0])) as Promise<Result<z.output<O>>>,
+        ? dispatch(conversation(storage), { op: 'run', question }, options?.context as C, options)
+        : drive(question, options?.context as C, options)) as Promise<Result<z.output<O>>>,
   };
 }
