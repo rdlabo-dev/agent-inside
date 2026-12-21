@@ -4,8 +4,9 @@ import inspect
 import json
 
 from ._contracts import Metered, ProviderFailure
+from ._schema import _object
 from ._turn import Turn, read_summaries
-from ._utils import _wire
+from ._utils import _nonblank, _wire
 
 __all__ = ["chat"]
 
@@ -55,15 +56,16 @@ def _decision_args(pairs):
 def _proposal(body, names, criteria):
     (choice,) = body["choices"]
     message = choice["message"]
-    if choice["finish_reason"] == "stop" and not message.get("tool_calls") and criteria is None:
+    reason, requested = choice["finish_reason"], message.get("tool_calls")
+    if reason == "stop" and not requested and criteria is None:
         text = message["content"]
-        if isinstance(text, str) and text.strip():
+        if _nonblank(text):
             return {"text": text}
-    if choice["finish_reason"] != "tool_calls" or not message["tool_calls"]:
+    if reason != "tool_calls" or not requested:
         raise ValueError("Incomplete reply")
     calls = []
     ids = set()
-    for item in message["tool_calls"]:
+    for item in requested:
         fn = item["function"]
         call_id = item["id"]
         if (
@@ -154,11 +156,7 @@ class _Chat:
             payload["tools"] = [
                 {
                     "type": "function",
-                    "function": {
-                        "name": name,
-                        "description": spec["description"],
-                        "parameters": spec["parameters"],
-                    },
+                    "function": dict(name=name, description=spec["description"], parameters=spec["parameters"]),
                 }
                 for name, spec in tools.items()
             ]
@@ -187,10 +185,8 @@ class _Chat:
     async def generate(
         self, question, *, tools, history, tier, system, max_parallel_reads=None, max_output_tokens=None
     ):
-        messages = [{"role": "system", "content": system}]
         prior, evidence = _context(history)
-        messages.extend(prior)
-        messages.append({"role": "user", "content": question})
+        messages = [{"role": "system", "content": system}, *prior, {"role": "user", "content": question}]
         if evidence:
             messages.append({"role": "user", "content": _wire({"evidence": evidence})})
         return await self._request(
@@ -205,12 +201,7 @@ class _Chat:
         criteria = rubric["criteria"]
         decision = {
             "description": "Select one verdict.",
-            "parameters": {
-                "type": "object",
-                "additionalProperties": False,
-                "required": ["choice"],
-                "properties": {"choice": {"type": "string", "enum": list(criteria)}},
-            },
+            "parameters": _object({"choice": {"type": "string", "enum": list(criteria)}}, ["choice"]),
         }
         prior, evidence = _context(history)
         state = {}
@@ -243,6 +234,6 @@ def chat(create, *, model: str, reviewer: str | None = None):
         raise TypeError("Expected an async Chat Completions function")
     if reviewer is None:
         reviewer = model
-    if not all(isinstance(name, str) and name.strip() for name in (model, reviewer)):
+    if not all(_nonblank(name) for name in (model, reviewer)):
         raise ValueError("Expected non-empty model and reviewer names")
     return _Chat(create, model, reviewer)

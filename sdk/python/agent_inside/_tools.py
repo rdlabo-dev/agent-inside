@@ -4,13 +4,14 @@ import hashlib
 import inspect
 import json
 from copy import deepcopy
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Callable, NamedTuple, get_args, get_type_hints
 
 from ._contracts import _COMPLETED_ACTION
 from ._schema import _matches, _object, _schema
 from ._turn import Turn, chat_previews, page_contract, page_result
-from ._utils import _invoke, _optional_keyword, _wire
+from ._utils import _invoke, _nonblank, _optional_keyword, _wire
 
 _PAGE = json.loads(page_contract())
 
@@ -68,8 +69,8 @@ def _describe(handler, description):
             if "cursor" in fields:
                 raise TypeError("Use either a native cursor or automatic pagination")
             fields["cursor"] = deepcopy(_PAGE["cursor"])
-    if kind == "read" and "return" in hints:
-        spec["outputSchema"] = _schema(hints["return"], result=fn.__name__)
+        if "return" in hints:
+            spec["outputSchema"] = _schema(hints["return"], result=fn.__name__)
     return spec
 
 
@@ -119,7 +120,7 @@ def tool(
         kind = ToolKind.ACTION if preview is not None else ToolKind.READ
     else:
         kind = ToolKind(kind)
-    if title is not None and (not isinstance(title, str) or not title.strip()):
+    if title is not None and not _nonblank(title):
         raise ValueError("Expected a nonempty title")
     if reconcile is not None and (kind != ToolKind.ACTION or not callable(reconcile)):
         raise TypeError("Only actions accept a reconciliation callback")
@@ -149,100 +150,15 @@ def tool(
     return decorate
 
 
-class Operations:
-    def __init__(self, tools, *, version=None):
-        if version is not None and (not isinstance(version, str) or not version.strip()):
-            raise ValueError("Expected a nonempty contract version")
-        self.version = version
-        self.supports_approvals = False
-        self._enabled = {}
-        self._chat_previews = {}
-        self._handlers = {}
-        self.specs = {}
-        self.catalog = {}
-        entries = [(_bind(fn), inspect.getdoc(fn) or "") for fn in tools]
-        pairs = {}
-        if any(item.preview_in_chat for item, _ in entries):
-            facts = [[item.fn.__name__, text if item.preview_in_chat else None] for item, text in entries]
-            generated = json.loads(chat_previews(_wire(facts)))
-            if isinstance(generated, str):
-                raise ValueError(f"Duplicate tool: {generated}")
-            pairs = {pair["action"]: pair for pair in generated}
-        for bound, description in entries:
-            name = bound.fn.__name__
-            if name in self._handlers:
-                raise ValueError(f"Duplicate tool: {name}")
-            self._enabled[name] = (bound.enabled,)
-            tool = _describe(bound, description)
-            preview = bound.preview
-            if preview is not None:
-                bound_preview = _bind(preview)
-                if bound_preview.kind != "read":
-                    raise TypeError("A preview must be a read")
-                # The action owns the input schema. The preview only needs
-                # to accept those same arguments, including explicit defaults.
-                inspect.signature(preview).bind(**tool["parameters"]["properties"], **_context_args(preview, None))
-                self._enabled[name] = (bound.enabled, bound_preview.enabled)
-            if bound.preview_in_chat:
-                pair = pairs[name]
-                key = pair["read"]
-                self._chat_previews[key] = pair
-                self._enabled[key] = self._enabled[name]
-                if bound_preview.paginate:
-                    raise TypeError("A public preview cannot use paginate")
-                if bound_preview.project is not None:
-                    raise TypeError("A public preview cannot use to_model_output")
-                self._handlers[key] = bound_preview
-                self.specs[key] = {
-                    "kind": "read",
-                    "parameters": tool["parameters"],
-                    "description": pair["description"],
-                }
-                self.catalog[key] = {"name": key, "kind": "read", "parameters": tool["parameters"]}
-            self.specs[name] = tool
-            self._handlers[name] = bound
-            entry = {"name": name, "kind": bound.kind, "parameters": tool["parameters"]}
-            if bound.kind == "action" and version is not None:
-                self.supports_approvals = True
-                entry["contractVersion"] = version
-            self.catalog[name] = entry
+@dataclass(frozen=True)
+class _Spec:
+    handler: _Handler
+    public: dict
+    checks: tuple
+    pair: dict | None = None
 
-    async def available(self, context, *, writes, selected=None, mcp=False):
-        for name, entry in self.catalog.items():
-            if (mcp and name in self._chat_previews) or (selected is not None and name != selected):
-                continue
-            if entry["kind"] == "action" and not writes:
-                continue
-            if await self.allowed(name, context):
-                yield entry
-
-    async def mcp_specs(self, context, *, selected=None):
-        async for entry in self.available(context, writes=self.supports_approvals, selected=selected, mcp=True):
-            name = entry["name"]
-            yield name, self.specs[name]
-
-    def chat_specs(self, names):
-        offered = {name: self.specs[name].copy() for name in names}
-        for key, pair in self._chat_previews.items():
-            action = pair["action"]
-            if key in offered and action in offered:
-                offered[key]["description"] = pair["pairedRead"]
-                offered[action]["description"] = pair["pairedAction"]
-        return offered
-
-    def handler(self, name):
-        return self._handlers[name]
-
-    def arguments(self, name, args):
-        # Only function parameters have defaults. Omitted TypedDict keys stay absent.
-        fields = self.specs[name]["parameters"]
-        values = args.copy()
-        for key in fields["properties"].keys() - set(fields["required"]):
-            values.setdefault(key, None)
-        return values
-
-    async def allowed(self, name, context):
-        for check in self._enabled.get(name, (False,)):
+    async def allowed(self, context):
+        for check in self.checks:
             if check is None:
                 continue
             allowed = check if type(check) is bool else await _invoke(check, context)
@@ -250,13 +166,94 @@ class Operations:
                 return False
         return True
 
+
+def _preview_pairs(entries):
+    if not any(item.preview_in_chat for item, _ in entries):
+        return {}
+    facts = [[item.fn.__name__, text if item.preview_in_chat else None] for item, text in entries]
+    generated = json.loads(chat_previews(_wire(facts)))
+    if isinstance(generated, str):
+        raise ValueError(f"Duplicate tool: {generated}")
+    return {pair["action"]: pair for pair in generated}
+
+
+class Operations:
+    """One binding per callable. Only project the fields each consumer needs."""
+
+    def __init__(self, tools, *, version=None):
+        if version is not None and not _nonblank(version):
+            raise ValueError("Expected a nonempty contract version")
+        self.version = version
+        self.specs: dict[str, _Spec] = {}
+        entries = [(_bind(fn), inspect.getdoc(fn) or "") for fn in tools]
+        pairs = _preview_pairs(entries)
+        for bound, description in entries:
+            name = bound.fn.__name__
+            if name in self.specs:
+                raise ValueError(f"Duplicate tool: {name}")
+            public = _describe(bound, description)
+            checks = (bound.enabled,)
+            if bound.preview is not None:
+                preview = _bind(bound.preview)
+                if preview.kind != "read":
+                    raise TypeError("A preview must be a read")
+                parameters = public["parameters"]
+                inspect.signature(preview.fn).bind(**parameters["properties"], **_context_args(preview.fn, None))
+                checks += (preview.enabled,)
+                if bound.preview_in_chat:
+                    if preview.paginate:
+                        raise TypeError("A public preview cannot use paginate")
+                    if preview.project is not None:
+                        raise TypeError("A public preview cannot use to_model_output")
+                    pair = pairs[name]
+                    read = dict(kind="read", parameters=parameters, description=pair["description"])
+                    self.specs[pair["read"]] = _Spec(preview, read, checks, pair)
+            self.specs[name] = _Spec(bound, public, checks)
+        self.supports_approvals = version is not None and any(item.kind == "action" for item, _ in entries)
+
+    def entry(self, name):
+        spec = self.specs[name]
+        entry = dict(name=name, kind=spec.handler.kind, parameters=spec.public["parameters"])
+        if spec.handler.kind == "action" and self.version is not None:
+            entry["contractVersion"] = self.version
+        return entry
+
+    async def available(self, context, *, writes, selected=None, mcp=False):
+        for name, spec in self.specs.items():
+            if (mcp and spec.pair) or (selected is not None and name != selected):
+                continue
+            if (writes or spec.handler.kind != "action") and await spec.allowed(context):
+                yield name
+
+    async def mcp_specs(self, context, *, selected=None):
+        async for name in self.available(context, writes=self.supports_approvals, selected=selected, mcp=True):
+            yield name, self.specs[name]
+
+    def chat_specs(self, names):
+        offered = {name: self.specs[name].public.copy() for name in names}
+        for key in offered:
+            pair = self.specs[key].pair
+            if pair and pair["action"] in offered:
+                offered[key]["description"] = pair["pairedRead"]
+                offered[pair["action"]]["description"] = pair["pairedAction"]
+        return offered
+
+    def arguments(self, name, args):
+        # Only function parameters have defaults. Omitted TypedDict keys stay absent.
+        fields = self.specs[name].public["parameters"]
+        values = args.copy()
+        for key in fields["properties"].keys() - set(fields["required"]):
+            values.setdefault(key, None)
+        return values
+
     async def require(self, name, context):
-        if not await self.allowed(name, context):
+        spec = self.specs.get(name)
+        if spec is None or not await spec.allowed(context):
             raise _AccessRevoked("Tool unavailable")
+        return spec.handler
 
     async def read(self, name, args, context):
-        await self.require(name, context)
-        handler = self._handlers[name]
+        handler = await self.require(name, context)
         fn, project, paginate = handler.fn, handler.project, handler.paginate
         if paginate:
             args = args.copy()
@@ -266,10 +263,10 @@ class Operations:
         value = await _invoke(fn, **args, **_context_args(fn, context))
         if project is not None:
             value = await _invoke(project, value, **_context_args(project, context))
-        schema = self.specs[name].get("outputSchema")
+        schema = self.specs[name].public.get("outputSchema")
         if schema and not _matches(_wire(schema), value):
             raise ValueError("Invalid read result")
-        if name in self._chat_previews:
+        if self.specs[name].pair:
             return json.loads(Turn.public_preview(_wire(value)))
         return _page(value, cursor) if paginate else value
 
@@ -277,8 +274,7 @@ class Operations:
         if "preview" in request:
             call = request["preview"]
             name = call["name"]
-            await self.require(name, context)
-            fn = self._handlers[name].preview
+            fn = (await self.require(name, context)).preview
             if fn:
                 return await _invoke(fn, **call["args"], **_context_args(fn, context))
             return await _invoke(journal.preview, name, call["args"])
@@ -292,8 +288,7 @@ class Operations:
             return await _invoke(journal.claim, claim)
         if "reconcile" in request:
             name = request["reconcile"]["name"]
-            await self.require(name, context)
-            lookup = self._handlers[name].reconcile
+            lookup = (await self.require(name, context)).reconcile
             if lookup is not None:
                 receipt = await _invoke(lookup, idempotency_key=operation, **_context_args(lookup, context))
             else:
@@ -312,22 +307,19 @@ class Operations:
             return receipt
         (call,) = request["execute"]
         name = call["name"]
-        await self.require(name, context)
-        fn = self._handlers[name].fn
-        private = _context_args(fn, context)
-        if not isinstance(operation, str) or not operation.strip() or not request["expectedVersion"]:
+        fn = (await self.require(name, context)).fn
+        if not _nonblank(operation) or not request["expectedVersion"]:
             raise ValueError("Missing approved operation ID or revision")
-        private.update(_optional_keyword(fn, "idempotency_key", operation))
-        private["expected_version"] = request["expectedVersion"]
+        private = _context_args(fn, context) | _optional_keyword(fn, "idempotency_key", operation)
         if before_execute is not None:
             before_execute()
-        result = await _invoke(fn, **call["args"], **private)
+        result = await _invoke(fn, expected_version=request["expectedVersion"], **call["args"], **private)
         if result == {"status": "version_conflict"}:
             return result
         return [await self._public_receipt(name, result, context)]
 
     async def _public_receipt(self, name, result, context):
-        project = self._handlers[name].project
+        project = self.specs[name].handler.project
         if project is not None:
             result = await _invoke(project, result, **_context_args(project, context))
             if not isinstance(result, str):

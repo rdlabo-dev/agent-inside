@@ -14,10 +14,11 @@ from mcp.server import Server
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
+from ._journal import _authorization
 from ._mcp_tools import tool_fields
 from ._tools import Operations
 from ._turn import Turn, accepts_arguments
-from ._utils import _invoke, _wire
+from ._utils import _invoke, _nonblank, _wire
 
 __all__ = ["create_mcp_server"]
 
@@ -61,10 +62,10 @@ def _approval_check():
     )
 
 
-def _wrap_page(operations, key):
+def _wrap_page(spec):
     # Legacy MCP projects the entire union under result unless its root is an object.
-    output = operations.specs[key].get("outputSchema")
-    return operations.handler(key).paginate and output is not None and output.get("type") != "object"
+    output = spec.public.get("outputSchema")
+    return spec.handler.paginate and output is not None and output.get("type") != "object"
 
 
 def _output_schema(ctx, output, wrap_page):
@@ -119,17 +120,17 @@ class _Approval:
         match = hashlib.sha256(_wire(data).encode()).hexdigest()
         offer = dict(key=match, name=call["name"], input=call["args"], preview=preview)
         key = await _invoke(self.consume, self.request, deepcopy(offer))
-        if not isinstance(key, str) or not key.strip():
+        if not _nonblank(key):
             return False
         self.key = key
         self.record = record
-        return dict(approved=record, authorized=True, valid=True, revision=preview["revision"])
+        return _authorization("approved", record)
 
     def claim(self, record):
         if not self.key or self.record != {**record, "state": "pending"}:
             return False
         self.record = record
-        return dict(claimed=record, authorized=True, valid=True, revision=record["previewResult"]["revision"])
+        return _authorization("claimed", record)
 
     def pending(self, record):
         # The host keeps the unapproved quote and decides whether to offer it again.
@@ -141,7 +142,7 @@ class _Approval:
 
 async def _direct(operations, name, args, context, operation, journal):
     """MCP supplies a validated call directly. Only the host can grant approval."""
-    catalog = _wire([operations.catalog[name]])
+    catalog = _wire([operations.entry(name)])
     call = _wire({"name": name, "args": args})
 
     async def begin():
@@ -154,7 +155,7 @@ async def _direct(operations, name, args, context, operation, journal):
     while True:
         if "complete" in request:
             result = {"status": "completed"}
-            if operations.handler(name).project is not None:
+            if operations.specs[name].handler.project is not None:
                 result["text"] = request["complete"]
             return result
         if "stop" in request:
@@ -254,15 +255,14 @@ def create_mcp_server(
     contract_version = (version or "") if operation is not None or consume_approval is not None else None
 
     def bind(source):
-        entries = tuple(source)
-        operations = Operations(entries, version=contract_version)
-        for fn in entries:
-            if operations.handler(fn.__name__).enabled is None:
-                raise ValueError(f"Declare enabled on MCP tool: {fn.__name__}")
+        operations = Operations(source, version=contract_version)
+        for key, spec in operations.specs.items():
+            if not spec.pair and spec.handler.enabled is None:
+                raise ValueError(f"Declare enabled on MCP tool: {key}")
         return operations
 
     fixed = None if callable(tools) else bind(tools)
-    if fixed and metadata and metadata.keys() - {fixed.handler(name).fn for name in fixed.specs}:
+    if fixed and metadata and metadata.keys() - {spec.handler.fn for spec in fixed.specs.values()}:
         raise ValueError("Expected metadata for a registered tool")
 
     async def catalog(ctx, selected=None):
@@ -274,15 +274,16 @@ def create_mcp_server(
             async for key, spec in operations.mcp_specs(private, selected=selected):
                 if not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key):
                     raise ValueError("Invalid MCP tool name")
-                if consume_approval is not None and spec["kind"] == "action" and not operations.handler(key).preview:
+                if consume_approval is not None and spec.handler.kind == "action" and not spec.handler.preview:
                     continue
-                entries[key] = (operations, private, spec)
+                entries[key] = spec
         except Exception:
             raise MCPError(types.INTERNAL_ERROR, "Tool catalog unavailable") from None
-        return entries
+        return operations, private, entries
 
     async def list_tools(ctx, params):
-        entries = list((await catalog(ctx)).items())
+        operations, _, available = await catalog(ctx)
+        entries = list(available.items())
         cursor = getattr(params, "cursor", None)
         start = 0
         if cursor is not None:
@@ -293,17 +294,17 @@ def create_mcp_server(
                 raise MCPError(types.INVALID_PARAMS, "Invalid cursor")
         end = start + (page_size or len(entries))
         offered = []
-        for key, (operations, _, spec) in entries[start:end]:
+        for key, spec in entries[start:end]:
             fields = tool_fields(operations, key)
-            output = fields["outputSchema"] if spec["kind"] != "action" else _ACTION_OUTPUT
-            public, annotations = metadata.get(operations.handler(key).fn, ({}, {}))
+            output = fields["outputSchema"] if spec.handler.kind != "action" else _ACTION_OUTPUT
+            public, annotations = metadata.get(spec.handler.fn, ({}, {}))
             offered.append(
                 types.Tool(
                     name=fields["name"],
                     title=fields.get("title"),
                     description=fields["description"],
                     input_schema=fields["inputSchema"],
-                    output_schema=_output_schema(ctx, output, _wrap_page(operations, key)),
+                    output_schema=_output_schema(ctx, output, _wrap_page(spec)),
                     **public,
                     annotations=types.ToolAnnotations(**fields["annotations"], **annotations),
                 )
@@ -311,8 +312,9 @@ def create_mcp_server(
         return types.ListToolsResult(tools=offered, next_cursor=str(end) if end < len(entries) else None)
 
     async def call_tool(ctx, params):
-        entry = (await catalog(ctx, params.name)).get(params.name)
-        if entry is None:
+        operations, private, entries = await catalog(ctx, params.name)
+        spec = entries.get(params.name)
+        if spec is None:
             raise MCPError(types.INVALID_PARAMS, "Unknown tool")
         now = monotonic()
         while calls and calls[0] <= now - 1:
@@ -322,12 +324,11 @@ def create_mcp_server(
         calls.append(now)
         try:
             args = params.arguments or {}
-            operations, private, spec = entry
-            if not accepts_arguments(_wire(spec["parameters"]), _wire(args)):
+            if not accepts_arguments(_wire(spec.public["parameters"]), _wire(args)):
                 return _error("Invalid arguments")
             args = operations.arguments(params.name, args)
             failed = False
-            if spec["kind"] == "action":
+            if spec.handler.kind == "action":
                 responses = params.input_responses
                 if responses is not None:
                     approval = responses.get("approval")
@@ -354,18 +355,18 @@ def create_mcp_server(
                 ):
                     return _approval_check()
                 failed = status not in ("completed", "confirmation_required")
-            elif spec["kind"] == "proposal":
+            elif spec.handler.kind == "proposal":
                 await operations.require(params.name, private)
                 data = {"status": "proposed"}
             else:
                 data = await operations.read(params.name, args, private)
             if ctx.protocol_version not in MODERN_PROTOCOL_VERSIONS and (
-                not isinstance(data, dict) or _wrap_page(operations, params.name)
+                not isinstance(data, dict) or _wrap_page(spec)
             ):
                 data = {"result": data}
             result = _result(data, failed)
             if len(result.model_dump_json(by_alias=True, exclude_unset=True).encode()) > max_result_bytes:
-                if spec["kind"] == "action" and data["status"] == "completed":
+                if spec.handler.kind == "action" and data["status"] == "completed":
                     return _result({"status": "completed", "outputOmitted": True})
                 return _error("Result too large")
             return result

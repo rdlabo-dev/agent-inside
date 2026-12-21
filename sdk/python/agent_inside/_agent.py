@@ -1,9 +1,9 @@
 from collections import OrderedDict
 
 from ._contracts import Result
-from ._driver import run_turn
-from ._thread import Thread, _dialogue, _stream
-from ._tools import Operations as _Operations
+from ._driver import _stream, run_turn
+from ._thread import Thread, _dialogue
+from ._tools import Operations
 from ._utils import _deadline
 
 
@@ -24,7 +24,7 @@ class Agent:
         self._model = model
         if version is not None and storage is None:
             raise ValueError("A contract version requires a thread store")
-        self._operations = _Operations(tools, version=version)
+        self._operations = Operations(tools, version=version)
 
     def thread(self, *, id=None) -> Thread:
         """Bind a new or authorized existing ID. Storage is accessed only on use."""
@@ -43,6 +43,4 @@ class Agent:
                 raise ValueError("A thread owns its history")
             return await self.thread().run(question, **options)
         async with _deadline(options):
-            return await run_turn(
-                self._model, self._reviewer, self._operations, question, _dialogue(prior), None, None, **options
-            )
+            return await run_turn(self, question, _dialogue(prior), **options)

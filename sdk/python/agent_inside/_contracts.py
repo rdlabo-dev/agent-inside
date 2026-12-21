@@ -76,10 +76,12 @@ class Result:
             finish = reason
         elif reason == "not_executed":
             finish = "completed"
-            details.update(action_status="not_executed", error_code=None)
+            details["action_status"] = "not_executed"
             text = "Action was not executed. Submit a new request to proceed."
         else:
             finish = "error"
+        if finish in ("completed", "interrupted"):
+            details["error_code"] = None
         return cls(text, finish, usage, _runtime_reason=reason, **details)
 
 

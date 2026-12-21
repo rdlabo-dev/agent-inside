@@ -20,6 +20,10 @@ _LIMITS = {
 }
 
 
+def _nonblank(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
 def _wire(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 

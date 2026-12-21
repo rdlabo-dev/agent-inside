@@ -23,6 +23,11 @@ async def _cancel_record(journal, record, state):
     return await _invoke(journal.cancel, deepcopy(record), deepcopy({**record, "state": state})) is True
 
 
+def _authorization(stage, record):
+    """Encode a host-confirmed approval or claim for the shared runtime."""
+    return {stage: record, "authorized": True, "valid": True, "revision": record["previewResult"]["revision"]}
+
+
 def _fingerprint(record):
     # Compare the exact offer across saves, including a separately stored journal.
     data = json.dumps(record, sort_keys=True, allow_nan=False, separators=(",", ":"))
@@ -91,7 +96,7 @@ class _LockedJournal:
     async def claim(self, record):
         if not await self._replace({**record, "state": "pending"}, record):
             return False
-        return dict(claimed=record, authorized=True, valid=True, revision=record["previewResult"]["revision"])
+        return _authorization("claimed", record)
 
     def preview(self, name, args):
         raise ValueError("Supply a tool preview or an application journal")
@@ -144,7 +149,7 @@ class _ActionJournal:
         # must agree. The host rechecks authority and expiry at atomic claim.
         if not self._decision or not self._decision[1] or _fingerprint(pending) != self._action["pending"]:
             return False
-        return dict(approved=pending, authorized=True, valid=True, revision=pending["previewResult"]["revision"])
+        return _authorization("approved", pending)
 
     async def load(self):
         saved = await _invoke(self._journal.load)
@@ -156,11 +161,11 @@ class _ActionJournal:
         if key is None:
             raise _ThreadError("thread_conflict")
         # An exact retry after dispatch can only enter Rust receipt reconciliation.
-        if saved["state"] == "claimed" and self._decision[1] and key == self._action["pending"]:
+        approved = self._decision[1]
+        matches = key == self._action["pending"]
+        if saved["state"] == "claimed" and approved and matches:
             return saved
-        action = resume_decision(
-            saved["state"], self._decision[1], key == self._action["pending"], self._expired(), False
-        )
+        action = resume_decision(saved["state"], approved, matches, self._expired(), False)
         if action not in ("approve", "decline", "acknowledge"):
             raise _ThreadError("thread_conflict")
         self.select(key)

@@ -8,7 +8,7 @@ from contextlib import aclosing
 
 from ._http_errors import HTTP_ERRORS
 from ._thread import _valid_decision
-from ._utils import _deadline, _TurnTimeout
+from ._utils import _deadline, _nonblank, _TurnTimeout
 
 # The Python journal additionally distinguishes a stale record revision.
 _ERRORS = {**HTTP_ERRORS, "version_conflict": (409, "The record changed. Request a fresh preview.")}
@@ -50,6 +50,23 @@ def _stream_error(code):
     return _event("error", dict(status=status, code=code, message=message))
 
 
+def _public(result, output, serialize, serialize_proposal):
+    meta = {"threadId": result.thread_id, "usage": {"totalTokens": result.usage.total_tokens}}
+    if result.action_status:
+        meta["actionStatus"] = result.action_status
+    if result.interrupt is not None:
+        interrupt = result.interrupt
+        meta["interrupt"] = interrupt.to_dict()
+        data = {"text": interrupt.preview["summary"]}
+    elif result.proposal is not None:
+        data = {"proposal": serialize_proposal(result.proposal) if serialize_proposal else None}
+    elif output is not None:
+        data = serialize(result.output)
+    else:
+        data = {"text": result.text, "finishReason": result.finish_reason}
+    return {"data": data, "meta": meta}
+
+
 async def handle(
     self,
     request,
@@ -80,7 +97,7 @@ async def handle(
         if code == "thread_not_found" and session is not None:
             session.pop("thread_id", None)
         default, message = _ERRORS[code]
-        if default == 405:
+        if code == "method_not_allowed":
             headers["Allow"] = "POST"
         return JSONResponse({"code": code, "message": message}, status_code=status or default, headers=headers)
 
@@ -107,7 +124,7 @@ async def handle(
         return error("invalid_request")
     if isinstance(thread_id, str) and not thread_id.strip():
         return error("thread_not_found")
-    decision = set(body) == {"interruptId", "approved"}
+    decision = body.keys() == {"interruptId", "approved"}
     if decision:
         if (
             not isinstance(thread_id, str)
@@ -116,33 +133,18 @@ async def handle(
             or not _valid_decision(body["interruptId"], body["approved"])
         ):
             return error("invalid_request")
-    elif set(body) != {"message"} or not isinstance(body["message"], str) or not body["message"].strip():
+    elif body.keys() != {"message"} or not _nonblank(body["message"]):
         return error("invalid_request")
 
-    def public(result):
-        meta = {"threadId": result.thread_id, "usage": {"totalTokens": result.usage.total_tokens}}
-        if result.action_status:
-            meta["actionStatus"] = result.action_status
-        if result.interrupt is not None:
-            interrupt = result.interrupt
-            meta["interrupt"] = interrupt.to_dict()
-            data = {"text": interrupt.preview["summary"]}
-        elif result.proposal is not None:
-            data = {"proposal": serialize_proposal(result.proposal) if serialize_proposal else None}
-        elif output is not None:
-            data = serialize(result.output)
-        else:
-            data = {"text": result.text, "finishReason": result.finish_reason}
-        return {"data": data, "meta": meta}
-
-    target = self.thread(id=thread_id) if session is not None or thread_id is not None else self
+    start_session = session is not None and thread_id is None
+    target = self.thread(id=thread_id) if start_session or thread_id is not None else self
 
     def reply(result):
         code = _failure(result)
         if code:
             return error(code)
-        response = JSONResponse(public(result), headers=headers)
-        if session is not None and thread_id is None:
+        response = JSONResponse(_public(result, output, serialize, serialize_proposal), headers=headers)
+        if start_session:
             session["thread_id"] = result.thread_id
         return response
 
@@ -163,9 +165,7 @@ async def handle(
                 )
             )
         question = body["message"]
-        if (session is not None and thread_id is None) or not _accepts_events(
-            ",".join(request.headers.getlist("accept"))
-        ):
+        if start_session or not _accepts_events(",".join(request.headers.getlist("accept"))):
             return reply(await target.run(question, output=output, **options))
 
         # Delay the HTTP headers until actual progress. Admission and lookup
@@ -197,7 +197,7 @@ async def handle(
                     if code := _failure(result):
                         yield _stream_error(code)
                     else:
-                        yield _event("reply", public(result))
+                        yield _event("reply", _public(result, output, serialize, serialize_proposal))
                     return
         except _TurnTimeout:
             yield _stream_error("cancelled")

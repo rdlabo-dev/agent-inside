@@ -10,7 +10,7 @@ from ._journal import _ThreadError
 from ._schema import _matches, _portable, _schema
 from ._tools import _AccessRevoked
 from ._turn import Turn
-from ._utils import _LIMITS, _invoke, _optional_keyword, _wire
+from ._utils import _LIMITS, _invoke, _nonblank, _optional_keyword, _wire
 
 
 def _unpack(result):
@@ -27,8 +27,8 @@ def _unpack(result):
             "status": result.status,
             "code": result.code,
         }
-        return None, metadata
-    return result, metadata
+        return {"value": None, **metadata}
+    return {"value": result, **metadata}
 
 
 def _answer(schema_json, text):
@@ -80,14 +80,134 @@ def _usage(turn, summary=None):
     )
 
 
+def _proposal(response, operations):
+    """Detach model-owned inputs before binding defaults or recording history."""
+    if type(response) is not dict or type(response.get("calls", [])) is not list:
+        raise ValueError("Expected a proposal")
+    for call in response.get("calls", []):
+        args = call.get("args") if type(call) is dict else None
+        if type(args) is not dict or type(call.get("name")) is not str or not _portable(args):
+            raise ValueError("Expected a named call with portable arguments")
+    proposal = deepcopy(response)
+    for call in proposal.get("calls", []):
+        if call["name"] in operations.specs:
+            call["args"] = operations.arguments(call["name"], call["args"])
+    return proposal
+
+
+async def _reads(operations, calls, context):
+    async def read(call):
+        # A later callback may reuse and mutate the very same object.
+        return deepcopy(await operations.read(call["name"], call["args"], context))
+
+    results = await asyncio.gather(*(read(call) for call in calls), return_exceptions=True)
+    for result in results:
+        if isinstance(result, BaseException):
+            raise result
+    return results
+
+
+def _temporary(ephemeral):
+    if ephemeral is None:
+        return None
+    if type(ephemeral) is not dict or not _portable(ephemeral, output=True):
+        raise ValueError("Expected a temporary JSON object")
+    temporary = Turn.temporary(_wire(ephemeral))
+    if not temporary:
+        raise ValueError("Ephemeral data exceeds 16 KiB")
+    return temporary
+
+
+class _Inference:
+    """Per-turn provider transcript. Rust selects what each model may see."""
+
+    def __init__(self, agent, question, instructions, ephemeral, output):
+        self.agent = agent
+        self.question = question
+        self.guidance = "\n" + instructions if instructions else ""
+        self.temporary = _temporary(ephemeral)
+        self.schema = _wire(_schema(output, result="answer")) if output is not None else None
+        self.history = []
+        self.pending = None
+        self.answer = self.accepted_text = None
+
+    async def infer(self, fn, *args, **kwargs):
+        # A failed or cancelled callback still ran. Keep its charge until Rust consumes it.
+        self.pending = {}
+        receipt = _unpack(await _invoke(fn, self.question, *args, **kwargs))
+        self.pending = {k: receipt[k] for k in ("tokens", "charge") if k in receipt}
+        return receipt
+
+    async def generate(self, data, steering, options):
+        model = self.agent._model
+        if model is None:
+            raise TypeError("A model is required for generation")
+        if "redirect" in data:
+            self.question += "\n" + data["redirect"]
+            await _invoke(steering.ack, data["redirect"])
+            self.history.clear()
+        self.history.extend({"user": user, "assistant": reply} for user, reply in data.get("prior", ()))
+        if data.get("delayMs"):
+            await asyncio.sleep(data["delayMs"] / 1000)
+        if data["evidence"] is not None:
+            self.history.append({"results": data["evidence"]})
+        self.offered = self.agent._operations.chat_specs(data["tools"])
+        self.review_view = data["view"]["review"]
+        system = data["system"] + self.guidance
+        if "outputCorrection" in data:
+            system += "\n" + data["outputCorrection"]
+        if self.schema:
+            system += "\nReturn the final answer as JSON matching this schema: " + self.schema
+        history = _visible(self.history, data["view"]["generation"])
+        if self.temporary is not None:
+            boundary = next((i for i, row in enumerate(history) if "user" not in row), len(history))
+            history.insert(boundary, {"ephemeral": self.temporary})
+        if options is None:
+            raise TypeError("Cannot generate during approval recovery")
+        generate = model.generate
+        receipt = await self.infer(
+            generate,
+            **_optional_keyword(generate, "max_parallel_reads", data["maxParallelReads"]),
+            tools=deepcopy(self.offered),
+            system=system,
+            history=history,
+            tier=data["tier"],
+            **options,
+        )
+        if "failure" in receipt:
+            return receipt
+        proposal = _proposal(receipt["value"], self.agent._operations)
+        if self.schema and isinstance(proposal.get("text"), str) and "calls" not in proposal:
+            try:
+                self.answer = _answer(self.schema, proposal["text"])
+                self.accepted_text = proposal["text"]
+            except ValueError:
+                return {**receipt, "value": None, "rejection": "invalid_output"}
+        self.history.append({"proposal": proposal, "verdicts": []})
+        receipt["value"] = proposal
+        return receipt
+
+    async def review(self, request):
+        rubric = json.loads(request["rubric"])
+        rubric["instructions"] += self.guidance
+        receipt = await self.infer(
+            self.agent._reviewer.review,
+            deepcopy(request["review"]),
+            rubric=rubric,
+            tools=deepcopy(self.offered),
+            history=_visible(self.history, self.review_view),
+        )
+        if "failure" not in receipt:
+            self.history[-1]["verdicts"].append(receipt["value"])
+        return receipt
+
+
 async def run_turn(
-    model,
-    reviewer,
-    operations,
+    agent,
     question,
     prior,
-    journal,
-    bind_catalog,
+    journal=None,
+    bind_catalog=None,
     /,
     *,
     context=None,
@@ -99,21 +219,15 @@ async def run_turn(
     on_event=None,
     run_id=None,
 ) -> Result:
+    model, operations = agent._model, agent._operations
     run_id = str(uuid.uuid4()) if run_id is None else run_id
-    if not isinstance(run_id, str) or not run_id.strip():
+    if not _nonblank(run_id):
         raise ValueError("Expected a run ID")
     if instructions is not None and not isinstance(instructions, str):
         raise TypeError("Expected instructions text")
     limits = limits or {}
-    temporary = None
-    if ephemeral is not None:
-        if type(ephemeral) is not dict or not _portable(ephemeral, output=True):
-            raise ValueError("Expected a temporary JSON object")
-        temporary = Turn.temporary(_wire(ephemeral))
-        if not temporary:
-            raise ValueError("Ephemeral data exceeds 16 KiB")
-    schema_json = _wire(_schema(output, result="answer")) if output is not None else None
-    catalog = [entry async for entry in operations.available(context, writes=journal is not None)]
+    inference = _Inference(agent, question, instructions, ephemeral, output)
+    catalog = [operations.entry(name) async for name in operations.available(context, writes=journal is not None)]
     native_limits = {v: limits[k] for k, v in _LIMITS.items() if v and k in limits}
     turn = Turn.configured(_wire(native_limits), _wire(catalog))
     if bind_catalog is not None:
@@ -143,175 +257,77 @@ async def run_turn(
 
     saved = await _invoke(journal.load) if journal is not None else None
     provider_options = {}
-    if saved is None and "max_output_tokens" in limits:
-        provider_options = _optional_keyword(model.generate, "max_output_tokens", limits["max_output_tokens"])
-        if not provider_options:
-            raise TypeError("Provider must support max_output_tokens")
-    pending = {}
-    try:
-        # Keep host guidance out of the user question and saved dialogue.
-        guidance = "\n" + instructions if instructions else ""
-        output_guidance = (
-            "\nReturn the final answer as JSON matching this schema: " + schema_json if schema_json else ""
+    if "max_output_tokens" in limits:
+        provider_options = None
+        if saved is None:
+            provider_options = _optional_keyword(model.generate, "max_output_tokens", limits["max_output_tokens"])
+            if not provider_options:
+                raise TypeError("Provider must support max_output_tokens")
+
+    def finish(reason):
+        failure = receipt.get("failure") if reason == "unavailable" else None
+        code = request.get("errorCode", reason)
+        if failure:
+            code = Turn.failure_reason(_wire(failure)) or reason
+        usage = _usage(turn, request.get("usage"))
+        return Result._from_runtime(
+            request.get("complete"),
+            reason,
+            usage,
+            run_id=run_id,
+            output=inference.answer
+            if reason == "completed" and request["complete"] == inference.accepted_text
+            else None,
+            trace=tuple(trace),
+            proposal=request.get("proposal"),
+            interrupt=(
+                journal.public_interrupt(request["pending"])
+                if reason == "confirmation_required" and "pending" in request
+                else None
+            ),
+            error_code=code,
+            retry_after_ms=failure.get("retryAfterMs") if failure else None,
         )
-        history = []
-        request = {}
 
-        async def infer(fn, *args, **kwargs):
-            pending["usage"] = {}
-            value, metadata = _unpack(await _invoke(fn, question, *args, **kwargs))
-            pending["usage"] = {k: metadata[k] for k in ("tokens", "charge") if k in metadata}
-            return value, metadata
-
-        def finish(reason):
-            failure = receipt.get("failure") if reason == "unavailable" else None
-            code = (
-                None
-                if reason in ("completed", "confirmation_required", "proposal")
-                else request.get("errorCode", reason)
-            )
-            if failure:
-                code = Turn.failure_reason(_wire(failure)) or reason
-            usage = _usage(turn, request.get("usage"))
-            return Result._from_runtime(
-                request.get("complete"),
-                reason,
-                usage,
-                run_id=run_id,
-                output=answer if reason == "completed" and request["complete"] == accepted_text else None,
-                trace=tuple(trace),
-                proposal=request.get("proposal"),
-                interrupt=(
-                    journal.public_interrupt(request["pending"])
-                    if reason == "confirmation_required" and "pending" in request
-                    else None
-                ),
-                error_code=code,
-                retry_after_ms=failure.get("retryAfterMs") if failure else None,
-            )
-
-        answer = accepted_text = None
-        offered = {}
-        response, usage = None, {}
+    try:
+        receipt = {"value": None}
         if saved is None and turn.can_classify():
             classify = getattr(model, "classify", None)
             if classify is not None:
-                response, usage = await infer(classify)
-                # A classifier that returned no route still ran.
-                usage.setdefault("charge", {})
+                receipt = await inference.infer(classify)
+                receipt.setdefault("charge", {})
         if prior:
-            usage["dialogue"] = {"question": question, "prior": prior}
+            receipt["dialogue"] = {"question": question, "prior": prior}
         if journal is not None:
-            usage["operation"] = run_id
-            usage["journal"] = {"question": question, "saved": saved}
+            receipt.update(operation=run_id, journal={"question": question, "saved": saved})
         while True:
-            receipt = {"value": response, **usage}
-            if request.get("steerable") and steering is not None and "failure" not in usage:
-                receipt["steer"] = steering.peek()
             encoded = _wire(receipt)
-            pending.clear()
+            inference.pending = None
             request = json.loads(turn.step(encoded))
             await publish(request.get("events", ()))
             # Record a synchronous provider receipt and deliver its events
             # before yielding to cancellation. No new work has started yet.
             await asyncio.sleep(0)
-            usage = {}
             if "generate" in request:
-                if model is None:
-                    raise TypeError("A model is required for generation")
-                data = request["generate"]
-                if "redirect" in data:
-                    question += "\n" + data["redirect"]
-                    await _invoke(steering.ack, data["redirect"])
-                    history.clear()
-                view = data["view"]
-                history.extend({"user": user, "assistant": reply} for user, reply in data.get("prior", ()))
-                if data.get("delayMs"):
-                    await asyncio.sleep(data["delayMs"] / 1000)
-                if data["evidence"] is not None:
-                    history.append({"results": data["evidence"]})
-                offered = operations.chat_specs(data["tools"])
-                system = data["system"] + guidance
-                if "outputCorrection" in data:
-                    system += "\n" + data["outputCorrection"]
-                generation_history = _visible(history, view["generation"])
-                if temporary is not None:
-                    boundary = next(
-                        (i for i, row in enumerate(generation_history) if "user" not in row), len(generation_history)
-                    )
-                    generation_history.insert(boundary, {"ephemeral": temporary})
-                if "max_output_tokens" in limits and not provider_options:
-                    raise TypeError("Cannot generate during approval recovery")
-                generate = model.generate
-                response, usage = await infer(
-                    generate,
-                    **_optional_keyword(generate, "max_parallel_reads", data["maxParallelReads"]),
-                    tools=deepcopy(offered),
-                    system=system + output_guidance,
-                    history=generation_history,
-                    **provider_options,
-                    tier=data["tier"],
-                )
-                if "failure" in usage:
-                    continue
-                if type(response) is not dict or type(response.get("calls", [])) is not list:
-                    raise ValueError("Expected a proposal")
-                for call in response.get("calls", []):
-                    args = call.get("args") if type(call) is dict else None
-                    if type(args) is not dict or type(call.get("name")) is not str or not _portable(args):
-                        raise ValueError("Expected a named call with portable arguments")
-                response = deepcopy(response)
-                # Detach aliased arguments before Rust compares calls.
-                for call in response.get("calls", []):
-                    if call["name"] in operations.specs:
-                        call["args"] = operations.arguments(call["name"], call["args"])
-                if schema_json and isinstance(response.get("text"), str) and "calls" not in response:
-                    try:
-                        answer = _answer(schema_json, response["text"])
-                        accepted_text = response["text"]
-                    except ValueError:
-                        response = None
-                        usage["rejection"] = "invalid_output"
-                        continue
-                history.append({"proposal": response, "verdicts": []})
+                receipt = await inference.generate(request["generate"], steering, provider_options)
             elif "review" in request:
-                rubric = json.loads(request["rubric"])
-                rubric["instructions"] += guidance
-                response, usage = await infer(
-                    reviewer.review,
-                    deepcopy(request["review"]),
-                    rubric=rubric,
-                    tools=deepcopy(offered),
-                    history=_visible(history, view["review"]),
-                )
-                if "failure" not in usage:
-                    history[-1]["verdicts"].append(response)
-            elif "execute" in request and operations.specs[request["execute"][0]["name"]]["kind"] == "read":
-
-                async def execute(call):
-                    return deepcopy(await operations.read(call["name"], call["args"], context))
-
-                response = await asyncio.gather(*(execute(call) for call in request["execute"]), return_exceptions=True)
-                for result in response:
-                    if isinstance(result, _AccessRevoked):
-                        await publish(json.loads(turn.finish(False)))
-                        return finish("forbidden")
-                    if isinstance(result, BaseException):
-                        raise result
-                usage["resultBytes"] = [len(_wire(value).encode()) for value in response]
-            elif any(key in request for key in ("preview", "approve", "claim", "reconcile", "execute")):
+                receipt = await inference.review(request)
+            elif request.keys() & {"preview", "approve", "claim", "reconcile", "execute"}:
+                calls = request.get("execute")
+                reading = calls and operations.specs[calls[0]["name"]].handler.kind == "read"
                 try:
-                    response = await operations.action_step(
-                        request,
-                        journal,
-                        context,
-                        journal.check_deadline,
-                        operation=run_id,
-                    )
+                    if reading:
+                        results = await _reads(operations, calls, context)
+                        receipt = dict(value=results, resultBytes=[len(_wire(value).encode()) for value in results])
+                    else:
+                        value = await operations.action_step(
+                            request, journal, context, journal.check_deadline, operation=run_id
+                        )
+                        receipt = {"value": value}
                 except _AccessRevoked as error:
                     if "reconcile" in request:
                         raise _ThreadError("forbidden") from error
-                    if saved is not None or not ("preview" in request or "approve" in request):
+                    if not reading and (saved is not None or not ("preview" in request or "approve" in request)):
                         raise
                     await publish(json.loads(turn.finish(False)))
                     return finish("forbidden")
@@ -321,23 +337,50 @@ async def run_turn(
             elif "complete" in request:
                 return finish("completed")
             else:
-                if "pending" not in request:
-                    return finish(request["stop"])
-                # A deadline can pass during storage or before publishing the preview.
-                # Finish this turn with its recorded usage, just as for a rejected save.
+                # A deadline can pass during storage or before publishing a preview.
                 try:
-                    if await _invoke(journal.pending, deepcopy(request["pending"])) is not True:
+                    if "pending" in request and await journal.pending(deepcopy(request["pending"])) is not True:
                         return finish("thread_conflict")
                     return finish(request["stop"])
                 except _ThreadError as error:
                     return finish(error.code)
+            if request.get("steerable") and steering is not None and "failure" not in receipt:
+                receipt["steer"] = steering.peek()
     except BaseException as error:
         # The provider may have run even if validation failed before turn.step.
         try:
-            receipt = _wire(pending["usage"]) if pending else None
+            receipt = _wire(inference.pending) if inference.pending is not None else None
         except (TypeError, ValueError, RecursionError):
             receipt = "{}"
         events = turn.finish(isinstance(error, asyncio.CancelledError), receipt)
         _attach_usage(error, _usage(turn))
         await publish(json.loads(events))
         raise
+
+
+async def _stream(run, question, options):
+    queue = asyncio.Queue()
+    observer = options.pop("on_event", None)
+
+    async def publish(event):
+        queue.put_nowait(event)
+        if observer is not None:
+            await _invoke(observer, deepcopy(event))
+
+    task = asyncio.create_task(run(question, on_event=publish, **options))
+    task.add_done_callback(lambda _: queue.put_nowait(None))
+    try:
+        while (event := await queue.get()) is not None and event["type"] != "run.completed":
+            yield event
+        result = await task
+        yield {
+            **(event or {"type": "run.completed", "sequence": 1}),
+            "run_id": result.run_id,
+            "status": result.finish_reason,
+            "result": result,
+        }
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        if not task.cancelled():
+            task.result()  # Surface failures on early close.

@@ -6,9 +6,10 @@ from ._tools import _PAGE
 
 
 def tool_fields(operations, key):
-    spec = operations.specs[key]
+    binding = operations.specs[key]
+    spec = binding.public
     output = spec.get("outputSchema")
-    if output and operations.handler(key).paginate:
+    if output and binding.handler.paginate:
         branches = [output, deepcopy(_PAGE["output"])]
         output = {"type": "object", "anyOf": branches} if output.get("type") == "object" else {"anyOf": branches}
     fields = dict(
@@ -18,7 +19,7 @@ def tool_fields(operations, key):
         outputSchema=output,
         annotations={"readOnlyHint": spec["kind"] != "action"},
     )
-    title = operations.handler(key).title
+    title = binding.handler.title
     if title is not None:
         fields["title"] = title
     return fields
