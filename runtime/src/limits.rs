@@ -16,6 +16,23 @@ pub fn complete(known: u64, missing: bool) -> Option<u64> {
     (!missing).then_some(known)
 }
 
+pub enum Stop {
+    Steps,
+    Budget,
+}
+
+// Check step capacity only before dispatch. A returned response can spend
+// the last step and still needs to be charged against the token budget.
+pub fn stop(has_steps: bool, over_budget: bool) -> Option<Stop> {
+    if !has_steps {
+        Some(Stop::Steps)
+    } else if over_budget {
+        Some(Stop::Budget)
+    } else {
+        None
+    }
+}
+
 pub fn exhausted(known: Option<u64>, limit: Option<u64>) -> bool {
     match known {
         None => limit.is_some(),

@@ -109,6 +109,20 @@
       "script": "blocked"
     },
     {
+      "id": "steps-and-tokens",
+      "limits": {
+        "maxSteps": 0,
+        "tokenBudget": 0
+      },
+      "expected": {
+        "status": "max_steps",
+        "code": "exhausted",
+        "trace": [],
+        "tokens": 0
+      },
+      "script": "blocked"
+    },
+    {
       "id": "tokens",
       "limits": { "tokenBudget": 0 },
       "expected": {

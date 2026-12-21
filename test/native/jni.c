@@ -29,6 +29,10 @@ JNIEXPORT jboolean JNICALL Java_Replay_canClassify(JNIEnv *env, jobject owner, j
     return turn_can_classify((TurnHandle *)(intptr_t)handle);
 }
 
+JNIEXPORT jboolean JNICALL Java_Replay_autoClassify(JNIEnv *env, jobject owner, jlong handle, jboolean single, jboolean public_output, jboolean steered) {
+    return turn_auto_classify((TurnHandle *)(intptr_t)handle, single, public_output, steered);
+}
+
 static jbyteArray copy_json(JNIEnv *env, const char *reply) {
     if (!reply) return NULL;
     size_t size = strlen(reply);
@@ -40,6 +44,10 @@ static jbyteArray copy_json(JNIEnv *env, const char *reply) {
 
 JNIEXPORT jint JNICALL Java_Replay_batchLength(JNIEnv *env, jobject owner, jint total, jint measured, jint bytes) {
     return turn_batch_length(total, measured, bytes);
+}
+
+JNIEXPORT jint JNICALL Java_Replay_summarySpace(JNIEnv *env, jobject owner, jint before, jint empty) {
+    return (jint)turn_summary_space(before, empty);
 }
 
 JNIEXPORT jint JNICALL Java_Replay_summaryTarget(JNIEnv *env, jobject owner, jint available) {
@@ -57,6 +65,10 @@ JNIEXPORT jbyteArray JNICALL Java_Replay_retain(JNIEnv *env, jobject owner, jlon
                                                (*env)->GetArrayLength(env, json));
     (*env)->ReleaseByteArrayElements(env, json, bytes, JNI_ABORT);
     return copy_json(env, reply);
+}
+
+JNIEXPORT jbyteArray JNICALL Java_Replay_policy(JNIEnv *env, jobject owner) {
+    return copy_json(env, turn_policy());
 }
 
 JNIEXPORT jbyteArray JNICALL Java_Replay_usage(JNIEnv *env, jobject owner, jlong handle) {

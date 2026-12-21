@@ -48,7 +48,7 @@ export async function runProviderTurn<T extends { message: string }>(
   let checkpoint = memory?.checkpoint;
   let result: T | TurnStop;
   try {
-    if (!maxSteps || signal?.aborted || !ledger.canStart()) result = control.exhausted();
+    if (signal?.aborted || !ledger.canStart(maxSteps > 0)) result = control.exhausted();
     else {
       checkpoint = await driver.checkpoint(memory, signal, summarize);
       result = signal?.aborted || !ledger.canStart() ? control.exhausted() : await run(control, checkpoint);
