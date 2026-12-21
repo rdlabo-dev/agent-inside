@@ -131,7 +131,7 @@ async def run_turn(
     native_limits = {v: limits[k] for k, v in _LIMITS.items() if v and k in limits}
     turn = Turn.configured(_wire(native_limits), _wire(catalog))
     if bind_catalog is not None:
-        await bind_catalog(catalog)
+        bind_catalog(catalog)
     trace = []
     turn.watch()
 
@@ -165,6 +165,7 @@ async def run_turn(
     try:
         # Keep host guidance out of the user question and saved dialogue.
         guidance = "\n" + instructions if instructions else ""
+        output_guidance = "\nReturn the final answer as JSON matching this schema: " + _wire(schema) if schema else ""
         history = []
         request = {}
 
@@ -245,8 +246,6 @@ async def run_turn(
                 system = data["system"] + guidance
                 if request.get("rejection") == "invalid_output":
                     system += "\nThe last answer failed validation. Correct the JSON response."
-                if schema:
-                    system += "\nReturn the final answer as JSON matching this schema: " + _wire(schema)
                 generation_history = _visible(history, view["generation"])
                 if temporary is not None:
                     boundary = next(
@@ -260,7 +259,7 @@ async def run_turn(
                     generate,
                     **_optional_keyword(generate, "max_parallel_reads", data["maxParallelReads"]),
                     tools=deepcopy(offered),
-                    system=system,
+                    system=system + output_guidance,
                     history=generation_history,
                     **provider_options,
                     tier=data["tier"],

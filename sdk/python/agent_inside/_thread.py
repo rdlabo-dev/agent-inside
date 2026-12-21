@@ -19,6 +19,8 @@ from ._journal import (
 from ._turn import resume_decision
 from ._utils import _deadline, _invoke
 
+_DECLINED_ACTION = "Action declined. No action taken."
+
 
 class _ThreadSteering:
     def __init__(self, source, turns):
@@ -264,7 +266,7 @@ class Thread:
             resolution = resume_decision(receipt["state"], approved, key == receipt["id"], False, True)
             if resolution != "acknowledge":
                 raise _ThreadError("invalid_request" if resolution == "mismatch" else "thread_conflict")
-            text = _COMPLETED_ACTION if approved else "Action declined. No action taken."
+            text = _COMPLETED_ACTION if approved else _DECLINED_ACTION
             return Result(
                 text, "completed", Usage(0, 0, 0, 0), run_id=receipt["run_id"], action_status=receipt["state"]
             ), None
@@ -273,12 +275,10 @@ class Thread:
             record = await journal.load()
             if record["state"] == "pending" and not await _cancel_record(journal, record, "declined"):
                 raise _ThreadError("thread_conflict")
-            result = Result(
-                "Action declined. No action taken.", "completed", Usage(0, 0, 0, 0), run_id=options["run_id"]
-            )
+            result = Result(_DECLINED_ACTION, "completed", Usage(0, 0, 0, 0), run_id=options["run_id"])
         else:
 
-            async def bind_catalog(catalog):
+            def bind_catalog(catalog):
                 # Bind the exact tools offered before any prior answer can be consumed.
                 names = sorted(entry["name"] for entry in catalog)
                 if self._tools != names and (self._prior or question is None):
