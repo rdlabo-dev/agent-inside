@@ -15,6 +15,12 @@ on:
       - 'examples/python/**'
       - 'test/native/**'
       - 'test/fixtures/**'
+      - 'test/*'
+      - 'build.sh'
+      - 'check.sh'
+      - 'setup.sh'
+      - 'tsconfig.json'
+      - 'package*.json'
       - 'sdk/typescript/mcp/**'
       - 'examples/typescript/support/**'
       - 'sdk/typescript/core/src/**'
@@ -31,25 +37,27 @@ permissions:
   contents: read
 jobs:
   playground:
+    name: Standalone SDK and Playground
+    timeout-minutes: 25
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
-          node-version: 22.23.3
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            playground/package-lock.json
-      - run: npm ci
-      - run: npm ci
-        working-directory: playground
-      - run: npm test
-        working-directory: playground
-      - run: npm run build
-        working-directory: playground
-      - run: node --test views.test.js
+          node-version: 24
+      - uses: astral-sh/setup-uv@v7
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        id: bindgen
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: standalone-bindgen-${{ runner.os }}-${{ runner.arch }}-0.2.105
+      - if: steps.bindgen.outputs.cache-hit != 'true'
+        run: cargo install wasm-bindgen-cli --version 0.2.105 --locked --bin wasm-bindgen
+      - run: ./setup.sh && ./check.sh
+      - run: npm ci && npm test && npm run build && node --test views.test.js
         working-directory: playground
 
   replay:
