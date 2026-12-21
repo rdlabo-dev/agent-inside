@@ -591,10 +591,6 @@ test('a single Workers model skips routing but still reviews writes and honors a
     }),
   };
   const agent = createAgent({ model, tools });
-  await agent.run('Update');
-  assert.equal(writes, 1);
-  assert.deepEqual(calls, ['openai/small', 'review']);
-  calls.length = 0;
   const other = createAgent({
     model,
     tools,
@@ -607,6 +603,10 @@ test('a single Workers model skips routing but still reviews writes and honors a
       };
     },
   });
+  await agent.run('Update');
+  assert.equal(writes, 1);
+  assert.deepEqual(calls, ['openai/small', 'review']);
+  calls.length = 0;
   await other.run('Update');
   assert.equal(writes, 2);
   assert.deepEqual(calls, ['custom.difficulty', 'openai/small', 'custom.review']);

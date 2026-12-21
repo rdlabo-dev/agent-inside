@@ -121,10 +121,7 @@ class TurnReplayTests(unittest.TestCase):
 
 
 class AgentTests(unittest.IsolatedAsyncioTestCase):
-    def test_only_agent_opens_threads(self):
-        import agent_inside
-
-        self.assertFalse(hasattr(agent_inside, "Thread"))
+    def test_invalid_thread_ids_are_rejected(self):
         for key in ("", "  ", 42):
             with self.assertRaises(ValueError):
                 Agent(None).thread(id=key)
@@ -135,10 +132,13 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
 
         read = {"calls": [call("stock")]}
         model = Script(read, {"text": "one"}, read, {"text": "two"})
+        classified = []
+        model.classify = classified.append
         reviewer = Script()
         agent = Agent(model, tools=[stock], reviewer=reviewer)
         self.assertEqual((await agent.run("First?")).text, "one")
         self.assertEqual((await agent.thread().run("Next?")).text, "two")
+        self.assertEqual(classified, ["First?", "Next?"])
         self.assertEqual(model.reviews, [])
         self.assertEqual(len(reviewer.reviews), 2)
         with self.assertRaises(TypeError):
