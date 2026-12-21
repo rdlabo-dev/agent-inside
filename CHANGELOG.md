@@ -69,9 +69,9 @@ to check the receipt. Never start a second write to find out what happened.
   Import `ToolContext` from `@agent-inside/core/tools` and `Provider` from
   `@agent-inside/core/provider`. Import storage, HTTP helpers, error codes,
   `FinishReason`, `Usage`, `Interrupt` and agent configuration types from
-  `@agent-inside/core/server`. Infer action contexts, registered operations
-  and wire responses from the handlers instead of importing `ActionContext`,
-  `ToolOperation` and `AgentResponse`. Replace `createStructuredAgent` and
+  `@agent-inside/core/server`. Infer action contexts
+  and wire responses from the handlers instead of importing `ActionContext`
+  and `AgentResponse`. Replace `createStructuredAgent` and
   `createAgentHandler` with `createAgent`. Use `agent.run(message, { output })`
   for typed answers and `agent.handle(request)` for HTTP in place of `handleAgent`. Return
   immediate responses in your application instead of using `immediateReply`. Remove imports from

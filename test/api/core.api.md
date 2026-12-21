@@ -14,6 +14,7 @@ Public
 - StreamedRun
 - Thread
 - ToolKind
+- ToolOperation
 - ToolPreview
 - ToolServices
 - Tools
@@ -328,7 +329,7 @@ export { ToolKind } from './tools/define.js';
 export type { Tools, ToolServices } from './tools/registry.js';
 export type { ToolPreview } from './tools/preview.js';
 export type { AgentEvent } from './types/events.js';
-export type { PortableRead, PortableAction } from './tools/registry.js';
+export type { PortableRead, PortableAction, ToolOperation } from './tools/registry.js';
 export type { Agent, Thread, StreamedRun } from './types/agent.js';
 export type { RunResult } from './types/result.js';
 

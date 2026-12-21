@@ -1,7 +1,8 @@
 import { ToolKind } from './define.js';
 import { expectTypeOf, test } from 'vitest';
 import { z } from 'zod';
-import { tool, type ActionContext, type ToolContext } from '../index.js';
+import { tool } from '../index.js';
+import type { ActionContext, ToolContext } from '../types/tool.js';
 
 test('only the action executor receives the write context', () => {
   const schema = { description: 'Stock', inputSchema: z.object({ sku: z.string() }) };

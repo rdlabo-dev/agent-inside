@@ -43,12 +43,24 @@ for module in [package, *sorted(package.modules.values(), key=lambda m: m.name)]
         ):
             raise ValueError(f"Declare {item.path} in __all__ or make it private")
     print(f"## {module.path}\n")
-    for name in sorted(set(exports) | ({"Thread"} if module is package else set())):
-        item = package["_thread.Thread"] if module is package and name == "Thread" else module[name]
-        if module is package and name == "Thread":
+    returned = (
+        {
+            "Thread": "_thread.Thread",
+            "Result": "_contracts.Result",
+            "Interrupt": "_contracts.Interrupt",
+            "Usage": "_contracts.Usage",
+        }
+        if module is package
+        else {}
+    )
+    for name in sorted(set(exports) | returned.keys()):
+        item = package[returned[name]] if name in returned else module[name]
+        if name == "Thread" and name in returned:
             print("### `Thread`\n\nReturned by `Agent.thread()`.\n")
         else:
             describe(item)
+            if name in returned:
+                print("Returned by the SDK. Access this object through the turn.\n")
         if module is package and (item.is_function or name in ("Agent", "ToolKind")):
             operations.add(name)
         if not item.is_class:

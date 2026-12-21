@@ -33,6 +33,7 @@ Generated from source comments by `npm run api:update`.
   - `runStreamed` Start a turn and follow progress while waiting for the validated output or a stop reason. Start a turn immediately and return controls for progress, corrections and cancellation.
   - `pending` Inspect a live approval without running a model or tool. A claimed write may only be reconciled.
   - `resume` Submit the person’s decision for the exact preview shown. Check actionStatus before reporting a change.
+- `ToolOperation` A reusable tool definition that receives its name from the key in the application's tool map.
 - `ToolPreview` A read-only account of the effects the host can commit at this revision.
 - `ToolServices` The combined application context required by every tool in a map.
 - `Tools` Reusable tools. Use satisfies Tools to preserve each tool’s service requirements, or Tools<C> for a shared context.

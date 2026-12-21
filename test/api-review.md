@@ -1,7 +1,7 @@
 # Public API review, 2026-12-21
 
 The original inventory covered 160 named exports across 23 entry points.
-TypeScript exposes 76 names across 12 entry points. Python exposes 10 across 3.
+TypeScript exposes 73 names across 13 entry points. Python exposes 7 across 3.
 Counts include types and count each import path separately.
 The TypeScript API reports and Python module exports remain authoritative.
 This snapshot records why the public boundaries exist.
@@ -24,7 +24,7 @@ for its own users while remaining optional for a basic chat.
 | --- | --- | --- |
 | `auth` | `Access`, `AuthOptions`, `Grant`, `Identity`, `OAuthVerifier`, `PersonalToken`, `Principal`, `ResourceAuth`, `TokenInput`, `TokenStore`, `createAuth` | Validate a token for the resource and pass the verified identity and grant to the host. Personal tokens use the same revocation boundary. |
 | `auth/cloudflare` | `cloudflare` | Adapt a private authorization Service Binding to MCP without bundling the issuer. |
-| `core` | `Agent`, `AgentEvent`, `PortableAction`, `PortableRead`, `RunResult`, `StreamedRun`, `Thread`, `ToolKind`, `ToolPreview`, `ToolServices`, `Tools`, `createAgent`, `tool` | Define operations, run and observe a turn, carry the caller’s context, persist threads and resume a reviewed change. Storage and HTTP integration are optional. |
+| `core` | `Agent`, `AgentEvent`, `PortableAction`, `PortableRead`, `RunResult`, `StreamedRun`, `Thread`, `ToolKind`, `ToolOperation`, `ToolPreview`, `ToolServices`, `Tools`, `createAgent`, `tool` | Define operations, run and observe a turn, carry the caller’s context, persist threads and resume a reviewed change. Storage and HTTP integration are optional. |
 | `core/server` | `AgentErrorCode`, `AgentInput`, `AgentOf`, `AgentOptions`, `AgentStorage`, `FinishReason`, `Interrupt`, `RunEvent`, `RunOptions`, `ThreadRunOptions`, `ThreadStore`, `Usage`, `agentError`, `errorMessage`, `memoryThreadStore`, `readAgentRequest` | Attach HTTP handlers, errors, metering and storage to the host. |
 | `core/provider` | `DecisionProvider`, `DirectProvider`, `Provider`, `ProviderOptions`, `StructuredTransport`, `defineProvider` | Connect a custom provider and report model capabilities. |
 | `core/client` | `AgentClient`, `AgentClientError`, `ClientResult`, `createAgentClient`, `createReplyDecoder` | Send messages and decode streams. The [host posts approval decisions](../examples/typescript/approval-chat.mjs) to its own endpoint. |
@@ -43,11 +43,12 @@ for its own users while remaining optional for a basic chat.
 
 | Entry | Named exports | Replacement or owner |
 | --- | --- | --- |
+| `core` | `ActionContext`, `AgentResponse` | Infer the callback context and response from the handler. |
+| `agent_inside` | `Interrupt`, `Result`, `Usage` | Access these through the returned turn. |
 | `agent_inside` | `Thread` | Open a conversation with `agent.thread()` or `agent.thread(id=key)`. |
 | `core` | `PortableTools` | Use `satisfies Tools` to preserve each definition's input and context. |
 | `core/ai-sdk` | `AgentTools` | Use `satisfies NonNullable<AgentOptions['tools']>` for hosted tools and retention callbacks. |
 | `core/tools` | `ActionProjection` | Infer the projection from the action's `toModelOutput`. |
-| `core/server` | `AgentErrorCode`, `AgentInput`, `AgentOf`, `AgentOptions`, `AgentStorage`, `FinishReason`, `Interrupt`, `RunEvent`, `RunOptions`, `ThreadRunOptions`, `ThreadStore`, `Usage`, `agentError`, `errorMessage`, `memoryThreadStore`, `readAgentRequest` | Attach HTTP handlers, errors, metering and storage to the host. |
 | `core/provider` | `ModelCapabilities` | Infer from `defineProvider` or use `NonNullable<ProviderOptions<Id>['capabilities']>[Id]`. |
 | `core/cloudflare` | `JevBinding`, `ResponsesBinding` | Use `Parameters<typeof workersJev>[0]` for decisions or `WorkersProviderBinding` for both operations. |
 | `core` | `BudgetPolicyStore`, `BudgetStore`, `createBudget`, `memoryBudgetStore`, `monthlyBudget`, `reservedTokens` | The authenticated application reserves and settles balances. Pass the remaining allowance to each run or recovery. |

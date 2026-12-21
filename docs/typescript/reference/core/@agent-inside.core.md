@@ -343,6 +343,26 @@ Context and turn settings, including the schema for the final answer.
 
 ---
 
+### ToolOperation
+
+A reusable tool definition that receives its name from the key in the application's tool map.
+
+#### Type Parameters
+
+| Type Parameter                                         | Default type |
+| ------------------------------------------------------ | ------------ |
+| <a id="type-parameter-c-2"></a> `C` _extends_ `object` | `object`     |
+
+#### Properties
+
+##### title?
+
+```ts
+readonly title?: string;
+```
+
+---
+
 ### ToolPreview
 
 A read-only account of the effects the host can commit at this revision.
@@ -402,7 +422,7 @@ An action registered with tool() that retains its input schema and required appl
 
 | Type Parameter                                                    | Default type |
 | ----------------------------------------------------------------- | ------------ |
-| <a id="type-parameter-c-2"></a> `C` _extends_ `object`            | -            |
+| <a id="type-parameter-c-3"></a> `C` _extends_ `object`            | -            |
 | <a id="type-parameter-s"></a> `S` _extends_ `ToolInput`           | `ToolInput`  |
 | <a id="type-parameter-output"></a> `Output`                       | `unknown`    |
 | <a id="type-parameter-preview"></a> `Preview` _extends_ `boolean` | `boolean`    |
@@ -426,7 +446,7 @@ A read registered with tool() that retains its input schema, result type and req
 
 | Type Parameter                                                | Default type |
 | ------------------------------------------------------------- | ------------ |
-| <a id="type-parameter-c-3"></a> `C` _extends_ `object`        | -            |
+| <a id="type-parameter-c-4"></a> `C` _extends_ `object`        | -            |
 | <a id="type-parameter-value"></a> `Value`                     | -            |
 | <a id="type-parameter-s-1"></a> `S` _extends_ `ToolInput`     | `ToolInput`  |
 | <a id="type-parameter-paged"></a> `Paged` _extends_ `boolean` | `boolean`    |
@@ -463,7 +483,7 @@ Reusable tools. Use satisfies Tools to preserve each tool’s service requiremen
 
 | Type Parameter                                         | Default type |
 | ------------------------------------------------------ | ------------ |
-| <a id="type-parameter-c-4"></a> `C` _extends_ `object` | `never`      |
+| <a id="type-parameter-c-5"></a> `C` _extends_ `object` | `never`      |
 
 ---
 
@@ -549,7 +569,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | ------------------------------------------------------------------------ | ------------------------- |
 | <a id="type-parameter-s-2"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`               |
 | <a id="type-parameter-result"></a> `Result`                              | `unknown`                 |
-| <a id="type-parameter-c-5"></a> `C` _extends_ `object` \| `undefined`    | `undefined`               |
+| <a id="type-parameter-c-6"></a> `C` _extends_ `object` \| `undefined`    | `undefined`               |
 | <a id="type-parameter-output-1"></a> `Output`                            | `FinalOutput`\<`Result`\> |
 | <a id="type-parameter-raw"></a> `Raw`                                    | `unknown`                 |
 | <a id="type-parameter-t-5"></a> `T` _extends_ `object`                   | `object`                  |
@@ -588,7 +608,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | ------------------------------------------------------------------------ | ------------ |
 | <a id="type-parameter-s-3"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
 | <a id="type-parameter-result-1"></a> `Result`                            | `unknown`    |
-| <a id="type-parameter-c-6"></a> `C` _extends_ `object` \| `undefined`    | `undefined`  |
+| <a id="type-parameter-c-7"></a> `C` _extends_ `object` \| `undefined`    | `undefined`  |
 | <a id="type-parameter-raw-1"></a> `Raw`                                  | `Fields`     |
 | <a id="type-parameter-t-6"></a> `T` _extends_ `object`                   | `object`     |
 
@@ -647,7 +667,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | ------------------------------------------------------------------------ | ------------ |
 | <a id="type-parameter-s-4"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
 | <a id="type-parameter-result-2"></a> `Result`                            | `unknown`    |
-| <a id="type-parameter-c-7"></a> `C` _extends_ `object` \| `undefined`    | `undefined`  |
+| <a id="type-parameter-c-8"></a> `C` _extends_ `object` \| `undefined`    | `undefined`  |
 | <a id="type-parameter-raw-2"></a> `Raw`                                  | `Fields`     |
 | <a id="type-parameter-t-7"></a> `T` _extends_ `object`                   | `object`     |
 
@@ -685,7 +705,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 | ------------------------------------------------------------------------ | ------------ |
 | <a id="type-parameter-s-5"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`  |
 | <a id="type-parameter-result-3"></a> `Result`                            | `unknown`    |
-| <a id="type-parameter-c-8"></a> `C` _extends_ `object` \| `undefined`    | `undefined`  |
+| <a id="type-parameter-c-9"></a> `C` _extends_ `object` \| `undefined`    | `undefined`  |
 | <a id="type-parameter-raw-3"></a> `Raw`                                  | `Fields`     |
 | <a id="type-parameter-t-8"></a> `T` _extends_ `object`                   | `object`     |
 
@@ -697,7 +717,7 @@ Declare a portable read, proposal or confirmed action. The map key supplies its 
 
 ##### Returns
 
-`ToolOperation`\<`C` _extends_ `object` ? `C` : `object`\>
+[`ToolOperation`](#tooloperation)\<`C` _extends_ `object` ? `C` : `object`\>
 
 ##### Since
 
@@ -726,7 +746,7 @@ Register an existing read. Its argument is the object parsed by inputSchema.
 | ------------------------------------------------------------------------ | ------------------------- |
 | <a id="type-parameter-s-6"></a> `S` _extends_ `ToolInput` \| `undefined` | `undefined`               |
 | <a id="type-parameter-result-4"></a> `Result`                            | `unknown`                 |
-| <a id="type-parameter-c-9"></a> `C` _extends_ `object` \| `undefined`    | `undefined`               |
+| <a id="type-parameter-c-10"></a> `C` _extends_ `object` \| `undefined`   | `undefined`               |
 | <a id="type-parameter-output-2"></a> `Output`                            | `FinalOutput`\<`Result`\> |
 | <a id="type-parameter-raw-4"></a> `Raw`                                  | `unknown`                 |
 | <a id="type-parameter-t-9"></a> `T` _extends_ `object`                   | `object`                  |
