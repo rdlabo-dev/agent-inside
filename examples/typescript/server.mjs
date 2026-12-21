@@ -43,8 +43,12 @@ export async function handleInventory(agent, request, user, session) {
   const identity = [user.tenantId, user.userId];
   if (identity.some(id => typeof id !== 'string' || !id.trim())) throw new TypeError('Invalid session owner');
   const owner = JSON.stringify(identity);
+  const { inventory, canReadStock } = user;
   const options = requestOptions({
-    context: { inventory: user.inventory, canReadStock: user.canReadStock === true },
+    context() {
+      if (user.tenantId !== identity[0] || user.userId !== identity[1]) return null;
+      return { inventory, canReadStock: canReadStock === true && user.canReadStock === true };
+    },
     limits: user.limits,
   });
   async function work() {
