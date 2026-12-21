@@ -1,3 +1,4 @@
+import { toolAvailability } from '../../tools/access.js';
 import { loadSdk } from './sdk.js';
 import { mediaRouter, type MediaReviewer, type MediaSupport } from './media.js';
 import type { ConversationResult, ThreadExecution, Runtime, ModelFacts } from '../../types/runtime.js';
@@ -32,7 +33,7 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
   const { models, media, reviewMedia: reviewer } = provider;
   const decide = provider.decide.bind(provider);
   const decideMedia = reviewer?.decide.bind(reviewer);
-  const { catalog, hosted, names } = registerTools(options.tools);
+  const { catalog, hosted } = registerTools(options.tools);
   const limits = inputLimits(options.modelInputBytes);
   async function run(question: string, thread: ThreadExecution, state?: Conversation): Promise<ConversationResult> {
     const { signal, observation } = thread;
@@ -192,5 +193,10 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
       }),
     );
   }
-  return { catalog, names, run, mediaTiers: mediaRouter(models, media, reviewer) };
+  return {
+    catalog,
+    availableTools: toolAvailability(catalog, hosted),
+    run,
+    mediaTiers: mediaRouter(models, media, reviewer),
+  };
 }

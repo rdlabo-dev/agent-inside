@@ -1,3 +1,4 @@
+import { toolAvailability } from '../tools/access.js';
 import { toolEntries, type ToolOperation } from '../tools/registry.js';
 import type { DecisionProvider } from '../types/provider.js';
 import type { ModelFacts, Runtime } from '../types/runtime.js';
@@ -20,7 +21,6 @@ export function directAssistant(
     if (!operation) throw new TypeError('Register direct model tools with tool(): ' + name);
     return operation;
   });
-  const names = catalog.map(tool => tool.name).sort();
   const models = modelIds(provider.models);
   const replies = responseTools(catalog);
   const connection = prepareStructured({ provider, models, modelInputBytes });
@@ -28,7 +28,7 @@ export function directAssistant(
 
   return {
     catalog,
-    names,
+    availableTools: toolAvailability(catalog),
     supportsMaxOutputTokens: connection.supportsMaxOutputTokens,
     run: responseRunner({ connection, tools: replies }),
   };

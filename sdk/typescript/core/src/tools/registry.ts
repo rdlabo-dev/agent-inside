@@ -349,6 +349,7 @@ function register(options: Resolved, output?: ToolOperation[typeof publicOutput]
     ...(definition.title && { title: definition.title }),
     [bind](name: string, io: SchemaView) {
       const operation = bindOperation({ ...definition, name }, io);
+      if (definition.enabled !== undefined) Object.assign(operation, { [availability]: definition.enabled });
       if (implicit) implicitInputs.add(operation);
       if (definition.title) Object.assign(operation, { title: definition.title });
       // Chat summaries describe a single record shape, never a page union.

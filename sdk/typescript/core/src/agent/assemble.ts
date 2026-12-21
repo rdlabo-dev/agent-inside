@@ -6,7 +6,6 @@ import {
   type ThreadStorage,
 } from '../conversation/thread-store.js';
 import { executionFor } from './interrupt.js';
-import { toolAvailability } from '../tools/access.js';
 
 import { bindAgent } from './conversation.js';
 import type { Runtime } from '../types/runtime.js';
@@ -39,7 +38,6 @@ export function assembleAgent(
   connect: (entries?: Record<string, ToolOperation<object>>) => Runtime,
 ) {
   const entries = tools === undefined ? undefined : chatTools(tools as Record<string, ToolOperation<object>>);
-  const availableTools = toolAvailability(entries ?? {});
   const runtime = connect(entries);
   let settings: ExecutionConfig | undefined;
   if (conversations !== undefined || version !== undefined || ttlMs !== undefined) {
@@ -54,5 +52,5 @@ export function assembleAgent(
   }
   const store = stateStore(conversations ?? memoryThreadStore());
   const execution = executionFor(settings, runtime, store);
-  return bindAgent(runtime, { store, execution, availableTools });
+  return bindAgent(runtime, { store, execution });
 }

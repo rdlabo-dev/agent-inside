@@ -56,7 +56,6 @@ export function bindAgent(
   options: {
     execution?: ExecutionServices;
     store: StateStore;
-    availableTools: ReturnType<typeof import('../tools/access.js').toolAvailability>;
   },
 ) {
   const { store } = options;
@@ -136,7 +135,7 @@ export function bindAgent(
           lock ? store : undefined,
           lock ?? observation.runId,
           request,
-          options.availableTools,
+          runtime.availableTools,
         );
         if (!session) return finishTurn(id, undefined, { errorCode: 'forbidden' });
         observation.maxParallelReads = request.limits?.maxParallelReads;
@@ -246,7 +245,7 @@ export function bindAgent(
       if (!lock || !execution) return;
       const request = resolve(settings);
       return serialize(store, lock, async () => {
-        const session = await loadAuthorized(store, lock, request, options.availableTools);
+        const session = await loadAuthorized(store, lock, request, runtime.availableTools);
         if (session?.state) return execution.pending(session);
       });
     }
