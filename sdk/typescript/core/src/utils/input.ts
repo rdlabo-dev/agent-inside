@@ -7,7 +7,7 @@ const invalid = { kind: 'start', input: '' } as const;
 
 // Snapshot before the first await, including Buffer views. Only the text
 // representation is eligible for conversation history and classification.
-export function start(input: AgentInput): { kind: 'start'; input: string; media?: MediaInput } {
+export function start(input: AgentInput, mode?: 'multipart'): { kind: 'start'; input: string; media?: MediaInput } {
   if (typeof input === 'string') return { kind: 'start', input };
   if (!input || !Array.isArray(input.content) || input.content.length > maxInputParts) return invalid;
   const parts: InputPart[] = [];
@@ -31,7 +31,7 @@ export function start(input: AgentInput): { kind: 'start'; input: string; media?
     if (!(data instanceof Uint8Array) || !data.byteLength) return invalid;
     bytes += data.byteLength;
     if (bytes > maxAttachmentBytes) return invalid;
-    parts.push({ type, mediaType, data: new Uint8Array(data) });
+    parts.push({ type, mediaType, data: mode === 'multipart' ? data : new Uint8Array(data) });
     text.push('[' + type + ' attachment]');
   }
   return { kind: 'start', input: text.join('\n'), ...(bytes && { media: { parts, bytes } }) };
