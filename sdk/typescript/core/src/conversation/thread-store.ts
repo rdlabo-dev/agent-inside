@@ -70,8 +70,8 @@ export function memoryThreadStore(maxThreads = 100): ThreadStore {
 // Independent handles for the same thread must wait for the same
 // durable write. Drop idle queue keys, including after a failed turn.
 const queues = new WeakMap<StateStore, Map<string, Promise<void>>>();
-export function serialize<T>(store: StateStore, id: string, task: () => Promise<T>) {
-  return enqueue(store, id, () => withThreadLock(store, id, task));
+export function serialize<T>(store: StateStore, id: string, task: () => Promise<T>, signal?: AbortSignal) {
+  return enqueue(store, id, () => withThreadLock(store, id, task), signal);
 }
 
 export function withThreadLock<T>(store: StateStore, id: string, task: () => Promise<T>) {
@@ -90,15 +90,14 @@ export function enqueue<T>(
   store: StateStore,
   id: string,
   task: () => Promise<T>,
-  waiting?: { signal: AbortSignal; cancelled: () => T },
+  signal?: AbortSignal,
+  cancelled?: () => T,
 ) {
   let queue = queues.get(store);
   if (!queue) queues.set(store, (queue = new Map()));
   const previous = queue.get(id) ?? Promise.resolve();
   // Race only the wait. Once started, the turn owns cancellation and cleanup.
-  const result = waiting
-    ? withSignal(() => previous, waiting.signal).then(task, waiting.cancelled)
-    : previous.then(task);
+  const result = (signal ? withSignal(() => previous, signal) : previous).then(task, cancelled);
   // A cancelled waiter can finish early, but cannot let the next turn overtake its predecessor.
   const done = previous.then(() => result).then(release, release);
   function release() {

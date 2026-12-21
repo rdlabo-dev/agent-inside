@@ -1,6 +1,7 @@
 import asyncio
 import json
 import unittest
+from contextlib import asynccontextmanager
 from enum import IntEnum
 from pathlib import Path
 from typing import Literal, NotRequired, TypedDict
@@ -633,7 +634,12 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         result = await Agent(classifier(self.fail)).run("ready", limits={"max_steps": 0})
         self.assertEqual(result.finish_reason, "max_steps")
 
-    async def test_invalid_limits_stop_before_classification(self):
+    async def test_invalid_limits_stop_before_access_checks_and_classification(self):
+        @tool(enabled=lambda context: invoked.append("access") or True)
+        def stock() -> int:
+            """Check stock."""
+            return 1
+
         def classify():
             invoked.append(True)
             return Metered({"classification": None}, 1, {"cost": 0.01})
@@ -641,6 +647,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         for limits in (
             {"max_parallel_reads": 0},
             {"max_parallel_reads": 2**53},
+            {"max_tool_output_bytes": 0},
+            {"max_output_tokens": 0},
             {"max_parallel_reads": False},
             {"max_tokens": 2**53},
             {"max_steps": True},
@@ -649,8 +657,40 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(limits=limits):
                 invoked = []
                 with self.assertRaises(ValueError):
-                    await Agent(classifier(classify)).run("ready", limits=limits)
+                    await Agent(classifier(classify), tools=[stock]).run("ready", limits=limits)
                 self.assertEqual(invoked, [])
+
+    async def test_failed_first_exchange_is_not_history(self):
+        from unittest.mock import AsyncMock
+
+        class Model:
+            def generate(self, question, *, history, **kwargs):
+                histories.append(history.copy())
+                return {"text": question}
+
+        for failure in ("save", "commit"):
+            with self.subTest(failure=failure):
+                histories = []
+                store = memory_store()
+
+                @asynccontextmanager
+                async def transaction(key):
+                    async with store(key) as row:
+                        if not histories and failure == "save":
+                            row.save = AsyncMock(side_effect=OSError("save"))
+                        yield row
+                        if len(histories) == 1 and failure == "commit":
+                            del store.records[key]
+                            raise OSError("commit")
+
+                thread = Agent(Model(), storage=transaction).thread()
+                with self.assertRaisesRegex(OSError, failure):
+                    await thread.run("unsaved")
+                self.assertEqual((await thread.run("retry")).text, "retry")
+                self.assertEqual(histories, [[], []])
+                self.assertEqual(store.records[thread.id]["prior"], [("retry", "retry")])
+                del store.records[thread.id]
+                self.assertEqual((await thread.run("deleted")).error_code, "thread_not_found")
 
     async def test_invalid_limits_do_not_block_a_new_turn(self):
         store = memory_store()

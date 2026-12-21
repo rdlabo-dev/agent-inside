@@ -119,14 +119,23 @@ class Thread:
             if self._agent._storage is None:
                 yield None
                 return
-            async with self._agent._storage(self.id) as row:
-                saved = await row.load()
-                if self._new and saved is None:
-                    # An earlier attempt can fail before the first approval reaches storage.
-                    self._action = None
-                else:
+            fresh = False
+            try:
+                async with self._agent._storage(self.id) as row:
+                    saved = await row.load()
+                    fresh = self._new and saved is None
+                    if fresh:
+                        saved = {"id": self.id, "prior": []}
+                    else:
+                        self._new = False
                     self._restore(saved)
-                yield row
+                    yield row
+            except BaseException:
+                # A first save can succeed before the transaction rolls back.
+                # Reload on retry even if the commit outcome was unknown.
+                if fresh:
+                    self._new = True
+                raise
 
     async def _save(self, row):
         if row is not None:
@@ -286,7 +295,14 @@ class Thread:
                 self._tools = names
 
             result = await run_turn(
-                self._agent._model, self._agent._operations, messages[0], self._prior, journal, bind_catalog, **options
+                self._agent._model,
+                self._agent._reviewer,
+                self._agent._operations,
+                messages[0],
+                self._prior,
+                journal,
+                bind_catalog,
+                **options,
             )
         if result.action_status == "not_executed":
             self._receipt = dict(id=decision[0], run_id=result.run_id, state="not_executed")

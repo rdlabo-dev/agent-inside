@@ -15,15 +15,9 @@ export interface ThreadExecution extends ResolvedRequest {
   observation: Observation;
   signal: AbortSignal;
 }
-export interface ConversationResult extends TurnAccounting {
-  maxStepsReached?: boolean;
-  /** Stable machine-readable failure; check before displaying `reply`. */
-  errorCode?: AgentErrorCode;
-  /** The reply text — on failure a fallback, not a generated answer. */
-  reply: string;
-  /** The conversation state to persist for the next turn. */
-  state: Conversation;
-}
+export type TurnFailure = TurnAccounting & { errorCode: AgentErrorCode; maxStepsReached?: boolean; reply?: never };
+export type ConversationResult =
+  TurnFailure | (TurnAccounting & { errorCode?: never; reply: string; state: Conversation });
 
 export interface Runtime {
   supportsMaxOutputTokens?: boolean;

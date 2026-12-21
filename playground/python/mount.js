@@ -6,6 +6,7 @@ export const modules = [
   '_contracts',
   '_schema',
   '_utils',
+  '_limits',
   '_thread',
   '_http',
   '_http_errors',

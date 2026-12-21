@@ -10,18 +10,7 @@ from ._journal import _ThreadError
 from ._schema import _matches, _portable, _schema
 from ._tools import _AccessRevoked
 from ._turn import Turn
-from ._utils import _invoke, _optional_keyword, _wire
-
-# None marks a ceiling applied by the host before calling the runtime.
-_LIMITS = {
-    "token_budget": "maxTokens",
-    "max_steps": "maxSteps",
-    "max_parallel_reads": "maxParallelReads",
-    "max_retries": "maxRetries",
-    "max_tool_output_bytes": "maxToolOutputBytes",
-    "max_output_tokens": None,
-    "timeout_ms": None,
-}
+from ._utils import _LIMITS, _invoke, _optional_keyword, _wire
 
 
 def _unpack(result):
@@ -93,6 +82,7 @@ def _usage(turn, summary=None):
 
 async def run_turn(
     model,
+    reviewer,
     operations,
     question,
     prior,
@@ -115,10 +105,6 @@ async def run_turn(
     if instructions is not None and not isinstance(instructions, str):
         raise TypeError("Expected instructions text")
     limits = limits or {}
-    if limits.keys() - _LIMITS.keys():
-        raise ValueError("invalid_limit")
-    if "max_output_tokens" in limits and not limits["max_output_tokens"]:
-        raise ValueError("invalid_limit")
     temporary = None
     if ephemeral is not None:
         if type(ephemeral) is not dict or not _portable(ephemeral, output=True):
@@ -292,7 +278,7 @@ async def run_turn(
                 rubric = json.loads(request["rubric"])
                 rubric["instructions"] += guidance
                 response, usage = await infer(
-                    model.review,
+                    reviewer.review,
                     deepcopy(request["review"]),
                     rubric=rubric,
                     tools=deepcopy(offered),

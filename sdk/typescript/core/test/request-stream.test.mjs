@@ -147,8 +147,8 @@ for (const source of ['request', 'options', 'control']) {
   });
 }
 
-for (const source of ['request', 'options', 'control']) {
-  test(source + ' cancels a queued POST without releasing the preceding turn', async () => {
+for (const source of ['request', 'options', 'control', 'text']) {
+  test(source + ' cancels a queued run without releasing the preceding turn', async () => {
     const thread = inventoryAgent(sdkOptions(localProvider)).thread();
     const reads = [];
     const { context } = options(sku => {
@@ -166,10 +166,10 @@ for (const source of ['request', 'options', 'control']) {
       { context },
     );
     const controller = new AbortController();
-    const request = post(source === 'request' ? controller.signal : undefined);
+    const request = source === 'text' ? 'red' : post(source === 'request' ? controller.signal : undefined);
     const waiting = source === 'control' ? thread.runStreamed(request, { context }) : undefined;
     const second =
-      waiting?.result ?? thread.run(request, { context, signal: source === 'options' ? controller.signal : undefined });
+      waiting?.result ?? thread.run(request, { context, signal: source === 'request' ? undefined : controller.signal });
     await new Promise(resolve => setImmediate(resolve));
     if (waiting) waiting.cancel();
     else controller.abort();
@@ -178,7 +178,7 @@ for (const source of ['request', 'options', 'control']) {
       const settled = await Promise.race([second, new Promise(resolve => setImmediate(resolve))]);
       assert.equal(settled?.finishReason, 'cancelled');
       assert.equal((await (waiting ? waiting.toResponse() : settled.toResponse())).status, 499);
-      assert.equal(request.bodyUsed, false);
+      if (source !== 'text') assert.equal(request.bodyUsed, false);
       assert.deepEqual(reads, []);
     } finally {
       const writer = body.writable.getWriter();
@@ -186,7 +186,7 @@ for (const source of ['request', 'options', 'control']) {
       await writer.close();
       await Promise.all([first, second, third]);
     }
-    assert.equal(request.bodyUsed, false);
+    if (source !== 'text') assert.equal(request.bodyUsed, false);
     assert.deepEqual(reads, ['red', 'blue']);
   });
 }

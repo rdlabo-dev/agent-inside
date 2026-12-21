@@ -16,7 +16,7 @@ import type { LanguageModel } from 'ai';
 import { classifierMessage } from '../../routing/classifier.js';
 import type { DecisionProvider, Tier } from '../../types/provider.js';
 import { decisions } from '../../loop/decisions.js';
-import { failedTurn, runProviderTurn } from '../../loop/provider-turn.js';
+import { runProviderTurn } from '../../loop/provider-turn.js';
 
 type ConnectedOptions = ModelFacts & {
   tools?: AssistantTools;
@@ -130,7 +130,7 @@ export function managedRuntime(options: ConnectedOptions, automatic = false): Ru
         },
       });
     });
-    if (result.errorCode) return failedTurn(result, state);
+    if (result.errorCode) return result;
     const { reply, usage, trace, checkpoint } = result;
     return { reply: reply.message, state: snapshot(reply.history, checkpoint), usage, trace };
   }

@@ -85,8 +85,9 @@ fields("Constructor", constructor)
 fields("Open", parameters("Agent.thread"))
 # Follow the keyword options to the implementation behind **options.
 options = parameters("_driver.run_turn")
-for internal in ("model", "operations", "question", "prior", "journal", "bind_catalog"):
-    del options[internal]
+for param in package["_driver.run_turn"].parameters:
+    if param.kind == griffe.ParameterKind.positional_only:
+        del options[param.name]
 del options["steering"], options["run_id"]  # asyncio control and host journal identity
 for group, method in (("Run", "Agent.run"), ("Turn", "_thread.Thread.run")):
     public = parameters(method, forwarded=True)
@@ -96,7 +97,7 @@ for group, method in (("Run", "Agent.run"), ("Turn", "_thread.Thread.run")):
 decision = parameters("_thread.Thread.resume")
 del decision["context"]
 fields("Decision", decision)
-fields("Limits", dict.fromkeys(literal_eval(str(package["_driver._LIMITS"].value)), "?"))
+fields("Limits", dict.fromkeys(literal_eval(str(package["_utils._LIMITS"].value)), "?"))
 
 for group, name in (("Result", "Result"), ("Accounting", "Usage")):
     # Nullable counts and text are always reported. A field defaulting to None
