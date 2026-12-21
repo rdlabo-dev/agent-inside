@@ -225,8 +225,9 @@ test('the HTTP example queues a follow-up during SSE and isolates changed grants
   assert.match(await streamed.text(), /red: 10 bottles/);
   assert.equal(session.threadId, threadId);
 
-  const next = await followUp;
-  assert.equal((await next.json()).meta.threadId, threadId);
+  const next = await (await followUp).json();
+  assert.equal(next.meta.threadId, threadId);
+  assert.equal(next.data.text, 'blue: 8 bottles');
   assert.match(JSON.stringify(provider.model.doGenerateCalls.at(-1).prompt), /red: 10 bottles/);
   const denied = await handleInventory(agent, post(), { ...user, canReadStock: false }, session);
   assert.equal(denied.status, 404);
