@@ -15,16 +15,6 @@ and permissions across in-app chat and MCP servers.
 
 ## Why Agent Inside?
 
-**“What would four guests cost?”**\
-**“Change my booking to four.”**
-
-Both can produce `{ guests: 4 }`. In chat, Agent Inside checks the proposed
-tool call against the conversation. The first request gets a quote.
-The second starts a booking change and waits for approval.
-
-If the guest approves $200 but the price has risen to $220, Agent Inside
-keeps the booking unchanged and requires [fresh approval](docs/guides/approval.md).
-
 | | [AI SDK 7.1](https://vercel.com/blog/ai-sdk-7-1) | [MCP TypeScript SDK 2.5](https://github.com/modelcontextprotocol/typescript-sdk/releases/tag/v2.5.0) | [Mastra](https://mastra.ai/docs/agents/human-in-the-loop) | **Agent Inside** |
 | --- | :---: | :---: | :---: | :---: |
 | Agent loop | ✅ | — | ✅ | ✅ |
@@ -38,6 +28,19 @@ keeps the booking unchanged and requires [fresh approval](docs/guides/approval.m
 
 Some MCP SDK contributions remain under MIT. Mastra’s fine-grained
 authorization (FGA) requires an Enterprise Edition (EE) license in production.
+
+AI SDK and MCP SDK help you build AI agents and MCP servers. Agent Inside
+is designed to bring an AI agent into your existing app.
+
+**“What would four guests cost?”**\
+**“Change my booking to four.”**
+
+Both can produce `{ guests: 4 }`. In chat, Agent Inside checks the proposed
+tool call against the conversation. The first request gets a quote.
+The second starts a booking change and waits for approval.
+
+If the guest approves $200 but the price has risen to $220, Agent Inside
+keeps the booking unchanged and requires [fresh approval](docs/guides/approval.md).
 
 ## Define once. Use it three ways.
 
