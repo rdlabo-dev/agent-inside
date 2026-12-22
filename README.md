@@ -6,9 +6,9 @@ Agent Inside gives **TypeScript** and **Python** apps a shared set of tools
 for in-app assistants and MCP servers. Define who can use a tool once.
 Let users preview changes and approve exactly what gets saved.
 
-[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) · [TypeScript quickstart](docs/README.md#typescript) · [Python quickstart](docs/README.md#python)
+[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) · [TypeScript quickstart](docs/typescript/README.md) · [Python quickstart](docs/python/README.md)
 
-Upgrading from 0.2? [Resolve pending changes before switching storage](docs/migration.md).
+Upgrading from 0.2? [Resolve pending changes before switching storage](docs/concepts/recovery.md#switch-traffic-safely).
 
 [Try one lookup in your app, chat and MCP](docs/README.md#compare-chat-and-mcp-offline) without a model key or server.
 
@@ -46,57 +46,43 @@ Inside asks them to approve the new quote.
 
 Your service checks access and the approved `revision` when it saves.
 Use the action ID to find the booking if the reply gets lost.
-[See how the integrations fit together](docs/README.md#approve-and-recover-a-change).
+[See how the integrations fit together](docs/concepts/approval.md).
 
-## One lookup, three ways to use it
+## Define one tool. Use it directly, through an agent or over MCP.
 
-[Run the example locally without an API key](docs/README.md#compare-chat-and-mcp-offline).
-Change one time in the lookup and see it change in your app, chat and MCP.
-
-Wrap your existing `venue` lookup once. Pass the same
-`tools` to chat and MCP. These examples assume a public venue and a
-configured model. Authenticate requests before serving MCP.
+[Try it without an API key](docs/README.md#compare-chat-and-mcp-offline).
+In the offline example, change `19:00` to `19:30` in `tables`. All three pick up the new time.
 
 ### TypeScript
 
-Use an [AI SDK model](docs/models.md).
-
 ```js
 import { createAgent, tool } from '@agent-inside/core';
+import { createMcpServer } from '@agent-inside/mcp'; // Optional
 import { z } from 'zod';
 
-const tools = {
-  tables: tool({
-    enabled: true,
-    description: 'Find tables tonight',
-    inputSchema: z.object({ guests: z.int().min(1) }),
-    outputSchema: z.array(z.string()),
-    execute: ({ guests }) => venue.findTables(guests),
-  }),
-};
+export const tables = tool({
+  enabled: true,
+  description: 'Find tables tonight',
+  inputSchema: z.object({ guests: z.int().min(1) }),
+  outputSchema: z.array(z.string()),
+  execute: ({ guests }) => venue.findTables(guests),
+});
 
-const agent = createAgent({ model, tools });
-const result = await agent.run('A table for four tonight?');
-if (result.finishReason !== 'completed') throw new Error(result.finishReason);
-console.log(result.text);
+const tools = { tables };
+export const agent = createAgent({ model, tools });
+
+// MCP
+export const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
 ```
 
-Call `await tools.tables({ guests: 4 })` directly from your app.
-Pass the same `tools` to the [MCP server](docs/mcp.md).
-
-```js
-import { createMcpServer } from '@agent-inside/mcp';
-
-const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
-```
+- **Call the function directly** — `await tables({ guests: 4 })`
+- **Ask the agent** — `await agent.run('A table for four tonight?')`
 
 ### Python
 
-Use a [connected model](docs/models.md). Direct calls to `tables` run as ordinary Python.
-
 ```python
-import asyncio
 from agent_inside import Agent, tool
+from agent_inside.mcp import create_mcp_server  # Optional
 
 @tool(enabled=True)
 def tables(guests: int) -> list[str]:
@@ -106,23 +92,18 @@ def tables(guests: int) -> list[str]:
     return venue.find_tables(guests)
 
 tools = [tables]
-print(tables(4))
 agent = Agent(model, tools=tools)
-result = asyncio.run(agent.run("A table for four tonight?"))
-if result.finish_reason != "completed":
-    raise RuntimeError(result.finish_reason)
-print(result.text)
-```
 
-Pass the same `tools` to the [MCP server](docs/mcp.md).
-
-```python
-from agent_inside.mcp import create_mcp_server
-
+# MCP
 app = create_mcp_server(
     "restaurant", version="1.0.0", tools=tools, allowed_hosts=["booking.example.com"],
 )
 ```
+
+- **Call the function directly** — `tables(4)`
+- **Ask the agent** — `await agent.run("A table for four tonight?")`
+
+These examples assume a public venue and a configured model. Authenticate requests before serving MCP.
 
 ## How the harness runs a turn
 
@@ -139,29 +120,37 @@ flowchart TD
     Model -->|Answer| Answer[Validate the reply]
     Answer -->|Valid| Reply[Reply to the guest]
     Model -->|Local tool call| Call[Validate arguments and review intent]
-    Answer -->|Invalid| Retry{Another step allowed?}
+    Answer -->|Invalid format| Repair{Answer-only retry available?}
+    Repair -->|Yes| Fix[Generate without tools]
+    Fix --> Answer
+    Repair -->|No| Stop[Stop without a new answer]
+    Answer -->|Review rejects claim| Retry{Another step allowed?}
     Call -->|Rejected| Retry
     Retry -->|Yes| Model
-    Retry -->|No| Stop[Stop without saving]
+    Retry -->|No| Stop
     Call -->|Accepted| Access{Access allowed?}
     Access -->|No| Stop
     Access -->|Read or quote| Read[Add the read result]
     Read --> Retry
     Access -->|Booking change| Preview[Show preview and pause]
-    Preview -->|Guest declines| Stop
+    Preview -->|Guest declines| Decline[Save declined receipt]
     Preview -->|Guest confirms| Check[Recheck access, expiry and preview]
     Check -->|Access lost or expired| Stop
     Check -->|Terms changed| Preview
-    Check -->|Still valid| Save[App checks revision and saves]
-    Save -->|Success| Receipt[Return the action result]
+    Check -->|Still valid| Claim[Persist action claim]
+    Claim --> Save[App checks access and revision at commit]
+    Save -->|Success| Receipt[Save and return the action result]
+    Save -->|Outcome uncertain| Recover[Restore and check the service receipt]
 ```
 
-Ordinary read replies skip answer review. A model’s verdict cannot approve a
-booking. The guest sees the new terms before deciding. The app must check
+With actions available, the harness checks replies based on estimates or no
+tool evidence for unsupported completion claims. Ordinary read replies skip
+that check. A model’s verdict cannot approve a booking. The guest sees the
+new terms before deciding. The app must check
 the approved revision and prevent duplicate writes. If the connection
-drops during a write, [check the outcome](docs/README.md#approve-and-recover-a-change)
+drops during a write, [check the outcome](docs/concepts/recovery.md)
 before retrying. MCP clients run their own loop.
 
 ## Documentation
 
-[Developer guide](docs/README.md) · [Models and structured output](docs/models.md) · [MCP and authorization](docs/mcp.md) · [Build and test](BUILD.md)
+[Developer guide](docs/README.md) · [Models and structured output](docs/README.md#models-and-structured-output) · [MCP and authorization](docs/README.md#mcp-and-authorization) · [Build and test](BUILD.md)

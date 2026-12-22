@@ -34,10 +34,19 @@ for pack in $packs; do
   cp "dist/$pack" "$tmp/"
 done
 cp -R test tsconfig.json dist/agent_inside-"$version"-*.whl "$tmp/"
-node -p 'JSON.stringify({private:true,type:"module"})' > "$tmp/package.json"
+node -p 'JSON.stringify({private:false,type:"module"})' > "$tmp/package.json"
 # Run the two published quickstarts outside the checkout as consumers.
-sed -n '/^```js$/,/^```$/p' docs/README.md | sed '1d;$d' > "$tmp/lookup.mjs"
-sed -n '/^```python$/,/^```$/p' docs/README.md | sed '1d;$d' > "$tmp/lookup.py"
+extract_lookup() {
+  awk -v fence='```'"$1" '
+    /^## / { if (lookup) exit 1; lookup = ($0 == "## Wrap your own function") }
+    lookup && $0 == fence { copying = 1; next }
+    copying && /^```$/ { done = 1; exit }
+    copying
+    END { if (!done) exit 1 }
+  ' "docs/$2/README.md"
+}
+extract_lookup js typescript > "$tmp/lookup.mjs"
+extract_lookup python python > "$tmp/lookup.py"
 cd "$tmp"
 uv venv --python 3.12 .venv
 export PATH="$PWD/.venv/bin:$PWD/node_modules/.bin:$PATH"

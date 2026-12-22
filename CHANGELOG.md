@@ -14,22 +14,22 @@ the service receipt before offering another change.
 **Breaking API and storage changes.** Stop new writes on the old deployment.
 Resolve pending approvals and uncertain writes there. Start new threads in a
 separate storage namespace. Do not replay old approvals or share snapshots
-between versions. Follow the [migration guide](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/migration.md)
+between versions. Follow the [migration guide](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/README.md#guides-by-language)
 before switching traffic.
 
 - TypeScript now ships core, MCP and auth. Replace the NestJS and OpenTelemetry
   integrations with host routes and progress callbacks. Upgrade the npm
   packages you use together.
 - Python uses typed tools and the same Rust turn engine. Install the MCP extra
-  only for MCP. Check the [supported Python platforms](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/README.md#python).
+  only for MCP. Check the [supported Python platforms](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/python/README.md).
 - The host supplies identity, business permissions, durable storage and receipts.
   Use an existing OAuth issuer or authenticated app context for MCP.
 
 ### What to try
 
-- [Connect a model](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/models.md) for generation and review. Send files and request a typed reply.
-- [Draft a change](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/drafts.md) in an existing form. Review the edited values without another model call.
-- [Expose selected tools over MCP](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/mcp.md) and collect approval in your app.
+- [Connect a model](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/README.md#models-and-structured-output) for generation and review. Send files and request a typed reply.
+- [Draft a change](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/README.md#guides-by-language) in an existing form. Review the edited values without another model call.
+- [Expose selected tools over MCP](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/README.md#mcp-and-authorization) and collect approval in your app.
 
 [Compare changes](https://github.com/rdlabo-dev/agent-inside/compare/v0.2.0...v0.3.0)
 

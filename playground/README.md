@@ -15,14 +15,14 @@ Switch from **Chat** to **MCP** to compare the same source with the public
 inputs and outputs. **Server setup** shows how the server receives the tools.
 Choose **Tool source** to return. The lower panel shows the TypeScript
 `tools/list` result array captured at build time or Python tools selected and described
-by the Python MCP adapter. The demo intentionally exposes only reads. See [host-approved changes](../docs/mcp.md#approve-a-change-in-the-host) for writes. Browsing definitions makes no model or tool calls.
+by the Python MCP adapter. The demo intentionally exposes only reads. See [host-approved changes](../docs/concepts/approval.md) for writes. Browsing definitions makes no model or tool calls.
 
 Return to **Chat** to resume your conversation and draft. If you changed
 the demo or language in MCP, the new mock thread runs its first lookup now.
 
 ## Try a price lookup in your app
 
-Start with the [TypeScript](../docs/README.md#typescript) or [Python](../docs/README.md#python) price lookup. Both run without a model key.
+Start with the [TypeScript](../docs/typescript/README.md) or [Python](../docs/python/README.md) price lookup. Both run without a model key.
 
 ## Use a live model
 

@@ -50,7 +50,7 @@ The [module](src/assistant/inventory.module.ts) injects the stock service
 and shares the tool and its output schema between chat and MCP.
 
 The [offline model](src/assistant/offline.ts) scripts tool selection and review.
-It reads the count from the tool result. For a real app, [connect a model](../../../docs/models.md),
+It reads the count from the tool result. For a real app, [connect a model](../../../docs/typescript/models.md),
 replace the demo tokens with verified identities and configure the trusted
 public origin in the controller. API Gateway REST buffers responses.
 
@@ -92,7 +92,7 @@ The [tests](test/threads.mjs) run concurrent Lambda handlers and approval
 decisions in separate Node processes. The booking fixture tests writes
 without exposing a booking route. Each save commits independently while the
 session holds the lock. A disconnected process may still finish a business
-call. The service must enforce [action IDs and receipt recovery](../../../BUILD.md#what-the-host-guarantees).
+call. The service must enforce [action IDs and receipt recovery](../../../docs/concepts/approval.md#what-the-host-guarantees).
 
 ## Run the basic app independently
 
