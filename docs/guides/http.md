@@ -26,7 +26,7 @@ See the [ASGI example](../../test/app_http.py) for JSON and streaming responses.
 
 ## Requests
 
-Send UTF-8 JSON up to 64 KiB. Larger bodies return 413. Invalid messages return 400 before streaming begins. Use only the fields shown below and pass UUIDs back unchanged. Both SDKs trim questions like JavaScript `String.trim()` and reject empty questions.
+Set `Content-Type: application/json`. Send UTF-8 JSON up to 64 KiB. Larger bodies return 413. Invalid messages return 400 before streaming begins. Use only the fields shown below and pass UUIDs back unchanged. Both SDKs trim questions like JavaScript `String.trim()` and reject empty questions.
 
 | Request | JSON body |
 | --- | --- |
@@ -35,7 +35,50 @@ Send UTF-8 JSON up to 64 KiB. Larger bodies return 413. Invalid messages return 
 | Restore | `{ "threadId": "...", "restore": true }` |
 | Decide | `{ "threadId": "...", "actionId": "...", "approved": true }` |
 
-Use the returned `threadId`. If a first request stops before saving anything, retry without an ID. JSON and SSE expose the action ID only with a pending interrupt, at the top level. Bind the decision to the displayed offer. Clients cannot supply context or spending limits.
+Bind each decision to the offer on screen. Clients cannot supply context or spending limits.
+
+## Responses
+
+A read without storage can return just the answer and finish reason.
+
+```json
+{"finishReason":"completed","text":"19:00"}
+```
+
+With storage, `handle` returns `threadId` once the thread is saved, even for reads. Send that ID with a follow-up. If the first turn stops before saving, omit the ID on retry.
+
+### Waiting for approval
+
+Show the full `interrupt` and keep the top-level `actionId` for the decision. The following [ASGI example](../../test/app_http.py) uses shortened IDs.
+
+```json
+{
+  "finishReason": "interrupted",
+  "text": null,
+  "threadId": "...",
+  "totalTokens": 8,
+  "actionId": "...",
+  "interrupt": {
+    "summary": "Seats?",
+    "changes": { "guests": 4 },
+    "expiresAt": 1797927492855
+  }
+}
+```
+
+### After approval
+
+`actionStatus` confirms whether the write succeeded. JSON and SSE include `actionId` only while a decision is pending.
+
+```json
+{
+  "finishReason": "completed",
+  "text": "Reserved 4",
+  "threadId": "...",
+  "totalTokens": 0,
+  "actionStatus": "completed"
+}
+```
 
 ## Streaming
 
@@ -45,6 +88,6 @@ A disconnect stops the client waiting. In Fetch, cancellation before dispatch pr
 
 ## Limits
 
-The runtime limits questions to 16 KiB and serialized model requests to 64 KiB before adding attachments. Enforce attachment limits in the host. See [models](../README.md#models-and-structured-output).
+The runtime limits questions to 16 KiB and serialized model requests to 64 KiB before adding attachments. Enforce attachment limits in the host. See [request context](context.md#limits).
 
 A host may set `tokenBudget` or `token_budget` per request. The SDK reports `totalTokens` or `total_tokens` when the provider supplies usage. Each generation and review counts. A configured budget stops the next model request when exhausted or when a provider reports missing, negative, fractional or unsafe token counts. An individual response may exceed the remaining allowance.

@@ -18,7 +18,9 @@ app = create_mcp_server("restaurant", version="1", tools=[tables], allowed_hosts
 
 ### ASGI
 
-Replace `example.org` with your host. The ASGI app serves MCP at `/mcp`. For private tools, supply a `context` callback that resolves the authenticated caller on each request.
+For a local test, set `allowed_hosts=["127.0.0.1:8000"]` and save the tool and app in `restaurant.py`. With Uvicorn installed, run `python -m uvicorn restaurant:app`. Connect your client to `http://127.0.0.1:8000/mcp`.
+
+Use the actual host in production. For private tools, supply a `context` callback that resolves the authenticated caller on each request.
 
 See [MCP authorization](../guides/authorization.md) for caller verification.
 
@@ -55,11 +57,6 @@ app = create_mcp_server("venue", **options,
     approve=approve, context=authenticated_guest, allowed_hosts=["example.org"])
 ```
 
-If the client disconnects, reopen that thread for the same owner. A new tool call would create another offer.
+After a disconnect, [recover the original offer](../concepts/approval.md#mcp) using the recorded thread ID.
 
-```python
-actions = Agent(**options)
-await actions.thread(id=thread_id).restore(context=context)
-```
-
-[Host approval and recovery](../concepts/approval.md#mcp) · [Python reference](../api/python.md#create_mcp_server)
+[Python reference](../api/python.md#create_mcp_server)

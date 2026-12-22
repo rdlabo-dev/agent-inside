@@ -18,13 +18,13 @@ const server = createMcpServer({ name: 'restaurant', version: '1', tools: { tabl
 
 ### async server.handle()
 
-Mount `server.handle` on your MCP route. For private tools, pass the authenticated caller’s context on each request.
+In an existing Hono app, route the public lookup to the Fetch handler.
 
 ```ts
-return server.handle(request, { context })
+app.all('/mcp', c => server.handle(c.req.raw))
 ```
 
-See [MCP authorization](../guides/authorization.md) for caller verification.
+For private tools, pass `server.handle(c.req.raw, { context })` with the authenticated caller's permissions. See [MCP authorization](../guides/authorization.md) for caller verification.
 
 ### What the client sees
 
@@ -57,11 +57,6 @@ const server = createMcpServer({
 })
 ```
 
-If the client disconnects, reopen that thread for the same owner. A new tool call would create another offer.
+After a disconnect, [recover the original offer](../concepts/approval.md#mcp) using the recorded thread ID.
 
-```ts
-const actions = createAgent({ tools, storage, version })
-await actions.thread({ id: threadId }).restore({ context })
-```
-
-[Host approval and recovery](../concepts/approval.md#mcp) · [TypeScript reference](../api/@agent-inside.mcp.md#createmcpserver)
+[TypeScript reference](../api/@agent-inside.mcp.md#createmcpserver)

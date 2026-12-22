@@ -2,17 +2,40 @@
 
 An action can start in chat or in a form. Both produce an offer that the user can inspect before the app saves anything.
 
-These excerpts use [booking tools](../../test/booking.ts), an authenticated `context` and a [durable store](../concepts/approval.md#what-the-host-guarantees). The store implements `withLock`, `load` and `save`. Each save must commit before returning. See the [SQLite host](../../test/worker.mjs).
+## Define an action
+
+Here `context` is your authenticated booking service (`Booking`). Its `quote` method returns a private `revision`, a `summary` and the proposed `changes` without saving anything.
+
+```ts
+import { tool, type ToolContext } from '@agent-inside/core'
+import { z } from 'zod'
+
+const update = tool({
+  description: 'Change the number of guests on my booking',
+  enabled: (booking: Booking) => booking.canChange,
+  inputSchema: z.strictObject({ guests: z.int().min(1).max(4) }),
+  outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
+  previewInChat({ guests }, { context }: ToolContext<Booking>) {
+    return context.quote(guests)
+  },
+  execute: ({ guests }, { context, revision, actionId }) =>
+    context.change(guests, revision, actionId),
+  reconcile: ({ context, actionId }) => context.receipt(actionId),
+})
+
+const bookingTools = { update }
+```
+
+At commit, `change` must check access and the quoted revision and apply each action ID at most once. After a lost reply, `receipt` [checks the outcome](../concepts/recovery.md#verify-the-receipt). See the [full pricing example](../../test/booking.ts).
 
 ## From a question to a confirmed change
 
-The guest can ask for a quote because this action uses `previewInChat`. Use `preview` when only the person confirming the change should see the offer. Both return a private `revision` that the service checks at commit.
+The model can request an estimate through `previewInChat`. Use `preview` when only the person confirming the change should see the offer. Both require [durable storage](../concepts/approval.md#what-the-host-guarantees). Implement `withLock`, `load` and `save`. See the [SQLite host](../../test/worker.mjs).
 
 Show the quote. Pass the guest's next message as `guestMessage`, then show any resulting offer in your confirmation UI. Save the thread ID in the authorized session and obtain fresh context on reopening.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
-import { bookingTools } from './test/booking.ts'
 
 const agent = createAgent({ model, tools: bookingTools, storage, version: 'booking-v1' })
 const thread = agent.thread()
@@ -41,7 +64,6 @@ Reuse the input schema only if validation preserves the editable values. Otherwi
 
 ```ts
 import { createAgent } from '@agent-inside/core'
-import { bookingTools } from './test/booking.ts'
 
 const draft = await createAgent({ model }).run('Add two guests', {
   ephemeral: { guests: 2 }, output: bookingTools.update.inputSchema,
@@ -79,7 +101,7 @@ Use `finishReason` for the turn and `actionStatus` for the write. [Check the out
 ```ts
 if (result.actionStatus === 'completed') {
   showNotice('Reservation updated.')
-  const current = await bookingTools.booking({}, { context })
+  const current = await context.current()
   renderBooking(current)
 }
 ```

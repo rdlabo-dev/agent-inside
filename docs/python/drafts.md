@@ -2,17 +2,42 @@
 
 An action can start in chat or in a form. Both produce an offer that the user can inspect before the app saves anything.
 
-These excerpts use [booking tools](../../test/booking.py), an authenticated `context` and a [durable store](../concepts/approval.md#what-the-host-guarantees). Put `test` on the Python module path. The store is an async context manager yielding a row with `load` and `save`. Each save must commit before returning. See the [SQLite host](../../test/worker.py).
+## Define an action
+
+Here `context` is your authenticated booking service. Its `quote` method returns a private `revision`, a `summary` and the proposed `changes` without saving anything.
+
+```python
+from typing import Literal, TypedDict
+from agent_inside import tool
+
+class Receipt(TypedDict):
+    status: Literal["completed"]
+    text: str
+
+def preview(guests: int, *, context):
+    return context.quote(guests)
+
+def lookup(*, context, action_id):
+    return context.receipt(action_id)
+
+@tool(enabled=lambda booking: booking.can_change, preview_in_chat=preview, reconcile=lookup)
+def update(guests: int, *, context, revision, action_id) -> Receipt:
+    """Change the number of guests on my booking"""
+    return context.change(guests, revision, action_id)
+
+booking_tools = [update]
+```
+
+At commit, `change` must check access and the quoted revision and apply each action ID at most once. After a lost reply, `receipt` [checks the outcome](../concepts/recovery.md#verify-the-receipt). See the [full pricing example](../../test/booking.py).
 
 ## From a question to a confirmed change
 
-The guest can ask for a quote because this action uses `preview_in_chat`. Use `preview` when only the person confirming the change should see the offer. Both return a private `revision` that the service checks at commit.
+The model can request an estimate through `preview_in_chat`. Use `preview` when only the person confirming the change should see the offer. Both require [durable storage](../concepts/approval.md#what-the-host-guarantees). Use an async context manager yielding a row with `load` and `save`. See the [SQLite host](../../test/worker.py).
 
 Show the quote. Pass the guest's next message as `guest_message`, then show any resulting offer in your confirmation UI. Save the thread ID in the authorized session and obtain fresh context on reopening.
 
 ```python
 from agent_inside import Agent
-from booking import booking, booking_tools
 
 agent = Agent(model, tools=booking_tools, storage=storage, version="booking-v1")
 thread = agent.thread()
@@ -42,7 +67,6 @@ Reuse the input schema only if validation preserves the editable values. Otherwi
 
 ```python
 from agent_inside import Agent
-from booking import booking_tools, update
 
 async def fill_draft(model, form):
     draft = await Agent(model).run(
@@ -82,7 +106,7 @@ Use `finish_reason` for the turn and `action_status` for the write. [Check the o
 ```python
 if result.action_status == "completed":
     show_notice("Reservation updated.")
-    render_booking(booking(context=context))
+    render_booking(context.current())
 ```
 
 See the [restart tests](../../test/journey.py) for recovery after a lost reply.

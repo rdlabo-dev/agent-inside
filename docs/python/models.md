@@ -1,4 +1,4 @@
-# Models and structured output · Python
+# Models · Python
 
 Use a model that supports function calling for tools. The same model reviews proposed calls by default.
 
@@ -26,7 +26,12 @@ async def main():
 asyncio.run(main())
 ```
 
-[`agent.run`](agent.md#async-run) and `thread.run` accept the same options for files and structured output. Use an async handler with an open client.
+<a id="send-an-image"></a>
+<a id="send-multiple-files"></a>
+<a id="request-a-typed-reply"></a>
+<a id="supply-app-facts-for-one-turn"></a>
+
+See [files and typed replies](inputs.md) and [request context](../guides/context.md).
 
 ## Swap the connection
 
@@ -45,68 +50,6 @@ Keep the provider client open for the lifetime of the agent.
 `create_openai(client)` uses Chat Completions. For compatible endpoints, configure the client's base URL and API key first. For a standalone callable such as LiteLLM's `acompletion`, import `chat` from `agent_inside.providers`.
 
 Feature coverage varies by model and endpoint. [Transport tests](../../test/providers.py) use the official SDKs with local responses.
-
-## Supply app facts for one turn
-
-Keep private services and permissions in `context`. To let the model see the current selection, pass just the public fields it needs.
-
-```python
-await agent.run("How many seats?", context=context, ephemeral={"venue": "West"})
-```
-
-| If you need to… | Supply |
-| --- | --- |
-| Give trusted rules to the model | `instructions`, such as `"Quote in JPY"` |
-| Share data for this request | `ephemeral`, such as the current venue |
-| Bring your own conversation to `agent.run()` | `prior`, ordered pairs such as `[["Dinner?", "How many guests?"]]` |
-
-Generation and review can both see these fields. The store omits the fields themselves, but replies and proposals may repeat their contents. Threads and HTTP manage their own history. Only the server can pass `instructions` and `ephemeral` to `handle`.
-
-| Limit | Size |
-| --- | --- |
-| Screen data and prior conversation combined | 16 KiB |
-| Serialized guidance including instructions | 64 KiB |
-| Full request including tool definitions, before attachments | 64 KiB |
-
-## Send an image
-
-Supply JPEG bytes from your app. Choose a model that accepts images.
-
-```python
-await agent.run("How many seats are in this photo?", files=[("image/jpeg", photo_bytes)])
-```
-
-## Send multiple files
-
-Pass images, audio and documents together in order. Use pairs of MIME type and bytes.
-
-```python
-await agent.run("Compare the two recordings with the agenda.", files=[
-    ("audio/wav", first), ("audio/mpeg", second), ("application/pdf", agenda)
-])
-```
-
-Enforce file counts, sizes and allowed content in your app before calling the SDK. Check that the model and reviewer both support every format. The Chat Completions adapter sends images, WAV, MP3 and PDF. The Google adapter sends inline bytes. Provider limits still apply.
-
-Generation and review receive the files on every inference in this turn. The thread stores dialogue and can contain details inferred from the files. It never stores the attachments themselves. Supply them again if needed. The JSON chat endpoint accepts text only.
-
-## Request a typed reply
-
-Use `output` to shape the final answer. A tool's output schema applies to the data returned by the service. For broad model support, require every field and forbid extras.
-
-```python
-from pydantic import BaseModel, ConfigDict
-
-class Seats(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    count: int
-
-answer = await agent.run("Count the seats at two tables of four.", output=Seats)
-if answer.output is not None:
-    print(answer.output.count)
-```
-
-You can combine `files` and `output`. Check for an interrupt before using the answer. Invalid answers get one answer-only retry within the remaining budget and are never saved. A valid shape cannot establish factual accuracy. Receipts come directly from the service without another generation.
 
 ## Choose a separate reviewer
 

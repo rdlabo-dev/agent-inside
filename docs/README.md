@@ -1,16 +1,10 @@
-# Agent Inside
+# Agent Inside documentation
 
-Give your app, its chat assistant and an MCP client access to the same function. Only in-app chat requires you to configure a model.
-
-[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) · [Run a TypeScript tool](typescript/README.md) · [Run a Python tool](python/README.md)
+[Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) · [TypeScript quickstart](typescript/README.md) · [Python quickstart](python/README.md)
 
 ## Concepts
 
-- [Motivation](concepts/motivation.md) — How reading wine labels led to an agent library.
-- [One Tool, Three Ways](concepts/tools.md) — What stays in your service and what a tool adds.
-- [Agent Harness](concepts/agent-loop.md) — Why a valid call can still be the wrong call.
-- [Standards](concepts/standards.md) — Which parts of your stack you can reuse.
-- [Benchmarks](concepts/benchmarks.md) — How to tell whether a review earns its cost.
+[Motivation](concepts/motivation.md) · [One Tool, Three Ways](concepts/tools.md) · [Agent Harness](concepts/agent-loop.md) · [Standards](concepts/standards.md) · [Benchmarks](concepts/benchmarks.md)
 
 ## API
 
@@ -20,27 +14,31 @@ Give your app, its chat assistant and an MCP client access to the same function.
 | Agent | [`createAgent`](typescript/agent.md) | [`Agent`](python/agent.md) |
 | MCP Server | [`createMcpServer`](typescript/mcp.md) | [`create_mcp_server`](python/mcp.md) |
 
-## Guides by language
+<a id="guides-by-language"></a>
+
+## Guides
 
 ### Models and structured output
 
-Connect a model, pass files and request typed answers in [TypeScript](typescript/models.md) or [Python](python/models.md).
+- Models — [TypeScript](typescript/models.md) · [Python](python/models.md)
+- [Context](guides/context.md)
+- Inputs and outputs — [TypeScript](typescript/inputs.md) · [Python](python/inputs.md)
 
 ### Approval and recovery
 
-[What the user approves](concepts/approval.md) · [TypeScript examples](typescript/drafts.md) · [Python examples](python/drafts.md) · [Recover a lost reply](concepts/recovery.md)
+- [Approval](concepts/approval.md) — [TypeScript](typescript/drafts.md) · [Python](python/drafts.md)
+- [Recovery](concepts/recovery.md)
 
-### HTTP
+<a id="http"></a>
+<a id="mcp-and-authorization"></a>
 
-[Serve chat, approvals and recovery on one route](guides/http.md) with Fetch or ASGI.
+### HTTP and MCP
 
-### MCP and authorization
-
-[Verify callers and map them to app permissions](guides/authorization.md).
+[Chat requests and responses](guides/http.md) · [MCP authorization](guides/authorization.md)
 
 ## SDK Reference
 
-Signatures and types for [TypeScript](api/README.md) and [Python](api/python.md).
+[TypeScript](api/README.md) · [Python](api/python.md)
 
 ## Examples
 
