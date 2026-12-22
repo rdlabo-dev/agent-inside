@@ -27,6 +27,25 @@ else:
     raise AssertionError("Access revoked")
 
 
+def revoke(value):
+    ctx.allowed = False
+    return value
+
+
+@tool(enabled=lambda context: context.allowed)
+def private_read(*, context) -> Annotated[str, AfterValidator(revoke)]:
+    return "private"
+
+
+ctx.allowed = True
+try:
+    private_read(context=ctx)
+except PermissionError:
+    pass
+else:
+    raise AssertionError("Output validator revoked access")
+
+
 @tool()
 def bad() -> list[str]:
     return [123]
@@ -149,6 +168,18 @@ async def direct_change():
         writes.append(guests)
         return guests
 
+    @tool(id="booking.required", preview=quote)
+    def required(guests: int, *, context, revision) -> int:
+        raise AssertionError("Executed without a revision")
+
+    ctx.allowed = True
+    try:
+        await required(4, context=ctx)
+    except TypeError as error:
+        assert "reconcile" in str(error)
+    else:
+        raise AssertionError("Required revision ignored")
+
     @tool(id="invalid.default", preview=quote)
     def invalid(guests: int = "4") -> int:
         writes.append(guests)
@@ -261,6 +292,13 @@ async def managed_input():
         party: Annotated[int, AfterValidator(lambda n: SimpleNamespace(guests=n))], *, context, revision, action_id
     ) -> int:
         raise AssertionError("Invalid input executed")
+
+    try:
+        await reserve(Party(guests=3), context=ctx)
+    except TypeError as error:
+        assert "Agent.run" in str(error)
+    else:
+        raise AssertionError("Missing approved revision and action ID")
 
     agent = Agent(tools=[reserve, invalid], storage=store, version="1")
     try:

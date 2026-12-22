@@ -100,6 +100,11 @@ app = create_mcp_server("venue", **options,
     approve=approve, context=authenticated_guest, allowed_hosts=["example.org"])
 ```
 
+If the terms change during approval, MCP asks the user to review the updated terms in the app.
+The original decision cannot authorize the new offer. The SDK calls the approval callback only once per request.
+Reopen the saved thread as shown below, display the latest offer, and [ask for a new decision](approval.md)
+using its new action ID. Do not repeat `tools/call`.
+
 ### Recover a lost reply
 
 After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
