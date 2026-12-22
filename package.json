@@ -12,7 +12,7 @@
     "format": "prettier --write \"**/*.{ts,mts,cts,js,mjs,cjs}\" .prettierrc.json && eslint sdk/typescript --fix --fix-type layout",
     "format:check": "prettier --check \"**/*.{ts,mts,cts,js,mjs,cjs}\" .prettierrc.json",
     "eval:promptfoo": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c test/promptfooconfig.mjs --no-cache --no-write",
-    "setup": "sh scripts/setup.sh",
+    "setup": "sh scripts/install.sh && npm run build",
     "prebuild": "node scripts/api.mjs",
     "build": "sh scripts/build.sh",
     "test": "npm run test:source && npm run test:packages",
