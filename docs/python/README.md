@@ -83,6 +83,10 @@ Agents and MCP require approval for changes. Calling an action directly checks `
 
 Choose one preview option. Supply `reconcile` for agents and MCP. Each agent or MCP server rejects duplicate IDs, including IDs on reads. See the [action definition](approval.md#define-an-action) and [Python reference](../reference/python.md#tool).
 
+Always await actions. Direct reads keep the original function’s sync or async calling convention.
+
+Reserve `preview` and `hash` for the caller. When sharing a handler with an agent, give the keyword-only `revision` and `action_id` parameters defaults and handle their absence on direct calls.
+
 ## Preview and save on one endpoint
 
 For a booking of one to four guests, use the same endpoint to show a price and save the change. Set preview mode on the server. Accept only the guest count and optional hash from the client. Your app supplies the authenticated booking.
@@ -105,9 +109,17 @@ async def submit(booking, guests, received_hash=None):
     return await update(guests, context=booking, preview=True, hash=received_hash)
 ```
 
+### Preview
+
 Return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object from `quote`. Optional `warnings` are an array of strings. The serialized preview must fit in 16 KiB.
 
-Call `await submit(booking, 4)`. Show the summary, changes and warnings in `preview`. Keep the returned `hash` for the next request. The revision stays private.
+Call `await submit(booking, 4)`. Show the summary, changes and warnings in `preview`. Keep the returned `hash` for confirmation. The revision stays private.
+
+Use JSON-compatible values after validation for direct previews. Agent and MCP actions also support typed Pydantic models, reconstructed from saved input on resume.
+
+### Confirmation
+
+The SDK computes `hash` by applying SHA-256 to the JSON array `[toolId, normalizedInput]` after input validation. Use the same SDK for both requests.
 
 | Guest decision | Server call | Result |
 | --- | --- | --- |
@@ -115,14 +127,10 @@ Call `await submit(booking, 4)`. Show the summary, changes and warnings in `prev
 | Edit to three | `await submit(booking, 3, hash)` | Show the new preview and ask again. |
 | Cancel | No call | The booking stays unchanged. |
 
-The SDK computes `hash` by applying SHA-256 to the JSON array `[toolId, normalizedInput]` after input validation.
+Preview mode passes normalized JSON to both callbacks. Use string keys and explicit arrays when order matters. Keep the success output distinct from `{preview, hash}`.
+
+### Version conflicts
 
 If the revision changed and nothing was written, return `{"status":"version_conflict"}`. The caller receives `{"status":"not_executed"}`. Get a fresh preview and ask again.
 
-Use the same SDK for both requests. Preview mode passes normalized JSON to both callbacks. Use string keys and explicit arrays when order matters. Keep the success output distinct from `{preview, hash}`.
-
 Direct calls supply no managed revision or action ID. Use [thread approval](approval.md) for durable recovery.
-
-Direct reads keep the original function’s sync or async calling convention. Always await actions. Use JSON-compatible values after validation for previews. Agent and MCP actions also support typed Pydantic models, reconstructed from saved input on resume.
-
-On actions, reserve `preview` and `hash` for the caller. To share a handler with an agent, give the keyword-only `revision` and `action_id` parameters defaults and handle their absence explicitly.

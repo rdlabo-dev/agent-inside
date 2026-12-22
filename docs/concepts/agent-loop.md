@@ -30,7 +30,29 @@ When actions are available, the harness checks answers based on estimates or mis
 
 ## Human approval
 
-A reviewer can be wrong. It cannot grant access or approve a write. The app shows the guest the terms, collects a decision and checks the approved revision when saving. The [service receipt](../guides/recovery.md#verify-the-receipt) establishes what happened.
+A reviewer can be wrong. It cannot grant access or approve a write. When a change is proposed, the harness saves a preview and pauses. Your app submits the guest’s decision with the action ID of the current, unexpired preview, and no model runs during confirmation.
+
+```mermaid
+flowchart TD
+    Offer[Show the saved preview] --> Decision{Guest decision}
+    Decision -->|Decline| Decline[Record the refusal]
+    Decision -->|Approve| Check[Recheck access and expiry, then compare previews]
+    Check -->|Access lost or expired| Stop[Stop without writing]
+    Check -->|Terms changed| New[Save a new preview and action ID]
+    New --> Offer
+    Check -->|Same terms| Claim[Claim the action before writing]
+    Claim -->|Expired after claim| Skip[Record that no change was made]
+    Claim -->|Still valid| Write[App checks access and revision at commit]
+    Write -->|Version conflict| Skip
+    Write -->|Success| Receipt[Save the receipt]
+    Write -->|Outcome unknown| Hold[Keep the claim pending]
+```
+
+The app checks the approved revision when saving, and the [service receipt](../guides/recovery.md#verify-the-receipt) establishes what happened.
+
+## Step limits and retries
+
+On the last step, the model can reply or propose a change, but cannot request another lookup. If a structured reply fails validation and a step remains, the harness retries once without tools. If the revised reply fails validation or review, the turn stops.
 
 ## Trade-offs
 

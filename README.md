@@ -132,68 +132,30 @@ app = create_mcp_server(
 
 [Python quickstart](docs/python/README.md)
 
-## How the harness runs a turn
+<a id="how-the-harness-runs-a-turn"></a>
+
+## How a turn works
 
 In chat, the model proposes one step at a time. The [shared Rust runtime](runtime/BOUNDARIES.md)
-decides when to review, retry or stop. The SDK checks access and runs your
-tools. MCP clients run their own loop.
-
-### Answer or propose a change
+decides when to review, retry or pause for approval, while your SDK checks permissions and runs your tools.
+MCP clients run their own loop.
 
 ```mermaid
 flowchart TD
-    Start[Guest request and authorized tools] --> Model[Generate the next step]
-    Model -->|Reply| Answer[Validate the reply and review when needed]
-    Answer -->|Accepted| Reply[Reply to the guest]
-    Answer -->|False completion claim| Retry{Steps left?}
-    Model -->|Tool call| Call[Validate arguments and review the call]
-    Call -->|Rejected| Retry
-    Call -->|Accepted| Access{Still authorized?}
-    Access -->|No| Stop[Stop]
-    Access -->|Read or quote| Read[Add the result as evidence]
-    Read --> Retry
-    Retry -->|Yes| Model
-    Retry -->|No| Stop
-    Access -->|Change| Offer[Save the preview and pause for approval]
+    Start[User request and authorized tools] --> Model[Generate next step]
+    Model -->|Reply| Reply[Validate and reply]
+    Model -->|Tool call| Review[Validate arguments and review]
+    Review -->|Rejected| Model
+    Review -->|Read or estimate| Read[Run tool and add evidence] --> Model
+    Review -->|Change| Offer[Show a new preview for approval]
+    Offer -->|Approved| Check{Terms unchanged?}
+    Check -->|No| Offer
+    Check -->|Yes| Commit[Commit and save receipt]
 ```
 
-For ordinary reads with no supplied arguments, the reviewer checks only
-the source and scope. For other calls, including estimates and changes,
-it also checks intent and the evidence for any supplied values.
-
-When actions are available, the harness checks whether a reply falsely
-claims a change was made. It runs this review only if the turn includes
-an estimate or has no tool results.
-
-On the last step, the model can reply or propose a change, but cannot
-request another lookup. If a structured reply fails validation and a step
-remains, the harness retries once without tools. If the revised reply
-fails validation or review, the turn stops.
-
-### Approve a change
-
-Your app submits the guest’s decision with the action ID of the current,
-unexpired preview. No model runs during confirmation.
-
-```mermaid
-flowchart TD
-    Offer[Show the saved preview] --> Decision{Guest decision}
-    Decision -->|Decline| Decline[Record the refusal]
-    Decision -->|Approve| Check[Recheck access and expiry, then compare previews]
-    Check -->|Access lost or expired| Stop[Stop without writing]
-    Check -->|Terms changed| New[Save a new preview and action ID]
-    New --> Offer
-    Check -->|Same terms| Claim[Claim the action before writing]
-    Claim -->|Expired after claim| Skip[Record that no change was made]
-    Claim -->|Still valid| Write[App checks access and revision at commit]
-    Write -->|Version conflict| Skip
-    Write -->|Success| Receipt[Save the receipt]
-    Write -->|Outcome unknown| Hold[Keep the claim pending]
-```
-
-Your service must prevent duplicate writes. If the outcome is uncertain,
-[restore the original thread](docs/guides/recovery.md) to look up the
-receipt by action ID before offering a retry.
+See how the [harness reviews a turn](docs/concepts/agent-loop.md), how to
+[collect approval](docs/guides/approval.md) and how to
+[recover a lost reply](docs/guides/recovery.md).
 
 ## Documentation
 
