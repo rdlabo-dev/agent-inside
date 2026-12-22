@@ -34,12 +34,10 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: |
           test "${{ steps.tag.outputs.version }}" != 0.0.0
-          awk -v heading="## $GITHUB_REF_NAME" '
-            BEGIN { sub(/ v/, " ", heading) }
-            /^## / { section = ($0 == heading); next }
-            section { print }
-          ' CHANGELOG.md > notes.md
+          test "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" = tag
+          git tag --list "$GITHUB_REF_NAME" --format='%(contents)' > notes.md
           grep -q '[^[:space:]]' notes.md
+          test "$(cat notes.md)" != "$GITHUB_REF_NAME"
       - uses: actions/upload-artifact@v4
         with:
           name: release-notes

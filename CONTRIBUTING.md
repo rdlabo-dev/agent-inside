@@ -75,10 +75,12 @@ Keep type declarations separate from implementations. Keep dependencies acyclic 
 
 ## Prepare a release
 
-Write release notes under `## Unreleased` in CHANGELOG.md. Link to guides with relative paths such as `[Python](docs/python/README.md)`. The release command moves these notes under the new version, pins guide links to the tag and adds a comparison with the previous release. Leave package versions and lockfiles unchanged in the preparation PR.
+Review the diff since the latest stable tag. Write Markdown release notes for users covering new capabilities, fixes, breaking changes, migration steps and known limitations. Link relevant pull requests. Use relative guide links such as `[Python](docs/python/README.md)`. The command pins those links to the release tag and adds the comparison link. Keep the release history in [GitHub Releases](https://github.com/rdlabo-dev/agent-inside/releases).
 
 Before releasing, run the [build and installed-package checks](#build-and-check) and verify the Playground. Check [npm](https://docs.npmjs.com/trusted-publishers/) for each package and [PyPI](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) for `agent-inside`. The publisher must match `rdlabo-dev/agent-inside`, workflow `release.yml`, with environment `pypi` only for Python. Local checks cannot verify registry permissions.
 
-When ready to publish, run `npm run release minor` from a clean main branch synchronized with origin. Choose `major`, `minor` or `patch` relative to the latest stable tag, or supply an explicit `X.Y.Z`. The command updates the npm workspaces, MCP dependency, Python and Rust versions and lockfiles. It commits the changes and pushes main and the annotated tag together.
+From a clean main branch synchronized with origin, pipe the notes into `npm run release minor` on standard input. For example, with your Markdown in a shell variable, run `printf '%s\n' "$notes" | npm run release minor`. Choose `major`, `minor` or `patch` relative to the latest stable tag, or supply an explicit `X.Y.Z`.
+
+The command rejects empty notes before changing files. It updates package versions, the MCP dependency and lockfiles, commits the changes, and pushes main and the annotated tag together. The tag carries the notes used by the publication workflow.
 
 Pushing `vX.Y.Z` starts [publication](.github/workflows/release.yml). It builds four wheels and three npm archives, publishes to npm then PyPI, tests public installs and creates the GitHub release. If interrupted, check the published digests before retrying. The workflow rejects conflicting files.
