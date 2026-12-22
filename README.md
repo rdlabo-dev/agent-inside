@@ -10,8 +10,6 @@ Let users preview changes and approve exactly what gets saved.
 
 Upgrading from 0.2? [Resolve pending changes before switching storage](docs/concepts/recovery.md#switch-traffic-safely).
 
-[Try one lookup in your app, chat and MCP](docs/README.md#compare-chat-and-mcp-offline) without a model key or server.
-
 > This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
 
 ## Why Agent Inside?
@@ -50,8 +48,7 @@ Use the action ID to find the booking if the reply gets lost.
 
 ## Define once. Use it three ways.
 
-[Try it without an API key](docs/README.md#compare-chat-and-mcp-offline).
-In the offline example, change `19:00` to `19:30` in `tables`. All three pick up the new time.
+[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) without an API key. In **Restaurant**, select **5 guests** to see how availability changes. Switch to **MCP** to inspect the same tool’s inputs and outputs.
 
 ### TypeScript
 

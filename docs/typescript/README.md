@@ -1,6 +1,6 @@
 # Get started with TypeScript
 
-Calculate the price of dinner for four. Start locally without a model key, a server or a source checkout. Then reuse `total` in chat or MCP.
+Calculate the price of dinner for four. Then reuse `total` in chat or MCP.
 
 ## Wrap your own function
 
@@ -28,7 +28,9 @@ It prints **20000**. Your app can call this [read tool](../concepts/tools.md) wi
 
 ## Ask in chat
 
-Append this example to the lookup file. This step uses a paid model. Set `OPENAI_API_KEY` on your server. To stay offline, [run the comparison](#compare-chat-and-mcp-offline).
+[Try chat in the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) with the mock model. No API key is required.
+
+To use a paid model with your lookup, set `OPENAI_API_KEY` on your server and append this example to the lookup file.
 
 `npm install @ai-sdk/openai@4`
 
@@ -46,7 +48,7 @@ Run the file again. The answer should quote ¥20,000. The model chooses the word
 
 ## Expose the same lookup over MCP
 
-Start from the offline lookup only. Leave out the chat block so loading the server never starts a paid model call. For this public price, add `enabled: true` inside `tool({ ... })`. Private tools need a permission check against the authenticated caller. Append the server setup to the lookup file.
+Start with the [original lookup](#wrap-your-own-function) and omit the chat block so loading the server never starts a paid model call. For this public price, add `enabled: true` inside `tool({ ... })`. Private tools need a permission check against the authenticated caller. Append the server setup to the lookup file.
 
 `npm install @agent-inside/mcp@0.3.0`
 
@@ -57,12 +59,6 @@ const server = createMcpServer({ name: 'dinner', version: '1', tools: { total } 
 ```
 
 Mount `server.handle` as a Fetch handler. [Authenticate requests](mcp.md) before serving the endpoint. An MCP client can call `total` with `{"guests": 4}` to get ¥20,000.
-
-## Compare chat and MCP offline
-
-In a source checkout, [build the SDKs](../../BUILD.md#build-and-check) and run `node test/lookup.mjs`. Only the model is scripted. Change the price in [the lookup](../../test/tools.ts) and run it again.
-
-For four guests, the app, chat and MCP all return **19:00 and 20:00, ¥20,000**. The private note stays inside the service.
 
 ## Approve and recover a change
 
