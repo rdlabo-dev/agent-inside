@@ -1,9 +1,17 @@
-import type { LanguageModelV4 } from '@ai-sdk/provider';
+import type { LanguageModelV4, LanguageModelV4Prompt } from '@ai-sdk/provider';
 import { z } from 'zod';
 
 export const stock = z.object({ sku: z.string(), count: z.int().nonnegative() });
 
-// The demo accepts a literal SKU. Only the inventory service knows the count.
+// Resolve "again" from user messages and always look up fresh stock.
+function requestedSku(prompt: LanguageModelV4Prompt) {
+  for (const message of prompt.toReversed()) {
+    if (message.role !== 'user') continue;
+    const { text } = z.object({ text: z.string() }).parse(message.content[0]);
+    if (text !== 'again') return text;
+  }
+}
+
 export const model: Pick<LanguageModelV4, 'doGenerate'> = {
   async doGenerate({ prompt, tools }) {
     const last = prompt.at(-1);
@@ -16,13 +24,15 @@ export const model: Pick<LanguageModelV4, 'doGenerate'> = {
       const { sku, count } = z.object({ output: z.object({ value: stock }) }).parse(part).output.value;
       content = { type: 'text' as const, text: sku + ': ' + count + ' bottles' };
     } else {
-      const sku = z.object({ text: z.string() }).parse(part).text;
-      content = {
-        type: 'tool-call' as const,
-        toolCallId: crypto.randomUUID(),
-        toolName: 'stock',
-        input: JSON.stringify({ sku }),
-      };
+      const sku = requestedSku(prompt);
+      content = sku
+        ? {
+            type: 'tool-call' as const,
+            toolCallId: crypto.randomUUID(),
+            toolName: 'stock',
+            input: JSON.stringify({ sku }),
+          }
+        : { type: 'text' as const, text: 'Which SKU?' };
     }
     return {
       content: [content],

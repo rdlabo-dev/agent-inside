@@ -3,6 +3,7 @@ import { createAgent, tool } from '@agent-inside/core';
 import { createMcpServer } from '@agent-inside/mcp';
 import { z } from 'zod';
 import { INVENTORY_AGENT, InventoryController } from './inventory.controller.js';
+import { postgres } from './postgres.js';
 import { model, stock } from './offline.js';
 
 @Injectable()
@@ -29,7 +30,10 @@ function register(inventory: Inventory) {
     }),
   };
   return {
-    agent: createAgent({ model, tools }),
+    agent(shop: string) {
+      const url = process.env.DEMO_DATABASE_URL;
+      return createAgent({ model, tools, storage: url ? postgres(url, shop) : undefined });
+    },
     mcp: createMcpServer({ name: 'inventory', version: '1.0.0', tools }),
   };
 }

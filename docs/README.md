@@ -64,7 +64,18 @@ Only the model is scripted. [TypeScript](../test/lookup.mjs) and [Python](../tes
 
 ## Continue a conversation
 
-Use `agent.run(question)` for a single question. For follow-ups, start with `thread = agent.thread()` and call `await thread.run(question)` for every turn. Add storage to reopen a thread across requests.
+Choose where the conversation lives. The same choices apply in TypeScript and Python.
+
+| Use case | How to continue |
+| --- | --- |
+| One lookup | Call `agent.run(question)`. No store required. |
+| Your app already keeps read-only chat history | Pass authorized question and answer pairs as [`prior`](models.md#supply-app-facts-for-one-turn) to `agent.run()`. Keep identity and business facts in the app. |
+| One in-memory conversation | Reuse the same `agent.thread()` object and call `await thread.run(question)`. Its in-memory state ends with the object. |
+| Requests can reach different instances | Supply shared storage and pass the returned `threadId` with subsequent HTTP questions. For direct calls, reopen with `agent.thread({ id })` in TypeScript or `agent.thread(id=id)` in Python. |
+
+Assume each request can land on a new instance. Recreate the authorized tools and context there. Scope storage to the authenticated owner and resource before loading a thread. A thread ID alone grants no access. The [NestJS and PostgreSQL example](../examples/typescript/serverless-nestjs/README.md#continue-on-another-instance) needs no instance routing table or sticky session.
+
+A stored thread resumes at a saved boundary. It keeps recent dialogue and pending decisions. It cannot continue a model call midway through generation. For actions, always supply durable storage and a contract version, even when the app keeps its own history.
 
 ## Approve and recover a change
 

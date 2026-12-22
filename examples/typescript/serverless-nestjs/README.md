@@ -54,6 +54,46 @@ It reads the count from the tool result. For a real app, [connect a model](../..
 replace the demo tokens with verified identities and configure the trusted
 public origin in the controller. API Gateway REST buffers responses.
 
+## Continue on another instance
+
+The demo above needs no database. For multi-turn chat, finish the inventory
+build above, stop the server and set `DEMO_DATABASE_URL` to a dedicated test
+PostgreSQL database. These commands create a table and write synthetic threads.
+
+```sh
+psql "$DEMO_DATABASE_URL" -v ON_ERROR_STOP=1 -f threads.sql
+npm run test:threads
+ENABLE_INVENTORY=1 DEMO_CHAT_EAST=local-chat npm run start:prod
+```
+
+Repeat the first chat request for `red` and copy the returned `threadId`.
+Restart the server with the same settings or send the next request to another
+instance backed by the same database.
+
+```sh
+curl http://127.0.0.1:3000/chat \
+  -H 'Authorization: Bearer local-chat' \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"again","threadId":"REPLACE_WITH_THREAD_ID"}'
+```
+
+Expect `red: 12 bottles` with the same ID. The model finds the SKU in prior
+user messages and reads stock again. A west-shop token cannot reopen the
+east-shop thread. Each shop represents one demo account. Scope production
+storage to the authenticated tenant, user and resource.
+
+The [adapter](src/assistant/postgres.ts) opens a dedicated session for each
+turn. Use a direct connection to the primary or session pooling. Transaction
+pooling cannot preserve the session lock. Keep enough connections and request
+time for model calls and waiting turns. The example limits lock waits to
+10 seconds. A timeout fails the request. Plan retention for stored dialogue.
+
+The [tests](test/threads.mjs) run concurrent Lambda handlers and approval
+decisions in separate Node processes. The booking fixture tests writes
+without exposing a booking route. Each save commits independently while the
+session holds the lock. A disconnected process may still finish a business
+call. The service must enforce [action IDs and receipt recovery](../../../BUILD.md#what-the-host-guarantees).
+
 ## Run the basic app independently
 
 Use Node.js 26 in this directory. The basic app builds without the SDKs.

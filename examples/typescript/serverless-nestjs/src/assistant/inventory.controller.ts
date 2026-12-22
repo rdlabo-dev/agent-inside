@@ -20,7 +20,7 @@ export class InventoryController {
   @Post('chat')
   async chat(@Req() req: IncomingMessage, @Body() body: unknown, @Res() res: ServerResponse) {
     const context = authenticate('CHAT', req.headers.authorization);
-    await send(await this.inside.agent.handle(request('/chat', req, body), { context }), res);
+    await send(await this.inside.agent(context.shop).handle(request('/chat', req, body), { context }), res);
   }
 
   @All('mcp')
