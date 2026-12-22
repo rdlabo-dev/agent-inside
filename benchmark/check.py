@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from bridge import AGENT_ARGS, MODEL, Harness
-from run import report, target_name
+from run import build_digest, report, run_folder, target_name
 from tau2.data_model.message import AssistantMessage, ToolMessage, UserMessage
 from tau2.domains.retail.environment import get_environment
 from tau2.evaluator import evaluator_nl_assertions as assertions
@@ -81,3 +81,30 @@ with TemporaryDirectory() as folder:
         summary=SimpleNamespace(error_trials=0, missing_trials=0, unscored_trials=0, complete=True, score=0),
     )
     assert report(Path(folder), saved, saved)["agent_totals"] is None
+
+
+# Rebuilding the same checkout must invalidate results from a different executable.
+with TemporaryDirectory() as folder:
+    dist = Path(folder)
+    (dist / "index.js").write_text("export {}")
+    before = build_digest(dist)
+    (dist / "turn_bg.wasm").write_bytes(b"first")
+    built = build_digest(dist)
+    (dist / "turn_bg.wasm").write_bytes(b"second")
+    assert before != built != build_digest(dist)
+
+# A different external configuration must not silently start another paid baseline.
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    target = "vercel-ai-sdk"
+    first = run_folder(root, target, {"model": "a"}, refresh=False, live=True)
+    first.mkdir(parents=True)
+    (first / "benchmark-plan.json").touch()
+    assert run_folder(root, target, {"model": "a"}, refresh=False, live=True) == first
+    try:
+        run_folder(root, target, {"model": "b"}, refresh=False, live=True)
+    except SystemExit as error:
+        assert "--refresh" in str(error)
+    else:
+        raise AssertionError("Unexpected external rerun")
+    assert run_folder(root, target, {"model": "b"}, refresh=True, live=True) != first

@@ -28,6 +28,16 @@ def git(path, *args):
     return subprocess.check_output(["git", "-C", path, *args], text=True).strip()
 
 
+def build_digest(dist):
+    # Include the actual executable files, even when an ignored build predates HEAD.
+    digest = hashlib.sha256()
+    for file in sorted(dist.rglob("*")):
+        if file.suffix in (".js", ".wasm") and file.is_file():
+            digest.update(file.relative_to(dist).as_posix().encode() + b"\0")
+            digest.update(hashlib.sha256(file.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def conditions(target, profile, live):
     identity = {
         "benchmark": git("dist/tau", "rev-parse", "HEAD"),
@@ -70,16 +80,20 @@ def conditions(target, profile, live):
         if live and git(path, "rev-parse", "HEAD") != revision:
             raise SystemExit("Build dist/main from origin/main")
         identity["revision"] = revision
+        identity["build_sha256"] = build_digest(path / "sdk/typescript/core/dist")
     return identity
 
 
-def run_folder(root, target, identity, refresh):
+def run_folder(root, target, identity, refresh, live):
     # Let the official runner resume a partial run. Refresh starts a new generation.
     key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     path = root / target / key
     previous = sorted(path.glob("*/benchmark-plan.json"))
     if previous and not refresh:
         return previous[-1].parent
+    if live and not refresh and target in ("llm_agent", "openai-agents", "vercel-ai-sdk"):
+        if any(path.parent.glob("*/*/benchmark-plan.json")):
+            raise SystemExit(f"{target} conditions changed. Use --refresh to pay for a new run.")
     return path / datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
 
 
@@ -162,7 +176,9 @@ def main():
         if not standard:
             registry.register_agent_factory(Harness, target)
         identity = conditions(target, profile, args.live)
-        folder = run_folder(root / ("full" if args.suite == "full" else "sample"), target, identity, args.refresh)
+        folder = run_folder(
+            root / ("full" if args.suite == "full" else "sample"), target, identity, args.refresh, args.live
+        )
         template = TextRunConfig(
             agent=target,
             llm_agent=MODEL,
@@ -188,19 +204,21 @@ def main():
             }
             print(roles, flush=True)
         cached = None
-        if (folder / "benchmark-plan.json").exists():
+        resumed = (folder / "benchmark-plan.json").exists()
+        if resumed:
             saved = export_submission(folder, plan.frame)
             if saved.selection == plan.selection and saved.requested.complete and not saved.requested.error_trials:
                 cached = saved
-        print(target_name(target), count, "trials", "cached" if cached else "run or resume", flush=True)
-        plans[target] = (plan, folder, identity, cached)
+        mode = "cached" if cached else "resume" if resumed else "new"
+        print(target_name(target), count, "trials", mode, flush=True)
+        plans[target] = (plan, folder, identity, cached, mode)
     if not args.live:
         print("Dry run. No model calls. Live runs also bill simulator and evaluator requests.")
         return
     os.environ["PYTHONPATH"] = str(Path(__file__).parent.resolve())
     os.environ["INSIDE_TAU_PROFILE"] = profile
     results = {}
-    for target, (plan, folder, identity, submission) in plans.items():
+    for target, (plan, folder, identity, submission, _) in plans.items():
         if submission is None:
             os.environ["INSIDE_TAU_TARGET"] = target
             os.environ["INSIDE_TAU_OUTPUT"] = str(folder)
@@ -217,6 +235,7 @@ def main():
             report(plans[name][1], data, results[targets[0]]),
             folder=str(plans[name][1]),
             cached=plans[name][3] is not None,
+            run_mode=plans[name][4],
         )
         for name, data in results.items()
     }
