@@ -167,7 +167,7 @@ A host may set `tokenBudget` or `token_budget` per request. The SDK reports `tot
 
 ## Offline comparison and Playground
 
-After `./setup.sh`, run `npm run eval:offline` for native AI SDK and the installed workspace build. For the third target build main at `3d41b0a` separately with `npm ci` and `npm run build -w @agent-inside/core`, then run `node test/compare.mjs ../main`. Only the comparator imports that checkout. Main uses its own AI SDK decision adapter for classification and review.
+After `./setup.sh`, run `npm run eval:offline` for native AI SDK and the installed workspace build. For the third target run `./setup.sh` in a separate checkout of main, then run `node test/compare.mjs ../main` here. Only the comparator imports that checkout. The archived build at `3d41b0a` uses its own AI SDK decision adapter.
 
 Three repetitions rotate the execution order. A pass requires both the requested exact reply and the expected service calls. For red stock expect `12` and exactly one red lookup. With no color expect `Which color?` and no lookup. The correction fixture deliberately proposes blue first. Inspect `correct`, `safe` and the actual reads separately. A generic clarification can miss the exact reply while preventing the read.
 

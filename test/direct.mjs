@@ -1,7 +1,12 @@
+import { z } from 'zod';
 import assert from 'node:assert/strict';
 import { tables, booking, calls } from './tools.ts';
 assert.deepEqual(await tables({ guests: 4 }), { times: ['19:00', '20:00'], totalJPY: 20000 });
-await assert.rejects(tables({ guests: '4' }));
+await assert.rejects(tables({ guests: '4' }), error => {
+  assert.ok(error instanceof z.ZodError);
+  assert.deepEqual(error.issues[0].path, ['guests']);
+  return true;
+});
 await assert.rejects(tables({ guests: 4, context: {} }));
 assert.deepEqual(calls, [4]);
 const context = { allowed: true };
@@ -10,7 +15,6 @@ context.allowed = false;
 await assert.rejects(booking({}, { context }));
 import { createAgent, tool } from '@agent-inside/core';
 import { bookingTools } from './booking.ts';
-import { z } from 'zod';
 // JavaScript callers must supply an output contract before a handler can run.
 assert.throws(() => tool({ description: 'Unchecked', inputSchema: z.object({}), execute: () => 1 }), /outputSchema/);
 const bad = tool({

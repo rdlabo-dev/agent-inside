@@ -1,7 +1,7 @@
 import asyncio
 import json
 from pathlib import Path
-from typing import TypedDict
+from typing import Annotated, TypedDict
 
 import httpx2
 from agent_inside import Agent, tool
@@ -31,13 +31,23 @@ def optional() -> str | None:
 
 
 @tool(enabled=True)
-def region(name: str = Field(json_schema_extra={"x-mcp-header": "Region"})) -> str:
+def region(name: Annotated[str, Field(json_schema_extra={"x-mcp-header": "Region"})]) -> str:
     reads.append(name)
     return name
 
 
 async def mcp():
-    app = create_mcp_server("venue", version="1", tools=[listing, optional, region], allowed_hosts=["demo.test"])
+    contexts = []
+    fail = False
+
+    def context(request):
+        contexts.append(request)
+        if fail and len(contexts) == 1:
+            raise ValueError("Context unavailable")
+
+    app = create_mcp_server(
+        "venue", version="1", tools=[listing, optional, region], allowed_hosts=["demo.test"], context=context
+    )
     async with app.router.lifespan_context(app), httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
         for mode in ("legacy", version):
             async with Client(streamable_http_client(url, http_client=http), mode=mode) as client:
@@ -50,11 +60,20 @@ async def mcp():
             headers = cases["request"]["headers"].copy()
             if header:
                 headers["Mcp-Param-Region"] = header
+            contexts.clear()
             response = await http.post(url, headers=headers, json=cases["request"]["body"])
+            assert len(contexts) == 1
             assert response.status_code == status, response.text
             if status == 400:
                 assert response.json()["error"]["code"] == -32020
             assert reads == (["East"] if status == 200 else [])
+
+        # An internal schema lookup failure must not become an unchecked call.
+        fail = True
+        contexts.clear()
+        response = await http.post(url, headers=cases["request"]["headers"], json=cases["request"]["body"])
+        assert "error" in response.json()
+        assert len(contexts) == 1 and reads == ["East"]
 
 
 async def chat():
@@ -71,7 +90,7 @@ async def chat():
             headers = {}
             if media:
                 headers["content-type"] = media
-            if accept:
+            if accept is not None:
                 headers["accept"] = accept
             before = model.calls
             response = await http.request(method, "https://demo.test/chat", headers=headers, json={"question": "hi"})

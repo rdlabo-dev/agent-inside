@@ -38,3 +38,57 @@ pub(super) fn catalog(input: &str) -> Option<String> {
     }
     Some(Value::Array(entries).to_string())
 }
+
+// Host supplies only currently authorized reads and unchanged, supplied field names.
+// Never copy schema examples, defaults or records into review.
+pub(super) fn review_context(input: &str) -> String {
+    let Ok(data) = serde_json::from_str::<Value>(input) else {
+        return String::new();
+    };
+    let mut extra = String::new();
+    if let Some(fields) = data["fields"].as_array() {
+        let mut parameters = serde_json::Map::new();
+        for field in fields.iter().filter_map(Value::as_str) {
+            let description = &data["input"]["properties"][field]["description"];
+            if description.is_string() {
+                parameters.insert(field.to_owned(), description.clone());
+            }
+        }
+        if !parameters.is_empty() {
+            extra = format!("\nParameters: {}", Value::Object(parameters));
+        }
+    }
+    if extra.len() > 4096 {
+        extra.clear();
+    }
+    if let Some(reads) = data["reads"].as_array().filter(|r| r.len() > 1) {
+        let keys = |schema: &Value| {
+            schema["properties"]
+                .as_object()
+                .map(|p| json!(p.keys().collect::<Vec<_>>()))
+                .unwrap_or_else(|| schema["type"].clone())
+        };
+        let mut signatures = Vec::new();
+        for read in reads {
+            let output = &read[2];
+            let shape = if output["type"] == "array" {
+                // Pydantic emits an item reference for lists of named records.
+                let item = &output["items"];
+                let record = item["$ref"]
+                    .as_str()
+                    .and_then(|reference| reference.strip_prefix("#/$defs/"))
+                    .and_then(|name| output["$defs"].get(name))
+                    .unwrap_or(item);
+                json!([keys(record)])
+            } else {
+                keys(output)
+            };
+            signatures.push(json!([read[0], keys(&read[1]), shape]));
+        }
+        let summary = format!("\nReads [name,input,output]: {}", Value::Array(signatures));
+        if extra.len() + summary.len() <= 4096 {
+            extra.push_str(&summary);
+        }
+    }
+    extra
+}

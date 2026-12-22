@@ -1,5 +1,5 @@
 import type { ObjectSchema, Output } from './types.js';
-import { CheckedInput, validate } from './schema.js';
+import { CheckedInput, validate, check } from './schema.js';
 import { loadTurn } from '#turn';
 import { usage } from './usage.js';
 import { connect } from './provider.js';
@@ -141,9 +141,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
           }
           if (cmd.history.some(row => 'call' in row && !catalog.get(row.call.name)?.tool.allowed(context)))
             throw new Error('Access denied');
-          if ('review' in cmd && 'name' in cmd.proposal && !catalog.get(cmd.proposal.name)?.tool.allowed(context))
+          const visible = new Map('generate' in cmd && cmd.answerOnly ? [] : visibleTools(context));
+          if ('review' in cmd && 'name' in cmd.proposal && !visible.has(cmd.proposal.name))
             throw new Error('Access denied');
-          const visible = 'generate' in cmd ? new Map(visibleTools(context)) : catalog;
           if (!prepare) throw new Error('Unexpected inference');
           const request = prepare(cmd, question, visible, {
             files,
@@ -158,6 +158,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
           const reply = await request.send(signal);
           total = usage(total, reply.tokens);
           let response = reply.response;
+          let fields: string[] | undefined;
           if ('generate' in cmd) {
             checked = undefined;
             const call = response && typeof response === 'object' && response.calls?.[0];
@@ -165,6 +166,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
               const schema = visible.get(call.name)!.inputSchema;
               try {
                 checked = new CheckedInput(schema, await validate(schema, structuredClone(call.args)));
+                fields = checked.unchangedFields(call.args);
               } catch {
                 response = null;
               }
@@ -173,14 +175,26 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
           if (response === undefined || (controls.output && 'generate' in cmd && !response))
             return { finishReason: 'error', text: null };
           if (controls.output && response && typeof response === 'object' && typeof response.text === 'string') {
+            let raw: unknown;
             try {
-              output = await validate(controls.output, JSON.parse(response.text));
+              raw = JSON.parse(response.text);
+            } catch {
+              input = { invalidOutput: true };
+              continue;
+            }
+            try {
+              const parsed = await check(controls.output, raw);
+              if (parsed.issues) {
+                input = { invalidOutput: true };
+                continue;
+              }
+              output = parsed.value;
               response.text = JSON.stringify(output);
             } catch {
               return { finishReason: 'error', text: null };
             }
           }
-          input = response;
+          input = fields && typeof response === 'object' ? { ...response, fields } : response;
         }
       } finally {
         turn.free();

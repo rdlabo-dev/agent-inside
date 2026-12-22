@@ -63,6 +63,32 @@ assert.equal(answer.totalTokens, 9);
 assert.deepEqual(calls, [4]);
 assert.ok(!/extra|image\/png/.test(rows.get(thread.id)));
 assert.equal((await thread.run('Next')).text, 'next');
+const replies = ['{}', '{"total":20000}'];
+const repair = createAgent({
+  tools: { tables },
+  model: {
+    async doGenerate({ tools }) {
+      assert.equal(tools.length, replies.length - 1);
+      return { content: [{ type: 'text', text: replies.shift() }] };
+    },
+  },
+});
+assert.deepEqual((await repair.run('price', { output })).output, { total: 20000 });
+// A host validator failure cannot be repaired by another model call.
+let attempts = 0;
+const valid = createAgent({
+  model: {
+    async doGenerate() {
+      attempts++;
+      return { content: [{ type: 'text', text: '{"total":1}' }] };
+    },
+  },
+});
+const broken = output.refine(() => {
+  throw new Error('validator failed');
+});
+assert.equal((await valid.run('price', { output: broken })).finishReason, 'error');
+assert.equal(attempts, 1);
 for (const text of ['{"total":"1"}', 'bad', '']) {
   const agent = createAgent({
     model: {

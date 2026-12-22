@@ -22,7 +22,7 @@ export async function serve(
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...headers, allow: 'POST' } });
   const Turn = loadTurn();
   if (Turn.media_type(request.headers.get('content-type') ?? '') !== 'application/json') return fail(415);
-  const events = Turn.stream(request.headers.get('accept') ?? '');
+  const events = Turn.stream(request.headers.get('accept') ?? '*/*');
   if (events === undefined) return fail(406);
   const reader = request.body?.getReader();
   if (!reader) return fail(400);

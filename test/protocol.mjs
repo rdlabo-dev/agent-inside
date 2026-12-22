@@ -72,7 +72,7 @@ const agent = createAgent({
 for (const [method, media, accept, status, mime] of cases.http) {
   const headers = new Headers();
   if (media) headers.set('Content-Type', media);
-  if (accept) headers.set('Accept', accept);
+  if (accept !== null) headers.set('Accept', accept);
   const before = calls;
   const response = await agent.handle(
     new Request('https://demo.test/chat', { method, headers, body: media ? '{"question":"hi"}' : undefined }),

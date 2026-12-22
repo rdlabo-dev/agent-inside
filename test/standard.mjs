@@ -41,3 +41,34 @@ const read = tool({
   execute: () => assert.fail('read after revocation'),
 });
 await assert.rejects(read({}), /Access denied/);
+
+// A repair may only answer. Even an unsolicited call must not reach input validation.
+let validations = 0;
+const lookup = tool({
+  description: 'Read a balance',
+  inputSchema: {
+    '~standard': {
+      version: 1,
+      vendor: 'app',
+      jsonSchema: { input: () => ({ type: 'object', properties: {} }) },
+      async validate(value) {
+        validations++;
+        return { value };
+      },
+    },
+  },
+  outputSchema: type('number'),
+  execute: () => assert.fail('unexpected read'),
+});
+const repairModel = {
+  async doGenerate({ tools }) {
+    return {
+      content: [tools.length ? { type: 'text', text: '{}' } : { type: 'tool-call', toolName: 'lookup', input: '{}' }],
+    };
+  },
+};
+const failed = await createAgent({ model: repairModel, tools: { lookup } }).run('Draft', {
+  output: stock.outputSchema,
+});
+assert.equal(failed.finishReason, 'error');
+assert.equal(validations, 0);

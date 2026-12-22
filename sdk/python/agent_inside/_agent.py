@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import Unpack
 from uuid import uuid4
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from ._callbacks import ChoiceReviewer, resolve
 from ._limits import Limit, check_request, usage
@@ -230,8 +230,14 @@ class Agent:
                     try:
                         # Pydantic accepts non-finite literals and can serialize them as null.
                         raw = json.dumps(json.loads(value["text"]), allow_nan=False)
+                    except (TypeError, ValueError):
+                        value = {"invalidOutput": True}
+                        continue
+                    try:
                         output = adapter.validate_json(raw, strict=True)
                         value = {"text": adapter.dump_json(output).decode()}
+                    except ValidationError:
+                        value = {"invalidOutput": True}
                     except (TypeError, ValueError):
                         return Result("error")
 
@@ -241,14 +247,23 @@ class Agent:
         history = cmd["history"]
         if any(not self.tools[row["call"]["name"]]._allowed(context) for row in history if "call" in row):
             raise PermissionError("Access denied")
+        visible = dict(self._visible_tools(context))
         if "review" in cmd:
+            from ._turn import Turn
+
             description = "Proposed answer"
             proposal = cmd["proposal"]
             if "name" in proposal:
-                fn = self.tools[proposal["name"]]
-                if not fn._allowed(context):
+                name = proposal["name"]
+                if name not in visible:
                     raise PermissionError("Access denied")
-                description = self._catalog[proposal["name"]]["description"]
+                reads = [key for key in visible if self._catalog[key]["source"] not in self.actions]
+                facts = {"fields": cmd["fields"], "input": visible[name].inputs.model_json_schema(), "reads": []}
+                if name in reads and len(reads) > 1:
+                    for key in reads:
+                        spec = self._spec(key, visible[key])
+                        facts["reads"].append([key, spec["inputSchema"], spec["outputSchema"]])
+                description = self._catalog[name]["description"] + Turn.review_context(json.dumps(facts))
             return await infer(
                 question,
                 proposal,
@@ -258,14 +273,16 @@ class Agent:
                 **({"criteria": cmd["criteria"]} if isinstance(self.reviewer, ChoiceReviewer) else {}),
             )
 
-        visible = dict(self._visible_tools(context))
+        if cmd.get("answerOnly"):
+            visible = {}
         specs = {name: self._spec(name, fn) for name, fn in visible.items()}
         value = await infer(question, tools=specs, system=cmd["generate"], history=history)
         if isinstance(value, dict) and "calls" in value:
             try:
                 (call,) = value["calls"]
-                visible[call["name"]].inputs.model_validate(call["args"])
-                return {"calls": [{"name": call["name"], "args": call["args"]}]}
+                parsed = visible[call["name"]].inputs.model_validate(call["args"])
+                fields = [key for key, raw in call["args"].items() if getattr(parsed, key, None) == raw]
+                return {"calls": [{"name": call["name"], "args": call["args"]}], "fields": fields}
             except (ValueError, TypeError, KeyError):
                 return None
         return value

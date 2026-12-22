@@ -1,5 +1,6 @@
 // Only the benchmark can import a separate build of main.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { cases, measure, targets as offline } from './stock.mjs';
@@ -11,7 +12,8 @@ function load(path) {
   return import(pathToFileURL(resolve(path)));
 }
 const main = checkout && (await load(checkout + '/sdk/typescript/core/dist/index.js'));
-const adapter = main && (await load(checkout + '/sdk/typescript/core/dist/ai-sdk.js'));
+const legacy = checkout + '/sdk/typescript/core/dist/ai-sdk.js';
+const adapter = main && existsSync(legacy) && (await load(legacy));
 const live = provider && (await load(provider)).default;
 if (flag) assert.equal(live?.specificationVersion, 'v4');
 const targets = [...offline];

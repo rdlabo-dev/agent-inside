@@ -1,14 +1,7 @@
-// The chat endpoint offers JSON and SSE. A more specific range overrides
-// a wildcard, even at zero weight. Keep explicit SSE opt-in on equal weights.
-pub(super) fn stream(accept: &str) -> Option<bool> {
-    if accept.trim().is_empty() {
-        return Some(false);
-    }
-    let mut json = (0, 0);
-    let mut events = (0, 0);
+pub(super) fn values(header: &str) -> impl Iterator<Item = &str> {
     let mut quoted = false;
     let mut escaped = false;
-    let ranges = accept.split(|c| {
+    header.split(move |c| {
         if escaped {
             escaped = false;
         } else if c == '\\' && quoted {
@@ -17,8 +10,15 @@ pub(super) fn stream(accept: &str) -> Option<bool> {
             quoted = !quoted;
         }
         !quoted && c == ','
-    });
-    'ranges: for range in ranges {
+    })
+}
+
+// The chat endpoint offers JSON and SSE. A more specific range overrides
+// a wildcard, even at zero weight. Keep explicit SSE opt-in on equal weights.
+pub(super) fn stream(accept: &str) -> Option<bool> {
+    let mut json = (0, 0);
+    let mut events = (0, 0);
+    'ranges: for range in values(accept) {
         let mut parts = range.trim().split(';');
         let media = parts.next()?.trim().to_ascii_lowercase();
         let mut weight = 1000;

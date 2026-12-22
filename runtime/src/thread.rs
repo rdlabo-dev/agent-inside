@@ -376,6 +376,23 @@ mod tests {
         json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4}},"warnings":["fee"],"private":"hidden"})
     }
     #[test]
+    fn rejected_format_repair_cannot_reopen_tools() {
+        let mut turn = Turn::new();
+        turn.advance(request());
+        assert_eq!(
+            turn.advance(json!({"invalidOutput":true}))["answerOnly"],
+            true
+        );
+        assert!(
+            turn.advance(json!({"text":"Booked!"}))
+                .get("review")
+                .is_some()
+        );
+        assert_eq!(turn.advance(json!("intent"))["stop"], "error");
+        assert_eq!(turn.advance(json!({"invalidOutput":true}))["stop"], "error");
+    }
+
+    #[test]
     fn prior_guidance_requires_history_and_visible_actions() {
         for (enabled, prior) in [
             (true, json!([])),

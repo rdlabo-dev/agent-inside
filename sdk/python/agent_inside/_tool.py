@@ -1,9 +1,10 @@
 from copy import deepcopy
 from functools import wraps
 from inspect import Parameter, isawaitable, signature
-from typing import get_type_hints
+from typing import Annotated, get_type_hints
 
-from pydantic import ConfigDict, TypeAdapter, create_model
+from pydantic import ConfigDict, Field, TypeAdapter, create_model
+from pydantic.fields import FieldInfo
 
 from ._callbacks import resolve
 
@@ -23,6 +24,7 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
 
     def decorate(fn):
         hints = get_type_hints(fn)
+        annotated = get_type_hints(fn, include_extras=True)
         if "return" not in hints:
             raise TypeError(f"{fn.__name__} needs a return annotation for its output schema")
         fields = {}
@@ -38,7 +40,20 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
                 continue
             if param.kind not in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.KEYWORD_ONLY):
                 raise TypeError("Expected named arguments")
-            fields[name] = (hints[name], ... if param.default is Parameter.empty else param.default)
+            hint = hints[name]
+            # Preserve descriptions without activating previously ignored validators or aliases.
+            for meta in getattr(annotated[name], "__metadata__", ()):
+                if not isinstance(meta, FieldInfo):
+                    continue
+                extra = meta.json_schema_extra
+                header = (
+                    {"x-mcp-header": extra["x-mcp-header"]}
+                    if isinstance(extra, dict) and "x-mcp-header" in extra
+                    else None
+                )
+                if meta.description or header:
+                    hint = Annotated[hint, Field(description=meta.description, json_schema_extra=header)]
+            fields[name] = (hint, ... if param.default is Parameter.empty else param.default)
         inputs = create_model(fn.__name__, __config__=ConfigDict(strict=True, extra="forbid"), **fields)
         outputs = TypeAdapter(hints["return"])
 

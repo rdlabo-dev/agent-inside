@@ -67,7 +67,15 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
     def legacy(ctx, schema):
         return ctx.protocol_version not in MODERN_PROTOCOL_VERSIONS and schema.get("type") != "object"
 
+    def request_state(ctx):
+        return getattr(ctx.request, "state", None) if ctx.protocol_version in MODERN_PROTOCOL_VERSIONS else None
+
     async def list_tools(ctx, params):
+        # MCP 2.4 can ask for a scoped listing before dispatching tools/call.
+        # If that lookup fails the SDK skips header checks. Do not proceed in that case.
+        state = request_state(ctx)
+        if state is not None:
+            state.agent_inside_listing = {}
         host = await access(ctx)
         offered = []
         for key, fn in catalog.items():
@@ -95,10 +103,20 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
                     annotations=types.ToolAnnotations(read_only_hint=key not in actions),
                 )
             )
-        return types.ListToolsResult(tools=offered)
+        listing = types.ListToolsResult(tools=offered)
+        if state is not None:
+            state.agent_inside_listing = {entry.name: host for entry in offered}
+        return listing
 
     async def call_tool(ctx, params):
-        host = await access(ctx)
+        state = request_state(ctx)
+        if hasattr(state, "agent_inside_listing"):
+            listing = state.agent_inside_listing
+            if params.name not in listing:
+                raise MCPError(types.INVALID_PARAMS, "Unknown tool")
+            host = listing[params.name]
+        else:
+            host = await access(ctx)
         fn = catalog.get(params.name)
         if fn is None or not fn._allowed(host):
             raise MCPError(types.INVALID_PARAMS, "Unknown tool")

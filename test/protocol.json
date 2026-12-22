@@ -1,5 +1,9 @@
 {
   "http": [
+    ["POST", "application/json; charset=utf-8, text/plain", null, 415, null],
+    ["POST", "application/json; profile=\"a,b\"", null, 200, "application/json"],
+    ["POST", "application/json", "", 406, null],
+    ["POST", "application/json", "application/json;q=0, */*;q=1, text/*;q=0", 406, null],
     ["POST", "application/json", "text/event-stream;profile=foo, text/event-stream;q=0, application/json;q=0.5", 200, "application/json"],
     ["POST", "application/json", "text/event-stream;profile=\"x;q=1;z\", application/json;q=0.5", 200, "application/json"],
     ["GET", null, null, 405, null],

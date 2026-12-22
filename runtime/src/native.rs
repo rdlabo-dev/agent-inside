@@ -69,6 +69,18 @@ unsafe extern "C" fn turn_catalog(
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn turn_review_context(
+    handle: *mut Handle,
+    data: *const c_char,
+    len: usize,
+) -> *const c_char {
+    let Some(handle) = (unsafe { handle.as_mut() }) else {
+        return ptr::null();
+    };
+    handle.reply(Some(Turn::review_context(unsafe { input(data, len) })))
+}
+
+#[unsafe(no_mangle)]
 unsafe extern "C" fn turn_describe(
     handle: *mut Handle,
     text: *const c_char,
@@ -98,6 +110,11 @@ unsafe extern "C" fn turn_media_type(
         return ptr::null();
     };
     handle.reply(Turn::media_type(unsafe { input(data, len) }))
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn turn_stream(data: *const c_char, len: usize) -> i32 {
+    Turn::stream(unsafe { input(data, len) }).map_or(-1, i32::from)
 }
 
 #[unsafe(no_mangle)]

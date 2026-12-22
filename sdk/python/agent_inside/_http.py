@@ -39,7 +39,7 @@ def wire(result):
 async def serve(agent, scope, receive, send, context, **controls):
     from ._turn import Turn
 
-    headers = dict(scope["headers"])
+    headers = [(key.lower(), value) for key, value in scope["headers"]]
 
     async def start(status, mime=b"application/json"):
         fields = [(b"content-type", mime), (b"cache-control", b"no-store")]
@@ -59,9 +59,10 @@ async def serve(agent, scope, receive, send, context, **controls):
 
     if scope.get("method") != "POST":
         return await finish(405)
-    if Turn.media_type(headers.get(b"content-type", b"").decode("latin-1")) != "application/json":
+    media = b",".join(value for key, value in headers if key == b"content-type")
+    if Turn.media_type(media.decode("latin-1")) != "application/json":
         return await finish(415)
-    accept = b",".join(value for key, value in scope["headers"] if key == b"accept")
+    accept = b",".join([value for key, value in headers if key == b"accept"] or [b"*/*"])
     stream = Turn.stream(accept.decode("latin-1"))
     if stream is None:
         return await finish(406)
