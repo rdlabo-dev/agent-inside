@@ -37,8 +37,12 @@ if (offer.finishReason === 'interrupted') {
 if (offer.actionStatus === 'completed') offer.actionId.toUpperCase();
 saved.resume({ actionId: 'abc', approved: true }, { context: guest });
 saved.restore({ context: guest });
-// @ts-expect-error the chat action cannot be invoked like a read
+// @ts-expect-error direct actions require their application context
 bookingTools.update({ guests: 4 });
+const quote = await bookingTools.update({ guests: 4 }, { context: guest, preview: true });
+await bookingTools.update({ guests: 4 }, { context: guest, preview: true, hash: quote.hash });
+// @ts-expect-error a hash requires explicit preview mode
+bookingTools.update({ guests: 4 }, { context: guest, hash: quote.hash });
 // @ts-expect-error a write cannot be registered on a read-only MCP transport
 createMcpServer({ name: 'venue', version: '1', tools: bookingTools });
 

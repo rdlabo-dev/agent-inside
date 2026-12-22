@@ -5,12 +5,14 @@ import { tables } from './tools.ts';
 const receipt = z.object({ status: z.literal('completed'), text: z.string() });
 type Booking = {
   canChange: boolean;
+  approval?: { revision: string; actionId: string };
   current(): { version: number; guests: number };
   change(guests: number, revision: string, key: string): z.output<typeof receipt> | { status: 'version_conflict' };
   receipt(key: string): z.output<typeof receipt> | 'unknown' | 'not_executed';
 };
 
 const update = tool({
+  id: 'booking.update',
   description: 'Change the number of guests on the selected booking',
   enabled: (booking: Booking) => booking.canChange,
   inputSchema: z.strictObject({ guests: z.int().min(1).max(4) }),
@@ -30,6 +32,9 @@ const update = tool({
   },
   outputSchema: receipt,
   execute({ guests }, { context, revision, actionId }) {
+    revision ??= context.approval?.revision;
+    actionId ??= context.approval?.actionId;
+    if (!revision || !actionId) throw new Error('Missing approval');
     return context.change(guests, revision, actionId);
   },
   reconcile: ({ context, actionId }) => context.receipt(actionId),

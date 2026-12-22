@@ -4,13 +4,13 @@ import { handlers } from './handlers.js';
 import type { Access, Read, Reader, Writer, Action } from './types.js';
 
 /**
- * Define a change with a description, inputSchema, outputSchema and execute.
+ * Define a change with a stable id. Direct calls execute unless the host sets preview: true.
  * Use `preview` for human confirmation only, or `previewInChat` when the model may see an estimate.
  * Check the revision in `execute` and reconcile uncertain writes by actionId using `reconcile`.
  */
 export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
   options: Writer<I, O, C>,
-): Action<C, I>;
+): Action<C, I, O>;
 
 /**
  * Wrap a lookup as a callable function. Supply a description, inputSchema, outputSchema and execute.
@@ -26,9 +26,11 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
 export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
   options: Reader<I, O, C> | Writer<I, O, C>,
 ): Read<C> | Action<C> {
-  const { description, outputSchema, enabled } = options;
+  const { id, description, outputSchema, enabled, execute } = options;
   const writing = 'preview' in options || 'previewInChat' in options;
-  const keys = ['description', 'outputSchema', 'inputSchema', 'enabled', 'execute'];
+  if ((writing || id !== undefined) && (typeof id !== 'string' || !id.trim() || id !== id.trim()))
+    throw new TypeError('Expected a tool id');
+  const keys = ['id', 'description', 'outputSchema', 'inputSchema', 'enabled', 'execute'];
   if (writing) keys.push('preview', 'previewInChat', 'reconcile');
   if (Object.keys(options).some(key => !keys.includes(key))) throw new TypeError('Unsupported tool option');
   const allowed = (context: C) =>
@@ -41,7 +43,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       ? schema.strict()
       : schema;
   if (typeof outputSchema?.['~standard']?.validate !== 'function') throw new TypeError('Expected an outputSchema');
-  const fields = { description, inputSchema, outputSchema, enabled, allowed };
+  const fields = { id, description, inputSchema, outputSchema, enabled, allowed };
   function parse(input: unknown) {
     return input instanceof CheckedInput && input.schema === inputSchema
       ? (input.value as Output<I>)
@@ -51,22 +53,34 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
   function authorize(context: C) {
     if (!allowed(context)) throw new Error('Access denied');
   }
+
+  async function run(args: Output<I>, context: C) {
+    authorize(context);
+    const result = await execute(args, { context });
+    authorize(context);
+    if (writing && conflict(result)) return { status: 'not_executed' as const };
+    const output = await validate(outputSchema, result);
+    authorize(context);
+    return output;
+  }
   if (writing) {
     const preview = options.previewInChat ?? options.preview;
     if (typeof preview !== 'function' || ('preview' in options && 'previewInChat' in options))
       throw new TypeError('Expected one preview');
-    const { execute, reconcile } = options;
-    if (typeof reconcile !== 'function') throw new TypeError('Actions need receipt lookup');
+    const { reconcile } = options;
+    if (reconcile !== undefined && typeof reconcile !== 'function') throw new TypeError('Actions need receipt lookup');
     const completed = async (value: unknown) => ({
       status: 'completed' as const,
       result: await validate(outputSchema, value),
     });
     const action: Action<C> = {
       ...fields,
+      id: id!,
       [handlers]: {
+        recoverable: !!reconcile,
         inChat: 'previewInChat' in options,
         async reconcile(options) {
-          const receipt = await reconcile(options);
+          const receipt = await reconcile!(options);
           if (typeof receipt === 'string') return { status: receipt };
           if (receipt.status === 'completed' && receipt.text !== undefined) return completed(receipt);
           return { status: receipt.status };
@@ -86,8 +100,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
                 },
               });
               const result = await execute(args, write);
-              if (result && typeof result === 'object' && 'status' in result && result.status === 'version_conflict')
-                return { status: 'not_executed' };
+              if (conflict(result)) return { status: 'not_executed' };
               return completed(result);
             },
           };
@@ -95,18 +108,67 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       },
     };
     Object.freeze(action[handlers]);
-    return Object.freeze(action);
+    async function call(
+      input: unknown,
+      { context, preview: show = false, hash }: { context?: C; preview?: boolean; hash?: string } = {},
+    ) {
+      if (typeof show !== 'boolean' || (hash !== undefined && (!show || typeof hash !== 'string')))
+        throw new TypeError('Expected preview: true with a hash');
+      const ctx = context as C;
+      authorize(ctx);
+      const validated = await validate(inputSchema, input);
+      if (!show) return run(validated, ctx);
+      authorize(ctx);
+      const { args, expected } = await fingerprint(action.id, validated);
+      authorize(ctx);
+      if (hash !== expected) {
+        const { summary, changes, warnings } = await preview!(args, { context: ctx });
+        authorize(ctx);
+        return { preview: { summary, changes, ...(warnings === undefined ? {} : { warnings }) }, hash: expected };
+      }
+      return run(args, ctx);
+    }
+    return Object.freeze(Object.assign(call, action));
   }
-  const { execute } = options;
   async function invoke(input: unknown, context: C) {
-    const args = await parse(input);
-    authorize(context);
-    const result = await execute(args, { context });
-    authorize(context);
-    const output = await validate(outputSchema, result);
-    authorize(context);
-    return output;
+    return run(await parse(input), context);
   }
   const call = (input: Input<I>, ...[options]: Access<C>) => invoke(input, options?.context as C);
   return Object.freeze(Object.assign(call, fields, { invoke }));
+}
+
+function conflict(result: unknown) {
+  return !!result && typeof result === 'object' && 'status' in result && result.status === 'version_conflict';
+}
+
+// Hash the validated JSON value, independent of object insertion order.
+async function fingerprint<T>(id: string, input: T) {
+  const json = JSON.stringify([id, input], function (key, value) {
+    const original = this[key];
+    if (
+      original !== value ||
+      (typeof value === 'number' && !Number.isFinite(value)) ||
+      ['undefined', 'function', 'symbol'].includes(typeof value)
+    )
+      throw new TypeError('Expected JSON input');
+    if (!value || typeof value !== 'object') return value;
+    if (Array.isArray(value)) {
+      if (Object.getPrototypeOf(value) !== Array.prototype || Reflect.ownKeys(value).length !== value.length + 1)
+        throw new TypeError('Expected JSON input');
+      return value;
+    }
+    if (Reflect.ownKeys(value).length !== Object.keys(value).length) throw new TypeError('Expected JSON input');
+    if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
+      throw new TypeError('Expected JSON input');
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map(k => [k, value[k]]),
+    );
+  });
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json));
+  // Execute exactly the snapshot used for the digest, even if input changed while awaiting it.
+  const args: T = JSON.parse(json)[1];
+  const expected = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+  return { args, expected };
 }

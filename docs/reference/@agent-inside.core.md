@@ -97,10 +97,10 @@ Arguments for a direct read. Supply { context } when the tool requires applicati
 ### Action
 
 ```ts
-type Action<C, I extends ObjectSchema = ObjectSchema> = Omit<Read<C>, "invoke" | "inputSchema"> & object;
+type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = never> = ([O] extends [never] ? unknown : DirectAction<I, O, C>) & Omit<Read<C>, "invoke" | "inputSchema"> & object;
 ```
 
-A proposed change. The host must approve the preview before the tool can commit.
+A change requiring host approval when registered with an agent or MCP.
 
 #### Type Parameters
 
@@ -108,8 +108,15 @@ A proposed change. The host must approve the preview before the tool can commit.
 | ------ | ------ |
 | <a id="type-parameter-c-1"></a> `C` | - |
 | <a id="type-parameter-i"></a> `I` *extends* `ObjectSchema` | `ObjectSchema` |
+| <a id="type-parameter-o"></a> `O` *extends* `Schema` | `never` |
 
 #### Type Declaration
+
+##### id
+
+```ts
+readonly id: string;
+```
 
 ##### inputSchema
 
@@ -208,6 +215,12 @@ readonly description: string;
 
 ```ts
 readonly enabled?: boolean | ((context: C) => boolean);
+```
+
+##### id?
+
+```ts
+readonly id?: string;
 ```
 
 ##### inputSchema
@@ -399,10 +412,10 @@ Use `run(question)` for one turn, `thread().run(question)` for conversation, or 
 #### Call Signature
 
 ```ts
-function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(options: Writer<I, O, C>): Action<C, I>;
+function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(options: Writer<I, O, C>): Action<C, I, O>;
 ```
 
-Define a change with a description, inputSchema, outputSchema and execute.
+Define a change with a stable id. Direct calls execute unless the host sets preview: true.
 Use `preview` for human confirmation only, or `previewInChat` when the model may see an estimate.
 Check the revision in `execute` and reconcile uncertain writes by actionId using `reconcile`.
 
@@ -411,7 +424,7 @@ Check the revision in `execute` and reconcile uncertain writes by actionId using
 | Type Parameter | Default type |
 | ------ | ------ |
 | <a id="type-parameter-i-1"></a> `I` *extends* `ObjectSchema` | - |
-| <a id="type-parameter-o"></a> `O` *extends* `Schema` | - |
+| <a id="type-parameter-o-1"></a> `O` *extends* `Schema` | - |
 | <a id="type-parameter-c-7"></a> `C` *extends* `object` | `object` |
 
 ##### Parameters
@@ -422,7 +435,7 @@ Check the revision in `execute` and reconcile uncertain writes by actionId using
 
 ##### Returns
 
-[`Action`](#action)\<`C`, `I`\>
+[`Action`](#action)\<`C`, `I`, `O`\>
 
 #### Call Signature
 
@@ -438,7 +451,7 @@ Both direct and model calls validate the input and output schemas. Set `enabled`
 | Type Parameter | Default type |
 | ------ | ------ |
 | <a id="type-parameter-i-2"></a> `I` *extends* `ObjectSchema` | - |
-| <a id="type-parameter-o-1"></a> `O` *extends* `Schema` | - |
+| <a id="type-parameter-o-2"></a> `O` *extends* `Schema` | - |
 | <a id="type-parameter-c-8"></a> `C` *extends* `object` | `object` |
 
 ##### Parameters

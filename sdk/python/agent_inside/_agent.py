@@ -35,13 +35,20 @@ class Agent:
         self.tools = {}
         self.actions = {}
         facts = []
+        ids = set()
         for fn in tools:
+            if fn.id is not None:
+                if fn.id in ids:
+                    raise ValueError(f"Duplicate tool id: {fn.id}")
+                ids.add(fn.id)
             name = fn.__name__
             self.tools[name] = fn
             fact = {"name": name}
             if model is not None:
                 fact["description"] = fn.__doc__
             if hasattr(fn, "_prepare"):
+                if fn._reconcile is None:
+                    raise TypeError("Actions need receipt lookup")
                 self.actions[name] = fn
                 fact["estimate"] = fn.in_chat
             facts.append(fact)

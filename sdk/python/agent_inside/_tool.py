@@ -1,3 +1,5 @@
+import hashlib
+import json
 from copy import deepcopy
 from functools import wraps
 from inspect import Parameter, isawaitable, signature
@@ -9,8 +11,23 @@ from pydantic.fields import FieldInfo
 from ._callbacks import resolve
 
 
-def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
-    """Wrap a read or declare an approval-only action with a preview."""
+def _canonical(value):
+    """Keep callback values identical to the JSON data used for the preview hash."""
+    if type(value) is dict and all(type(key) is str for key in value):
+        return {key: _canonical(value[key]) for key in sorted(value)}
+    if type(value) is list:
+        return [_canonical(item) for item in value]
+    if value is None or type(value) in (str, int, float, bool):
+        return value
+    raise TypeError("Expected JSON input with string keys")
+
+
+def _conflict(value):
+    return isinstance(value, dict) and value.get("status") == "version_conflict"
+
+
+def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
+    """Wrap a read or change. Direct changes execute unless the host sets preview=True."""
     if preview_in_chat is not None and preview is not None:
         raise TypeError("Expected one preview")
     quote = preview_in_chat if preview_in_chat is not None else preview
@@ -19,8 +36,8 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
     if reconcile is not None and (not callable(reconcile) or quote is None):
         raise TypeError("Expected an action with receipt lookup")
 
-    if quote is not None and not callable(reconcile):
-        raise TypeError("Actions need receipt lookup")
+    if (quote is not None or id is not None) and (not isinstance(id, str) or not id or id.strip() != id):
+        raise TypeError("Expected a tool id")
 
     def decorate(fn):
         hints = get_type_hints(fn)
@@ -54,13 +71,38 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
                 if meta.description or header:
                     hint = Annotated[hint, Field(description=meta.description, json_schema_extra=header)]
             fields[name] = (hint, ... if param.default is Parameter.empty else param.default)
-        inputs = create_model(fn.__name__, __config__=ConfigDict(strict=True, extra="forbid"), **fields)
+        inputs = create_model(
+            fn.__name__, __config__=ConfigDict(strict=True, extra="forbid", validate_default=True), **fields
+        )
         outputs = TypeAdapter(hints["return"])
 
         def allowed(context):
             return enabled is None or (enabled(context) if callable(enabled) else enabled) is True
 
+        def validate(value, context):
+            if not allowed(context):
+                raise PermissionError("Access denied")
+            if quote is not None and _conflict(value):
+                return {"status": "not_executed"}
+            return outputs.validate_python(value, strict=True)
+
+        async def finish(value, context):
+            return validate(await value, context)
+
+        def arguments(args):
+            data = inputs.model_validate(args)
+            return {name: getattr(data, name) for name in fields}
+
+        def execute(values, context):
+            if "context" in params:
+                values["context"] = context
+            if not allowed(context):
+                raise PermissionError("Access denied")
+            value = fn(**values)
+            return finish(value, context) if isawaitable(value) else validate(value, context)
+
         def register(handler):
+            handler.id = id
             handler.enabled = enabled
             handler._allowed = allowed
             handler.inputs = inputs
@@ -68,7 +110,9 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
             return handler
 
         if quote is not None:
-            if not injected.issubset(params):
+            if {"preview", "hash"}.intersection(fields):
+                raise TypeError("preview and hash are reserved for direct actions")
+            if reconcile is not None and not injected.issubset(params):
                 raise TypeError("Missing action parameters")
 
             def completed(result):
@@ -84,8 +128,7 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
                 return {"status": receipt}
 
             async def prepare(args, context):
-                data = inputs.model_validate(args)
-                values = deepcopy({name: getattr(data, name) for name in fields})
+                values = deepcopy(arguments(args))
                 if not allowed(context):
                     raise PermissionError("Access denied")
                 terms = await resolve(quote(**deepcopy(values), context=context))
@@ -94,39 +137,43 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
                     if not allowed(context):
                         raise PermissionError("Access denied")
                     result = await resolve(fn(**values, context=context, **write))
-                    if isinstance(result, dict) and result.get("status") == "version_conflict":
+                    if _conflict(result):
                         return {"status": "not_executed"}
                     return completed(result)
 
                 return terms, commit
 
-            def action(*args, **kwargs):
-                raise TypeError("Actions require thread approval")
+            async def action(*args, preview=False, hash=None, **kwargs):
+                if type(preview) is not bool or (hash is not None and (not preview or not isinstance(hash, str))):
+                    raise TypeError("Expected preview=True with a hash")
+                context = kwargs.pop("context", None)
+                if not allowed(context):
+                    raise PermissionError("Access denied")
+                if "action_id" in kwargs or "revision" in kwargs:
+                    raise TypeError("Reserved action parameters")
+                values = arguments(sig.bind_partial(*args, **kwargs).arguments)
+                if preview:
+                    if not allowed(context):
+                        raise PermissionError("Access denied")
+                    values = _canonical(values)
+                    payload = json.dumps([id, values], separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+                    expected = hashlib.sha256(payload.encode()).hexdigest()
+                    if hash != expected:
+                        terms = await resolve(quote(**values, context=context))
+                        if not allowed(context):
+                            raise PermissionError("Access denied")
+                        public = {key: terms[key] for key in ("summary", "changes")}
+                        if "warnings" in terms:
+                            public["warnings"] = terms["warnings"]
+                        return {"preview": public, "hash": expected}
+                return await resolve(execute(values, context))
 
             action.__name__ = fn.__name__
             action.__doc__ = fn.__doc__
             action._prepare = prepare
             action.in_chat = preview_in_chat is not None
-            action._reconcile = lookup
+            action._reconcile = lookup if reconcile is not None else None
             return register(action)
-
-        def validate(value, context):
-            if not allowed(context):
-                raise PermissionError("Access denied")
-            return outputs.validate_python(value, strict=True)
-
-        async def finish(value, context):
-            return validate(await value, context)
-
-        def execute(args, context):
-            data = inputs.model_validate(args)
-            values = {name: getattr(data, name) for name in fields}
-            if "context" in params:
-                values["context"] = context
-            if not allowed(context):
-                raise PermissionError("Access denied")
-            value = fn(**values)
-            return finish(value, context) if isawaitable(value) else validate(value, context)
 
         @wraps(fn)
         def call(*args, **kwargs):
@@ -134,10 +181,10 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
             bound = sig.bind(*args, **kwargs)
             bound.apply_defaults()
             context = bound.arguments.pop("context", context)
-            return execute(bound.arguments, context)
+            return execute(arguments(bound.arguments), context)
 
         async def invoke(args, context):
-            result = await resolve(execute(args, context))
+            result = await resolve(execute(arguments(args), context))
             return outputs.dump_python(result, mode="json")
 
         call._invoke = invoke

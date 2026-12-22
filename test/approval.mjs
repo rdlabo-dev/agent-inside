@@ -15,6 +15,7 @@ const storage = {
 };
 let available = 3;
 const change = tool({
+  id: 'booking.update',
   description: 'Reserve seats',
   inputSchema: z.object({ guests: z.int().default(() => n) }),
   outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
@@ -234,6 +235,7 @@ for (const during of ['load', 'claim', 'execute']) {
     ...options,
     tools: {
       change: tool({
+        id: 'booking.update',
         description: 'Reserve seats',
         inputSchema: z.object({}),
         outputSchema: z.object({ status: z.literal('completed') }),
@@ -260,6 +262,7 @@ for (const during of ['load', 'claim', 'execute']) {
 {
   let attempts = 0;
   const legacy = tool({
+    id: 'booking.update',
     description: 'Reserve seats',
     inputSchema: z.object({}),
     outputSchema: z.string(),
@@ -287,6 +290,7 @@ for (const selected of [true, false]) {
     ...options,
     tools: {
       change: tool({
+        id: 'booking.update',
         description: 'Reserve the selected seat',
         inputSchema: z.strictObject({}),
         outputSchema: z.string(),

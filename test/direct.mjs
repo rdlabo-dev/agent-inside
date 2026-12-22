@@ -80,4 +80,94 @@ await assert.rejects(bad({}));
   }
   assert.equal((await reopened.restore({ context })).actionId, offer.actionId);
   assert.deepEqual(writes, [3]);
+  const form = {
+    ...context,
+    approval: { revision: '1', actionId: 'form-42' },
+    change(guests, revision, key) {
+      assert.equal(revision, '1');
+      assert.equal(key, 'form-42');
+      writes.push(guests);
+      return { status: 'completed', text: 'Saved' };
+    },
+  };
+  const submit = hash => bookingTools.update({ guests: 4 }, { context: form, preview: true, hash });
+  const quote = await submit();
+  assert.deepEqual(writes, [3]);
+  assert.equal((await submit(quote.hash)).text, 'Saved');
+  assert.deepEqual(writes, [3, 4]);
+}
+
+{
+  const writes = [];
+  let previews = 0;
+  const definition = {
+    description: 'Change guests',
+    enabled: ctx => ctx.allowed,
+    inputSchema: z.object({ guests: z.string().trim() }),
+    outputSchema: z.string(),
+    preview: changes => ({ summary: 'Change?', changes, revision: String(++previews) }),
+    execute({ guests }) {
+      writes.push(guests);
+      return guests === 'bad' ? 1 : guests;
+    },
+  };
+  class PrivateInput {
+    #guests = 4;
+    get guests() {
+      return this.#guests;
+    }
+  }
+  const opaque = tool({ ...definition, id: 'opaque', inputSchema: z.object({}).transform(() => new PrivateInput()) });
+  await assert.rejects(opaque({}, { context: { allowed: true }, preview: true }), /JSON input/);
+  assert.throws(() => tool(definition), /id/);
+  const update = tool({ ...definition, id: 'booking.update' });
+  const context = { allowed: true };
+  const input = { guests: '4' };
+  const options = { context, preview: true };
+  const { preview, hash } = await update({ guests: ' 4 ' }, options);
+  assert.deepEqual(preview, { summary: 'Change?', changes: input });
+  assert.notEqual((await update({ guests: '5' }, { ...options, hash })).hash, hash);
+  assert.notEqual((await tool({ ...definition, id: 'other' })(input, { ...options, hash })).hash, hash);
+  await assert.rejects(update(input, { context, hash }));
+  await assert.rejects(update({ guests: 4 }, { context }));
+  context.allowed = false;
+  await assert.rejects(update(input, { ...options, hash }), /Access denied/);
+  assert.deepEqual(writes, []);
+  context.allowed = true;
+  assert.equal(await update(input, { ...options, hash }), '4');
+  assert.equal(await update(input, { context }), '4');
+  assert.equal(previews, 3);
+  assert.deepEqual(writes, ['4', '4']);
+  await assert.rejects(update({ guests: 'bad' }, { context }));
+  assert.throws(() => createAgent({ model: {}, tools: { update } }), /receipt/);
+  assert.throws(
+    () => createAgent({ model: {}, tools: { ...bookingTools, alias: bookingTools.update } }),
+    /Duplicate tool id/,
+  );
+}
+
+{
+  const context = { allowed: true };
+  const change = tool({
+    id: 'booking.cancel',
+    description: 'Cancel a booking',
+    enabled: ctx => ctx.allowed,
+    inputSchema: z.object({}).transform(async value => {
+      context.allowed = false;
+      return value;
+    }),
+    outputSchema: z.string(),
+    preview: () => assert.fail('Access revoked'),
+    execute: () => assert.fail('Access revoked'),
+  });
+  await assert.rejects(change({}, { context }), /Access denied/);
+}
+
+{
+  const context = {
+    canChange: true,
+    change: () => ({ status: 'version_conflict', private: 'hidden' }),
+    approval: { revision: '1', actionId: 'form-1' },
+  };
+  assert.deepEqual(await bookingTools.update({ guests: 3 }, { context }), { status: 'not_executed' });
 }

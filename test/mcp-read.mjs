@@ -8,12 +8,17 @@ import { createMcpServer } from '@agent-inside/mcp';
 import { tables, booking, calls } from './tools.ts';
 
 const converted = tool({
+  id: 'seats',
   enabled: true,
   description: 'Include the host in the party size',
   inputSchema: z.object({ guests: z.int().transform(n => n + 1) }),
   outputSchema: z.object({ seats: z.number().transform(String).pipe(z.string()) }),
   execute: ({ guests }) => ({ seats: guests }),
 });
+assert.throws(
+  () => createMcpServer({ name: 'venue', version: '1', tools: { converted, alias: converted } }),
+  /Duplicate tool id/,
+);
 const direct = await converted({ guests: 2 });
 assert.deepEqual(direct, { seats: '3' });
 

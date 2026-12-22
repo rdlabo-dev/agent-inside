@@ -47,7 +47,7 @@ assert read_id("business") == "business"
 assert set(update.inputs.model_fields) == {"guests"}
 try:
 
-    @tool(preview=lambda: None, reconcile=lambda: None)
+    @tool(id="booking.update", preview=lambda: None, reconcile=lambda: None)
     def legacy(*, revision: str, context, expected_version, action_id) -> str:
         return revision
 except TypeError as error:
@@ -57,7 +57,7 @@ else:
 
 try:
 
-    @tool(preview=lambda: None, reconcile=lambda: None)
+    @tool(id="booking.update", preview=lambda: None, reconcile=lambda: None)
     def ambiguous(action_id: str, *, context, revision) -> str:
         return action_id
 except TypeError as error:
@@ -110,5 +110,118 @@ async def edit_draft():
     assert (await reopened.restore(context=context)).action_id == offer.action_id
     assert writes == [3]
 
+    def save(guests, revision, key):
+        assert revision == "1" and key == "form-42"
+        writes.append(guests)
+        return {"status": "completed", "text": "Saved"}
+
+    context.approval = SimpleNamespace(revision="1", action_id="form-42")
+    context.change = save
+    quote = await update(4, context=context, preview=True)
+    assert writes == [3]
+    assert (await update(4, context=context, preview=True, hash=quote["hash"]))["text"] == "Saved"
+    assert writes == [3, 4]
+    context.change = lambda *_: {"status": "version_conflict", "private": "hidden"}
+    assert await update(4, context=context, preview=True, hash=quote["hash"]) == {"status": "not_executed"}
+
 
 asyncio.run(edit_draft())
+
+
+async def direct_change():
+    previews, writes = [], []
+
+    def quote(guests, *, context):
+        previews.append(guests)
+        return {"summary": "Change?", "changes": {"guests": guests}, "revision": "private"}
+
+    @tool(id="booking.update", enabled=lambda ctx: ctx.allowed, preview=quote)
+    def change(guests: int, *, context) -> int:
+        writes.append(guests)
+        return guests if guests else "bad"
+
+    @tool(id="invalid.default", preview=quote)
+    def invalid(guests: int = "4") -> int:
+        writes.append(guests)
+        return 4
+
+    try:
+        await invalid()
+    except ValueError:
+        pass
+    assert not writes
+
+    ctx.allowed = True
+    offer = await change(4, context=ctx, preview=True)
+    assert offer["preview"] == {"summary": "Change?", "changes": {"guests": 4}}
+    options = {"context": ctx, "preview": True, "hash": offer["hash"]}
+    assert (await change(5, **options))["hash"] != offer["hash"]
+    for value, allowed, error in [("4", True, ValueError), (4, False, PermissionError)]:
+        ctx.allowed = allowed
+        try:
+            await change(value, **options)
+        except error:
+            pass
+        else:
+            raise AssertionError("Invalid write")
+    assert not writes
+    ctx.allowed = True
+    assert await change(4, **options) == await change(4, context=ctx) == 4
+    assert previews == [4, 5] and writes == [4, 4]
+    try:
+        await change(0, context=ctx)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Invalid output")
+
+
+asyncio.run(direct_change())
+
+try:
+    tool(preview=lambda: None)
+except TypeError as error:
+    assert "id" in str(error)
+else:
+    raise AssertionError("Missing action ID")
+
+
+@tool(id=update.id)
+def duplicate() -> str:
+    return "duplicate"
+
+
+try:
+    Agent(object(), tools=[update, duplicate])
+except ValueError as error:
+    assert "Duplicate tool id" in str(error)
+else:
+    raise AssertionError("Duplicate IDs registered")
+
+
+async def ordered_change():
+    writes = []
+
+    def quote(items, *, context):
+        return {"summary": next(iter(items)), "changes": items, "revision": "1"}
+
+    @tool(id="order.first", preview=quote)
+    def change(items: dict) -> str:
+        writes.append(next(iter(items)))
+        return writes[-1]
+
+    offer = await change({"B": 2, "A": 1}, preview=True)
+    result = await change({"A": 1, "B": 2}, preview=True, hash=offer["hash"])
+    assert result == offer["preview"]["summary"] == "A"
+    numeric = await change({"1": 2}, preview=True)
+    for items in ({1: 2}, {"nested": [{1: 2}]}, {"nested": (1, 2)}):
+        try:
+            await change(items, preview=True, hash=numeric["hash"])
+        except TypeError:
+            pass
+        else:
+            raise AssertionError("Lossy input accepted")
+    assert writes == ["A"]
+
+
+asyncio.run(ordered_change())

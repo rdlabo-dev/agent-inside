@@ -59,6 +59,10 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
     if actions and (not callable(approve) or storage is None):
         raise ValueError("MCP actions need storage and host approval")
     agent = Agent(tools=tools, storage=storage, version=server.version) if actions else None
+    if not agent:
+        ids = [fn.id for fn in tools if fn.id is not None]
+        if len(set(ids)) != len(ids):
+            raise ValueError("Duplicate tool id")
     inputs = {}
     for key, fn in catalog.items():
         if fn.enabled is None:
