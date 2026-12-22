@@ -22,7 +22,7 @@ The [MCP tools protocol](https://modelcontextprotocol.io/specification/2026-07-2
 
 For a protected resource, [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) can use your [existing issuer](../guides/authorization.md). Your app decides which records the caller may access. A token alone cannot confirm a specific change.
 
-The official SDKs handle [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) and negotiation. Both bindings filter discovery, recheck access on calls, validate structured output and include JSON text. Invalid results become generic tool errors. Actions require durable storage and [host approval](approval.md#mcp).
+The official SDKs handle [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) and negotiation. Both bindings filter discovery, recheck access on calls, validate structured output and include JSON text. Invalid results become generic tool errors. Actions require durable storage and [host approval](../guides/approval.md#mcp).
 
 ## Model connections
 

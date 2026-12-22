@@ -42,7 +42,7 @@ Use one SDK server per authorized scope. Registration selects visible tools and 
 
 ## Approve a change in the host
 
-Use the same [booking tools](drafts.md#define-an-action), storage and version for MCP and recovery. Have the confirmation UI record the thread ID before it waits for the authenticated user.
+Use the same [booking tools](approval.md#define-an-action), storage and version for MCP and recovery. Have the confirmation UI record the thread ID before it waits for the authenticated user.
 
 ```ts
 const tools = bookingTools
@@ -66,6 +66,6 @@ const actions = createAgent({ tools, storage, version })
 const result = await actions.thread({ id: threadId }).restore({ context })
 ```
 
-If the offer is pending, show it again. If the outcome is uncertain, [check the original operation](../concepts/recovery.md#restore-the-operation).
+If the offer is pending, show it again. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
 
-[TypeScript reference](../api/@agent-inside.mcp.md#createmcpserver) · [Registration tests](../../test/mcp-read.mjs)
+[TypeScript reference](../reference/@agent-inside.mcp.md#createmcpserver) · [Registration tests](../../test/mcp-read.mjs)

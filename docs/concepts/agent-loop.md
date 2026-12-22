@@ -28,7 +28,7 @@ When actions are available, the harness checks answers based on estimates or mis
 
 ## Human approval
 
-A reviewer can be wrong. It cannot grant access or approve a write. The app shows the guest the terms, collects a decision and checks the approved revision when saving. The [service receipt](recovery.md#verify-the-receipt) establishes what happened.
+A reviewer can be wrong. It cannot grant access or approve a write. The app shows the guest the terms, collects a decision and checks the approved revision when saving. The [service receipt](../guides/recovery.md#verify-the-receipt) establishes what happened.
 
 ## Execution
 

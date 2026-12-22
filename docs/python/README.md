@@ -78,4 +78,4 @@ A read returns data. An action proposes a change and waits for approval.
 | `preview_in_chat` | Also let the model request a read-only estimate. |
 | `reconcile` | Look up the receipt by action ID if the reply is lost. |
 
-Choose one preview option and supply `reconcile`. See the [action definition](drafts.md#define-an-action) and [Python reference](../api/python.md#tool).
+Choose one preview option and supply `reconcile`. See the [action definition](approval.md#define-an-action) and [Python reference](../reference/python.md#tool).

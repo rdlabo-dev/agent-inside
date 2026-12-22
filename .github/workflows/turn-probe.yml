@@ -47,7 +47,7 @@ jobs:
       - run: npm run setup
       - name: Check generated API references
         run: |
-          changes=$(git status --porcelain -- docs/api)
+          changes=$(git status --porcelain -- docs/reference)
           if [ -n "$changes" ]; then
             echo "Run npm run prebuild and commit the generated references."
             echo "$changes"
