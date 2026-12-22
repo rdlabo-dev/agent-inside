@@ -37,10 +37,10 @@ cp -R test tsconfig.json dist/agent_inside-"$version"-*.whl "$tmp/"
 node -p 'JSON.stringify({private:true,type:"module"})' > "$tmp/package.json"
 # Run the two published quickstarts outside the checkout as consumers.
 extract_lookup() {
-  awk -v fence='```'"$1" '$0 == fence { copying=1; next } copying && /^```$/ { exit } copying' docs/README.md
+  awk -v fence='```'"$1" '$0 == fence { copying=1; next } copying && /^```$/ { exit } copying' "docs/$2/README.md"
 }
-extract_lookup js > "$tmp/lookup.mjs"
-extract_lookup python > "$tmp/lookup.py"
+extract_lookup js typescript > "$tmp/lookup.mjs"
+extract_lookup python python > "$tmp/lookup.py"
 cd "$tmp"
 uv venv --python 3.12 .venv
 export PATH="$PWD/.venv/bin:$PWD/node_modules/.bin:$PATH"
