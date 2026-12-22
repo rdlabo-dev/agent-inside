@@ -26,8 +26,8 @@ and permissions across in-app chat and MCP servers.
 | Reapproval on preview changes | — | — | — | ✅ |
 | License | [Apache 2.0](https://github.com/vercel/ai/blob/main/LICENSE) | [Apache 2.0 / MIT](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/LICENSE) | [Apache 2.0 + EE](https://mastra.ai/docs/license#distributing-mastra-in-your-product) | [MIT](LICENSE) |
 
-Some MCP SDK contributions remain under MIT. Mastra’s fine-grained
-authorization (FGA) requires an Enterprise Edition (EE) license in production.
+> **Note:** Some MCP SDK contributions remain under MIT. Mastra’s fine-grained
+> authorization (FGA) requires an Enterprise Edition (EE) license in production.
 
 AI SDK and MCP SDK help you build AI agents and MCP servers. Agent Inside
 is designed to bring an AI agent into your existing app.
