@@ -42,7 +42,7 @@ async with AsyncOpenAI() as client:
         print(answer.output.count)
 ```
 
-Both options are independent and work on a thread too. The tool's result schema describes service data. The per-turn output schema describes the final model reply. Use a JSON object with required fields and no extra properties for wide compatibility. Check for an interrupt before using output. Receipts come from the service and never trigger another generation. Invalid typed answers end with an error before saving. Valid JSON can still state incorrect facts.
+Both options are independent and work on a thread too. The tool's result schema describes service data. The per-turn output schema describes the final model reply. Use a JSON object with required fields and no extra properties for wide compatibility. Check for an interrupt before using output. Receipts come from the service and never trigger another generation. An invalid typed answer gets one answer-only retry within the remaining budget. Invalid answers are never saved. Valid JSON can still state incorrect facts.
 
 ### Send multiple files
 
@@ -103,7 +103,7 @@ These three inputs share a 16 KiB serialized limit. Both generation and review c
 
 ## Choose a separate reviewer
 
-Pass a second model as `reviewer`. Both models share the turn budget. Changes still require human approval. For Google, install `@ai-sdk/google` in TypeScript or `google-genai` in Python.
+Pass a second model as `reviewer`. Both models share the turn budget. The reviewer can see descriptions of supplied arguments and, for multi-tool lookups, names and field names of other authorized reads. Changes still require human approval. For Google, install `@ai-sdk/google` in TypeScript or `google-genai` in Python.
 
 ```ts
 import { google } from '@ai-sdk/google'

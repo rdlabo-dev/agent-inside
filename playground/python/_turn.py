@@ -5,6 +5,7 @@ class Turn:
     media_type = staticmethod(wasm.Turn.media_type)
     accepts_files = staticmethod(wasm.Turn.accepts_files)
     catalog = staticmethod(wasm.Turn.catalog)
+    review_context = staticmethod(wasm.Turn.review_context)
     describe = staticmethod(wasm.Turn.describe)
 
     @staticmethod

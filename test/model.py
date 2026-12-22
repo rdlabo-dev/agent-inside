@@ -5,6 +5,7 @@ from typing import TypedDict
 
 from agent_inside import Agent
 from agent_inside.providers import chat
+from pydantic import BaseModel, field_validator
 from tools import calls, tables
 
 
@@ -56,6 +57,34 @@ async def main():
     assert result.output == {"total": 20000} and result.total_tokens == 9
     assert calls == [4]
     assert (await thread.run("Next")).text == "next"
+    replies = iter(["{}", '{"total":20000}'])
+
+    def repair(**kwargs):
+        reply = next(replies)
+        assert bool(kwargs.get("tools")) == (reply == "{}")
+        return Item(choices=[Item(message=Item(content=reply, tool_calls=[]))])
+
+    fixed = await Agent(chat(repair, model="local"), tools=[tables]).run("price", output=Answer)
+    assert fixed.output == {"total": 20000}
+
+    class Broken(BaseModel):
+        total: int
+
+        @field_validator("total")
+        @classmethod
+        def validate_total(cls, value):
+            raise TypeError("validator failed")
+
+    attempts = 0
+
+    def valid(**kwargs):
+        nonlocal attempts
+        attempts += 1
+        return Item(choices=[Item(message=Item(content='{"total":1}', tool_calls=[]))])
+
+    assert (await Agent(chat(valid, model="local")).run("price", output=Broken)).finish_reason == "error"
+    assert attempts == 1
+
     for text in ('{"total":"1"}', "bad", ""):
 
         def invalid(content=text, **kwargs):

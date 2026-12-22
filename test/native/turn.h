@@ -9,6 +9,7 @@ const char *turn_step(Turn *turn, const char *data, size_t length);
 _Bool turn_allows(size_t question, size_t request, double used, double budget);
 // Catalog takes an array of tool facts. Null means malformed input or a name collision.
 const char *turn_catalog(Turn *turn, const char *data, size_t length);
+const char *turn_review_context(Turn *turn, const char *data, size_t length);
 const char *turn_describe(Turn *turn, const char *text, size_t length, const char *schema, size_t size);
 // Unknown or invalid counts propagate as NaN.
 double turn_usage(double left, double right);

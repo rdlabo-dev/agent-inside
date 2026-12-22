@@ -1,5 +1,18 @@
 [
   {
+    "question": "What is the price for my party?",
+    "allowed": false,
+    "steps": [["party", {}], "accept", "$party", "accept", "$result"],
+    "text": "20000",
+    "calls": ["party", 4]
+  },
+  {
+    "question": "How many bottles are available in the shop?",
+    "steps": [["warehouse", {}], "intent", ["warehouse", {}], "intent", ["warehouse", {}], "Cannot verify shop stock."],
+    "text": "Cannot verify shop stock.",
+    "calls": []
+  },
+  {
     "question": "A table for four?",
     "steps": [["tables", { "guests": 4 }], "$truncatedAccept"],
     "stop": "error",

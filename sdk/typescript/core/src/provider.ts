@@ -5,7 +5,7 @@ import type { ObjectSchema } from './types.js';
 import { jsonSchema } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type { LanguageModelV4Prompt, LanguageModelV4 } from '@ai-sdk/provider';
-import type { Attachment, Entry, Inference, Catalog, Model, Reviewer } from './types.js';
+import type { ModelTool, Attachment, Entry, Inference, Catalog, Model, Reviewer } from './types.js';
 
 function prompt(system: string, question: string, history: Entry[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
@@ -39,6 +39,21 @@ function jsonBytes(value: unknown) {
   return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
+function inputSchema(tool: ModelTool) {
+  return jsonSchema(tool.inputSchema, 'input') as JSONSchema7;
+}
+
+function reviewDescription(visible: Catalog, name: string, fields?: string[]) {
+  const tool = visible.get(name)!;
+  const reads = tool.read ? [...visible].filter(([, entry]) => entry.read) : [];
+  const facts = {
+    fields,
+    input: inputSchema(tool),
+    reads: reads.length > 1 ? reads.map(([id, entry]) => [id, inputSchema(entry), entry.outputSchema()]) : [],
+  };
+  return tool.description + loadTurn().review_context(JSON.stringify(facts));
+}
+
 export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? model) {
   return function prepare(
     cmd: Inference,
@@ -54,7 +69,7 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
     if ('review' in cmd) {
       const proposal =
         'name' in cmd.proposal
-          ? { proposal: cmd.proposal, description: visible.get(cmd.proposal.name)!.description }
+          ? { proposal: cmd.proposal, description: reviewDescription(visible, cmd.proposal.name, cmd.fields) }
           : cmd.proposal;
       messages.push({ role: 'user', content: [{ type: 'text', text: JSON.stringify(proposal) }] });
     } else {
@@ -69,7 +84,7 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
         type: 'function',
         name,
         description: loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema())),
-        inputSchema: jsonSchema(tool.inputSchema, 'input') as JSONSchema7,
+        inputSchema: inputSchema(tool),
       }));
     }
     // Measure only the selected provider's payload. The host owns binary upload limits.
@@ -123,7 +138,7 @@ function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV
         .map(part => part.text)
         .join(''),
     };
-  if (calls.length !== 1 || calls[0].providerExecuted) return null;
+  if (cmd.answerOnly || calls.length !== 1 || calls[0].providerExecuted) return null;
   const { toolName: name, input: raw } = calls[0];
   let args: unknown;
   try {
