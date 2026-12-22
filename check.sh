@@ -34,7 +34,7 @@ for pack in $packs; do
   cp "dist/$pack" "$tmp/"
 done
 cp -R test tsconfig.json dist/agent_inside-"$version"-*.whl "$tmp/"
-node -p 'JSON.stringify({private:true,type:"module"})' > "$tmp/package.json"
+node -p 'JSON.stringify({private:false,type:"module"})' > "$tmp/package.json"
 # Run the two published quickstarts outside the checkout as consumers.
 extract_lookup() {
   awk -v fence='```'"$1" '
