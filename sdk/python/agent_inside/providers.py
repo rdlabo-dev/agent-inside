@@ -3,7 +3,7 @@
 import json
 from base64 import b64encode
 
-from ._callbacks import ChoiceReviewer, resolve
+from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import check_request
 from ._limits import usage as add_tokens
 
@@ -35,11 +35,10 @@ def chat(create, *, model):
     return _chat(create, model, openai=False)
 
 
-def _review_input(question, history, proposal, description):
-    # The reviewer evaluates evidence, not a continuation of the agent's conversation.
-    return json.dumps(
-        dict(question=question, history=history, proposal=proposal, description=description), ensure_ascii=False
-    )
+def _review_input(question, history, proposal, description, brief):
+    data = {"agentBrief": brief} if brief is not None else {}
+    data.update(question=question, history=history, proposal=proposal, description=description)
+    return json.dumps(data, ensure_ascii=False)
 
 
 def _chat(create, model, *, openai):
@@ -82,7 +81,7 @@ def _chat(create, model, *, openai):
             return None, tokens
         return (None if getattr(choice.message, "refusal", None) else choice.message), tokens
 
-    class Chat:
+    class Chat(ReviewAdapter):
         async def generate(self, question, *, tools, system, history, output=None, files=()):
             functions = [
                 {
@@ -117,8 +116,10 @@ def _chat(create, model, *, openai):
             except (json.JSONDecodeError, TypeError):
                 return None, tokens
 
-        async def review(self, question, proposal, *, system, history, description, files=()):
-            review = _review_input(question, history, proposal, description)
+        async def review(
+            self, question, proposal, *, system, history, description, brief=None, verdict_request="", files=()
+        ):
+            review = _review_input(question, history, proposal, description, brief) + verdict_request
             message, tokens = await request(system, review, [], files)
             verdict = None if message is None or message.tool_calls else (message.content or "").strip()
             return verdict, tokens
@@ -146,10 +147,10 @@ def decision(resource, *, model):
 
 
 def _choice_reviewer(ask):
-    async def review(question, proposal, *, history, description, system, criteria, files=()):
+    async def review(question, proposal, *, history, description, system, criteria, brief=None, files=()):
         if files:
             return None
-        state = _review_input(question, history, proposal, description)
+        state = _review_input(question, history, proposal, description, brief)
         result, answer, tokens = await ask(state, system, criteria)
         if getattr(result, "truncated", False) is not False or getattr(answer, "type", None) != "choice":
             return None, tokens
@@ -198,7 +199,7 @@ def create_google(client):
     return Google()
 
 
-class _Gemini:
+class _Gemini(ReviewAdapter):
     def __init__(self, models, model):
         self.models = models
         self.model = model
@@ -249,7 +250,9 @@ class _Gemini:
             config.update(response_mime_type="application/json", response_json_schema=output)
         return await self._request(system, question, history, files, **config)
 
-    async def review(self, question, proposal, *, system, history, description, files=()):
-        review = _review_input(question, history, proposal, description)
+    async def review(
+        self, question, proposal, *, system, history, description, brief=None, verdict_request="", files=()
+    ):
+        review = _review_input(question, history, proposal, description, brief) + verdict_request
         reply, tokens = await self._request(system, review, [], files)
         return (reply["text"].strip() if reply and "text" in reply else None), tokens

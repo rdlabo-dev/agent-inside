@@ -35,7 +35,11 @@ const model = {
     const text = attached[0].content[0].text;
     if (tools) assert.equal(text, 'How much?');
     else {
-      const review = JSON.parse(text);
+      const [data, instruction] = text.split('\n');
+      assert.ok(instruction);
+      const review = JSON.parse(data);
+      assert.equal(review.agentBrief, 'Answer in JSON');
+      assert.ok(!prompt[0].content.includes(review.agentBrief));
       assert.equal(review.question, 'How much?');
       assert.deepEqual(review.history, [{ user: 'Hello', assistant: 'next' }]);
     }
@@ -63,7 +67,7 @@ const model = {
 };
 const thread = createAgent({ model, tools: { tables }, storage }).thread();
 assert.equal((await thread.run('Hello')).text, 'next');
-const answer = await thread.run('How much?', { files, output });
+const answer = await thread.run('How much?', { files, output, instructions: 'Answer in JSON' });
 assert.deepEqual(answer.output, { total: 20000 });
 assert.equal(answer.totalTokens, 9);
 assert.deepEqual(calls, [4]);

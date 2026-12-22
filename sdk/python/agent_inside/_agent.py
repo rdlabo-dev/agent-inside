@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError
 
-from ._callbacks import ChoiceReviewer, resolve
+from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import Limit, check_request, usage
 from ._types import Interrupt, Result, _RunOptions
 
@@ -264,14 +264,16 @@ class Agent:
                         spec = self._spec(key, visible[key])
                         facts["reads"].append([key, spec["inputSchema"], spec["outputSchema"]])
                 description = self._catalog[name]["description"] + Turn.review_context(json.dumps(facts))
-            return await infer(
-                question,
-                proposal,
-                history=history,
-                description=description,
-                system=cmd["review"],
-                **({"criteria": cmd["criteria"]} if isinstance(self.reviewer, ChoiceReviewer) else {}),
-            )
+            options = {"system": cmd["review"]}
+            brief = cmd.get("agentBrief")
+            if isinstance(self.reviewer, ChoiceReviewer):
+                options.update(criteria=cmd["criteria"], brief=brief)
+            elif isinstance(self.reviewer, ReviewAdapter):
+                if brief is not None:
+                    options.update(brief=brief, verdict_request="\n" + cmd["verdictRequest"])
+            elif brief is not None:
+                options["system"] += "\n" + json.dumps({"agentBrief": brief}, ensure_ascii=False)
+            return await infer(question, proposal, history=history, description=description, **options)
 
         if cmd.get("answerOnly"):
             visible = {}

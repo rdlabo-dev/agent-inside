@@ -70,12 +70,13 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
         ? prompt(
             cmd.review,
             JSON.stringify({
+              agentBrief: cmd.agentBrief,
               question,
               history: cmd.history,
               proposal: cmd.proposal,
               description:
                 'name' in cmd.proposal ? reviewDescription(visible, cmd.proposal.name, cmd.fields) : 'Proposed answer',
-            }),
+            }) + (cmd.verdictRequest && 'doGenerate' in reviewer ? `\n${cmd.verdictRequest}` : ''),
             [],
           )
         : prompt(cmd.generate, question, cmd.history);

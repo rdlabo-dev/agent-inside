@@ -157,6 +157,8 @@ export type Inference = (
   | { generate: string; history: Entry[]; answerOnly?: boolean; actionsOnly?: boolean }
   | {
       review: string;
+      agentBrief?: string;
+      verdictRequest?: string;
       fields?: string[];
       history: Entry[];
       criteria: Record<string, string>;

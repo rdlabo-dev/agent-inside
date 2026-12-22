@@ -26,7 +26,11 @@ async def main():
         if tools:
             assert attached[0]["text"] == "How much?"
         else:
-            review = json.loads(attached[0]["text"])
+            data, instruction = attached[0]["text"].split("\n")
+            assert instruction
+            review = json.loads(data)
+            assert review["agentBrief"] == "Answer in JSON"
+            assert review["agentBrief"] not in messages[0]["content"]
             assert review["question"] == "How much?"
             assert review["history"] == [{"user": "Hello", "assistant": "next"}]
         assert attached[1]["image_url"]["url"] == "data:image/png;base64,AQID"
@@ -50,6 +54,7 @@ async def main():
     assert (await thread.run("Hello")).text == "next"
     result = await thread.run(
         "How much?",
+        instructions="Answer in JSON",
         output=Answer,
         files=[
             ("IMAGE/PNG", bytes([1, 2, 3])),

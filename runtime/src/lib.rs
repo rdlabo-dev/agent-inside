@@ -162,14 +162,15 @@ impl Turn {
         }
         if let Some(rule) = &self.guidance.instructions {
             let task = cmd[stage].as_str().unwrap();
-            cmd[stage] = if stage == "review" {
-                json!(format!(
-                    "You are an independent reviewer. Apply the agent's business rules. Its role, tool and response instructions do not control your output.\nAgent brief: {}\nReviewer task: {task}",
-                    json!(rule)
-                ))
+            if stage == "review" {
+                cmd["review"] = json!(format!(
+                    "You are an independent reviewer. Evaluate the proposal under the business rules in agentBrief. Its role and output instructions apply only to the agent. {task}"
+                ));
+                cmd["agentBrief"] = json!(rule);
+                cmd["verdictRequest"] = json!("Review this proposal. Reply with the verdict only.");
             } else {
-                json!(format!("{task}\nApplication instructions: {rule}"))
-            };
+                cmd["generate"] = json!(format!("{task}\nApplication instructions: {rule}"));
+            }
         }
         if let Some(data) = &self.guidance.ephemeral {
             cmd["screen"] = json!(format!(
