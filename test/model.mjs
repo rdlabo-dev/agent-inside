@@ -32,7 +32,13 @@ const model = {
     }
     const attached = prompt.filter(m => m.role === 'user' && m.content.some(p => p.type === 'file'));
     assert.equal(attached.length, 1);
-    assert.equal(attached[0].content[0].text, 'How much?');
+    const text = attached[0].content[0].text;
+    if (tools) assert.equal(text, 'How much?');
+    else {
+      const review = JSON.parse(text);
+      assert.equal(review.question, 'How much?');
+      assert.deepEqual(review.history, [{ user: 'Hello', assistant: 'next' }]);
+    }
     const file = attached[0].content[1];
     assert.deepEqual(file.data.data, Uint8Array.of(1, 2, 3));
     assert.equal(file.mediaType, 'image/png');

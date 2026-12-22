@@ -23,7 +23,12 @@ async def main():
             assert "image_url" not in json.dumps(messages) and not response_format
             return Item(choices=[Item(message=Item(content="next", tool_calls=[]))])
         (attached,) = [row["content"] for row in messages if isinstance(row.get("content"), list)]
-        assert attached[0]["text"] == "How much?"
+        if tools:
+            assert attached[0]["text"] == "How much?"
+        else:
+            review = json.loads(attached[0]["text"])
+            assert review["question"] == "How much?"
+            assert review["history"] == [{"user": "Hello", "assistant": "next"}]
         assert attached[1]["image_url"]["url"] == "data:image/png;base64,AQID"
         assert attached[2]["input_audio"] == {"format": "wav", "data": "YQ=="}
         assert attached[3]["input_audio"] == {"format": "mp3", "data": "Yg=="}
