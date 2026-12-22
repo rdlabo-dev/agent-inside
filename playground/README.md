@@ -20,9 +20,9 @@ by the Python MCP adapter. The demo intentionally exposes only reads. See [host-
 Return to **Chat** to resume your conversation and draft. If you changed
 the demo or language in MCP, the new mock thread runs its first lookup now.
 
-## Try a price lookup in your app
+## Find a table for four
 
-Start with the [TypeScript](../docs/typescript/README.md) or [Python](../docs/python/README.md) price lookup. Both run without a model key.
+Run the [TypeScript](../docs/typescript/README.md) or [Python](../docs/python/README.md) example without an API key. Both print the available times for four guests, `19:00, 20:00`.
 
 ## Use a live model
 
