@@ -203,6 +203,17 @@ async def cancel_approval(stage):
     agent = Agent(tools=[reserve], storage=store, version="1")
     offer = await agent.run({"name": "reserve", "args": {}})
     thread = agent.thread(id=offer.thread_id)
+    if stage == "before_resume":
+
+        async def cancelled():
+            asyncio.current_task().cancel()
+            await thread.resume(action_id=offer.action_id, approved=True)
+
+        task = asyncio.create_task(cancelled())
+        await asyncio.gather(task, return_exceptions=True)
+        assert task.cancelled() and not writes
+        assert (await thread.restore()).interrupt == offer.interrupt
+        return
     if stage == "disconnect":
         body = json.dumps({"threadId": thread.id, "actionId": offer.action_id, "approved": True})
         packets = iter([{"type": "http.request", "body": body.encode()}, {"type": "http.disconnect"}])
@@ -236,5 +247,5 @@ async def cancel_approval(stage):
     assert writes == ([] if stage == "claimed" else [offer.action_id])
 
 
-for stage in ("write", "receipt", "claimed", "disconnect"):
+for stage in ("write", "receipt", "claimed", "disconnect", "before_resume"):
     asyncio.run(cancel_approval(stage))

@@ -421,6 +421,8 @@ class _ApprovalThread(_Thread):
         if approved is not True:
             return await self._request(operation, context)
 
+        # Deliver cancellation requested by a synchronous approval callback before dispatch.
+        await asyncio.sleep(0)
         # Keep the lock and transaction in one task through the final receipt.
         caller = asyncio.current_task()
         baseline = caller.cancelling()
