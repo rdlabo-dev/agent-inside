@@ -18,18 +18,14 @@ and permissions across in-app chat and MCP servers.
 **“What would four guests cost?”**\
 **“Change my booking to four.”**
 
-Both can produce `{ guests: 4 }`. Only the second asks you to change the booking.
-In chat, Agent Inside reviews the proposed tool call against the conversation.
+Both can produce `{ guests: 4 }`. In chat, Agent Inside checks the proposed
+tool call against the conversation. The first request gets a quote.
+The second starts a booking change and waits for approval.
 
-**Same tool. Same arguments. Different price.**
+If the guest approves $200 but the price has risen to $220, Agent Inside
+keeps the booking unchanged and requires [fresh approval](docs/guides/approval.md).
 
-The guest sees a total of $200 for four. When they approve, Agent Inside
-runs the preview again. If the total is now $220, the booking stays unchanged.
-Your app must show the new price and ask again. Over MCP, the call stops
-with an error. Your app [restores the original thread](docs/guides/approval.md#mcp)
-to collect the new approval.
-
-| | [AI SDK 7.1](https://vercel.com/blog/ai-sdk-7-1) | [MCP SDK 2.5](https://github.com/modelcontextprotocol/typescript-sdk/releases/tag/v2.5.0) | [Mastra](https://mastra.ai/docs/agents/human-in-the-loop) | **Agent Inside** |
+| | [AI SDK 7.1](https://vercel.com/blog/ai-sdk-7-1) | [MCP TypeScript SDK 2.5](https://github.com/modelcontextprotocol/typescript-sdk/releases/tag/v2.5.0) | [Mastra](https://mastra.ai/docs/agents/human-in-the-loop) | **Agent Inside** |
 | --- | :---: | :---: | :---: | :---: |
 | Agent loop | ✅ | — | ✅ | ✅ |
 | Live text streaming | ✅ | — | ✅ | — |
@@ -39,8 +35,6 @@ to collect the new approval.
 | Built-in tool approval | [Chat](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling#tool-execution-approval) | — | Chat | App, Chat, MCP |
 | Reapproval on preview changes | — | — | — | ✅ |
 | License | [Apache 2.0](https://github.com/vercel/ai/blob/main/LICENSE) | [Apache 2.0 / MIT](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/LICENSE) | [Apache 2.0 + EE](https://mastra.ai/docs/license#distributing-mastra-in-your-product) | [MIT](LICENSE) |
-
-TypeScript SDKs · ✅ Built in or available in an official package · — No built-in equivalent
 
 Tool approval means the SDK pauses execution for a human decision.
 **App** uses `agent.run(proposal)` from a form without a model. **Chat** covers
