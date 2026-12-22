@@ -1,6 +1,9 @@
 name: Verify
 on:
   workflow_call:
+    inputs:
+      release_commit:
+        type: string
   push:
     branches: [main]
   pull_request:
@@ -19,6 +22,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           persist-credentials: false
+          ref: ${{ inputs.release_commit }}
       - &node24
         uses: actions/setup-node@v5
         with:
@@ -93,7 +97,7 @@ jobs:
       - *uv
       - *sdk
       - run: npm run test:packages
-      - if: startsWith(github.ref, 'refs/tags/v')
+      - if: inputs.release_commit != ''
         uses: actions/upload-artifact@v4
         with:
           name: packages

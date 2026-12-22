@@ -9,7 +9,8 @@ function git(...args) {
 const [request, ...extra] = process.argv.slice(2);
 const increments = ['major', 'minor', 'patch'];
 const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-if (extra.length || (!increments.includes(request) && !stable.test(request)))
+const retry = extra.length === 1 && extra[0] === '--retry';
+if ((extra.length && !retry) || (!increments.includes(request) && !stable.test(request)))
   throw new Error('Choose major, minor, patch or a stable X.Y.Z version.');
 if (git('branch', '--show-current') !== 'main' || git('status', '--porcelain'))
   throw new Error('Release from a clean main branch.');
@@ -24,6 +25,14 @@ const tags = git('ls-remote', '--refs', '--sort=-version:refname', 'origin', 're
   .map(line => line.split('refs/tags/v')[1]);
 const current = JSON.parse(readFileSync('package.json')).version;
 const latest = tags.find(tag => stable.test(tag)) ?? current;
+if (retry) {
+  if (request !== current || request !== latest || !tags.includes(request))
+    throw new Error('Retry requires the current version and a matching latest stable tag.');
+  execFileSync('gh', ['workflow', 'run', 'release.yml', '--ref', 'main', '-f', 'tag=v' + request], {
+    stdio: 'inherit',
+  });
+  process.exit(0);
+}
 const baseline = latest.split('.').map(Number);
 const index = increments.indexOf(request);
 const version = index < 0 ? request : baseline.map((n, i) => (i < index ? n : i === index ? n + 1 : 0)).join('.');
