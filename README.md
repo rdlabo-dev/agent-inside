@@ -28,19 +28,23 @@ runs the preview again. If the total is now $220, the booking stays unchanged.
 In both chat and MCP, your app must show the new price and collect
 [approval](docs/guides/approval.md) again.
 
-| TypeScript feature | [AI SDK 7.1](https://vercel.com/blog/ai-sdk-7-1) | [MCP SDK 2.5](https://github.com/modelcontextprotocol/typescript-sdk/releases/tag/v2.5.0) | **Agent Inside** |
-| --- | :---: | :---: | :---: |
-| Agent loop | ✅ | — | ✅ |
-| MCP server | — | ✅ | ✅ |
-| Human approval in chat | ✅ | — | ✅ |
-| Model review before local tool calls in chat | — | — | ✅ |
-| Shared chat and MCP permissions | — | — | ✅ |
-| Read-only tools from action previews | — | — | ✅ |
-| Reapproval on preview changes | — | — | ✅ |
-| MCP client | ✅ | ✅ | — |
-| Live text streaming | ✅ | — | — |
+| TypeScript feature | [AI SDK 7.1](https://vercel.com/blog/ai-sdk-7-1) | [MCP SDK 2.5](https://github.com/modelcontextprotocol/typescript-sdk/releases/tag/v2.5.0) | [Mastra](https://mastra.ai/docs/agents/human-in-the-loop) | **Agent Inside** |
+| --- | :---: | :---: | :---: | :---: |
+| Agent loop | ✅ | — | ✅ | ✅ |
+| MCP server | — | ✅ | ✅ | ✅ |
+| Human approval in chat | ✅ | — | ✅ | ✅ |
+| Model review before local tool calls in chat | — | — | — | ✅ |
+| Shared chat and MCP permissions | — | — | [✅ FGA](https://mastra.ai/docs/auth/fga) | ✅ |
+| Read-only tools from action previews | — | — | — | ✅ |
+| Reapproval on preview changes | — | — | — | ✅ |
+| MCP client | ✅ | ✅ | ✅ | — |
+| Live text streaming | ✅ | — | ✅ | — |
+| License | [Apache 2.0](https://github.com/vercel/ai/blob/main/LICENSE) | [Apache 2.0 / MIT](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/LICENSE) | [Apache 2.0 + EE](https://mastra.ai/docs/license#distributing-mastra-in-your-product) | [MIT](LICENSE) |
 
-✅ SDK or official package · — App or third-party library
+✅ Built into the SDK or an official package · — Requires app code or a third-party library
+
+Some MCP SDK contributions remain under MIT. Mastra’s `@mastra/core`
+includes code under the Mastra Enterprise License (EE).
 
 ## Define once. Use it three ways.
 
@@ -162,14 +166,3 @@ See how the [harness reviews a turn](docs/concepts/agent-loop.md), how to
 - [MCP and authorization](docs/README.md#mcp-and-authorization)
 - [Release notes](https://github.com/rdlabo-dev/agent-inside/releases)
 - [Build and test](CONTRIBUTING.md#build-and-check)
-
-## License
-
-| Project | Code license |
-| --- | --- |
-| Agent Inside | [MIT](LICENSE) |
-| Vercel AI SDK | [Apache 2.0](https://github.com/vercel/ai/blob/main/LICENSE) |
-| MCP TypeScript SDK | [Apache 2.0, with some contributions remaining under MIT](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/LICENSE) |
-| Mastra | [Apache 2.0](https://mastra.ai/docs/license) for most code. The Mastra Enterprise License covers `ee/` code, including [EE code shipped in `@mastra/core`](https://mastra.ai/docs/license#distributing-mastra-in-your-product). |
-
-Third-party dependencies retain their own licenses.
