@@ -56,3 +56,9 @@ jobs:
       - run: npm ci --ignore-scripts && npm run build -w @agent-inside/core
         working-directory: baseline
       - run: node test/compare.mjs baseline
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      - run: npm ci --ignore-scripts && npm test && npm run test:inventory
+        working-directory: examples/typescript/serverless-nestjs

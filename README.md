@@ -12,7 +12,7 @@ Upgrading from 0.2? [Resolve pending changes before switching storage](docs/migr
 
 [Try one lookup in your app, chat and MCP](docs/README.md#compare-chat-and-mcp-offline) without a model key or server.
 
-> This repository began as [Serverless NestJS](https://github.com/rdlabo-dev/agent-inside/tree/3d41b0a/examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
+> This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
 
 ## Why Agent Inside?
 

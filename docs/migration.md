@@ -34,7 +34,7 @@ Keep your endpoint URL, API key and model ID. Replace the old connection before 
 | Long-running conversations | Bounded recent dialogue. No automatic summary. |
 | Automatic result slicing | Return a page from the business service and declare its cursor in the tool. |
 | Dedicated tracing package | Progress callback and reported token usage. No bundled exporter. |
-| Framework and deployment examples | Runnable service, HTTP, SQL and MCP cases in [test](../test) and the [Playground](../playground). |
+| Framework and deployment examples | [Serverless NestJS](../examples/typescript/serverless-nestjs/) and runnable service, HTTP, SQL and MCP cases in [test](../test) and the [Playground](../playground). |
 
 For earlier integrations, see the [0.2.0 source](https://github.com/rdlabo-dev/agent-inside/tree/v0.2.0).
 
