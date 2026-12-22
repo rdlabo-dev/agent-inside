@@ -4,13 +4,17 @@ use std::collections::HashSet;
 
 pub(super) const PREFIX: &str = "preview_";
 
-pub(super) fn catalog(input: &str) -> Option<String> {
+pub(super) fn catalog(input: &str, direct: bool) -> Option<String> {
     let tools: Vec<Tool> = serde_json::from_str(input).ok()?;
     let mut names = HashSet::new();
     let mut entries = Vec::new();
     for tool in &tools {
         if !names.insert(tool.name.as_str()) {
             return None;
+        }
+        if direct {
+            entries.push(json!({"name":tool.name,"source":tool.name}));
+            continue;
         }
         let description = match tool.estimate {
             Some(_) => format!(
@@ -28,6 +32,10 @@ pub(super) fn catalog(input: &str) -> Option<String> {
         let alias = format!("{PREFIX}{}", tool.name);
         if names.contains(alias.as_str()) {
             return None;
+        }
+        if direct {
+            entries.push(json!({"name":alias,"source":tool.name}));
+            continue;
         }
         let description = format!(
             "Estimate only. Cannot request approval or make changes: {}",

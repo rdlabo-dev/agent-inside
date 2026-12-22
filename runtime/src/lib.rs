@@ -44,8 +44,8 @@ impl Turn {
         }
     }
 
-    pub fn catalog(input: &str) -> Option<String> {
-        catalog::catalog(input)
+    pub fn catalog(input: &str, direct: bool) -> Option<String> {
+        catalog::catalog(input, direct)
     }
 
     pub fn review_context(input: &str) -> String {
