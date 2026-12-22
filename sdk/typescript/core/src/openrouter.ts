@@ -19,7 +19,7 @@ export function openRouterJev(decisions: {
       signal ? { signal } : undefined,
     );
     return decisionResult(
-      result.truncated ? undefined : result.answers,
+      Array.isArray(result.answers) ? null : result,
       result.usage?.inputTokens,
       result.usage?.outputTokens,
     );

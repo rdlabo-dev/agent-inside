@@ -157,8 +157,7 @@ def decision(resource: Any, *, model: str) -> ChoiceReviewer:
         counts = (getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))
         tokens = add_tokens(*counts)
         answers = getattr(result, "answers", None)
-        answer = answers[0] if isinstance(answers, list) and len(answers) == 1 else None
-        return result, answer if getattr(answer, "name", None) == "review" else None, tokens
+        return result, answers if isinstance(answers, list) else None, tokens
 
     return _choice_reviewer(ask)
 
@@ -167,18 +166,33 @@ def _choice_reviewer(ask):
     async def review(question, proposal, *, history, description, system, criteria, brief=None, files=()):
         if files:
             return None
+        from ._turn import Turn
+
         state = _review_input(question, history, proposal, description, brief)
-        result, answer, tokens = await ask(state, system, criteria)
-        if getattr(result, "truncated", False) is not False or getattr(answer, "type", None) != "choice":
+        result, answers, tokens = await ask(state, system, criteria)
+        if not answers:
             return None, tokens
-        confidence = getattr(answer, "confidence", None)
-        # Client models can default an omitted field to None. Only omission is valid.
+        if isinstance(answers, list):
+            answer = answers[0]
+            name = getattr(answer, "name", None)
+        else:
+            name, answer = next(iter(answers.items()))
+        facts = {
+            "truncated": getattr(result, "truncated", False),
+            "count": len(answers),
+            "name": name,
+            "type": getattr(answer, "type", None),
+            "choice": getattr(answer, "choice", None),
+        }
+        # Preserve explicit nulls while ignoring defaults added by the client.
         fields = getattr(answer, "model_fields_set", None)
         supplied = "confidence" in fields if fields is not None else hasattr(answer, "confidence")
-        if supplied and (type(confidence) not in (int, float) or not 0 <= confidence <= 1):
+        if supplied:
+            facts["confidence"] = answer.confidence
+        try:
+            return Turn.review_choice(json.dumps(facts, allow_nan=False)), tokens
+        except (TypeError, ValueError):
             return None, tokens
-        choice = getattr(answer, "choice", None)
-        return (choice if isinstance(choice, str) else None), tokens
 
     return ChoiceReviewer(review)
 
@@ -217,8 +231,8 @@ def create_google(client: Any) -> _Provider:
                 result = await client.decisions.create(**payload)
                 answers = result.answers or {}
                 blocked = getattr(result.prompt_feedback, "block_reason", None)
-                answer = answers.get("review") if not blocked and len(answers) == 1 else None
-                return result, answer, getattr(result.usage, "total_tokens", None)
+                answers = answers if not blocked and isinstance(answers, dict) else None
+                return result, answers, getattr(result.usage, "total_tokens", None)
 
             return _choice_reviewer(ask)
 

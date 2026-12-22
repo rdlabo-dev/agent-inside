@@ -20,14 +20,21 @@ impl Turn {
     }
 
     #[staticmethod]
-    fn direct_catalog(input: &str) -> Option<String> {
-        super::catalog::catalog(input, true)
+    #[pyo3(name = "direct_catalog")]
+    fn py_direct_catalog(input: &str) -> Option<String> {
+        Self::direct_catalog(input)
     }
 
     #[staticmethod]
     #[pyo3(name = "public_preview")]
     fn py_public_preview(input: &str) -> Option<String> {
         Self::public_preview(input)
+    }
+
+    #[staticmethod]
+    #[pyo3(name = "review_choice")]
+    fn py_review_choice(input: &str) -> Option<String> {
+        Self::review_choice(input)
     }
 
     #[staticmethod]
@@ -56,8 +63,14 @@ impl Turn {
 
     #[staticmethod]
     #[pyo3(name = "chat_request")]
-    fn py_chat_request(bytes: &[u8]) -> Option<String> {
-        Self::chat_request(bytes)
+    fn py_chat_request(bytes: &[u8], model: bool, storage: bool, actions: bool) -> Option<String> {
+        Self::chat_request(bytes, model, storage, actions)
+    }
+
+    #[staticmethod]
+    #[pyo3(name = "chat_status")]
+    fn py_chat_status(reason: &str) -> u16 {
+        Self::chat_status(reason)
     }
 
     #[staticmethod]

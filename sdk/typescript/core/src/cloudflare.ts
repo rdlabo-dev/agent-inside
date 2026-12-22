@@ -33,7 +33,7 @@ export function workersJev(ai: Binding<typeof jev>, gatewayId: string): Decision
     const result = await run(ai, gatewayId, jev, choiceInput(input), signal);
     if (!record(result)) throw new Error('Invalid decision');
     const report = record(result.usage) ? result.usage : {};
-    return decisionResult(result.truncated ? undefined : result.answers, report.input_tokens, report.output_tokens);
+    return decisionResult(Array.isArray(result.answers) ? null : result, report.input_tokens, report.output_tokens);
   };
 }
 

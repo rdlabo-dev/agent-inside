@@ -60,26 +60,25 @@ async def serve(agent, scope, receive, send, context, **controls):
         if not packet.get("more_body"):
             break
         body.extend(chunk)
-    request = Turn.chat_request(b"".join((body, chunk)) if body else chunk)
+    request = Turn.chat_request(
+        b"".join((body, chunk)) if body else chunk, agent.model is not None, bool(agent.storage), bool(agent.actions)
+    )
     if request is None:
         return await finish(400)
     item = json.loads(request)
     queue = asyncio.Queue()
 
     async def dispatch():
-        if ("question" in item and agent.model is None) or ("threadId" in item and not agent.storage):
-            return {"finishReason": "thread_conflict", "text": None}
-        thread = agent.thread(id=item.get("threadId"))
+        if "finishReason" in item:
+            return item
+        thread = agent.thread(id=item.get("threadId")) if agent.storage else agent
         if "question" in item:
-            target = thread if agent.storage else agent
-            result = await target.run(
+            result = await thread.run(
                 item["question"],
                 context=context,
                 **controls,
                 on_progress=queue.put_nowait if stream else None,
             )
-        elif not agent.actions:
-            return {"finishReason": "thread_conflict", "text": None}
         elif "restore" in item:
             result = await thread.restore(context=context)
         else:
@@ -122,7 +121,7 @@ async def serve(agent, scope, receive, send, context, **controls):
             await emit("error", {"finishReason": "error"})
         else:
             if not stream:
-                status = {"limit": 429, "thread_conflict": 409}.get(data["finishReason"], 200)
+                status = Turn.chat_status(data["finishReason"])
                 return await finish(status, json.dumps(data).encode())
             await emit("result", data)
         await send({"type": "http.response.body", "body": b""})

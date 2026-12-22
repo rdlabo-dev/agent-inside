@@ -16,8 +16,15 @@ the shared runtime can make it from facts the host already has.
   Never persist screen data as dialogue.
 - For chat HTTP, cap incoming chunks at `Turn.body_limit()` in total. Pass
   the body bytes to `Turn.chat_request` before starting SSE or accessing a
-  thread. Rust checks UTF-8, operation fields and IDs and trims the question.
-  Bindings decode the validated result and own transport and cancellation.
+  thread. Include model, storage and action availability. Rust validates the
+  operation before returning a request or a thread conflict. Malformed input
+  remains HTTP 400. Use `Turn.chat_status` for JSON results. SSE sends the
+  same result on the open stream. Bindings own transport and cancellation.
+- For Decisions, pass the original answer count, truncation flag and first
+  answer's name, type, choice and optional confidence.
+  `Turn.review_choice` requires a single review choice with valid confidence
+  when supplied. Check the original and normalized answers when
+  both are available. A reviewer cannot grant human approval.
 - Measure serialized requests in the host. Combine generation and review
   counts with `Turn.usage`. Missing or invalid counts remain unknown.
   `Turn.allows` blocks further budgeted inference in that case. Human
