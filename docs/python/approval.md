@@ -4,7 +4,7 @@ An action can start in chat or in a form. Both produce an offer that the user ca
 
 ## Define an action
 
-Here `context` is your authenticated booking service. `quote(4)` calculates the change without saving it. Keep `revision` private and show the guest the summary and changes.
+This booking accepts one to four guests. Here `context` is your authenticated booking service. `quote(4)` calculates the change without saving it. Keep `revision` private and show the guest the summary and changes.
 
 ```json
 {
@@ -18,28 +18,33 @@ Here `context` is your authenticated booking service. `quote(4)` calculates the 
 ```
 
 ```python
-from typing import Literal, TypedDict
+from typing import Annotated, Literal, TypedDict
+from pydantic import Field
 from agent_inside import tool
+
+type Guests = Annotated[int, Field(ge=1, le=4)]
 
 class Receipt(TypedDict):
     status: Literal["completed"]
     text: str
 
-def preview(guests: int, *, context):
+def preview(guests: Guests, *, context):
     return context.quote(guests)
 
 def lookup(*, context, action_id):
     return context.receipt(action_id)
 
 @tool(enabled=lambda booking: booking.can_change, preview_in_chat=preview, reconcile=lookup)
-def update(guests: int, *, context, revision, action_id) -> Receipt:
+def update(guests: Guests, *, context, revision, action_id) -> Receipt:
     """Change the number of guests on my booking"""
     return context.change(guests, revision, action_id)
 
 booking_tools = [update]
 ```
 
-At commit, `change` must check access and the approved revision and save at most once per action ID, all atomically. On recovery, `receipt` returns the matching receipt, `not_executed` if the write can never commit, or `unknown` if the outcome is uncertain.
+Keep `context`, `revision` and `action_id` keyword-only. Map any business field named `action_id` to a distinct tool argument.
+
+At commit, `change` must check access, party size and the approved revision and save at most once per action ID, all atomically. On recovery, `receipt` returns the matching receipt, `not_executed` if the write can never commit, or `unknown` if the outcome is uncertain.
 
 ## Thread storage
 
@@ -71,30 +76,38 @@ Set `version` to identify the stored contract. Change it when saved operations t
 
 The model can request an estimate through `preview_in_chat`. Use `preview` when only the person confirming the change should see the offer.
 
-Show the quote. Pass the guest's next message as `guest_message`, then show any resulting offer in your confirmation UI. Save the thread ID in the authorized session and obtain fresh context on reopening.
+Inside your async function, use the open model client and the authorized booking context. Display the quote and wait for the next message. The reservation stays at two.
 
 ```python
 from agent_inside import Agent
 
 agent = Agent(model, tools=booking_tools, storage=storage, version="booking-v1")
 thread = agent.thread()
-quote = await thread.run("What if I changed my booking to four?", context=context)
-# Only on the guest’s next message, after displaying the quote
-offer = await thread.run(guest_message, context=context)
-
-reopened = agent.thread(id=thread.id)
-result = await reopened.restore(context=context)
-
-if result.interrupt:
-    approved = await confirm_in_app(result.interrupt)
-    result = await reopened.resume(action_id=result.action_id, approved=approved, context=context)
-if result.action_status == "completed":
-    context.receipt(result.action_id)
+quote = await thread.run("What would four guests cost?", context=context)
 ```
 
-Bind the decision to the action ID on screen. If the terms change, show the new preview and wait for another decision. If the reply is lost, restore the original thread before offering a retry.
+Only when the guest asks for a change, pass their message to the same thread.
+`confirm_in_app` is your UI. Show the full preview and wait for an explicit yes or no each time.
 
-In Python actions, `action_id` is a keyword-only host argument alongside `context` and `revision`. Give a separate business field a distinct name in the tool and map it to the existing function.
+```python
+result = await thread.run("Change my booking to four.", context=context)
+while result.interrupt:
+    approved = await confirm_in_app(result.interrupt)
+    result = await thread.resume(action_id=result.action_id, approved=approved, context=context)
+```
+
+If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `result.action_status == "completed"` confirms a saved change.
+
+### Reopen after a lost reply
+
+Save `thread.id` in the authorized session before showing an offer. After a disconnect, verify the guest and booking again and use fresh context. Restore the saved thread before considering a retry.
+
+```python
+reopened = agent.thread(id=saved_thread_id)
+pending = await reopened.restore(context=context)
+```
+
+If a preview is still pending, use the same decision loop with `reopened` and the restored result. For `outcome_unknown`, [check the original receipt](../guides/recovery.md#verify-the-receipt) before offering another change.
 
 ## Draft a change in an existing form
 

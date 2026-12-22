@@ -1,32 +1,77 @@
 # MCP Server · Python
 
-Expose a read tool to an MCP client. The client runs its own loop, so the server needs no model.
+Run a local server with a public lookup. The MCP client runs its own loop, so you need no model or API key.
 
 ```sh
-python -m pip install "agent-inside[mcp]==0.3.0"
+python -m pip install "agent-inside[mcp]==0.3.0" uvicorn
 ```
 
 ## create_mcp_server
 
-Reuse your public `tables` tool or copy the imports and `tables` definition from [lookup.py](README.md#read) into `restaurant.py`. Skip the demo call and add the following code in the same file. MCP registration requires an explicit `enabled` value.
+Save this as `restaurant.py` (Python 3.12+). MCP requires an explicit `enabled` setting.
 
 ```python
+from agent_inside import tool
 from agent_inside.mcp import create_mcp_server
 
-app = create_mcp_server("restaurant", version="1", tools=[tables], allowed_hosts=["example.org"])
+@tool(enabled=True)
+def tables(guests: int) -> list[str]:
+    """Find tables tonight"""
+    if guests < 1:
+        raise ValueError("Expected a positive guest count")
+    return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
+
+app = create_mcp_server("restaurant", version="1", tools=[tables],
+                        allowed_hosts=["127.0.0.1:8000"])
 ```
 
-### ASGI
-
-For a local test, set `allowed_hosts=["127.0.0.1:8000"]` before starting the server. With Uvicorn installed, run `python -m uvicorn restaurant:app`. Connect your client to `http://127.0.0.1:8000/mcp`.
-
-Use the actual host in production. For private tools, supply a `context` callback that resolves the authenticated caller on each request.
-
-See [MCP authorization](../guides/authorization.md) for caller verification.
+```sh
+python -m uvicorn restaurant:app --host 127.0.0.1 --port 8000
+```
 
 ### What the client sees
 
-A client listing tools sees `tables` with an integer `guests` argument. With the sample lookup, a call with `{"guests": 6}` returns one time, `20:00`. A client negotiating MCP 2026-07-28 receives `["20:00"]` as structured content. Legacy clients receive `{"result":["20:00"]}`.
+In another terminal, call `tables` for six guests. Expect only `20:00`.
+
+```sh
+curl -sS http://127.0.0.1:8000/mcp \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tables","arguments":{"guests":6}}}'
+```
+
+In a Streamable HTTP client, connect to `http://127.0.0.1:8000/mcp` and list tools. MCP 2026-07-28 returns `["20:00"]` as structured content for this call. Legacy clients and the request above receive `{"result":["20:00"]}`.
+
+### ASGI
+
+Use the actual host in production. Supply a `context` callback for private tools.
+
+## Share permissions across callers
+
+Reuse `tool` and `create_mcp_server` from above. The chat call uses your configured model and may incur charges. The sample guest can read the 19:00 booking. In your app, derive the guest from the [authenticated request](../guides/authorization.md) and check access again in the service.
+
+```python
+from types import SimpleNamespace
+from agent_inside import Agent
+
+@tool(enabled=lambda guest: guest.can_view)
+def booking(*, context) -> str:
+    """Read my booking time"""
+    return context.time
+
+tools = [booking]
+guest = SimpleNamespace(can_view=True, time="19:00")
+time = booking(context=guest)
+
+async def ask(model, guest):
+    return await Agent(model, tools=tools).run("When is my booking?", context=guest)
+
+private_app = create_mcp_server("venue", version="1", tools=tools,
+    allowed_hosts=["example.org"], context=lambda request: request.state.guest)
+```
+
+Call `await ask(model, guest)` while the model client is open. For MCP, authentication middleware must set `request.state.guest` on every request.
+
+With permission denied, the direct call fails and the tool is hidden from chat and MCP.
 
 ## Add tools to an existing server
 
