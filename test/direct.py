@@ -5,7 +5,7 @@ from typing import Annotated
 
 from agent_inside import Agent, tool
 from booking import booking_tools, update
-from pydantic import Field
+from pydantic import AfterValidator, BaseModel, Field
 from tools import booking, calls, tables
 
 assert tables(4) == {"times": ["19:00", "20:00"], "totalJPY": 20000}
@@ -261,3 +261,50 @@ except ValueError:
     pass
 else:
     raise AssertionError("Empty preview accepted")
+
+
+class Party(BaseModel):
+    guests: int
+
+
+async def managed_input():
+    rows = {}
+
+    @asynccontextmanager
+    async def store(key):
+        async def load():
+            return rows.get(key)
+
+        async def save(value):
+            rows[key] = value
+
+        yield SimpleNamespace(load=load, save=save)
+
+    def preview(party, *, context):
+        return {"revision": "1", "summary": "Reserve?", "changes": {"guests": party.guests}}
+
+    @tool(id="booking.reserve", preview=preview, reconcile=lambda **_: "unknown")
+    def reserve(party: Party, *, context, revision, action_id) -> int:
+        return party.guests
+
+    @tool(id="booking.invalid", preview=preview, reconcile=lambda **_: "unknown")
+    def invalid(
+        party: Annotated[int, AfterValidator(lambda n: SimpleNamespace(guests=n))], *, context, revision, action_id
+    ) -> int:
+        raise AssertionError("Invalid input executed")
+
+    agent = Agent(tools=[reserve, invalid], storage=store, version="1")
+    try:
+        await agent.run({"name": "invalid", "args": {"party": 3}})
+    except TypeError as error:
+        assert "JSON input" in str(error)
+    else:
+        raise AssertionError("Opaque input accepted")
+    assert not rows
+    offer = await agent.run({"name": "reserve", "args": {"party": {"guests": 3}}})
+    assert offer.interrupt.preview["changes"]["guests"] == 3
+    result = await agent.thread(id=offer.thread_id).resume(action_id=offer.action_id, approved=True)
+    assert result.action_status == "completed"
+
+
+asyncio.run(managed_input())

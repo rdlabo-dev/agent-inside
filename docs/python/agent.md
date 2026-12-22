@@ -81,7 +81,7 @@ The first answer should include 19:00 and 20:00. Only 20:00 fits six.
 
 | Call | Lifetime |
 | --- | --- |
-| `agent.run` with reads only | No thread, even with storage. Pass question and answer pairs as `prior` for app history. |
+| `agent.run` with reads only | No thread, even with storage. Pass question and answer pairs as `prior` for app history. Supplying `prior` to `thread.run` returns `thread_conflict`. |
 | `thread.run` | In memory by default. Configure storage to reopen the conversation later. |
 | `agent.run` with actions available | A new thread on every call, even for a question. |
 

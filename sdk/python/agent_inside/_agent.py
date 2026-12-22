@@ -161,13 +161,15 @@ class Agent:
         from ._turn import Turn
 
         checked = []
-        for media, data in files:
+        for media, data, *name in files:
+            if name and (len(name) != 1 or not isinstance(name[0], str) or not name[0].strip()):
+                raise TypeError("Expected a filename")
             if not isinstance(media, str) or not isinstance(data, bytes):
                 raise TypeError("Expected a media type and file bytes")
             media = Turn.media_type(media)
             if not media:
                 raise ValueError("Expected a file media type")
-            checked.append((media, data))
+            checked.append((media, data, *name))
         files = tuple(checked)
         question_bytes = len((question or "").encode())
         total = 0
@@ -410,7 +412,7 @@ class Thread(_Thread):
     async def run(self, question, *, context=None, **options: Unpack[_RunOptions]):
         """Continue the conversation with the current caller’s context."""
         if "prior" in options:
-            raise TypeError("Only Agent.run accepts prior")
+            return Result("thread_conflict")
         return await self._request({"op": "run", "question": question}, context, **options)
 
 

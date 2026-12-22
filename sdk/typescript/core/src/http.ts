@@ -40,6 +40,7 @@ export async function serve(
       const status = result.finishReason === 'limit' ? 429 : result.finishReason === 'thread_conflict' ? 409 : 200;
       return Response.json(wire(result), { status, headers });
     } catch {
+      request.signal.throwIfAborted();
       return fail(500);
     }
   }

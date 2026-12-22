@@ -29,7 +29,7 @@ class _RunOptions(TypedDict, total=False):
     token_budget: int | None
     on_progress: Callable[[str], None] | None
     output: type | None
-    files: Sequence[tuple[str, bytes]]
+    files: Sequence[tuple[str, bytes] | tuple[str, bytes, str]]
     instructions: str | None
     ephemeral: dict | None
 

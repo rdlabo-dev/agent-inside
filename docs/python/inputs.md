@@ -7,7 +7,7 @@ Pass `files` or `output` to `agent.run` or `thread.run` for one turn. In the [ch
 
 ## files
 
-Pass one or more files in order. Pair each MIME type with its bytes.
+Pass one or more files in order. Pair each MIME type with its bytes. Add a third item for a filename, such as `("application/pdf", menu_pdf, "menu.pdf")`. Custom adapters receive the same two or three items. Chat Completions uses filenames for PDFs. Google receives them as display names.
 
 ```python
 await agent.run("Which dish on the menu is in this photo?", files=[

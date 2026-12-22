@@ -269,6 +269,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
         if (!actions.size && !('question' in input)) return { finishReason: 'thread_conflict', text: null };
         if (input.threadId && !storage) return { finishReason: 'thread_conflict', text: null };
         if ('question' in input) {
+          if (!model) return { finishReason: 'thread_conflict', text: null };
           const { instructions, ephemeral, tokenBudget } = options ?? {};
           const controls = { instructions, ephemeral, tokenBudget, signal, onProgress };
           if (!storage) return drive(input.question, context, controls);

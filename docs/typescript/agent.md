@@ -76,7 +76,7 @@ The first answer should include 19:00 and 20:00. Only 20:00 fits six.
 
 | Call | Lifetime |
 | --- | --- |
-| `agent.run` with reads only | No thread, even with storage. Pass question and answer pairs as `prior` for app history. |
+| `agent.run` with reads only | No thread, even with storage. Pass question and answer pairs as `prior` for app history. Supplying `prior` to `thread.run` returns `thread_conflict`. |
 | `thread.run` | In memory by default. Configure storage to reopen the conversation later. |
 | `agent.run` with actions available | A new thread on every call, even for a question. |
 
@@ -108,6 +108,6 @@ If the outcome is uncertain, [verify the original receipt](../guides/recovery.md
 
 ## async agent.handle()
 
-`return agent.handle(request, { context })` serves a Fetch request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery.
+`return agent.handle(request, { context })` serves a Fetch request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Without a model, the endpoint can resume or restore saved actions. Questions return `thread_conflict` (HTTP 409 for JSON).
 
 [TypeScript reference](../reference/@agent-inside.core.md#createagent) · [Context and history](../guides/context.md) · [Files and typed replies](inputs.md)

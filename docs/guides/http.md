@@ -12,6 +12,8 @@ Return a Fetch response from an authenticated route. For example, in Hono, use t
 app.post('/chat', c => agent.handle(c.req.raw, { context: c.get('context') }))
 ```
 
+For JSON responses, an aborted Fetch request can reject with the signal’s reason before or during dispatch. Restore a pending action before retrying a write.
+
 On Workers the `workerd` package condition selects a static Wasm import. For a manual bundle, enable that condition and include the imported `.wasm` as a compiled module.
 
 ## Python

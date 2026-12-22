@@ -95,11 +95,9 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
     const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
     if ('generate' in cmd) {
       if (output) {
-        options.responseFormat = {
-          type: 'json',
-          name: 'answer',
-          schema: jsonSchema(output, 'input') as JSONSchema7,
-        };
+        const schema = jsonSchema(output, 'input') as JSONSchema7;
+        if (schema.type !== 'object') throw new TypeError('Expected object output');
+        options.responseFormat = { type: 'json', name: 'answer', schema };
       }
       // The turn reviews one proposal at a time. Ask OpenAI to emit at most one.
       if (visible.size) options.providerOptions = { openai: { parallelToolCalls: false } };

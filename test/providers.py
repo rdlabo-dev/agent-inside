@@ -39,6 +39,8 @@ async def main():
                 for part in row["parts"]
                 if "inlineData" in part
             ] == expected_files
+            if expected_files:
+                assert body["contents"][-1]["parts"][-1]["inlineData"]["display_name"] == "menu.pdf"
             if "tools" in body:
                 fn = body["tools"][0]["functionDeclarations"][0]
                 assert fn["name"] == "tables" and "totalJPY" in fn["description"]
@@ -106,7 +108,9 @@ async def main():
             assert result.finish_reason == "error" and not calls
         expected_files = ["image/png", "audio/wav", "application/pdf"]
         result = await Agent(model=flash, tools=[tables]).run(
-            "Four?", files=[("image/png", b"photo"), ("audio/wav", b"a"), ("application/pdf", b"b")], output=Price
+            "Four?",
+            files=[("image/png", b"photo"), ("audio/wav", b"a"), ("application/pdf", b"b", "menu.pdf")],
+            output=Price,
         )
         assert result.output == {"total": 20000} and calls == [4] and result.total_tokens == 9
         assert not client.is_closed()
