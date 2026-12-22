@@ -20,7 +20,18 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 unset NODE_PATH PYTHONPATH
 packs=$(npm pack ./sdk/typescript/core ./sdk/typescript/mcp ./sdk/typescript/auth --pack-destination dist --silent)
-for pack in $packs; do cp "dist/$pack" "$tmp/"; done
+version=$(node -p "require('./package.json').version")
+for pack in $packs; do
+  tar -xOf "dist/$pack" package/package.json | node -e '
+    const pkg = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+    const version = process.argv[1];
+    if (pkg.repository?.url !== "git+https://github.com/rdlabo-dev/agent-inside.git" ||
+        pkg.version !== version ||
+        (pkg.name === "@agent-inside/mcp" && pkg.dependencies["@agent-inside/core"] !== version))
+      throw new Error("Check release metadata for " + pkg.name);
+  ' "$version"
+  cp "dist/$pack" "$tmp/"
+done
 cp -R test tsconfig.json dist/agent_inside-*.whl "$tmp/"
 node -p 'JSON.stringify({private:true,type:"module"})' > "$tmp/package.json"
 # Run the two published quickstarts outside the checkout as consumers.
@@ -36,6 +47,7 @@ node -p 'JSON.stringify({...require("./package.json"),devDependencies:require(pr
 mv package.next package.json
 npm install --ignore-scripts --no-audit --no-fund --omit=dev --save-exact zod@4.5.4
 uv pip install ./*.whl
+python -c 'from importlib.metadata import version; import sys; assert version("agent-inside") == sys.argv[1]' "$version"
 test ! -d node_modules/@modelcontextprotocol
 python -c 'from importlib.util import find_spec; assert find_spec("mcp") is None'
 test "$(node lookup.mjs)" = 20000

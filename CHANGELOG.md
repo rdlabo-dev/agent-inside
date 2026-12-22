@@ -1,183 +1,35 @@
 # Changelog
 
-## Unreleased
-
-See the [standalone migration guide](docs/migration.md).
-
-
 ## 0.3.0
 
-Use the same tools in chat and MCP. Ask what a change would do, show the
-person the exact preview to approve, then check the receipt if the connection
-drops. [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
-without a key, or run the [offline examples](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/README.md).
+Define a lookup once and call it from your app, chat or MCP. A guest can
+ask what four seats cost without changing the booking. When they request a
+change, show the exact terms for approval. If the reply gets lost, check
+the service receipt before offering another change.
 
-### Before upgrading from 0.2.0
+[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) · [Run a lookup in TypeScript or Python](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/README.md)
 
-This release breaks source and storage compatibility. For a new integration,
-start with [TypeScript](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/README.md) or
-[Python](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/python/README.md).
+### Upgrading from 0.2.0
 
-1. Stop accepting new writes on the old deployment. Finish or expire pending
-   approvals there, including delegated actions. Reconcile uncertain writes
-   against business records before retrying. A new thread cannot establish
-   whether an old write committed.
-2. Keep old snapshots separate. Start new threads in a fresh storage namespace.
-   TypeScript v1 snapshots now allow 1,024 Unicode code points per retained
-   constraint. Older readers count UTF-16 code units and may reject these
-   snapshots. Do not share the new namespace with older builds during
-   rollout or rollback. [Plan a rollback](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/history-internals.md#snapshot-compatibility).
-   Do not merge partitions by ID or strip owner fields. Authorize each thread
-   ID against the current user and resource before every use. Allocate a fresh
-   ID when ownership changes. Conversation scope is gone. OAuth scopes still apply.
-3. If you use Auth, [migrate credentials](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/sdk/typescript/auth/README.md#moving-an-existing-deployment)
-   before switching traffic. Retire the delegation endpoint, revoke old grants
-   and personal tokens, rotate the membership credential version and require
-   fresh consent. Reissue delegated tokens through the signed-in app.
-4. Upgrade the npm packages you use together to 0.3.0 with Node.js 22+.
-   Python wheels require standard CPython 3.12+ on Linux x86_64 or arm64,
-   macOS arm64 or Windows x86_64. Both SDKs include the Rust runtime.
-   Source builds require Rust Edition 2024.
+**Breaking API and storage changes.** Stop new writes on the old deployment.
+Resolve pending approvals and uncertain writes there. Start new threads in a
+separate storage namespace. Do not replay old approvals or share snapshots
+between versions. Follow the [migration guide](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/migration.md)
+before switching traffic.
 
-### Keep a conversation and approve a change
+- TypeScript now ships core, MCP and auth. Replace the NestJS and OpenTelemetry
+  integrations with host routes and progress callbacks. Upgrade the npm
+  packages you use together.
+- Python uses typed tools and the same Rust turn engine. Install the MCP extra
+  only for MCP. Check the [supported Python platforms](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/README.md#python).
+- The host supplies identity, business permissions, durable storage and receipts.
+  Use an existing OAuth issuer or authenticated app context for MCP.
 
-Configure `storage` on the agent for durable conversations. For approvals,
-use a locking store and set `version` alongside `storage` on the agent. On an unversioned agent, a standalone run keeps no history.
-Use one thread handle for follow-ups, including streamed runs. Replace
-TypeScript `startThread()` and `resumeThread(id)` with the calls below.
-Move `threadId` from SDK runs to the handle. HTTP still accepts thread IDs.
+### What to try
 
-| Task | TypeScript | Python |
-| --- | --- | --- |
-| Create an agent | `createAgent({ model, tools })` | `Agent(model, tools=tools)` |
-| Start a chat | `agent.thread()` | `agent.thread()` |
-| Reopen after authorization | `agent.thread({ id })` | `agent.thread(id=key)` |
-| Ask a follow-up | `await thread.run(message)` | `await thread.run(message)` |
-| Stream progress | `thread.runStreamed(message)` | `thread.run_streamed(message)` |
-| Restore a pending decision | `await thread.pending()` | `await thread.pending()` |
-
-Pass trusted context on each invocation. Replace standalone approval callbacks
-with an explicit decision through `thread.resume`. A changed execution contract
-returns `thread_conflict`. If a write was claimed, retry the **same decision**
-to check the receipt. Never start a second write to find out what happened.
-[TypeScript approvals](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/confirmation.md) ·
-[Python approvals](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/python/confirmation.md)
-
-### TypeScript
-
-- For server and client results, replace `'interrupt' in turn` with
-  `if (turn.interrupt)` or check `turn.finishReason === 'interrupted'`.
-  After a decision, check `turn.actionStatus === 'completed'` on the server
-  or `turn.meta.actionStatus === 'completed'` on the client before showing a save.
-
-- Import `createAgent`, `tool`, `ToolKind`, `Tools`, `Usage`, `readAgentRequest`
-  and `agentError` from `@agent-inside/core`. Replace `createStructuredAgent` and
-  `createAgentHandler` with `createAgent`. Use `agent.run(message, { output })`
-  for typed answers and `agent.handle(request)` for HTTP in place of `handleAgent`. Return
-  immediate responses in your application instead of using `immediateReply`. Remove imports from
-  `/structured`, `/experimental/*`, `/http`, `/errors` and `/presentation`.
-  [Agent API](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/api.md) · [Screen proposals](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/screen.md)
-- Pass an AI SDK model directly as `model` instead of `provider: aiSdk(model)`.
-  Upgrade to `ai@^7.1.15` and matching providers. For strict peer resolution
-  include `@ai-sdk/provider-utils@^5.0.96`. Use provider-executed hosted tools
-  only. Replace `openAICompatible`, `openRouter(key)` and `vercelGateway(key)`
-  with your own [model connection](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/providers/README.md).
-  Replace the TypeScript `reviewer` option with `decide` for routing and review and import `decisions` from `@agent-inside/core/ai-sdk`
-  in place of `aiSdkDecisions`.
-- Direct providers still work without AI SDK. Pass the result of
-  `defineProvider({ models, generate })` directly instead of calling it with
-  tiers. Declare capabilities for output caps. Supply a model ID or tier map
-  to `workersProvider(ai, gatewayId, { models })`. Set `modelInputBytes` on
-  the agent and replace Workers `deadlineMs` with per-run `limits.timeoutMs`.
-- Replace `createToolCatalog` and `definePermissions` with a tool map and
-  `enabled` predicates. Use `satisfies Tools` or `Tools<Context>`. Replace
-  `asTool` delegation with application-owned functions. For explicit kinds
-  use `ToolKind.Read`, `ToolKind.Proposal` or `ToolKind.Action`.
-  Replace `approvedAction` or static `approval: 'required'` with `preview`.
-  Keep dynamic approval rules where needed.
-- Reads are callable. For [direct actions](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/direct-tools.md),
-  import `bindTools` from `@agent-inside/core/tools`. Call named entries such
-  as `bindTools({ stock }).stock(input)`. Use `{ preview: true }` to match
-  the preview on a direct write. Projected action fields are under `output`.
-- Replace `/context`, `/context/schema`, `messageHistory` and browser
-  `history.prepare` with [app-owned dialogue or threads](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/context.md).
-  Validate client history and keep checkpoints on the server. Use
-  `pageToolResult` from `@agent-inside/core/tools` for long documents.
-- Remove `@agent-inside/nestjs`. Register your agent and MCP server as
-  NestJS providers. [Serverless example](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/examples/typescript/serverless-nestjs/README.md)
-
-### Python
-
-- Replace `openai_compatible` and the `[chat]` extra with
-  [`chat(client.chat.completions.create, model=...)`](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/python/providers/chat-completions.md).
-  Install the client separately and manage its credentials, retries, timeouts
-  and lifetime. Custom models implement `review` and can implement `classify`.
-  Keep `reviewer=` for a separate reviewer. Remove per-run `routing`.
-- Register all functions in `tools`. Move writes out of `actions` and mark them
-  with `@tool(kind=ToolKind.ACTION)` before registration. Plain functions
-  are reads. Use `ToolKind.PROPOSAL` for drafts. Replace bare `dict` return
-  annotations with a `TypedDict` or project a supported result.
-  [Python tools](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/python/tools.md)
-- Replace `stream` with `run_streamed`, `contract_version` with `version` and
-  `approve` with thread decisions. Reserve keyword-only `context` and
-  `idempotency_key` for host inputs. Store private action records securely,
-  save each change durably and preserve journal cancellation states.
-  A `cancelled` record does not prove a person declined.
-  [Store examples](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/python/store-recipes.md)
-
-### HTTP, MCP and access control
-
-- Unversioned `agent.handle(request)` now runs without saving history. Remove
-  `threadId: null` and `thread_id=False`. To keep a chat, pass a server-side
-  `session` from the first message or supply an authorized `threadId` / `thread_id`
-  to continue. Versioned agents still start a stored thread for approvals.
-  Replace reads of `X-Thread-Id` with the session ID or `meta.threadId` from
-  the successful JSON response or final SSE `reply`. Check approval permissions.
-  For separate permissions, use a message-only route and authorize
-  `thread.resume` separately. [TypeScript HTTP](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/typescript/http.md) ·
-  [Python HTTP](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/python/http.md)
-- Use `createAgentClient` from `@agent-inside/core/client` for content negotiation. Rename the TypeScript
-  `client.send` option `context` to `body`. Validate extra fields from
-  `readAgentRequest(request)` and derive private context on the server.
-  Read `meta.actionStatus` for localized decisions. HTTP clients no longer
-  receive `meta.checkpoint` or `meta.budget`.
-- Declare `enabled` on every MCP tool. Configure rate limiting or enforce it
-  upstream. Key TypeScript `toolMetadata` by tool object and Python
-  `tool_metadata` by function. Put titles on tools. For legacy clients
-  consuming paged arrays, scalars or unions, read `structuredContent.result`.
-- Use `preview` for approval-only displays. To allow chat estimates, provide
-  `previewInChat: quote` or `preview_in_chat=quote` and check the fields
-  are safe to share. Chat estimates inherit action access. Register an
-  independent read for different access or for MCP estimates.
-- MCP writes require a preview and host approval. Match the exact offer,
-  authenticated resource and expiry, then consume the decision atomically.
-  In TypeScript implement `consumeApproval({ key, name, input, preview })`.
-  Omit it for read-only access. In Python install the `mcp` extra, pass the
-  same tools to chat and MCP and set `version`. Supply `consume_approval`
-  for one-time approval or use `operation` with a host-issued ID and journal
-  to recover writes after a lost response.
-  [TypeScript MCP](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/sdk/typescript/mcp/README.md) · [Python MCP](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/python/mcp.md)
-- Pass `createAuth()` directly as `auth` to `createMcpServer`. Build
-  `context(grant)` from current membership and selected `resourceIds`.
-  Remove Core `/access` and `scopeGrant`. Auth handles scope checks.
-  Replace `tokens.issue` with host-controlled `canIssueTokens: true`.
-  Token listings omit `principal`, `credentialVersion` and `resource`.
-  Move account UI, issuer and storage into the application. For Workers,
-  [connect an existing issuer](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/sdk/typescript/auth/README.md#cloudflare-workers)
-  with `createAuth({ resource, oauth: cloudflare({ issuer, binding }), authorize })`.
-
-### Limits and observability
-
-- Replace SDK budgets and `maxTokens` / `max_tokens` with the remaining
-  allowance for each run in `limits.tokenBudget` or `limits["token_budget"]`.
-  Move Python `max_steps` into `limits`. The app owns balances and reservations.
-  Remove model rates. Read `result.usage` after each run, including Python
-  `result.usage.total_tokens` and `result.usage.cost` in place of top-level fields. Missing charges stay
-  unknown. [Usage accounting](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/architecture.md#account-for-usage-across-requests)
-- Runs, events and usage records share one run ID. For OpenTelemetry use
-  `gen_ai.invoke_agent.duration` and `gen_ai.execute_tool.duration` in seconds
-  instead of `agent.duration`. Read token counts from spans instead of
-  `agent.tokens`.
+- [Connect a model](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/models.md) for generation and review. Send files and request a typed reply.
+- [Draft a change](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/drafts.md) in an existing form. Review the edited values without another model call.
+- [Expose selected tools over MCP](https://github.com/rdlabo-dev/agent-inside/blob/v0.3.0/docs/mcp.md) and collect approval in your app.
 
 [Compare changes](https://github.com/rdlabo-dev/agent-inside/compare/v0.2.0...v0.3.0)
 

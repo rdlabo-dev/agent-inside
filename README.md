@@ -8,7 +8,7 @@ Let users preview changes and approve exactly what gets saved.
 
 [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) · [TypeScript quickstart](docs/README.md#typescript) · [Python quickstart](docs/README.md#python)
 
-This branch is a development build. [Build locally](BUILD.md) or [review migration differences](docs/migration.md).
+Upgrading from 0.2? [Resolve pending changes before switching storage](docs/migration.md).
 
 [Try one lookup in your app, chat and MCP](docs/README.md#compare-chat-and-mcp-offline) without a model key or server.
 

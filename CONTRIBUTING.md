@@ -25,3 +25,11 @@ Both local development and CI use `./check.sh`. It checks formatting, lint rules
 ## Playground development
 
 Run `./setup.sh` from the root, then `cd playground && npm ci && npm test && npm start`. Use `npm run chatgpt` only when testing the local sign-in path. Use mock data for standard tests.
+
+## Prepare a release
+
+Use one version for the root, npm workspaces, MCP's core dependency, Python and Rust. Update both npm lockfiles and Cargo.lock. Add a matching `## X.Y.Z` section to CHANGELOG.md. The section becomes the GitHub release body, so link to files at the release tag.
+
+Before tagging, run the [build and installed-package checks](BUILD.md#build-and-check) and verify the Playground. Check [npm](https://docs.npmjs.com/trusted-publishers/) for each package and [PyPI](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) for `agent-inside`. The publisher must match `rdlabo-dev/agent-inside`, workflow `release.yml`, with environment `pypi` only for Python. Local checks cannot verify registry permissions.
+
+Pushing `vX.Y.Z` for the reviewed commit on main starts [publication](.github/workflows/release.yml). It builds four wheels and three npm archives, publishes to npm then PyPI, tests public installs and creates the GitHub release. If interrupted, check the published digests before retrying. The workflow rejects conflicting files.
