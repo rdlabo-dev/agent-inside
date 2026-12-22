@@ -1,3 +1,4 @@
+import { bookingTests } from './booking.test.js';
 import { loadPyodide } from 'pyodide';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -188,4 +189,23 @@ test('Python live bridge uses SDK-selected tools, evidence and review criteria',
   } finally {
     session.close();
   }
+});
+
+bookingTests(t => {
+  const session = create('tables');
+  t.after(() => session.destroy());
+  return demoSession(demos.restaurant, null, async (question, call) =>
+    JSON.parse(await session.ask(question, JSON.stringify(call))),
+  );
+});
+
+test('live Python Restaurant only offers table lookup to the model', async t => {
+  trackDeadlines(t);
+  const session = create('tables', async () => JSON.stringify({ value: { text: 'No action.' }, tokens: 1 }));
+  t.after(() => session.destroy());
+  const trace = JSON.parse(await session.ask('Change my booking to four.'));
+  assert.deepEqual(
+    trace.model.map(tool => tool.name),
+    ['tables'],
+  );
 });

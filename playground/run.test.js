@@ -1,6 +1,7 @@
+import { bookingTests } from './booking.test.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { run } from './run.js';
+import { createSession, run } from './run.js';
 import { partySize } from './guests.js';
 
 test('scripted input only accepts unambiguous party sizes', () => {
@@ -115,6 +116,11 @@ test('the displayed TypeScript files type-check together for all demos', async t
     const dir = mkdtempSync('check-' + id + '-');
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     copyFileSync(demo.source + '.js', dir + '/tools.ts');
+    if (id === 'restaurant') {
+      const path = dir + '/booking.ts';
+      writeFileSync(path, setupExample('agent', 'ts', id, true));
+      sources.push(path);
+    }
     for (const file of ['agent', 'mcp']) {
       const path = dir + '/' + file + '.ts';
       writeFileSync(path, setupExample(file, 'ts', id));
@@ -140,7 +146,6 @@ test('the displayed TypeScript files type-check together for all demos', async t
 });
 
 test('walkthrough uses thread history, rejects blue, and blocks writes and over-budget turns', async () => {
-  const { createSession } = await import('./run.js');
   const session = createSession('walkthrough');
   const first = await session.ask('Check red');
   assert.deepEqual(
@@ -173,7 +178,6 @@ test('walkthrough uses thread history, rejects blue, and blocks writes and over-
 });
 
 test('shared session can read both authorized tools', async () => {
-  const { createSession } = await import('./run.js');
   const session = createSession('shared');
   assert.deepEqual((await session.ask('Stock red')).result, { sku: 'red', count: 12 });
   assert.deepEqual((await session.ask('Shortage blue')).result, { sku: 'blue', missing: 12 });
@@ -358,4 +362,22 @@ test('walkthrough commands remain ordinary SKUs outside the walkthrough', async 
     assert.equal(trace.result.count, 0);
     assert.equal(trace.reviews[0].state.proposal.calls[0].name, 'stock');
   }
+});
+
+bookingTests(() => createSession('restaurant'));
+
+test('live Restaurant only offers table lookup to the model', async () => {
+  const session = createSession('restaurant', {
+    async doGenerate() {
+      return {
+        content: [{ type: 'text', text: 'No action.' }],
+        usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+      };
+    },
+  });
+  const trace = await session.ask('Change my booking to four.');
+  assert.deepEqual(
+    trace.model.map(tool => tool.name),
+    ['tables'],
+  );
 });

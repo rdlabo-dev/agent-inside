@@ -67,8 +67,32 @@
     <div [hidden]="mcp()" class="conversation">
       <div #log role="log" class="flex-1 overflow-auto px-5 py-1 max-sm:px-3">
         @for (turn of turns(); track turn) {
-          <div class="user">{{ turn.question }}</div>
-          <div class="reply"><strong>Agent Inside</strong><p>{{ turn.message ? t(turn.answer) : turn.answer }}</p></div>
+          <div class="user">{{ turn.trace?.booking ? t(turn.question) : turn.question }}</div>
+          <div class="reply"><strong>Agent Inside</strong><p>{{ turn.message ? t(turn.answer) : turn.answer }}</p>
+            @if (turn.trace?.booking; as booking) {
+              @if (turn.trace?.finishReason === 'interrupted') {
+                <div class="offer">
+                  @if (booking.previous) { <small>{{ t('Simulated price change') }}</small> }
+                  <table>
+                    <thead><tr><th></th>
+                      <th scope="col">{{ t(booking.previous ? 'Previously shown' : 'Current') }}</th>
+                      <th scope="col">{{ t(booking.previous ? 'New offer' : 'Proposed') }}</th>
+                    </tr></thead>
+                    <tbody>
+                      <tr><th scope="row">{{ t('Guests') }}</th><td>{{ booking.previous ? booking.to : booking.from }}</td><td>{{ booking.to }}</td></tr>
+                      <tr><th scope="row">{{ t('Total') }}</th><td>${{ booking.previous ?? booking.saved.total }}</td><td>${{ booking.total }}</td></tr>
+                    </tbody>
+                  </table>
+                  @if ($last && deciding()) {
+                    <div class="decisions" [class.renewed]="booking.previous">
+                      <button matButton="filled" type="button" [disabled]="!!pending()" (click)="ask('Approve', turn.trace?.actionId)">{{ t('Approve') }}{{ booking.previous ? ' $' + booking.total : '' }}</button>
+                      <button matButton="text" type="button" [disabled]="!!pending()" (click)="ask('Decline', turn.trace?.actionId)">{{ t('Decline') }}</button>
+                    </div>
+                  }
+                </div>
+              }
+            }
+          </div>
         }
         @if (pending()) {
           <div class="user">{{ pending() }}</div>
@@ -81,8 +105,8 @@
       </div>
       <div class="px-3 pt-2 max-sm:px-1">
         <div class="suggestions flex gap-2 mb-2 max-sm:gap-1">
-          @for (suggestion of deciding() ? ['Decline'] : demo().suggestions; track suggestion) {
-            <button type="button" [disabled]="!!pending()" (click)="active() === 'Mock model' ? ask(suggestion) : draft().value.set(suggestion)">
+          @for (suggestion of suggestions(); track suggestion) {
+            <button type="button" [disabled]="!!pending()" (click)="active() === 'Mock model' ? ask(suggestion === 'Change booking' ? bookingRequest : suggestion) : draft().value.set(suggestion)">
               <app-icon [name]="demo().icon" />{{ t(suggestion) }}
             </button>
           }

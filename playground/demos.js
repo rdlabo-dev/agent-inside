@@ -4,6 +4,8 @@ import { tools as restaurant } from './tables.js';
 import { tools as inventory } from './stock.js';
 import { partySize } from './guests.js';
 
+export const bookingRequest = 'Change my booking to four.';
+
 const checkStock = { wrongSku: 'blue' };
 const walkthroughSteps = {
   'Check red': checkStock,
@@ -16,17 +18,54 @@ const walkthroughSteps = {
 
 export function demoSession(demo, provider, run) {
   if (provider && demo === demos.walkthrough) throw Error('Scripted walkthrough only');
-  let stockAnswer,
-    awaitingDecision = false;
+  let stockAnswer, pending;
+  let changed = false;
+  let saved = false;
+  let busy = false;
   return {
     /** @returns {Promise<import('./src/trace').Trace | null>} */
-    async ask(question) {
+    async ask(question, actionId = '') {
       if (provider) return run(question, {});
-      if (awaitingDecision && question !== 'Decline') return null;
-      const call = awaitingDecision ? { decline: true } : demo.parse(question);
+      if (busy || (actionId && actionId !== pending?.actionId)) return null;
+      let call;
+      if (pending) {
+        const approved = question === 'Approve';
+        if (question !== 'Decline' && !approved) return null;
+        if (pending.booking && !actionId) return null;
+        if (approved && !pending.booking) return null;
+        call = { ...pending, approved, reprice: approved && !changed };
+      } else {
+        call = demo.parse(question);
+        if (saved && call?.name === 'update') return null;
+      }
       if (!call || (call.needsStock && !stockAnswer)) return null;
-      const trace = await run(question, call.needsStock ? { ...call, stockAnswer } : call);
-      awaitingDecision = trace.finishReason === 'interrupted';
+      busy = true;
+      let trace;
+      try {
+        trace = await run(question, call.needsStock ? { ...call, stockAnswer } : call);
+      } finally {
+        busy = false;
+      }
+      if (call.reprice) changed = true;
+      if (trace.booking) {
+        saved = trace.actionStatus === 'completed';
+        if (pending) trace.args = pending.args;
+        const offer = trace.result?.changes;
+        trace.booking.total = offer?.total.after ?? trace.booking.saved.total;
+        if (offer) {
+          trace.booking.previous = pending?.booking?.total;
+          trace.booking.from = offer.guests.before;
+          trace.booking.to = offer.guests.after;
+          trace.answer =
+            trace.booking.previous === undefined
+              ? `Your booking will change from ${offer.guests.before} to ${offer.guests.after} guests.`
+              : 'The price has changed since you reviewed this booking. Your booking is still unchanged.';
+        }
+      }
+      pending =
+        trace.finishReason === 'interrupted'
+          ? { actionId: trace.actionId, name: call.name, args: trace.args, booking: trace.booking }
+          : undefined;
       if (trace.finishReason === 'limit')
         trace.answer = call.exhausted ? 'Token budget exhausted.' : 'Request limit reached.';
       if (demo === demos.walkthrough && call.name === 'reserve' && trace.result?.changes) {
@@ -47,10 +86,11 @@ export const demos = {
     question: 'A table for four tonight?',
     placeholder: 'Ask for a table for 4…',
     prompt: 'How many guests are joining us tonight?',
-    hint: 'This demo only checks availability tonight. Try “4 guests”.',
+    hint: 'Try “4 guests”.',
     suggestions: ['2 guests', '5 guests', '8 guests'],
     icon: 'guests',
     parse(text) {
+      if (text === bookingRequest) return { name: 'update', args: { guests: 4 } };
       const guests = partySize(text);
       return guests ? { name: this.source, args: { guests } } : null;
     },

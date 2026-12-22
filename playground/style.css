@@ -262,3 +262,17 @@ header:has(.ui-language) { flex-wrap: wrap; font-size: 1rem }
   header .ui-language { max-width: 5.5rem }
   .inspect .bar { height: auto }
 }
+
+.offer { margin-top:10px; padding:12px; border-radius:16px; background:var(--container); font-size:.875rem }
+.offer small { color:var(--accent); font-weight:600 }
+.offer table { width:100%; text-align:right; font-variant-numeric:tabular-nums }
+.offer th, .offer td { padding:4px; overflow-wrap:anywhere }
+.offer th { font-weight:500; text-align:inherit }
+.offer tbody th { text-align:left }
+.offer tbody tr:last-child { border-top:1px solid var(--line) }
+.offer td:last-child { color:var(--accent); font-weight:650 }
+
+/* A repeated click must miss the new offer, even after the log scrolls. */
+.decisions { display:flex; flex-wrap:wrap; gap:4px; width:49%; margin-top:8px }
+.decisions.renewed { margin-left:auto; justify-content:flex-end }
+.decisions button { max-width:100%; padding-inline:12px; overflow-wrap:anywhere }

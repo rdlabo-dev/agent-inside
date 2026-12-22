@@ -1,7 +1,52 @@
 export const files = ['tools', 'agent', 'mcp'] as const;
 export type FileName = (typeof files)[number];
 
-export function setupExample(file: Exclude<FileName, 'tools'>, language: 'ts' | 'py', demo: string) {
+export function setupExample(file: Exclude<FileName, 'tools'>, language: 'ts' | 'py', demo: string, booking = false) {
+  if (booking && file === 'agent') {
+    if (language === 'py')
+      return `from agent_inside import Agent
+from tools import Booking, tools, update
+
+
+async def change(model, store, confirm):
+    booking = Booking()
+    agent = Agent(model, tools=[*tools, update], storage=store, version="1")
+    thread = agent.thread()
+    result = await thread.run("Change my booking to four.", context=booking)
+    while result.interrupt:
+        approved = await confirm(result.interrupt.preview)
+        if approved and booking.version == 1:
+            booking.change_price()  # Simulate a new price once.
+        result = await thread.resume(
+            action_id=result.action_id, approved=approved, context=booking
+        )
+    return result
+`;
+    return `import { createAgent, type ThreadStorage } from '@agent-inside/core';
+import type { LanguageModelV4 } from '@ai-sdk/provider';
+import { createBooking, tools } from './tools';
+
+export async function change(model: LanguageModelV4, storage: ThreadStorage,
+  confirm: (offer: unknown) => Promise<boolean>) {
+  const booking = createBooking();
+  const agent = createAgent({
+    model, tools: { ...tools, update: booking.update }, storage, version: '1',
+  });
+  const thread = agent.thread();
+  let result = await thread.run('Change my booking to four.');
+  let changed = false;
+  while (result.interrupt) {
+    const approved = await confirm(result.interrupt);
+    if (approved && !changed) {
+      booking.changePrice(); // Simulate a new price once.
+      changed = true;
+    }
+    result = await thread.resume({ actionId: result.actionId, approved });
+  }
+  return result;
+}
+`;
+  }
   if (language === 'py') {
     if (file === 'agent')
       return `from agent_inside import Agent

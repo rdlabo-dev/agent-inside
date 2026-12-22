@@ -1,3 +1,4 @@
+import { createBooking } from './tables.js';
 import { createAgent } from '@agent-inside/core';
 import { demoSession, demos } from './demos.js';
 
@@ -73,7 +74,7 @@ export function createSession(id, provider) {
       return result;
     },
   };
-  // The walkthrough only permits declining the displayed reservation.
+  const booking = id === 'restaurant' && !provider ? createBooking() : undefined;
   const rows = new Map();
   let tail = Promise.resolve();
   const storage = {
@@ -87,17 +88,17 @@ export function createSession(id, provider) {
   };
   const agent = createAgent({
     model,
-    tools: demo.tools,
-    ...(id === 'walkthrough' ? { storage, version: '1' } : {}),
+    tools: booking ? { ...demo.tools, update: booking.update } : demo.tools,
+    ...(booking || id === 'walkthrough' ? { storage, version: '1' } : {}),
   });
   const thread = agent.thread();
-  let actionId;
   return demoSession(demo, provider, async (question, call) => {
     const trace = { model: [], reviews: [], events: [] };
     turn = { trace, question, ...call, attempt: 0 };
     const start = performance.now();
-    const result = call.decline
-      ? await thread.resume({ actionId, approved: false })
+    if (call.reprice) booking.changePrice();
+    const result = call.actionId
+      ? await thread.resume({ actionId: call.actionId, approved: call.approved })
       : await thread.run(question, {
           context: demo.context,
           tokenBudget: call.exhausted ? 0 : 12000,
@@ -105,7 +106,6 @@ export function createSession(id, provider) {
           onProgress: stage => trace.events.push({ type: stage + '.started' }),
         });
     if (result.interrupt) {
-      actionId = result.actionId;
       const { summary, changes } = result.interrupt;
       trace.result = { summary, changes };
       trace.events.push({ type: 'approval.required', name: call.name });
@@ -114,6 +114,9 @@ export function createSession(id, provider) {
     trace.events.push({ type: 'run.completed', totalTokens, durationMs: performance.now() - start });
     return {
       ...trace,
+      actionId: result.actionId,
+      actionStatus: result.actionStatus,
+      booking: call.name === 'update' ? booking.snapshot() : undefined,
       answer: result.text ?? 'No action taken.',
       finishReason: result.finishReason,
       usage: { totalTokens },
