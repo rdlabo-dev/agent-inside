@@ -9,9 +9,9 @@ def render(obj, prefix=""):
     if not obj.docstring or not obj.docstring.value.strip():
         raise ValueError(f"Missing docstring for {obj.path}")
     signature = obj.signature().replace(": Unpack[_RunOptions]", "")
-    kind = "Async signature" if "async" in obj.labels else "Signature"
-    print(f"\n### `{prefix}{obj.name}`\n\n{obj.docstring.value}\n")
-    print(f"**{kind}**\n\n```text\n{prefix}{signature}\n```")
+    keyword = "async " if "async" in obj.labels else ""
+    print(f"\n### `{keyword}{prefix}{obj.name}`\n\n{obj.docstring.value}\n")
+    print(f"```text\n{prefix}{signature}\n```")
 
 
 def methods(cls, prefix):

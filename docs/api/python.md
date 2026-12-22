@@ -8,29 +8,23 @@
 
 Create a chat agent with a model, or supply actions, storage and a version for model-free proposals.
 
-**Signature**
-
 ```text
 Agent(model=None, *, reviewer=None, tools=(), storage=None, version=None)
 ```
 
-### `agent.run`
+### `async agent.run`
 
 Run one turn with optional prior question and answer pairs. Pass trusted application state in context.
 
 Without a model, pass a dictionary with `name` and `args` in place of the question to propose an action.
 
-**Async signature**
-
 ```text
 agent.run(question, *, context=None, prior=None, **options)
 ```
 
-### `agent.handle`
+### `async agent.handle`
 
 Serve an ASGI chat request using context from the host.
-
-**Async signature**
 
 ```text
 agent.handle(scope, receive, send, *, context=None, token_budget=None, instructions=None, ephemeral=None)
@@ -40,8 +34,6 @@ agent.handle(scope, receive, send, *, context=None, token_budget=None, instructi
 
 Start a conversation or open a saved thread by ID. Without a model, an existing ID is required.
 
-**Signature**
-
 ```text
 agent.thread(*, id=None)
 ```
@@ -49,8 +41,6 @@ agent.thread(*, id=None)
 ### `Interrupt`
 
 Show the preview to the person deciding whether to approve the change.
-
-**Signature**
 
 ```text
 Interrupt(preview: dict, expires_at: int)
@@ -60,8 +50,6 @@ Interrupt(preview: dict, expires_at: int)
 
 Inspect finish_reason before using output. Restore the thread if the outcome is unknown.
 
-**Signature**
-
 ```text
 Result(finish_reason: str, text: str | None = None, thread_id: str | None = None, interrupt: Interrupt | None = None, action_id: str | None = None, action_status: str | None = None, total_tokens: int | None = None, output: object = None)
 ```
@@ -69,8 +57,6 @@ Result(finish_reason: str, text: str | None = None, thread_id: str | None = None
 ### `tool`
 
 Wrap a read or declare an approval-only action with a preview.
-
-**Signature**
 
 ```text
 tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None)
@@ -80,31 +66,25 @@ tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None)
 
 Use the object returned by `agent.thread()`. Chat supports `run`. Actions support `resume` and `restore`.
 
-### `thread.run`
+### `async thread.run`
 
 Continue the conversation with the current caller’s context.
-
-**Async signature**
 
 ```text
 thread.run(question, *, context=None, **options)
 ```
 
-### `thread.resume`
+### `async thread.resume`
 
 Apply a human decision to the pending action identified by action_id.
-
-**Async signature**
 
 ```text
 thread.resume(*, action_id, approved, context=None)
 ```
 
-### `thread.restore`
+### `async thread.restore`
 
 Recover a saved action and reconcile an uncertain outcome before retrying.
-
-**Async signature**
 
 ```text
 thread.restore(*, context=None)
@@ -127,8 +107,6 @@ ephemeral: dict | None
 
 Expose enabled tools to allowed hosts. Supply storage and human approval for actions.
 
-**Signature**
-
 ```text
 create_mcp_server(name, *, version, tools, allowed_hosts, context=None, auth=None, token_verifier=None, storage=None, approve=None)
 ```
@@ -136,8 +114,6 @@ create_mcp_server(name, *, version, tools, allowed_hosts, context=None, auth=Non
 ### `register_tools`
 
 Install the tool handlers on a host's server before connecting a transport.
-
-**Signature**
 
 ```text
 register_tools(server: Server, *, tools, context=None, storage=None, approve=None)
@@ -149,8 +125,6 @@ register_tools(server: Server, *, tools, context=None, storage=None, approve=Non
 
 Adapt an async chat completion function for the selected model.
 
-**Signature**
-
 ```text
 chat(create, *, model)
 ```
@@ -158,8 +132,6 @@ chat(create, *, model)
 ### `decision`
 
 Review text proposals with an OpenAI-compatible Decisions resource.
-
-**Signature**
 
 ```text
 decision(resource, *, model)
@@ -171,8 +143,6 @@ Bind a caller-owned OpenAI-compatible client without requiring Decisions support
 
 Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
 
-**Signature**
-
 ```text
 create_openai(client)
 ```
@@ -182,8 +152,6 @@ create_openai(client)
 Bind an async Google Gen AI client. The caller owns its lifetime.
 
 Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
-
-**Signature**
 
 ```text
 create_google(client)
