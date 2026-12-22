@@ -1,6 +1,6 @@
 # One lookup in your app, chat and MCP
 
-Start with a local price calculation. Neither example needs a model key, a server or a source checkout.
+Calculate the price of dinner for four. Start locally without a model key, a server or a source checkout. Then reuse `total` in chat or MCP.
 
 ## Wrap your own function
 
@@ -49,6 +49,66 @@ print(total(4))
 
 Both print **20000**. Call the tool like any function. For a private read, derive the permission from authenticated host context on every call. The [TypeScript](../test/tools.ts) and [Python](../test/tools.py) examples also remove a private note through the public result type.
 
+## Ask in chat
+
+Append the example for your language to the lookup file. This step uses a paid model. Set `OPENAI_API_KEY` on your server. To stay offline, [run the comparison](#compare-chat-and-mcp-offline).
+
+**TypeScript** · `npm install @ai-sdk/openai@4`
+
+```js
+import { createAgent } from '@agent-inside/core'
+import { openai } from '@ai-sdk/openai'
+
+const agent = createAgent({ model: openai('gpt-4.1'), tools: { total } })
+const reply = await agent.run('What would dinner for four cost in yen?')
+if (reply.finishReason !== 'completed') throw new Error(reply.finishReason)
+console.log(reply.text)
+```
+
+**Python** · `python -m pip install openai`
+
+```python
+import asyncio
+from openai import AsyncOpenAI
+from agent_inside import Agent
+from agent_inside.providers import create_openai
+
+async def main():
+    async with AsyncOpenAI() as client:
+        openai = create_openai(client)
+        agent = Agent(openai("gpt-4.1"), tools=[total])
+        reply = await agent.run("What would dinner for four cost in yen?")
+        if reply.finish_reason != "completed":
+            raise RuntimeError(reply.finish_reason)
+        print(reply.text)
+
+asyncio.run(main())
+```
+
+Run the file again. The answer should quote ¥20,000. The model chooses the wording. For follow-ups, start with `thread = agent.thread()` and use `await thread.run(question)` for every turn. In Python, keep these calls inside the client block. Add storage to reopen a thread across requests.
+
+## Expose the same lookup over MCP
+
+You can skip the chat step. For this public price, add `enabled: true` inside `tool({ ... })` or change `@tool()` to `@tool(enabled=True)`. Private tools need a permission check against the authenticated caller. Append the server setup to the lookup file.
+
+**TypeScript** · `npm install @agent-inside/mcp@0.3.0`
+
+```js
+import { createMcpServer } from '@agent-inside/mcp'
+
+const server = createMcpServer({ name: 'dinner', version: '1', tools: { total } })
+```
+
+**Python** · `python -m pip install "agent-inside[mcp]==0.3.0"`
+
+```python
+from agent_inside.mcp import create_mcp_server
+
+app = create_mcp_server("dinner", version="1", tools=[total], allowed_hosts=["example.org"])
+```
+
+This creates a Fetch handler (`server.handle`) or an ASGI app. Replace the example host with your own in Python. [Authenticate requests](mcp.md) before serving the endpoint. An MCP client can call `total` with `{"guests": 4}` to get the same price of ¥20,000.
+
 ## Compare chat and MCP offline
 
 In a source checkout, [build the SDKs](../BUILD.md#build-and-check) and run either command. For a browser demo, [open the Playground](../playground/README.md).
@@ -62,13 +122,9 @@ For four guests, all three paths return **19:00 and 20:00, ¥20,000**. Change th
 
 Only the model is scripted. [TypeScript](../test/lookup.mjs) and [Python](../test/lookup.py) call the tool directly, run the agent and connect a local MCP client. MCP requires an explicit `enabled` policy. Use `true` (Python `True`) only for public data.
 
-## Continue a conversation
-
-Use `agent.run(question)` for a single question. For follow-ups, start with `thread = agent.thread()` and call `await thread.run(question)` for every turn. Add storage to reopen a thread across requests.
-
 ## Approve and recover a change
 
-Start with the [TypeScript](../test/booking.ts) or [Python](../test/booking.py) booking service. Reuse the quote for estimates and approval. A preview is side-effect free. Bind the store to the signed-in guest and selected booking. Follow the [thread examples](../BUILD.md#from-a-question-to-a-confirmed-change) and [host guarantees](../BUILD.md#what-the-host-guarantees).
+Start with the [TypeScript](../test/booking.ts) or [Python](../test/booking.py) booking service. Reuse the quote for estimates and approval. A preview is side-effect free. Bind the store to the signed-in guest and selected booking. Follow the [approval and recovery examples](drafts.md#from-a-question-to-a-confirmed-change) and [host guarantees](drafts.md#what-the-host-guarantees).
 
 The thread ID identifies the conversation. The action ID identifies one proposal. Keep the ID shown with the offer and send it back with the decision. A revised offer has a new ID. After a completed change, use the SDK result’s `actionId` (Python `action_id`) to find the service receipt, even after reopening the thread before the next turn.
 
@@ -76,7 +132,7 @@ The [restart tests](../test/journey.py) stop the app before and after a write, t
 
 ## Use your existing server
 
-For a Hono app on Workers, mount the agent inside the authenticated route. For example, with the public lookup above, use `app.post('/chat', c => agent.handle(c.req.raw))`. The `workerd` package condition selects a static Wasm import. If you bundle manually, enable that condition and include the imported `.wasm` as a compiled module.
+For a Hono app on Workers, mount the agent inside the authenticated route. With the chat agent above, use `app.post('/chat', c => agent.handle(c.req.raw))`. The `workerd` package condition selects a static Wasm import. If you bundle manually, enable that condition and include the imported `.wasm` as a compiled module.
 
 Send JSON by POST. Request `text/event-stream` for progress events. The handler uses `Accept` weights, defaults to JSON and returns 406 before running the agent if neither format is acceptable.
 

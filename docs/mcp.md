@@ -1,8 +1,6 @@
 # Protect a tool and request a change
 
-Start with the [read-only server](../README.md#one-lookup-three-ways-to-use-it). Supply a trusted host context for each call. If your app already verifies callers, pass that context directly and skip the OAuth setup.
-
-For TypeScript, run `npm install @agent-inside/mcp@0.3.0`. For Python, run `python -m pip install "agent-inside[mcp]==0.3.0"`.
+Start with the [read-only server](README.md#expose-the-same-lookup-over-mcp). Supply a trusted host context for each call. If your app already verifies callers, pass that context directly and skip the OAuth setup.
 
 ## Use an existing OAuth issuer
 
@@ -69,7 +67,7 @@ To recover, use `createAgent({ tools, storage, version }).thread({ id: threadId 
 
 The host must record the thread ID before waiting, present the complete offer in a trusted UI and return a boolean for that specific authenticated user's decision. Never accept an approval flag in MCP arguments. No model runs in this path. A decline returns a declined receipt. An approved change rechecks permission, revision, terms and expiry and saves the claim before dispatch. Only status and public receipt text cross MCP.
 
-On an error or disconnect, **do not issue another tools/call**. Reopen the recorded thread using the [host's agent](../BUILD.md#from-a-question-to-a-confirmed-change). A changed quote needs a new decision. A lost reply needs a receipt lookup. An unresolved write must remain blocked. A new MCP call creates a separate offer. No MCP client response, including elicitation alone, counts as identity-bound approval. The host owns confirmation and recovery.
+On an error or disconnect, **do not issue another tools/call**. Reopen the recorded thread using the [host's agent](drafts.md#from-a-question-to-a-confirmed-change). A changed quote needs a new decision. A lost reply needs a receipt lookup. An unresolved write must remain blocked. A new MCP call creates a separate offer. No MCP client response, including elicitation alone, counts as identity-bound approval. The host owns confirmation and recovery.
 
 ## Add tools to an existing server
 

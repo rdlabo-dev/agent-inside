@@ -17,39 +17,9 @@ cargo install wasm-bindgen-cli --version 0.2.105 --locked
 
 Use `./build.sh` after editing sources. The checks pack the three npm packages, install the core tarball and Python wheel in a temporary project, and call the same functions before adding MCP. They then install the MCP and auth tarballs and the wheel extra, type-check the public declarations and run the SDK journeys there. Package installation can access npm and PyPI. The agent loads the extension on its first turn. TypeScript loads the newly compiled Wasm only when running a turn. Test model calls and official MCP clients run locally without an API key or listener.
 
-## One read used three ways
+## Check the same read across entry points
 
-The complete definitions are in [test/tools.ts](test/tools.ts) and [test/tools.py](test/tools.py). Both publish the times as an array and the total as an integer. The private note is excluded by the output contract. Keep the output contract explicit and JSON-compatible.
-
-```ts
-import { createAgent } from '@agent-inside/core'
-import { createMcpServer } from '@agent-inside/mcp'
-import { tables } from './test/tools.ts'
-
-const tools = { tables }
-const available = await tables({ guests: 4 })
-const agent = createAgent({ model, tools })
-const answer = await agent.run('A table for four tonight?')
-const mcp = createMcpServer({ name: 'venue', version: '1', tools })
-```
-
-Supply an AI SDK `LanguageModelV4` implementation with function calling. By default the same model reviews calls. See [review options](docs/models.md#choose-a-separate-reviewer). See [test/agent.mjs](test/agent.mjs) for the offline example.
-
-```python
-from agent_inside import Agent
-from agent_inside.mcp import create_mcp_server
-from agent_inside.providers import create_openai
-from test.tools import tables
-
-tools = [tables]
-available = tables(4)
-openai = create_openai(client)
-agent = Agent(model=openai(model_id), tools=tools)
-answer = await agent.run("A table for four tonight?")
-mcp = create_mcp_server("venue", version="1", tools=tools, allowed_hosts=["demo.test"])
-```
-
-Pass your OpenAI client to `create_openai` or your async Google Gen AI client to `create_google`. See [test/providers.py](test/providers.py). MCP is an optional Python dependency.
+[Run the offline comparison](docs/README.md#compare-chat-and-mcp-offline). The [TypeScript](test/tools.ts) and [Python](test/tools.py) fixtures expose available times and the total price. The private note must stay out of the result. The [TypeScript](test/providers.mjs) and [Python](test/providers.py) transport tests exercise provider requests locally.
 
 ### Protocol boundaries
 
@@ -58,76 +28,9 @@ Pass your OpenAI client to `create_openai` or your async Google Gen AI client to
 - [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) is optional. The tool predicate checks app permissions only. For OAuth-protected deployments the host must implement resource metadata and challenges, verify the token and audience, enforce scopes and derive context from that identity. Never forward the bearer token to tools. The local tests exercise discovery and revocation with test verifiers. See [MCP authorization](docs/mcp.md).
 - [AI SDK V4](https://ai-sdk.dev/providers/community-providers/custom-providers) and [Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) supply non-streaming model responses. Validate generated arguments locally. A truncated review cannot authorize a call. The app owns provider credentials and the connection.
 
-## From a question to a confirmed change
+## Approval and recovery
 
-| Goal | Entry point | What gets saved |
-| --- | --- | --- |
-| Ask once with read-only tools | `agent.run(question)` | No thread, even with storage configured |
-| Keep talking | `thread.run(question)` | Conversation in memory, or in the configured store |
-| Serve chat over HTTP | `agent.handle(...)` | A conversation when storage is configured |
-| Propose an [edited form](docs/drafts.md) | `actions.run({ name, args })` on a model-free agent | A new thread for the proposal |
-
-An agent with change tools requires storage and a contract version. Even a question sent through its `agent.run()` starts a new thread so approval and recovery can survive a restart.
-
-Use `preview` for confirmation only. Choose `previewInChat` (Python `preview_in_chat`) when the model may also see the estimate. Both return a `revision` that identifies the target and its current state. The runtime keeps it private and passes it back to the tool as `revision` at execution.
-
-### TypeScript
-
-[Booking tools](test/booking.ts) · [SQLite host](test/worker.mjs)
-
-```ts
-import { bookingTools } from './test/booking.ts'
-
-const agent = createAgent({ model, tools: bookingTools, storage, version: 'booking-v1' })
-const thread = agent.thread()
-const quote = await thread.run('What if I changed my booking to four?', { context })
-const offer = await thread.run('Go ahead.', { context })
-
-// On reopening, after the host authorizes the saved ID for this guest
-const reopened = agent.thread({ id: thread.id })
-let result = await reopened.restore({ context })
-
-if (result.interrupt) {
-  const approved = await confirmInApp(result.interrupt)
-  result = await reopened.resume({ actionId: result.actionId, approved }, { context })
-}
-if (result.actionStatus === 'completed') await context.receipt(result.actionId)
-```
-
-### Python
-
-[Booking tools](test/booking.py) · [SQLite host](test/worker.py). Run with `test` on the Python module path.
-
-```python
-from booking import booking_tools
-
-agent = Agent(model, tools=booking_tools, storage=storage, version="booking-v1")
-thread = agent.thread()
-quote = await thread.run("What if I changed my booking to four?", context=context)
-offer = await thread.run("Go ahead.", context=context)
-
-reopened = agent.thread(id=thread.id)
-result = await reopened.restore(context=context)
-
-if result.interrupt:
-    approved = await confirm_in_app(result.interrupt)
-    result = await reopened.resume(action_id=result.action_id, approved=approved, context=context)
-if result.action_status == "completed":
-    context.receipt(result.action_id)
-```
-
-The app supplies the confirmation UI. Bind each button to the action ID from the displayed result. Never fetch a newer ID on click. When `restore` returns a completed action, look up its receipt the same way. The ID alone does not establish success. The next saved turn replaces the previous decision.
-
-In Python actions, `action_id` is a keyword-only host argument alongside `context` and `revision`. Give a separate business field a distinct name in the tool and map it to the existing function.
-
-### What the host guarantees
-
-- Use a fresh, authenticated context for each call. Scope the store and service to the authorized guest and resource. An ID and a matching tool list cannot establish identity.
-- An action needs an exclusive thread lock, durable storage and a contract version. Change that version when the meaning of a stored operation changes. TypeScript uses `withLock`, `load` and `save`. Python uses an async context manager yielding a row with `load` and `save`. Each save must commit before it returns, even if a later step crashes. The SQLite fixtures separate the lock from the data transaction.
-- Show the full interrupt, including warnings and expiry. The runtime sets a 15-minute deadline. Approval repeats the preview and compares revision, summary, changes and warnings. Changed terms require a fresh interrupt. A refusal closes the offer without dispatch.
-- The business service must check current authority and the expected revision and enforce uniqueness of the action ID atomically. A successful callback must mean a committed change. Return `{status: "version_conflict"}` only if the service has ruled out any effect. Other ambiguous failures must raise. Success values are checked against the action's output schema.
-- Every action supplies `reconcile` to look up a receipt using the same action ID. Report `completed` only with a matching receipt or `not_executed` only when the original operation can never commit. Missing or inconclusive evidence leaves the thread blocked with `outcome_unknown`. A crash after the claim and before dispatch can also require service-side resolution. Opening a thread never issues a second write.
-- Restore returns the same result type as run and resume. Show the interrupt when present. A thread conflict means the saved state could not be reopened. Check the owner, authorized tools and contract version before using the original service to resolve the operation. An empty result cannot prove success. Check `actionStatus` or `action_status` for the confirmed decision. Opening the thread again repeats the last authorized receipt until a new turn replaces it. To show a public confirmation, return the same `{ status: 'completed', text }` receipt from execution and reconciliation. Both paths validate the receipt against the same output schema before publishing its text. Include both fields in that schema. Other successful results receive a generic confirmation. This message becomes part of the dialogue, so exclude private data. A repeated identical decision can return the most recent receipt. A stale or opposite decision cannot write.
+See [thread examples](docs/drafts.md#from-a-question-to-a-confirmed-change) and [host guarantees](docs/drafts.md#what-the-host-guarantees) for the application contract.
 
 ### Stored state and tests
 
@@ -189,6 +92,6 @@ The first command checks Agent Inside. The second includes the native AI SDK bas
 
 ### Application journeys
 
-Run `node test/app-journeys.mjs` after building. These in-memory fixtures cover a booking quote followed by a changed decision, an order on a selected item, and an editable draft with and without screen data. They exercise the SDK without touching a production app or database. The stores only support sequential tests. Use the [host guarantees](#what-the-host-guarantees) in a real application.
+Run `node test/app-journeys.mjs` after building. These in-memory fixtures cover a booking quote followed by a changed decision, an order on a selected item, and an editable draft with and without screen data. They exercise the SDK without touching a production app or database. The stores only support sequential tests. Use the [host guarantees](docs/drafts.md#what-the-host-guarantees) in a real application.
 
 For an optional paid pass, run `node test/app-journeys.mjs --live ./model.mjs` with a trusted module exporting a default model and a spending limit enforced by your provider or adapter. This sends synthetic Japanese requests to the model. The same assertions check the approved quantity, saved record, stale decisions and cross-store isolation. The offline suite uses scripted responses and measures no model accuracy.

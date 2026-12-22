@@ -1,50 +1,81 @@
 # Connect a model
 
-Start with one model. It also reviews proposals by default. Choose a model with function calling. Include attachment or schema support when using those features. Use credentials from the host's secret store.
+Start with one model. It also reviews proposed calls by default. Choose a model with function calling when using tools. The examples use `OPENAI_API_KEY` from your server environment and make a paid request. See [Get Started](README.md#ask-in-chat) for installation and a lookup you can add to either agent.
 
 ### TypeScript
-
-Install the provider you use (`npm install @ai-sdk/openai@4` for this example). Any AI SDK LanguageModelV4 with the required capabilities fits the same entry point.
 
 ```ts
 import { openai } from '@ai-sdk/openai'
 import { createAgent } from '@agent-inside/core'
+
+const agent = createAgent({ model: openai('gpt-4.1') })
+const reply = await agent.run('Translate "dinner" into Japanese.')
+if (reply.finishReason === 'completed') console.log(reply.text)
+```
+
+### Python
+
+```python
+import asyncio
+from openai import AsyncOpenAI
+from agent_inside import Agent
+from agent_inside.providers import create_openai
+
+async def main():
+    async with AsyncOpenAI() as client:
+        openai = create_openai(client)
+        agent = Agent(openai("gpt-4.1"))
+        reply = await agent.run('Translate "dinner" into Japanese.')
+        if reply.finish_reason == "completed":
+            print(reply.text)
+
+asyncio.run(main())
+```
+
+The following snippets replace the question above. Keep Python calls inside the async client block. You can use `thread.run` with the same options.
+
+## Send an image
+
+Supply JPEG bytes from your app. Choose a model that accepts images.
+
+```ts
+await agent.run('How many seats are in this photo?', {
+  files: [{ mediaType: 'image/jpeg', data: photoBytes }],
+})
+```
+
+```python
+await agent.run("How many seats are in this photo?", files=[("image/jpeg", photo_bytes)])
+```
+
+## Request a typed reply
+
+Use `output` for the final model reply. The tool's result schema describes service data. For wide compatibility, use an object with required fields and no extra properties.
+
+```ts
 import { z } from 'zod'
 
-const agent = createAgent({ model: openai('gpt-4.1'), tools })
-const answer = await agent.run('How many seats are in this photo?', {
-  files: [{ mediaType: 'image/jpeg', data: photoBytes }],
+const answer = await agent.run('Count the seats at two tables of four.', {
   output: z.strictObject({ count: z.int() }),
 })
 if (answer.output) console.log(answer.output.count)
 ```
 
-### Python
-
-Install the OpenAI client with `python -m pip install openai`. The caller owns the client lifetime.
-
 ```python
-from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict
-from agent_inside import Agent
-from agent_inside.providers import create_openai
 
 class Seats(BaseModel):
     model_config = ConfigDict(extra="forbid")
     count: int
 
-async with AsyncOpenAI() as client:
-    openai = create_openai(client)
-    agent = Agent(model=openai("gpt-4.1"), tools=tools)
-    answer = await agent.run("How many seats are in this photo?",
-        files=[("image/jpeg", photo_bytes)], output=Seats)
-    if answer.output is not None:
-        print(answer.output.count)
+answer = await agent.run("Count the seats at two tables of four.", output=Seats)
+if answer.output is not None:
+    print(answer.output.count)
 ```
 
-Both options are independent and work on a thread too. The tool's result schema describes service data. The per-turn output schema describes the final model reply. Use a JSON object with required fields and no extra properties for wide compatibility. Check for an interrupt before using output. Receipts come from the service and never trigger another generation. An invalid typed answer gets one answer-only retry within the remaining budget. Invalid answers are never saved. Valid JSON can still state incorrect facts.
+You can combine `files` and `output` in the same call. Check for an interrupt before using output. Receipts come from the service and never trigger another generation. An invalid typed answer gets one answer-only retry within the remaining budget. Invalid answers are never saved. Valid JSON can still state incorrect facts.
 
-### Send multiple files
+## Send multiple files
 
 Pass images, audio and documents together in order. In TypeScript, use `File`, a typed `Blob`, or `{ mediaType, data: Uint8Array, filename? }`. Python accepts pairs of MIME type and bytes.
 
@@ -65,6 +96,8 @@ Enforce file counts, sizes and allowed content in your app before calling the SD
 Generation and review receive the files on every inference in this turn. The thread stores dialogue and can contain details inferred from the files. It never stores the attachments themselves. Supply them again if needed. The JSON chat endpoint accepts text only.
 
 ## Swap the connection
+
+TypeScript accepts AI SDK `LanguageModelV4` models. In Python, keep the provider client open for the lifetime of the agent.
 
 | Provider | TypeScript model | Python connection |
 | --- | --- | --- |
@@ -103,7 +136,7 @@ These three inputs share a 16 KiB serialized limit. Both generation and review c
 
 ## Choose a separate reviewer
 
-Pass a second model as `reviewer`. Both models share the turn budget. The reviewer can see descriptions of supplied arguments and, for multi-tool lookups, names and field names of other authorized reads. Changes still require human approval. For Google, install `@ai-sdk/google` in TypeScript or `google-genai` in Python.
+With your existing `model` and `tools`, pass a second model as `reviewer`. Both models share the turn budget. The reviewer can see descriptions of supplied arguments and, for multi-tool lookups, names and field names of other authorized reads. Changes still require human approval. For Google, install `@ai-sdk/google` in TypeScript or `google-genai` in Python.
 
 ```ts
 import { google } from '@ai-sdk/google'
