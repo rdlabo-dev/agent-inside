@@ -41,23 +41,23 @@ Feature coverage varies by model and endpoint. [Transport tests](../../test/prov
 
 ## Choose a separate reviewer
 
-Pass a second model as `reviewer` to check proposed calls. It shares the turn budget and can see argument descriptions. For multi-tool lookups it can also see the names and fields of other authorized reads. Changes still require [human approval](../concepts/approval.md). For Google, install `@ai-sdk/google`.
+To review proposed calls with Google, install `@ai-sdk/google@4` and set `GOOGLE_GENERATIVE_AI_API_KEY` alongside `OPENAI_API_KEY`. This example uses your `tables` tool.
 
 ```ts
+import { createAgent } from '@agent-inside/core'
+import { openai } from '@ai-sdk/openai'
 import { google } from '@ai-sdk/google'
 
-const agent = createAgent({ model, reviewer: google('gemini-2.5-flash'), tools })
+const model = openai('gpt-4.1')
+const reviewer = google('gemini-2.5-flash')
+const agent = createAgent({ model, reviewer, tools: { tables } })
 ```
+
+Review shares the turn budget. The reviewer sees argument descriptions and, for multi-tool lookups, the names and fields of other authorized reads. Changes still require [human approval](../concepts/approval.md).
 
 ### Decision models
 
-A dedicated decision model can review text. The agent supplies the questions and checks the answers.
-
-```ts
-import { google } from '@ai-sdk/google'
-
-const agent = createAgent({ model, reviewer: google.decisionModel('gemini-decision-2'), tools })
-```
+For text reviews, replace the `reviewer` assignment above with `const reviewer = google.decisionModel('gemini-decision-2')`. The agent supplies the questions and checks the answers.
 
 TypeScript accepts AI SDK v4 decision models that support choice questions and expose the original decision response, including OpenAI, Google and AI Gateway. Use a regular language model for Claude. An incomplete or refused review stops the turn without switching models.
 

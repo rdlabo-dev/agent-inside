@@ -2,11 +2,13 @@
 
 “What would dinner for four cost?” and “Change my booking to four” can both produce `{ "guests": 4 }`. The input schema accepts either. Only the second request asks for a change.
 
-The harness is the part of Agent Inside that decides what to do with a model's proposal during a chat turn.
+<a id="execution"></a>
+
+The harness decides how to handle a model’s proposal. Both SDKs share the same [Rust runtime](../../runtime/BOUNDARIES.md) for turn decisions and handle model calls, tools and storage in the host language. MCP clients run their own loops.
 
 ## Tool review
 
-Before a proposed tool runs, the SDK validates its arguments and asks a reviewer to compare the call with the request and conversation. By default the same model takes a second look. After a rejection, the model can correct the arguments or gather more evidence while the turn has budget left. The reviewer can reconsider an identical read once. If the model repeats a rejected change without a new read, the harness asks it to clarify the request or explain what it cannot verify.
+Before a proposed tool runs, the SDK validates its arguments and asks a reviewer to compare the call with the request and conversation. By default the same model takes a second look. A rejected proposal can be corrected while the turn has budget left.
 
 ```mermaid
 flowchart TD
@@ -24,15 +26,11 @@ For “What would dinner for four cost?”, the reviewer should reject a booking
 
 An estimate can support “It would cost ¥20,000.” It cannot support “I've changed your booking.”
 
-When actions are available, the harness checks answers based on estimates or missing tool evidence for false claims that a change was made this turn. This check omits the app instructions and current screen data used during generation and tool review. Ordinary read-only replies skip this extra review.
+When actions are available, the harness checks answers based on estimates or missing tool evidence for unsupported claims. Ordinary read-only replies skip this extra review.
 
 ## Human approval
 
 A reviewer can be wrong. It cannot grant access or approve a write. The app shows the guest the terms, collects a decision and checks the approved revision when saving. The [service receipt](recovery.md#verify-the-receipt) establishes what happened.
-
-## Execution
-
-The [runtime](../../runtime/BOUNDARIES.md) makes the same turn decisions in both languages. Each SDK handles model calls, tools and storage. External MCP clients run their own loops.
 
 ## Trade-offs
 

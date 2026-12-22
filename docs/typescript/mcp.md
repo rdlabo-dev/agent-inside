@@ -1,6 +1,6 @@
 # MCP Server · TypeScript
 
-An MCP client can discover and call the [`tables` tool](README.md#read) without going through your chat agent. The client runs its own loop. The server needs no model.
+Expose a read tool to an MCP client. The client runs its own loop, so the server needs no model.
 
 ```sh
 npm install @agent-inside/mcp@0.3.0
@@ -8,7 +8,7 @@ npm install @agent-inside/mcp@0.3.0
 
 ## createMcpServer
 
-Pass the tools you want to expose. The public `tables` lookup sets `enabled: true`. Registration fails if you omit `enabled`.
+Reuse your public `tables` tool or copy the imports and `tables` definition from [lookup.mjs](README.md#read) into `server.mjs`. The lookup example also needs `zod@^4.5.4`. Skip the demo call and add the code below. MCP registration requires an explicit `enabled` value.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
@@ -35,10 +35,10 @@ A client listing tools sees `tables` with an integer `guests` argument. With the
 Register before connecting the transport. The host handles authentication, rate limits, origin checks, resources and prompts.
 
 ```ts
-server.register(existingMcpServer, { context })
+server.register(existingMcpServer)
 ```
 
-Use one SDK server per authorized scope. Registration selects visible tools and each call rechecks access. Rebuild on scope changes. Choose names distinct from the host's native tools.
+For private tools, pass `{ context }` as the second argument and use one SDK server per authorized scope. Registration selects visible tools and each call rechecks access. Rebuild on scope changes. Choose names distinct from the host's native tools.
 
 ## Approve a change in the host
 

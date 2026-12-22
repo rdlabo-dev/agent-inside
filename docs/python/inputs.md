@@ -2,21 +2,16 @@
 
 Pass `files` or `output` to `agent.run` or `thread.run` for one turn. These examples use a [configured agent](agent.md).
 
-## Send an image
+<a id="send-an-image"></a>
+<a id="send-multiple-files"></a>
 
-Supply JPEG bytes from your app. Choose a model that accepts images.
+## files
 
-```python
-await agent.run("How many seats are in this photo?", files=[("image/jpeg", photo_bytes)])
-```
-
-## Send multiple files
-
-Pass images, audio and documents together in order. Use pairs of MIME type and bytes.
+Pass one or more files in order. Pair each MIME type with its bytes.
 
 ```python
-await agent.run("Compare the two recordings with the agenda.", files=[
-    ("audio/wav", first), ("audio/mpeg", second), ("application/pdf", agenda)
+await agent.run("Which dish on the menu is in this photo?", files=[
+    ("image/jpeg", photo_bytes), ("application/pdf", menu_pdf)
 ])
 ```
 
@@ -24,7 +19,9 @@ Enforce file counts, sizes and allowed content in your app before calling the SD
 
 Generation and review receive the files on every inference in this turn. The thread stores dialogue and can contain details inferred from the files. It never stores the attachments themselves. Supply them again if needed. The JSON chat endpoint accepts text only.
 
-## Request a typed reply
+<a id="request-a-typed-reply"></a>
+
+## output
 
 Use `output` to shape the final answer. A tool's output schema applies to the data returned by the service. For broad model support, require every field and forbid extras.
 

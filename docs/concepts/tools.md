@@ -1,46 +1,10 @@
 # One Tool, Three Ways
 
-Suppose your reservation service already knows when a table is available. It accounts for opening hours, party size and existing bookings.
-
-```ts
-await venue.findTables(4)
-```
-
-What does a model need to know about that code? The operation, the arguments it can supply and the result it can expect. The rules for seating four guests belong in `venue.findTables`.
+Your reservation service already accounts for opening hours, party size and existing bookings. How can chat and MCP use those same rules?
 
 ## Give the operation a name
 
-Here’s the tool for a public lookup in TypeScript. The service still answers the question.
-
-```ts
-import { tool } from '@agent-inside/core'
-import { z } from 'zod'
-
-const tables = tool({
-  enabled: true,
-  description: 'Find tables tonight',
-  inputSchema: z.object({ guests: z.int().positive() }),
-  outputSchema: z.array(z.string()),
-  execute: ({ guests }) => venue.findTables(guests),
-})
-
-await tables({ guests: 4 })
-```
-
-In Python, the function name, docstring and annotations describe the same operation.
-
-```python
-from agent_inside import tool
-
-@tool(enabled=True)
-def tables(guests: int) -> list[str]:
-    """Find tables tonight"""
-    if guests < 1:
-        raise ValueError("Expected a positive guest count")
-    return venue.find_tables(guests)
-
-tables(4)
-```
+A `tables` tool describes the lookup, validates the guest count and returns available times. For a party of four, its handler calls `venue.findTables(4)` in TypeScript or `venue.find_tables(4)` in Python. Your service still decides which tables are free.
 
 ## Who supplies the arguments?
 

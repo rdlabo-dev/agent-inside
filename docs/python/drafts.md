@@ -41,9 +41,35 @@ booking_tools = [update]
 
 At commit, `change` must check access and the approved revision and save at most once per action ID, all atomically. On recovery, `receipt` returns the matching receipt, `not_executed` if the write can never commit, or `unknown` if the outcome is uncertain.
 
+## Thread storage
+
+Actions need durable storage. Here `db` is your app's database adapter, already scoped to the authenticated owner and booking. These example methods store snapshots as JSON text.
+
+```python
+import json
+from contextlib import asynccontextmanager
+
+@asynccontextmanager
+async def storage(thread_id):
+    class Row:
+        async def load(self):
+            data = await db.read_snapshot(thread_id)
+            return None if data is None else json.loads(data)
+
+        async def save(self, snapshot):
+            await db.commit_snapshot(thread_id, json.dumps(snapshot))
+
+    async with db.thread_lock(thread_id):
+        yield Row()
+```
+
+The SDK passes a snapshot object to `save`. Return the decoded object from `load`, or `None` for a new thread. Hold an exclusive lock per thread across all workers. Each save must commit before returning, including the claim saved before the action runs. A single transaction around the whole lock would delay that commit.
+
 ## From a question to a confirmed change
 
-The model can request an estimate through `preview_in_chat`. Use `preview` when only the person confirming the change should see the offer. Use durable storage with an exclusive lock per thread. Supply an async context manager yielding a row with `load` and `save`. Commit each save before returning.
+Set `version` to identify the stored contract. Change it when saved operations take on a different meaning.
+
+The model can request an estimate through `preview_in_chat`. Use `preview` when only the person confirming the change should see the offer.
 
 Show the quote. Pass the guest's next message as `guest_message`, then show any resulting offer in your confirmation UI. Save the thread ID in the authorized session and obtain fresh context on reopening.
 

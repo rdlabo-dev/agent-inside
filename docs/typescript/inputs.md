@@ -2,23 +2,16 @@
 
 Pass `files` or `output` to `agent.run` or `thread.run` for one turn. These examples use a [configured agent](agent.md).
 
-## Send an image
+<a id="send-an-image"></a>
+<a id="send-multiple-files"></a>
 
-Supply JPEG bytes from your app. Choose a model that accepts images.
+## files
 
-```ts
-await agent.run('How many seats are in this photo?', {
-  files: [{ mediaType: 'image/jpeg', data: photoBytes }],
-})
-```
-
-## Send multiple files
-
-Pass images, audio and documents together in order. Use `File`, a typed `Blob`, or `{ mediaType, data: Uint8Array, filename? }`.
+Pass one or more files in order. Each entry can be a `File`, a typed `Blob` or `{ mediaType, data: Uint8Array, filename? }`. Here `photoBytes` contains a JPEG and `menuPdf` is a PDF file.
 
 ```ts
-await agent.run('Compare the two recordings with the agenda.', {
-  files: [firstRecording, secondRecording, agendaPdf],
+await agent.run('Which dish on the menu is in this photo?', {
+  files: [{ mediaType: 'image/jpeg', data: photoBytes }, menuPdf],
 })
 ```
 
@@ -26,7 +19,9 @@ Enforce file counts, sizes and allowed content in your app before calling the SD
 
 Generation and review receive the files on every inference in this turn. The thread stores dialogue and can contain details inferred from the files. It never stores the attachments themselves. Supply them again if needed. The JSON chat endpoint accepts text only.
 
-## Request a typed reply
+<a id="request-a-typed-reply"></a>
+
+## output
 
 Install Zod for this example with `npm install zod@^4.5.4`.
 
