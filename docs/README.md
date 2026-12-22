@@ -70,6 +70,8 @@ The [restart tests](../test/journey.py) stop the app before and after a write, t
 
 For a Hono app on Workers, mount the agent inside the authenticated route. For example, with the public lookup above, use `app.post('/chat', c => agent.handle(c.req.raw))`. The `workerd` package condition selects a static Wasm import. If you bundle manually, enable that condition and include the imported `.wasm` as a compiled module.
 
+Send JSON by POST. Request `text/event-stream` for progress events. The handler uses `Accept` weights, defaults to JSON and returns 406 before running the agent if neither format is acceptable.
+
 In Python, mount `agent.handle` as an ASGI handler for HTTP requests. For private tools, pass the signed-in user's context on every request. See the [ASGI example](../test/app_http.py) for JSON and streaming responses.
 
 To persist approvals in Node, see the [SQLite implementation](../test/worker.mjs). Each save commits independently under an exclusive lock. The [restart test](../test/journey.py) shows how to recover a lost response without repeating the write.

@@ -1,4 +1,5 @@
 mod catalog;
+mod http;
 mod thread;
 mod types;
 
@@ -66,6 +67,10 @@ impl Turn {
                     .all(|c| c.is_ascii_alphanumeric() || b"!#$%&'+-.^_~|`".contains(&c))
         };
         (token(kind) && token(subtype)).then(|| media.to_ascii_lowercase())
+    }
+
+    pub fn stream(accept: &str) -> Option<bool> {
+        http::stream(accept)
     }
 
     pub fn accepts_files(text_only: bool, has_tools: bool, reviewing: bool) -> bool {

@@ -57,11 +57,31 @@ for (const [connect, response] of responses) {
   let calls = 0;
   const model = connect({
     apiKey: 'local',
-    async fetch(_, init) {
+    async fetch(url, init) {
       calls++;
-      const body = String(init.body);
-      assert.ok(body.includes(image));
-      assert.ok(body.includes('"count"'));
+      const body = JSON.parse(String(init.body));
+      const path = new URL(url).pathname;
+      let schema;
+      if (path.endsWith('/responses')) {
+        assert.equal(body.input.at(-1).content.at(-1).type, 'input_image');
+        assert.equal(body.text.format.type, 'json_schema');
+        schema = body.text.format.schema;
+      } else if (path.endsWith('/chat/completions')) {
+        assert.equal(body.messages.at(-1).content.at(-1).type, 'image_url');
+        assert.equal(body.response_format.type, 'json_schema');
+        schema = body.response_format.json_schema.schema;
+      } else if (path.endsWith('/messages')) {
+        assert.equal(body.messages.at(-1).content.at(-1).type, 'image');
+        assert.equal(body.output_config.format.type, 'json_schema');
+        schema = body.output_config.format.schema;
+      } else {
+        assert.match(path, /:generateContent$/);
+        assert.equal(body.contents.at(-1).parts.at(-1).inlineData.mimeType, 'image/png');
+        assert.equal(body.generationConfig.responseMimeType, 'application/json');
+        schema = body.generationConfig.responseJsonSchema;
+      }
+      assert.ok(String(init.body).includes(image));
+      assert.equal(schema.properties.count.type, 'integer');
       return Response.json(response);
     },
   });

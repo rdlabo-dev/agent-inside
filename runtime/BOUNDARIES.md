@@ -22,7 +22,7 @@ the shared runtime can make it from facts the host already has.
   decision cannot dispatch another write.
 
 Keep data definitions in `types.rs`, inference policy in `lib.rs`, tool
-presentation in `catalog.rs` and durable transitions in `thread.rs`.
+presentation in `catalog.rs`, chat response negotiation in `http.rs` and durable transitions in `thread.rs`.
 
 ## Binding checks
 

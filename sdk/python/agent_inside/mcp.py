@@ -20,7 +20,7 @@ def create_mcp_server(
             for url in (auth.issuer_url, auth.resource_server_url)
         ):
             raise ValueError("Expected HTTPS OAuth URLs")
-    server = Server(name, version=version, get_tool_input_schema=lambda name: {})
+    server = Server(name, version=version)
     register_tools(server, tools=tools, context=context, storage=storage, approve=approve)
     return server.streamable_http_app(
         streamable_http_path=(auth.resource_server_url.path or "/") if auth else "/mcp",
@@ -70,7 +70,9 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
                 else fn.outputs.json_schema(mode="serialization")
             )
             if legacy(ctx, schema):
-                schema = {"type": "object", "properties": {"result": schema}, "required": ["result"]}
+                # Preserve the document root for local references inside the legacy envelope.
+                root = {key: schema.pop(key) for key in ("$schema", "$id", "$defs") if key in schema}
+                schema = {**root, "type": "object", "properties": {"result": schema}, "required": ["result"]}
             offered.append(
                 types.Tool(
                     name=key,
@@ -113,6 +115,15 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
             message = "Check the original change in the app. Do not retry." if params.name in actions else "Tool failed"
             return types.CallToolResult(is_error=True, content=[types.TextContent(type="text", text=message)])
 
+    # MCP 2.4 drops explicit None during result serialization. Every successful
+    # read here supplies structured content, including JSON null on modern clients.
+    async def preserve_null(ctx, call_next):
+        result = await call_next(ctx)
+        if ctx.method == "tools/call" and result.get("resultType") == "complete" and not result.get("isError"):
+            result.setdefault("structuredContent", None)
+        return result
+
+    server.middleware.append(preserve_null)
     server.add_request_handler("tools/list", types.PaginatedRequestParams, list_tools)
     server.add_request_handler("tools/call", types.CallToolRequestParams, call_tool)
     return server

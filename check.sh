@@ -58,6 +58,8 @@ node test/lookup.mjs
 python -B test/lookup.py
 node test/mcp-read.mjs
 python -B test/mcp_read.py
+node test/protocol.mjs
+python -B test/protocol.py
 node test/mcp-change.mjs
 python -B test/mcp_change.py
 node test/thread.mjs
