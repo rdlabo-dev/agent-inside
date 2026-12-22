@@ -59,10 +59,11 @@ assume a public venue. Authenticate requests before serving MCP.
 
 ### TypeScript
 
-Use an [AI SDK model](docs/typescript/models.md) for chat.
+Use an [AI SDK model](docs/typescript/models.md) for chat. [Set up MCP](docs/typescript/mcp.md) to serve the same lookup.
 
 ```js
 import { createAgent, tool } from '@agent-inside/core';
+import { createMcpServer } from '@agent-inside/mcp';  // Optional
 import { z } from 'zod';
 
 const tables = tool({
@@ -72,33 +73,29 @@ const tables = tool({
   outputSchema: z.array(z.string()),
   execute: ({ guests }) => venue.findTables(guests),
 });
+const tools = { tables };
 
 // In your app
 console.log(await tables({ guests: 4 }));
 
 // In chat
-const tools = { tables };
 const agent = createAgent({ model, tools });
 const result = await agent.run('A table for four tonight?');
 if (result.finishReason !== 'completed') throw new Error(result.finishReason);
 console.log(result.text);
-```
 
-Pass the same `tools` to the [MCP server](docs/typescript/mcp.md).
-
-```js
-import { createMcpServer } from '@agent-inside/mcp';
-
+// Over MCP
 const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
 ```
 
 ### Python
 
-Use a [connected model](docs/python/models.md) for chat.
+Use a [connected model](docs/python/models.md) for chat. [Set up MCP](docs/python/mcp.md) to serve the same lookup.
 
 ```python
 import asyncio
 from agent_inside import Agent, tool
+from agent_inside.mcp import create_mcp_server  # Optional
 
 @tool(enabled=True)
 def tables(guests: int) -> list[str]:
@@ -107,23 +104,19 @@ def tables(guests: int) -> list[str]:
         raise ValueError("Expected at least one guest")
     return venue.find_tables(guests)
 
+tools = [tables]
+
 # In your app
 print(tables(4))
 
 # In chat
-tools = [tables]
 agent = Agent(model, tools=tools)
 result = asyncio.run(agent.run("A table for four tonight?"))
 if result.finish_reason != "completed":
     raise RuntimeError(result.finish_reason)
 print(result.text)
-```
 
-Pass the same `tools` to the [MCP server](docs/python/mcp.md).
-
-```python
-from agent_inside.mcp import create_mcp_server
-
+# Over MCP
 app = create_mcp_server(
     "restaurant", version="1.0.0", tools=tools, allowed_hosts=["booking.example.com"],
 )
