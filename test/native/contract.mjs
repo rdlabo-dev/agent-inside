@@ -96,6 +96,34 @@ assert.ok(evidence.screen.includes('guests'));
 
 // A provider cannot reopen dispatch by ignoring the request for an answer only.
 const proposal = { calls: [call] };
-const rejected = replay(open, proposal, 'intent', proposal, 'intent', proposal, proposal);
+const rejected = replay(open, proposal, 'intent', proposal, proposal);
 assert.equal(rejected.at(-2).answerOnly, true);
 assert.deepEqual(rejected.at(-1), { stop: 'error' });
+
+// A completion check only classifies what the reply claims. A correction still needs the app's rules.
+const [initial, check, correction, changed] = replay(
+  { open, guidance: { instructions: 'Reply in JSON', ephemeral: { selected: 'A' } } },
+  { text: 'Booked.' },
+  'intent',
+  { calls: [call] },
+);
+assert.deepEqual(check.proposal, { answer: 'Booked.' });
+assert.deepEqual(Object.keys(check.criteria).sort(), ['accept', 'intent']);
+assert.equal(check.agentBrief, undefined);
+assert.equal(check.screen, undefined);
+assert.ok(initial.screen.includes('selected'));
+assert.equal(correction.screen, initial.screen);
+assert.equal(changed.agentBrief, 'Reply in JSON');
+assert.equal(changed.screen, initial.screen);
+
+// A changed proposal or fresh evidence can resolve a rejection. Repetition alone cannot.
+const revised = { ...call, args: { guests: 2 } };
+const corrected = replay(open, proposal, 'arguments', { calls: [revised] }, 'accept');
+assert.deepEqual(corrected.at(-1).preview, revised);
+const lookup = { calls: [{ name: 'availability', args: {} }] };
+const withLookup = { ...open, tools: ['book', 'availability'] };
+const readRetry = replay(withLookup, lookup, 'intent', lookup, 'intent', lookup);
+assert.deepEqual(readRetry[3].proposal, lookup.calls[0]);
+assert.equal(readRetry.at(-1).answerOnly, true);
+const reconsidered = replay(withLookup, proposal, 'intent', lookup, 'accept', { result: { available: 4 } }, proposal);
+assert.deepEqual(reconsidered.at(-1).proposal, call);

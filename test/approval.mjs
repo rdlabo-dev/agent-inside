@@ -13,11 +13,15 @@ const storage = {
     if (JSON.parse(value).action?.state === 'claimed') n = 5;
   },
 };
+let available = 3;
 const change = tool({
   description: 'Reserve seats',
   inputSchema: z.object({ guests: z.int().default(() => n) }),
   outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
-  preview: ({ guests }) => ({ revision: '1', summary: 'Seats?', changes: { guests } }),
+  preview({ guests }) {
+    if (guests > available) throw new Error('Not enough seats');
+    return { revision: '1', summary: 'Seats?', changes: { guests } };
+  },
   execute({ guests }, { context }) {
     writes.push(guests);
     context?.abort();
@@ -35,9 +39,18 @@ const model = {
 const options = { model, tools: { change }, storage, version: '1' };
 const agent = createAgent(options);
 const thread = agent.thread();
+// Neither reviewer acceptance nor a human decision can override a failed business check.
+await assert.rejects(thread.run('Reserve four'), /Not enough seats/);
+assert.equal(rows.size, 0);
+available = 4;
 const { interrupt, actionId } = await thread.run('Reserve four');
 assert.equal(interrupt.changes.guests, 4);
 const decision = { actionId, approved: true };
+available = 3;
+await assert.rejects(thread.resume(decision), /Not enough seats/);
+assert.deepEqual(writes, []);
+assert.equal((await thread.restore()).actionId, actionId);
+available = 5;
 await thread.resume(decision);
 assert.deepEqual(writes, [4]);
 const reopened = agent.thread({ id: thread.id });

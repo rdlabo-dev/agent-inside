@@ -6,7 +6,7 @@ The harness is the part of Agent Inside that decides what to do with a model's p
 
 ## Tool review
 
-Before a proposed tool runs, the SDK validates its arguments and asks a reviewer to compare the call with the request and conversation. By default the same model takes a second look. A rejected proposal can be corrected while the turn has budget left.
+Before a proposed tool runs, the SDK validates its arguments and asks a reviewer to compare the call with the request and conversation. By default the same model takes a second look. After a rejection, the model can correct the arguments or gather more evidence while the turn has budget left. The reviewer can reconsider an identical read once. If the model repeats a rejected change without a new read, the harness asks it to clarify the request or explain what it cannot verify.
 
 ```mermaid
 flowchart TD
@@ -24,7 +24,7 @@ A read-only preview lets the model quote a price using the same calculation the 
 
 An estimate can support “It would cost ¥20,000.” It cannot support “I've changed your booking.”
 
-When actions are available, the harness checks answers based on estimates or missing tool evidence for unsupported claims. Ordinary read-only replies skip this extra review.
+When actions are available, the harness checks answers based on estimates or missing tool evidence for false claims that a change was made this turn. This check omits the app instructions and current screen data used during generation and tool review. Ordinary read-only replies skip this extra review.
 
 ## Human approval
 

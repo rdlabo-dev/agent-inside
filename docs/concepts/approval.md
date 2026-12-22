@@ -14,6 +14,10 @@ Show the full preview, including the target, changes, warnings and expiry. The r
 
 The thread ID identifies the conversation. The action ID identifies **the offer on screen**. Send that ID with the decision. Looking up the latest offer when someone clicks could apply their decision to different terms.
 
+## When a request is conditional
+
+For “Cancel only if I get a full refund”, check the current refund in the preview. Stop if the refund is unknown or partial, even if the reviewer accepts the request. Repeat the check in the write transaction in case the terms changed after the last preview.
+
 ## When the price changes
 
 Suppose the price rises while the confirmation screen is open. Approval runs the preview again and compares the revision, summary, changes and warnings. If the terms differ, show the new offer and wait for a fresh decision.

@@ -18,7 +18,7 @@ pub(super) fn catalog(input: &str, direct: bool) -> Option<String> {
         }
         let description = match tool.estimate {
             Some(_) => format!(
-                "For an explicit change request, call directly to open approval without executing: {}",
+                "Request approval only for a change the user specified. Never use this to look up values or guess a missing one: {}",
                 tool.description.as_ref().unwrap_or(&tool.name)
             ),
             None => tool.description.clone().unwrap_or_default(),

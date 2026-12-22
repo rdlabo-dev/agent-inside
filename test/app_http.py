@@ -14,6 +14,7 @@ class Receipt(TypedDict):
 
 
 async def main():
+    available = 3
     n = 4
     writes = []
     rows = {}
@@ -33,6 +34,8 @@ async def main():
         yield Row()
 
     def preview(guests, *, context):
+        if guests > available:
+            raise ValueError("Not enough seats")
         return {"revision": "1", "summary": "Seats?", "changes": {"guests": guests}}
 
     @tool(preview=preview, reconcile=lambda **kw: "completed")
@@ -66,6 +69,10 @@ async def main():
     assert "threadId" not in await post({"question": "Reserve four"}, 429, token_budget=7)
     await post({"question": "x" * 17000}, 429)
     await post({"question": "x" * 66000}, 413)
+    # Reviewer acceptance cannot override availability, even on a later approval.
+    await post({"question": "Reserve four"}, 500)
+    assert not rows
+    available = 4
     offer = await post({"question": "Reserve four"})
     assert offer["totalTokens"] == 8 and offer["interrupt"]["changes"] == {"guests": 4}
     key = offer["threadId"]
@@ -74,6 +81,10 @@ async def main():
     decision = {"threadId": key, "actionId": offer["actionId"], "approved": True}
     assert offer["actionId"] and "actionId" not in offer["interrupt"]
     assert (await post(restore))["actionId"] == offer["actionId"]
+    available = 3
+    await post(decision, 500)
+    assert not writes and (await post(restore))["actionId"] == offer["actionId"]
+    available = 5
     committed = await post(decision)
     assert committed["text"] == "Reserved 4" and "actionId" not in committed
     assert b"actionId" not in await post(restore, stream=True)
