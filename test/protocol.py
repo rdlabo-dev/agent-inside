@@ -5,9 +5,10 @@ from typing import Annotated, TypedDict
 
 import httpx2
 from agent_inside import Agent, tool
-from agent_inside.mcp import create_mcp_server
+from agent_inside.mcp import create_mcp_server, register_tools
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
+from mcp.server import Server
 from pydantic import Field
 
 cases = json.loads(Path(__file__).with_suffix(".json").read_text())
@@ -37,6 +38,16 @@ def region(name: Annotated[str, Field(json_schema_extra={"x-mcp-header": "Region
 
 
 async def mcp():
+    # A host lookup takes precedence over the registered tool schemas in MCP 2.4.
+    server = Server("venue", version="1", get_tool_input_schema=lambda name: {})
+    try:
+        register_tools(server, tools=[region])
+    except ValueError as error:
+        assert "get_tool_input_schema" in str(error)
+    else:
+        raise AssertionError("Host lookup bypassed parameter header validation")
+    register_tools(server, tools=[listing])
+
     contexts = []
     fail = False
 

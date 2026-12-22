@@ -4,6 +4,7 @@ import re
 from mcp import MCPError, types
 from mcp.server import Server
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.shared.inbound import find_invalid_x_mcp_header, x_mcp_header_map
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
 from . import Agent
@@ -57,9 +58,15 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
     if actions and (not callable(approve) or storage is None):
         raise ValueError("MCP actions need storage and host approval")
     agent = Agent(tools=tools, storage=storage, version=server.version) if actions else None
+    inputs = {}
     for key, fn in catalog.items():
         if fn.enabled is None:
             raise ValueError(f"Declare enabled on MCP tool: {key}")
+        schema = inputs[key] = fn.inputs.model_json_schema()
+        if reason := find_invalid_x_mcp_header(schema):
+            raise ValueError(f"Invalid x-mcp-header for {key}: {reason}")
+        if server.get_tool_input_schema is not None and x_mcp_header_map(schema):
+            raise ValueError(f"Remove get_tool_input_schema to validate x-mcp-header for {key}")
 
     async def access(ctx):
         return await resolve(context(ctx.request)) if context else None
@@ -98,7 +105,7 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
                 types.Tool(
                     name=key,
                     description=fn.__doc__,
-                    input_schema=fn.inputs.model_json_schema(),
+                    input_schema=inputs[key],
                     output_schema=schema,
                     annotations=types.ToolAnnotations(read_only_hint=key not in actions),
                 )
