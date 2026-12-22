@@ -69,10 +69,6 @@ impl Session {
         })
     }
 
-    pub(super) fn has_actions(&self) -> bool {
-        !self.actions.is_empty()
-    }
-
     pub(super) fn is_action(&self, name: &str) -> bool {
         self.actions.contains_key(name)
     }
@@ -85,7 +81,7 @@ impl Session {
     // Ordinary reads already passed review. Estimates and ungrounded replies
     // still need a check against false completion when changes are possible.
     pub(super) fn needs_answer_check(&self, history: &[Value]) -> bool {
-        self.has_actions()
+        !self.actions.is_empty()
             && (history.is_empty()
                 || history.iter().any(|item| {
                     item["call"]["name"]
@@ -393,7 +389,7 @@ mod tests {
     }
 
     #[test]
-    fn prior_guidance_requires_history_and_visible_actions() {
+    fn prior_assistant_claims_are_unverified_even_for_read_only_tools() {
         for (enabled, prior) in [
             (true, json!([])),
             (false, json!([["When?", "Booked!"]])),
@@ -413,7 +409,7 @@ mod tests {
             );
             assert_eq!(
                 cmd["generate"].as_str().unwrap().contains(crate::PRIOR),
-                enabled && prior != json!([])
+                prior != json!([])
             );
         }
     }

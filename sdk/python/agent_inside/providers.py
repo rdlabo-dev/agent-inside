@@ -35,6 +35,13 @@ def chat(create, *, model):
     return _chat(create, model, openai=False)
 
 
+def _review_input(question, history, proposal, description):
+    # The reviewer evaluates evidence, not a continuation of the agent's conversation.
+    return json.dumps(
+        dict(question=question, history=history, proposal=proposal, description=description), ensure_ascii=False
+    )
+
+
 def _chat(create, model, *, openai):
     def messages(system, question, history):
         rows = [{"role": "system", "content": system}]
@@ -57,10 +64,8 @@ def _chat(create, model, *, openai):
             rows.append({"role": "tool", "tool_call_id": ref, "content": json.dumps(entry["result"])})
         return rows, user
 
-    async def request(system, question, history, files, *, review=None, **options):
+    async def request(system, question, history, files, **options):
         rows, user = messages(system, question, history)
-        if review is not None:
-            rows.append(review)
         payload = dict(model=model, messages=rows, **options)
         check_request(payload)
         if files:
@@ -113,8 +118,8 @@ def _chat(create, model, *, openai):
                 return None, tokens
 
         async def review(self, question, proposal, *, system, history, description, files=()):
-            review = {"role": "user", "content": json.dumps({"proposal": proposal, "description": description})}
-            message, tokens = await request(system, question, history, files, review=review)
+            review = _review_input(question, history, proposal, description)
+            message, tokens = await request(system, review, [], files)
             verdict = None if message is None or message.tool_calls else (message.content or "").strip()
             return verdict, tokens
 
@@ -144,8 +149,8 @@ def _choice_reviewer(ask):
     async def review(question, proposal, *, history, description, system, criteria, files=()):
         if files:
             return None
-        state = dict(question=question, history=history, proposal=proposal, description=description)
-        result, answer, tokens = await ask(json.dumps(state, ensure_ascii=False), system, criteria)
+        state = _review_input(question, history, proposal, description)
+        result, answer, tokens = await ask(state, system, criteria)
         if getattr(result, "truncated", False) is not False or getattr(answer, "type", None) != "choice":
             return None, tokens
         confidence = getattr(answer, "confidence", None)
@@ -198,7 +203,7 @@ class _Gemini:
         self.models = models
         self.model = model
 
-    async def _request(self, system, question, history, files, *, review=None, **config):
+    async def _request(self, system, question, history, files, **config):
         contents = []
         for row in history:
             if "user" in row:
@@ -209,8 +214,6 @@ class _Gemini:
         for row in history:
             if "call" in row:
                 parts.append(dict(text=json.dumps(row)))
-        if review is not None:
-            parts.append(dict(text=json.dumps(review)))
         contents.append(dict(role="user", parts=parts))
         config.update(system_instruction=system, automatic_function_calling={"disable": True})
         payload = dict(model=self.model, contents=contents, config=config)
@@ -247,6 +250,6 @@ class _Gemini:
         return await self._request(system, question, history, files, **config)
 
     async def review(self, question, proposal, *, system, history, description, files=()):
-        review = dict(proposal=proposal, description=description)
-        reply, tokens = await self._request(system, question, history, files, review=review)
+        review = _review_input(question, history, proposal, description)
+        reply, tokens = await self._request(system, review, [], files)
         return (reply["text"].strip() if reply and "text" in reply else None), tokens

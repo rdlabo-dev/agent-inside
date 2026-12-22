@@ -64,15 +64,23 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
     if (files.length && !loadTurn().accepts_files(!('doGenerate' in reviewer), visible.size > 0, 'review' in cmd))
       return null;
     if (cmd.screen) question = cmd.screen + question;
-    const { messages, user } = prompt('review' in cmd ? cmd.review : cmd.generate, question, cmd.history);
+    // Review the transcript as evidence, without continuing the agent's conversation.
+    const { messages, user } =
+      'review' in cmd
+        ? prompt(
+            cmd.review,
+            JSON.stringify({
+              question,
+              history: cmd.history,
+              proposal: cmd.proposal,
+              description:
+                'name' in cmd.proposal ? reviewDescription(visible, cmd.proposal.name, cmd.fields) : 'Proposed answer',
+            }),
+            [],
+          )
+        : prompt(cmd.generate, question, cmd.history);
     const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
-    if ('review' in cmd) {
-      const proposal =
-        'name' in cmd.proposal
-          ? { proposal: cmd.proposal, description: reviewDescription(visible, cmd.proposal.name, cmd.fields) }
-          : cmd.proposal;
-      messages.push({ role: 'user', content: [{ type: 'text', text: JSON.stringify(proposal) }] });
-    } else {
+    if ('generate' in cmd) {
       if (output) {
         options.responseFormat = {
           type: 'json',
