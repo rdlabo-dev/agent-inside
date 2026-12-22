@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from collections.abc import Callable
 from typing import Any
@@ -12,6 +13,7 @@ from starlette.applications import Starlette
 
 from . import Agent
 from ._callbacks import resolve
+from ._log import observe
 from ._types import _Approve, _Storage, _Tools
 
 
@@ -38,6 +40,7 @@ def create_mcp_server(
     token_verifier: Any = None,
     storage: _Storage | None = None,
     approve: _Approve | None = None,
+    logger: logging.Logger | None = None,
 ) -> Starlette:
     """Expose enabled tools to allowed hosts. Supply storage and human approval for actions."""
     if auth is not None or token_verifier is not None:
@@ -49,7 +52,7 @@ def create_mcp_server(
         ):
             raise ValueError("Expected HTTPS OAuth URLs")
     server = Server(name, version=version)
-    register_tools(server, tools=tools, context=context, storage=storage, approve=approve)
+    register_tools(server, tools=tools, context=context, storage=storage, approve=approve, logger=logger)
     return server.streamable_http_app(
         streamable_http_path=(auth.resource_server_url.path or "/") if auth else "/mcp",
         auth=auth,
@@ -68,6 +71,7 @@ def register_tools(
     context: Callable[[Any], Any] | None = None,
     storage: _Storage | None = None,
     approve: _Approve | None = None,
+    logger: logging.Logger | None = None,
 ) -> Server:
     """Install the tool handlers on a host's server before connecting a transport."""
     if any(server.get_request_handler(method) is not None for method in ("tools/list", "tools/call")):
@@ -78,7 +82,7 @@ def register_tools(
     actions = {key for key, fn in catalog.items() if hasattr(fn, "_prepare")}
     if actions and (not callable(approve) or storage is None):
         raise ValueError("MCP actions need storage and host approval")
-    agent = Agent(tools=tools, storage=storage, version=server.version) if actions else None
+    agent = Agent(tools=tools, storage=storage, version=server.version, logger=logger) if actions else None
     if not agent:
         ids = [fn.id for fn in tools if fn.id is not None]
         if len(set(ids)) != len(ids):
@@ -169,7 +173,7 @@ def register_tools(
                     raise ValueError("Check the original thread")
                 result = {"status": outcome.action_status, "text": outcome.text}
             else:
-                result = await fn._invoke(params.arguments or {}, host)
+                result = await observe(logger, "read", params.name, fn._invoke(params.arguments or {}, host))
                 if legacy(ctx, fn.outputs.json_schema(mode="serialization")):
                     result = {"result": result}
             text = json.dumps(result, allow_nan=False)

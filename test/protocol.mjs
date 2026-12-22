@@ -16,7 +16,9 @@ function lookup(outputSchema, value) {
     execute: () => value,
   });
 }
+const logs = [];
 const app = createMcpServer({
+  logger: { ...console, debug: entry => logs.push([entry.event, entry.tool]) },
   name: 'venue',
   version: '1',
   tools: {
@@ -44,6 +46,7 @@ for (const mode of ['legacy', { pin: version }]) {
     await client.listTools();
     for (const [name, value] of Object.entries(cases.results)) {
       const reply = await client.callTool({ name, arguments: {} });
+      assert.deepEqual(logs.splice(0), [['read', name]]);
       assert.deepEqual(reply.structuredContent, mode === 'legacy' ? { result: value } : value);
     }
   } finally {

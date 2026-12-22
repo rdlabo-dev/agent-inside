@@ -1,6 +1,7 @@
 import type { ObjectSchema, Output } from './types.js';
 import { CheckedInput, validate, check, jsonSchema } from './schema.js';
 import { loadTurn } from '#turn';
+import { emit, finish, observe } from './log.js';
 import { usage } from './usage.js';
 import { connect } from './provider.js';
 
@@ -42,7 +43,14 @@ function resumeOperation({ actionId, approved }: Decision): Operation {
   return { op: 'resume', decision: { actionId, approved } };
 }
 
-export function runtime<C extends object>({ model, reviewer, tools = {}, storage, version }: Partial<AgentOptions<C>>) {
+export function runtime<C extends object>({
+  model,
+  reviewer,
+  tools = {},
+  storage,
+  version,
+  logger,
+}: Partial<AgentOptions<C>>) {
   const prepare = model && connect(model, reviewer);
   const { catalog, actions } = indexTools(tools, model === undefined);
   if (actions.size && (!storage || !version?.trim())) throw new TypeError('Actions need storage and a version');
@@ -65,7 +73,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
     question: string,
     context: C,
     controls: Initial = {},
-    session?: { open: { tools: string[] }; save: (row: unknown) => Promise<void> },
+    session?: { open: { tools: string[]; op: Operation['op'] }; save: (row: unknown) => Promise<void> },
   ): Promise<Result> {
     if (typeof question !== 'string') throw new TypeError('Expected a question');
     let total: number | undefined = 0;
@@ -99,7 +107,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
           if (cmd.save) await session!.save(cmd.save);
           if ('lookup' in cmd) {
             const lookup = action(cmd.lookup, context).reconcile;
-            input = await lookup({ context, actionId: cmd.actionId });
+            input = await observe(logger, 'reconcile', cmd.lookup, () => lookup({ context, actionId: cmd.actionId }));
             continue;
           }
           if ('claim' in cmd) {
@@ -112,17 +120,22 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
           if ('interrupt' in cmd)
             return { finishReason: 'interrupted', text: null, interrupt: cmd.interrupt, actionId: cmd.actionId };
           if ('preview' in cmd) {
-            prepared = await action(cmd.preview.name, context).prepare(checked ?? cmd.preview.args, context);
+            prepared = await observe(logger, 'preview', cmd.preview.name, () =>
+              action(cmd.preview.name, context).prepare(checked ?? cmd.preview.args, context),
+            );
             input = { terms: prepared.terms, now: Date.now() };
             continue;
           }
           if ('execute' in cmd) {
             if (!prepared) throw new Error('Missing preview');
-            input = await prepared.commit({
-              context,
-              revision: cmd.revision,
-              actionId: cmd.actionId,
-            });
+            const current = prepared;
+            input = await observe(logger, 'execute', cmd.execute.name, () =>
+              current.commit({
+                context,
+                revision: cmd.revision,
+                actionId: cmd.actionId,
+              }),
+            );
             continue;
           }
           if ('complete' in cmd) {
@@ -144,7 +157,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
             signal?.throwIfAborted();
             const { tool } = catalog.get(cmd.read.name)!;
             if (!('invoke' in tool)) throw new Error('Expected a read');
-            input = { result: await tool.invoke(checked ?? cmd.read.args, context) };
+            input = { result: await tool.invoke(checked ?? cmd.read.args, context, cmd.read.name, logger) };
             continue;
           }
           if (cmd.history.some(row => 'call' in row && !catalog.get(row.call.name)?.tool.allowed(context)))
@@ -170,7 +183,29 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
           if (limitReason) return { finishReason: 'limit', limitReason, text: null };
           onProgress?.('generate' in cmd ? 'generate' : 'review');
           signal?.throwIfAborted();
+          const start = logger ? performance.now() : 0;
+          const review =
+            logger && 'review' in cmd
+              ? {
+                  criteria: Object.keys(cmd.criteria),
+                  target:
+                    'name' in cmd.proposal
+                      ? { event: 'tool.review' as const, tool: cmd.proposal.name }
+                      : { event: 'answer.review' as const },
+                }
+              : undefined;
           const reply = await request.send(signal);
+          if (logger) {
+            const tokens = usage(0, reply.tokens);
+            const counts = tokens === undefined ? {} : { tokens };
+            if (review) {
+              const verdict =
+                typeof reply.response === 'string' && review.criteria.includes(reply.response)
+                  ? reply.response
+                  : 'invalid';
+              emit(logger, 'debug', start, { ...review.target, verdict, ...counts });
+            } else emit(logger, 'debug', start, { event: 'generate', ...counts });
+          }
           total = usage(total, reply.tokens);
           let response = reply.response;
           let fields: string[] | undefined;
@@ -215,8 +250,17 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
         turn.free();
       }
     }
-    const result = await loop();
-    return total === undefined ? result : { ...result, totalTokens: total };
+    const start = logger ? performance.now() : 0;
+    const operation = session?.open.op ?? 'run';
+    try {
+      const result = await loop();
+      const outcome = total === undefined ? result : { ...result, totalTokens: total };
+      if (logger) finish(logger, start, operation, outcome);
+      return outcome;
+    } catch (error) {
+      emit(logger, 'error', start, { event: 'turn', operation, failed: true });
+      throw error;
+    }
   }
 
   async function dispatch(

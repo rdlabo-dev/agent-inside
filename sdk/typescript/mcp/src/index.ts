@@ -1,4 +1,4 @@
-import type { Access, Read, Action, Interrupt, ThreadStorage } from '@agent-inside/core';
+import type { Access, Read, Action, Interrupt, ThreadStorage, Logger } from '@agent-inside/core';
 import { createAgent } from '@agent-inside/core';
 
 import { createMcpHandler, fromJsonSchema, type JsonSchemaType, McpServer } from '@modelcontextprotocol/server';
@@ -21,6 +21,7 @@ export function createMcpServer<C extends object = object>(
   options: {
     name: string;
     version: string;
+    logger?: Logger;
   } & (
     | { tools: Record<string, Read<C>>; storage?: never; approve?: never }
     | {
@@ -32,12 +33,12 @@ export function createMcpServer<C extends object = object>(
       }
   ),
 ) {
-  const { name, version, tools } = options;
-  if (Object.keys(options).some(key => !['name', 'version', 'tools', 'storage', 'approve'].includes(key)))
+  const { name, version, tools, logger } = options;
+  if (Object.keys(options).some(key => !['name', 'version', 'tools', 'storage', 'approve', 'logger'].includes(key)))
     throw new TypeError('Unexpected MCP option');
   const agent =
     options.storage && typeof options.approve === 'function' && Object.values(tools).some(t => !('invoke' in t))
-      ? createAgent<C>({ tools, storage: options.storage, version })
+      ? createAgent<C>({ tools, storage: options.storage, version, logger })
       : undefined;
   if (!agent) {
     const ids = Object.values(tools).flatMap(tool => (tool.id ? [tool.id] : []));
@@ -72,7 +73,7 @@ export function createMcpServer<C extends object = object>(
       server.registerTool(key, definition, async (args, { mcpReq }) => {
         try {
           let structuredContent;
-          if ('invoke' in tool) structuredContent = await tool.invoke(args, context);
+          if ('invoke' in tool) structuredContent = await tool.invoke(args, context, key, logger);
           else {
             const signal = requestSignal ? AbortSignal.any([requestSignal, mcpReq.signal]) : mcpReq.signal;
             const offer = await agent!.run({ name: key, args }, { context, signal });

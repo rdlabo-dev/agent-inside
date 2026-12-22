@@ -285,10 +285,16 @@ for (const during of ['load', 'claim', 'execute']) {
     },
     reconcile: () => 'unknown',
   });
-  const session = createAgent({ ...options, tools: { change: legacy } }).thread();
+  const warnings = [];
+  const logger = { ...console, debug() {}, info() {}, error() {}, warn: entry => warnings.push(entry) };
+  const session = createAgent({ ...options, logger, tools: { change: legacy } }).thread();
   const { actionId } = await session.run('Reserve four');
   await assert.rejects(session.resume({ actionId, approved: true }), /revision/);
   assert.equal((await session.restore()).finishReason, 'outcome_unknown');
+  assert.deepEqual(
+    warnings.map(e => [e.operation, e.finishReason]),
+    [['restore', 'outcome_unknown']],
+  );
   assert.equal(attempts, 0);
 }
 

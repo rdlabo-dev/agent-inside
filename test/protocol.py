@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from pathlib import Path
 from typing import Annotated, TypedDict
 
@@ -56,8 +57,21 @@ async def mcp():
         if fail and len(contexts) == 1:
             raise ValueError("Context unavailable")
 
+    logs = []
+
+    class Capture(logging.Handler):
+        def emit(self, record):
+            logs.append(record.agent_inside)
+
+    logger = logging.Logger("mcp", logging.DEBUG)
+    logger.addHandler(Capture())
     app = create_mcp_server(
-        "venue", version="1", tools=[listing, optional, region], allowed_hosts=["demo.test"], context=context
+        "venue",
+        version="1",
+        tools=[listing, optional, region],
+        allowed_hosts=["demo.test"],
+        context=context,
+        logger=logger,
     )
     async with app.router.lifespan_context(app), httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
         for mode in ("legacy", version):
@@ -65,6 +79,8 @@ async def mcp():
                 await client.list_tools()
                 for name, value in cases["results"].items():
                     reply = await client.call_tool(name, {})
+                    assert [(e["event"], e["tool"]) for e in logs] == [("read", name)]
+                    logs.clear()
                     assert "structured_content" in reply.model_fields_set
                     assert reply.structured_content == ({"result": value} if mode == "legacy" else value)
         for header, status in cases["headers"]:

@@ -35,7 +35,13 @@ const context = {
 };
 const options = { tools, storage, version: '1' };
 let abort, displayedId;
+const logs = [];
+async function record(entry) {
+  logs.push(entry);
+  throw Error('sink unavailable');
+}
 const app = createMcpServer({
+  logger: { debug: record, info: record, warn: record, error: record },
   ...options,
   name: 'venue',
   async approve(offer) {
@@ -82,7 +88,19 @@ try {
       assert.equal(writes, 0);
       continue;
     }
+    logs.length = 0;
     const result = await call();
+    assert.deepEqual(
+      logs.filter(e => e.event === 'turn').map(e => e.operation),
+      ['propose', 'resume'],
+    );
+    assert.equal(logs.filter(e => e.event === 'execute').length, Number(mode === 'approve' || mode === 'lost'));
+    const last = logs.at(-1);
+    assert.equal(last.actionStatus, { approve: 'completed', decline: 'declined' }[mode]);
+    if (mode === 'changed') assert.equal(last.finishReason, 'interrupted');
+    if (mode === 'lost') assert.ok(last.failed);
+    assert.ok(!JSON.stringify(logs).includes(displayedId));
+    assert.ok(!JSON.stringify(logs).includes('secret'));
     assert.ok(!JSON.stringify(result).includes(displayedId));
     if (mode === 'approve' || mode === 'decline')
       assert.equal(result.structuredContent.status, mode === 'approve' ? 'completed' : 'declined');

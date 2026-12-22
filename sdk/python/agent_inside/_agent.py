@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
@@ -15,6 +16,7 @@ from typing_extensions import TypeVar
 
 from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import Limit, check_request, usage
+from ._log import emit, finish, observe
 from ._types import Interrupt, Result, _Approval, _Read, _RunOptions, _Storage, _Tools
 
 T = TypeVar("T", default=None)
@@ -52,6 +54,7 @@ class Agent[S: _Thread]:
         model: None = None,
         *,
         reviewer: Any = None,
+        logger: logging.Logger | None = None,
         tools: _Tools,
         storage: _Storage,
         version: str,
@@ -62,6 +65,7 @@ class Agent[S: _Thread]:
         model: object,
         *,
         reviewer: Any = None,
+        logger: logging.Logger | None = None,
         tools: Sequence[_Read[Any, ...]] = (),
         storage: _Storage | None = None,
         version: str | None = None,
@@ -72,11 +76,13 @@ class Agent[S: _Thread]:
         model: object,
         *,
         reviewer: Any = None,
+        logger: logging.Logger | None = None,
         tools: _Tools,
         storage: _Storage,
         version: str,
     ) -> None: ...
-    def __init__(self, model=None, *, reviewer=None, tools=(), storage=None, version=None):
+    def __init__(self, model=None, *, reviewer=None, tools=(), storage=None, version=None, logger=None):
+        self._logger = logger
         self.version = version
         self.storage = storage
         self.model = model
@@ -227,7 +233,7 @@ class Agent[S: _Thread]:
         question_bytes = len((question or "").encode())
         total = 0
 
-        async def infer(*args, **kwargs):
+        async def infer(cmd, *args, **kwargs):
             nonlocal total
             if files and not Turn.accepts_files(
                 isinstance(self.reviewer, ChoiceReviewer), bool(kwargs.get("tools")), "tools" not in kwargs
@@ -241,20 +247,47 @@ class Agent[S: _Thread]:
             if files:
                 kwargs["files"] = files
             method = self.model.generate if "tools" in kwargs else self.reviewer.review
+            start = time.perf_counter() if self._logger is not None else 0
+            if self._logger is not None:
+                name = cmd.get("proposal", {}).get("name")
+                criteria = tuple(cmd.get("criteria", {}))
             response = await resolve(method(*args, **kwargs))
             value, tokens = response if isinstance(response, tuple) else (response, None)
+            if self._logger is not None:
+                count = usage(0, tokens)
+                if "generate" in cmd:
+                    emit(self._logger, logging.DEBUG, start, "generate", tokens=count)
+                else:
+                    verdict = value if type(value) is str and value in criteria else "invalid"
+                    emit(
+                        self._logger,
+                        logging.DEBUG,
+                        start,
+                        "tool.review" if name is not None else "answer.review",
+                        tool=name,
+                        tokens=count,
+                        verdict=verdict,
+                    )
             total = usage(total, tokens)
             return value
 
         fields = dict(instructions=instructions, ephemeral=ephemeral, prior=prior)
         guidance = {key: value for key, value in fields.items() if value is not None}
+        start = time.perf_counter() if self._logger is not None else 0
+        operation = opening["op"] if opening else "run"
         try:
             result = await self._loop(question, context, opening, save, infer, on_progress, adapter, guidance)
         except _UnsupportedFiles:
             result = Result("error")
         except Limit as error:
             result = Result("limit", limit_reason=error.args[0])
-        return replace(result, total_tokens=total)
+        except Exception:
+            emit(self._logger, logging.ERROR, start, "turn", operation=operation, failed=True)
+            raise
+        result = replace(result, total_tokens=total)
+        if self._logger is not None:
+            finish(self._logger, start, operation, result)
+        return result
 
     async def _loop(self, question, context, opening, save, infer, on_progress, adapter, guidance):
         from ._turn import Turn
@@ -277,7 +310,9 @@ class Agent[S: _Thread]:
                 fn = self.actions[cmd["lookup"]]
                 if not fn._allowed(context):
                     raise PermissionError("Access denied")
-                value = await fn._reconcile(context=context, action_id=cmd["actionId"])
+                value = await observe(
+                    self._logger, "reconcile", cmd["lookup"], fn._reconcile(context=context, action_id=cmd["actionId"])
+                )
                 continue
             if "empty" in cmd:
                 return Result("completed")
@@ -289,12 +324,14 @@ class Agent[S: _Thread]:
                 call = cmd["preview"]
                 # Direct proposals and resumed approvals validate afresh in this turn.
                 args = checked if checked is not None else call["args"]
-                terms, commit = await self.actions[call["name"]]._prepare(args, context)
+                terms, commit = await observe(
+                    self._logger, "preview", call["name"], self.actions[call["name"]]._prepare(args, context)
+                )
                 value = {"terms": terms, "now": now()}
                 continue
             if "execute" in cmd:
                 write = {"revision": cmd["revision"], "action_id": cmd["actionId"]}
-                value = await commit(write)
+                value = await observe(self._logger, "execute", cmd["execute"]["name"], commit(write))
                 continue
             if "complete" in cmd:
                 return Result(
@@ -310,7 +347,11 @@ class Agent[S: _Thread]:
                 if on_progress:
                     on_progress("read")
                 call = cmd["read"]
-                value = {"result": await self.tools[call["name"]]._invoke(checked, context)}
+                value = {
+                    "result": await observe(
+                        self._logger, "read", call["name"], self.tools[call["name"]]._invoke(checked, context)
+                    )
+                }
                 continue
             if "review" in cmd and checked is not None:
                 # JSON transport can round a large integer. Python equality alone accepts 2**64 == float(2**64).
@@ -378,14 +419,14 @@ class Agent[S: _Thread]:
                     options.update(brief=brief, verdict_request="\n" + cmd["verdictRequest"])
             elif brief is not None:
                 options["system"] += "\n" + json.dumps({"agentBrief": brief}, ensure_ascii=False)
-            return await infer(question, proposal, history=history, description=description, **options), None
+            return await infer(cmd, question, proposal, history=history, description=description, **options), None
 
         if cmd.get("answerOnly"):
             visible = {}
         elif cmd.get("actionsOnly"):
             visible = {name: fn for name, fn in visible.items() if name in self.actions}
         specs = {name: self._spec(name, fn) for name, fn in visible.items()}
-        value = await infer(question, tools=specs, system=cmd["generate"], history=history)
+        value = await infer(cmd, question, tools=specs, system=cmd["generate"], history=history)
         if isinstance(value, dict) and "calls" in value:
             try:
                 (call,) = value["calls"]

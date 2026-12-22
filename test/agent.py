@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from pathlib import Path
 from types import SimpleNamespace as Item
 from typing import Annotated, TypedDict
@@ -98,7 +99,16 @@ async def check(case):
         return Item(choices=[Item(message=reply)])
 
     events = []
-    agent = Agent(chat(create, model="offline"), tools=[tables, booking, page, party, warehouse])
+    logs = []
+
+    class Capture(logging.Handler):
+        def emit(self, record):
+            logs.append(record.agent_inside)
+            raise RuntimeError("logger unavailable")
+
+    logger = logging.Logger("test", logging.DEBUG)
+    logger.addHandler(Capture())
+    agent = Agent(chat(create, model="offline"), logger=logger, tools=[tables, booking, page, party, warehouse])
     try:
         result = await agent.run(
             case["question"],
@@ -114,6 +124,12 @@ async def check(case):
         assert result.limit_reason == case.get("limitReason")
         if result.limit_reason:
             assert result.total_tokens == 0
+    if "logs" in case:
+        assert [e["event"] for e in logs] == case["logs"]
+        assert [e["verdict"] for e in logs if "verdict" in e] == ["arguments", "accept"]
+        assert logs[4]["tool"] == "tables"
+        assert all(e["durationMs"] >= 0 for e in logs)
+        assert not any(secret in str(logs) for secret in ("guests", "20000", "private", "four"))
     if "events" in case:
         assert events == case["events"]
     assert calls == case["calls"] and not case["steps"]
