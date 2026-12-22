@@ -7,7 +7,7 @@ An agent lets a model call your tools. Here the model gets the party size from t
 Set `OPENAI_API_KEY` on the server. Running this example makes paid requests.
 
 ```sh
-python -m pip install agent-inside==0.3.0 openai
+python -m pip install agent-inside openai
 ```
 
 ```python

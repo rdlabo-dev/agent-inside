@@ -23,7 +23,7 @@ Generation and review receive the files on every inference in this turn. The thr
 
 ## output
 
-Install Zod for this example with `npm install zod@^4.5.4`.
+Install Zod for this example with `npm install zod`.
 
 Use an object schema for `output` to shape the final answer. The SDK checks the JSON Schema type before generation. A tool's output schema applies to the data returned by the service. For broad model support, require every field and forbid extras.
 

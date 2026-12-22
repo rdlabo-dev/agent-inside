@@ -3,7 +3,7 @@
 Run a local server with a public lookup. The MCP client runs its own loop, so you need no model or API key.
 
 ```sh
-npm install @agent-inside/core@0.3.0 @agent-inside/mcp@0.3.0 zod@^4.5.4 @hono/node-server@2
+npm install @agent-inside/core @agent-inside/mcp zod @hono/node-server
 ```
 
 ## createMcpServer

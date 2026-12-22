@@ -18,7 +18,7 @@ For a protected resource, use a trusted issuer.
 
 ## TypeScript
 
-For this verifier, run `npm install @agent-inside/auth@0.3.0`. Route both the resource and its metadata path to this Fetch handler. Use the official OAuthTokenVerifier contract. For invalid credentials return the SDK's invalid-token error from the verifier. Supply your MCP `server` and a `resolveGuest` function that maps verified identities to app permissions.
+For this verifier, run `npm install @agent-inside/auth`. Route both the resource and its metadata path to this Fetch handler. Use the official OAuthTokenVerifier contract. For invalid credentials return the SDK's invalid-token error from the verifier. Supply your MCP `server` and a `resolveGuest` function that maps verified identities to app permissions.
 
 ```ts
 import { protectMcp } from '@agent-inside/auth'

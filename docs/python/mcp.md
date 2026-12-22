@@ -3,7 +3,7 @@
 Run a local server with a public lookup. The MCP client runs its own loop, so you need no model or API key.
 
 ```sh
-python -m pip install "agent-inside[mcp]==0.3.0" uvicorn
+python -m pip install "agent-inside[mcp]" uvicorn
 ```
 
 ## create_mcp_server

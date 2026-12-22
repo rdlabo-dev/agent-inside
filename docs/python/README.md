@@ -3,7 +3,7 @@
 A read tool is a function you can call directly. Pass the same function to an [agent](agent.md) or an [MCP server](mcp.md) when you want another caller to use it.
 
 ```sh
-python -m pip install agent-inside==0.3.0
+python -m pip install agent-inside
 ```
 
 The wheel supports standard CPython 3.12+ on Linux (glibc 2.17+, x86-64 or arm64), macOS arm64 and Windows x86-64.

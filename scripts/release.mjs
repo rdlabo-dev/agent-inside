@@ -37,12 +37,14 @@ for (const previous of [latest, current]) {
   if (!(difference > 0)) throw new Error('Expected a version newer than ' + previous);
 }
 if (git('tag', '--list', tag)) throw new Error('Local tag already exists: ' + tag);
-const notes = readFileSync('CHANGELOG.md', 'utf8').split(/^## /m);
-if (!notes.some(section => section.startsWith(version + '\n') && section.slice(version.length).trim()))
-  throw new Error('Add release notes for ' + version + ' before tagging.');
+const input = process.stdin.isTTY ? '' : readFileSync(0, 'utf8').replaceAll('\r\n', '\n').trim();
+if (!input) throw new Error('Pass Markdown release notes on stdin before tagging.');
+const repo = 'https://github.com/rdlabo-dev/agent-inside';
+const notes = input.replaceAll('](docs/', `](${repo}/blob/${tag}/docs/`);
+const compare = `[Compare changes](${repo}/compare/v${latest}...${tag})`;
 
 const files = setVersion(version);
 git('add', '--', ...files);
 git('commit', '-m', 'chore(release): ' + version);
-git('tag', '-a', tag, '-m', tag);
+execFileSync('git', ['tag', '-a', tag, '--cleanup=verbatim', '-F', '-'], { input: `${notes}\n\n${compare}\n` });
 git('push', '--atomic', 'origin', 'refs/heads/main', 'refs/tags/' + tag);
