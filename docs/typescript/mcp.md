@@ -28,7 +28,8 @@ Use a single trusted issuer and reject absent user identity for guest-specific a
 Use the [booking tools](drafts.md#from-a-question-to-a-confirmed-change) from chat. Share the same tools, storage and contract version with the agent that recovers changes. Here the host collects [approval](../concepts/approval.md).
 
 ```ts
-const version = '1'
+const tools = bookingTools
+const version = 'booking-v1'
 const server = createMcpServer({
   name: 'venue', tools, storage, version,
   async approve({ threadId, actionId, context, ...interrupt }) {
@@ -37,7 +38,7 @@ const server = createMcpServer({
 })
 ```
 
-To recover, use `createAgent({ tools, storage, version }).thread({ id: threadId })` with the same authorized owner. The MCP server version also identifies the stored contract. A different version returns `thread_conflict`. Resolve outstanding operations with the original version before switching.
+To recover, call `await createAgent({ tools, storage, version }).thread({ id: threadId }).restore({ context })` with the same authorized owner. The MCP server version also identifies the stored contract. A different version returns `thread_conflict`. Resolve outstanding operations with the original version before switching.
 
 The host must record the thread ID before waiting, present the complete offer in a trusted UI and return a boolean for that specific authenticated user's decision. Never accept an approval flag in MCP arguments. No model runs in this path. A decline returns a declined receipt. An approved change rechecks permission, revision, terms and expiry and saves the claim before dispatch. Only status and public receipt text cross MCP.
 

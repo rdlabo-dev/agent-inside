@@ -18,7 +18,7 @@ const draft = await createAgent({ model }).run('Add two guests', {
 if (draft.output) form.fill(draft.output)
 
 // On Review, with the edited form values
-const actions = createAgent({ tools: bookingTools, storage, version: '1' })
+const actions = createAgent({ tools: bookingTools, storage, version: 'booking-v1' })
 const offer = await actions.run({ name: 'update', args: form.values() }, { context })
 ```
 

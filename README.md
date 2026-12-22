@@ -120,25 +120,33 @@ flowchart TD
     Model -->|Answer| Answer[Validate the reply]
     Answer -->|Valid| Reply[Reply to the guest]
     Model -->|Local tool call| Call[Validate arguments and review intent]
-    Answer -->|Invalid| Retry{Another step allowed?}
+    Answer -->|Invalid format| Repair{Answer-only retry available?}
+    Repair -->|Yes| Fix[Generate without tools]
+    Fix --> Answer
+    Repair -->|No| Stop[Stop without a new answer]
+    Answer -->|Review rejects claim| Retry{Another step allowed?}
     Call -->|Rejected| Retry
     Retry -->|Yes| Model
-    Retry -->|No| Stop[Stop without saving]
+    Retry -->|No| Stop
     Call -->|Accepted| Access{Access allowed?}
     Access -->|No| Stop
     Access -->|Read or quote| Read[Add the read result]
     Read --> Retry
     Access -->|Booking change| Preview[Show preview and pause]
-    Preview -->|Guest declines| Stop
+    Preview -->|Guest declines| Decline[Save declined receipt]
     Preview -->|Guest confirms| Check[Recheck access, expiry and preview]
     Check -->|Access lost or expired| Stop
     Check -->|Terms changed| Preview
-    Check -->|Still valid| Save[App checks revision and saves]
-    Save -->|Success| Receipt[Return the action result]
+    Check -->|Still valid| Claim[Persist action claim]
+    Claim --> Save[App checks access and revision at commit]
+    Save -->|Success| Receipt[Save and return the action result]
+    Save -->|Outcome uncertain| Recover[Restore and check the service receipt]
 ```
 
-Ordinary read replies skip answer review. A model’s verdict cannot approve a
-booking. The guest sees the new terms before deciding. The app must check
+With actions available, the harness checks replies based on estimates or no
+tool evidence for unsupported completion claims. Ordinary read replies skip
+that check. A model’s verdict cannot approve a booking. The guest sees the
+new terms before deciding. The app must check
 the approved revision and prevent duplicate writes. If the connection
 drops during a write, [check the outcome](docs/concepts/recovery.md)
 before retrying. MCP clients run their own loop.

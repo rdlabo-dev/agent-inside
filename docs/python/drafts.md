@@ -20,7 +20,7 @@ async def fill_draft(model, form):
         form.fill(draft.output.model_dump())
 
 # On Review, with the edited form values
-actions = Agent(tools=booking_tools, storage=storage, version="1")
+actions = Agent(tools=booking_tools, storage=storage, version="booking-v1")
 
 async def review(form, context):
     return await actions.run({"name": "update", "args": form.values()}, context=context)

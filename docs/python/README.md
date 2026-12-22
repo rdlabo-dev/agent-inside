@@ -49,11 +49,11 @@ async def main():
 asyncio.run(main())
 ```
 
-Run the file again. The answer should quote ¥20,000. The model chooses the wording. For follow-ups, start with `thread = agent.thread()` and use `await thread.run(question)` for every turn. See [how the agent loop works](../concepts/agent-loop.md). Keep these calls inside the client block. Add storage to reopen a thread across requests.
+Run the file again. The answer should quote ¥20,000. The model chooses the wording. For follow-ups, start with `thread = agent.thread()` and use `await thread.run(question)` for every turn. See [how the agent loop works](../concepts/agent-loop.md). Keep these calls inside the client block. [Use shared storage](../concepts/agent-loop.md#choose-a-conversation-lifetime) to reopen a thread across requests.
 
 ## Expose the same lookup over MCP
 
-You can skip the chat step. For this public price, change `@tool()` to `@tool(enabled=True)`. Private tools need a permission check against the authenticated caller. Append the server setup to the lookup file.
+Start from the offline lookup only. Leave out the chat block so loading the server never starts a paid model call. For this public price, change `@tool()` to `@tool(enabled=True)`. Private tools need a permission check against the authenticated caller. Append the server setup to the lookup file.
 
 `python -m pip install "agent-inside[mcp]==0.3.0"`
 

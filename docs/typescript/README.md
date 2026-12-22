@@ -42,11 +42,11 @@ if (reply.finishReason !== 'completed') throw new Error(reply.finishReason)
 console.log(reply.text)
 ```
 
-Run the file again. The answer should quote ¥20,000. The model chooses the wording. For follow-ups, start with `const thread = agent.thread()` and use `await thread.run(question)` for every turn. See [how the agent loop works](../concepts/agent-loop.md). Add storage to reopen a thread across requests.
+Run the file again. The answer should quote ¥20,000. The model chooses the wording. For follow-ups, start with `const thread = agent.thread()` and use `await thread.run(question)` for every turn. See [how the agent loop works](../concepts/agent-loop.md). [Use shared storage](../concepts/agent-loop.md#choose-a-conversation-lifetime) to reopen a thread across requests.
 
 ## Expose the same lookup over MCP
 
-You can skip the chat step. For this public price, add `enabled: true` inside `tool({ ... })`. Private tools need a permission check against the authenticated caller. Append the server setup to the lookup file.
+Start from the offline lookup only. Leave out the chat block so loading the server never starts a paid model call. For this public price, add `enabled: true` inside `tool({ ... })`. Private tools need a permission check against the authenticated caller. Append the server setup to the lookup file.
 
 `npm install @agent-inside/mcp@0.3.0`
 

@@ -92,7 +92,7 @@ The [tests](test/threads.mjs) run concurrent Lambda handlers and approval
 decisions in separate Node processes. The booking fixture tests writes
 without exposing a booking route. Each save commits independently while the
 session holds the lock. A disconnected process may still finish a business
-call. The service must enforce [action IDs and receipt recovery](../../../BUILD.md#what-the-host-guarantees).
+call. The service must enforce [action IDs and receipt recovery](../../../docs/concepts/approval.md#what-the-host-guarantees).
 
 ## Run the basic app independently
 

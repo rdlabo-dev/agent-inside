@@ -29,12 +29,12 @@ Use the [booking tools](drafts.md#from-a-question-to-a-confirmed-change) from ch
 async def approve(*, thread_id, action_id, interrupt, context):
     return await confirm_in_app(context, thread_id, action_id, interrupt)
 
-options = dict(tools=tools, storage=storage, version="1")
+options = dict(tools=booking_tools, storage=storage, version="booking-v1")
 app = create_mcp_server("venue", **options,
     approve=approve, context=authenticated_guest, allowed_hosts=["example.org"])
 ```
 
-To recover, use `Agent(**options).thread(id=thread_id)` with the same authorized owner. The MCP server version also identifies the stored contract. A different version returns `thread_conflict`. Resolve outstanding operations with the original version before switching.
+To recover, call `await Agent(**options).thread(id=thread_id).restore(context=context)` with the same authorized owner. The MCP server version also identifies the stored contract. A different version returns `thread_conflict`. Resolve outstanding operations with the original version before switching.
 
 The host must record the thread ID before waiting, present the complete offer in a trusted UI and return a boolean for that specific authenticated user's decision. Never accept an approval flag in MCP arguments. No model runs in this path. A decline returns a declined receipt. An approved change rechecks permission, revision, terms and expiry and saves the claim before dispatch. Only status and public receipt text cross MCP.
 
