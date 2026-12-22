@@ -1,4 +1,24 @@
-use serde_json::Value;
+use super::types::ChatFields;
+use serde::de::{Deserializer, Error, MapAccess, Visitor};
+use serde_json::{Map, Value};
+
+impl<'de> Visitor<'de> for ChatFields {
+    type Value = Map<String, Value>;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a chat request with unique fields")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Self::Value, A::Error> {
+        let mut body = Map::new();
+        while let Some((key, value)) = fields.next_entry()? {
+            if body.insert(key, value).is_some() {
+                return Err(A::Error::custom("duplicate chat field"));
+            }
+        }
+        Ok(body)
+    }
+}
 
 fn id(value: &Value) -> bool {
     let Some(id) = value.as_str() else {
@@ -19,11 +39,12 @@ fn id(value: &Value) -> bool {
         })
 }
 
-// Match Fetch decoding and ECMAScript trim. A map keeps the last duplicate key.
+// Match Fetch decoding and ECMAScript trim.
 pub(super) fn request(bytes: &[u8]) -> Option<String> {
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-    let mut data: Value = serde_json::from_str(str::from_utf8(bytes).ok()?).ok()?;
-    let body = data.as_object_mut()?;
+    let mut json = serde_json::Deserializer::from_str(str::from_utf8(bytes).ok()?);
+    let mut body = json.deserialize_map(ChatFields).ok()?;
+    json.end().ok()?;
     let thread = match body.get("threadId") {
         Some(value) if !id(value) => return None,
         value => value.is_some(),
@@ -49,7 +70,7 @@ pub(super) fn request(bytes: &[u8]) -> Option<String> {
             _ => return None,
         }
     }
-    Some(data.to_string())
+    Some(Value::Object(body).to_string())
 }
 
 pub(super) fn values(header: &str) -> impl Iterator<Item = &str> {
