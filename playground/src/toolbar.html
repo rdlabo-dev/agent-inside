@@ -25,7 +25,7 @@
       }
     </mat-select>
     @if (!mcp()) {
-      <mat-select class="picker status" panelClass="picker-menu" aria-label="{{ t('Model') }}" [value]="active()" [disabled]="busy() || demo() === 'walkthrough'"
+      <mat-select class="picker status" panelClass="picker-menu" aria-label="{{ t('Model') }}" [value]="active()" [disabled]="busy() || connecting() || demo() === 'walkthrough'"
         (selectionChange)="$event.source.value = active(); choose($event.value)">
         <mat-select-trigger>
           <i class="size-2 shrink-0 rounded-full"></i> {{ t(active()) }}
@@ -55,13 +55,17 @@
       <p>ChatGPT plan access requires the local Playground. Run <code>npm run chatgpt</code> in the playground directory after setup.</p>
       <a href="https://developers.openai.com/siwc/token-sharing-open-source" target="_blank" rel="noopener">OpenAI sign-in requirements ↗</a>
     }
+  } @else if (selection() === 'Chrome AI') {
+    <p>{{ t('Experimental · Prompts stay on this device. Chrome may download several GB before first use. No API key required.') }}</p>
+    <button type="button" [disabled]="connecting()" (click)="useModel()">{{ t(connecting() ? 'Preparing model…' : 'Use Chrome AI') }}</button>
+  } @else {
+    <form (submit)="$event.preventDefault(); useModel()" autocomplete="off">
+      <p>{{ t('Sending a message shares this conversation, tool schemas and results with {provider}. Each turn can make several paid requests.', selection()) }}</p>
+      <label>{{ t('API key') }}<input [formField]="secret" type="password" autocomplete="off" spellcheck="false" placeholder="{{ t('Paste a temporary key') }}" /></label>
+      <p>{{ t('In memory only. Select Mock model or reload to disconnect. Use a key with a spending limit.') }}</p>
+      <button type="submit" [disabled]="connecting() || secret().invalid()">{{ t('Use {provider}', selection()) }}</button>
+    </form>
   }
-  <form [hidden]="selection() === 'ChatGPT'" (submit)="$event.preventDefault(); useKey()" autocomplete="off">
-    <p>{{ t('Sending a message shares this conversation, tool schemas and results with {provider}. Each turn can make several paid requests.', selection()) }}</p>
-    <label>{{ t('API key') }}<input [formField]="secret" type="password" autocomplete="off" spellcheck="false" placeholder="{{ t('Paste a temporary key') }}" /></label>
-    <p>{{ t('In memory only. Select Mock model or reload to disconnect. Use a key with a spending limit.') }}</p>
-    <button type="submit" [disabled]="connecting() || secret().invalid()">{{ t('Use {provider}', selection()) }}</button>
-  </form>
   <p role="alert">{{ t(error()) }}</p>
-  <button type="button" [disabled]="connecting()" (click)="dialog.close()">{{ t('Cancel') }}</button>
+  <button type="button" [disabled]="connecting() && selection() !== 'Chrome AI'" (click)="cancel()">{{ t('Cancel') }}</button>
 </dialog>

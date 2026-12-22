@@ -96,7 +96,7 @@
           @if (active() !== connection()) {
             {{ t('Walkthrough uses Mock model · Other demos use {provider}', connection()) }}
           } @else {
-            {{ active() === 'Mock model' ? t('Scripted replies · Local data · No API key') : active() + ' · ' + t('Send uses your account · Mock model disconnects') }}
+            {{ active() === 'Mock model' ? t('Scripted replies · Local data · No API key') : active() === 'Chrome AI' ? t('Chrome AI · On device · Experimental') : active() + ' · ' + t('Send uses your account · Mock model disconnects') }}
           }
         </footer>
       </div>
