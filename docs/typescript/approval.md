@@ -31,7 +31,9 @@ const update = tool({
     return context.quote(guests)
   },
   execute({ guests }, { context, revision, actionId }) {
-    if (!revision || !actionId) throw new Error('Use thread approval')
+    revision ??= context.approval?.revision
+    actionId ??= context.approval?.actionId
+    if (!revision || !actionId) throw new Error('Missing approval')
     return context.change(guests, revision, actionId)
   },
   reconcile: ({ context, actionId }) => context.receipt(actionId),
@@ -40,11 +42,13 @@ const update = tool({
 const bookingTools = { update }
 ```
 
+Use this same tool for a form, chat and MCP. For a direct save, the authenticated service supplies `context.approval` with the approved `revision` and a stable `actionId` for that submission. Read them from your own approval record. Never derive them from the input hash. Agent and MCP calls supply both values through the managed approval flow.
+
 At commit, `change` must check access, party size and the approved revision and save at most once per action ID, all atomically. On recovery, `receipt` returns the matching receipt, `not_executed` if the write can never commit, or `unknown` if the outcome is uncertain.
 
 ## Thread storage
 
-Actions need durable storage. Here `db` is your app's database adapter, already scoped to the authenticated owner and booking. These example methods store snapshots as JSON text.
+Agent and MCP actions need durable thread storage. [Direct calls](README.md#preview-and-save-on-one-endpoint) do not. Here `db` is your app's database adapter, already scoped to the authenticated owner and booking. These example methods store snapshots as JSON text.
 
 ```ts
 import type { ThreadStorage } from '@agent-inside/core'

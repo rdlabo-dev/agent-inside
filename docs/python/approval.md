@@ -35,12 +35,19 @@ def lookup(*, context, action_id):
     return context.receipt(action_id)
 
 @tool(id="booking.update", enabled=lambda booking: booking.can_change, preview_in_chat=preview, reconcile=lookup)
-def update(guests: Guests, *, context, revision, action_id) -> Receipt:
+def update(guests: Guests, *, context, revision=None, action_id=None) -> Receipt:
     """Change the number of guests on my booking"""
+    if revision is None and action_id is None:
+        approval = context.approval
+        revision, action_id = approval.revision, approval.action_id
+    if not revision or not action_id:
+        raise ValueError("Missing approval")
     return context.change(guests, revision, action_id)
 
 booking_tools = [update]
 ```
+
+Use this same tool for a form, chat and MCP. For a direct save, the authenticated service supplies `context.approval` with the approved `revision` and a stable `action_id` for that submission. Read them from your own approval record. Never derive them from the input hash. Agent and MCP calls supply both values through the managed approval flow.
 
 Keep `context`, `revision` and `action_id` keyword-only. Map any business field named `action_id` to a distinct tool argument.
 
@@ -48,7 +55,7 @@ At commit, `change` must check access, party size and the approved revision and 
 
 ## Thread storage
 
-Actions need durable storage. Here `db` is your app's database adapter, already scoped to the authenticated owner and booking. These example methods store snapshots as JSON text.
+Agent and MCP actions need durable thread storage. [Direct calls](README.md#preview-and-save-on-one-endpoint) do not. Here `db` is your app's database adapter, already scoped to the authenticated owner and booking. These example methods store snapshots as JSON text.
 
 ```python
 import json

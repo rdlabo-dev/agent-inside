@@ -118,9 +118,8 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       authorize(ctx);
       const validated = await validate(inputSchema, input);
       if (!show) return run(validated, ctx);
-      const args = structuredClone(validated);
       authorize(ctx);
-      const expected = await fingerprint(action.id, args);
+      const { args, expected } = await fingerprint(action.id, validated);
       authorize(ctx);
       if (hash !== expected) {
         const { summary, changes, warnings } = await preview!(args, { context: ctx });
@@ -139,7 +138,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
 }
 
 // Hash the validated JSON value, independent of object insertion order.
-async function fingerprint(id: string, input: unknown) {
+async function fingerprint<T>(id: string, input: T) {
   const json = JSON.stringify([id, input], function (key, value) {
     const original = this[key];
     if (
@@ -148,7 +147,13 @@ async function fingerprint(id: string, input: unknown) {
       ['undefined', 'function', 'symbol'].includes(typeof value)
     )
       throw new TypeError('Expected JSON input');
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    if (!value || typeof value !== 'object') return value;
+    if (Array.isArray(value)) {
+      if (Object.getPrototypeOf(value) !== Array.prototype || Reflect.ownKeys(value).length !== value.length + 1)
+        throw new TypeError('Expected JSON input');
+      return value;
+    }
+    if (Reflect.ownKeys(value).length !== Object.keys(value).length) throw new TypeError('Expected JSON input');
     if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
       throw new TypeError('Expected JSON input');
     return Object.fromEntries(
@@ -158,5 +163,8 @@ async function fingerprint(id: string, input: unknown) {
     );
   });
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json));
-  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+  // Execute exactly the snapshot used for the digest, even if input changed while awaiting it.
+  const args: T = JSON.parse(json)[1];
+  const expected = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+  return { args, expected };
 }

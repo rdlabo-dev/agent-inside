@@ -56,7 +56,9 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
                 if meta.description or header:
                     hint = Annotated[hint, Field(description=meta.description, json_schema_extra=header)]
             fields[name] = (hint, ... if param.default is Parameter.empty else param.default)
-        inputs = create_model(fn.__name__, __config__=ConfigDict(strict=True, extra="forbid"), **fields)
+        inputs = create_model(
+            fn.__name__, __config__=ConfigDict(strict=True, extra="forbid", validate_default=True), **fields
+        )
         outputs = TypeAdapter(hints["return"])
 
         def allowed(context):

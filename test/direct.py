@@ -110,6 +110,18 @@ async def edit_draft():
     assert (await reopened.restore(context=context)).action_id == offer.action_id
     assert writes == [3]
 
+    def save(guests, revision, key):
+        assert revision == "1" and key == "form-42"
+        writes.append(guests)
+        return {"status": "completed", "text": "Saved"}
+
+    context.approval = SimpleNamespace(revision="1", action_id="form-42")
+    context.change = save
+    quote = await update(4, context=context, preview=True)
+    assert writes == [3]
+    assert (await update(4, context=context, preview=True, hash=quote["hash"]))["text"] == "Saved"
+    assert writes == [3, 4]
+
 
 asyncio.run(edit_draft())
 
@@ -125,6 +137,17 @@ async def direct_change():
     def change(guests: int, *, context) -> int:
         writes.append(guests)
         return guests if guests else "bad"
+
+    @tool(id="invalid.default", preview=quote)
+    def invalid(guests: int = "4") -> int:
+        writes.append(guests)
+        return 4
+
+    try:
+        await invalid()
+    except ValueError:
+        pass
+    assert not writes
 
     ctx.allowed = True
     offer = await change(4, context=ctx, preview=True)

@@ -80,6 +80,21 @@ await assert.rejects(bad({}));
   }
   assert.equal((await reopened.restore({ context })).actionId, offer.actionId);
   assert.deepEqual(writes, [3]);
+  const form = {
+    ...context,
+    approval: { revision: '1', actionId: 'form-42' },
+    change(guests, revision, key) {
+      assert.equal(revision, '1');
+      assert.equal(key, 'form-42');
+      writes.push(guests);
+      return { status: 'completed', text: 'Saved' };
+    },
+  };
+  const submit = hash => bookingTools.update({ guests: 4 }, { context: form, preview: true, hash });
+  const quote = await submit();
+  assert.deepEqual(writes, [3]);
+  assert.equal((await submit(quote.hash)).text, 'Saved');
+  assert.deepEqual(writes, [3, 4]);
 }
 
 {
@@ -96,6 +111,14 @@ await assert.rejects(bad({}));
       return guests === 'bad' ? 1 : guests;
     },
   };
+  class PrivateInput {
+    #guests = 4;
+    get guests() {
+      return this.#guests;
+    }
+  }
+  const opaque = tool({ ...definition, id: 'opaque', inputSchema: z.object({}).transform(() => new PrivateInput()) });
+  await assert.rejects(opaque({}, { context: { allowed: true }, preview: true }), /JSON input/);
   assert.throws(() => tool(definition), /id/);
   const update = tool({ ...definition, id: 'booking.update' });
   const context = { allowed: true };
