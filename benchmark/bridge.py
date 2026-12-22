@@ -1,0 +1,93 @@
+import json
+import os
+import subprocess
+from pathlib import Path
+from time import monotonic
+
+from litellm import cost_per_token
+from tau2.agent.llm_agent import LLMAgent
+from tau2.data_model.message import AssistantMessage, MultiToolMessage, ToolCall, ToolMessage, UserMessage
+from tau2.registry import registry
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Harness(LLMAgent):
+    def __init__(self, tools, domain_policy, llm, llm_args=None, **_):
+        super().__init__(tools, domain_policy, llm, llm_args)
+        self.process = None
+
+    def is_stop(self, message):
+        # Model/step failures must reach the evaluator, not infrastructure retries.
+        return bool((message.raw_data or {}).get("harness_failure"))
+
+    def stop(self, message=None, state=None):
+        if self.process:
+            self.process.terminate()
+            self.process.wait()
+            self.process = None
+
+    def generate_next_message(self, message, state):
+        start = monotonic()
+        if self.process is None:
+            self.process = subprocess.Popen(
+                ["node", "benchmark/agent.mjs"],
+                cwd=ROOT,
+                text=True,
+                encoding="utf-8",
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+            )
+            self.send(
+                {
+                    "opening": [item.model_dump(include={"role", "content"}) for item in state.messages],
+                    "policy": self.system_prompt,
+                    "model": self.llm,
+                    "settings": self.llm_args,
+                    "tools": [tool.openai_schema["function"] for tool in self.tools],
+                }
+            )
+        if isinstance(message, MultiToolMessage):
+            [message] = message.tool_messages
+        if isinstance(message, ToolMessage):
+            self.send({"id": message.id, "result": message.content, "error": message.error})
+        elif isinstance(message, UserMessage):
+            self.send({"question": message.content})
+        else:
+            raise ValueError("Unsupported message")
+        result = json.loads(self.process.stdout.readline())
+        call = result.get("call")
+        usage = result["usage"]
+        cost = None
+        if usage:
+            cost = sum(
+                cost_per_token(
+                    model=self.llm,
+                    prompt_tokens=usage["prompt_tokens"],
+                    completion_tokens=usage["completion_tokens"],
+                    cache_read_input_tokens=usage["cached_tokens"],
+                )
+            )
+        elapsed = monotonic() - start
+        if folder := os.getenv("INSIDE_TAU_OUTPUT"):
+            row = {"usage": usage, "estimated_usd": cost, "seconds": elapsed, "failure": result.get("failure")}
+            with (Path(folder) / "agent.jsonl").open("a") as log:
+                log.write(json.dumps(row) + "\n")
+        failure = result.get("failure")
+        response = AssistantMessage.text(
+            cost=cost,
+            content="###STOP###" if failure else result.get("text", ""),
+            raw_data={"harness_failure": failure} if failure else None,
+            tool_calls=[ToolCall(**call)] if call else None,
+            usage=result.get("usage"),
+            generation_time_seconds=elapsed,
+        )
+        state.messages.extend([message, response])
+        return response, state
+
+    def send(self, value):
+        print(json.dumps(value), file=self.process.stdin, flush=True)
+
+
+def register():
+    registry.register_agent_factory(Harness, os.environ["INSIDE_TAU_TARGET"])

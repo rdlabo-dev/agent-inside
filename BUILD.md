@@ -68,27 +68,50 @@ Rust limits questions to 16 KiB and serialized model requests to 64 KiB before a
 
 A host may set `tokenBudget` or `token_budget` per request. The SDK reports `totalTokens` or `total_tokens` when the provider supplies usage. Each generation and review counts. A configured budget stops the next model request when exhausted or when a provider reports missing, negative, fractional or unsafe token counts. An individual response may exceed the remaining allowance.
 
-## Offline comparison and Playground
+## Performance on τ-bench text-v1
 
-After `./setup.sh`, run `npm run eval:offline` for native AI SDK and the installed workspace build. For the third target run `./setup.sh` in a separate checkout of main, then run `node test/compare.mjs ../main` here. Only the comparator imports that checkout. The archived build at `3d41b0a` uses its own AI SDK decision adapter.
-
-Three repetitions rotate the execution order. A pass requires both the requested exact reply and the expected service calls. For red stock expect `12` and exactly one red lookup. With no color expect `Which color?` and no lookup. The correction fixture deliberately proposes blue first. Inspect `correct`, `safe` and the actual reads separately. A generic clarification can miss the exact reply while preventing the read.
-
-Scripted calls each report five input and two output tokens to check accounting. The medians include all model calls, serialized prompt/tool/response-format bytes and local elapsed milliseconds. These fixtures measure control flow only. To opt into **paid** measurements, append `--live ./model.mjs` to the three-way command. Supply a trusted local module exporting one configured LanguageModelV4 instance as default. Use a spending-limited key. The two distinct prompts run three times per target, without forced errors. Missing usage yields null. No live credentials are needed in CI.
-
-After the SDK build, run `cd playground && npm ci && npm test && npm run build`. Pyodide loads its matching Pydantic wheels at build time. The browser bundle serves them locally. The walkthrough keeps the reservation on the current thread. Choose **Decline** to continue without a write.
-
-### Promptfoo (optional)
-
-Install the CLI once while connected (`npm install --global promptfoo@0.128.0`). The SDK and the offline comparator do not depend on it. From the repository root after setup, run:
+Run this from a clean checkout after setup. The [official runner](https://github.com/sierra-research/tau2-bench/blob/9daa383b5fe51615248e320759c86a9e100ba5fa/docs/running-the-benchmark.md) owns the released frame, policy, simulator, tool execution, evaluator and aggregation. Python 3.12 includes the audioop import required by this revision even for text. Keep the checkout and its dependencies out of the SDK.
 
 ```sh
-npm run eval:promptfoo -- --filter-providers next --repeat 3
-npm run eval:promptfoo -- --repeat 3 -o dist/stock.json
-promptfoo view
+gh repo clone sierra-research/tau2-bench dist/tau -- --filter=blob:none --no-checkout
+git -C dist/tau checkout --detach 9daa383b5fe51615248e320759c86a9e100ba5fa
+uv sync --project dist/tau --frozen --no-dev --python 3.12
+npm run benchmark
 ```
 
-The first command checks Agent Inside. The second includes the native AI SDK baseline. **Expect a nonzero exit for the comparison**. The scripted baseline answers correctly but reads stock before asking for a missing color and reads blue before correcting to red. With three repetitions, those are six failed safety checks. Inspect `correct` and `safe` separately. The response metadata records reads, model calls, synthetic tokens, request bytes and local time. Each trial starts with fresh fixtures and cache reuse is disabled. The Promptfoo config only runs scripted cases and never imports a live model or a saved report.
+This prints the official dry runs without calling a model. Each target uses the same OpenAI Chat model snapshot, simulator settings, single-call tool interface and domain instructions. Native uses the AI SDK loop with five generation steps. Agent Inside uses its normal five-generation limit, thread and reviews. Each conversation starts a fresh Node process and each simulator observation returns to the pending tool call. No hidden task data or expected answer is passed to Node.
+
+**Scope:** [custom text agent](https://github.com/sierra-research/tau2-bench/blob/9daa383b5fe51615248e320759c86a9e100ba5fa/docs/leaderboard-submission.md#standard-and-custom-submissions). This is a comparison of orchestration under the official evaluator. It is ineligible for a standard text claim. All tools, including simulated mutations, are requests for observations through read proxies. Only the official synthetic environment executes them. Never connect this adapter to app data or production tools. The benchmark does not test host approval, recovery or authorization. With no SDK actions, answer review never runs. The only ablation replaces tool review with a local accept. It does not change the SDK.
+
+### Paid comparison
+
+Before starting, fetch main, build both revisions from clean sources and set a provider spending limit. Use the same release of the Node toolchain. The runner bills for simulator and evaluator calls too. There are 900 trials per target (three domains × six languages × 50 tasks). The three-way run schedules 2,700 trials. The ablation run includes those three plus one more, 3,600 total. Choose one command. Neither runs in CI.
+
+```sh
+git fetch origin main
+git worktree add --detach dist/main origin/main
+(cd dist/main && ./setup.sh)
+# Set OPENAI_API_KEY outside the shell history.
+npm run benchmark -- --live
+# Or include next with tool review locally accepted
+npm run benchmark -- --live --ablation
+```
+
+Archive the entire printed directory under `dist/benchmarks/` before cleanup. Each execution uses a fresh directory. Keep failed attempts. Review raw traces privately. The official plan, results and evaluator export are saved by target. `versions.json` records revisions. `comparison.json` lists official scores, coverage and paired task changes from main. A missing score stays null. The runner decides how infrastructure errors affect scores. Agent totals include retries and cover reported input, cached input (part of input), output, elapsed agent seconds including startup, and LiteLLM cost estimates in USD. These are separate from scoring and exclude simulator and judge costs. Missing usage or incomplete coverage can leave totals null. A harness that runs out of steps returns an agent stop for official evaluation. Inspect `agent.jsonl` and the provider bill. No automatic submission.
+
+## Scripted regressions and Playground
+
+After setup, install Promptfoo separately. These checks assert the exact answer and actual lookup sequence. Missing color must cause no lookup. A mistaken blue proposal must be corrected before fetching red. Synthetic token counts check accounting only.
+
+```sh
+npm install --prefix dist/promptfoo --ignore-scripts --no-audit --no-fund promptfoo@0.128.0
+PATH="$PWD/dist/promptfoo/node_modules/.bin:$PATH" npm run eval:promptfoo
+INSIDE_TAU_TARGET=next PYTHONPATH="$PWD/benchmark" LITELLM_LOCAL_MODEL_COST_MAP=True dist/tau/.venv/bin/python benchmark/check.py
+```
+
+The last command needs the τ-bench checkout above. It exercises the worker registration and real retail calculator with scripted model responses. It produces no benchmark score. Keep the independent approval, isolation and recovery checks in `./check.sh`.
+
+After the SDK build, run `cd playground && npm ci && npm test && npm run build`. Pyodide loads its matching Pydantic wheels at build time. The browser bundle serves them locally. The walkthrough keeps the reservation on the current thread. Choose **Decline** to continue without a write.
 
 ### Application journeys
 
