@@ -1,5 +1,5 @@
 import type { ObjectSchema, Output } from './types.js';
-import { CheckedInput, validate, check } from './schema.js';
+import { CheckedInput, validate, check, jsonSchema } from './schema.js';
 import { loadTurn } from '#turn';
 import { usage } from './usage.js';
 import { connect } from './provider.js';
@@ -24,14 +24,17 @@ import type {
 } from './types.js';
 
 async function attachment(file: Attachment | Blob): Promise<Attachment> {
+  const Turn = loadTurn();
+  const filename = 'data' in file ? file.filename : 'name' in file ? file.name : undefined;
+  if (filename !== undefined && (typeof filename !== 'string' || !Turn.valid_filename(filename)))
+    throw new TypeError('Expected a filename');
   const raw = 'data' in file ? file.mediaType : file.type;
-  const mediaType = typeof raw === 'string' && loadTurn().media_type(raw);
+  const mediaType = typeof raw === 'string' && Turn.media_type(raw);
   if (!mediaType) throw new TypeError('Expected a file media type');
   if ('data' in file) {
     if (!(file.data instanceof Uint8Array)) throw new TypeError('Expected file bytes');
-    return { mediaType, data: new Uint8Array(file.data), filename: file.filename };
+    return { mediaType, data: new Uint8Array(file.data), filename };
   }
-  const filename = 'name' in file && typeof file.name === 'string' ? file.name : undefined;
   return { mediaType, data: new Uint8Array(await file.arrayBuffer()), filename };
 }
 
@@ -66,9 +69,11 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
   ): Promise<Result> {
     if (typeof question !== 'string') throw new TypeError('Expected a question');
     let total: number | undefined = 0;
-    const { tokenBudget, onProgress } = controls;
+    const { tokenBudget, onProgress, output: answer } = controls;
     let { signal } = controls;
     if (tokenBudget !== undefined && usage(0, tokenBudget) === undefined) throw new TypeError('Invalid token budget');
+    const outputSchema = answer ? jsonSchema(answer, 'input') : undefined;
+    if (answer && outputSchema?.type !== 'object') throw new TypeError('Expected object output');
     const Turn = loadTurn();
     if ('images' in controls) throw new TypeError('Use files instead of images');
     signal?.throwIfAborted();
@@ -149,7 +154,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
           if (!prepare) throw new Error('Unexpected inference');
           const request = prepare(cmd, question, visible, {
             files,
-            output: controls.output,
+            output: outputSchema,
           });
           if (!request) return { finishReason: 'error', text: null };
           signal?.throwIfAborted();
@@ -174,9 +179,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
               }
             }
           }
-          if (response === undefined || (controls.output && 'generate' in cmd && !response))
+          if (response === undefined || (answer && 'generate' in cmd && !response))
             return { finishReason: 'error', text: null };
-          if (controls.output && response && typeof response === 'object' && typeof response.text === 'string') {
+          if (answer && response && typeof response === 'object' && typeof response.text === 'string') {
             let raw: unknown;
             try {
               raw = JSON.parse(response.text);
@@ -185,7 +190,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
               continue;
             }
             try {
-              const parsed = await check(controls.output, raw);
+              const parsed = await check(answer, raw);
               if (parsed.issues) {
                 input = { invalidOutput: true };
                 continue;

@@ -7,7 +7,7 @@ Pass `files` or `output` to `agent.run` or `thread.run` for one turn. These exam
 
 ## files
 
-Pass one or more files in order. Each entry can be a `File`, a typed `Blob` or `{ mediaType, data: Uint8Array, filename? }`. Here `photoBytes` contains a JPEG and `menuPdf` is a PDF file.
+Pass one or more files in order. Each entry can be a `File`, a typed `Blob` or `{ mediaType, data: Uint8Array, filename? }`. If supplied, `filename` or `File.name` must be a nonblank string. Here `photoBytes` contains a JPEG and `menuPdf` is a PDF file.
 
 ```ts
 await agent.run('Which dish on the menu is in this photo?', {

@@ -61,6 +61,12 @@ impl Turn {
     }
 
     #[staticmethod]
+    #[pyo3(name = "valid_filename")]
+    fn py_valid_filename(name: &str) -> bool {
+        Self::valid_filename(name)
+    }
+
+    #[staticmethod]
     #[pyo3(name = "media_type")]
     fn py_media_type(raw: &str) -> Option<String> {
         Self::media_type(raw)

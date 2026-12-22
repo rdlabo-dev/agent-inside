@@ -126,6 +126,14 @@ async def main():
             assert len(files) == 18 and len(files[0][1]) == 4194305
             return {"text": "ok"}
 
+    for filename in ("", "\u0085", "\u001c", 123, None):
+        try:
+            await Agent(Bulk()).run("bad", files=[("image/png", b"x", filename)])
+        except TypeError as error:
+            assert "filename" in str(error)
+        else:
+            raise AssertionError("Invalid filename accepted")
+
     payload = [("image/png", bytes(4194305), "dish.png")] + [("audio/wav", b"x")] * 17
     assert (await Agent(Bulk()).run("bulk", files=payload)).text == "ok"
 

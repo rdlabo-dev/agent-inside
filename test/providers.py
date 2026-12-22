@@ -130,13 +130,14 @@ async def decisions():
                 name="review",
                 type="choice",
                 choice=c,
-                confidence=case.get("confidence", 1),
                 probabilities=[dict(value=c, probability=1)],
             )
             if c
             else dict(name="review", type="refusal")
             for c in case["choices"]
         ]
+        if "confidence" in case:
+            answers[0]["confidence"] = case["confidence"]
         return httpx2.Response(
             200,
             json=dict(

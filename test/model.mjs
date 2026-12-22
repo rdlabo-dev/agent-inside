@@ -130,6 +130,10 @@ assert.equal(
 );
 await assert.rejects(bulk.run('bad', { files: [new Blob(['x'])] }), /media type/);
 
+for (const filename of ['', '  ', '\u0085', '\u001c', 123, null])
+  await assert.rejects(bulk.run('bad', { files: [{ ...files[0], filename }] }), /filename/);
+await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'image/png' })] }), /filename/);
+
 // A host can supply public screen data without exposing private services.
 {
   const seen = [];
@@ -229,6 +233,7 @@ await assert.rejects(bulk.run('bad', { files: [new Blob(['x'])] }), /media type/
     tools: { tables },
     reviewer: textReview,
   });
+  await assert.rejects(textOnly.run('Seats?', { files, output: z.string() }), /object output/);
   assert.equal((await textOnly.run('Seats?', { files })).finishReason, 'error');
   assert.deepEqual(calls, []);
 }
