@@ -26,6 +26,7 @@ export type Access<C> = RunAccess<C, ToolContext<C>>;
 
 /** A lookup shared by chat and MCP. Set enabled explicitly to allow MCP access. */
 export type Read<C> = {
+  readonly id?: string;
   readonly description: string;
   readonly inputSchema: ObjectSchema;
   readonly outputSchema: Schema;
@@ -38,6 +39,20 @@ export type Read<C> = {
 
 type Terms = { revision: string; summary: string; changes: Record<string, unknown>; warnings?: string[] };
 
+type Offer = { preview: Omit<Terms, 'revision'>; hash: string };
+
+type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
+  (input: Input<I>, ...options: RunAccess<C, { preview?: false; hash?: never }>): Promise<Output<O>>;
+  (
+    input: Input<I>,
+    options: { preview: true; hash?: undefined } & (object extends C ? { context?: C } : ToolContext<C>),
+  ): Promise<Offer>;
+  (
+    input: Input<I>,
+    options: { preview: true; hash?: string } & (object extends C ? { context?: C } : ToolContext<C>),
+  ): Promise<Offer | Output<O>>;
+};
+
 type Preview<I extends ObjectSchema, C> = (args: Output<I>, options: ToolContext<C>) => Maybe<Terms>;
 
 type Outcome = { status: 'completed'; text?: string } | { status: 'not_executed' };
@@ -47,6 +62,7 @@ type ActionContext<C> = ToolContext<C> & { actionId: string };
 type Write<C> = ActionContext<C> & { revision: string };
 
 type Definition<I extends ObjectSchema, O extends Schema, C> = {
+  id?: string;
   description: string;
   inputSchema: I;
   outputSchema: O;
@@ -54,33 +70,45 @@ type Definition<I extends ObjectSchema, O extends Schema, C> = {
 };
 
 export type Reader<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> & {
+  preview?: never;
+  previewInChat?: never;
+  reconcile?: never;
   execute: (input: Output<I>, options: ToolContext<C>) => Maybe<Input<O>>;
 };
 
 export type Writer<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> &
   ({ preview: Preview<I, C>; previewInChat?: never } | { previewInChat: Preview<I, C>; preview?: never }) & {
-    execute: (input: Output<I>, options: Write<C>) => Maybe<Input<O> | { status: 'version_conflict' }>;
-    reconcile: (options: ActionContext<C>) => Maybe<'completed' | 'unknown' | 'not_executed' | Outcome>;
+    id: string;
+    execute: (
+      input: Output<I>,
+      options: ToolContext<C> & { revision?: string; actionId?: string },
+    ) => Maybe<Input<O> | { status: 'version_conflict' }>;
+    reconcile?: (options: ActionContext<C>) => Maybe<'completed' | 'unknown' | 'not_executed' | Outcome>;
   };
 
-/** A proposed change. The host must approve the preview before the tool can commit. */
-export type Action<C, I extends ObjectSchema = ObjectSchema> = Omit<Read<C>, 'invoke' | 'inputSchema'> & {
-  readonly inputSchema: I;
-  /** @internal Only the runtime can prepare or reconcile an action. */
-  readonly [handlers]: {
-    inChat: boolean;
-    prepare: (
-      input: unknown,
-      context: C,
-    ) => Promise<{
-      terms: Terms;
-      commit: (options: Write<C>) => Promise<{ status: 'completed'; result: unknown } | { status: 'not_executed' }>;
-    }>;
-    reconcile: (
-      options: ActionContext<C>,
-    ) => Promise<{ status: 'completed' | 'unknown' | 'not_executed'; result?: unknown }>;
+/** A change requiring host approval when registered with an agent or MCP. */
+export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = never> = ([O] extends [never]
+  ? unknown
+  : DirectAction<I, O, C>) &
+  Omit<Read<C>, 'invoke' | 'inputSchema'> & {
+    readonly id: string;
+    readonly inputSchema: I;
+    /** @internal Only the runtime can prepare or reconcile an action. */
+    readonly [handlers]: {
+      recoverable: boolean;
+      inChat: boolean;
+      prepare: (
+        input: unknown,
+        context: C,
+      ) => Promise<{
+        terms: Terms;
+        commit: (options: Write<C>) => Promise<{ status: 'completed'; result: unknown } | { status: 'not_executed' }>;
+      }>;
+      reconcile: (
+        options: ActionContext<C>,
+      ) => Promise<{ status: 'completed' | 'unknown' | 'not_executed'; result?: unknown }>;
+    };
   };
-};
 
 export type Tools<C> = Record<string, Read<C> | Action<C>>;
 

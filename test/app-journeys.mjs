@@ -53,6 +53,7 @@ export async function booking(model) {
 }
 
 const order = tool({
+  id: 'order.update',
   description: 'Order more bottles of the selected wine from its supplier. Delivery is separate.',
   inputSchema: z.strictObject({ quantity: z.int().positive() }),
   outputSchema: z.strictObject({ status: z.literal('completed') }),
@@ -109,6 +110,7 @@ export async function draft(model, screen = true) {
   // out of the save path and read the final state back from the host.
   const record = { quantity: 7 };
   const update = tool({
+    id: 'order.update',
     description: 'Set the quantity',
     inputSchema: z.strictObject({ quantity: z.int().positive() }),
     outputSchema: z.strictObject({ status: z.literal('completed') }),

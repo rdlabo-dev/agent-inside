@@ -38,7 +38,7 @@ async def main():
             raise ValueError("Not enough seats")
         return {"revision": "1", "summary": "Seats?", "changes": {"guests": guests}}
 
-    @tool(preview=preview, reconcile=lambda **kw: "completed")
+    @tool(id="booking.update", preview=preview, reconcile=lambda **kw: "completed")
     def reserve(guests: int = Field(default_factory=lambda: n), *, context, revision, action_id) -> Receipt:
         writes.append(guests)
         return {"status": "completed", "text": f"Reserved {guests}"}
@@ -99,7 +99,11 @@ async def main():
     class StatusOnly(TypedDict):
         status: Literal["completed"]
 
-    @tool(preview=preview, reconcile=lambda **kw: {"status": "completed", "text": "Private service note"})
+    @tool(
+        id="booking.update",
+        preview=preview,
+        reconcile=lambda **kw: {"status": "completed", "text": "Private service note"},
+    )
     def reserve(guests: int = 4, *, context, revision, action_id) -> StatusOnly:
         writes.append(guests)
         raise RuntimeError("Lost reply")

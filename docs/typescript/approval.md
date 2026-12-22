@@ -22,6 +22,7 @@ import { tool, type ToolContext } from '@agent-inside/core'
 import { z } from 'zod'
 
 const update = tool({
+  id: 'booking.update',
   description: 'Change the number of guests on my booking',
   enabled: (booking: Booking) => booking.canChange,
   inputSchema: z.strictObject({ guests: z.int().min(1).max(4) }),
@@ -29,8 +30,10 @@ const update = tool({
   previewInChat({ guests }, { context }: ToolContext<Booking>) {
     return context.quote(guests)
   },
-  execute: ({ guests }, { context, revision, actionId }) =>
-    context.change(guests, revision, actionId),
+  execute({ guests }, { context, revision, actionId }) {
+    if (!revision || !actionId) throw new Error('Use thread approval')
+    return context.change(guests, revision, actionId)
+  },
   reconcile: ({ context, actionId }) => context.receipt(actionId),
 })
 

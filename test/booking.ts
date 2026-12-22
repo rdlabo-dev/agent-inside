@@ -11,6 +11,7 @@ type Booking = {
 };
 
 const update = tool({
+  id: 'booking.update',
   description: 'Change the number of guests on the selected booking',
   enabled: (booking: Booking) => booking.canChange,
   inputSchema: z.strictObject({ guests: z.int().min(1).max(4) }),
@@ -30,6 +31,7 @@ const update = tool({
   },
   outputSchema: receipt,
   execute({ guests }, { context, revision, actionId }) {
+    if (!revision || !actionId) throw new Error('Use thread approval');
     return context.change(guests, revision, actionId);
   },
   reconcile: ({ context, actionId }) => context.receipt(actionId),

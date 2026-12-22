@@ -81,3 +81,61 @@ await assert.rejects(bad({}));
   assert.equal((await reopened.restore({ context })).actionId, offer.actionId);
   assert.deepEqual(writes, [3]);
 }
+
+{
+  const writes = [];
+  let previews = 0;
+  const definition = {
+    description: 'Change guests',
+    enabled: ctx => ctx.allowed,
+    inputSchema: z.object({ guests: z.string().trim() }),
+    outputSchema: z.string(),
+    preview: changes => ({ summary: 'Change?', changes, revision: String(++previews) }),
+    execute({ guests }) {
+      writes.push(guests);
+      return guests === 'bad' ? 1 : guests;
+    },
+  };
+  assert.throws(() => tool(definition), /id/);
+  const update = tool({ ...definition, id: 'booking.update' });
+  const context = { allowed: true };
+  const input = { guests: '4' };
+  const options = { context, preview: true };
+  const { preview, hash } = await update({ guests: ' 4 ' }, options);
+  assert.deepEqual(preview, { summary: 'Change?', changes: input });
+  assert.notEqual((await update({ guests: '5' }, { ...options, hash })).hash, hash);
+  assert.notEqual((await tool({ ...definition, id: 'other' })(input, { ...options, hash })).hash, hash);
+  await assert.rejects(update(input, { context, hash }));
+  await assert.rejects(update({ guests: 4 }, { context }));
+  context.allowed = false;
+  await assert.rejects(update(input, { ...options, hash }), /Access denied/);
+  assert.deepEqual(writes, []);
+  context.allowed = true;
+  assert.equal(await update(input, { ...options, hash }), '4');
+  assert.equal(await update(input, { context }), '4');
+  assert.equal(previews, 3);
+  assert.deepEqual(writes, ['4', '4']);
+  await assert.rejects(update({ guests: 'bad' }, { context }));
+  assert.throws(() => createAgent({ model: {}, tools: { update } }), /receipt/);
+  assert.throws(
+    () => createAgent({ model: {}, tools: { ...bookingTools, alias: bookingTools.update } }),
+    /Duplicate tool id/,
+  );
+}
+
+{
+  const context = { allowed: true };
+  const change = tool({
+    id: 'booking.cancel',
+    description: 'Cancel a booking',
+    enabled: ctx => ctx.allowed,
+    inputSchema: z.object({}).transform(async value => {
+      context.allowed = false;
+      return value;
+    }),
+    outputSchema: z.string(),
+    preview: () => assert.fail('Access revoked'),
+    execute: () => assert.fail('Access revoked'),
+  });
+  await assert.rejects(change({}, { context }), /Access denied/);
+}

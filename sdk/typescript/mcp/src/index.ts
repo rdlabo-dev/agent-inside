@@ -37,6 +37,10 @@ export function createMcpServer<C extends object = object>(
     options.storage && typeof options.approve === 'function' && Object.values(tools).some(t => !('invoke' in t))
       ? createAgent<C>({ tools, storage: options.storage, version })
       : undefined;
+  if (!agent) {
+    const ids = Object.values(tools).flatMap(tool => (tool.id ? [tool.id] : []));
+    if (new Set(ids).size !== ids.length) throw new TypeError('Duplicate tool id');
+  }
   const catalog = Object.entries<Read<C> | Action<C>>(tools).map(([key, tool]) => {
     const read = 'invoke' in tool;
     if (tool.enabled === undefined) throw new TypeError('Declare enabled on MCP tool: ' + key);

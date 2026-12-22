@@ -14,6 +14,7 @@ export const tools = {
     execute: ({ sku }) => ({ count: sku === 'red' ? redStock : 0 }),
   }),
   reserve: tool({
+    id: 'order.update',
     enabled: true,
     description: 'Reserve a bottle',
     outputSchema: z.object({ available: z.int() }),

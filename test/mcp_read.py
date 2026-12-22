@@ -11,9 +11,22 @@ from mcp.server import Server
 from tools import booking, calls, tables
 
 
-@tool(enabled=True)
+@tool(id="shared", enabled=True)
 def invalid() -> int:
     return "private"
+
+
+@tool(id="shared", enabled=True)
+def another() -> int:
+    return 1
+
+
+try:
+    create_mcp_server("venue", version="1", tools=[another, invalid], allowed_hosts=["demo.test"])
+except ValueError as error:
+    assert "Duplicate tool id" in str(error)
+else:
+    raise AssertionError("Duplicate IDs registered")
 
 
 async def assert_hidden(client):

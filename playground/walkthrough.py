@@ -26,7 +26,7 @@ def quote(sku: str, *, context):
     }
 
 
-@tool(enabled=True, preview_in_chat=quote, reconcile=lambda **_: "not_executed")
+@tool(id="order.update", enabled=True, preview_in_chat=quote, reconcile=lambda **_: "not_executed")
 def reserve(sku: str, *, context, revision, action_id) -> Stock:
     """Reserve a bottle"""
     raise RuntimeError("This walkthrough never writes")

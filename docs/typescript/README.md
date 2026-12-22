@@ -76,12 +76,39 @@ await booking({}, { context })
 
 ## Actions
 
-A read returns data. An action proposes a change and waits for approval.
+Agents and MCP require approval for changes. Calling an action as a function executes it immediately by default.
 
 | Option | Purpose |
 | --- | --- |
+| `id` | Give each action a stable ID such as `booking.update`. Reads may omit it. |
 | `preview` | Show the change to the person deciding. |
 | `previewInChat` | Also let the model request a read-only estimate. |
 | `reconcile` | Look up the receipt by action ID if the reply is lost. |
 
-Choose one preview option and supply `reconcile`. See the [action definition](approval.md#define-an-action) and [TypeScript reference](../reference/@agent-inside.core.md#tool).
+Choose one preview option. Supply `reconcile` for agents and MCP. Each agent or MCP server rejects duplicate IDs, including IDs on reads. See the [action definition](approval.md#define-an-action) and [TypeScript reference](../reference/@agent-inside.core.md#tool).
+
+## Preview and save on one endpoint
+
+For a form with its own approval flow, set preview mode in server code. Supply the authenticated booking as context. Accept only the input and optional hash from the client.
+
+```ts
+const update = tool({
+  id: 'booking.update',
+  description: 'Change the guest count',
+  inputSchema: z.object({ guests: z.int().min(1).max(4) }),
+  outputSchema: z.object({ guests: z.int() }),
+  enabled: (booking: Booking) => booking.canChange,
+  preview: ({ guests }, { context }) => context.quote(guests),
+  execute: ({ guests }, { context }) => context.save(guests),
+})
+
+function submit(booking: Booking, guests: number, hash?: string) {
+  return update({ guests }, { context: booking, preview: true, hash })
+}
+```
+
+1. Omit the hash to get `{preview, hash}`. Show the summary, changes and any warnings. The revision stays private.
+2. After confirmation, submit the same input and hash. A match executes once per call without running the preview again and returns the validated output. A mismatch returns a fresh preview. Keep the preview response shape distinct from your output.
+3. Recheck access, target and current terms in your service before writing. The hash covers the tool ID and validated JSON input. Anyone can compute it. It proves neither consent nor freshness and cannot prevent replays.
+
+Direct calls check `enabled` and validate input and execution output. They supply no managed revision or action ID. Your app owns approval and duplicate submission handling. Use [thread approval](approval.md) for durable recovery.
