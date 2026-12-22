@@ -39,7 +39,7 @@ def report(folder, submission, baseline):
     totals = None
     if (
         rows
-        and all(row["usage"] for row in rows)
+        and all(row["usage"] and not row["transport_error"] for row in rows)
         and not submission.summary.error_trials
         and submission.summary.complete
     ):

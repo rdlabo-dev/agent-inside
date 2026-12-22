@@ -1,8 +1,13 @@
 """Run a real simulator tool through the same entry point as a worker, without credentials."""
 
+import json
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 from bridge import Harness
+from run import report
 from tau2.data_model.message import AssistantMessage, ToolMessage, UserMessage
 from tau2.domains.retail.environment import get_environment
 from tau2.registry import registry
@@ -39,3 +44,27 @@ try:
     assert agent.is_stop(stopped) and stopped.raw_data["harness_failure"] == "max_steps"
 finally:
     agent.stop()
+
+# A successful retry cannot make usage lost during a transport failure complete.
+del os.environ["TEST_NO_ANSWER"]
+with TemporaryDirectory() as folder:
+    os.environ["INSIDE_TAU_OUTPUT"] = folder
+    os.environ["TEST_REVIEW_ERROR"] = "1"
+    for attempt in range(2):
+        agent = build_agent("next", env, llm="gpt-4.1-2025-04-14")
+        try:
+            state = agent.get_init_state([AssistantMessage.text("Hello!")])
+            turn, _ = agent.generate_next_message(UserMessage.text("Calculate 6*7"), state)
+            assert attempt == 1 and turn.tool_calls
+        except ConnectionError:
+            assert attempt == 0
+            del os.environ["TEST_REVIEW_ERROR"]
+        finally:
+            agent.stop()
+    first, retry = [json.loads(line) for line in (Path(folder) / "agent.jsonl").read_text().splitlines()]
+    assert first["usage"]["prompt_tokens"] == 10 and first["usage"]["completion_tokens"] == 2
+    assert first["seconds"] > 0 and retry["usage"]["prompt_tokens"] == 40
+    saved = SimpleNamespace(
+        trials=[], summary=SimpleNamespace(error_trials=0, missing_trials=0, unscored_trials=0, complete=True, score=0)
+    )
+    assert report(Path(folder), saved, saved)["agent_totals"] is None

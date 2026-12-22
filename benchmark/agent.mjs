@@ -46,6 +46,8 @@ const model = Object.create(base, {
         usage.completion_tokens += outputTokens.total;
         usage.cached_tokens += inputTokens.cacheRead ?? 0;
       }
+      // Flush known usage before a later request (e.g. review) can fail.
+      console.log(JSON.stringify({ progress: usage }));
       return result;
     },
   },

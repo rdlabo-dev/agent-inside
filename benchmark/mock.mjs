@@ -4,6 +4,7 @@ globalThis.fetch = async (_, init) => {
   const { messages, tools, parallel_tool_calls } = JSON.parse(init.body);
   assert.equal(parallel_tool_calls, tools ? false : undefined);
   assert.equal(messages[1].content, 'Hello!');
+  if (!tools && process.env.TEST_REVIEW_ERROR) throw new Error('Review connection dropped');
   let answer = { content: step === 1 ? 'arguments' : 'accept' };
   if (tools) {
     assert.ok(tools.some(t => t.function.name === 'calculate'));

@@ -55,7 +55,13 @@ class Harness(LLMAgent):
             self.send({"question": message.content})
         else:
             raise ValueError("Unsupported message")
-        result = json.loads(self.process.stdout.readline())
+        result = {"usage": None, "transport_error": True}
+        for line in self.process.stdout:
+            packet = json.loads(line)
+            if "progress" not in packet:
+                result = packet
+                break
+            result["usage"] = packet["progress"]
         call = result.get("call")
         usage = result["usage"]
         cost = None
@@ -70,9 +76,17 @@ class Harness(LLMAgent):
             )
         elapsed = monotonic() - start
         if folder := os.getenv("INSIDE_TAU_OUTPUT"):
-            row = {"usage": usage, "estimated_usd": cost, "seconds": elapsed, "failure": result.get("failure")}
+            row = {
+                "transport_error": result.get("transport_error", False),
+                "usage": usage,
+                "estimated_usd": cost,
+                "seconds": elapsed,
+                "failure": result.get("failure"),
+            }
             with (Path(folder) / "agent.jsonl").open("a") as log:
                 log.write(json.dumps(row) + "\n")
+        if result.get("transport_error"):
+            raise ConnectionError("Agent disconnected before returning its message")
         failure = result.get("failure")
         response = AssistantMessage.text(
             cost=cost,
