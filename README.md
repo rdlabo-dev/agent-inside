@@ -134,49 +134,62 @@ app = create_mcp_server(
 
 ## How the harness runs a turn
 
-In chat, the model proposes the next step. The [shared Rust runtime](runtime/BOUNDARIES.md)
-decides when to request review, retry or stop. The SDK calls your tools and
-records usage. Your app checks access and collects approval for changes.
+In chat, the model proposes one step at a time. The [shared Rust runtime](runtime/BOUNDARIES.md)
+decides when to review, retry or stop. The SDK checks access and runs your
+tools. MCP clients run their own loop.
 
-Here’s how a guest can get a quote or request a change that requires approval.
+### Answer or propose a change
 
 ```mermaid
 flowchart TD
-    Request[Guest request and history] --> Context[Select authorized tools]
-    Context --> Model[Model proposes a step]
-    Model -->|Answer| Answer[Validate the reply]
-    Answer -->|Valid| Reply[Reply to the guest]
-    Model -->|Local tool call| Call[Validate arguments and review intent]
-    Answer -->|Invalid format| Repair{Answer-only retry available?}
-    Repair -->|Yes| Fix[Generate without tools]
-    Fix --> Answer
-    Repair -->|No| Stop[Stop without a new answer]
-    Answer -->|Review rejects claim| Retry{Another step allowed?}
+    Start[Guest request and authorized tools] --> Model[Generate the next step]
+    Model -->|Reply| Answer[Validate the reply and review when needed]
+    Answer -->|Accepted| Reply[Reply to the guest]
+    Answer -->|False completion claim| Retry{Steps left?}
+    Model -->|Tool call| Call[Validate arguments and review intent]
     Call -->|Rejected| Retry
+    Call -->|Accepted| Access{Still authorized?}
+    Access -->|No| Stop[Stop]
+    Access -->|Read or quote| Read[Add the result as evidence]
+    Read --> Retry
     Retry -->|Yes| Model
     Retry -->|No| Stop
-    Call -->|Accepted| Access{Access allowed?}
-    Access -->|No| Stop
-    Access -->|Read or quote| Read[Add the read result]
-    Read --> Retry
-    Access -->|Booking change| Preview[Show preview and pause]
-    Preview -->|Guest declines| Decline[Save declined receipt]
-    Preview -->|Guest confirms| Check[Recheck access, expiry and preview]
-    Check -->|Access lost or expired| Stop
-    Check -->|Terms changed| Preview
-    Check -->|Still valid| Claim[Persist action claim]
-    Claim --> Save[App checks access and revision at commit]
-    Save -->|Success| Receipt[Save and return the action result]
-    Save -->|Outcome uncertain| Recover[Restore and check the service receipt]
+    Access -->|Change| Offer[Save the preview and pause for approval]
 ```
 
-With actions available, the harness checks replies based on estimates or no
-tool evidence for unsupported completion claims. Ordinary read replies skip
-that check. A model’s verdict cannot approve a booking. The guest sees the
-new terms before deciding. The app must check
-the approved revision and prevent duplicate writes. If the connection
-drops during a write, [check the outcome](docs/concepts/recovery.md)
-before retrying. MCP clients run their own loop.
+When actions are available, the harness checks whether a reply falsely
+claims a change was made. It runs this review only if the turn includes
+an estimate or has no tool results.
+
+On the last step, the model can reply or propose a change, but cannot
+request another lookup. If a structured reply fails validation and a step
+remains, the harness retries once without tools. If the revised reply
+fails validation or review, the turn stops.
+
+### Approve a change
+
+Your app submits the guest’s decision with the action ID of the current,
+unexpired preview. No model runs during confirmation.
+
+```mermaid
+flowchart TD
+    Offer[Show the saved preview] --> Decision{Guest decision}
+    Decision -->|Decline| Decline[Record the refusal]
+    Decision -->|Approve| Check[Recheck access and expiry, then compare previews]
+    Check -->|Access lost or expired| Stop[Stop without writing]
+    Check -->|Terms changed| New[Save a new preview and action ID]
+    New --> Offer
+    Check -->|Same terms| Claim[Claim the action before writing]
+    Claim -->|Expired after claim| Skip[Record that no change was made]
+    Claim -->|Still valid| Write[App checks access and revision at commit]
+    Write -->|Version conflict| Skip
+    Write -->|Success| Receipt[Save the receipt]
+    Write -->|Outcome unknown| Hold[Keep the claim pending]
+```
+
+Your service must prevent duplicate writes. If the outcome is uncertain,
+[restore the original thread](docs/concepts/recovery.md) to look up the
+receipt by action ID before offering a retry.
 
 ## Documentation
 
