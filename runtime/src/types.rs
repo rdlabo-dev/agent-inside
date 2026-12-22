@@ -3,6 +3,8 @@ use serde_json::Value;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
+pub(super) struct ChatFields;
+
 // Host-provided input for one turn only. Never part of a saved Session.
 #[derive(Default, serde::Deserialize)]
 pub(super) struct Guidance {

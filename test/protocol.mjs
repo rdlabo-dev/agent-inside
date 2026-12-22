@@ -60,11 +60,11 @@ for (const [region, status] of cases.headers) {
   if (status === 400) assert.equal((await response.json()).error.code, -32020);
   assert.equal(reads, status === 200 ? 1 : 0);
 }
-let calls = 0;
+const questions = [];
 const agent = createAgent({
   model: {
-    async doGenerate() {
-      calls++;
+    async doGenerate({ prompt }) {
+      questions.push(prompt.at(-1).content[0].text);
       return { content: [{ type: 'text', text: 'ok' }] };
     },
   },
@@ -73,7 +73,7 @@ for (const [method, media, accept, status, mime] of cases.http) {
   const headers = new Headers();
   if (media) headers.set('Content-Type', media);
   if (accept !== null) headers.set('Accept', accept);
-  const before = calls;
+  const before = questions.length;
   const response = await agent.handle(
     new Request('https://demo.test/chat', { method, headers, body: media ? '{"question":"hi"}' : undefined }),
   );
@@ -81,5 +81,48 @@ for (const [method, media, accept, status, mime] of cases.http) {
   if (status === 405) assert.equal(response.headers.get('allow'), 'POST');
   if (mime) assert.equal(response.headers.get('content-type').split(';')[0], mime);
   await response.text();
-  assert.equal(calls - before, status === 200 ? 1 : 0);
+  assert.equal(questions.length - before, status === 200 ? 1 : 0);
+}
+
+const effects = [];
+function unexpected() {
+  effects.push('unexpected dispatch');
+}
+const guarded = createAgent({
+  storage: { withLock: unexpected, load: unexpected, save: unexpected },
+  model: { doGenerate: unexpected },
+  tools: {
+    lookup: tool({
+      enabled: true,
+      description: 'Lookup',
+      inputSchema: z.object({}),
+      outputSchema: z.number(),
+      execute: unexpected,
+    }),
+  },
+});
+for (const { body, status, encoding, size, question, repeat } of cases.bodies) {
+  const input = repeat ? { question: body.question.repeat(repeat) } : body;
+  const raw = typeof input === 'string' ? input : JSON.stringify(input);
+  const bytes = Buffer.from(raw.padEnd(size), encoding);
+  const invalid = status === 400 || status === 413;
+  const headers = { 'content-type': 'application/json', accept: invalid ? 'text/event-stream' : 'application/json' };
+  const before = questions.length;
+  const response = await (invalid ? guarded : agent).handle(
+    new Request('https://demo.test/chat', {
+      method: 'POST',
+      headers,
+      duplex: 'half',
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.subarray(0, 8));
+          controller.enqueue(bytes.subarray(8));
+          controller.close();
+        },
+      }),
+    }),
+  );
+  assert.equal(response.status, status, raw);
+  assert.deepEqual(questions.slice(before), question === undefined ? [] : [question]);
+  assert.deepEqual(effects, []);
 }

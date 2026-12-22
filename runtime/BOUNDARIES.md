@@ -12,6 +12,10 @@ the shared runtime can make it from facts the host already has.
   orders prior dialogue before read evidence and selects the proposal to
   review. Render the current question between dialogue and reads. Send
   files only via provider fields. The host sets upload limits. Never persist screen data as dialogue.
+- For chat HTTP, cap incoming chunks at `Turn.body_limit()` in total. Pass
+  the body bytes to `Turn.chat_request` before starting SSE or accessing a
+  thread. Rust checks UTF-8, operation fields and IDs and trims the question.
+  Bindings decode the validated result and own transport and cancellation.
 - Measure serialized requests in the host. Combine generation and review
   counts with `Turn.usage`. Missing or invalid counts remain unknown.
   `Turn.allows` blocks further budgeted inference in that case. Human
@@ -22,7 +26,7 @@ the shared runtime can make it from facts the host already has.
   decision cannot dispatch another write.
 
 Keep data definitions in `types.rs`, inference policy in `lib.rs`, tool
-presentation in `catalog.rs`, chat response negotiation in `http.rs` and durable transitions in `thread.rs`.
+presentation in `catalog.rs`, chat input and response negotiation in `http.rs` and durable transitions in `thread.rs`.
 
 ## Binding checks
 

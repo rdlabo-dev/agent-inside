@@ -1,6 +1,6 @@
 # Core
 
-tool.ts owns schemas and host callbacks. catalog.ts derives the available operations and model descriptions from tool definitions. agent/index.ts exposes createAgent. runtime.ts rechecks access and drives the shared Rust turn. provider.ts translates AI SDK requests and responses. thread.ts serializes access to a conversation. http.ts adapts Fetch requests. index.ts is the public entry point.
+tool.ts owns schemas and host callbacks. catalog.ts derives the available operations and model descriptions from tool definitions. agent/index.ts exposes createAgent. runtime.ts rechecks access and drives the shared Rust turn. provider.ts translates AI SDK requests and responses. thread.ts serializes access to a conversation. http.ts reads bounded Fetch requests, passes the bytes to Rust for validation and writes JSON or SSE. index.ts is the public entry point.
 
 types.ts defines shared contracts, including the turn result. handlers.ts owns the internal action symbol. agent/types.ts derives the public agent shapes from runtime.ts so the runtime only depends on shared types.
 

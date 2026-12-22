@@ -89,10 +89,10 @@ async def mcp():
 
 async def chat():
     class Model:
-        calls = 0
+        questions = []
 
-        def generate(self, *args, **kwargs):
-            self.calls += 1
+        def generate(self, question, **kwargs):
+            self.questions.append(question)
             return {"text": "ok"}
 
     model = Model()
@@ -103,14 +103,47 @@ async def chat():
                 headers["content-type"] = media
             if accept is not None:
                 headers["accept"] = accept
-            before = model.calls
+            before = len(model.questions)
             response = await http.request(method, "https://demo.test/chat", headers=headers, json={"question": "hi"})
             assert response.status_code == status, accept
             if status == 405:
                 assert response.headers["allow"] == "POST"
             if mime:
                 assert response.headers["content-type"].split(";")[0] == mime
-            assert model.calls - before == int(status == 200)
+            assert len(model.questions) - before == int(status == 200)
+
+    effects = []
+
+    def unexpected(*args, **kwargs):
+        effects.append("unexpected dispatch")
+
+    @tool(enabled=True)
+    def lookup() -> str:
+        effects.append("tool")
+        return "unused"
+
+    async def chunks(data):
+        yield data[:8]
+        yield data[8:]
+
+    agent = Agent(model)
+    guarded = Agent(model, storage=unexpected, tools=[lookup])
+    for case in cases["bodies"]:
+        body = case["body"]
+        if "repeat" in case:
+            body = {"question": body["question"] * case["repeat"]}
+        raw = body if isinstance(body, str) else json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+        data = raw.ljust(case.get("size", 0)).encode(case.get("encoding", "utf8").replace("utf16le", "utf-16-le"))
+        invalid = case["status"] in (400, 413)
+        headers = {"content-type": "application/json", "accept": "text/event-stream" if invalid else "application/json"}
+        target = guarded if invalid else agent
+        before = len(model.questions)
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=target.handle)) as http:
+            response = await http.post("https://demo.test/chat", headers=headers, content=chunks(data))
+        assert response.status_code == case["status"], case
+        expected = [case["question"]] if "question" in case else []
+        assert model.questions[before:] == expected, (case, model.questions[before:])
+        assert not effects
 
 
 asyncio.run(mcp())

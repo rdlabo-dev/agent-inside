@@ -1,3 +1,78 @@
+use super::types::ChatFields;
+use serde::de::{Deserializer, Error, MapAccess, Visitor};
+use serde_json::{Map, Value};
+
+impl<'de> Visitor<'de> for ChatFields {
+    type Value = Map<String, Value>;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a chat request with unique fields")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Self::Value, A::Error> {
+        let mut body = Map::new();
+        while let Some((key, value)) = fields.next_entry()? {
+            if body.insert(key, value).is_some() {
+                return Err(A::Error::custom("duplicate chat field"));
+            }
+        }
+        Ok(body)
+    }
+}
+
+fn id(value: &Value) -> bool {
+    let Some(id) = value.as_str() else {
+        return false;
+    };
+    if matches!(
+        id,
+        "00000000-0000-0000-0000-000000000000" | "ffffffff-ffff-ffff-ffff-ffffffffffff"
+    ) {
+        return true;
+    }
+    id.len() == 36
+        && id.bytes().enumerate().all(|(i, byte)| match i {
+            8 | 13 | 18 | 23 => byte == b'-',
+            14 => matches!(byte, b'1'..=b'8'),
+            19 => matches!(byte.to_ascii_lowercase(), b'8' | b'9' | b'a' | b'b'),
+            _ => byte.is_ascii_hexdigit(),
+        })
+}
+
+// Match Fetch decoding and ECMAScript trim.
+pub(super) fn request(bytes: &[u8]) -> Option<String> {
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    let mut json = serde_json::Deserializer::from_str(str::from_utf8(bytes).ok()?);
+    let mut body = json.deserialize_map(ChatFields).ok()?;
+    json.end().ok()?;
+    let thread = match body.get("threadId") {
+        Some(value) if !id(value) => return None,
+        value => value.is_some(),
+    };
+    let fields = body.len();
+    if let Some(value) = body.get_mut("question") {
+        if fields != 1 + usize::from(thread) {
+            return None;
+        }
+        let raw = value.as_str()?;
+        let question =
+            raw.trim_matches(|c: char| c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()));
+        if question.is_empty() {
+            return None;
+        }
+        if raw.len() != question.len() {
+            *value = Value::String(question.to_owned());
+        }
+    } else {
+        match fields {
+            2 if thread && body.get("restore")?.as_bool()? => (),
+            3 if thread && id(body.get("actionId")?) && body.get("approved")?.is_boolean() => (),
+            _ => return None,
+        }
+    }
+    Some(Value::Object(body).to_string())
+}
+
 pub(super) fn values(header: &str) -> impl Iterator<Item = &str> {
     let mut quoted = false;
     let mut escaped = false;
