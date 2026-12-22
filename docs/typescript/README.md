@@ -76,7 +76,7 @@ await booking({}, { context })
 
 ## Actions
 
-Agents and MCP require approval for changes. Calling an action as a function executes it immediately by default.
+Agents and MCP require approval for changes. Calling an action directly checks `enabled` and validates the input, then executes immediately by default.
 
 | Option | Purpose |
 | --- | --- |
@@ -89,9 +89,12 @@ Choose one preview option. Supply `reconcile` for agents and MCP. Each agent or 
 
 ## Preview and save on one endpoint
 
-For a form with its own approval flow, set preview mode in server code. Supply the authenticated booking as context. Accept only the input and optional hash from the client.
+For a booking of one to four guests, use the same endpoint to show a price and save the change. Set preview mode on the server. Accept only the guest count and optional hash from the client. Your app supplies the authenticated booking.
 
 ```ts
+import { tool } from '@agent-inside/core'
+import { z } from 'zod'
+
 const update = tool({
   id: 'booking.update',
   description: 'Change the guest count',
@@ -107,12 +110,18 @@ function submit(booking: Booking, guests: number, hash?: string) {
 }
 ```
 
-1. Omit the hash to get `{preview, hash}`. Show the summary, changes and any warnings. The revision stays private.
-2. After confirmation, submit the same input and hash. A match executes once per call without running the preview again and returns the validated output. A mismatch returns a fresh preview. Keep the preview response shape distinct from your output.
-3. Recheck access, target and current terms in your service before writing. The hash covers the tool ID and validated JSON input. Anyone can compute it. It proves neither consent nor freshness and cannot prevent replays.
+Call `await submit(booking, 4)`. Show the summary, changes and warnings in `preview`. Keep the returned `hash` for the next request. The revision stays private.
 
-If the change handler returns `{"status":"version_conflict"}`, the direct call returns only `{"status":"not_executed"}`. Refresh the record and ask for a new decision. The success schema applies only to completed writes.
+| Guest decision | Server call | Result |
+| --- | --- | --- |
+| Confirm four | `await submit(booking, 4, hash)` | Run `save` without another quote and return the validated result. |
+| Edit to three | `await submit(booking, 3, hash)` | Show the new preview and ask again. |
+| Cancel | No call | The booking stays unchanged. |
 
-Preview mode uses the same normalized JSON input for the hash, preview and execution. Use string keys and explicit arrays when order matters. Keep the same SDK on both requests.
+**A price change alone leaves the hash unchanged.** Anyone can compute it from the tool ID and validated JSON input. In `save`, verify consent, booking, access and current terms, and prevent duplicate writes.
 
-Direct calls check `enabled` and validate input and execution output. They supply no managed revision or action ID. Your app owns approval and duplicate submission handling. Use [thread approval](approval.md) for durable recovery.
+If the revision changed and nothing was written, return `{"status":"version_conflict"}`. The caller receives `{"status":"not_executed"}`. Get a fresh preview and ask again.
+
+Use the same SDK for both requests. Preview mode passes normalized JSON to both callbacks. Use string keys and explicit arrays when order matters. Keep the success output distinct from `{preview, hash}`.
+
+Direct calls supply no managed revision or action ID. Use [thread approval](approval.md) for durable recovery.

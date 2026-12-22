@@ -1,8 +1,18 @@
-# Upgrade from 0.2 to 0.3
+# Migration · Python
+
+## Changes since 0.3.0
+
+Give every action using `preview` or `preview_in_chat` a stable `id`, for example `@tool(id="booking.update", preview=quote, reconcile=lookup)`. Reads can omit it. All supplied IDs must be unique within an agent or MCP server. Keep the existing tool name.
+
+Keep `reconcile` and storage for agents and MCP. Calling the tool directly is optional and executes immediately by default. A shared handler must account for missing `revision` and `action_id` on [direct calls](approval.md#define-an-action).
+
+On Python actions, rename any business arguments called `preview` or `hash`. The SDK reserves them for direct calls. Tool inputs now validate defaults too. For example, use `guests: int = 2` instead of `guests: int = "2"`.
+
+## Upgrade from 0.2 to 0.3
 
 [Resolve pending writes and switch storage safely](../guides/recovery.md#switch-traffic-safely) before moving from 0.2.
 
-## Update your app
+### Update your app
 
 Upgrade [agent-inside](README.md) with the [MCP extra](mcp.md) if needed. The wheel includes the Rust runtime.
 
@@ -10,21 +20,21 @@ Decorate typed lookups with `@tool()`. Keep the docstring and return annotation.
 
 Set `enabled` explicitly for MCP. Recheck permissions in the business service. Retire old token endpoints and revoke obsolete grants and tokens before switching issuers. Require fresh authorization for the new resource.
 
-## Keep a Chat Completions endpoint
+### Keep a Chat Completions endpoint
 
 Reuse your existing URL, API key and model ID. Change the connection before starting a conversation.
 
 Replace the `agent-inside[chat]` extra with `agent-inside` and `openai`. Replace `openai_compatible` with `create_openai` from `agent_inside.providers`. Configure an `AsyncOpenAI` client with `base_url` and `api_key`, then pass `create_openai(client)(model_id)` as the [model](models.md).
 
-## Move an approved write
+### Move an approved write
 
-Register changes alongside reads in `tools`. Each action needs a preview and a receipt lookup (`reconcile`). Supply durable `storage` and a contract `version` to the agent. Keep [human approval](../guides/approval.md) explicit.
+Register changes alongside reads in `tools`. Each agent action needs a preview and a receipt lookup (`reconcile`). Supply durable `storage` and a contract `version` to the agent. Keep [human approval](../guides/approval.md) explicit.
 
 Replace `actions` and `contract_version` with `tools` and `version`. Replace the per-run `operation` and `journal` with a stored thread. Accept `context`, `revision` (formerly `expected_version`) and `action_id` as keyword-only arguments. Use `action_id` to deduplicate the write and find its receipt.
 
 [Reopen the thread](approval.md#from-a-question-to-a-confirmed-change) to confirm or recover a change. Never replay a 0.2 decision against a 0.3 action.
 
-## Other changes
+### Other changes
 
 | Previous experience | 0.3 experience |
 | --- | --- |

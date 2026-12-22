@@ -1,6 +1,9 @@
 # Recovery
 
-The guest clicked **Confirm** and the connection dropped. The booking may already have changed. **Restore the original thread before you offer a retry.**
+The connection dropped after **Confirm**. Check the outcome before offering a retry.
+
+- **Agent or MCP.** Restore the original thread. This includes form proposals submitted through an agent without a model.
+- **Direct call.** Look up the submission in your service. There is no thread to restore, and a preview hash cannot tell you whether a write succeeded.
 
 ## Restore the operation
 

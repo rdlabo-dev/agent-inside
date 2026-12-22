@@ -1,6 +1,18 @@
 # Approval
 
-A guest with a booking for two asks what dinner for four would cost. The [booking example](../../test/booking.ts) uses the same pricing function for a quote and for a change.
+## Who asks for confirmation?
+
+| How you call the action | What happens |
+| --- | --- |
+| Direct call | The handler runs immediately. Your app collects any required approval first. |
+| Direct call with preview mode | A missing or mismatched hash returns a preview. A match runs the handler without another preview. |
+| Agent or MCP | The SDK saves an offer. Your app asks the guest to decide. The SDK checks the terms again on approval. |
+
+A form that calls `agent.run(proposal)` uses thread approval even without a model.
+
+## Thread approval
+
+A guest has a booking for two.
 
 | What happens | What the guest sees | Saved party size |
 | --- | --- | --- |
@@ -10,7 +22,7 @@ A guest with a booking for two asks what dinner for four would cost. The [bookin
 
 ## What the user approves
 
-Show the full preview, including the target, changes, warnings and expiry. The runtime gives the guest 15 minutes to decide. A refusal closes the offer without dispatch.
+For a thread offer, show the target, changes, warnings and expiry. The guest has 15 minutes to decide. A refusal closes the offer without dispatch.
 
 The thread ID identifies the conversation. The action ID identifies **the offer on screen**. Send that ID with the decision. Looking up the latest offer when someone clicks could apply their decision to different terms.
 
@@ -20,22 +32,27 @@ For “Cancel only if I get a full refund”, check the current refund in the pr
 
 ## When the price changes
 
-Suppose the price rises while the confirmation screen is open. Approval runs the preview again and compares the revision, summary, changes and warnings. If the terms differ, show the new offer and wait for a fresh decision.
+Suppose the price for four rises from ¥20,000 to ¥22,000 while the guest is deciding.
+
+- **Thread approval.** The SDK repeats the preview and compares the revision, summary, changes and warnings. Show the new ¥22,000 offer and ask again with its new action ID.
+- **Direct preview.** The tool ID and input are unchanged, so the hash still matches. Your service must check the approved price or revision at commit and reject the stale quote. Ask again before saving.
+
+The hash covers the tool ID and validated input. Anyone can compute it. Your app must verify consent, bind it to the guest and booking, and prevent duplicate writes.
 
 ## What the host guarantees
 
 - **Access.** Rebuild authenticated context for each call. Scope the service and store to the original owner and booking, even if the current screen changes.
-- **Storage.** Provide an exclusive thread lock and durable storage. Each save must commit before it returns, including the claim recorded before dispatch. The SQLite examples separate the lock from the data transaction.
+- **Storage.** For agents and MCP, provide an exclusive thread lock and durable storage. Each save must commit before it returns, including the claim recorded before dispatch. The SQLite examples separate the lock from the data transaction.
 - **Versioning.** Change the contract version when the meaning of a stored operation changes.
-- **Commit.** In one atomic operation, check current permissions, check the approved revision and enforce uniqueness of the action ID. Return success only after committing. The SDK validates the result against the output schema.
+- **Commit.** In one atomic operation, check current permissions, check the approved revision and deduplicate by the thread’s action ID or your app’s submission ID. Return success only after committing. The SDK validates the result against the output schema.
 
-Return `{status: "version_conflict"}` only when the service has ruled out any effect. Raise an error for an uncertain outcome and [check the original receipt](recovery.md).
+Return `{status: "version_conflict"}` only when the service has ruled out any effect. Raise an error for an uncertain outcome and check your service receipt. For a thread, [restore the operation](recovery.md).
 
 [TypeScript implementation](../typescript/approval.md) · [Python implementation](../python/approval.md)
 
 ## MCP
 
-Record the thread ID before waiting for a decision. Show the complete offer in a trusted app UI. Tool arguments and MCP elicitation alone cannot establish the authenticated user's approval.
+Record the thread ID before waiting for a decision. If the terms change, restore the thread in your app to show the new offer. Show the complete offer in a trusted app UI. Tool arguments and MCP elicitation alone cannot establish the authenticated user's approval.
 
 No model runs during confirmation. A decline returns a declined receipt. Only status and public receipt text cross MCP for the decision.
 
