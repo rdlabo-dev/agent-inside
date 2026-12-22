@@ -7,7 +7,7 @@ An agent lets a model call your tools. Here the model gets the party size from t
 Set `OPENAI_API_KEY` on the server. Running this example makes paid requests.
 
 ```sh
-npm install @agent-inside/core@0.3.0 @ai-sdk/openai@4 zod@^4.5.4
+npm install @agent-inside/core @ai-sdk/openai zod
 ```
 
 ```ts

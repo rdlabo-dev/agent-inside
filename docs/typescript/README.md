@@ -3,7 +3,7 @@
 A read tool is a function you can call directly. Pass the same function to an [agent](agent.md) or an [MCP server](mcp.md) when you want another caller to use it.
 
 ```sh
-npm install @agent-inside/core@0.3.0 zod@^4.5.4
+npm install @agent-inside/core zod
 ```
 
 The example runs on Node.js 24. It uses Zod, but you can [reuse another validator](#schemas).

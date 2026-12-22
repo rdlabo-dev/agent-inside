@@ -4,7 +4,7 @@ Use a model that supports function calling for tools. The same model reviews pro
 
 ## Connect a model
 
-Set `OPENAI_API_KEY` on the server. Install `@ai-sdk/openai@4` alongside `@agent-inside/core`. The example uses your existing `tables` tool.
+Set `OPENAI_API_KEY` on the server. Install `@ai-sdk/openai` alongside `@agent-inside/core`. The example uses your existing `tables` tool.
 
 ```ts
 import { openai } from '@ai-sdk/openai'
@@ -41,7 +41,7 @@ Feature coverage varies by model and endpoint. [Transport tests](../../test/prov
 
 ## Choose a separate reviewer
 
-To review proposed calls with Google, install `@ai-sdk/google@4` and set `GOOGLE_GENERATIVE_AI_API_KEY` alongside `OPENAI_API_KEY`. This example uses your `tables` tool.
+To review proposed calls with Google, install `@ai-sdk/google` and set `GOOGLE_GENERATIVE_AI_API_KEY` alongside `OPENAI_API_KEY`. This example uses your `tables` tool.
 
 ```ts
 import { createAgent } from '@agent-inside/core'

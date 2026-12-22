@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+Define a change once and use it from a form, chat or MCP. Direct calls run
+without a model or storage. To show a preview before saving, use the same
+endpoint for both steps and return the hash with the confirmed input.
+Your app still owns authorization and consent. [Direct actions](https://github.com/rdlabo-dev/agent-inside/pull/446)
+
+### Before upgrading
+
+- Give every action a stable, unique `id`. Resolve pending approvals and
+  uncertain writes on the original deployment before switching traffic.
+  A saved action without its original tool ID returns `thread_conflict`.
+  [Recovery guide](docs/guides/recovery.md#switch-traffic-safely)
+- Direct calls now check availability and validate inputs and outputs.
+  Check schema transforms and defaults. Python actions reserve `preview`
+  and `hash` for direct calls. Follow the migration guide for
+  [TypeScript](docs/typescript/migration.md) or [Python](docs/python/migration.md).
+
+### SDK improvements
+
+- Use Standard Schema tools over HTTP and SSE without installing Zod in
+  TypeScript. [Schema support](https://github.com/rdlabo-dev/agent-inside/pull/429)
+- Serve approval and recovery endpoints without a chat model in both SDKs.
+  Python now ships type information and accepts attachment filenames.
+  [SDK changes](https://github.com/rdlabo-dev/agent-inside/pull/454)
+- Both SDKs share HTTP capability checks and Decisions validation.
+  Malformed reviewer replies stop execution. [Runtime changes](https://github.com/rdlabo-dev/agent-inside/pull/457)
+
 ## 0.3.0
 
 Define a lookup once and call it from your app, chat or MCP. A guest can

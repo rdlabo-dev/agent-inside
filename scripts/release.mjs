@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { setVersion } from './version.mjs';
 
 function git(...args) {
@@ -37,11 +37,22 @@ for (const previous of [latest, current]) {
   if (!(difference > 0)) throw new Error('Expected a version newer than ' + previous);
 }
 if (git('tag', '--list', tag)) throw new Error('Local tag already exists: ' + tag);
-const notes = readFileSync('CHANGELOG.md', 'utf8').split(/^## /m);
-if (!notes.some(section => section.startsWith(version + '\n') && section.slice(version.length).trim()))
+const sections = readFileSync('CHANGELOG.md', 'utf8').split(/^## /m);
+const pending = sections[1]?.startsWith('Unreleased\n') && sections[1].slice('Unreleased'.length).trim();
+const numbered = sections.slice(1).filter(section => section.startsWith(version + '\n'));
+if (numbered.length > 1 || (pending && numbered.length)) throw new Error('Conflicting release notes for ' + version);
+if (!pending && !numbered[0]?.slice(version.length).trim())
   throw new Error('Add release notes for ' + version + ' before tagging.');
 
 const files = setVersion(version);
+if (pending) {
+  const repo = 'https://github.com/rdlabo-dev/agent-inside';
+  const notes = pending.replaceAll('](docs/', `](${repo}/blob/${tag}/docs/`);
+  const compare = `[Compare changes](${repo}/compare/v${latest}...${tag})`;
+  sections.splice(1, 1, 'Unreleased\n\n', `${version}\n\n${notes}\n\n${compare}\n\n`);
+  writeFileSync('CHANGELOG.md', sections.join('## '));
+  files.push('CHANGELOG.md');
+}
 git('add', '--', ...files);
 git('commit', '-m', 'chore(release): ' + version);
 git('tag', '-a', tag, '-m', tag);

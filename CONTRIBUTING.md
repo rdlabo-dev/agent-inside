@@ -75,10 +75,10 @@ Keep type declarations separate from implementations. Keep dependencies acyclic 
 
 ## Prepare a release
 
-Prepare the release notes under a matching `## X.Y.Z` heading in CHANGELOG.md. Use links at the upcoming tag. Leave package versions and lockfile versions unchanged in the preparation PR.
+Write release notes under `## Unreleased` in CHANGELOG.md. Link to guides with relative paths such as `[Python](docs/python/README.md)`. The release command moves these notes under the new version, pins guide links to the tag and adds a comparison with the previous release. Leave package versions and lockfiles unchanged in the preparation PR.
 
 Before releasing, run the [build and installed-package checks](#build-and-check) and verify the Playground. Check [npm](https://docs.npmjs.com/trusted-publishers/) for each package and [PyPI](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) for `agent-inside`. The publisher must match `rdlabo-dev/agent-inside`, workflow `release.yml`, with environment `pypi` only for Python. Local checks cannot verify registry permissions.
 
-Only when ready to publish, run `npm run release 0.3.0` from a clean main branch synchronized with origin. You can also specify `major`, `minor` or `patch` relative to the latest stable tag. The command updates the npm workspaces, MCP dependency, Python and Rust versions and lockfiles. It commits the changes and pushes main and the annotated tag together.
+When ready to publish, run `npm run release minor` from a clean main branch synchronized with origin. Choose `major`, `minor` or `patch` relative to the latest stable tag, or supply an explicit `X.Y.Z`. The command updates the npm workspaces, MCP dependency, Python and Rust versions and lockfiles. It commits the changes and pushes main and the annotated tag together.
 
 Pushing `vX.Y.Z` starts [publication](.github/workflows/release.yml). It builds four wheels and three npm archives, publishes to npm then PyPI, tests public installs and creates the GitHub release. If interrupted, check the published digests before retrying. The workflow rejects conflicting files.

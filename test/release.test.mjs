@@ -54,7 +54,23 @@ test('release synchronizes the package graph and pushes an annotated tag with ma
   rmSync(join(cwd, 'dirty'));
   assert.throws(() => release('patch'), /release notes/);
   assert.throws(() => release(base));
+  const previous = '## ' + base + '\n\nPrevious release.\n';
+  const prepare = notes => {
+    writeFileSync(join(cwd, 'CHANGELOG.md'), '# Changelog\n\n## Unreleased\n\n' + notes + previous);
+    git('commit', '-am', 'docs: update release notes');
+    git('push', 'origin', 'main');
+  };
+  prepare('');
+  assert.throws(() => release('minor'), /release notes/);
+  prepare('Pending.\n\n## ' + version + '\n\nAlready numbered.\n\n');
+  assert.throws(() => release('minor'), /Conflicting release notes/);
+  prepare('See [the guide](docs/README.md).\n\n');
   release('minor');
+  const notes = git('show', 'v' + version + ':CHANGELOG.md');
+  assert.ok(notes.includes('## Unreleased\n\n## ' + version + '\n'));
+  assert.ok(notes.includes('/blob/v' + version + '/docs/README.md'));
+  assert.ok(notes.includes('/compare/v' + base + '...v' + version));
+  assert.ok(notes.endsWith(previous.trim()));
   assert.equal(git('status', '--porcelain'), '');
   assert.equal(git('cat-file', '-t', 'v' + version), 'tag');
   assert.equal(git('--git-dir=' + remote, 'rev-parse', 'v' + version + '^{}'), git('rev-parse', 'HEAD'));
