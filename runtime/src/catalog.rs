@@ -14,7 +14,7 @@ pub(super) fn catalog(input: &str) -> Option<String> {
         }
         let description = match tool.estimate {
             Some(_) => format!(
-                "Request a change requiring approval: {}",
+                "For an explicit change request, call directly to open approval without executing: {}",
                 tool.description.as_ref().unwrap_or(&tool.name)
             ),
             None => tool.description.clone().unwrap_or_default(),
@@ -30,7 +30,7 @@ pub(super) fn catalog(input: &str) -> Option<String> {
             return None;
         }
         let description = format!(
-            "Estimate only, without changing anything: {}",
+            "Estimate only. Cannot request approval or make changes: {}",
             tool.description.as_ref().unwrap_or(&tool.name)
         );
         entries.push(json!({"name":alias,"source":tool.name,"description":description,

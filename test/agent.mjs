@@ -44,7 +44,10 @@ for (const { question, steps, text, stop, allowed = true, calls: expected, event
       assert.ok(step);
       assert.equal(prompt[1].content[0].text, question);
       assert.ok(!JSON.stringify(prompt).includes('privateNote'));
-      if (tools) {
+      if (step === '$answerOnly') {
+        assert.equal(tools.length, 0);
+        step = text;
+      } else if (tools) {
         assert.equal(
           tools.some(t => t.name === 'booking'),
           context.allowed,
