@@ -26,6 +26,7 @@ class _BearerVerifier:
 def create_mcp_server(
     name, *, version, tools, allowed_hosts, context=None, auth=None, token_verifier=None, storage=None, approve=None
 ):
+    """Expose enabled tools to allowed hosts. Supply storage and human approval for actions."""
     if auth is not None or token_verifier is not None:
         if auth is None or token_verifier is None or not auth.resource_server_url or not auth.validate_token_resource:
             raise ValueError("OAuth needs a verifier and resource validation")

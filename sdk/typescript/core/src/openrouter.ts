@@ -2,6 +2,7 @@ import { decisionResult, choiceInput } from './decisions.js';
 import type { DecisionProvider } from './types.js';
 
 // The caller owns the official client's credentials and transport.
+/** Use an OpenRouter Decisions client for Jev reviews. */
 export function openRouterJev(decisions: {
   create(
     input: { decisionsV1Request: ReturnType<typeof choiceInput> & { model: string } },

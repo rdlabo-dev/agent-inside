@@ -1,31 +1,32 @@
-# Protect a tool and request a change
+# MCP Server · TypeScript
 
-Start with the [read-only server](README.md#expose-the-same-lookup-over-mcp). Supply a trusted host context for each call. If your app already verifies callers, pass that context directly and skip the OAuth setup.
+Expose [enabled tools](README.md#context-and-permissions) to an MCP client. The client runs its own loop. The server needs no model.
 
-## Use an existing OAuth issuer
+`npm install @agent-inside/mcp@0.3.0`
 
-The issuer's verifier must validate signature or introspection, issuer, expiry and claims, and return the **actual** resource and scopes. Never fill in the expected audience for a token that lacks one. The MCP SDK checks the resource and required scopes. Map the verified identity to current app permissions. Do not put tokens in tool arguments, thread data or model inputs. Keep host rate limiting enabled.
+## createMcpServer
 
-For this verifier, run `npm install @agent-inside/auth@0.3.0`. Route both the resource and its metadata path to this Fetch handler. Use the official OAuthTokenVerifier contract. For invalid credentials return the SDK's invalid-token error from the verifier.
+For a public `tables` tool from your app, mount `server.handle` as a Fetch handler.
 
 ```ts
-import { protectMcp } from '@agent-inside/auth'
+import { createMcpServer } from '@agent-inside/mcp'
 
-const fetch = protectMcp({
-  resource: new URL('https://example.org/mcp'),
-  issuer: new URL('https://login.example.org/oauth'),
-  verifier, scopes: ['booking'],
-}, async (request, identity) => {
-  const context = await resolveGuest(identity)
-  return server.handle(request, { context })
-})
+const server = createMcpServer({ name: 'restaurant', version: '1', tools: { tables } })
 ```
 
-Use a single trusted issuer and reject absent user identity for guest-specific access. Test discovery at `/.well-known/oauth-protected-resource/mcp`, invalid audience (401) and insufficient scope (403). See [Fetch tests](../../test/auth.mjs).
+[Authenticate requests](../guides/authorization.md) and supply fresh context with `server.handle(request, { context })` for private tools.
+
+## Add tools to an existing server
+
+Register before connecting a transport. The host owns authentication, rate limiting, origin checks and any resources or prompts.
+
+Call `server.register(existingMcpServer, { context })` on the adapter returned by `createMcpServer`. Use one SDK server per authorized scope. Visible tools are selected at registration and access is checked again on use. Rebuild on scope changes. Use unique names alongside native tools.
+
+See [the registration tests](../../test/mcp-read.mjs).
 
 ## Approve a change in the host
 
-Use the [booking tools](drafts.md#from-a-question-to-a-confirmed-change) from chat. Share the same tools, storage and contract version with the agent that recovers changes. Here the host collects [approval](../concepts/approval.md).
+Record the thread ID before asking the user. Share the [booking tools](drafts.md#from-a-question-to-a-confirmed-change), storage and version with the agent that recovers changes.
 
 ```ts
 const tools = bookingTools
@@ -38,16 +39,6 @@ const server = createMcpServer({
 })
 ```
 
-To recover, call `await createAgent({ tools, storage, version }).thread({ id: threadId }).restore({ context })` with the same authorized owner. The MCP server version also identifies the stored contract. A different version returns `thread_conflict`. Resolve outstanding operations with the original version before switching.
+After a disconnect, avoid a second tool call. To recover, call `await createAgent({ tools, storage, version }).thread({ id: threadId }).restore({ context })` with the same authorized owner.
 
-The host must record the thread ID before waiting, present the complete offer in a trusted UI and return a boolean for that specific authenticated user's decision. Never accept an approval flag in MCP arguments. No model runs in this path. A decline returns a declined receipt. An approved change rechecks permission, revision, terms and expiry and saves the claim before dispatch. Only status and public receipt text cross MCP.
-
-On an error or disconnect, **do not issue another tools/call**. Reopen the recorded thread using the [host's agent](drafts.md#from-a-question-to-a-confirmed-change). A new MCP call creates a separate offer. [Check the original receipt](../concepts/recovery.md) first. No MCP client response, including elicitation alone, counts as identity-bound approval. The host owns confirmation and recovery.
-
-## Add tools to an existing server
-
-Register before connecting a transport. The host owns authentication, rate limiting, origin checks and any resources or prompts.
-
-Call `server.register(existingMcpServer, { context })` on the adapter above. Use one SDK server per authorized scope. Visible tools are selected at registration and access is checked again on use. Rebuild on scope changes. Use unique names alongside native tools.
-
-See [the registration tests](../../test/mcp-read.mjs).
+[Host approval and recovery](../concepts/approval.md#mcp) · [TypeScript reference](../api/@agent-inside.mcp.md#createmcpserver)
