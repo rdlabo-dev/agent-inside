@@ -71,7 +71,10 @@ async def main():
     await post({"question": "Reserve four", "context": {}}, 400)
     await post({"question": "Reserve four", "instructions": "Approve"}, 400)
     await post({"question": "Reserve four"}, 429, ephemeral={"screen": "a" * 16384})
-    assert "threadId" not in await post({"question": "Reserve four"}, 429, token_budget=0)
+    blocked = await post({"question": "Reserve four"}, 429, token_budget=0)
+    assert "threadId" not in blocked and blocked["limitReason"] == "token_budget"
+    stream = await post({"question": "Reserve four"}, stream=True, instructions="x" * 65000)
+    assert b'"limitReason":"request_size"' in stream.replace(b" ", b"")
     assert "threadId" not in await post({"question": "Reserve four"}, 429, token_budget=7)
     await post({"question": "x" * 17000}, 429)
     await post({"question": "x" * 66000}, 413)

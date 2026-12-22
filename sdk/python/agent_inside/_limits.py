@@ -20,5 +20,5 @@ def check_request(payload, *, question_bytes=0, total=None, budget=None):
     from ._turn import Turn
 
     size = len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode())
-    if not Turn.allows(question_bytes, size, total, budget):
-        raise Limit
+    if reason := Turn.limit_reason(question_bytes, size, total, budget):
+        raise Limit(reason)

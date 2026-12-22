@@ -6,6 +6,8 @@ import json
 
 def wire(result):
     response = {"finishReason": result.finish_reason, "text": result.text}
+    if result.limit_reason:
+        response["limitReason"] = result.limit_reason
     if result.thread_id:
         response["threadId"] = result.thread_id
     if result.total_tokens is not None:

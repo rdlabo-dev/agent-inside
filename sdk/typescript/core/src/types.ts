@@ -147,6 +147,7 @@ export type Interrupt = {
 export type Result<T = unknown> = {
   output?: T;
   totalTokens?: number;
+  limitReason?: 'request_size' | 'token_budget';
   threadId?: string;
   text: string | null;
 } & (
@@ -264,7 +265,7 @@ export type Command =
   | { read: Call }
   | { complete: string; status?: never }
   | { complete: string; status: NonNullable<Result['actionStatus']>; actionId: string }
-  | { stop: Exclude<Result['finishReason'], 'completed' | 'interrupted'> };
+  | { stop: Exclude<Result['finishReason'], 'completed' | 'interrupted'>; limitReason?: Result['limitReason'] };
 
 export type ActionOptions<C extends object, T = Tools<C>> = {
   version: string;

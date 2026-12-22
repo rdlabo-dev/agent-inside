@@ -100,11 +100,20 @@ async def check(case):
     events = []
     agent = Agent(chat(create, model="offline"), tools=[tables, booking, page, party, warehouse])
     try:
-        result = await agent.run(case["question"], context=context, on_progress=events.append)
+        result = await agent.run(
+            case["question"],
+            context=context,
+            on_progress=events.append,
+            token_budget=case.get("tokenBudget"),
+            instructions="a" * case["instructionBytes"] if "instructionBytes" in case else None,
+        )
     except PermissionError:
         assert case["stop"] == "denied"
     else:
         assert result.finish_reason == case.get("stop", "completed") and result.text == case.get("text"), result
+        assert result.limit_reason == case.get("limitReason")
+        if result.limit_reason:
+            assert result.total_tokens == 0
     if "events" in case:
         assert events == case["events"]
     assert calls == case["calls"] and not case["steps"]
@@ -136,26 +145,36 @@ async def read_metadata_does_not_enable_estimates():
 asyncio.run(read_metadata_does_not_enable_estimates())
 
 
-async def oversized_review():
+async def oversized_requests():
     @tool()
     def lookup(query: str) -> str:
-        raise AssertionError("Unreviewed lookup")
+        events.append("read")
+        return "x" * size
 
     lookup.__doc__ = "a" * 53000
-    for query in ["b" * 13200, "🍷" * 3000]:
-        calls = []
+    for query, size, expected, reason in [
+        ("b" * 13200, 0, ["generate"], "request_size"),
+        ("🍷" * 3000, 0, ["generate"], "request_size"),
+        ("q", 13200, ["generate", "review", "read"], "request_size"),
+        ("q", 20000, ["generate", "review", "read"], None),
+    ]:
+        events = []
 
         def create(**request):
-            calls.append(len(json.dumps(request).encode()))
-            assert calls[-1] <= 65536, calls
+            assert len(json.dumps(request).encode()) <= 65536
+            if "tools" not in request:
+                events.append("review")
+                return Item(choices=[Item(message=Item(content="accept", tool_calls=[]))])
+            events.append("generate")
             fn = Item(name="lookup", arguments=json.dumps({"query": query}))
             return Item(choices=[Item(message=Item(tool_calls=[Item(function=fn)]))])
 
         result = await Agent(chat(create, model="mock"), tools=[lookup]).run("find")
-        assert result.finish_reason == "limit" and len(calls) == 1, calls
+        assert result.finish_reason == "limit" and result.limit_reason == reason, result
+        assert events == expected, events
 
 
-asyncio.run(oversized_review())
+asyncio.run(oversized_requests())
 
 
 async def invalid_usage():
@@ -168,6 +187,7 @@ async def invalid_usage():
 
     result = await Agent(Model(), tools=[tables]).run("Table for four?", token_budget=6)
     assert result.finish_reason == "limit" and result.total_tokens is None, result
+    assert result.limit_reason == "token_budget"
 
 
 asyncio.run(invalid_usage())

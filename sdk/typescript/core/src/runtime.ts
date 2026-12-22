@@ -135,7 +135,10 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
               };
             return { finishReason: 'completed', text: cmd.complete, ...(output !== undefined && { output }) };
           }
-          if ('stop' in cmd) return { finishReason: cmd.stop, text: null };
+          if ('stop' in cmd) {
+            const { stop, limitReason } = cmd;
+            return { finishReason: stop, text: null, ...(limitReason && { limitReason }) };
+          }
           if ('read' in cmd) {
             onProgress?.('read');
             signal?.throwIfAborted();
@@ -158,8 +161,13 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
           });
           if (!request) return { finishReason: 'error', text: null };
           signal?.throwIfAborted();
-          if (!Turn.allows(questionBytes, request.bytes, total, tokenBudget))
-            return { finishReason: 'limit', text: null };
+          const limitReason = Turn.limit_reason(
+            questionBytes,
+            request.bytes,
+            total,
+            tokenBudget,
+          ) as Result['limitReason'];
+          if (limitReason) return { finishReason: 'limit', limitReason, text: null };
           onProgress?.('generate' in cmd ? 'generate' : 'review');
           signal?.throwIfAborted();
           const reply = await request.send(signal);

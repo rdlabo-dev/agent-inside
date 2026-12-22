@@ -52,12 +52,13 @@ impl Handle {
 
 #[unsafe(no_mangle)]
 extern "C" fn turn_allows(question: usize, request: usize, used: f64, budget: f64) -> bool {
-    Turn::allows(
+    Turn::limit_reason(
         question,
         request,
         (!used.is_nan()).then_some(used),
         (!budget.is_nan()).then_some(budget),
     )
+    .is_none()
 }
 
 // All borrowed string results use the same handle-owned output buffer.

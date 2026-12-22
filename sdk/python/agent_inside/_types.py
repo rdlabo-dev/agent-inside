@@ -1,7 +1,7 @@
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import Any, Protocol, TypedDict
+from typing import Any, Literal, Protocol, TypedDict
 
 from pydantic import BaseModel
 
@@ -26,6 +26,7 @@ class Result[T]:
     action_status: str | None = None
     total_tokens: int | None = None
     output: T | None = None
+    limit_reason: Literal["request_size", "token_budget"] | None = None
 
 
 class _RunOptions[T](TypedDict, total=False):

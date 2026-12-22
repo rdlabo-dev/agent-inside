@@ -98,14 +98,14 @@ impl Turn {
     }
 
     #[staticmethod]
-    #[pyo3(name = "allows", signature = (question_bytes, request_bytes, used, budget))]
-    fn py_allows(
+    #[pyo3(name = "limit_reason", signature = (question_bytes, request_bytes, used, budget))]
+    fn py_limit_reason(
         question_bytes: usize,
         request_bytes: usize,
         used: Option<f64>,
         budget: Option<f64>,
-    ) -> bool {
-        Self::allows(question_bytes, request_bytes, used, budget)
+    ) -> Option<String> {
+        Self::limit_reason(question_bytes, request_bytes, used, budget)
     }
 
     #[pyo3(name = "step")]

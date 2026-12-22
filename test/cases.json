@@ -1,5 +1,29 @@
 [
   {
+    "question": "Check availability",
+    "tokenBudget": 0,
+    "stop": "limit",
+    "limitReason": "token_budget",
+    "steps": [],
+    "calls": []
+  },
+  {
+    "question": "Check availability",
+    "instructionBytes": 65000,
+    "stop": "limit",
+    "limitReason": "request_size",
+    "steps": [],
+    "calls": []
+  },
+  {
+    "question": "Check availability",
+    "instructionBytes": 65536,
+    "stop": "limit",
+    "limitReason": "request_size",
+    "steps": [],
+    "calls": []
+  },
+  {
     "question": "What is the price for my party?",
     "allowed": false,
     "steps": [["party", {}], "accept", "$party", "accept", "$result"],

@@ -252,8 +252,8 @@ class Agent[S: _Thread]:
             result = await self._loop(question, context, opening, save, infer, on_progress, adapter, guidance)
         except _UnsupportedFiles:
             result = Result("error")
-        except Limit:
-            result = Result("limit")
+        except Limit as error:
+            result = Result("limit", limit_reason=error.args[0])
         return replace(result, total_tokens=total)
 
     async def _loop(self, question, context, opening, save, infer, on_progress, adapter, guidance):
@@ -305,7 +305,7 @@ class Agent[S: _Thread]:
                     output=output,
                 )
             if "stop" in cmd:
-                return Result(cmd["stop"])
+                return Result(cmd["stop"], limit_reason=cmd.get("limitReason"))
             if "read" in cmd:
                 if on_progress:
                     on_progress("read")

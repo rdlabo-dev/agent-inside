@@ -11,16 +11,13 @@ class Turn:
     public_preview = staticmethod(wasm.Turn.public_preview)
     review_context = staticmethod(wasm.Turn.review_context)
     describe = staticmethod(wasm.Turn.describe)
+    limit_reason = staticmethod(wasm.Turn.limit_reason)
 
     @staticmethod
     def usage(left, right):
         # Pyodide otherwise sends large integers as BigInt to an f64 binding.
         value = wasm.Turn.usage(float(left), float(right))
         return int(value) if isinstance(value, (float, int)) else None
-
-    @staticmethod
-    def allows(question_bytes, request_bytes, used, budget):
-        return wasm.Turn.allows(question_bytes, request_bytes, used, budget)
 
     def __init__(self):
         self.turn = wasm.Turn.new()

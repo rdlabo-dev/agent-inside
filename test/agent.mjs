@@ -34,7 +34,8 @@ const page = tool({
   },
 });
 
-for (const { question, steps, text, stop, allowed = true, calls: expected, events: expectedEvents } of cases) {
+for (const scenario of cases) {
+  const { question, steps, text, stop, allowed = true, calls: expected, events: expectedEvents } = scenario;
   calls.length = 0;
   const context = { allowed };
   const model = new MockLanguageModelV4({
@@ -111,6 +112,8 @@ for (const { question, steps, text, stop, allowed = true, calls: expected, event
   const events = [];
   const run = createAgent({ model, tools: { tables, booking, page, party, warehouse } }).run(question, {
     context,
+    tokenBudget: scenario.tokenBudget,
+    instructions: scenario.instructionBytes && 'a'.repeat(scenario.instructionBytes),
     onProgress: stage => events.push(stage),
   });
   if (stop === 'denied') await assert.rejects(run, /Access denied/);
@@ -118,7 +121,9 @@ for (const { question, steps, text, stop, allowed = true, calls: expected, event
     const result = await run;
     assert.equal(result.finishReason, stop ?? 'completed');
     assert.equal(result.text, text ?? null);
-    assert.ok(result.totalTokens > 0);
+    assert.equal(result.limitReason, scenario.limitReason);
+    if (scenario.limitReason) assert.equal(result.totalTokens, 0);
+    else assert.ok(result.totalTokens > 0);
   }
   if (expectedEvents) assert.deepEqual(events, expectedEvents);
   assert.deepEqual(calls, expected);
@@ -126,26 +131,41 @@ for (const { question, steps, text, stop, allowed = true, calls: expected, event
 }
 console.log('TypeScript', cases.length, 'shared cases passed');
 
-let generations = 0;
-const large = createAgent({
-  model: {
-    async doGenerate({ tools }) {
-      if (!tools) return { content: [{ type: 'text', text: 'accept' }] };
-      generations++;
-      return { content: [{ type: 'tool-call', toolName: 'large', input: '{}' }] };
+// The review or the generation after a read may be the first oversized request.
+// A result that exceeds the separate runtime evidence cap has no model limit reason.
+for (const [query, size, expected, reason] of [
+  ['q'.repeat(13200), 0, ['generate'], 'request_size'],
+  ['q', 13200, ['generate', 'review', 'read'], 'request_size'],
+  ['q', 20000, ['generate', 'review', 'read'], undefined],
+]) {
+  const events = [];
+  const agent = createAgent({
+    model: {
+      async doGenerate({ tools }) {
+        events.push(tools ? 'generate' : 'review');
+        const part = tools
+          ? { type: 'tool-call', toolName: 'lookup', input: JSON.stringify({ query }) }
+          : { type: 'text', text: 'accept' };
+        return { content: [part] };
+      },
     },
-  },
-  tools: {
-    large: tool({
-      description: 'large',
-      inputSchema: z.object({}),
-      outputSchema: z.string(),
-      execute: () => 'x'.repeat(20000),
-    }),
-  },
-});
-assert.equal((await large.run('list')).finishReason, 'limit');
-assert.equal(generations, 1);
+    tools: {
+      lookup: tool({
+        description: 'a'.repeat(53000),
+        inputSchema: z.object({ query: z.string() }),
+        outputSchema: z.string(),
+        execute() {
+          events.push('read');
+          return 'x'.repeat(size);
+        },
+      }),
+    },
+  });
+  const result = await agent.run('find');
+  assert.equal(result.finishReason, 'limit');
+  assert.equal(result.limitReason, reason);
+  assert.deepEqual(events, expected);
+}
 
 // A malformed review charge must not buy another model request.
 {
@@ -168,6 +188,7 @@ assert.equal(generations, 1);
   const result = await agent.run('Table for four?', { tokenBudget: 6 });
   assert.equal(requests, 2);
   assert.equal(result.finishReason, 'limit');
+  assert.equal(result.limitReason, 'token_budget');
   assert.equal(result.totalTokens, undefined);
 }
 

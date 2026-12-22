@@ -108,7 +108,11 @@ assert.equal((await reply.json()).text, 'hello');
 
 const blocked = await post({ question: 'change' }, { tokenBudget: 0 });
 assert.equal(blocked.status, 429);
-assert.ok(!('threadId' in (await blocked.json())));
+const denied = await blocked.json();
+assert.ok(!('threadId' in denied));
+assert.equal(denied.limitReason, 'token_budget');
+const oversized = await post({ question: 'change' }, { instructions: 'x'.repeat(65000) }, true);
+assert.match(await oversized.text(), /"limitReason":"request_size"/);
 const offer = await (await post({ question: 'Reserve five' })).json();
 const id = offer.threadId;
 const resume = { threadId: id, actionId: offer.actionId, approved: true };

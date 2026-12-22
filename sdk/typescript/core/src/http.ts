@@ -1,8 +1,16 @@
 import { loadTurn } from '#turn';
 import type { ChatRequest, Result } from './types.js';
 
-function wire({ finishReason, text, threadId, totalTokens, interrupt, actionId, actionStatus }: Result) {
-  return { finishReason, text, threadId, totalTokens, actionStatus, ...(interrupt && { interrupt, actionId }) };
+function wire({ finishReason, limitReason, text, threadId, totalTokens, interrupt, actionId, actionStatus }: Result) {
+  return {
+    finishReason,
+    limitReason,
+    text,
+    threadId,
+    totalTokens,
+    actionStatus,
+    ...(interrupt && { interrupt, actionId }),
+  };
 }
 
 export async function serve(

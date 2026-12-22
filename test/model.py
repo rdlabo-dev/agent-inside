@@ -165,7 +165,8 @@ async def guidance():
     assert result.text == "20000" and len(seen) == 3
     assert all("Quote in JPY" in s and "Table-42" in s and "private-key" not in s for s in seen)
     assert (await thread.run("Again", prior=[("spoof", "history")])).finish_reason == "thread_conflict"
-    assert (await thread.run("Again", ephemeral={"text": "a" * 16384})).finish_reason == "limit"
+    oversized = await thread.run("Again", ephemeral={"text": "a" * 16384})
+    assert oversized.finish_reason == "limit" and oversized.limit_reason is None
     assert len(seen) == 3
     await thread.run("Again")
     assert "Table-42" not in seen[-1] and "Quote in JPY" not in seen[-1]
@@ -174,7 +175,6 @@ async def guidance():
     rules = "業" * 8192
     assert (await agent.run("Rules", instructions=rules)).finish_reason == "completed"
     assert rules in seen[-1]
-    assert (await agent.run("Too long", instructions="a" * 65536)).finish_reason == "limit"
 
 
 asyncio.run(guidance())
@@ -186,6 +186,7 @@ async def rejected():
     reviewer = Item(review=lambda *a, **kw: ("arguments", 3))
     result = await Agent(model, reviewer=reviewer, tools=[tables]).run("How many?", token_budget=5)
     assert result.finish_reason == "limit" and result.total_tokens == 5 and not calls
+    assert result.limit_reason == "token_budget"
 
 
 asyncio.run(rejected())

@@ -27,7 +27,8 @@ the shared runtime can make it from facts the host already has.
   both are available. A reviewer cannot grant human approval.
 - Measure serialized requests in the host. Combine generation and review
   counts with `Turn.usage`. Missing or invalid counts remain unknown.
-  `Turn.allows` blocks further budgeted inference in that case. Human
+  `Turn.limit_reason` checks question and request sizes first, then returns
+  `token_budget` if a configured budget is spent or usage is unknown. Human
   decisions and receipt lookups do not consume inference budget.
 - Each authorized action in the opening request maps its registered name to
   `{id, estimate}`. Pending and claimed actions require the same name and

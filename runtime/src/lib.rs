@@ -26,6 +26,7 @@ fn valid_tokens(value: f64) -> bool {
 
 const LIMIT: usize = 16 * 1024;
 const REQUEST_LIMIT: usize = 4 * LIMIT;
+const REQUEST_SIZE: &str = "request_size";
 
 fn call_name(call: &Value) -> Option<&str> {
     call["args"].as_object()?;
@@ -134,17 +135,20 @@ impl Turn {
 
     // Adapters measure their serialized requests. Budgets restrict inference only,
     // never a human decision or a receipt lookup.
-    pub fn allows(
+    pub fn limit_reason(
         question_bytes: usize,
         request_bytes: usize,
         used: Option<f64>,
         budget: Option<f64>,
-    ) -> bool {
-        question_bytes <= LIMIT
-            && request_bytes <= REQUEST_LIMIT
-            && budget.is_none_or(|cap| {
-                valid_tokens(cap) && used.is_some_and(|spent| valid_tokens(spent) && spent < cap)
-            })
+    ) -> Option<String> {
+        if question_bytes > LIMIT || request_bytes > REQUEST_LIMIT {
+            return Some(REQUEST_SIZE.into());
+        }
+        let cap = budget?;
+        if !valid_tokens(cap) || !used.is_some_and(|spent| valid_tokens(spent) && spent < cap) {
+            return Some("token_budget".into());
+        }
+        None
     }
 
     // Hosts provide facts only. The exact proposal reviewed is the only one dispatched.
@@ -356,7 +360,7 @@ impl Turn {
         // Host instructions share the request budget. Keep dynamic context bounded independently.
         let bytes = raw.to_string().len();
         if bytes > REQUEST_LIMIT {
-            return json!({"stop":"limit"});
+            return json!({"stop":"limit","limitReason":REQUEST_SIZE});
         }
         if bytes > LIMIT {
             let mut context = raw.clone();
@@ -432,12 +436,21 @@ mod tests {
 
     #[test]
     fn admission_bounds_each_request_and_unknown_usage() {
-        assert!(Turn::allows(LIMIT, LIMIT * 4, Some(0.), Some(1.)));
-        assert!(!Turn::allows(LIMIT + 1, 1, None, None));
-        assert!(!Turn::allows(1, LIMIT * 4 + 1, None, None));
-        assert!(!Turn::allows(1, 1, Some(2.), Some(2.)));
-        assert!(!Turn::allows(1, 1, None, Some(2.)));
-        assert!(Turn::allows(1, 1, None, None));
+        let check = Turn::limit_reason;
+        assert_eq!(check(LIMIT, REQUEST_LIMIT, Some(0.), Some(1.)), None);
+        assert_eq!(
+            check(LIMIT + 1, 1, None, None).as_deref(),
+            Some("request_size")
+        );
+        assert_eq!(
+            check(1, REQUEST_LIMIT + 1, Some(2.), Some(2.)).as_deref(),
+            Some("request_size")
+        );
+        assert_eq!(
+            check(1, 1, Some(2.), Some(2.)).as_deref(),
+            Some("token_budget")
+        );
+        assert_eq!(check(1, 1, None, None), None);
     }
 
     #[test]
@@ -454,7 +467,10 @@ mod tests {
         ] {
             assert_eq!(Turn::usage(count, Some(1.)), None);
             assert_eq!(Turn::usage(Some(1.), count), None);
-            assert!(!Turn::allows(0, 0, count, Some(2.)));
+            assert_eq!(
+                Turn::limit_reason(0, 0, count, Some(2.)).as_deref(),
+                Some("token_budget")
+            );
         }
     }
 
