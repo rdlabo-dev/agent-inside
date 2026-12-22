@@ -39,6 +39,6 @@ Record the thread ID before waiting for a decision. Show the complete offer in a
 
 No model runs during confirmation. A decline returns a declined receipt. Only status and public receipt text cross MCP for the decision.
 
-The server version identifies the stored contract. A mismatch returns `thread_conflict`. Resolve pending changes with the original version. After a disconnect, **do not repeat `tools/call`**. A new call creates a separate offer.
+The server version identifies the stored contract. A mismatch returns `thread_conflict`. Resolve pending changes with the original version. After a disconnect, **do not repeat `tools/call`**. A new call creates a separate offer. [Restore the original thread](recovery.md#restore-the-operation) with the same tools, owner, storage and contract version.
 
 [TypeScript server](../typescript/mcp.md#approve-a-change-in-the-host) · [Python server](../python/mcp.md#approve-a-change-in-the-host)

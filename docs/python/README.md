@@ -30,15 +30,34 @@ print(", ".join(times))  # 19:00, 20:00
 
 The lookup returns two times for four guests. For six, `tables(6)` returns only `["20:00"]`.
 
+## @tool()
+
+The function name becomes the tool name for chat and MCP.
+
+| Definition | Purpose |
+| --- | --- |
+| Docstring | Tell the model when to use the tool. |
+| Parameter annotations | Validate arguments supplied by the caller. |
+| Return annotation | Validate the public result. |
+| Function body | Call your service with validated arguments. |
+| `enabled` | [Control access](#context-and-permissions) for each caller. |
+
 ## Schemas
 
-The SDK uses parameter annotations for inputs and the return annotation for the public result. The docstring describes the operation. For records, a [TypedDict](../../test/tools.py) can expose available times and prices while excluding private notes.
+For records, a [TypedDict](../../test/tools.py) can expose available times and prices while excluding private notes.
 
 Keep the caller's `context` keyword-only. The SDK supplies it separately from model arguments.
 
 ## Context and permissions
 
-Anyone can ask for public opening times. Only the signed-in guest should see their own booking. Pass the guest’s authorized booking details through `context`.
+| `enabled` | Direct read | Chat | MCP |
+| --- | --- | --- | --- |
+| Omitted | Allowed | Available | Registration fails |
+| `True` | Allowed | Available | Available |
+| `False` | Denied | Hidden | Hidden |
+| Predicate | Allowed if true | Visible if true | Visible if true |
+
+Use `True` for public data. For private bookings, derive [`context`](../guides/context.md) from the signed-in guest and recheck access in your service.
 
 ```python
 @tool(enabled=lambda ctx: ctx.allowed)
@@ -49,11 +68,9 @@ def booking(*, context) -> str:
 booking(context=context)
 ```
 
-Derive `context` from the authenticated request. Set `enabled` explicitly for MCP and reserve `enabled=True` for public data. Recheck access in the business service when the operation runs.
-
 ## Actions
 
-A read returns data. An action proposes a change and waits for [approval](drafts.md).
+A read returns data. An action proposes a change and waits for approval.
 
 | Option | Purpose |
 | --- | --- |
@@ -61,4 +78,4 @@ A read returns data. An action proposes a change and waits for [approval](drafts
 | `preview_in_chat` | Also let the model request a read-only estimate. |
 | `reconcile` | Look up the receipt by action ID if the reply is lost. |
 
-Choose one preview option. Check the approved revision at commit. See the [booking implementation](../../test/booking.py) and [Python reference](../api/python.md#tool).
+Choose one preview option and supply `reconcile`. See the [action definition](drafts.md#define-an-action) and [Python reference](../api/python.md#tool).

@@ -18,7 +18,7 @@ flowchart TD
     A -->|Change| Offer["Show a preview and pause"]
 ```
 
-A read-only preview lets the model quote a price using the same calculation the app will show for confirmation.
+For “What would dinner for four cost?”, the reviewer should reject a booking change and accept a read-only price preview. Both use the same pricing rules.
 
 ## Answer review
 
@@ -31,13 +31,6 @@ When actions are available, the harness checks answers based on estimates or mis
 A reviewer can be wrong. It cannot grant access or approve a write. The app shows the guest the terms, collects a decision and checks the approved revision when saving. The [service receipt](recovery.md#verify-the-receipt) establishes what happened.
 
 ## Execution
-
-```mermaid
-flowchart TD
-    TS["TypeScript SDK"] --> R["Shared Rust runtime"]
-    PY["Python SDK"] --> R
-    R --> D["Review, retry or stop"]
-```
 
 The [runtime](../../runtime/BOUNDARIES.md) makes the same turn decisions in both languages. Each SDK handles model calls, tools and storage. External MCP clients run their own loops.
 

@@ -31,8 +31,8 @@ Remove `kind: ToolKind.Action` and `approval`. Use `result.actionId` when `resul
 | Model selection and separate review services | One model by default. Override review with `reviewer`. For dedicated text review, use `provider.decisionModel(id)`. See [models](models.md#choose-a-separate-reviewer). |
 | Chat and resume HTTP handlers | [One authenticated endpoint](../guides/http.md) for questions, decisions and recovery. |
 | Separate authentication or personal token stores | Reuse verified host identity or an existing OAuth issuer. No token administration. |
-| Typed replies and attachments | Pass [files and an output schema](models.md#send-an-image) per turn. Set upload limits in your app. |
-| Long-running conversations | [Threads](agent.md#thread) retain bounded recent dialogue without automatic summaries. |
+| Typed replies and attachments | Pass [files and an output schema](inputs.md#send-an-image) per turn. Set upload limits in your app. |
+| Long-running conversations | [Threads](agent.md#agentthread) retain bounded recent dialogue without automatic summaries. |
 | Automatic result slicing | Return a page from the business service and declare its cursor in the tool. |
 | Dedicated tracing package | Progress callback and reported token usage. No bundled exporter. |
 | Framework and deployment examples | [Serverless NestJS](../../examples/typescript/serverless-nestjs/) and runnable service, HTTP, SQL and MCP cases in [test](../../test) and the [Playground](../../playground). |

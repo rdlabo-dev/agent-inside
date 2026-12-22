@@ -2,17 +2,51 @@
 
 An action can start in chat or in a form. Both produce an offer that the user can inspect before the app saves anything.
 
-These excerpts use [booking tools](../../test/booking.ts), an authenticated `context` and a [durable store](../concepts/approval.md#what-the-host-guarantees). The store implements `withLock`, `load` and `save`. Each save must commit before returning. See the [SQLite host](../../test/worker.mjs).
+## Define an action
+
+Here `context` is your authenticated booking service (`Booking`). `quote(4)` calculates the change without saving it. Keep `revision` private and show the guest the summary and changes.
+
+```json
+{
+  "revision": "1",
+  "summary": "Change tonight's booking?",
+  "changes": {
+    "guests": { "before": 2, "after": 4 },
+    "totalJPY": { "before": 10000, "after": 20000 }
+  }
+}
+```
+
+```ts
+import { tool, type ToolContext } from '@agent-inside/core'
+import { z } from 'zod'
+
+const update = tool({
+  description: 'Change the number of guests on my booking',
+  enabled: (booking: Booking) => booking.canChange,
+  inputSchema: z.strictObject({ guests: z.int().min(1).max(4) }),
+  outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
+  previewInChat({ guests }, { context }: ToolContext<Booking>) {
+    return context.quote(guests)
+  },
+  execute: ({ guests }, { context, revision, actionId }) =>
+    context.change(guests, revision, actionId),
+  reconcile: ({ context, actionId }) => context.receipt(actionId),
+})
+
+const bookingTools = { update }
+```
+
+At commit, `change` must check access and the approved revision and save at most once per action ID, all atomically. On recovery, `receipt` returns the matching receipt, `not_executed` if the write can never commit, or `unknown` if the outcome is uncertain.
 
 ## From a question to a confirmed change
 
-The guest can ask for a quote because this action uses `previewInChat`. Use `preview` when only the person confirming the change should see the offer. Both return a private `revision` that the service checks at commit.
+The model can request an estimate through `previewInChat`. Use `preview` when only the person confirming the change should see the offer. Use durable storage with an exclusive lock per thread. Implement `withLock`, `load` and `save`. Commit each save before returning.
 
 Show the quote. Pass the guest's next message as `guestMessage`, then show any resulting offer in your confirmation UI. Save the thread ID in the authorized session and obtain fresh context on reopening.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
-import { bookingTools } from './test/booking.ts'
 
 const agent = createAgent({ model, tools: bookingTools, storage, version: 'booking-v1' })
 const thread = agent.thread()
@@ -31,7 +65,7 @@ if (result.interrupt) {
 if (result.actionStatus === 'completed') await context.receipt(result.actionId)
 ```
 
-Bind the decision to the action ID on screen. If the terms change, show the new preview and wait for another decision. [Restore a lost reply](../concepts/recovery.md) before offering a retry.
+Bind the decision to the action ID on screen. If the terms change, show the new preview and wait for another decision. If the reply is lost, restore the original thread before offering a retry.
 
 ## Draft a change in an existing form
 
@@ -41,7 +75,6 @@ Reuse the input schema only if validation preserves the editable values. Otherwi
 
 ```ts
 import { createAgent } from '@agent-inside/core'
-import { bookingTools } from './test/booking.ts'
 
 const draft = await createAgent({ model }).run('Add two guests', {
   ephemeral: { guests: 2 }, output: bookingTools.update.inputSchema,
@@ -54,8 +87,6 @@ const offer = await actions.run({ name: 'update', args: form.values() }, { conte
 ```
 
 Reopen the returned thread to resume or restore the offer. Show the full preview and wait for an explicit decision.
-
-[Run the form example](../../test/direct.mjs) with `npm test`. It restores the edited offer and verifies that approval writes the change exactly once.
 
 ## Edit an offer and refresh the screen
 
@@ -74,14 +105,18 @@ if (offer.interrupt && offer.threadId) {
 
 ## Keep the operation notice separate from chat
 
-Use `finishReason` for the turn and `actionStatus` for the write. [Check the outcome](../concepts/recovery.md) before showing success. If refreshing the record fails, retry only the read.
+Use `finishReason` for the turn and `actionStatus` for the write. If refreshing the record fails, retry only the read.
 
 ```ts
 if (result.actionStatus === 'completed') {
   showNotice('Reservation updated.')
-  const current = await bookingTools.booking({}, { context })
+  const current = await context.current()
   renderBooking(current)
 }
 ```
 
-See the [application journeys](../../test/app-journeys.mjs) for full examples with synthetic records.
+## Further reading
+
+[Storage and commit guarantees](../concepts/approval.md#what-the-host-guarantees) · [Recovery](../concepts/recovery.md)
+
+[Pricing](../../test/booking.ts) · [SQLite storage](../../test/worker.mjs) · [Form approval](../../test/direct.mjs) · [App flows](../../test/app-journeys.mjs)

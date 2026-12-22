@@ -8,7 +8,7 @@ python -m pip install "agent-inside[mcp]==0.3.0"
 
 ## create_mcp_server
 
-Pass the tools you want to expose. The public `tables` lookup has [`enabled`](README.md#context-and-permissions) set explicitly.
+Pass the tools you want to expose. The public `tables` lookup sets `enabled=True`. Registration fails if you omit `enabled`.
 
 ```python
 from agent_inside.mcp import create_mcp_server
@@ -18,7 +18,9 @@ app = create_mcp_server("restaurant", version="1", tools=[tables], allowed_hosts
 
 ### ASGI
 
-Replace `example.org` with your host. The ASGI app serves MCP at `/mcp`. For private tools, supply a `context` callback that resolves the authenticated caller on each request.
+For a local test, set `allowed_hosts=["127.0.0.1:8000"]` and save the tool and app in `restaurant.py`. With Uvicorn installed, run `python -m uvicorn restaurant:app`. Connect your client to `http://127.0.0.1:8000/mcp`.
+
+Use the actual host in production. For private tools, supply a `context` callback that resolves the authenticated caller on each request.
 
 See [MCP authorization](../guides/authorization.md) for caller verification.
 
@@ -40,11 +42,9 @@ Pass a low-level SDK `Server`. The context callback may receive no request on a 
 
 For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the SDK looks up the schema among the caller's visible tools.
 
-[Registration tests](../../test/mcp_read.py)
-
 ## Approve a change in the host
 
-Use the same [booking tools](drafts.md#from-a-question-to-a-confirmed-change), storage and version for MCP and recovery. Have the confirmation UI record the thread ID before it waits for the authenticated user.
+Use the same [booking tools](drafts.md#define-an-action), storage and version for MCP and recovery. Have the confirmation UI record the thread ID before it waits for the authenticated user.
 
 ```python
 async def approve(*, thread_id, action_id, interrupt, context):
@@ -55,11 +55,17 @@ app = create_mcp_server("venue", **options,
     approve=approve, context=authenticated_guest, allowed_hosts=["example.org"])
 ```
 
-If the client disconnects, reopen that thread for the same owner. A new tool call would create another offer.
+### Recover a lost reply
+
+After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
 
 ```python
+from agent_inside import Agent
+
 actions = Agent(**options)
-await actions.thread(id=thread_id).restore(context=context)
+result = await actions.thread(id=thread_id).restore(context=context)
 ```
 
-[Host approval and recovery](../concepts/approval.md#mcp) · [Python reference](../api/python.md#create_mcp_server)
+If the offer is pending, show it again. If the outcome is uncertain, [check the original operation](../concepts/recovery.md#restore-the-operation).
+
+[Python reference](../api/python.md#create_mcp_server) · [Registration tests](../../test/mcp_read.py)

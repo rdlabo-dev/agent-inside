@@ -31,9 +31,19 @@ console.log(times.join(', ')) // 19:00, 20:00
 
 The lookup returns two times for four guests. For six, `await tables({ guests: 6 })` returns only `["20:00"]`.
 
-## Schemas
+## tool()
 
-`inputSchema` validates the argument object. `outputSchema` defines what callers can see. Keep private data out of the result.
+The key in `tools: { tables }` names the tool for chat and MCP.
+
+| Option | Purpose |
+| --- | --- |
+| `description` | Tell the model when to use the tool. |
+| `inputSchema` | Validate arguments supplied by the caller. |
+| `outputSchema` | Validate the public result. |
+| `execute` | Call your service with validated arguments. |
+| `enabled` | [Control access](#context-and-permissions) for each caller. |
+
+## Schemas
 
 Direct reads accept [Standard Schema V1](../concepts/standards.md#standard-schema-and-json-schema), including async validators. For chat, structured output and MCP, choose a schema that also implements Standard JSON Schema V1. `agent.handle` uses the same tool schemas as `agent.run`.
 
@@ -43,7 +53,14 @@ Direct reads accept [Standard Schema V1](../concepts/standards.md#standard-schem
 
 ## Context and permissions
 
-Anyone can ask for public opening times. Only the signed-in guest should see their own booking. Pass the guest’s authorized booking details through `context`.
+| `enabled` | Direct read | Chat | MCP |
+| --- | --- | --- | --- |
+| Omitted | Allowed | Available | Registration fails |
+| `true` | Allowed | Available | Available |
+| `false` | Denied | Hidden | Hidden |
+| Predicate | Allowed if true | Visible if true | Visible if true |
+
+Use `true` for public data. For private bookings, derive [`context`](../guides/context.md) from the signed-in guest and recheck access in your service.
 
 ```ts
 const booking = tool({
@@ -57,11 +74,9 @@ const booking = tool({
 await booking({}, { context })
 ```
 
-Derive `context` from the authenticated request. Set `enabled` explicitly for MCP and reserve `enabled: true` for public data. Recheck access in the business service when the operation runs.
-
 ## Actions
 
-A read returns data. An action proposes a change and waits for [approval](drafts.md).
+A read returns data. An action proposes a change and waits for approval.
 
 | Option | Purpose |
 | --- | --- |
@@ -69,4 +84,4 @@ A read returns data. An action proposes a change and waits for [approval](drafts
 | `previewInChat` | Also let the model request a read-only estimate. |
 | `reconcile` | Look up the receipt by action ID if the reply is lost. |
 
-Choose one preview option. Check the approved revision at commit. See the [booking implementation](../../test/booking.ts) and [TypeScript reference](../api/@agent-inside.core.md#tool).
+Choose one preview option and supply `reconcile`. See the [action definition](drafts.md#define-an-action) and [TypeScript reference](../api/@agent-inside.core.md#tool).
