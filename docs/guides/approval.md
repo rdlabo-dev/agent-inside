@@ -35,9 +35,9 @@ For “Cancel only if I get a full refund”, check the current refund in the pr
 Suppose the price for four rises from ¥20,000 to ¥22,000 while the guest is deciding.
 
 - **Thread approval.** The SDK repeats the preview and compares the revision, summary, changes and warnings. Show the new ¥22,000 offer and ask again with its new action ID.
-- **Direct preview.** The tool ID and input are unchanged, so the hash still matches. Your service must check the approved price or revision at commit and reject the stale quote. Ask again before saving.
+- **Direct preview.** Here the price comes from the quote. The only input, `guests`, is still 4, so the hash still matches. Your service must check the approved price or revision at commit and reject the stale quote. Ask again before saving.
 
-The hash covers the tool ID and validated input. Anyone can compute it. Your app must verify consent, bind it to the guest and booking, and prevent duplicate writes.
+The hash covers the tool ID and normalized, validated input. If the price is itself an input, changing it changes the hash. Anyone can compute the hash. Your app must verify consent, bind it to the guest and booking, and prevent duplicate writes.
 
 ## What the host guarantees
 

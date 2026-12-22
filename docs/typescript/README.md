@@ -120,7 +120,9 @@ Call `await submit(booking, 4)`. Show the summary, changes and warnings in `prev
 | Edit to three | `await submit(booking, 3, hash)` | Show the new preview and ask again. |
 | Cancel | No call | The booking stays unchanged. |
 
-**A price change alone leaves the hash unchanged.** Anyone can compute it from the tool ID and validated JSON input. In `save`, verify consent, booking, access and current terms, and prevent duplicate writes.
+**Changing `guests` from 4 to 3 changes the hash.** Here, `guests` is the only input. If the restaurant raises its price for four, the same input still matches the old hash.
+
+Anyone can compute the hash from the tool ID and validated JSON input. In `save`, verify consent, booking, access and current terms, and prevent duplicate writes.
 
 If the revision changed and nothing was written, return `{"status":"version_conflict"}`. The caller receives `{"status":"not_executed"}`. Get a fresh preview and ask again.
 
