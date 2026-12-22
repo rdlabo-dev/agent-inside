@@ -39,10 +39,14 @@ saved.resume({ actionId: 'abc', approved: true }, { context: guest });
 saved.restore({ context: guest });
 // @ts-expect-error direct actions require their application context
 bookingTools.update({ guests: 4 });
-const quote = await bookingTools.update({ guests: 4 }, { context: guest, preview: true });
-await bookingTools.update({ guests: 4 }, { context: guest, preview: true, hash: quote.hash });
-// @ts-expect-error a hash requires explicit preview mode
-bookingTools.update({ guests: 4 }, { context: guest, hash: quote.hash });
+await bookingTools.update({ guests: 4 }, { context: guest });
+// @ts-expect-error proposal requests belong to the agent
+bookingTools.update({ guests: 4 }, { context: guest, preview: true });
+// @ts-expect-error direct actions cannot accept a confirmation hash
+bookingTools.update({ guests: 4 }, { context: guest, hash: 'old' });
+const legacy = { context: guest, preview: false };
+// @ts-expect-error reject legacy options even when passed through a variable
+bookingTools.update({ guests: 4 }, legacy);
 // @ts-expect-error a write cannot be registered on a read-only MCP transport
 createMcpServer({ name: 'venue', version: '1', tools: bookingTools });
 

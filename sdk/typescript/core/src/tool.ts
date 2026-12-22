@@ -5,7 +5,7 @@ import { handlers } from './handlers.js';
 import type { Access, Read, Reader, Writer, Action } from './types.js';
 
 /**
- * Define a change with a stable id. Direct calls execute unless the host sets preview: true.
+ * Define a change with a stable id. Direct calls execute immediately. Use agent.run for approval.
  * Use `preview` for human confirmation only, or `previewInChat` when the model may see an estimate.
  * Check the revision in `execute` and reconcile uncertain writes by actionId using `reconcile`.
  */
@@ -87,7 +87,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
           return { status: receipt.status };
         },
         async prepare(input, context) {
-          const { args } = snapshot(action.id, await parse(input));
+          const args = snapshot(await parse(input));
           authorize(context);
           const terms = await preview(structuredClone(args), { context });
           return {
@@ -109,29 +109,12 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       },
     };
     Object.freeze(action[handlers]);
-    async function call(
-      input: unknown,
-      { context, preview: show = false, hash }: { context?: C; preview?: boolean; hash?: string } = {},
-    ) {
-      if (typeof show !== 'boolean' || (hash !== undefined && (!show || typeof hash !== 'string')))
-        throw new TypeError('Expected preview: true with a hash');
-      const ctx = context as C;
-      authorize(ctx);
-      const validated = await validate(inputSchema, input);
-      if (!show) return run(validated, ctx);
-      authorize(ctx);
-      const { args, json } = snapshot(action.id, validated);
-      const expected = await fingerprint(json);
-      authorize(ctx);
-      if (hash !== expected) {
-        const terms = await preview!(args, { context: ctx });
-        const { loadTurn } = await import('#turn');
-        const value = loadTurn().public_preview(JSON.stringify(terms) ?? 'null');
-        if (!value) throw new TypeError('Invalid preview');
-        authorize(ctx);
-        return { preview: JSON.parse(value), hash: expected };
-      }
-      return run(args, ctx);
+    async function call(input: unknown, options: { context?: C } = {}) {
+      if ('preview' in options || 'hash' in options)
+        throw new TypeError('Direct actions no longer accept preview or hash. Use agent.run for approval.');
+      const context = options.context as C;
+      authorize(context);
+      return run(await validate(inputSchema, input), context);
     }
     return Object.freeze(Object.assign(call, action));
   }
@@ -149,8 +132,8 @@ function conflict(result: unknown) {
 }
 
 // Capture validated JSON without losing class state or non-enumerable fields.
-function snapshot<T>(id: string, input: T) {
-  const json = JSON.stringify([id, input], function (key, value) {
+function snapshot<T>(input: T): T {
+  const json = JSON.stringify([input], function (key, value) {
     const original = this[key];
     // Optional object fields are absent on the wire. Array holes would become null.
     if (original === undefined && !Array.isArray(this)) return undefined;
@@ -175,11 +158,5 @@ function snapshot<T>(id: string, input: T) {
         .map(k => [k, value[k]]),
     );
   });
-  const args: T = JSON.parse(json)[1];
-  return { args, json };
-}
-
-async function fingerprint(json: string) {
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json));
-  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+  return JSON.parse(json)[0];
 }

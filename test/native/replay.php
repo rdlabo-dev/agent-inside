@@ -21,9 +21,6 @@ try {
     $conflict = $abi->turn_chat_request($turn, $question, strlen($question), false, true, true);
     $reason = json_decode($conflict)->finishReason;
     assert($abi->turn_chat_status($reason, strlen($reason)) === 409);
-    $terms = '{"summary":"Book?","revision":"private","changes":{"seats":2}}';
-    $public = $abi->turn_public_preview($turn, $terms, strlen($terms));
-    assert(json_decode($public, true) == ['summary' => 'Book?', 'changes' => ['seats' => 2]]);
     $decision = '{"count":1,"name":"review","truncated":false,"type":"choice","choice":"accept"}';
     assert($abi->turn_review_choice($turn, $decision, strlen($decision)) === 'accept');
     $tools = fgets(STDIN);

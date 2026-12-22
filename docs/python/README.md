@@ -72,7 +72,7 @@ booking(context=context)
 
 ## Actions
 
-Agents and MCP require approval for changes. Calling an action directly checks `enabled` and validates the input, then executes immediately by default.
+Agents and MCP require approval for changes. Calling an action directly checks `enabled` and validates the input, then executes immediately.
 
 | Option | Purpose |
 | --- | --- |
@@ -85,49 +85,15 @@ Choose one preview option. Supply `reconcile` for agents and MCP. Each agent or 
 
 Always await actions. Direct reads keep the original function’s sync or async calling convention.
 
-Reserve `preview` and `hash` for the caller. When sharing a handler with an agent, give the keyword-only `revision` and `action_id` parameters defaults and handle their absence on direct calls.
+The action argument names `preview` and `hash` remain reserved. When sharing a handler with an agent, give the keyword-only `revision` and `action_id` parameters defaults and handle their absence on direct calls.
 
-## Preview and save on one endpoint
+## Request approval
 
-For a booking of one to four guests, use the same endpoint to show a price and save the change. Set preview mode on the server. Accept only the guest count and optional hash from the client. Your app supplies the authenticated booking.
+[Submit a form without a model](approval.md#request-approval-from-a-form) or [use chat](approval.md#request-approval-from-chat). Both use the same [confirmation and recovery flow](approval.md#confirm-or-decline).
 
-```python
-from typing import Annotated
-from pydantic import Field
-from agent_inside import tool
+Return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object from the preview. Optional `warnings` are an array of strings. The serialized preview must fit in 16 KiB.
 
-type Guests = Annotated[int, Field(ge=1, le=4)]
-
-def quote(guests: Guests, *, context):
-    return context.quote(guests)
-
-@tool(id="booking.update", enabled=lambda booking: booking.can_change, preview=quote)
-def update(guests: Guests, *, context) -> int:
-    return context.save(guests)
-
-async def submit(booking, guests, received_hash=None):
-    return await update(guests, context=booking, preview=True, hash=received_hash)
-```
-
-### Preview
-
-Return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object from `quote`. Optional `warnings` are an array of strings. The serialized preview must fit in 16 KiB.
-
-Call `await submit(booking, 4)`. Show the summary, changes and warnings in `preview`. Keep the returned `hash` for confirmation. The revision stays private.
-
-Use JSON-compatible values after validation for direct previews. Agent and MCP actions also support typed Pydantic models, reconstructed from saved input on resume.
-
-### Confirmation
-
-The SDK computes `hash` by applying SHA-256 to the JSON array `[toolId, normalizedInput]` after input validation. Use the same SDK for both requests.
-
-| Guest decision | Server call | Result |
-| --- | --- | --- |
-| Confirm four | `await submit(booking, 4, hash)` | Run `save` without another quote and return the validated result. |
-| Edit to three | `await submit(booking, 3, hash)` | Show the new preview and ask again. |
-| Cancel | No call | The booking stays unchanged. |
-
-Preview mode passes normalized JSON to both callbacks. Use string keys and explicit arrays when order matters. Keep the success output distinct from `{preview, hash}`.
+Use JSON-compatible inputs or typed Pydantic models. The SDK reconstructs models from saved input on resume.
 
 ### Version conflicts
 

@@ -1,12 +1,20 @@
 # Migration · Python
 
+## Migrate direct previews
+
+Direct action calls now reject `preview=True` and `hash` before executing, even when an option is false or empty. Keep the preview callback on the tool. Simply dropping the options would execute the change immediately.
+
+1. Register the action with a receipt lookup (`reconcile`), durable `storage` and a contract `version`. [Submit the form](approval.md#request-approval-from-a-form) with `run` without a model.
+2. Discard outstanding hashes. Show a fresh offer and [resume the saved thread](approval.md#confirm-or-decline) with its `action_id` and the guest’s decision. Offers expire after 15 minutes.
+3. Use the public receipt for confirmation. Read any additional details from the authorized service. Ordinary direct calls still return the validated handler result and require no thread storage.
+
 ## Changes since 0.3.0
 
 Give every action using `preview` or `preview_in_chat` a stable `id`, for example `@tool(id="booking.update", preview=quote, reconcile=lookup)`. Reads can omit it. All supplied IDs must be unique within an agent or MCP server. Keep the existing tool name.
 
 Before deploying, [check pending approvals and writes](../guides/recovery.md#switch-traffic-safely). If a stored offer or claimed write lacks the original tool ID, resuming returns `thread_conflict`. Check the original service by action ID before retrying a write.
 
-Keep `reconcile` and storage for agents and MCP. Calling the tool directly is optional and executes immediately by default. A shared handler must account for missing `revision` and `action_id` on [direct calls](approval.md#define-an-action).
+Keep `reconcile` and storage for agents and MCP. Calling the tool directly is optional and executes immediately. A shared handler must account for missing `revision` and `action_id` on [direct calls](approval.md#define-an-action).
 
 On Python actions, rename any business arguments called `preview` or `hash`. The SDK reserves them for direct calls. Tool inputs now validate defaults too. For example, use `guests: int = 2` instead of `guests: int = "2"`.
 
@@ -36,7 +44,7 @@ Register changes alongside reads in `tools`. Each agent action needs a preview a
 
 Replace `actions` and `contract_version` with `tools` and `version`. Replace the per-run `operation` and `journal` with a stored thread. Accept `context`, `revision` (formerly `expected_version`) and `action_id` as keyword-only arguments. Use `action_id` to deduplicate the write and find its receipt.
 
-[Reopen the thread](approval.md#from-a-question-to-a-confirmed-change) to confirm or recover a change. Never replay a 0.2 decision against a 0.3 action.
+[Reopen the thread](approval.md#confirm-or-decline) to confirm or recover a change. Never replay a 0.2 decision against a 0.3 action.
 
 ### Other changes
 

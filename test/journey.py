@@ -225,10 +225,13 @@ def check(scenario):
                 assert request("decline", thread, fresh) == "declined"
             elif scenario == "revoked":
                 assert request("revoked", thread, button) == "blocked"
+            elif scenario == "approve":
+                with ThreadPoolExecutor(max_workers=2) as clicks:
+                    replies = [clicks.submit(request, "approve", thread, button) for _ in range(2)]
+                    assert [reply.result() for reply in replies] == ["completed", "completed"]
             else:
-                expected = "completed" if scenario == "approve" else "declined"
-                assert request(scenario, thread, button) == expected
-                assert request(scenario, thread, button) == expected
+                assert request("decline", thread, button) == "declined"
+                assert request("decline", thread, button) == "declined"
             if scenario not in ("revoked", "unconfirmed", "after-save"):
                 expected = "declined" if scenario in ("before-save", "decline", "changed") else "completed"
                 assert request("restore", thread) == expected
@@ -250,6 +253,6 @@ def check(scenario):
             print(sdk, scenario, "passed")
 
 
-# Each scenario owns its databases. Requests within a booking stay sequential.
+# Each scenario owns its databases.
 with ThreadPoolExecutor(max_workers=4) as pool:
     list(pool.map(check, scenarios))

@@ -1,5 +1,3 @@
-import hashlib
-import json
 import math
 from collections.abc import Callable
 from copy import deepcopy
@@ -13,17 +11,17 @@ from ._callbacks import resolve
 from ._types import _Action, _Enabled, _ReadDecorator
 
 
-def _canonical(value, *, managed=False):
-    """Keep callback values identical to the JSON data used for the preview hash."""
-    if managed and isinstance(value, BaseModel):
+def _canonical(value):
+    """Snapshot managed inputs for preview and execution."""
+    if isinstance(value, BaseModel):
         # Managed calls persist the original JSON and reconstruct the validated model on resume.
         return deepcopy(value)
     if type(value) is float and not math.isfinite(value):
         raise TypeError("Expected finite JSON input")
     if type(value) is dict and all(type(key) is str for key in value):
-        return {key: _canonical(value[key], managed=managed) for key in sorted(value)}
+        return {key: _canonical(value[key]) for key in sorted(value)}
     if type(value) is list:
-        return [_canonical(item, managed=managed) for item in value]
+        return [_canonical(item) for item in value]
     if value is None or type(value) in (str, int, float, bool):
         return value
     raise TypeError("Expected JSON input with string keys")
@@ -61,7 +59,7 @@ def tool(
     reconcile: Callable[..., Any] | None = None,
 ) -> Callable[[Callable[..., Any]], _Action]: ...
 def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
-    """Wrap a read or change. Direct changes execute unless the host sets preview=True."""
+    """Wrap a read or change. Direct changes execute immediately. Use Agent.run for approval."""
     if preview_in_chat is not None and preview is not None:
         raise TypeError("Expected one preview")
     quote = preview_in_chat if preview_in_chat is not None else preview
@@ -154,7 +152,7 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
                 return {"status": receipt}
 
             async def prepare(args, context):
-                values = _canonical(arguments(args), managed=True)
+                values = _canonical(arguments(args))
                 if not allowed(context):
                     raise PermissionError("Access denied")
                 terms = await resolve(quote(**deepcopy(values), context=context))
@@ -169,31 +167,15 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
 
                 return terms, commit
 
-            async def action(*args, preview=False, hash=None, **kwargs):
-                if type(preview) is not bool or (hash is not None and (not preview or not isinstance(hash, str))):
-                    raise TypeError("Expected preview=True with a hash")
+            async def action(*args, **kwargs):
+                if "preview" in kwargs or "hash" in kwargs:
+                    raise TypeError("Direct actions no longer accept preview or hash. Use Agent.run for approval.")
                 context = direct_context(kwargs)
                 if not allowed(context):
                     raise PermissionError("Access denied")
                 if "action_id" in kwargs or "revision" in kwargs:
                     raise TypeError("Reserved action parameters")
                 values = arguments(sig.bind_partial(*args, **kwargs).arguments, direct=True)
-                if preview:
-                    if not allowed(context):
-                        raise PermissionError("Access denied")
-                    values = _canonical(values)
-                    payload = json.dumps([id, values], separators=(",", ":"), ensure_ascii=False, allow_nan=False)
-                    expected = hashlib.sha256(payload.encode()).hexdigest()
-                    if hash != expected:
-                        terms = await resolve(quote(**values, context=context))
-                        if not allowed(context):
-                            raise PermissionError("Access denied")
-                        from ._turn import Turn
-
-                        public = Turn.public_preview(json.dumps(terms, allow_nan=False, ensure_ascii=False))
-                        if public is None:
-                            raise ValueError("Invalid preview")
-                        return {"preview": json.loads(public), "hash": expected}
                 return await resolve(execute(values, context))
 
             action.__name__ = fn.__name__

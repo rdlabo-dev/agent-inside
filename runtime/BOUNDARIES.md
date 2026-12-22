@@ -32,8 +32,7 @@ the shared runtime can make it from facts the host already has.
   decisions and receipt lookups do not consume inference budget.
 - Each authorized action in the opening request maps its registered name to
   `{id, estimate}`. Pending and claimed actions require the same name and
-  tool ID at recovery. Direct previews use `Turn.public_preview` to check
-  the same terms and expose only public fields. The host owns consent.
+  tool ID at recovery. The host owns consent.
 - Validate native values, check live permissions, perform I/O and hold the
   thread lock through each transition. Commit a requested save before the
   subsequent operation. A saved claim can only be reconciled. Repeating a

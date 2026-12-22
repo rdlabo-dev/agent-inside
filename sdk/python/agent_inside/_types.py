@@ -1,7 +1,7 @@
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol, TypedDict
+from typing import Any, Literal, Never, Protocol, TypedDict
 
 from pydantic import BaseModel
 
@@ -74,7 +74,7 @@ class _ReadDecorator(Protocol):
 class _Action(Protocol):
     inputs: type[BaseModel]
 
-    def __call__(self, *args: Any, preview: bool = ..., hash: str | None = ..., **kwargs: Any) -> Awaitable[Any]: ...
+    def __call__(self, *args: Any, preview: Never = ..., hash: Never = ..., **kwargs: Any) -> Awaitable[Any]: ...
 
 
 class _Chat(Protocol):

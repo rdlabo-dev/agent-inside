@@ -2,7 +2,7 @@
 
 Use a thread when you want the SDK to pause for approval and recheck the offer. Chat, MCP and a form using `agent.run(proposal)` all support this flow.
 
-Calling the action directly runs the handler immediately by default. With [`preview: true`](README.md#preview-and-save-on-one-endpoint), a matching hash runs it without a fresh quote. Your app handles confirmation and recovery.
+Calling the action directly executes it immediately. Your app must collect any required approval and handle recovery.
 
 ## Define an action
 
@@ -50,7 +50,7 @@ At commit, `change` must check access, party size and the approved revision and 
 
 ## Thread storage
 
-Agent and MCP actions need durable thread storage. [Direct calls](README.md#preview-and-save-on-one-endpoint) do not. Here `db` is your app's database adapter, already scoped to the authenticated owner and booking. These example methods store snapshots as JSON text.
+Use durable storage for approval. Here `db` is your app's database adapter, already scoped to the authenticated owner and booking. These example methods store snapshots as JSON text.
 
 ```ts
 import type { ThreadStorage } from '@agent-inside/core'
@@ -64,9 +64,43 @@ const storage: ThreadStorage = {
 
 The SDK passes an opaque string to `save`. Return `undefined` from `load` for a new thread. Hold an exclusive lock per thread across all workers. Each save must commit before returning, including the claim saved before the action runs. A single transaction around the whole lock would delay that commit.
 
-## From a question to a confirmed change
-
 Set `version` to identify the stored contract. Change it when saved operations take on a different meaning.
+
+## Request approval from a form
+
+Use the authenticated booking context and the edited values on **Review**. No model is required.
+
+```ts
+import { createAgent } from '@agent-inside/core'
+
+// On Review, with the edited form values
+const actions = createAgent({ tools: bookingTools, storage, version: 'booking-v1' })
+let offer = await actions.run({ name: 'update', args: form.values() }, { context })
+if (!offer.threadId) throw new Error('Missing thread')
+let thread = actions.thread({ id: offer.threadId })
+```
+
+On a single HTTP route, have the app call `run` for review and `resume` for a decision. The built-in chat handler does not accept a new form proposal. Save the thread ID in the authorized session. If there is no interrupt, check the result before continuing.
+
+### Edit an offer
+
+To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts.
+
+```ts
+if (offer.interrupt) {
+  const discarded = await thread.resume({ actionId: offer.actionId, approved: false }, { context })
+  if (discarded.actionStatus !== 'declined') throw new Error('Restore the original thread')
+  offer = await actions.run({ name: 'update', args: form.values() }, { context })
+  if (!offer.threadId) throw new Error('Missing thread')
+  thread = actions.thread({ id: offer.threadId })
+}
+```
+
+If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and [ask for a new decision](#confirm-or-decline).
+
+<a id="from-a-question-to-a-confirmed-change"></a>
+
+## Request approval from chat
 
 The model can request an estimate through `previewInChat`. Use `preview` when only the person confirming the change should see the offer.
 
@@ -80,11 +114,22 @@ const thread = agent.thread()
 const quote = await thread.run('What would four guests cost?', { context })
 ```
 
-Only when the guest asks for a change, pass their message to the same thread.
-`confirmInApp` is your UI. Show the full preview and wait for an explicit yes or no each time.
+When the guest asks for a change, pass their message to the same thread.
 
 ```ts
-let result = await thread.run('Change my booking to four.', { context })
+const offer = await thread.run('Change my booking to four.', { context })
+```
+
+## Request approval over MCP
+
+[Collect the decision in the authenticated host](mcp.md#approve-a-change-in-the-host). Reuse the tools, storage and contract version. Save the thread ID before asking the guest so the app can restore a changed offer or a lost reply.
+
+## Confirm or decline
+
+For either form or chat, `confirmInApp` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Offers expire after 15 minutes. Rebuild authenticated context for each request.
+
+```ts
+let result = offer
 while (result.interrupt) {
   const approved = await confirmInApp(result.interrupt)
   result = await thread.resume({ actionId: result.actionId, approved }, { context })
@@ -93,16 +138,28 @@ while (result.interrupt) {
 
 If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `result.actionStatus === 'completed'` confirms a saved change.
 
-### Reopen after a lost reply
+## Recover an uncertain write
 
-Save `thread.id` in the authorized session before showing an offer. After a disconnect, verify the guest and booking again and use fresh context. Restore the saved thread before considering a retry.
+Save `thread.id` in the authorized session before showing an offer. After a disconnect, verify the guest and booking again and use fresh context. Use the agent that created the offer (`actions` for a form or `agent` for chat). Restore the saved thread before considering a retry.
 
 ```ts
-const reopened = agent.thread({ id: savedThreadId })
+const reopened = actions.thread({ id: savedThreadId })
 const pending = await reopened.restore({ context })
 ```
 
 If a preview is still pending, use the same decision loop with `reopened` and the restored result. For `outcome_unknown`, [check the original receipt](../guides/recovery.md#verify-the-receipt) before offering another change.
+
+## Keep the operation notice separate from chat
+
+Use `finishReason` for the turn and `actionStatus` for the write. If refreshing the record fails, retry only the read.
+
+```ts
+if (result.actionStatus === 'completed') {
+  showNotice('Reservation updated.')
+  const current = await context.current()
+  renderBooking(current)
+}
+```
 
 ## Draft a change in an existing form
 
@@ -117,39 +174,6 @@ const draft = await createAgent({ model }).run('Add two guests', {
   ephemeral: { guests: 2 }, output: bookingTools.update.inputSchema,
 })
 if (draft.output) form.fill(draft.output)
-
-// On Review, with the edited form values
-const actions = createAgent({ tools: bookingTools, storage, version: 'booking-v1' })
-const offer = await actions.run({ name: 'update', args: form.values() }, { context })
-```
-
-Reopen the returned thread to resume or restore the offer. Show the full preview and wait for an explicit decision.
-
-## Edit an offer and refresh the screen
-
-To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts.
-
-```ts
-if (offer.interrupt && offer.threadId) {
-  const thread = actions.thread({ id: offer.threadId })
-  const discarded = await thread.resume({ actionId: offer.actionId, approved: false }, { context })
-  if (discarded.actionStatus === 'declined') {
-    const next = await actions.run({ name: 'update', args: form.values() }, { context })
-    // Display the new preview and wait for a separate decision.
-  }
-}
-```
-
-## Keep the operation notice separate from chat
-
-Use `finishReason` for the turn and `actionStatus` for the write. If refreshing the record fails, retry only the read.
-
-```ts
-if (result.actionStatus === 'completed') {
-  showNotice('Reservation updated.')
-  const current = await context.current()
-  renderBooking(current)
-}
 ```
 
 ## Further reading

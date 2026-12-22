@@ -7,7 +7,7 @@ import { bookingTools } from './booking.ts';
 const [dir, mode, id, actionId] = process.argv.slice(2);
 const db = new DatabaseSync(dir + '/app.db');
 // Keep the exclusive lock separate so every snapshot commits before dispatch.
-const lock = new DatabaseSync(dir + '/lock.db');
+const lock = new DatabaseSync(dir + '/lock.db', { timeout: 5000 });
 const storage = {
   async withLock(_, work) {
     lock.exec('BEGIN IMMEDIATE');

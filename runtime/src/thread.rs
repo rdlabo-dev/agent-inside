@@ -24,15 +24,6 @@ impl Terms {
     }
 }
 
-pub(super) fn public_preview(input: &str) -> Option<String> {
-    let raw: Value = serde_json::from_str(input).ok()?;
-    if raw.to_string().len() > LIMIT {
-        return None;
-    }
-    let terms: Terms = serde_json::from_value(raw).ok()?;
-    terms.valid().then(|| terms.public().to_string())
-}
-
 fn conflict() -> Value {
     json!({"stop":"thread_conflict"})
 }
@@ -400,7 +391,7 @@ mod tests {
         json!({"id":"thread","fresh":true,"version":"1","nextId":"one","question":"Change seats","tools":["book"],"actions":{"book":{"id":"booking.update","estimate":false}},"op":"run","now":10})
     }
     fn terms() -> Value {
-        json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4}},"warnings":["fee"],"private":"hidden"})
+        json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4},"totalUSD":200},"warnings":["fee"],"private":"hidden"})
     }
     #[test]
     fn rejected_format_repair_cannot_reopen_tools() {
@@ -485,6 +476,7 @@ mod tests {
         turn.advance(json!({"calls":[{"name":"book","args":{"guests":4}}]}));
         assert!(turn.advance(json!("accept")).get("preview").is_some());
         let offer = turn.advance(json!({"terms":terms(),"now":10}));
+        assert_eq!(offer["interrupt"]["expiresAt"], 10 + 15 * 60 * 1000);
         assert_eq!(offer["interrupt"]["warnings"], json!(["fee"]));
         assert!(!offer["interrupt"].to_string().contains("revision"));
         assert!(!offer.to_string().contains("hidden"));
@@ -549,12 +541,24 @@ mod tests {
     }
 
     #[test]
+    fn blank_summary_on_recheck_cannot_be_claimed_or_offered() {
+        let mut turn = Turn::new();
+        turn.advance(pending());
+        let mut invalid = terms();
+        invalid["summary"] = json!("   ");
+        assert_eq!(turn.advance(json!({"terms":invalid,"now":11})), conflict());
+    }
+
+    #[test]
     fn recheck_all_terms_and_deadline_before_writing() {
         for (field, value) in [
             ("revision", json!("s")),
             ("warnings", json!([])),
             ("summary", json!("Other")),
-            ("changes", json!({"amount":42})),
+            (
+                "changes",
+                json!({"seats":{"before":2,"after":4},"totalUSD":220}),
+            ),
         ] {
             let mut turn = Turn::new();
             turn.advance(pending());
