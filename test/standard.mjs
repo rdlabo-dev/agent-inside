@@ -35,14 +35,18 @@ const chat = createAgent({
     },
   },
 });
-const response = await chat.handle(
-  new Request('https://example.org/chat', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ question: ' Stock? ' }),
-  }),
-);
-assert.equal((await response.json()).text, '2');
+for (const accept of ['application/json', 'text/event-stream']) {
+  const response = await chat.handle(
+    new Request('https://example.org/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept },
+      body: JSON.stringify({ question: ' Stock? ' }),
+    }),
+  );
+  assert.equal(response.status, 200);
+  if (accept === 'application/json') assert.equal((await response.json()).text, '2');
+  else assert.match(await response.text(), /event: result\ndata: .*"text":"2"/);
+}
 
 // Validation-only schemas may suspend while the caller loses access.
 let active = true;

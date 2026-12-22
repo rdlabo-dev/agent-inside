@@ -1,35 +1,6 @@
 import { loadTurn } from '#turn';
 import type { ChatRequest, Result } from './types.js';
 
-function isId(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    (value === '00000000-0000-0000-0000-000000000000' ||
-      value === 'ffffffff-ffff-ffff-ffff-ffffffffffff' ||
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value))
-  );
-}
-
-// The endpoint has three fixed messages. Application schemas only validate tool data.
-function parse(bytes: Uint8Array): ChatRequest | undefined {
-  const body: Record<string, unknown> = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return;
-  const keys = Object.keys(body);
-  const only = (...fields: string[]) => keys.length === fields.length && fields.every(field => keys.includes(field));
-  const { threadId, actionId, approved } = body;
-  if (only('question') || only('question', 'threadId')) {
-    if (typeof body.question !== 'string') return;
-    const question = body.question.trim();
-    if (!question) return;
-    if (keys.length === 1) return { question };
-    return isId(threadId) ? { question, threadId } : undefined;
-  }
-  if (!isId(threadId)) return;
-  if (only('threadId', 'restore') && body.restore === true) return { threadId, restore: true };
-  if (only('threadId', 'actionId', 'approved') && isId(actionId) && typeof approved === 'boolean')
-    return { threadId, actionId, approved };
-}
-
 function wire({ finishReason, text, threadId, totalTokens, interrupt, actionId, actionStatus }: Result) {
   return { finishReason, text, threadId, totalTokens, actionStatus, ...(interrupt && { interrupt, actionId }) };
 }
@@ -47,7 +18,7 @@ export async function serve(
   if (events === undefined) return fail(406);
   const reader = request.body?.getReader();
   if (!reader) return fail(400);
-  const buffer = new Uint8Array(65536);
+  const buffer = new Uint8Array(Turn.body_limit());
   let offset = 0;
   for (;;) {
     const { done, value } = await reader.read();
@@ -59,13 +30,9 @@ export async function serve(
     buffer.set(value, offset);
     offset += value.length;
   }
-  let data;
-  try {
-    data = parse(buffer.subarray(0, offset));
-    if (!data) return fail(400);
-  } catch {
-    return fail(400);
-  }
+  const parsed = Turn.chat_request(buffer.subarray(0, offset));
+  if (!parsed) return fail(400);
+  const data: ChatRequest = JSON.parse(parsed);
   request.signal.throwIfAborted();
   if (!events) {
     try {

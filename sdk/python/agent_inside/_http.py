@@ -2,24 +2,6 @@
 
 import asyncio
 import json
-from uuid import UUID
-
-
-def parse(body):
-    item = json.loads(body)
-    if not isinstance(item, dict):
-        raise ValueError()
-    for key in ("threadId", "actionId"):
-        if key in item and (not isinstance(item[key], str) or str(UUID(item[key])) != item[key]):
-            raise ValueError()
-    if set(item) in ({"question"}, {"question", "threadId"}):
-        if isinstance(item["question"], str) and item["question"].strip():
-            return item
-    if set(item) == {"threadId", "restore"} and item["restore"] is True:
-        return item
-    if set(item) == {"threadId", "actionId", "approved"} and type(item["approved"]) is bool:
-        return item
-    raise ValueError()
 
 
 def wire(result):
@@ -66,20 +48,22 @@ async def serve(agent, scope, receive, send, context, **controls):
     stream = Turn.stream(accept.decode("latin-1"))
     if stream is None:
         return await finish(406)
+    limit = Turn.body_limit()
     body = bytearray()
     while True:
         packet = await receive()
         if packet["type"] == "http.disconnect":
             return
-        body.extend(packet.get("body", b""))
-        if len(body) > 65536:
+        chunk = packet.get("body", b"")
+        if len(body) + len(chunk) > limit:
             return await finish(413)
         if not packet.get("more_body"):
             break
-    try:
-        item = parse(body)
-    except (ValueError, RecursionError):
+        body.extend(chunk)
+    request = Turn.chat_request(b"".join((body, chunk)) if body else chunk)
+    if request is None:
         return await finish(400)
+    item = json.loads(request)
     queue = asyncio.Queue()
 
     async def dispatch():
@@ -89,7 +73,7 @@ async def serve(agent, scope, receive, send, context, **controls):
         if "question" in item:
             target = thread if agent.storage else agent
             result = await target.run(
-                item["question"].strip(),
+                item["question"],
                 context=context,
                 **controls,
                 on_progress=queue.put_nowait if stream else None,

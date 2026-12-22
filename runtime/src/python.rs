@@ -38,6 +38,18 @@ impl Turn {
     }
 
     #[staticmethod]
+    #[pyo3(name = "body_limit")]
+    fn py_body_limit() -> usize {
+        Self::body_limit()
+    }
+
+    #[staticmethod]
+    #[pyo3(name = "chat_request")]
+    fn py_chat_request(bytes: &[u8]) -> Option<String> {
+        Self::chat_request(bytes)
+    }
+
+    #[staticmethod]
     #[pyo3(name = "media_type")]
     fn py_media_type(raw: &str) -> Option<String> {
         Self::media_type(raw)

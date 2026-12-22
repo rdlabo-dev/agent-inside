@@ -62,6 +62,14 @@ impl Turn {
         (valid_tokens(a) && valid_tokens(b) && valid_tokens(a + b)).then_some(a + b)
     }
 
+    pub fn body_limit() -> usize {
+        64 * 1024
+    }
+
+    pub fn chat_request(bytes: &[u8]) -> Option<String> {
+        http::request(bytes)
+    }
+
     // Hosts choose allowed formats, sizes and counts. Only the MIME essence crosses providers.
     pub fn media_type(raw: &str) -> Option<String> {
         // A combined Content-Type field must still describe a single media type.

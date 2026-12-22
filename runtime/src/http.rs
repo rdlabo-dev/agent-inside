@@ -1,3 +1,57 @@
+use serde_json::Value;
+
+fn id(value: &Value) -> bool {
+    let Some(id) = value.as_str() else {
+        return false;
+    };
+    if matches!(
+        id,
+        "00000000-0000-0000-0000-000000000000" | "ffffffff-ffff-ffff-ffff-ffffffffffff"
+    ) {
+        return true;
+    }
+    id.len() == 36
+        && id.bytes().enumerate().all(|(i, byte)| match i {
+            8 | 13 | 18 | 23 => byte == b'-',
+            14 => matches!(byte, b'1'..=b'8'),
+            19 => matches!(byte.to_ascii_lowercase(), b'8' | b'9' | b'a' | b'b'),
+            _ => byte.is_ascii_hexdigit(),
+        })
+}
+
+// Match Fetch decoding and ECMAScript trim. A map keeps the last duplicate key.
+pub(super) fn request(bytes: &[u8]) -> Option<String> {
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    let mut data: Value = serde_json::from_str(str::from_utf8(bytes).ok()?).ok()?;
+    let body = data.as_object_mut()?;
+    let thread = match body.get("threadId") {
+        Some(value) if !id(value) => return None,
+        value => value.is_some(),
+    };
+    let fields = body.len();
+    if let Some(value) = body.get_mut("question") {
+        if fields != 1 + usize::from(thread) {
+            return None;
+        }
+        let raw = value.as_str()?;
+        let question =
+            raw.trim_matches(|c: char| c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()));
+        if question.is_empty() {
+            return None;
+        }
+        if raw.len() != question.len() {
+            *value = Value::String(question.to_owned());
+        }
+    } else {
+        match fields {
+            2 if thread && body.get("restore")?.as_bool()? => (),
+            3 if thread && id(body.get("actionId")?) && body.get("approved")?.is_boolean() => (),
+            _ => return None,
+        }
+    }
+    Some(data.to_string())
+}
+
 pub(super) fn values(header: &str) -> impl Iterator<Item = &str> {
     let mut quoted = false;
     let mut escaped = false;
