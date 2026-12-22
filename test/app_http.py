@@ -14,6 +14,7 @@ class Receipt(TypedDict):
 
 
 async def main():
+    available = 3
     n = 4
     writes = []
     rows = {}
@@ -33,6 +34,8 @@ async def main():
         yield Row()
 
     def preview(guests, *, context):
+        if guests > available:
+            raise ValueError("Not enough seats")
         return {"revision": "1", "summary": "Seats?", "changes": {"guests": guests}}
 
     @tool(preview=preview, reconcile=lambda **kw: "completed")
@@ -48,6 +51,26 @@ async def main():
             return "accept", 1
 
     agent = Agent(Model(), tools=[reserve], storage=store, version="1")
+
+    # A model verdict and human approval both remain subject to current availability.
+    thread = agent.thread()
+    try:
+        await thread.run("Reserve four")
+        raise AssertionError("Unexpected offer")
+    except ValueError as error:
+        assert str(error) == "Not enough seats"
+    assert not rows
+    available = 4
+    pending = await thread.run("Reserve four")
+    available = 3
+    try:
+        await thread.resume(action_id=pending.action_id, approved=True)
+        raise AssertionError("Unexpected dispatch")
+    except ValueError as error:
+        assert str(error) == "Not enough seats"
+    assert not writes and (await thread.restore()).action_id == pending.action_id
+
+    available = 5
 
     async def post(data, status=200, stream=False, **kwargs):
         async def app(scope, receive, send):

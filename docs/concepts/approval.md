@@ -11,6 +11,12 @@ The thread ID identifies the conversation. The action ID identifies this particu
 - Show the full interrupt, including warnings and expiry. The runtime sets a 15-minute deadline. Approval repeats the preview and compares revision, summary, changes and warnings. Changed terms require a fresh interrupt. A refusal closes the offer without dispatch.
 - The business service must check current authority and the expected revision and enforce uniqueness of the action ID atomically. A successful callback must mean a committed change. Return `{status: "version_conflict"}` only if the service has ruled out any effect. Other ambiguous failures must raise. Success values are checked against the action's output schema.
 
+## When a request is conditional
+
+Consent and eligibility are separate. For “Cancel only if I get a full refund”, the app must verify the refund against the current booking terms. A reviewer verdict or a previous assistant reply cannot establish eligibility.
+
+Check the condition in the preview. If the refund is unknown or partial, stop without offering the cancellation. Approval runs the preview again, so the same check protects a guest who confirms after the terms change. Enforce the condition again in the write transaction to cover changes after that last preview.
+
 ## When the price changes
 
 If the price rises before confirmation, the previous decision cannot authorize the new amount. Show the updated terms and wait for a fresh decision. A model verdict cannot approve the offer.
