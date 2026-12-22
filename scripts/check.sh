@@ -75,6 +75,7 @@ node test/agent.mjs
 python -B test/agent.py
 node test/model.mjs
 node test/providers.mjs
+node test/chrome.mjs
 python -B test/model.py
 python -B test/providers.py
 node test/auth.mjs

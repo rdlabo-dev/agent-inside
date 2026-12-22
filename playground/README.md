@@ -26,6 +26,13 @@ Run the [TypeScript](../docs/typescript/README.md) or [Python](../docs/python/RE
 
 ## Use a live model
 
+On compatible desktop Chrome, choose **Chrome AI** and confirm **Use Chrome AI**.
+The first setup may download several GB. Try **5 guests** and press **Send**.
+Both the TypeScript and Python demos use Chrome in the browser for inference.
+This experimental option requires no API key. If setup fails, the previous
+selection remains active. Check the model picker before sending.
+[Connect your own tools](../docs/typescript/models.md#use-chrome-ai-on-device-experimental).
+
 Select OpenRouter or Vercel AI Gateway and paste a temporary, spend-limited
 key into the password field. The browser sends requests directly to the
 selected provider. Use synthetic data. A single Send can share conversation

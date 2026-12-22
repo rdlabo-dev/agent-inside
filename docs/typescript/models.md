@@ -39,6 +39,32 @@ Use an AI SDK `LanguageModelV4` model.
 
 Feature coverage varies by model and endpoint. [Transport tests](../../test/providers.mjs) use the official SDKs with local responses.
 
+## Use Chrome AI on device (experimental)
+
+In a supported desktop Chrome browser, explain that the first use may download several GB.
+Call `chromeAI()` from the confirmation button on HTTPS or localhost. Use the same tools with
+the browser's [Prompt API](https://developer.chrome.com/docs/ai/prompt-api).
+
+```ts
+import { createAgent } from '@agent-inside/core'
+import { chromeAI } from '@agent-inside/core/chrome'
+import { tables } from './tools'
+
+export async function start(signal?: AbortSignal) {
+  const model = await chromeAI(signal)
+  return createAgent({ model, tools: { tables } })
+}
+```
+
+Handle setup errors in the app. There is no automatic cloud fallback. Generation and review
+use separate, short-lived sessions with English and Japanese text. Chrome must support the
+response schemas used by your tools. Files are unsupported. Token counts come from session
+context usage, including instructions and schema. Unknown usage can stop a budgeted run.
+
+Only inference stays local. Tools, storage and a separately configured reviewer can still
+use the network. Never ship secrets to the browser. Enforce access and approvals on the
+trusted host. Verify task success on your devices before enabling consequential operations.
+
 ## Choose a separate reviewer
 
 To review proposed calls with Google, install `@ai-sdk/google@4` and set `GOOGLE_GENERATIVE_AI_API_KEY` alongside `OPENAI_API_KEY`. This example uses your `tables` tool.

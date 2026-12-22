@@ -81,7 +81,7 @@ class Playground {
   });
   readonly code = computed(() => {
     const file = this.file();
-    if (file !== 'tools') return setupExample(file, this.language(), this.demoId());
+    if (file !== 'tools') return setupExample(file, this.language(), this.demoId(), this.active() === 'Chrome AI');
     return this.source.error() ? undefined : this.source.value();
   });
   readonly turns = signal<Turn[]>([]);

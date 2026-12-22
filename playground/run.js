@@ -73,6 +73,17 @@ export function createSession(id, provider) {
       return result;
     },
   };
+  if (provider?.reviewer) {
+    model.reviewer = async (request, signal) => {
+      const result = await provider.reviewer(request, signal);
+      const { question, proposal } = JSON.parse(request.messages.at(-1).content[0].text);
+      turn.trace.reviews.push({
+        state: { question, proposal: proposal.name ? { calls: [proposal] } : proposal },
+        decision: result.choice,
+      });
+      return result;
+    };
+  }
   // The walkthrough only permits declining the displayed reservation.
   const rows = new Map();
   let tail = Promise.resolve();

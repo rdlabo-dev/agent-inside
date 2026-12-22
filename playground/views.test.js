@@ -220,3 +220,74 @@ test('compact panes keep their controls when storage is blocked and the screen c
     );
   }
 });
+
+test('Chrome AI requires consent and keeps the current model if unavailable', async t => {
+  const page = await playground(t);
+  await page.evaluate(() => {
+    globalThis.checks = 0;
+    Object.defineProperty(globalThis, 'LanguageModel', {
+      value: {
+        async availability() {
+          globalThis.checks++;
+          return 'unavailable';
+        },
+      },
+    });
+  });
+  const picker = page.getByRole('combobox', { name: 'Model', exact: true });
+  await picker.click();
+  await page.getByRole('option', { name: 'Chrome AI' }).click();
+  await page.getByRole('button', { name: 'Use Chrome AI' }).waitFor();
+  assert.equal(await page.getByLabel('API key').count(), 0);
+  assert.equal(await page.evaluate(() => globalThis.checks), 0);
+  await page.getByText('Use Chrome AI', { exact: true }).click();
+  await page.getByText(/Chrome AI is unavailable/).waitFor();
+  await page.getByText('Cancel', { exact: true }).click();
+  assert.equal((await picker.locator('mat-select-trigger').innerText()).trim(), 'Mock model');
+});
+
+test('Chrome AI runs the SDK-selected lookup through both SDKs with a simulated Prompt API without a key', async t => {
+  const page = await playground(t);
+  await page.evaluate(() => {
+    globalThis.steps = [];
+    Object.defineProperty(globalThis, 'LanguageModel', {
+      value: {
+        async availability() {
+          return 'available';
+        },
+        async create() {
+          return {
+            contextUsage: 4,
+            async measureContextUsage() {
+              return 15;
+            },
+            async prompt(input, { responseConstraint }) {
+              this.contextUsage += 20;
+              const step = globalThis.steps.length % 3;
+              globalThis.steps.push(input);
+              if (step === 0) return JSON.stringify({ name: 'tables', arguments: { guests: 5 } });
+              if (step === 1) return JSON.stringify(responseConstraint.enum ? 'accept' : { answer: 'accept' });
+              return JSON.stringify({ answer: 'Available at 8 pm' });
+            },
+            destroy() {},
+          };
+        },
+      },
+    });
+  });
+  await page.getByLabel('Model', { exact: true }).click();
+  await page.getByRole('option', { name: 'Chrome AI' }).click();
+  await page.getByRole('button', { name: 'Use Chrome AI' }).click();
+  for (const language of ['TypeScript', 'Python']) {
+    if (language === 'Python') {
+      await page.getByLabel('Code language', { exact: true }).click();
+      await page.getByRole('option', { name: language }).click();
+    }
+    await page.getByLabel('Message', { exact: true }).fill('5 guests');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('log').getByText('Available at 8 pm').waitFor({ timeout: 30000 });
+    const steps = await page.evaluate(() => globalThis.steps);
+    assert.equal(steps.length, language === 'Python' ? 6 : 3);
+    assert.match(steps.at(-1), /8 pm/);
+  }
+});

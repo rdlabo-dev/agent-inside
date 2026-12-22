@@ -275,3 +275,14 @@ export type ActionOptions<C extends object, T = Tools<C>> = {
 export type ModelOptions = { model: Model; reviewer?: Reviewer };
 
 export type AgentOptions<C extends object, T = Tools<C>> = ModelOptions & Partial<ActionOptions<C, T>>;
+
+// Keep browser-only types out of the consumer's ambient declarations.
+export interface PromptAPI {
+  availability(options: object): Promise<string>;
+  create(options: object): Promise<{
+    contextUsage: number;
+    measureContextUsage(input: string, options: object): Promise<number>;
+    prompt(input: string, options: object): Promise<string>;
+    destroy(): void;
+  }>;
+}

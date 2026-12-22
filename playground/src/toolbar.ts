@@ -1,12 +1,24 @@
 import { ui } from './ui-language';
 import { form, FormField, pattern, required } from '@angular/forms/signals';
-import { output, viewChild, ElementRef, Component, DestroyRef, inject, input, model, signal } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  output,
+  viewChild,
+  ElementRef,
+  Component,
+  DestroyRef,
+  inject,
+  input,
+  model,
+  signal,
+} from '@angular/core';
 import { MatSelectModule } from '@angular/material/select';
+import { chromeAI } from '@agent-inside/core/chrome';
 import { connect } from '../run.js';
 import { demos } from '../demos.js';
 import { Icon } from './ui';
 
-export type Connection = { name: string; provider?: Awaited<ReturnType<typeof connect>> };
+export type Connection = { name: string; provider?: Awaited<ReturnType<typeof connect | typeof chromeAI>> };
 export type Language = 'ts' | 'py';
 export type Demo = keyof typeof demos;
 
@@ -16,6 +28,7 @@ export type Demo = keyof typeof demos;
   templateUrl: './toolbar.html',
 })
 export class Toolbar {
+  private readonly changes = inject(ChangeDetectorRef);
   readonly ui = ui;
   readonly t = ui.text;
 
@@ -36,21 +49,36 @@ export class Toolbar {
     if (name === 'Mock model') return this.changeProvider.emit({ name });
     this.selection.set(name);
     this.error.set('');
+    // Give the browser the selected provider’s controls before it moves focus.
+    this.changes.detectChanges();
     this.dialog().nativeElement.showModal();
   }
 
-  async useKey() {
+  private download?: AbortController;
+
+  cancel() {
+    this.download?.abort();
+    this.dialog().nativeElement.close();
+  }
+
+  async useModel() {
     const name = this.selection();
     this.connecting.set(true);
     try {
-      const pending = connect(name, this.secret().value());
+      this.download = name === 'Chrome AI' ? new AbortController() : undefined;
+      const pending = this.download ? chromeAI(this.download.signal) : connect(name, this.secret().value());
       this.secret().reset('');
       const provider = await pending;
-      this.changeProvider.emit({ name, provider });
+      if (!this.download?.signal.aborted) this.changeProvider.emit({ name, provider });
       this.dialog().nativeElement.close();
     } catch {
-      this.error.set('Could not configure provider. Check your key and try again.');
+      this.error.set(
+        this.download
+          ? 'Chrome AI is unavailable. Check device support and model download settings.'
+          : 'Could not configure provider. Check your key and try again.',
+      );
     } finally {
+      this.download = undefined;
       this.connecting.set(false);
     }
   }
@@ -67,6 +95,7 @@ export class Toolbar {
   constructor() {
     this.media.addEventListener('change', this.sync);
     inject(DestroyRef).onDestroy(() => {
+      this.download?.abort();
       this.media.removeEventListener('change', this.sync);
       document.documentElement.style.removeProperty('color-scheme');
     });

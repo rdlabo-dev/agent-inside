@@ -1,7 +1,7 @@
 export const files = ['tools', 'agent', 'mcp'] as const;
 export type FileName = (typeof files)[number];
 
-export function setupExample(file: Exclude<FileName, 'tools'>, language: 'ts' | 'py', demo: string) {
+export function setupExample(file: Exclude<FileName, 'tools'>, language: 'ts' | 'py', demo: string, chrome = false) {
   if (language === 'py') {
     if (file === 'agent')
       return `from agent_inside import Agent
@@ -29,11 +29,11 @@ app = create_mcp_server(
   const shared = demo === 'shared';
   if (file === 'agent')
     return `import { createAgent } from '@agent-inside/core';
-import type { LanguageModelV4 } from '@ai-sdk/provider';
+${chrome ? "import { chromeAI } from '@agent-inside/core/chrome';" : "import type { LanguageModelV4 } from '@ai-sdk/provider';"}
 import { ${shared ? 'context, ' : ''}tools } from './tools';
 
-export function start(model: LanguageModelV4${write ? ", storage: import('@agent-inside/core').ThreadStorage" : ''}) {
-  const agent = createAgent({ model, tools${write ? ", storage, version: '1'" : ''} });
+export ${chrome ? 'async function start(' : 'function start(model: LanguageModelV4'}${write ? ", storage: import('@agent-inside/core').ThreadStorage" : ''}) {
+  ${chrome ? 'const model = await chromeAI();\n  ' : ''}const agent = createAgent({ model, tools${write ? ", storage, version: '1'" : ''} });
   const thread = agent.thread();
   return (message: string) => thread.run(message${shared ? ', { context }' : ''});
 }
