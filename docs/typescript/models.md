@@ -4,18 +4,14 @@ Use a model that supports function calling for tools. The same model reviews pro
 
 ## Connect a model
 
-This example reads `OPENAI_API_KEY` on the server. Running it makes a paid request.
-
-`npm install @agent-inside/core@0.3.0 @ai-sdk/openai@4`
+Set `OPENAI_API_KEY` on the server. Install `@ai-sdk/openai@4` alongside `@agent-inside/core`. The example uses your existing `tables` tool.
 
 ```ts
 import { openai } from '@ai-sdk/openai'
 import { createAgent } from '@agent-inside/core'
 
 const model = openai('gpt-4.1')
-const agent = createAgent({ model })
-const reply = await agent.run('Translate "dinner" into Japanese.')
-if (reply.finishReason === 'completed') console.log(reply.text)
+const agent = createAgent({ model, tools: { tables } })
 ```
 
 <a id="send-an-image"></a>
@@ -23,7 +19,7 @@ if (reply.finishReason === 'completed') console.log(reply.text)
 <a id="request-a-typed-reply"></a>
 <a id="supply-app-facts-for-one-turn"></a>
 
-See [files and typed replies](inputs.md) and [request context](../guides/context.md).
+[Files and typed replies](inputs.md) · [Request context](../guides/context.md)
 
 ## Swap the connection
 

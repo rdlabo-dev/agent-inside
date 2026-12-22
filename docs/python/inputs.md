@@ -1,6 +1,6 @@
 # Inputs and outputs · Python
 
-Pass `files` or `output` to `agent.run` or `thread.run` for one turn. These examples use an [agent](agent.md) with a [configured model](models.md).
+Pass `files` or `output` to `agent.run` or `thread.run` for one turn. These examples use a [configured agent](agent.md).
 
 ## Send an image
 

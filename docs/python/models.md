@@ -4,26 +4,18 @@ Use a model that supports function calling for tools. The same model reviews pro
 
 ## Connect a model
 
-This example reads `OPENAI_API_KEY` on the server. Running it makes a paid request.
-
-`python -m pip install agent-inside==0.3.0 openai`
+Set `OPENAI_API_KEY` on the server. Install `openai` alongside `agent-inside`. Use an async handler and keep the client open while using the agent. The example uses your existing `tables` tool. Calling `ask` makes paid requests.
 
 ```python
-import asyncio
 from openai import AsyncOpenAI
 from agent_inside import Agent
 from agent_inside.providers import create_openai
 
-async def main():
+async def ask(question):
     async with AsyncOpenAI() as client:
-        openai = create_openai(client)
-        model = openai("gpt-4.1")
-        agent = Agent(model)
-        reply = await agent.run('Translate "dinner" into Japanese.')
-        if reply.finish_reason == "completed":
-            print(reply.text)
-
-asyncio.run(main())
+        model = create_openai(client)("gpt-4.1")
+        agent = Agent(model, tools=[tables])
+        return await agent.run(question)
 ```
 
 <a id="send-an-image"></a>
@@ -31,11 +23,9 @@ asyncio.run(main())
 <a id="request-a-typed-reply"></a>
 <a id="supply-app-facts-for-one-turn"></a>
 
-See [files and typed replies](inputs.md) and [request context](../guides/context.md).
+[Files and typed replies](inputs.md) · [Request context](../guides/context.md)
 
 ## Swap the connection
-
-Keep the provider client open for the lifetime of the agent.
 
 | Provider | Connection |
 | --- | --- |

@@ -4,7 +4,18 @@ An action can start in chat or in a form. Both produce an offer that the user ca
 
 ## Define an action
 
-Here `context` is your authenticated booking service. Its `quote` method returns a private `revision`, a `summary` and the proposed `changes` without saving anything.
+Here `context` is your authenticated booking service. `quote(4)` calculates the change without saving it. Keep `revision` private and show the guest the summary and changes.
+
+```json
+{
+  "revision": "1",
+  "summary": "Change tonight's booking?",
+  "changes": {
+    "guests": { "before": 2, "after": 4 },
+    "totalJPY": { "before": 10000, "after": 20000 }
+  }
+}
+```
 
 ```python
 from typing import Literal, TypedDict
@@ -28,11 +39,11 @@ def update(guests: int, *, context, revision, action_id) -> Receipt:
 booking_tools = [update]
 ```
 
-At commit, `change` must check access and the quoted revision and apply each action ID at most once. After a lost reply, `receipt` [checks the outcome](../concepts/recovery.md#verify-the-receipt). See the [full pricing example](../../test/booking.py).
+At commit, `change` must check access and the approved revision and save at most once per action ID, all atomically. On recovery, `receipt` returns the matching receipt, `not_executed` if the write can never commit, or `unknown` if the outcome is uncertain.
 
 ## From a question to a confirmed change
 
-The model can request an estimate through `preview_in_chat`. Use `preview` when only the person confirming the change should see the offer. Both require [durable storage](../concepts/approval.md#what-the-host-guarantees). Use an async context manager yielding a row with `load` and `save`. See the [SQLite host](../../test/worker.py).
+The model can request an estimate through `preview_in_chat`. Use `preview` when only the person confirming the change should see the offer. Use durable storage with an exclusive lock per thread. Supply an async context manager yielding a row with `load` and `save`. Commit each save before returning.
 
 Show the quote. Pass the guest's next message as `guest_message`, then show any resulting offer in your confirmation UI. Save the thread ID in the authorized session and obtain fresh context on reopening.
 
@@ -55,7 +66,7 @@ if result.action_status == "completed":
     context.receipt(result.action_id)
 ```
 
-Bind the decision to the action ID on screen. If the terms change, show the new preview and wait for another decision. [Restore a lost reply](../concepts/recovery.md) before offering a retry.
+Bind the decision to the action ID on screen. If the terms change, show the new preview and wait for another decision. If the reply is lost, restore the original thread before offering a retry.
 
 In Python actions, `action_id` is a keyword-only host argument alongside `context` and `revision`. Give a separate business field a distinct name in the tool and map it to the existing function.
 
@@ -84,8 +95,6 @@ async def review(form, context):
 
 Call `await fill_draft(model, form)` to populate the form and `offer = await review(form, context)` on **Review**. Reopen the returned thread to resume or restore the offer. Show the full preview and wait for an explicit decision.
 
-[Run the form example](../../test/direct.py) with `npm test`. It restores the edited offer and verifies that approval writes the change exactly once.
-
 ## Edit an offer and refresh the screen
 
 To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts. Await or schedule the coroutine before further edits.
@@ -101,7 +110,7 @@ if offer.interrupt and offer.thread_id:
 
 ## Keep the operation notice separate from chat
 
-Use `finish_reason` for the turn and `action_status` for the write. [Check the outcome](../concepts/recovery.md) before showing success. If refreshing the record fails, retry only the read.
+Use `finish_reason` for the turn and `action_status` for the write. If refreshing the record fails, retry only the read.
 
 ```python
 if result.action_status == "completed":
@@ -109,4 +118,8 @@ if result.action_status == "completed":
     render_booking(context.current())
 ```
 
-See the [restart tests](../../test/journey.py) for recovery after a lost reply.
+## Further reading
+
+[Storage and commit guarantees](../concepts/approval.md#what-the-host-guarantees) · [Recovery](../concepts/recovery.md)
+
+[Pricing](../../test/booking.py) · [SQLite storage](../../test/worker.py) · [Form approval](../../test/direct.py) · [Restart tests](../../test/journey.py)

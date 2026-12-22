@@ -4,7 +4,18 @@ An action can start in chat or in a form. Both produce an offer that the user ca
 
 ## Define an action
 
-Here `context` is your authenticated booking service (`Booking`). Its `quote` method returns a private `revision`, a `summary` and the proposed `changes` without saving anything.
+Here `context` is your authenticated booking service (`Booking`). `quote(4)` calculates the change without saving it. Keep `revision` private and show the guest the summary and changes.
+
+```json
+{
+  "revision": "1",
+  "summary": "Change tonight's booking?",
+  "changes": {
+    "guests": { "before": 2, "after": 4 },
+    "totalJPY": { "before": 10000, "after": 20000 }
+  }
+}
+```
 
 ```ts
 import { tool, type ToolContext } from '@agent-inside/core'
@@ -26,11 +37,11 @@ const update = tool({
 const bookingTools = { update }
 ```
 
-At commit, `change` must check access and the quoted revision and apply each action ID at most once. After a lost reply, `receipt` [checks the outcome](../concepts/recovery.md#verify-the-receipt). See the [full pricing example](../../test/booking.ts).
+At commit, `change` must check access and the approved revision and save at most once per action ID, all atomically. On recovery, `receipt` returns the matching receipt, `not_executed` if the write can never commit, or `unknown` if the outcome is uncertain.
 
 ## From a question to a confirmed change
 
-The model can request an estimate through `previewInChat`. Use `preview` when only the person confirming the change should see the offer. Both require [durable storage](../concepts/approval.md#what-the-host-guarantees). Implement `withLock`, `load` and `save`. See the [SQLite host](../../test/worker.mjs).
+The model can request an estimate through `previewInChat`. Use `preview` when only the person confirming the change should see the offer. Use durable storage with an exclusive lock per thread. Implement `withLock`, `load` and `save`. Commit each save before returning.
 
 Show the quote. Pass the guest's next message as `guestMessage`, then show any resulting offer in your confirmation UI. Save the thread ID in the authorized session and obtain fresh context on reopening.
 
@@ -54,7 +65,7 @@ if (result.interrupt) {
 if (result.actionStatus === 'completed') await context.receipt(result.actionId)
 ```
 
-Bind the decision to the action ID on screen. If the terms change, show the new preview and wait for another decision. [Restore a lost reply](../concepts/recovery.md) before offering a retry.
+Bind the decision to the action ID on screen. If the terms change, show the new preview and wait for another decision. If the reply is lost, restore the original thread before offering a retry.
 
 ## Draft a change in an existing form
 
@@ -77,8 +88,6 @@ const offer = await actions.run({ name: 'update', args: form.values() }, { conte
 
 Reopen the returned thread to resume or restore the offer. Show the full preview and wait for an explicit decision.
 
-[Run the form example](../../test/direct.mjs) with `npm test`. It restores the edited offer and verifies that approval writes the change exactly once.
-
 ## Edit an offer and refresh the screen
 
 To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts.
@@ -96,7 +105,7 @@ if (offer.interrupt && offer.threadId) {
 
 ## Keep the operation notice separate from chat
 
-Use `finishReason` for the turn and `actionStatus` for the write. [Check the outcome](../concepts/recovery.md) before showing success. If refreshing the record fails, retry only the read.
+Use `finishReason` for the turn and `actionStatus` for the write. If refreshing the record fails, retry only the read.
 
 ```ts
 if (result.actionStatus === 'completed') {
@@ -106,4 +115,8 @@ if (result.actionStatus === 'completed') {
 }
 ```
 
-See the [application journeys](../../test/app-journeys.mjs) for full examples with synthetic records.
+## Further reading
+
+[Storage and commit guarantees](../concepts/approval.md#what-the-host-guarantees) · [Recovery](../concepts/recovery.md)
+
+[Pricing](../../test/booking.ts) · [SQLite storage](../../test/worker.mjs) · [Form approval](../../test/direct.mjs) · [App flows](../../test/app-journeys.mjs)

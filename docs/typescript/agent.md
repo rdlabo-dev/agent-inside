@@ -1,20 +1,41 @@
 # Agent · TypeScript
 
-An agent gives a model access to your tools. These examples use a [configured model](models.md) and a [public lookup called `tables`](README.md#read).
+An agent lets a model call your tools. Here the model gets the party size from the question and `tables` supplies the available times.
 
 ## createAgent()
 
-```ts
-import { createAgent } from '@agent-inside/core'
+Set `OPENAI_API_KEY` on the server. Running this example makes paid requests.
 
-const agent = createAgent({ model, tools: { tables } })
+```sh
+npm install @agent-inside/core@0.3.0 @ai-sdk/openai@4 zod@^4.5.4
 ```
+
+```ts
+import { openai } from '@ai-sdk/openai'
+import { createAgent, tool } from '@agent-inside/core'
+import { z } from 'zod'
+
+const tables = tool({
+  enabled: true,
+  description: 'Find tables tonight',
+  inputSchema: z.object({ guests: z.int().positive() }),
+  outputSchema: z.array(z.string()),
+  execute: ({ guests }) => guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
+})
+
+const model = openai('gpt-4.1')
+const agent = createAgent({ model, tools: { tables } })
+const result = await agent.run('Which times are available for four tonight?')
+if (result.finishReason === 'completed') console.log(result.text)
+```
+
+Save as `chat.mjs` and run `node chat.mjs` on Node.js 24. The answer should include 19:00 and 20:00.
 
 | Option | When to use it |
 | --- | --- |
-| `model` | Chat and structured replies. Omit it for [form proposals](drafts.md#draft-a-change-in-an-existing-form) and recovery. |
+| `model` | Use a model with tool calling. Omit it for form proposals and recovery. |
 | `tools` | A named object of tools. Supply only the operations this agent needs. |
-| `reviewer` | [Choose a separate reviewer](models.md#choose-a-separate-reviewer). Defaults to the chat model. |
+| `reviewer` | The chat model reviews calls by default. [Choose another model](models.md#choose-a-separate-reviewer). |
 | `storage` | Reopen conversations across requests. Actions require durable storage. |
 | `version` | Identify the stored contract. Required for actions. |
 
@@ -22,22 +43,13 @@ const agent = createAgent({ model, tools: { tables } })
 
 ## async agent.run()
 
-Run one turn. Pass [context](../guides/context.md) or [files and an output schema](inputs.md) per request.
-
-```ts
-const result = await agent.run('Which times are available for four?')
-if (result.finishReason === 'completed') console.log(result.text)
-```
-
-### Reading the result
-
-Check `result.finishReason` before using the answer.
+Run one turn. Check `result.finishReason` before using the answer.
 
 | Value | What to do |
 | --- | --- |
-| `completed` | Read `text` or the [typed output](inputs.md#request-a-typed-reply). For a write, check `result.actionStatus`. |
+| `completed` | Read `text` or the typed `output`. For a write, check `result.actionStatus`. |
 | `interrupted` | Show the preview and wait for a decision. |
-| `outcome_unknown` or `thread_conflict` | [Recover the operation](../concepts/recovery.md) before another attempt. |
+| `outcome_unknown` or `thread_conflict` | Check the saved state before retrying. |
 | `limit`, `max_steps` or `error` | Handle the stop without assuming the task succeeded. |
 
 A declined action can finish a turn successfully. Only `actionStatus` equal to `completed` confirms a completed write.
@@ -64,23 +76,33 @@ The first answer should include 19:00 and 20:00. Only 20:00 fits six.
 
 | Call | Lifetime |
 | --- | --- |
-| `agent.run` with reads only | No thread, even with storage. Use [`prior`](../guides/context.md#conversation-history) for app history. |
+| `agent.run` with reads only | No thread, even with storage. Pass question and answer pairs as `prior` for app history. |
 | `thread.run` | In memory by default. Configure storage to reopen the conversation later. |
 | `agent.run` with actions available | A new thread on every call, even for a question. |
 
-Reopen with `agent.thread({ id })`. Scope [shared storage](../../examples/typescript/serverless-nestjs/README.md#continue-on-another-instance) to the authenticated owner and resource. Rebuild authorized tools and context for each request. An interrupted model call cannot resume midway.
+Reopen with `agent.thread({ id })`. Scope storage to the authenticated owner and resource. Rebuild authorized tools and context for each request. An interrupted model call cannot resume midway.
 
 ## Approval and recovery
 
-These methods are available only on threads with actions.
+Only threads with [actions](drafts.md#define-an-action) support these methods. Here `context` identifies the authorized booking.
 
 ### async thread.resume()
 
-Submit the user's decision with the [action ID associated with the displayed offer](drafts.md#from-a-question-to-a-confirmed-change).
+Submit the user's decision with the action ID of the offer they saw.
+
+```ts
+const result = await thread.resume({ actionId, approved }, { context })
+```
 
 ### async thread.restore()
 
-[Check the last saved state](../concepts/recovery.md) before retrying a change after a lost reply.
+After a lost reply, inspect the last saved state before retrying a change.
+
+```ts
+const result = await thread.restore({ context })
+```
+
+If the outcome is uncertain, [verify the original receipt](../concepts/recovery.md#verify-the-receipt).
 
 <a id="async-handle"></a>
 
@@ -88,4 +110,4 @@ Submit the user's decision with the [action ID associated with the displayed off
 
 `return agent.handle(request, { context })` serves a Fetch request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery.
 
-[TypeScript reference](../api/@agent-inside.core.md#createagent) · [Conversation limits](../../BUILD.md#paging-and-conversation-limits)
+[TypeScript reference](../api/@agent-inside.core.md#createagent) · [Context and history](../guides/context.md) · [Files and typed replies](inputs.md)

@@ -26,7 +26,7 @@
 
 ### Approval and recovery
 
-- [Approval](concepts/approval.md) — [TypeScript](typescript/drafts.md) · [Python](python/drafts.md)
+- [How approval works](concepts/approval.md) · [Implement in TypeScript](typescript/drafts.md) · [Implement in Python](python/drafts.md)
 - [Recovery](concepts/recovery.md)
 
 <a id="http"></a>

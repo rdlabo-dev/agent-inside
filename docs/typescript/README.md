@@ -76,7 +76,7 @@ await booking({}, { context })
 
 ## Actions
 
-A read returns data. An action proposes a change and waits for [approval](drafts.md).
+A read returns data. An action proposes a change and waits for approval.
 
 | Option | Purpose |
 | --- | --- |

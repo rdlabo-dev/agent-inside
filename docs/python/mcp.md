@@ -8,7 +8,7 @@ python -m pip install "agent-inside[mcp]==0.3.0"
 
 ## create_mcp_server
 
-Pass the tools you want to expose. The public `tables` lookup has [`enabled`](README.md#context-and-permissions) set explicitly.
+Pass the tools you want to expose. The public `tables` lookup sets `enabled=True`. Registration fails if you omit `enabled`.
 
 ```python
 from agent_inside.mcp import create_mcp_server
@@ -42,11 +42,9 @@ Pass a low-level SDK `Server`. The context callback may receive no request on a 
 
 For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the SDK looks up the schema among the caller's visible tools.
 
-[Registration tests](../../test/mcp_read.py)
-
 ## Approve a change in the host
 
-Use the same [booking tools](drafts.md#from-a-question-to-a-confirmed-change), storage and version for MCP and recovery. Have the confirmation UI record the thread ID before it waits for the authenticated user.
+Use the same [booking tools](drafts.md#define-an-action), storage and version for MCP and recovery. Have the confirmation UI record the thread ID before it waits for the authenticated user.
 
 ```python
 async def approve(*, thread_id, action_id, interrupt, context):
@@ -57,6 +55,17 @@ app = create_mcp_server("venue", **options,
     approve=approve, context=authenticated_guest, allowed_hosts=["example.org"])
 ```
 
-After a disconnect, [recover the original offer](../concepts/approval.md#mcp) using the recorded thread ID.
+### Recover a lost reply
 
-[Python reference](../api/python.md#create_mcp_server)
+After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
+
+```python
+from agent_inside import Agent
+
+actions = Agent(**options)
+result = await actions.thread(id=thread_id).restore(context=context)
+```
+
+If the offer is pending, show it again. If the outcome is uncertain, [check the original operation](../concepts/recovery.md#restore-the-operation).
+
+[Python reference](../api/python.md#create_mcp_server) · [Registration tests](../../test/mcp_read.py)

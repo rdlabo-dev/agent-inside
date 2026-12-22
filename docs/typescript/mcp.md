@@ -8,7 +8,7 @@ npm install @agent-inside/mcp@0.3.0
 
 ## createMcpServer
 
-Pass the tools you want to expose. The public `tables` lookup has [`enabled`](README.md#context-and-permissions) set explicitly.
+Pass the tools you want to expose. The public `tables` lookup sets `enabled: true`. Registration fails if you omit `enabled`.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
@@ -40,11 +40,9 @@ server.register(existingMcpServer, { context })
 
 Use one SDK server per authorized scope. Registration selects visible tools and each call rechecks access. Rebuild on scope changes. Choose names distinct from the host's native tools.
 
-[Registration tests](../../test/mcp-read.mjs)
-
 ## Approve a change in the host
 
-Use the same [booking tools](drafts.md#from-a-question-to-a-confirmed-change), storage and version for MCP and recovery. Have the confirmation UI record the thread ID before it waits for the authenticated user.
+Use the same [booking tools](drafts.md#define-an-action), storage and version for MCP and recovery. Have the confirmation UI record the thread ID before it waits for the authenticated user.
 
 ```ts
 const tools = bookingTools
@@ -57,6 +55,17 @@ const server = createMcpServer({
 })
 ```
 
-After a disconnect, [recover the original offer](../concepts/approval.md#mcp) using the recorded thread ID.
+### Recover a lost reply
 
-[TypeScript reference](../api/@agent-inside.mcp.md#createmcpserver)
+After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
+
+```ts
+import { createAgent } from '@agent-inside/core'
+
+const actions = createAgent({ tools, storage, version })
+const result = await actions.thread({ id: threadId }).restore({ context })
+```
+
+If the offer is pending, show it again. If the outcome is uncertain, [check the original operation](../concepts/recovery.md#restore-the-operation).
+
+[TypeScript reference](../api/@agent-inside.mcp.md#createmcpserver) · [Registration tests](../../test/mcp-read.mjs)
