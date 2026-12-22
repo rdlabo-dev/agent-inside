@@ -15,7 +15,9 @@
     "setup": "sh scripts/setup.sh",
     "prebuild": "node scripts/api.mjs",
     "build": "sh scripts/build.sh",
-    "test": "sh scripts/check.sh",
+    "test": "npm run test:source && npm run test:packages",
+    "test:source": "sh scripts/check-source.sh",
+    "test:packages": "sh scripts/check-packages.sh",
     "benchmark": "sh benchmark/run.sh"
   },
   "devDependencies": {

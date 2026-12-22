@@ -71,7 +71,7 @@ Keep type declarations separate from implementations. Keep dependencies acyclic 
 - Python SDK — Put explicit type aliases, dataclasses, `TypedDict`, `NamedTuple` and `Protocol` in `_types.py`. Use `...` for protocol method signatures. Keep behavioral classes and functions in implementation modules. Run `.venv/bin/python sdk/python/check_types.py`.
 - Rust runtime — Put structs, enums, unions, type aliases and trait declarations in `types.rs`. Keep functions and `impl` blocks in implementation modules. Run `cargo test --manifest-path runtime/Cargo.toml --test type_layout`.
 
-Both local development and CI use `npm test`. It checks formatting, lint rules and dependency cycles in all three languages before testing the installed packages. TypeScript checks include type-only imports. Core must not depend on the MCP or auth adapters.
+`npm test` runs the same two stages as CI. `npm run test:source` checks formatting, lint rules and dependency cycles in all three languages and runs the Rust tests. `npm run test:packages` tests the installed packages. CI shares one SDK build across the package tests, Playground and NestJS examples, and offline evaluations. TypeScript checks include type-only imports. Core must not depend on the MCP or auth adapters.
 
 ## Prepare a release
 
