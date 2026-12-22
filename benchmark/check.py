@@ -5,22 +5,30 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from bridge import Harness
+from bridge import AGENT_ARGS, MODEL, Harness
 from run import report
 from tau2.data_model.message import AssistantMessage, ToolMessage, UserMessage
 from tau2.domains.retail.environment import get_environment
+from tau2.evaluator import evaluator_nl_assertions as assertions
 from tau2.registry import registry
 from tau2.runner.build import build_agent
 
 os.environ.update(OPENAI_API_KEY="offline", NODE_OPTIONS="--import=./benchmark/mock.mjs")
+# A development worker must never silently bill the released assertion judge.
+if os.getenv("INSIDE_TAU_PROFILE") == "development":
+    with patch.object(assertions, "generate", return_value=SimpleNamespace(content="{}")) as judge:
+        assertions.NLAssertionsEvaluator.evaluate_nl_assertions([], ["The agent greeted the user."])
+        assert judge.call_args.kwargs["model"] == MODEL
+
 env = get_environment()
 # 'next' must have been registered by the worker bootstrap.
 for target, requests in (("next", 5), ("native", 2), ("without-tool", 2)):
     if target != "next":
         registry.register_agent_factory(Harness, target)
     os.environ["INSIDE_TAU_TARGET"] = target
-    agent = build_agent(target, env, llm="gpt-4.1-2025-04-14")
+    agent = build_agent(target, env, llm=MODEL, llm_args=AGENT_ARGS)
     try:
         state = agent.get_init_state([AssistantMessage.text("Hello!")])
         turn, state = agent.generate_next_message(UserMessage.text("Calculate 6*7"), state)
@@ -36,7 +44,7 @@ for target, requests in (("next", 5), ("native", 2), ("without-tool", 2)):
 
 # Step exhaustion is a scored agent outcome, never a retryable transport error.
 os.environ.update(INSIDE_TAU_TARGET="next", TEST_NO_ANSWER="1")
-agent = build_agent("next", env, llm="gpt-4.1-2025-04-14")
+agent = build_agent("next", env, llm=MODEL, llm_args=AGENT_ARGS)
 try:
     state = agent.get_init_state([AssistantMessage.text("Hello!")])
     stopped, _ = agent.generate_next_message(UserMessage.text("Calculate 6*7"), state)
@@ -51,7 +59,7 @@ with TemporaryDirectory() as folder:
     os.environ["INSIDE_TAU_OUTPUT"] = folder
     os.environ["TEST_REVIEW_ERROR"] = "1"
     for attempt in range(2):
-        agent = build_agent("next", env, llm="gpt-4.1-2025-04-14")
+        agent = build_agent("next", env, llm=MODEL, llm_args=AGENT_ARGS)
         try:
             state = agent.get_init_state([AssistantMessage.text("Hello!")])
             turn, _ = agent.generate_next_message(UserMessage.text("Calculate 6*7"), state)

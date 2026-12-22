@@ -79,13 +79,22 @@ uv sync --project dist/tau --frozen --no-dev --python 3.12
 npm run benchmark
 ```
 
-This prints the official dry runs without calling a model. Each target uses the same OpenAI Chat model snapshot, simulator settings, single-call tool interface and domain instructions. Native uses the AI SDK loop with five generation steps. Agent Inside uses its normal five-generation limit, thread and reviews. Each conversation starts a fresh Node process and each simulator observation returns to the pending tool call. No hidden task data or expected answer is passed to Node.
+The default dry run prints the resolved models and task counts without calling a model. Add `-- --official` to preview final verification. Only `--live` starts paid trials.
+
+| Profile | Agent and active tool reviewer | User simulator | Communication judge | Assertion judge |
+| --- | --- | --- | --- | --- |
+| Development (default) | GPT-6 Luna | GPT-6 Luna | GPT-6 Luna | GPT-6 Luna |
+| Final verification (`--official`) | GPT-6 Luna | GPT-5.5 | GPT-5.5 | GPT-5.4 mini |
+
+All Luna calls use Chat Completions with `reasoning_effort: none` for tool support. The model ID is an alias, so compare targets within the same run. The development worker overrides the pinned assertion model locally. Final verification inherits the released simulator and judges. Keep the profiles separate because the simulator and judges can change the measured outcome. Both profiles use custom agent orchestration.
+
+Each target uses the same simulator settings, single-call tool interface and domain instructions within a profile. Native uses the AI SDK loop with five generation steps. Agent Inside uses its normal five-generation limit, thread and reviews. Each conversation starts a fresh Node process and each simulator observation returns to the pending tool call. No hidden task data or expected answer is passed to Node.
 
 **Scope:** [custom text agent](https://github.com/sierra-research/tau2-bench/blob/9daa383b5fe51615248e320759c86a9e100ba5fa/docs/leaderboard-submission.md#standard-and-custom-submissions). This is a comparison of orchestration under the official evaluator. It is ineligible for a standard text claim. All tools, including simulated mutations, are requests for observations through read proxies. Only the official synthetic environment executes them. Never connect this adapter to app data or production tools. The benchmark does not test host approval, recovery or authorization. With no SDK actions, answer review never runs. The only ablation replaces tool review with a local accept. It does not change the SDK.
 
 ### Paid comparison
 
-Before starting, fetch main, build both revisions from clean sources and set a provider spending limit. Use the same release of the Node toolchain. The runner bills for simulator and evaluator calls too. There are 900 trials per target (three domains × six languages × 50 tasks). The three-way run schedules 2,700 trials. The ablation run includes those three plus one more, 3,600 total. Choose one command. Neither runs in CI.
+Before starting, fetch main, build both revisions from clean sources and set a provider spending limit. Use the same release of the Node toolchain. The runner bills for simulator and evaluator calls too. There are 900 trials per target (three domains × six languages × 50 tasks). The three-way run schedules 2,700 trials. The ablation run includes those three plus one more, 3,600 total. Choose one command. CI runs offline checks only.
 
 ```sh
 git fetch origin main
@@ -95,9 +104,11 @@ git worktree add --detach dist/main origin/main
 npm run benchmark -- --live
 # Or include next with tool review locally accepted
 npm run benchmark -- --live --ablation
+# Or verify with the released simulator and judges
+npm run benchmark -- --live --official
 ```
 
-Archive the entire printed directory under `dist/benchmarks/` before cleanup. Each execution uses a fresh directory. Keep failed attempts. Review raw traces privately. The official plan, results and evaluator export are saved by target. `versions.json` records revisions. `comparison.json` lists official scores, coverage and paired task changes from main. A missing score stays null. The runner decides how infrastructure errors affect scores. Agent totals include retries and cover reported input, cached input (part of input), output, elapsed agent seconds including startup, and LiteLLM cost estimates in USD. These are separate from scoring and exclude simulator and judge costs. Missing usage, a disconnected harness (even on a successful retry), or incomplete coverage leaves totals null. The message log retains known tokens before a disconnect. A harness that runs out of steps returns an agent stop for official evaluation. Inspect `agent.jsonl` and the provider bill. No automatic submission.
+Archive the entire printed directory under `dist/benchmarks/<profile>/` before cleanup. Each execution uses a fresh directory. Keep failed attempts. Review raw traces privately. The official plan, results and evaluator export are saved by target. `versions.json` records revisions, the profile and the model IDs. `comparison.json` lists official scores, coverage and paired task changes from main. A missing score stays null. The runner decides how infrastructure errors affect scores. Agent totals include retries and cover reported input, cached input (part of input), output, elapsed agent seconds including startup, and LiteLLM cost estimates in USD. These are separate from scoring and exclude simulator and judge costs. Missing usage, a disconnected harness (even on a successful retry), or incomplete coverage leaves totals null. The message log retains known tokens before a disconnect. A harness that runs out of steps returns an agent stop for official evaluation. Inspect `agent.jsonl` and the provider bill. No automatic submission.
 
 ## Scripted regressions and Playground
 
@@ -106,7 +117,7 @@ After setup, install Promptfoo separately. These checks assert the exact answer 
 ```sh
 npm install --prefix dist/promptfoo --ignore-scripts --no-audit --no-fund promptfoo@0.128.0
 PATH="$PWD/dist/promptfoo/node_modules/.bin:$PATH" npm run eval:promptfoo
-INSIDE_TAU_TARGET=next PYTHONPATH="$PWD/benchmark" LITELLM_LOCAL_MODEL_COST_MAP=True dist/tau/.venv/bin/python benchmark/check.py
+INSIDE_TAU_PROFILE=development INSIDE_TAU_TARGET=next PYTHONPATH="$PWD/benchmark" LITELLM_LOCAL_MODEL_COST_MAP=True dist/tau/.venv/bin/python benchmark/check.py
 ```
 
 The last command needs the τ-bench checkout above. It exercises the worker registration and real retail calculator with scripted model responses. It produces no benchmark score. Keep the independent approval, isolation and recovery checks in `./check.sh`.

@@ -36,8 +36,12 @@ const model = Object.create(base, {
       const result = await base.doGenerate({
         ...options,
         prompt,
-        ...settings,
-        providerOptions: options.tools?.length ? { openai: { parallelToolCalls: false } } : undefined,
+        providerOptions: {
+          openai: {
+            reasoningEffort: settings.reasoning_effort,
+            parallelToolCalls: options.tools?.length ? false : undefined,
+          },
+        },
       });
       const { inputTokens, outputTokens } = result.usage;
       if (inputTokens.total == null || outputTokens.total == null) usage = null;

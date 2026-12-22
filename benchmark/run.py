@@ -1,21 +1,20 @@
-"""Run the unmodified text-v1 plan. Only the registered text participant changes."""
+"""Compare harnesses on text-v1 with either Luna or the released simulator and judges."""
 
 import json
 import os
 import subprocess
-import sys
+from argparse import ArgumentParser
 from datetime import UTC, datetime
 from pathlib import Path
 
-from bridge import Harness
-from tau2.config import DEFAULT_BENCHMARK_WORKERS
+from bridge import AGENT_ARGS, LUNA_ARGS, MODEL, Harness
+from tau2.config import DEFAULT_BENCHMARK_WORKERS, DEFAULT_LLM_NL_ASSERTIONS
 from tau2.data_model.simulation import TextRunConfig
 from tau2.metrics.benchmark import export_submission
 from tau2.registry import registry
 from tau2.runner.presets import BenchmarkRequest, ExecutionSettings, execute_plan, resolve_benchmark
 
 TARGETS = ("native", "main", "next", "without-tool")
-MODEL = "gpt-4.1-2025-04-14"
 
 
 def git(path, *args):
@@ -64,18 +63,40 @@ def report(folder, submission, baseline):
 
 
 def main():
-    args = sys.argv[1:]
-    if args not in ([], ["--live"], ["--live", "--ablation"]):
-        raise SystemExit("Usage: npm run benchmark [-- --live [--ablation]]")
-    targets = TARGETS if "--ablation" in args else TARGETS[:3]
-    output = Path("dist/benchmarks").resolve() / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    parser = ArgumentParser(allow_abbrev=False)
+    parser.add_argument("--live", action="store_true")
+    parser.add_argument("--ablation", action="store_true")
+    parser.add_argument("--official", action="store_true", help="Keep the released user and judge models")
+    args = parser.parse_args()
+    profile = "official" if args.official else "development"
+    targets = TARGETS if args.ablation else TARGETS[:3]
+    print("Profile:", profile, flush=True)
+    output = Path("dist/benchmarks").resolve() / profile / datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     settings = ExecutionSettings(workers=DEFAULT_BENCHMARK_WORKERS)
+    overrides = (
+        {}
+        if args.official
+        else {
+            "llm_user": MODEL,
+            "llm_args_user": LUNA_ARGS,
+            "communicate_scoring": {"judge": {"model": MODEL, "model_args": LUNA_ARGS}},
+        }
+    )
     plans = {}
     for target in targets:
         registry.register_agent_factory(Harness, target)
-        template = TextRunConfig(agent=target, llm_agent=MODEL)
+        template = TextRunConfig(agent=target, llm_agent=MODEL, llm_args_agent=AGENT_ARGS, **overrides)
         plan = resolve_benchmark(BenchmarkRequest(preset="text", template=template, output=output / target))
         execute_plan(plan, output / target, settings, dry_run=True)
+        if not plans:
+            config = plan.configs[0]
+            roles = {
+                "agent": config.llm_agent,
+                "user": config.llm_user,
+                "communication": config.communicate_scoring.judge.model,
+                "assertions": DEFAULT_LLM_NL_ASSERTIONS if args.official else MODEL,
+            }
+            print(roles, flush=True)
         plans[target] = plan
         print(
             target,
@@ -87,7 +108,7 @@ def main():
             MODEL,
             flush=True,
         )
-    if not args:
+    if not args.live:
         print("Dry run. No model calls. Live runs also bill simulator and evaluator requests.")
         return
     if not os.environ.get("OPENAI_API_KEY"):
@@ -110,7 +131,8 @@ def main():
             dict(
                 revisions,
                 targets=targets,
-                model=MODEL,
+                profile=profile,
+                models=roles,
                 benchmark=git("dist/tau", "rev-parse", "HEAD"),
                 submission_type="custom",
             ),
@@ -119,6 +141,7 @@ def main():
     )
     # The official controller launches workers with python -m in fresh interpreters.
     os.environ["PYTHONPATH"] = str(Path(__file__).parent.resolve())
+    os.environ["INSIDE_TAU_PROFILE"] = profile
     results = {}
     for target, plan in plans.items():
         folder = output / target

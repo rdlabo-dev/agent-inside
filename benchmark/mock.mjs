@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 let step = 0;
 globalThis.fetch = async (_, init) => {
-  const { messages, tools, parallel_tool_calls } = JSON.parse(init.body);
+  const { messages, tools, parallel_tool_calls, model, reasoning_effort } = JSON.parse(init.body);
+  assert.equal(model, 'gpt-6-luna');
+  assert.equal(reasoning_effort, 'none');
   assert.equal(parallel_tool_calls, tools ? false : undefined);
   assert.equal(messages[1].content, 'Hello!');
   if (!tools && process.env.TEST_REVIEW_ERROR) throw new Error('Review connection dropped');
@@ -29,7 +31,7 @@ globalThis.fetch = async (_, init) => {
     id: 'offline',
     object: 'chat.completion',
     created: 1,
-    model: 'gpt-4.1-2025-04-14',
+    model,
     choices: [
       { index: 0, message: { role: 'assistant', ...answer }, finish_reason: answer.tool_calls ? 'tool_calls' : 'stop' },
     ],

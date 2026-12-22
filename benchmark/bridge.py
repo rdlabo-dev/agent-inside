@@ -4,12 +4,29 @@ import subprocess
 from pathlib import Path
 from time import monotonic
 
-from litellm import cost_per_token
+from litellm import cost_per_token, register_model
 from tau2.agent.llm_agent import LLMAgent
 from tau2.data_model.message import AssistantMessage, MultiToolMessage, ToolCall, ToolMessage, UserMessage
 from tau2.registry import registry
 
 ROOT = Path(__file__).resolve().parents[1]
+MODEL = "gpt-6-luna"
+# The pinned LiteLLM predates Luna. Use its standard OpenAI chat transport and prices.
+# https://developers.openai.com/api/docs/models/gpt-6-luna
+register_model(
+    {
+        MODEL: {
+            "litellm_provider": "openai",
+            "mode": "chat",
+            "input_cost_per_token": 0.10e-6,
+            "cache_read_input_token_cost": 0.01e-6,
+            "output_cost_per_token": 0.50e-6,
+        }
+    }
+)
+AGENT_ARGS = {"reasoning_effort": "none"}
+# Forward the same effort through LiteLLM even when its parameter table lacks Luna.
+LUNA_ARGS = {"extra_body": AGENT_ARGS}
 
 
 class Harness(LLMAgent):
@@ -104,4 +121,10 @@ class Harness(LLMAgent):
 
 
 def register():
+    # The pinned assertion evaluator has no per-run model parameter.
+    if os.environ.get("INSIDE_TAU_PROFILE") == "development":
+        from tau2.evaluator import evaluator_nl_assertions as assertions
+
+        assertions.DEFAULT_LLM_NL_ASSERTIONS = MODEL
+        assertions.DEFAULT_LLM_NL_ASSERTIONS_ARGS = LUNA_ARGS
     registry.register_agent_factory(Harness, os.environ["INSIDE_TAU_TARGET"])

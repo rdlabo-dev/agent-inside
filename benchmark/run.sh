@@ -5,6 +5,6 @@ if [ ! -d dist/tau/.git ] || [ "$(git -C dist/tau rev-parse HEAD)" != "$pin" ] |
   echo "Expected a clean tau2-bench checkout at dist/tau ($pin). See BUILD.md." >&2
   exit 1
 fi
-unset PYTHONPATH TAU2_DATA_DIR INSIDE_TAU_TARGET INSIDE_TAU_OUTPUT
+unset PYTHONPATH TAU2_DATA_DIR INSIDE_TAU_TARGET INSIDE_TAU_OUTPUT INSIDE_TAU_PROFILE
 export LITELLM_LOCAL_MODEL_COST_MAP=True
 exec dist/tau/.venv/bin/python benchmark/run.py "$@"
