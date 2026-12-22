@@ -99,3 +99,18 @@ const proposal = { calls: [call] };
 const rejected = replay(open, proposal, 'intent', proposal, 'intent', proposal, proposal);
 assert.equal(rejected.at(-2).answerOnly, true);
 assert.deepEqual(rejected.at(-1), { stop: 'error' });
+
+// A completion check only classifies what the reply claims. A correction still needs the app's rules.
+const [initial, check, correction, changed] = replay(
+  { open, guidance: { instructions: 'Reply in JSON', ephemeral: { selected: 'A' } } },
+  { text: 'Booked.' },
+  'intent',
+  { calls: [call] },
+);
+assert.deepEqual(check.proposal, { answer: 'Booked.' });
+assert.deepEqual(Object.keys(check.criteria).sort(), ['accept', 'intent']);
+assert.equal(check.agentBrief, undefined);
+assert.equal(check.screen, undefined);
+assert.equal(correction.screen, initial.screen);
+assert.equal(changed.agentBrief, 'Reply in JSON');
+assert.equal(changed.screen, initial.screen);
