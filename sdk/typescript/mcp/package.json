@@ -1,6 +1,6 @@
 {
   "name": "@agent-inside/mcp",
-  "version": "0.0.0",
+  "version": "0.3.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rdlabo-dev/agent-inside.git",
@@ -18,7 +18,7 @@
     "dist"
   ],
   "dependencies": {
-    "@agent-inside/core": "0.0.0",
+    "@agent-inside/core": "0.3.0",
     "@modelcontextprotocol/server": "2.5.0"
   },
   "private": false
