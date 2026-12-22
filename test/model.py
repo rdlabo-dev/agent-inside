@@ -156,9 +156,10 @@ async def guidance():
     assert "Table-42" not in seen[-1] and "Quote in JPY" not in seen[-1]
     await agent.run("And me?", prior=[("Prior request", "Prior answer")])
     assert "Prior answer" in seen[-1]
-    room = 16384 - len('{"instructions":""}')
-    assert (await agent.run("Near limit", instructions="a" * room)).finish_reason == "completed"
-    assert (await agent.run("Too long", instructions="a" * (room + 1))).finish_reason == "limit"
+    rules = "業" * 8192
+    assert (await agent.run("Rules", instructions=rules)).finish_reason == "completed"
+    assert rules in seen[-1]
+    assert (await agent.run("Too long", instructions="a" * 65536)).finish_reason == "limit"
 
 
 asyncio.run(guidance())

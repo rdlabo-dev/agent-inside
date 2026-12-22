@@ -160,9 +160,10 @@ await assert.rejects(bulk.run('bad', { files: [new Blob(['x'])] }), /media type/
   assert.doesNotMatch(seen.at(-1), /Table-42|Quote in JPY/);
   await agent.run('And me?', { prior: [['Prior request', 'Prior answer']] });
   assert.match(seen.at(-1), /Prior answer/);
-  const room = 16384 - JSON.stringify({ instructions: '' }).length;
-  assert.equal((await agent.run('Near limit', { instructions: 'a'.repeat(room) })).finishReason, 'completed');
-  assert.equal((await agent.run('Too long', { instructions: 'a'.repeat(room + 1) })).finishReason, 'limit');
+  const rules = '業'.repeat(8192);
+  assert.equal((await agent.run('Rules', { instructions: rules })).finishReason, 'completed');
+  assert.ok(seen.at(-1).includes(rules));
+  assert.equal((await agent.run('Too long', { instructions: 'a'.repeat(65536) })).finishReason, 'limit');
 }
 
 // An independent reviewer can reject a call. Its usage counts before a retry.

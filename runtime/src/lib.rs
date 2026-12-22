@@ -24,6 +24,7 @@ fn valid_tokens(value: f64) -> bool {
 }
 
 const LIMIT: usize = 16 * 1024;
+const REQUEST_LIMIT: usize = 4 * LIMIT;
 
 fn call_name(call: &Value) -> Option<&str> {
     call["args"].as_object()?;
@@ -95,7 +96,7 @@ impl Turn {
         budget: Option<f64>,
     ) -> bool {
         question_bytes <= LIMIT
-            && request_bytes <= 4 * LIMIT
+            && request_bytes <= REQUEST_LIMIT
             && budget.is_none_or(|cap| {
                 valid_tokens(cap) && used.is_some_and(|spent| valid_tokens(spent) && spent < cap)
             })
@@ -270,8 +271,19 @@ impl Turn {
         let Some(raw) = input.get_mut("guidance") else {
             return self.open(input);
         };
-        if raw.to_string().len() > LIMIT {
+        // Host instructions share the request budget. Keep dynamic context bounded independently.
+        let bytes = raw.to_string().len();
+        if bytes > REQUEST_LIMIT {
             return json!({"stop":"limit"});
+        }
+        if bytes > LIMIT {
+            let mut context = raw.clone();
+            if let Some(fields) = context.as_object_mut() {
+                fields.remove("instructions");
+            }
+            if context.to_string().len() > LIMIT {
+                return json!({"stop":"limit"});
+            }
         }
         let Ok(guidance) = serde_json::from_value::<Guidance>(raw.take()) else {
             return json!({"stop":"error"});
