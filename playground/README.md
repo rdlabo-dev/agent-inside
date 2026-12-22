@@ -40,7 +40,7 @@ ChatGPT sign-in is available only in the [local Playground](#local-development).
 
 ## Local development
 
-After [building the SDKs](../CONTRIBUTING.md#build-and-check), run these checks from the repository root.
+After [building the SDKs](../CONTRIBUTING.md#build-and-check), run these checks from the repository root. The final browser test requires Google Chrome installed locally.
 
 ```sh
 cd playground
