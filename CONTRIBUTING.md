@@ -1,6 +1,50 @@
 # Contributing
 
-Follow [AGENTS.md](AGENTS.md) and the [build guide](BUILD.md). Run `./setup.sh` once and `npm run build && npm test` after changes. For browser changes also run the Playground checks in the build guide.
+Follow [AGENTS.md](AGENTS.md). To use the SDK without building it, start with the [SDK documentation](docs/README.md).
+
+## Build and check
+
+The tested host is Linux x86-64 with Node 24, npm, uv, CPython 3.12 and Rust 1.100.1. Install the development tools once.
+
+```sh
+rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+export RUSTUP_TOOLCHAIN=1.100.1
+cargo install cargo-arc --version 0.6.2 --locked --debug
+cargo install wasm-bindgen-cli --version 0.2.105 --locked
+npm run setup
+npm test
+```
+
+`npm run setup` installs the workspace dependencies, prepares Python 3.12 in `.venv` and builds both SDKs against the shared Rust runtime. After editing sources, run `npm run build && npm test`. For browser changes, also run the [Playground checks](playground/README.md#local-development).
+
+The checks pack the three npm packages, install the core tarball and Python wheel in a temporary project, and call the same functions before adding MCP. They then install the MCP and auth tarballs and the wheel extra, type-check the public declarations and run the SDK journeys there. Package installation can access npm and PyPI. The agent loads the extension on its first turn. TypeScript loads the newly compiled Wasm only when running a turn. Test model calls and official MCP clients run locally without an API key or listener.
+
+The [TypeScript](test/tools.ts) and [Python](test/tools.py) fixtures expose available times and the total price. The private note must stay out of the result. The [TypeScript](test/providers.mjs) and [Python](test/providers.py) transport tests exercise provider requests locally.
+
+The tests exercise legacy and 2026-07-28 Streamable HTTP clients, including private read revocation, bad inputs, array output and object output. The MCP change tests also cover host approval, rejection, changed terms, revoked access and lost replies. They do not implement a complete authorization server or certify every protocol feature.
+
+### Approval and recovery
+
+[test/journey.py](test/journey.py) starts a fresh process for each request. It counts service attempts separately from commits, forces process exits before and after the durable claim and service write, and checks conversation continuity after recovery. The lost reply and updated quote scenarios also switch languages for the decision and return to the original binding for restoration.
+
+## Scripted regressions
+
+After setup, install Promptfoo separately. These checks assert the exact answer and actual lookup sequence. Missing color must cause no lookup. A mistaken blue proposal must be corrected before fetching red. Synthetic token counts check accounting only.
+
+```sh
+npm install --prefix dist/promptfoo --ignore-scripts --no-audit --no-fund promptfoo@0.128.0
+PATH="$PWD/dist/promptfoo/node_modules/.bin:$PATH" npm run eval:promptfoo
+```
+
+[test/cases.json](test/cases.json) supplies the same scripted provider steps and expected service calls to both bindings. This measures control flow and forbidden dispatches. Live model accuracy, billed tokens and latency remain unmeasured.
+
+### Application journeys
+
+Run `node test/app-journeys.mjs` after building. These in-memory fixtures cover a booking quote followed by a changed decision, an order on a selected item, and an editable draft with and without screen data. They exercise the SDK without touching a production app or database. The stores only support sequential tests. Use the [host guarantees](docs/concepts/approval.md#what-the-host-guarantees) in a real application.
+
+For an optional paid pass, run `node test/app-journeys.mjs --live ./model.mjs` with a trusted module exporting a default model and a spending limit enforced by your provider or adapter. This sends synthetic Japanese requests to the model. The same assertions check the approved quantity, saved record, stale decisions and cross-store isolation. The offline suite uses scripted responses and measures no model accuracy.
+
+For external evaluation, follow the [τ-bench setup](benchmark/README.md).
 
 ## API reference
 
@@ -29,15 +73,11 @@ Keep type declarations separate from implementations. Keep dependencies acyclic 
 
 Both local development and CI use `npm test`. It checks formatting, lint rules and dependency cycles in all three languages before testing the installed packages. TypeScript checks include type-only imports. Core must not depend on the MCP or auth adapters.
 
-## Playground development
-
-Run `./setup.sh` from the root, then `cd playground && npm ci && npm test && npm start`. Use `npm run chatgpt` only when testing the local sign-in path. Use mock data for standard tests.
-
 ## Prepare a release
 
 Prepare the release notes under a matching `## X.Y.Z` heading in CHANGELOG.md. Use links at the upcoming tag. Leave package versions and lockfile versions unchanged in the preparation PR.
 
-Before releasing, run the [build and installed-package checks](BUILD.md#build-and-check) and verify the Playground. Check [npm](https://docs.npmjs.com/trusted-publishers/) for each package and [PyPI](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) for `agent-inside`. The publisher must match `rdlabo-dev/agent-inside`, workflow `release.yml`, with environment `pypi` only for Python. Local checks cannot verify registry permissions.
+Before releasing, run the [build and installed-package checks](#build-and-check) and verify the Playground. Check [npm](https://docs.npmjs.com/trusted-publishers/) for each package and [PyPI](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) for `agent-inside`. The publisher must match `rdlabo-dev/agent-inside`, workflow `release.yml`, with environment `pypi` only for Python. Local checks cannot verify registry permissions.
 
 Only when ready to publish, run `npm run release 0.3.0` from a clean main branch synchronized with origin. You can also specify `major`, `minor` or `patch` relative to the latest stable tag. The command updates the npm workspaces, MCP dependency, Python and Rust versions and lockfiles. It commits the changes and pushes main and the annotated tag together.
 

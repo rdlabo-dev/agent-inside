@@ -21,7 +21,7 @@
 ### Models and structured output
 
 - Models — [TypeScript](typescript/models.md) · [Python](python/models.md)
-- [Context](guides/context.md)
+- [Context](guides/context.md) · [Paging](guides/context.md#paging) · [Observing calls](guides/context.md#observing-calls)
 - Inputs and outputs — [TypeScript](typescript/inputs.md) · [Python](python/inputs.md)
 
 ### Approval and recovery

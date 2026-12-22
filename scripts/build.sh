@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 export PATH="$PWD/.venv/bin:$PWD/node_modules/.bin:$PATH"
 cargo build --locked --release --manifest-path runtime/Cargo.toml --target wasm32-unknown-unknown
 out=sdk/typescript/core/dist

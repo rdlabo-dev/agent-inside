@@ -24,7 +24,7 @@ For “What would dinner for four cost?”, the reviewer should reject a booking
 
 An estimate can support “It would cost ¥20,000.” It cannot support “I've changed your booking.”
 
-When actions are available, the harness checks answers based on estimates or missing tool evidence for false claims that a change was made this turn. This check omits the app instructions and current screen data used during generation and tool review. Ordinary read-only replies skip this extra review.
+When actions are available, the harness checks answers based on estimates or missing tool evidence for false claims that a change was made this turn. This check omits the app instructions and current screen data used during generation and tool review. Ordinary read-only replies skip this extra review. Answer review cannot enforce an output format. Use a schema for [structured replies](../README.md#models-and-structured-output).
 
 ## Human approval
 
@@ -32,7 +32,7 @@ A reviewer can be wrong. It cannot grant access or approve a write. The app show
 
 ## Execution
 
-The [runtime](../../runtime/BOUNDARIES.md) makes the same turn decisions in both languages. Each SDK handles model calls, tools and storage. External MCP clients run their own loops.
+The [runtime](../../runtime/BOUNDARIES.md) makes the same turn decisions in both languages. Each SDK handles model calls, tools and storage. The runtime suppresses duplicate reads and only accepts reviewed results as evidence. External MCP clients run their own loops.
 
 ## Trade-offs
 

@@ -200,4 +200,4 @@ receipt by action ID before offering a retry.
 - [Developer guide](docs/README.md)
 - [Models and structured output](docs/README.md#models-and-structured-output)
 - [MCP and authorization](docs/README.md#mcp-and-authorization)
-- [Build and test](BUILD.md)
+- [Build and test](CONTRIBUTING.md#build-and-check)

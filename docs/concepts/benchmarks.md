@@ -4,7 +4,7 @@ A customer corrects “blue” to “red”. The assistant reports the right sto
 
 ## Scripted checks
 
-[Promptfoo regressions](../../BUILD.md#scripted-regressions-and-playground) check the answer and the sequence of lookups separately.
+[Promptfoo regressions](../../CONTRIBUTING.md#scripted-regressions) check the answer and the sequence of lookups separately.
 
 | Case | Expected calls |
 | --- | --- |
@@ -24,8 +24,8 @@ Compare paired successes and regressions in `comparison.json`. Check token usage
 
 ### Reproduce a run
 
-Follow the [pinned setup](../../BUILD.md#performance-on-τ-bench-text-v1). Run `npm run benchmark` to preview targets, models and task counts. Only [live trials](../../BUILD.md#paid-comparison) incur model charges. Compare targets within one profile and keep the versions and trial logs.
+Follow the [pinned setup](../../benchmark/README.md). Run `npm run benchmark` to preview targets, models and task counts. Only [live trials](../../benchmark/README.md#paid-comparison) incur model charges. Compare targets within one profile and keep the versions and trial logs.
 
 ### Limits
 
-Only the simulator performs operations. The adapter exposes them as reads, so this comparison cannot measure human approval, recovery, authorization or answer review. Those paths have [separate tests](../../BUILD.md#approval-and-recovery).
+Only the simulator performs operations. The adapter exposes them as reads, so this comparison cannot measure human approval, recovery, authorization or answer review. Those paths have [separate tests](../../CONTRIBUTING.md#approval-and-recovery).
