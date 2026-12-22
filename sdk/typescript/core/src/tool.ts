@@ -149,6 +149,8 @@ function conflict(result: unknown) {
 function snapshot<T>(id: string, input: T) {
   const json = JSON.stringify([id, input], function (key, value) {
     const original = this[key];
+    // Optional object fields are absent on the wire. Array holes would become null.
+    if (original === undefined && !Array.isArray(this)) return undefined;
     if (
       original !== value ||
       (typeof value === 'number' && !Number.isFinite(value)) ||

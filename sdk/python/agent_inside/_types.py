@@ -32,3 +32,9 @@ class _RunOptions(TypedDict, total=False):
     files: Sequence[tuple[str, bytes]]
     instructions: str | None
     ephemeral: dict | None
+
+
+@dataclass
+class _Approval:
+    cancelled: Callable[[], bool]
+    claiming: bool = False

@@ -11,7 +11,22 @@ from pydantic import TypeAdapter, ValidationError
 
 from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import Limit, check_request, usage
-from ._types import Interrupt, Result, _RunOptions
+from ._types import Interrupt, Result, _Approval, _RunOptions
+
+
+def _unchanged(value, raw):
+    # Never invoke equality on a validator's arbitrary Python objects.
+    if type(value) is not type(raw):
+        return False
+    if type(raw) is list:
+        return len(value) == len(raw) and all(_unchanged(v, r) for v, r in zip(value, raw, strict=True))
+    if type(raw) is dict:
+        return (
+            len(value) == len(raw)
+            and all(type(k) is str for k in value)
+            and all(k in value and _unchanged(value[k], r) for k, r in raw.items())
+        )
+    return raw is None or (type(raw) in (bool, int, float, str) and value == raw)
 
 
 class _UnsupportedFiles(Exception):
@@ -165,9 +180,7 @@ class Agent:
                 raise _UnsupportedFiles
             if "tools" in kwargs:
                 kwargs.update(options)
-            check_request(
-                [args, kwargs], question_bytes=question_bytes, total=total, budget=token_budget, ensure_ascii=False
-            )
+            check_request([args, kwargs], question_bytes=question_bytes, total=total, budget=token_budget)
             if on_progress:
                 on_progress("generate" if "tools" in kwargs else "review")
             if files:
@@ -199,6 +212,10 @@ class Agent:
             if opening and self._names(context) != opening["tools"]:
                 raise PermissionError("Access denied")
             cmd = json.loads(turn.step(json.dumps(value, allow_nan=False)))
+            if "claim" in cmd:
+                cancelled = await save(cmd["save"], claiming=True)
+                value = {"saved": True, "now": now(), "cancelled": cancelled}
+                continue
             if "save" in cmd:
                 await save(cmd["save"])
             if "lookup" in cmd:
@@ -206,9 +223,6 @@ class Agent:
                 if not fn._allowed(context):
                     raise PermissionError("Access denied")
                 value = await fn._reconcile(context=context, action_id=cmd["actionId"])
-                continue
-            if "claim" in cmd:
-                value = {"saved": True, "now": now()}
                 continue
             if "empty" in cmd:
                 return Result("completed")
@@ -320,12 +334,18 @@ class Agent:
         if isinstance(value, dict) and "calls" in value:
             try:
                 (call,) = value["calls"]
-                # Validators can mutate nested values. Rust and the reviewer need the original proposal.
+                # Reject overflow (1e999) and non-JSON values before validators run.
+                json.dumps(call["args"], allow_nan=False)
+                # Validators can mutate nested values. Preserve the original for review.
                 parsed = visible[call["name"]].inputs.model_validate(deepcopy(call["args"]))
                 fields = []
                 for name, field in type(parsed).model_fields.items():
                     key = field.validation_alias or name
-                    if isinstance(key, str) and key in call["args"] and getattr(parsed, name) == call["args"][key]:
+                    if (
+                        isinstance(key, str)
+                        and key in call["args"]
+                        and _unchanged(getattr(parsed, name), call["args"][key])
+                    ):
                         fields.append(key)
                 return {"calls": [{"name": call["name"], "args": call["args"]}], "fields": fields}, parsed
             except (ValueError, TypeError, KeyError):
@@ -356,12 +376,17 @@ class _Thread:
             async with self._lock:
                 yield self._memory, save
 
-    async def _request(self, operation, context, **controls):
+    async def _request(self, operation, context, *, approval=None, **controls):
         async with self._row() as (saved, write):
 
-            async def save(value):
+            async def save(value, *, claiming=False):
+                if claiming:
+                    if approval.cancelled():
+                        raise asyncio.CancelledError
+                    approval.claiming = True
                 await write(value)
                 self._fresh = False
+                return claiming and approval.cancelled()
 
             names = self._agent._names(context)
             opening = {
@@ -392,7 +417,30 @@ class Thread(_Thread):
 class _ApprovalThread(_Thread):
     async def resume(self, *, action_id, approved, context=None):
         """Apply a human decision to the pending action identified by action_id."""
-        return await self._request({"op": "resume", "decision": {"actionId": action_id, "approved": approved}}, context)
+        operation = {"op": "resume", "decision": {"actionId": action_id, "approved": approved}}
+        if approved is not True:
+            return await self._request(operation, context)
+
+        # Deliver cancellation requested by a synchronous approval callback before dispatch.
+        await asyncio.sleep(0)
+        # Keep the lock and transaction in one task through the final receipt.
+        caller = asyncio.current_task()
+        baseline = caller.cancelling()
+        approval = _Approval(lambda: caller.cancelling() > baseline)
+        task = asyncio.create_task(self._request(operation, context, approval=approval))
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if not approval.claiming:
+                task.cancel()
+            while not task.done():
+                try:
+                    await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    continue
+            if not task.cancelled():
+                task.result()
+            raise
 
     async def restore(self, *, context=None):
         """Recover a saved action and reconcile an uncertain outcome before retrying."""

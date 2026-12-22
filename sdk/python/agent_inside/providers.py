@@ -31,6 +31,10 @@ def _chat_file(media, data, index):
     raise ValueError(f"Unsupported Chat Completions attachment: {media}")
 
 
+def _invalid_constant(token):
+    raise ValueError(token)
+
+
 def chat(create, *, model):
     """Adapt an async chat completion function for the selected model."""
     return _chat(create, model, openai=False)
@@ -59,9 +63,11 @@ def _chat(create, model, *, openai):
             if "call" not in entry:
                 continue
             ref = f"read{i}"
-            fn = {"name": entry["call"]["name"], "arguments": json.dumps(entry["call"]["args"])}
+            fn = {"name": entry["call"]["name"], "arguments": json.dumps(entry["call"]["args"], ensure_ascii=False)}
             rows.append({"role": "assistant", "tool_calls": [{"type": "function", "id": ref, "function": fn}]})
-            rows.append({"role": "tool", "tool_call_id": ref, "content": json.dumps(entry["result"])})
+            rows.append(
+                {"role": "tool", "tool_call_id": ref, "content": json.dumps(entry["result"], ensure_ascii=False)}
+            )
         return rows, user
 
     async def request(system, question, history, files, **options):
@@ -111,10 +117,14 @@ def _chat(create, model, *, openai):
             try:
                 return {
                     "calls": [
-                        {"name": c.function.name, "args": json.loads(c.function.arguments)} for c in reply.tool_calls
+                        {
+                            "name": c.function.name,
+                            "args": json.loads(c.function.arguments, parse_constant=_invalid_constant),
+                        }
+                        for c in reply.tool_calls
                     ]
                 }, tokens
-            except (json.JSONDecodeError, TypeError):
+            except (ValueError, TypeError):
                 return None, tokens
 
         async def review(
@@ -221,7 +231,7 @@ class _Gemini(ReviewAdapter):
         # Supply verified tool results without fabricating signed model turns.
         for row in history:
             if "call" in row:
-                parts.append(dict(text=json.dumps(row)))
+                parts.append(dict(text=json.dumps(row, ensure_ascii=False)))
         contents.append(dict(role="user", parts=parts))
         config.update(system_instruction=system, automatic_function_calling={"disable": True})
         payload = dict(model=self.model, contents=contents, config=config)

@@ -200,3 +200,28 @@ await assert.rejects(bad({}));
   };
   assert.deepEqual(await bookingTools.update({ guests: 3 }, { context }), { status: 'not_executed' });
 }
+
+{
+  const inputSchema = z.object({
+    guests: z.int(),
+    note: z.string().optional(),
+    tags: z.array(z.string().optional()).optional(),
+  });
+  const update = tool({
+    id: 'optional',
+    description: 'Change',
+    inputSchema,
+    outputSchema: z.number(),
+    preview: changes => ({ summary: 'Change?', revision: '1', changes }),
+    execute: args => args.guests,
+    reconcile: () => 'unknown',
+  });
+  const args = { guests: 4, note: undefined };
+  const { hash, preview } = await update(args, { preview: true });
+  assert.deepEqual(preview.changes, { guests: 4 });
+  assert.equal(await update({ guests: 4 }, { preview: true, hash }), 4);
+  const storage = { withLock: (_, work) => work(), load: () => undefined, save() {} };
+  const offer = await createAgent({ tools: { update }, storage, version: '1' }).run({ name: 'update', args });
+  assert.deepEqual(offer.interrupt.changes, preview.changes);
+  await assert.rejects(update({ guests: 4, tags: [undefined] }, { preview: true }), /JSON input/);
+}
