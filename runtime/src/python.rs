@@ -20,6 +20,11 @@ impl Turn {
     }
 
     #[staticmethod]
+    fn direct_catalog(input: &str) -> Option<String> {
+        super::catalog::catalog(input, true)
+    }
+
+    #[staticmethod]
     #[pyo3(name = "review_context")]
     fn py_review_context(input: &str) -> String {
         Self::review_context(input)

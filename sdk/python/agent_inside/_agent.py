@@ -36,12 +36,15 @@ class Agent:
         for fn in tools:
             name = fn.__name__
             self.tools[name] = fn
-            fact = {"name": name, "description": fn.__doc__}
+            fact = {"name": name}
+            if model is not None:
+                fact["description"] = fn.__doc__
             if hasattr(fn, "_prepare"):
                 self.actions[name] = fn
                 fact["estimate"] = fn.in_chat
             facts.append(fact)
-        catalog = Turn.catalog(json.dumps(facts))
+        build = Turn.direct_catalog if model is None else Turn.catalog
+        catalog = build(json.dumps(facts))
         if not catalog:
             raise ValueError("Duplicate tool name")
         self._catalog = {entry["name"]: entry for entry in json.loads(catalog)}

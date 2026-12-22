@@ -41,7 +41,7 @@ function resumeOperation({ actionId, approved }: Decision): Operation {
 
 export function runtime<C extends object>({ model, reviewer, tools = {}, storage, version }: Partial<AgentOptions<C>>) {
   const prepare = model && connect(model, reviewer);
-  const { catalog, actions } = indexTools(tools);
+  const { catalog, actions } = indexTools(tools, model === undefined);
   if (actions.size && (!storage || !version?.trim())) throw new TypeError('Actions need storage and a version');
 
   function action(name: string, context: C) {
