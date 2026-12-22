@@ -8,7 +8,9 @@ python -m pip install agent-inside==0.3.0
 
 ## Read
 
-Run `python lookup.py` without a model or credentials.
+Save this code as `lookup.py` and run `python lookup.py`. No model or credentials are required.
+
+<!-- quickstart -->
 
 ```python
 from agent_inside import tool
@@ -20,7 +22,8 @@ def tables(guests: int) -> list[str]:
         raise ValueError("Expected a positive guest count")
     return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
 
-print(tables(4))  # ["19:00", "20:00"]
+times = tables(4)
+print(", ".join(times))  # 19:00, 20:00
 ```
 
 ## Context and permissions

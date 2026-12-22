@@ -28,6 +28,8 @@ await agent.run('How many seats are in this photo?', {
 
 ## Request a typed reply
 
+Install Zod for this example with `npm install zod@^4.5.4`.
+
 Use `output` for the final model reply. The tool's result schema describes service data. For wide compatibility, use an object with required fields and no extra properties.
 
 ```ts

@@ -8,7 +8,9 @@ npm install @agent-inside/core@0.3.0 zod@^4.5.4
 
 ## Read
 
-Run `node lookup.mjs` without a model or credentials.
+Save this code as `lookup.mjs` and run `node lookup.mjs`. No model or credentials are required.
+
+<!-- quickstart -->
 
 ```js
 import { tool } from '@agent-inside/core'
@@ -21,7 +23,8 @@ const tables = tool({
   outputSchema: z.array(z.string()),
   execute: ({ guests }) => guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
 })
-console.log(await tables({ guests: 4 })) // ['19:00', '20:00']
+const times = await tables({ guests: 4 })
+console.log(times.join(', ')) // 19:00, 20:00
 ```
 
 ## Context and permissions
