@@ -135,7 +135,10 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
               };
             return { finishReason: 'completed', text: cmd.complete, ...(output !== undefined && { output }) };
           }
-          if ('stop' in cmd) return { finishReason: cmd.stop, text: null };
+          if ('stop' in cmd) {
+            const { stop, limitReason } = cmd;
+            return { finishReason: stop, text: null, ...(limitReason && { limitReason }) };
+          }
           if ('read' in cmd) {
             onProgress?.('read');
             signal?.throwIfAborted();

@@ -305,7 +305,7 @@ class Agent[S: _Thread]:
                     output=output,
                 )
             if "stop" in cmd:
-                return Result(cmd["stop"])
+                return Result(cmd["stop"], limit_reason=cmd.get("limitReason"))
             if "read" in cmd:
                 if on_progress:
                     on_progress("read")

@@ -26,6 +26,7 @@ fn valid_tokens(value: f64) -> bool {
 
 const LIMIT: usize = 16 * 1024;
 const REQUEST_LIMIT: usize = 4 * LIMIT;
+const REQUEST_SIZE: &str = "request_size";
 
 fn call_name(call: &Value) -> Option<&str> {
     call["args"].as_object()?;
@@ -141,7 +142,7 @@ impl Turn {
         budget: Option<f64>,
     ) -> Option<String> {
         if question_bytes > LIMIT || request_bytes > REQUEST_LIMIT {
-            return Some("request_size".into());
+            return Some(REQUEST_SIZE.into());
         }
         let cap = budget?;
         if !valid_tokens(cap) || !used.is_some_and(|spent| valid_tokens(spent) && spent < cap) {
@@ -359,7 +360,7 @@ impl Turn {
         // Host instructions share the request budget. Keep dynamic context bounded independently.
         let bytes = raw.to_string().len();
         if bytes > REQUEST_LIMIT {
-            return json!({"stop":"limit"});
+            return json!({"stop":"limit","limitReason":REQUEST_SIZE});
         }
         if bytes > LIMIT {
             let mut context = raw.clone();

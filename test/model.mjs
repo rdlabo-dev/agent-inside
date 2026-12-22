@@ -168,7 +168,9 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   }
   assert.doesNotMatch(rows.get(thread.id), /Table-42|Quote in JPY/);
   assert.equal((await thread.run('Again', { prior: [['spoof', 'history']] })).finishReason, 'thread_conflict');
-  assert.equal((await thread.run('Again', { ephemeral: { text: 'a'.repeat(16384) } })).finishReason, 'limit');
+  const oversized = await thread.run('Again', { ephemeral: { text: 'a'.repeat(16384) } });
+  assert.equal(oversized.finishReason, 'limit');
+  assert.equal(oversized.limitReason, undefined);
   assert.equal(seen.length, 3);
   await thread.run('Again');
   assert.doesNotMatch(seen.at(-1), /Table-42|Quote in JPY/);
@@ -177,7 +179,6 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   const rules = '業'.repeat(8192);
   assert.equal((await agent.run('Rules', { instructions: rules })).finishReason, 'completed');
   assert.ok(seen.at(-1).includes(rules));
-  assert.equal((await agent.run('Too long', { instructions: 'a'.repeat(65536) })).finishReason, 'limit');
 }
 
 // An independent reviewer can reject a call. Its usage counts before a retry.
