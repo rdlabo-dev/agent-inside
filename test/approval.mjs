@@ -267,3 +267,52 @@ for (const during of ['load', 'claim', 'execute']) {
   assert.equal((await session.restore()).finishReason, 'outcome_unknown');
   assert.equal(attempts, 0);
 }
+
+// A target bound by the app need not be a model argument. Candidates alone do not bind it.
+for (const selected of [true, false]) {
+  const ephemeral = selected ? { selected: 'A' } : { candidates: ['A', 'B'] };
+  let proposed = false;
+  let checked = false;
+  let previews = 0;
+  const session = createAgent({
+    ...options,
+    tools: {
+      change: tool({
+        description: 'Reserve the selected seat',
+        inputSchema: z.strictObject({}),
+        outputSchema: z.string(),
+        preview() {
+          previews++;
+          return { revision: '1', summary: 'Reserve A?', changes: { seat: 'A' } };
+        },
+        execute: () => assert.fail('Human approval is still required'),
+        reconcile: () => 'unknown',
+      }),
+    },
+    model: {
+      async doGenerate() {
+        if (proposed) return { content: [{ type: 'text', text: 'Which seat?' }] };
+        proposed = true;
+        return { content: [{ type: 'tool-call', toolName: 'change', input: '{}' }] };
+      },
+    },
+    reviewer: {
+      async doGenerate({ prompt }) {
+        const { proposal, question } = JSON.parse(prompt[1].content[0].text);
+        if (proposal.name) {
+          checked = true;
+          assert.deepEqual(proposal.args, {});
+          assert.ok(question.includes(JSON.stringify(ephemeral)));
+          assert.match(prompt[0].content, /approval/i);
+          assert.match(prompt[0].content, /candidates/i);
+          if (!selected) return { content: [{ type: 'text', text: 'intent' }] };
+        }
+        return { content: [{ type: 'text', text: 'accept' }] };
+      },
+    },
+  });
+  const result = await session.run('Reserve it', { ephemeral });
+  assert.ok(checked);
+  assert.equal(previews, selected ? 1 : 0);
+  assert.equal(result.finishReason, selected ? 'interrupted' : 'completed');
+}
