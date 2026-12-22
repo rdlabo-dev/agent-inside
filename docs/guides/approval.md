@@ -5,12 +5,9 @@
 | How you call the action | What happens |
 | --- | --- |
 | Direct call | The handler runs immediately. Your app collects any required approval first. |
-| Direct call with preview mode | A missing or mismatched hash returns a preview. A match runs the handler without another preview. |
-| Agent or MCP | The SDK saves an offer. Your app asks the guest to decide. The SDK checks the terms again on approval. |
+| Form, chat or MCP | The SDK saves an offer and checks its terms again when the guest approves it. |
 
-The SDK computes `hash` by applying SHA-256 to the JSON array `[toolId, normalizedInput]` after input validation.
-
-A form that calls `agent.run(proposal)` uses thread approval even without a model.
+Use [TypeScript](../typescript/approval.md#request-approval-from-a-form) or [Python](../python/approval.md#request-approval-from-a-form) to request approval from an existing form without a model.
 
 ## Thread approval
 
@@ -37,8 +34,7 @@ For “Cancel only if I get a full refund”, proceed only if the preview confir
 
 Suppose the price for four rises from ¥20,000 to ¥22,000 while the guest is deciding.
 
-- **Thread approval.** The SDK repeats the preview and compares the revision, summary, changes and warnings. Show the new offer and ask again with its new action ID.
-- **Direct preview.** Your service checks the approved revision at commit. If the terms changed, show a fresh quote and ask again.
+The SDK repeats the preview and compares the revision, summary, changes and warnings. Show the new offer and ask again with its new action ID.
 
 [TypeScript implementation](../typescript/approval.md) · [Python implementation](../python/approval.md)
 

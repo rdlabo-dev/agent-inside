@@ -55,10 +55,6 @@ impl Turn {
         catalog::catalog(input, true)
     }
 
-    pub fn public_preview(input: &str) -> Option<String> {
-        thread::public_preview(input)
-    }
-
     // Bindings retain the answer count before projecting the first answer.
     pub fn review_choice(input: &str) -> Option<String> {
         let answer: Value = serde_json::from_str(input).ok()?;

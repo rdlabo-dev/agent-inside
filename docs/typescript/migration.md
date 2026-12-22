@@ -1,12 +1,20 @@
 # Migration · TypeScript
 
+## Migrate direct previews
+
+Direct action calls now reject `preview: true` and `hash` before executing, even when an option is false or empty. Keep the preview callback on the tool. Simply dropping the options would execute the change immediately.
+
+1. Register the action with a receipt lookup (`reconcile`), durable `storage` and a contract `version`. [Submit the form](approval.md#request-approval-from-a-form) with `run` without a model.
+2. Discard outstanding hashes. Show a fresh offer and [resume the saved thread](approval.md#confirm-or-decline) with its `actionId` and the guest’s decision. Offers expire after 15 minutes.
+3. Use the public receipt for confirmation. Read any additional details from the authorized service. Ordinary direct calls still return the validated handler result and require no thread storage.
+
 ## Changes since 0.3.0
 
 Give every action using `preview` or `previewInChat` a stable `id`, for example `tool({ ...options, id: 'booking.update' })`. Reads can omit it. All supplied IDs must be unique within an agent or MCP server. Keep the existing tool name.
 
 Before deploying, [check pending approvals and writes](../guides/recovery.md#switch-traffic-safely). If a stored offer or claimed write lacks the original tool ID, resuming returns `thread_conflict`. Check the original service by action ID before retrying a write.
 
-Keep `reconcile` and storage for agents and MCP. Calling the tool directly is optional and executes immediately by default. A shared handler must account for missing `revision` and `actionId` on [direct calls](approval.md#define-an-action).
+Keep `reconcile` and storage for agents and MCP. Calling the tool directly is optional and executes immediately. A shared handler must account for missing `revision` and `actionId` on [direct calls](approval.md#define-an-action).
 
 Check schema transforms on agent and MCP actions. Return plain JSON data, including when a transform previously returned a class instance.
 
@@ -34,7 +42,7 @@ Register changes alongside reads in `tools`. Each agent action needs a preview a
 
 Remove `kind: ToolKind.Action` and `approval`. Use `result.actionId` when `result.interrupt` is present. Pass that ID to `resume` as `actionId` in place of `interruptId`. In execution and receipt lookup, `actionId` replaces `idempotencyKey`. Use `revision` in place of `expectedVersion` when committing.
 
-[Reopen the thread](approval.md#from-a-question-to-a-confirmed-change) to confirm or recover a change. Never replay a 0.2 decision against a 0.3 action.
+[Reopen the thread](approval.md#confirm-or-decline) to confirm or recover a change. Never replay a 0.2 decision against a 0.3 action.
 
 ### Other changes
 

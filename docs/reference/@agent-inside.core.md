@@ -579,7 +579,7 @@ Use `run(question)` for one turn, `thread().run(question)` for conversation, or 
 function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(options: Writer<I, O, C>): Action<C, I, O>;
 ```
 
-Define a change with a stable id. Direct calls execute unless the host sets preview: true.
+Define a change with a stable id. Direct calls execute immediately. Use agent.run for approval.
 Use `preview` for human confirmation only, or `previewInChat` when the model may see an estimate.
 Check the revision in `execute` and reconcile uncertain writes by actionId using `reconcile`.
 

@@ -77,7 +77,7 @@ async def edit_draft():
         "Add two guests", ephemeral={"guests": 2}, output=update.inputs
     )
     assert draft.output.guests == 4
-    edited = {**draft.output.model_dump(), "guests": 3}
+    edited = draft.output.model_dump()
     rows, writes = {}, []
 
     @asynccontextmanager
@@ -98,7 +98,16 @@ async def edit_draft():
 
     context = SimpleNamespace(can_change=True, current=lambda: (1, 2), change=change)
     options = dict(tools=booking_tools, storage=storage, version="1")
-    offer = await Agent(**options).run({"name": "update", "args": edited}, context=context)
+    actions = Agent(**options)
+    first = await actions.run({"name": "update", "args": edited}, context=context)
+    original = actions.thread(id=first.thread_id)
+    declined = await original.resume(action_id=first.action_id, approved=False, context=context)
+    assert declined.action_status == "declined"
+    edited["guests"] = 3
+    offer = await actions.run({"name": "update", "args": edited}, context=context)
+    assert offer.action_id != first.action_id
+    stale = await original.resume(action_id=first.action_id, approved=True, context=context)
+    assert stale.finish_reason == "thread_conflict"
     assert offer.action_id
     assert offer.interrupt.preview["changes"]["guests"] == {"before": 2, "after": 3}
     reopened = Agent(**options).thread(id=offer.thread_id)
@@ -119,12 +128,10 @@ async def edit_draft():
 
     context.approval = SimpleNamespace(revision="1", action_id="form-42")
     context.change = save
-    quote = await update(4, context=context, preview=True)
-    assert writes == [3]
-    assert (await update(4, context=context, preview=True, hash=quote["hash"]))["text"] == "Saved"
+    assert (await update(4, context=context))["text"] == "Saved"
     assert writes == [3, 4]
     context.change = lambda *_: {"status": "version_conflict", "private": "hidden"}
-    assert await update(4, context=context, preview=True, hash=quote["hash"]) == {"status": "not_executed"}
+    assert await update(4, context=context) == {"status": "not_executed"}
 
 
 asyncio.run(edit_draft())
@@ -154,22 +161,25 @@ async def direct_change():
     assert not writes
 
     ctx.allowed = True
-    offer = await change(4, context=ctx, preview=True)
-    assert offer["preview"] == {"summary": "Change?", "changes": {"guests": 4}}
-    options = {"context": ctx, "preview": True, "hash": offer["hash"]}
-    assert (await change(5, **options))["hash"] != offer["hash"]
+    for legacy in ({"preview": True}, {"preview": False}, {"hash": None}, {"preview": True, "hash": "old"}):
+        try:
+            await change(4, context=ctx, **legacy)
+        except TypeError as error:
+            assert "preview" in str(error) or "hash" in str(error)
+        else:
+            raise AssertionError("Legacy approval accepted")
     for value, allowed, error in [(99, True, ValueError), ("4", True, ValueError), (4, False, PermissionError)]:
         ctx.allowed = allowed
         try:
-            await change(value, **options)
+            await change(value, context=ctx)
         except error:
             pass
         else:
             raise AssertionError("Invalid write")
     assert not writes
     ctx.allowed = True
-    assert await change(4, **options) == await change(4, context=ctx) == 4
-    assert previews == [4, 5] and writes == [4, 4]
+    assert await change(4, context=ctx) == 4
+    assert not previews and writes == [4]
     try:
         await change(0, context=ctx)
     except ValueError:
@@ -201,34 +211,6 @@ else:
     raise AssertionError("Duplicate IDs registered")
 
 
-async def ordered_change():
-    writes = []
-
-    def quote(items, *, context):
-        return {"summary": next(iter(items)), "changes": items, "revision": "1"}
-
-    @tool(id="order.first", preview=quote)
-    def change(items: dict) -> str:
-        writes.append(next(iter(items)))
-        return writes[-1]
-
-    offer = await change({"B": 2, "A": 1}, preview=True)
-    result = await change({"A": 1, "B": 2}, preview=True, hash=offer["hash"])
-    assert result == offer["preview"]["summary"] == "A"
-    numeric = await change({"1": 2}, preview=True)
-    for items in ({1: 2}, {"nested": [{1: 2}]}, {"nested": (1, 2)}):
-        try:
-            await change(items, preview=True, hash=numeric["hash"])
-        except TypeError:
-            pass
-        else:
-            raise AssertionError("Lossy input accepted")
-    assert writes == ["A"]
-
-
-asyncio.run(ordered_change())
-
-
 @tool()
 def default_count(
     adults: Annotated[int, Field(default=2)],
@@ -248,19 +230,6 @@ except TypeError as error:
     assert "context" in str(error)
 else:
     raise AssertionError("Missing required context")
-
-
-@tool(id="empty", preview=lambda **_: {"summary": " ", "changes": {}, "revision": "1"})
-def empty() -> int:
-    raise AssertionError("Empty preview executed")
-
-
-try:
-    asyncio.run(empty(preview=True))
-except ValueError:
-    pass
-else:
-    raise AssertionError("Empty preview accepted")
 
 
 class Party(BaseModel):

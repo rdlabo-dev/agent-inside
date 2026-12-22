@@ -56,7 +56,7 @@ Result(finish_reason: str, text: str | None = None, thread_id: str | None = None
 
 ### `tool`
 
-Wrap a read or change. Direct changes execute unless the host sets preview=True.
+Wrap a read or change. Direct changes execute immediately. Use Agent.run for approval.
 
 ```text
 tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile=None)

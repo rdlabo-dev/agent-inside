@@ -62,10 +62,18 @@ await assert.rejects(bad({}));
     () => createAgent({ ...options, tools: { ...bookingTools, preview_update: tables } }),
     /Duplicate tool name/,
   );
-  const submitted = createAgent({ ...options, model: undefined }).run({ name: 'update', args: edited }, { context });
+  const actions = createAgent({ ...options, model: undefined });
+  const first = await actions.run({ name: 'update', args: draft.output }, { context });
+  const original = actions.thread({ id: first.threadId });
+  const declined = await original.resume({ actionId: first.actionId, approved: false }, { context });
+  assert.equal(declined.actionStatus, 'declined');
+  const submitted = actions.run({ name: 'update', args: edited }, { context });
   edited.guests = 4; // The form stays editable while storage is loading.
   const offer = await submitted;
   assert.ok(offer.actionId);
+  assert.notEqual(offer.actionId, first.actionId);
+  const stale = await original.resume({ actionId: first.actionId, approved: true }, { context });
+  assert.equal(stale.finishReason, 'thread_conflict');
   assert.deepEqual(offer.interrupt.changes.guests, { before: 2, after: 3 });
   const replacement = tool({
     id: 'booking.other',
@@ -106,10 +114,7 @@ await assert.rejects(bad({}));
       return { status: 'completed', text: 'Saved' };
     },
   };
-  const submit = hash => bookingTools.update({ guests: 4 }, { context: form, preview: true, hash });
-  const quote = await submit();
-  assert.deepEqual(writes, [3]);
-  assert.equal((await submit(quote.hash)).text, 'Saved');
+  assert.equal((await bookingTools.update({ guests: 4 }, { context: form })).text, 'Saved');
   assert.deepEqual(writes, [3, 4]);
 }
 
@@ -139,34 +144,27 @@ await assert.rejects(bad({}));
     reconcile: () => 'unknown',
     inputSchema: z.object({}).transform(() => new PrivateInput()),
   });
-  await assert.rejects(opaque({}, { context: { allowed: true }, preview: true }), /JSON input/);
   const agent = createAgent({
     tools: { opaque },
     storage: { withLock: (_, work) => work(), load: () => undefined, save: () => assert.fail('Invalid input saved') },
     version: '1',
   });
   await assert.rejects(agent.run({ name: 'opaque', args: {} }, { context: { allowed: true } }), /JSON input/);
-  const blank = tool({ ...definition, id: 'blank', preview: () => ({ revision: '1', summary: ' ', changes: {} }) });
-  await assert.rejects(blank({ guests: '4' }, { context: { allowed: true }, preview: true }), /preview/);
   assert.throws(() => tool(definition), /id/);
   const update = tool({ ...definition, id: 'booking.update' });
   const context = { allowed: true };
   const input = { guests: '4' };
-  const options = { context, preview: true };
-  const { preview, hash } = await update({ guests: ' 4 ' }, options);
-  assert.deepEqual(preview, { summary: 'Change?', changes: input });
-  assert.notEqual((await update({ guests: '5' }, { ...options, hash })).hash, hash);
-  assert.notEqual((await tool({ ...definition, id: 'other' })(input, { ...options, hash })).hash, hash);
-  await assert.rejects(update(input, { context, hash }));
+  for (const legacy of [{ preview: true }, { preview: false }, { hash: undefined }, { preview: true, hash: 'old' }]) {
+    await assert.rejects(update(input, { context, ...legacy }), /preview|hash/);
+  }
   await assert.rejects(update({ guests: 4 }, { context }));
   context.allowed = false;
-  await assert.rejects(update(input, { ...options, hash }), /Access denied/);
+  await assert.rejects(update(input, { context }), /Access denied/);
   assert.deepEqual(writes, []);
   context.allowed = true;
-  assert.equal(await update(input, { ...options, hash }), '4');
-  assert.equal(await update(input, { context }), '4');
-  assert.equal(previews, 3);
-  assert.deepEqual(writes, ['4', '4']);
+  assert.equal(await update({ guests: ' 4 ' }, { context }), '4');
+  assert.equal(previews, 0);
+  assert.deepEqual(writes, ['4']);
   await assert.rejects(update({ guests: 'bad' }, { context }));
   assert.throws(() => createAgent({ model: {}, tools: { update } }), /receipt/);
   assert.throws(
@@ -205,7 +203,7 @@ await assert.rejects(bad({}));
   const inputSchema = z.object({
     guests: z.int(),
     note: z.string().optional(),
-    tags: z.array(z.string().optional()).optional(),
+    tags: z.array(z.string().transform(() => undefined)).optional(),
   });
   const update = tool({
     id: 'optional',
@@ -217,11 +215,9 @@ await assert.rejects(bad({}));
     reconcile: () => 'unknown',
   });
   const args = { guests: 4, note: undefined };
-  const { hash, preview } = await update(args, { preview: true });
-  assert.deepEqual(preview.changes, { guests: 4 });
-  assert.equal(await update({ guests: 4 }, { preview: true, hash }), 4);
   const storage = { withLock: (_, work) => work(), load: () => undefined, save() {} };
-  const offer = await createAgent({ tools: { update }, storage, version: '1' }).run({ name: 'update', args });
-  assert.deepEqual(offer.interrupt.changes, preview.changes);
-  await assert.rejects(update({ guests: 4, tags: [undefined] }, { preview: true }), /JSON input/);
+  const agent = createAgent({ tools: { update }, storage, version: '1' });
+  const offer = await agent.run({ name: 'update', args });
+  assert.deepEqual(offer.interrupt.changes, { guests: 4 });
+  await assert.rejects(agent.run({ name: 'update', args: { guests: 4, tags: ['invalid'] } }), /JSON input/);
 }
