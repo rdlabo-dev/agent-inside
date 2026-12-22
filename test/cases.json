@@ -8,7 +8,7 @@
   },
   {
     "question": "How many bottles are available in the shop?",
-    "steps": [["warehouse", {}], "intent", ["warehouse", {}], "intent", ["warehouse", {}], "Cannot verify shop stock."],
+    "steps": [["warehouse", {}], "intent", ["warehouse", {}], "intent", ["warehouse", {}], "$answerOnly"],
     "text": "Cannot verify shop stock.",
     "calls": []
   },

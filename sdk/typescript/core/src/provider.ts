@@ -80,6 +80,8 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
           schema: jsonSchema(output, 'input') as JSONSchema7,
         };
       }
+      // The turn reviews one proposal at a time. Ask OpenAI to emit at most one.
+      if (visible.size) options.providerOptions = { openai: { parallelToolCalls: false } };
       options.tools = [...visible].map(([name, tool]) => ({
         type: 'function',
         name,

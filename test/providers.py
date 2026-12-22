@@ -56,6 +56,7 @@ async def main():
             candidate = dict(content=dict(role="model", parts=[part]), finishReason="STOP")
             return httpx2.Response(200, json=dict(candidates=[candidate], usageMetadata=dict(totalTokenCount=3)))
         assert path == "/custom/chat/completions" and body["model"] == "gpt-4.1"
+        assert body.get("parallel_tool_calls") is (False if body.get("tools") else None)
         if "response_format" in body:
             fmt = body["response_format"]
             assert fmt["type"] == "json_schema"

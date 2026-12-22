@@ -12,6 +12,7 @@
     "build": "nest build",
     "build:inventory": "tsc -p tsconfig.inventory.json",
     "test": "npm run build && node test/lambda.mjs",
+    "test:threads": "ENABLE_INVENTORY=1 node test/threads.mjs",
     "test:inventory": "npm run build:inventory && ENABLE_INVENTORY=1 node test/lambda.mjs",
     "deploy": "npm run build && serverless deploy",
     "start": "nest start",
@@ -31,6 +32,8 @@
     "@nestjs/cli": "^12.0.0",
     "@types/aws-lambda": "^8.10.160",
     "@types/node": "^26.0.0",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
     "serverless": "4.49.0",
     "typescript": "^6.0.2"
   },

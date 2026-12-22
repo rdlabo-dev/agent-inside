@@ -1,6 +1,6 @@
 # Agent Inside developer guide
 
-Start with one existing lookup. Use it in your app, in chat or over MCP.
+This guide covers the 0.3 API. Start with one existing lookup. Use it in your app, in chat or over MCP.
 
 ## Guides by language
 
@@ -22,6 +22,10 @@ Expose selected tools and verify callers in [TypeScript](typescript/mcp.md) or [
 ## Compare chat and MCP offline
 
 Try the [Playground](../playground/README.md) or run the [TypeScript](typescript/README.md#compare-chat-and-mcp-offline) or [Python](python/README.md#compare-chat-and-mcp-offline) example from source. Change the price in one function and compare all three results.
+
+## Continue a conversation
+
+[Choose a conversation lifetime](concepts/agent-loop.md#choose-a-conversation-lifetime) for a single request, existing app history or a thread shared across instances.
 
 ## Concepts
 

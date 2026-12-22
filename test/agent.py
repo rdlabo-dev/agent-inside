@@ -48,7 +48,10 @@ async def check(case):
         step = case["steps"].pop(0)
         assert messages[1]["content"] == case["question"]
         assert "privateNote" not in json.dumps(messages)
-        if tools:
+        if step == "$answerOnly":
+            assert not tools
+            step = case["text"]
+        elif tools:
             assert any(t["function"]["name"] == "booking" for t in tools) == context.allowed
             definition = next(t["function"] for t in tools if t["function"]["name"] == "tables")
             assert "totalJPY" in definition["description"]

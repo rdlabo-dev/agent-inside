@@ -32,6 +32,10 @@ def _chat_file(media, data, index):
 
 
 def chat(create, *, model):
+    return _chat(create, model, openai=False)
+
+
+def _chat(create, model, *, openai):
     def messages(system, question, history):
         rows = [{"role": "system", "content": system}]
         for entry in history:
@@ -87,6 +91,8 @@ def chat(create, *, model):
                 for name, spec in tools.items()
             ]
             options = {"tools": functions} if functions else {}
+            if functions and openai:
+                options["parallel_tool_calls"] = False
             if output:
                 options["response_format"] = {
                     "type": "json_schema",
@@ -156,7 +162,7 @@ def create_openai(client):
 
     class OpenAI:
         def __call__(self, model: str):
-            return chat(client.chat.completions.create, model=model)
+            return _chat(client.chat.completions.create, model, openai=True)
 
         def decision_model(self, model: str):
             return decision(client.decisions, model=model)

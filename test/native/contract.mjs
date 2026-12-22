@@ -93,3 +93,9 @@ assert.deepEqual(evidence.history, [
   { call: estimate, result: { summary: quote.terms.summary, changes: quote.terms.changes } },
 ]);
 assert.ok(evidence.screen.includes('guests'));
+
+// A provider cannot reopen dispatch by ignoring the request for an answer only.
+const proposal = { calls: [call] };
+const rejected = replay(open, proposal, 'intent', proposal, 'intent', proposal, proposal);
+assert.equal(rejected.at(-2).answerOnly, true);
+assert.deepEqual(rejected.at(-1), { stop: 'error' });

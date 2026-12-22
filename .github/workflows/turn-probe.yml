@@ -14,6 +14,14 @@ jobs:
     name: Standalone SDK and Playground
     timeout-minutes: 25
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: inventory
+        ports:
+          - 5432/tcp
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v5
         with:
@@ -62,3 +70,10 @@ jobs:
           node-version: 26
       - run: npm ci --ignore-scripts && npm test && npm run test:inventory
         working-directory: examples/typescript/serverless-nestjs
+      - name: Verify cross-instance threads
+        working-directory: examples/typescript/serverless-nestjs
+        env:
+          DEMO_DATABASE_URL: postgres://postgres:inventory@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+        run: |
+          psql "$DEMO_DATABASE_URL" -v ON_ERROR_STOP=1 -f threads.sql
+          npm run test:threads
