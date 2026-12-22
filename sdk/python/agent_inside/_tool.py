@@ -55,7 +55,7 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
                 continue
             if param.kind not in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.KEYWORD_ONLY):
                 raise TypeError("Expected named arguments")
-            fields[name] = (hints[name], ... if param.default is Parameter.empty else param.default)
+            fields[name] = hints[name] if param.default is Parameter.empty else (hints[name], param.default)
         inputs = create_model(
             fn.__name__, __config__=ConfigDict(strict=True, extra="forbid", validate_default=True), **fields
         )
@@ -73,6 +73,12 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
 
         async def finish(value, context):
             return validate(await value, context)
+
+        def direct_context(kwargs):
+            default = params["context"].default if "context" in params else None
+            if default is Parameter.empty and "context" not in kwargs:
+                raise TypeError("Missing required context")
+            return kwargs.pop("context", default)
 
         def arguments(args, *, direct=False):
             data = inputs.model_validate(args, by_name=True, by_alias=False) if direct else inputs.model_validate(args)
@@ -131,7 +137,7 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
             async def action(*args, preview=False, hash=None, **kwargs):
                 if type(preview) is not bool or (hash is not None and (not preview or not isinstance(hash, str))):
                     raise TypeError("Expected preview=True with a hash")
-                context = kwargs.pop("context", None)
+                context = direct_context(kwargs)
                 if not allowed(context):
                     raise PermissionError("Access denied")
                 if "action_id" in kwargs or "revision" in kwargs:
@@ -164,11 +170,8 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
 
         @wraps(fn)
         def call(*args, **kwargs):
-            context = kwargs.pop("context", None) if "context" not in params else None
-            bound = sig.bind(*args, **kwargs)
-            if "context" in params and params["context"].default is not Parameter.empty:
-                context = params["context"].default
-            context = bound.arguments.pop("context", context)
+            context = direct_context(kwargs)
+            bound = sig.bind_partial(*args, **kwargs)
             return execute(arguments(bound.arguments, direct=True), context)
 
         async def invoke(args, context):

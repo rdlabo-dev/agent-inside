@@ -230,11 +230,24 @@ asyncio.run(ordered_change())
 
 
 @tool()
-def default_count(count: int = Field(default_factory=lambda: 3)) -> int:
-    return count
+def default_count(
+    adults: Annotated[int, Field(default=2)],
+    children: Annotated[int, Field(default_factory=lambda: 1)],
+    guests: int = Field(default_factory=lambda: 3),
+    *,
+    context,
+) -> list[int]:
+    return [adults, children, guests]
 
 
-assert default_count() == 3
+assert default_count(context=ctx) == [2, 1, 3]
+assert default_count.inputs.model_json_schema()["properties"]["adults"]["default"] == 2
+try:
+    default_count()
+except TypeError as error:
+    assert "context" in str(error)
+else:
+    raise AssertionError("Missing required context")
 
 
 @tool(id="empty", preview=lambda **_: {"summary": " ", "changes": {}, "revision": "1"})
