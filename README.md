@@ -32,14 +32,9 @@ keeps the booking unchanged and requires [fresh approval](docs/guides/approval.m
 | MCP support | Client | Client & server | Client & server | Server |
 | Tool authorization across chat and MCP | — | — | [FGA](https://mastra.ai/docs/auth/fga) (EE) | `enabled` |
 | Model review of intent before chat tool calls | — | — | — | ✅ |
-| Built-in tool approval | [Chat](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling#tool-execution-approval) | — | Chat | App, Chat, MCP |
+| Built-in tool approval | [Chat](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling#tool-execution-approval) | — | Chat | Form, Chat, MCP |
 | Reapproval on preview changes | — | — | — | ✅ |
 | License | [Apache 2.0](https://github.com/vercel/ai/blob/main/LICENSE) | [Apache 2.0 / MIT](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/LICENSE) | [Apache 2.0 + EE](https://mastra.ai/docs/license#distributing-mastra-in-your-product) | [MIT](LICENSE) |
-
-Tool approval means the SDK pauses execution for a human decision.
-**App** uses `agent.run(proposal)` from a form without a model. **Chat** covers
-model-proposed calls and **MCP** covers server-side calls. Direct calls to
-Agent Inside actions run immediately by default.
 
 Some MCP SDK contributions remain under MIT. Mastra’s fine-grained
 authorization (FGA) requires an Enterprise Edition (EE) license in production.
