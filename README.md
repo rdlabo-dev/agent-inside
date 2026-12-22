@@ -48,7 +48,7 @@ Your service checks access and the approved `revision` when it saves.
 Use the action ID to find the booking if the reply gets lost.
 [See how the integrations fit together](docs/concepts/approval.md).
 
-## Define one tool. Use it in your app, chat and MCP.
+## Define one tool. Use it directly, through an agent or over MCP.
 
 [Try it without an API key](docs/README.md#compare-chat-and-mcp-offline).
 In the offline example, change `19:00` to `19:30` in `tables`. All three pick up the new time.
@@ -70,14 +70,13 @@ export const tables = tool({
 
 const tools = { tables };
 export const agent = createAgent({ model, tools });
+
+// MCP
 export const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
 ```
 
-| Caller | Find a table for four |
-| --- | --- |
-| Your app | `await tables({ guests: 4 })` |
-| In-app chat | `await agent.run('A table for four tonight?')` |
-| Connected MCP client | `await client.callTool({ name: 'tables', arguments: { guests: 4 } })` |
+- **Call the function directly** — `await tables({ guests: 4 })`
+- **Ask the agent** — `await agent.run('A table for four tonight?')`
 
 ### Python
 
@@ -94,16 +93,15 @@ def tables(guests: int) -> list[str]:
 
 tools = [tables]
 agent = Agent(model, tools=tools)
+
+# MCP
 app = create_mcp_server(
     "restaurant", version="1.0.0", tools=tools, allowed_hosts=["booking.example.com"],
 )
 ```
 
-| Caller | Find a table for four |
-| --- | --- |
-| Your app | `tables(4)` |
-| In-app chat | `await agent.run("A table for four tonight?")` |
-| Connected MCP client | `await client.call_tool("tables", {"guests": 4})` |
+- **Call the function directly** — `tables(4)`
+- **Ask the agent** — `await agent.run("A table for four tonight?")`
 
 These examples assume a public venue and a configured model. Authenticate requests before serving MCP.
 
