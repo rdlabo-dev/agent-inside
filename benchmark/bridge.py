@@ -127,4 +127,6 @@ def register():
 
         assertions.DEFAULT_LLM_NL_ASSERTIONS = MODEL
         assertions.DEFAULT_LLM_NL_ASSERTIONS_ARGS = LUNA_ARGS
-    registry.register_agent_factory(Harness, os.environ["INSIDE_TAU_TARGET"])
+    target = os.environ["INSIDE_TAU_TARGET"]
+    if target != "llm_agent":
+        registry.register_agent_factory(Harness, target)

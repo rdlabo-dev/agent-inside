@@ -73,6 +73,8 @@ with TemporaryDirectory() as folder:
     assert first["usage"]["prompt_tokens"] == 10 and first["usage"]["completion_tokens"] == 2
     assert first["seconds"] > 0 and retry["usage"]["prompt_tokens"] == 40
     saved = SimpleNamespace(
-        trials=[], summary=SimpleNamespace(error_trials=0, missing_trials=0, unscored_trials=0, complete=True, score=0)
+        trials=[],
+        requested=None,
+        summary=SimpleNamespace(error_trials=0, missing_trials=0, unscored_trials=0, complete=True, score=0),
     )
     assert report(Path(folder), saved, saved)["agent_totals"] is None

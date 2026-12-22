@@ -88,27 +88,35 @@ The default dry run prints the resolved models and task counts without calling a
 
 All Luna calls use Chat Completions with `reasoning_effort: none` for tool support. The model ID is an alias, so compare targets within the same run. The development worker overrides the pinned assertion model locally. Final verification inherits the released simulator and judges. Keep the profiles separate because the simulator and judges can change the measured outcome. Both profiles use custom agent orchestration.
 
-Each target uses the same simulator settings, single-call tool interface and domain instructions within a profile. The Vercel AI SDK baseline (`vercel-ai-sdk`) calls `generateText` directly with a five-step limit. Agent Inside uses its normal five-generation limit, thread and reviews. Each conversation starts a fresh Node process and each simulator observation returns to the pending tool call. No hidden task data or expected answer is passed to Node.
+Each target uses the same simulator settings, single-call tool interface and domain instructions within a profile. The Vercel AI SDK baseline (`vercel-ai-sdk`) calls `generateText` directly with a five-step limit. Agent Inside uses its normal five-generation limit, thread and reviews. The τ-bench target (`llm_agent`) uses the stock Python loop and its own stopping rules. For the Node targets, each conversation starts a fresh Node process and each simulator observation returns to the pending tool call. No hidden task data or expected answer is passed to Node.
 
 **Scope:** [custom text agent](https://github.com/sierra-research/tau2-bench/blob/9daa383b5fe51615248e320759c86a9e100ba5fa/docs/leaderboard-submission.md#standard-and-custom-submissions). This is a comparison of orchestration under the official evaluator. It is ineligible for a standard text claim. All tools, including simulated mutations, are requests for observations through read proxies. Only the official synthetic environment executes them. Never connect this adapter to app data or production tools. The benchmark does not test host approval, recovery or authorization. With no SDK actions, answer review never runs. The only ablation replaces tool review with a local accept. It does not change the SDK.
 
 ### Paid comparison
 
-Before starting, fetch main, build both revisions from clean sources and set a provider spending limit. Use the same release of the Node toolchain. The runner bills for simulator and evaluator calls too. There are 900 trials per target (three domains × six languages × 50 tasks). The three-way run schedules 2,700 trials. The ablation run includes those three plus one more, 3,600 total. Choose one command. CI runs offline checks only.
+Start with a clean build, a provider spending limit and an explicit key. Both simulator and judge calls incur costs. The default comparison uses Vercel AI SDK, τ-bench and the candidate. Repeat `--target` to select specific harnesses. The first target is the comparison baseline.
+
+| Suite | Tasks per target | Selection |
+| --- | ---: | --- |
+| `pilot` | 3 | First task per domain in English |
+| `quick` (default) | 36 | First two tasks per domain and language, in released order |
+| `full` | 900 | All 18 cells, 50 tasks each |
+
+Pilot and quick scores are exploratory. Translations reuse scenarios. Only the full suite can yield an overall score. CI runs offline checks only. Omit `--live` to preview the plan.
 
 ```sh
-git fetch origin main
-git worktree add --detach dist/main origin/main
-(cd dist/main && ./setup.sh)
-# Set OPENAI_API_KEY outside the shell history.
-npm run benchmark -- --live
-# Or include next with tool review locally accepted
+npm run benchmark -- --live --suite pilot
 npm run benchmark -- --live --ablation
-# Or verify with the released simulator and judges
-npm run benchmark -- --live --official
+npm run benchmark -- --live --target vercel-ai-sdk --target next
+npm run benchmark -- --live --target llm_agent --refresh
+npm run benchmark -- --live --official --suite full
 ```
 
-Archive the entire printed directory under `dist/benchmarks/<profile>/` before cleanup. Each execution uses a fresh directory. Keep failed attempts. Review raw traces privately. The official plan, results and evaluator export are saved by target. `versions.json` records revisions, the profile and the model IDs. `comparison.json` lists official scores, coverage and paired task changes from main. A missing score stays null. The runner decides how infrastructure errors affect scores. Agent totals include retries and cover reported input, cached input (part of input), output, elapsed agent seconds including startup, and LiteLLM cost estimates in USD. These are separate from scoring and exclude simulator and judge costs. Missing usage, a disconnected harness (even on a successful retry), or incomplete coverage leaves totals null. The message log retains known tokens before a disconnect. A harness that runs out of steps returns an agent stop for official evaluation. Inspect `agent.jsonl` and the provider bill. No automatic submission.
+To compare against main, fetch it, run `git worktree add --detach dist/main origin/main` and `(cd dist/main && ./setup.sh)`, then use `--target main --target next`.
+
+Keep `dist/benchmarks/<profile>/` private and persistent. The official runner resumes incomplete work and expands pilot to quick. A completed selection reuses recorded trials without model calls. Full runs are separate. Use `--refresh` with a specific target to start a new generation without deleting old results, especially after provider changes behind an alias. Avoid simultaneous runs of the same configuration. The cache separates benchmark, profile, target, adapter and model. Node targets include SDK dependency versions. Only Agent Inside targets depend on the Agent Inside revision. Rebuild after changing revisions.
+
+Each comparison links its per-target archives, including the official plan, results and evaluator export. `versions.json` records settings for new runs. `comparison.json` separates overall and requested scores, identifies reused runs and records paired changes from the first target. The Python standard agent has no Node usage log. The runner decides how infrastructure errors affect scores. Agent totals include retries and cover reported input, cached input (part of input), output, elapsed agent seconds including startup, and LiteLLM cost estimates in USD. These are separate from scoring and exclude simulator and judge costs. Missing usage, a disconnected harness (even on a successful retry), or incomplete coverage leaves totals null. The message log retains known tokens before a disconnect. A harness that runs out of steps returns an agent stop for official evaluation. Inspect `agent.jsonl` and the provider bill. No automatic submission.
 
 ## Scripted regressions and Playground
 
