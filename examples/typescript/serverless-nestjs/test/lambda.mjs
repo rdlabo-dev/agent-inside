@@ -1,28 +1,5 @@
 import assert from 'node:assert/strict';
-import { handler } from '../dist/index.js';
-
-async function invoke(path, token, body) {
-  const httpMethod = body ? 'POST' : 'GET';
-  const headers = {
-    host: 'localhost',
-    accept: path === '/mcp' ? 'application/json, text/event-stream' : 'application/json',
-    'content-type': 'application/json',
-  };
-  if (token) headers.authorization = 'Bearer ' + token;
-  const result = await handler(
-    {
-      path,
-      httpMethod,
-      headers,
-      requestContext: { identity: { sourceIp: '127.0.0.1' } },
-      body: JSON.stringify(body) ?? null,
-      isBase64Encoded: false,
-    },
-    {},
-  );
-  const content = result.isBase64Encoded ? Buffer.from(result.body, 'base64').toString() : result.body;
-  return { status: result.statusCode, content };
-}
+import { invoke } from './invoke.mjs';
 
 assert.deepEqual(await invoke('/'), { status: 200, content: 'Hello World!' });
 if (process.env.ENABLE_INVENTORY !== '1') {

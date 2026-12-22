@@ -197,6 +197,13 @@ for sdk, command, decision_host in [
             elif scenario == "cancelled":
                 request("cancelled", thread, button, code=86)
                 assert request("restore", thread) == "not_executed"
+                # A delayed original dispatch must still be unable to commit.
+                try:
+                    db.execute("INSERT INTO booking VALUES (2,4,?)", (button,))
+                except sqlite3.IntegrityError as error:
+                    assert "Operation cancelled" in str(error)
+                else:
+                    raise AssertionError("Cancelled write committed after recovery")
                 assert request("restore", thread) == "not_executed"
                 _, fresh, terms = ask(thread, "Change to four again.", "update", 4)
                 assert fresh != button and terms == changes
