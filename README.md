@@ -1,12 +1,15 @@
 # Agent Inside
 
-**Turn your app’s existing functions into tools for AI chat and MCP.**
+**An AI agent that lives inside your app.**
 
-Agent Inside gives `TypeScript` and `Python` apps a shared set of tools
-for in-app assistants and MCP servers. Define who can use a tool once.
-Let users preview changes and approve exactly what gets saved.
+Users can operate the app they already know in their own words. They can
+see what will change and decide whether to proceed.
 
-[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) 
+Agent Inside is an AI agent framework for TypeScript and Python. Define
+your existing functions as tools once, and share their business logic
+and permissions across in-app chat and MCP servers.
+
+[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
 
 > This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
 
@@ -26,23 +29,20 @@ Let users preview changes and approve exactly what gets saved.
 
 ✅ SDK or official package · — App or third-party library
 
-Agent Inside streams progress and then the final reply. MCP
-[elicitation](https://ts.sdk.modelcontextprotocol.io/v2/servers/elicitation)
-can collect user input. Every change requires host-confirmed approval.
+AI SDK and MCP SDK help you build AI agents and MCP servers. Agent Inside
+is designed to bring an AI agent into your existing app.
 
-**“What would four guests cost?”** and **“Change my booking to four.”** both
-give you a valid guest count. Only one asks you to change the booking.
+**“What would four guests cost?”**\
+**“Change my booking to four.”**
 
-Agent Inside reviews proposed tool calls against the conversation before
-running them in chat. Enable a read-only preview on your booking action
-and the assistant can quote a price for four while the reservation stays
-at two. When the guest requests a change, the same pricing function supplies
-the preview they approve. If the price changes before they confirm, Agent
-Inside asks them to approve the new quote.
+Both give you `{ guests: 4 }`. Only one asks you to change the booking.
 
-Your service checks access and the approved `revision` when it saves.
-Use the action ID to find the booking if the reply gets lost.
-[See how the integrations fit together](docs/concepts/approval.md).
+In chat, Agent Inside reviews tool calls against the conversation before
+execution. For a quote, the reservation stays at two. For a change, it
+shows the price for four and waits for approval. If the price changes
+before confirmation, it asks for approval again.
+
+You can focus on what your tools do.
 
 ## Define once. Use it three ways.
 
