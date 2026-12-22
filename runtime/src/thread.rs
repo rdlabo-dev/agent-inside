@@ -23,18 +23,19 @@ fn conflict() -> Value {
 }
 
 impl Session {
-    fn load(input: &Value) -> Option<Self> {
+    fn load(input: &mut Value) -> Option<Self> {
         let id = input["id"].as_str()?.to_owned();
-        let mut tools: Vec<String> = serde_json::from_value(input["tools"].clone()).ok()?;
+        let mut tools: Vec<String> = serde_json::from_value(input.get_mut("tools")?.take()).ok()?;
         // Compare membership independently of host registration order and string collation.
         tools.sort_unstable();
         let actions: std::collections::BTreeMap<String, bool> =
-            serde_json::from_value(input["actions"].clone()).ok()?;
+            serde_json::from_value(input.get_mut("actions")?.take()).ok()?;
         let version = input["version"].as_str().map(str::to_owned);
         if !actions.is_empty() && version.as_deref().is_none_or(|v| v.trim().is_empty()) {
             return None;
         }
-        let row = match (&input["saved"], input["fresh"].as_bool()?) {
+        let saved = input.get_mut("saved").map(Value::take).unwrap_or_default();
+        let row = match (saved, input["fresh"].as_bool()?) {
             (Value::Null, true) => Row {
                 id,
                 tools,
@@ -43,7 +44,7 @@ impl Session {
                 action: None,
             },
             (data, false) => {
-                let mut saved: Row = serde_json::from_value(data.clone()).ok()?;
+                let mut saved: Row = serde_json::from_value(data).ok()?;
                 // A receipt replays the final public reply, never a missing answer.
                 if matches!(saved.action, Some(Action::Receipt { .. }))
                     && saved
@@ -148,11 +149,11 @@ impl Session {
 }
 
 impl Turn {
-    pub(super) fn open(&mut self, input: Value) -> Value {
+    pub(super) fn open(&mut self, mut input: Value) -> Value {
         if input.is_null() {
             return self.generate("");
         }
-        let Some(session) = Session::load(&input) else {
+        let Some(session) = Session::load(&mut input) else {
             return conflict();
         };
         let s = self.session.insert(session);
@@ -162,8 +163,8 @@ impl Turn {
         // An external client proposes an action directly. It can only create a fresh
         // pending offer. Decisions and recovery use the same host-only transitions.
         if input["op"] == "propose" {
-            let call = &input["proposal"];
-            let Some(name) = call_name(call) else {
+            let call = input["proposal"].take();
+            let Some(name) = call_name(&call) else {
                 return conflict();
             };
             if input["fresh"] != true || !s.is_action(name) {
@@ -172,7 +173,7 @@ impl Turn {
             if call.to_string().len() > LIMIT {
                 return json!({"stop":"limit"});
             }
-            return self.dispatch(call.clone());
+            return self.dispatch(call);
         }
         if input["op"] == "run" {
             if s.question.trim().is_empty() {
@@ -265,11 +266,14 @@ impl Turn {
         json!({"read":call})
     }
 
-    pub(super) fn preview(&mut self, call: Value, quote_only: bool, input: Value) -> Value {
-        if input["terms"].to_string().len() > LIMIT {
+    pub(super) fn preview(&mut self, call: Value, quote_only: bool, mut input: Value) -> Value {
+        let Some(raw) = input.get_mut("terms") else {
+            return conflict();
+        };
+        if raw.to_string().len() > LIMIT {
             return json!({"stop":"limit"});
         }
-        let Ok(terms) = serde_json::from_value::<Terms>(input["terms"].clone()) else {
+        let Ok(terms) = serde_json::from_value::<Terms>(raw.take()) else {
             return conflict();
         };
         let Some(now) = input["now"].as_u64() else {
