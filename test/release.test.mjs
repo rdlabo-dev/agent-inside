@@ -11,7 +11,7 @@ test('release synchronizes the package graph and pushes an annotated tag with ma
   const cwd = join(dir, 'checkout');
   const remote = join(dir, 'origin.git');
   const env = {
-    PATH: process.env.PATH,
+    PATH: dir + ':' + process.env.PATH,
     HOME: dir,
     GIT_ALLOW_PROTOCOL: 'file',
     GIT_CONFIG_GLOBAL: join(dir, 'gitconfig'),
@@ -65,6 +65,15 @@ test('release synchronizes the package graph and pushes an annotated tag with ma
   assert.equal(git('cat-file', '-t', 'v' + version), 'tag');
   assert.equal(git('--git-dir=' + remote, 'rev-parse', 'v' + version + '^{}'), git('rev-parse', 'HEAD'));
   assert.equal(git('--git-dir=' + remote, 'rev-parse', 'main'), git('rev-parse', 'HEAD'));
+  // A retry must dispatch the existing tag without rewriting it or bumping versions.
+  writeFileSync(join(dir, 'gh'), '#!/bin/sh\nprintf "%s" "$*" > "$HOME/dispatch"\n', { mode: 0o755 });
+  const retry = value => run('npm', 'run', 'release', value, '--', '--retry');
+  const original = git('rev-parse', 'v' + version);
+  assert.throws(() => retry(base), /Retry requires/);
+  retry(version);
+  assert.equal(readFileSync(join(dir, 'dispatch'), 'utf8'), 'workflow run release.yml --ref main -f tag=v' + version);
+  assert.equal(git('rev-parse', 'v' + version), original);
+  assert.equal(git('rev-parse', 'HEAD'), git('rev-parse', 'v' + version + '^{}'));
   for (const file of ['package.json', ...files]) assert.equal(JSON.parse(read(file)).version, version);
   for (const file of ['package-lock.json', 'playground/package-lock.json']) {
     const { packages } = JSON.parse(read(file));

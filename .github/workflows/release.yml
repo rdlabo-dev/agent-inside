@@ -2,6 +2,12 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Retry the current version from its existing annotated tag
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency: agent-inside-release
@@ -10,14 +16,17 @@ defaults:
     shell: bash
 jobs:
   validate:
-    if: github.repository == 'rdlabo-dev/agent-inside'
+    if: github.repository == 'rdlabo-dev/agent-inside' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
     outputs:
       version: ${{ steps.tag.outputs.version }}
+      commit: ${{ steps.tag.outputs.commit }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          # A default tag checkout can replace the local annotation with the event commit.
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
@@ -25,19 +34,27 @@ jobs:
           cache: npm
       - name: Match the release tag to the committed package versions
         id: tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          git merge-base --is-ancestor HEAD origin/main
           version=$(node -p "require('./package.json').version")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test "$GITHUB_REF_NAME" = "v$version"
-          test "$version" = "$(node -p "require('./sdk/typescript/core/package.json').version")"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - run: |
-          test "${{ steps.tag.outputs.version }}" != 0.0.0
-          test "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" = tag
-          git tag --list "$GITHUB_REF_NAME" --format='%(contents)' > notes.md
+          test "$version" != 0.0.0
+          test "$TAG" = "v$version"
+          ref="refs/tags/$TAG"
+          test "$(git cat-file -t "$ref")" = tag
+          commit=$(git rev-parse "$ref^{commit}")
+          git merge-base --is-ancestor "$commit" origin/main
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$commit" = "$GITHUB_SHA"
+          fi
+          test "$version" = "$(git show "$commit:package.json" | jq -r .version)"
+          test "$version" = "$(git show "$commit:sdk/typescript/core/package.json" | jq -r .version)"
+          git tag --list "$TAG" --format='%(contents)' > notes.md
           grep -q '[^[:space:]]' notes.md
-          test "$(cat notes.md)" != "$GITHUB_REF_NAME"
+          test "$(cat notes.md)" != "$TAG"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: release-notes
@@ -47,18 +64,23 @@ jobs:
   runtime:
     needs: validate
     uses: ./.github/workflows/turn-probe.yml
+    with:
+      release_commit: ${{ needs.validate.outputs.commit }}
 
   wheels:
     needs: validate
     uses: ./.github/workflows/wheels.yml
+    with:
+      release_commit: ${{ needs.validate.outputs.commit }}
 
   preflight:
-    needs: [runtime, wheels]
+    needs: [validate, runtime, wheels]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          ref: ${{ needs.validate.outputs.commit }}
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -72,9 +94,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: packages
-      - run: |
+      - env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
           for file in *.tgz; do
-            tar -xOf "$file" package/package.json | jq -e --arg tag "$GITHUB_REF_NAME" '("v" + .version) == $tag'
+            tar -xOf "$file" package/package.json | jq -e '.version == env.VERSION'
           done
 
   publish:
@@ -114,7 +138,7 @@ jobs:
           done
 
   pypi:
-    needs: publish
+    needs: [validate, publish]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -124,6 +148,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          ref: ${{ needs.validate.outputs.commit }}
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -150,6 +175,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          ref: ${{ needs.validate.outputs.commit }}
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
@@ -202,10 +228,11 @@ jobs:
       - name: Publish the GitHub release at the verified commit
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.validate.outputs.version }}
         run: |
-          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json id >/dev/null; then
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json id >/dev/null; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md
           fi
-          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json name,tagName,isDraft,body |
-            jq -e --rawfile notes notes.md '.name == env.GITHUB_REF_NAME and .tagName == .name and
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json name,tagName,isDraft,body |
+            jq -e --rawfile notes notes.md '.name == env.TAG and .tagName == .name and
               (.isDraft | not) and (.body | gsub("\r"; "") | sub("\n+$"; "")) == ($notes | sub("\n+$"; ""))'

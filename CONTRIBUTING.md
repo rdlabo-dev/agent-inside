@@ -83,4 +83,4 @@ From a clean main branch synchronized with origin, pipe the notes into `npm run 
 
 The command rejects empty notes before changing files. It updates package versions, the MCP dependency and lockfiles, commits the changes, and pushes main and the annotated tag together. The tag carries the notes used by the publication workflow.
 
-Pushing `vX.Y.Z` starts [publication](.github/workflows/release.yml). It builds four wheels and three npm archives, publishes to npm then PyPI, tests public installs and creates the GitHub release. If interrupted, check the published digests before retrying. The workflow rejects conflicting files.
+Pushing `vX.Y.Z` starts [publication](.github/workflows/release.yml). It builds four wheels and three npm archives, publishes to npm then PyPI, tests public installs and creates the GitHub release. If publication stops after the tag push, check the published digests and fix the cause. From clean, synchronized main, run `npm run release X.Y.Z -- --retry` with the exact current version. This runs the current workflow against the original tagged commit and reuses its notes. The workflow rejects conflicting files.
