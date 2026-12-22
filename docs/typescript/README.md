@@ -84,4 +84,4 @@ A read returns data. An action proposes a change and waits for approval.
 | `previewInChat` | Also let the model request a read-only estimate. |
 | `reconcile` | Look up the receipt by action ID if the reply is lost. |
 
-Choose one preview option and supply `reconcile`. See the [action definition](drafts.md#define-an-action) and [TypeScript reference](../api/@agent-inside.core.md#tool).
+Choose one preview option and supply `reconcile`. See the [action definition](approval.md#define-an-action) and [TypeScript reference](../reference/@agent-inside.core.md#tool).

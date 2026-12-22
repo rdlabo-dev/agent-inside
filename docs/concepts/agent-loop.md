@@ -8,7 +8,7 @@ The harness decides how to handle a model’s proposal. Both SDKs share the same
 
 ## Tool review
 
-Before a proposed tool runs, the SDK validates its arguments and asks a reviewer to compare the call with the request and conversation. By default the same model takes a second look. A rejected proposal can be corrected while the turn has budget left.
+Before a proposed tool runs, the SDK validates its arguments and asks a reviewer to compare the call with the request and conversation. By default the same model takes a second look. For a lookup with no supplied arguments, the reviewer checks the source and scope. When space permits, it can compare descriptions of other authorized reads. After a rejection, the model can correct the arguments or gather more evidence while the turn has budget left. The reviewer can reconsider an identical read once. If the model repeats a rejected change without a new read, the harness asks it to clarify the request or explain what it cannot verify.
 
 ```mermaid
 flowchart TD
@@ -26,11 +26,11 @@ For “What would dinner for four cost?”, the reviewer should reject a booking
 
 An estimate can support “It would cost ¥20,000.” It cannot support “I've changed your booking.”
 
-When actions are available, the harness checks answers based on estimates or missing tool evidence for unsupported claims. Ordinary read-only replies skip this extra review.
+When actions are available, the harness checks answers based on estimates or missing tool evidence for false claims that a change was made this turn. This check omits the app instructions and current screen data used during generation and tool review. Ordinary read-only replies skip this extra review. Answer review cannot enforce an output format. Use a schema for [structured replies](../README.md#models-and-structured-output).
 
 ## Human approval
 
-A reviewer can be wrong. It cannot grant access or approve a write. The app shows the guest the terms, collects a decision and checks the approved revision when saving. The [service receipt](recovery.md#verify-the-receipt) establishes what happened.
+A reviewer can be wrong. It cannot grant access or approve a write. The app shows the guest the terms, collects a decision and checks the approved revision when saving. The [service receipt](../guides/recovery.md#verify-the-receipt) establishes what happened.
 
 ## Trade-offs
 

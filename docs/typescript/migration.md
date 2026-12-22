@@ -1,6 +1,6 @@
 # Upgrade from 0.2 to 0.3
 
-[Resolve pending writes and switch storage safely](../concepts/recovery.md#switch-traffic-safely) before moving from 0.2.
+[Resolve pending writes and switch storage safely](../guides/recovery.md#switch-traffic-safely) before moving from 0.2.
 
 ## Update your app
 
@@ -18,11 +18,11 @@ Replace `openAICompatible` from `@agent-inside/core/provider`. Install `@ai-sdk/
 
 ## Move an approved write
 
-Register changes alongside reads in `tools`. Each action needs a preview and a receipt lookup (`reconcile`). Supply durable `storage` and a contract `version` to the agent. Keep [human approval](../concepts/approval.md) explicit.
+Register changes alongside reads in `tools`. Each action needs a preview and a receipt lookup (`reconcile`). Supply durable `storage` and a contract `version` to the agent. Keep [human approval](../guides/approval.md) explicit.
 
 Remove `kind: ToolKind.Action` and `approval`. Use `result.actionId` when `result.interrupt` is present. Pass that ID to `resume` as `actionId` in place of `interruptId`. In execution and receipt lookup, `actionId` replaces `idempotencyKey`. Use `revision` in place of `expectedVersion` when committing.
 
-[Reopen the thread](drafts.md#from-a-question-to-a-confirmed-change) to confirm or recover a change. Never replay a 0.2 decision against a 0.3 action.
+[Reopen the thread](approval.md#from-a-question-to-a-confirmed-change) to confirm or recover a change. Never replay a 0.2 decision against a 0.3 action.
 
 ## Other changes
 

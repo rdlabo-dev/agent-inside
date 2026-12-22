@@ -31,7 +31,7 @@ Suppose the price rises while the confirmation screen is open. Approval runs the
 
 Return `{status: "version_conflict"}` only when the service has ruled out any effect. Raise an error for an uncertain outcome and [check the original receipt](recovery.md).
 
-[TypeScript implementation](../typescript/drafts.md) · [Python implementation](../python/drafts.md)
+[TypeScript implementation](../typescript/approval.md) · [Python implementation](../python/approval.md)
 
 ## MCP
 

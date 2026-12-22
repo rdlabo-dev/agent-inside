@@ -65,7 +65,7 @@ def conditions(target, profile, live):
     if target == "openai-agents":
         lockfile = Path("dist/agents/package-lock.json")
         if not lockfile.is_file():
-            raise SystemExit("Install the optional OpenAI Agents SDK per BUILD.md")
+            raise SystemExit("Install the optional OpenAI Agents SDK per benchmark/README.md")
         identity["agents"] = git(".", "ls-tree", "HEAD", "benchmark/openai.mjs")
         identity["agents_lock"] = hashlib.sha256(lockfile.read_bytes()).hexdigest()
     if target in ("main", "next", "without-tool"):

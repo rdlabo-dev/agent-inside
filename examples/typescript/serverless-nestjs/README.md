@@ -7,8 +7,8 @@ the [Lambda handler](src/index.ts).
 
 ## Try the inventory demo
 
-From the repository root, [build the local SDKs](../../../BUILD.md#build-and-check)
-with `./setup.sh`. Then use Node.js 26 for the example.
+From the repository root, [build the local SDKs](../../../CONTRIBUTING.md#build-and-check)
+with `npm run setup`. Then use Node.js 26 for the example.
 
 ```sh
 cd examples/typescript/serverless-nestjs
@@ -92,7 +92,7 @@ The [tests](test/threads.mjs) run concurrent Lambda handlers and approval
 decisions in separate Node processes. The booking fixture tests writes
 without exposing a booking route. Each save commits independently while the
 session holds the lock. A disconnected process may still finish a business
-call. The service must enforce [action IDs and receipt recovery](../../../docs/concepts/approval.md#what-the-host-guarantees).
+call. The service must enforce [action IDs and receipt recovery](../../../docs/guides/approval.md#what-the-host-guarantees).
 
 ## Run the basic app independently
 

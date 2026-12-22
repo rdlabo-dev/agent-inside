@@ -9,6 +9,7 @@ import sdk from './sdk-aliases.mjs';
 const app = await Application.bootstrapWithPlugins({
   plugin: ['typedoc-plugin-markdown'],
   name: 'TypeScript API',
+  entryFileName: 'typescript.md',
   router: 'module',
   flattenOutputFiles: true,
   alwaysCreateEntryPointModule: true,
@@ -51,7 +52,7 @@ const entries = sources.map(([displayName, file]) => {
   return { displayName, program, sourceFile };
 });
 const project = app.converter.convert(entries);
-const dir = 'docs/api';
+const dir = 'docs/reference';
 const temp = mkdtempSync(join(tmpdir(), 'inside-api-'));
 try {
   await app.outputs.writeOutput({ name: 'markdown', path: temp }, project);

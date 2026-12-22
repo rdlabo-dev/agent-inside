@@ -84,7 +84,7 @@ Reopen with `agent.thread({ id })`. Scope storage to the authenticated owner and
 
 ## Approval and recovery
 
-Only threads with [actions](drafts.md#define-an-action) support these methods. Here `context` identifies the authorized booking.
+Only threads with [actions](approval.md#define-an-action) support these methods. Here `context` identifies the authorized booking.
 
 ### async thread.resume()
 
@@ -102,7 +102,7 @@ After a lost reply, inspect the last saved state before retrying a change.
 const result = await thread.restore({ context })
 ```
 
-If the outcome is uncertain, [verify the original receipt](../concepts/recovery.md#verify-the-receipt).
+If the outcome is uncertain, [verify the original receipt](../guides/recovery.md#verify-the-receipt).
 
 <a id="async-handle"></a>
 
@@ -110,4 +110,4 @@ If the outcome is uncertain, [verify the original receipt](../concepts/recovery.
 
 `return agent.handle(request, { context })` serves a Fetch request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery.
 
-[TypeScript reference](../api/@agent-inside.core.md#createagent) · [Context and history](../guides/context.md) · [Files and typed replies](inputs.md)
+[TypeScript reference](../reference/@agent-inside.core.md#createagent) · [Context and history](../guides/context.md) · [Files and typed replies](inputs.md)

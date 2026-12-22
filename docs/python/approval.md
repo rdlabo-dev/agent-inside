@@ -146,6 +146,6 @@ if result.action_status == "completed":
 
 ## Further reading
 
-[Storage and commit guarantees](../concepts/approval.md#what-the-host-guarantees) · [Recovery](../concepts/recovery.md)
+[Storage and commit guarantees](../guides/approval.md#what-the-host-guarantees) · [Recovery](../guides/recovery.md)
 
 [Pricing](../../test/booking.py) · [SQLite storage](../../test/worker.py) · [Form approval](../../test/direct.py) · [Restart tests](../../test/journey.py)

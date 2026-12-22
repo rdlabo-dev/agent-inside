@@ -15,7 +15,7 @@ Switch from **Chat** to **MCP** to compare the same source with the public
 inputs and outputs. **Server setup** shows how the server receives the tools.
 Choose **Tool source** to return. The lower panel shows the TypeScript
 `tools/list` result array captured at build time or Python tools selected and described
-by the Python MCP adapter. The demo intentionally exposes only reads. See [host-approved changes](../docs/concepts/approval.md) for writes. Browsing definitions makes no model or tool calls.
+by the Python MCP adapter. The demo intentionally exposes only reads. See [host-approved changes](../docs/guides/approval.md) for writes. Browsing definitions makes no model or tool calls.
 
 Return to **Chat** to resume your conversation and draft. If you changed
 the demo or language in MCP, the new mock thread runs its first lookup now.
@@ -36,4 +36,20 @@ does not start inference. Select Mock model or reload to discard the key.
 A turn admits up to five steps with a 12,000-token threshold. A call in progress
 can exceed that threshold. Set a spending limit with your provider.
 
-ChatGPT sign-in is available only in the [local Playground](../CONTRIBUTING.md#playground-development).
+ChatGPT sign-in is available only in the [local Playground](#local-development).
+
+## Local development
+
+After [building the SDKs](../CONTRIBUTING.md#build-and-check), run these checks from the repository root. The final browser test requires Google Chrome installed locally.
+
+```sh
+cd playground
+npm ci
+npm test
+npm run build
+node --test views.test.js
+```
+
+Run `npm start` in this directory for the dev server. Use mock data for standard tests and `npm run chatgpt` only for local sign-in testing.
+
+Pyodide loads its matching Pydantic wheels at build time. The browser bundle serves them locally. The walkthrough keeps the reservation on the current thread. Choose **Decline** to continue without a write.

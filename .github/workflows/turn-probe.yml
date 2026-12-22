@@ -44,10 +44,10 @@ jobs:
         run: |
           cargo install wasm-bindgen-cli --version 0.2.105 --locked --bin wasm-bindgen
           cargo install cargo-arc --version 0.6.2 --locked --debug
-      - run: ./setup.sh
+      - run: npm run setup
       - name: Check generated API references
         run: |
-          changes=$(git status --porcelain -- docs/api)
+          changes=$(git status --porcelain -- docs/reference)
           if [ -n "$changes" ]; then
             echo "Run npm run prebuild and commit the generated references."
             echo "$changes"

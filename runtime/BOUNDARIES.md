@@ -34,7 +34,7 @@ The default Rust build needs no Python. Maturin selects the python feature.
 The private native feature builds a C library for Linux probes. See
 [test/native/turn.h](../test/native/turn.h) for buffer ownership.
 
-After `./setup.sh`, run `test/native/check.sh` on Linux with PHP CLI and FFI,
+After `npm run setup`, run `test/native/check.sh` on Linux with PHP CLI and FFI,
 a JDK, kotlinc and a C compiler. One fixture compares the catalog and every
 turn command across Wasm, PyO3, PHP FFI and Kotlin/JNI, including a failed
 save and a lost write receipt. The probes perform no model or business I/O.

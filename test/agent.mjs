@@ -68,6 +68,7 @@ for (const { question, steps, text, stop, allowed = true, calls: expected, event
         assert.ok(proposal.name);
         if (proposal.name === 'party') {
           assert.ok(description.includes('[["guests"]]'));
+          assert.match(description, /Warehouse stock only/);
           assert.match(description, /tables/);
           assert.match(description, /totalJPY/);
           assert.doesNotMatch(description, /booking/);

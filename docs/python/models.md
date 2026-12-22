@@ -60,7 +60,7 @@ async def ask(question):
         return await agent.run(question)
 ```
 
-Review shares the turn budget. The reviewer sees argument descriptions and, for multi-tool lookups, the names and fields of other authorized reads. Changes still require [human approval](../concepts/approval.md).
+Review shares the turn budget. The reviewer sees argument descriptions and, for multi-tool lookups, the names and fields of other authorized reads. Changes still require [human approval](../guides/approval.md).
 
 ### Decision models
 
