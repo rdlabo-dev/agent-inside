@@ -28,7 +28,7 @@ async def review(form, context):
 
 Put `test` on the module path. Call `await fill_draft(model, form)` to populate the form and `offer = await review(form, context)` on **Review**. Running a named action starts a fresh thread. Reopen it with the returned thread ID to restore or resume the offer. Show its preview of three guests and the new price. No model runs during approval. Only resume after an explicit decision on that preview.
 
-[Run the form example](../../test/direct.py) with `./check.sh`. It restores the offer and verifies that approval writes three guests exactly once.
+[Run the form example](../../test/direct.py) with `npm test`. It restores the offer and verifies that approval writes three guests exactly once.
 
 ## Edit an offer and refresh the screen
 

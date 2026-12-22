@@ -1,13 +1,13 @@
 # Contributing
 
-Follow [AGENTS.md](AGENTS.md) and the [build guide](BUILD.md). Run `./setup.sh` once and `./build.sh && ./check.sh` after changes. For browser changes also run the Playground checks in the build guide.
+Follow [AGENTS.md](AGENTS.md) and the [build guide](BUILD.md). Run `./setup.sh` once and `npm run build && npm test` after changes. For browser changes also run the Playground checks in the build guide.
 
 ## API reference
 
 Document public TypeScript exports and overloads with JSDoc and Python APIs with docstrings.
-After setup, run `npm run api:update` and commit the generated [reference](docs/api/README.md)
-and [Python reference](docs/api/python.md) with your change. Keep handwritten guides outside
-`docs/api/`. The `npm run api:check` step in `./check.sh` checks coverage and drift without editing files.
+The build generates the [TypeScript](docs/api/README.md) and [Python](docs/api/python.md)
+references automatically. Run `npm run prebuild` to refresh just the references after setup.
+Commit the generated files with the source change. CI checks for drift after the build.
 
 ## Review every pull request
 
@@ -27,7 +27,7 @@ Keep type declarations separate from implementations. Keep dependencies acyclic 
 - Python SDK — Put explicit type aliases, dataclasses, `TypedDict`, `NamedTuple` and `Protocol` in `_types.py`. Use `...` for protocol method signatures. Keep behavioral classes and functions in implementation modules. Run `.venv/bin/python sdk/python/check_types.py`.
 - Rust runtime — Put structs, enums, unions, type aliases and trait declarations in `types.rs`. Keep functions and `impl` blocks in implementation modules. Run `cargo test --manifest-path runtime/Cargo.toml --test type_layout`.
 
-Both local development and CI use `./check.sh`. It checks formatting, lint rules and dependency cycles in all three languages before testing the installed packages. TypeScript checks include type-only imports. Core must not depend on the MCP or auth adapters.
+Both local development and CI use `npm test`. It checks formatting, lint rules and dependency cycles in all three languages before testing the installed packages. TypeScript checks include type-only imports. Core must not depend on the MCP or auth adapters.
 
 ## Playground development
 

@@ -13,8 +13,9 @@
     "format:check": "prettier --check \"**/*.{ts,mts,cts,js,mjs,cjs}\" .prettierrc.json",
     "eval:offline": "node test/compare.mjs",
     "eval:promptfoo": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c promptfooconfig.mjs --no-cache",
-    "api:update": "node scripts/api.mjs --write",
-    "api:check": "node scripts/api.mjs"
+    "prebuild": "node scripts/api.mjs",
+    "build": "./build.sh",
+    "test": "./check.sh"
   },
   "devDependencies": {
     "@ai-sdk/anthropic": "4.0.125",

@@ -12,10 +12,10 @@ export RUSTUP_TOOLCHAIN=1.100.1
 cargo install cargo-arc --version 0.6.2 --locked --debug
 cargo install wasm-bindgen-cli --version 0.2.105 --locked
 ./setup.sh
-./check.sh
+npm test
 ```
 
-Use `./build.sh` after editing sources. The checks pack the three npm packages, install the core tarball and Python wheel in a temporary project, and call the same functions before adding MCP. They then install the MCP and auth tarballs and the wheel extra, type-check the public declarations and run the SDK journeys there. Package installation can access npm and PyPI. The agent loads the extension on its first turn. TypeScript loads the newly compiled Wasm only when running a turn. Test model calls and official MCP clients run locally without an API key or listener.
+Use `npm run build` after editing sources. The checks pack the three npm packages, install the core tarball and Python wheel in a temporary project, and call the same functions before adding MCP. They then install the MCP and auth tarballs and the wheel extra, type-check the public declarations and run the SDK journeys there. Package installation can access npm and PyPI. The agent loads the extension on its first turn. TypeScript loads the newly compiled Wasm only when running a turn. Test model calls and official MCP clients run locally without an API key or listener.
 
 ## Check the same read across entry points
 

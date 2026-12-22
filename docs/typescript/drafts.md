@@ -24,7 +24,7 @@ const offer = await actions.run({ name: 'update', args: form.values() }, { conte
 
 Running a named action starts a fresh thread. Reopen it with the returned thread ID to restore or resume the offer. Show its preview of three guests and the new price. No model runs during approval. Only resume after an explicit decision on that preview.
 
-[Run the form example](../../test/direct.mjs) with `./check.sh`. It restores the offer and verifies that approval writes three guests exactly once.
+[Run the form example](../../test/direct.mjs) with `npm test`. It restores the offer and verifies that approval writes three guests exactly once.
 
 ## Edit an offer and refresh the screen
 
