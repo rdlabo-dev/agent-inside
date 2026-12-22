@@ -20,7 +20,7 @@ and permissions across in-app chat and MCP servers.
 | Agent loop | ✅ | — | ✅ | ✅ |
 | Live text streaming | ✅ | — | ✅ | — |
 | MCP support | Client | Client & server | Client & server | Server |
-| Tool authorization across chat and MCP | — | — | [FGA](https://mastra.ai/docs/auth/fga) (EE) | `enabled` |
+| Tool authorization across chat and MCP | — | — | [FGA](https://mastra.ai/docs/auth/fga) (EE) | ✅ |
 | Model review of intent before chat tool calls | — | — | — | ✅ |
 | Built-in tool approval | [Chat](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling#tool-execution-approval) | — | Chat | Form, Chat, MCP |
 | Reapproval on preview changes | — | — | — | ✅ |
