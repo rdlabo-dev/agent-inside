@@ -28,8 +28,10 @@ Run `./setup.sh` from the root, then `cd playground && npm ci && npm test && npm
 
 ## Prepare a release
 
-Use one version for the root, npm workspaces, MCP's core dependency, Python and Rust. Update both npm lockfiles and Cargo.lock. Add a matching `## X.Y.Z` section to CHANGELOG.md. The section becomes the GitHub release body, so link to files at the release tag.
+Prepare the release notes under a matching `## X.Y.Z` heading in CHANGELOG.md. Use links at the upcoming tag. Leave package versions and lockfile versions unchanged in the preparation PR.
 
-Before tagging, run the [build and installed-package checks](BUILD.md#build-and-check) and verify the Playground. Check [npm](https://docs.npmjs.com/trusted-publishers/) for each package and [PyPI](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) for `agent-inside`. The publisher must match `rdlabo-dev/agent-inside`, workflow `release.yml`, with environment `pypi` only for Python. Local checks cannot verify registry permissions.
+Before releasing, run the [build and installed-package checks](BUILD.md#build-and-check) and verify the Playground. Check [npm](https://docs.npmjs.com/trusted-publishers/) for each package and [PyPI](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) for `agent-inside`. The publisher must match `rdlabo-dev/agent-inside`, workflow `release.yml`, with environment `pypi` only for Python. Local checks cannot verify registry permissions.
 
-Pushing `vX.Y.Z` for the reviewed commit on main starts [publication](.github/workflows/release.yml). It builds four wheels and three npm archives, publishes to npm then PyPI, tests public installs and creates the GitHub release. If interrupted, check the published digests before retrying. The workflow rejects conflicting files.
+Only when ready to publish, run `npm run release 0.3.0` from a clean main branch synchronized with origin. You can also specify `major`, `minor` or `patch` relative to the latest stable tag. The command updates the npm workspaces, MCP dependency, Python and Rust versions and lockfiles. It commits the changes and pushes main and the annotated tag together.
+
+Pushing `vX.Y.Z` starts [publication](.github/workflows/release.yml). It builds four wheels and three npm archives, publishes to npm then PyPI, tests public installs and creates the GitHub release. If interrupted, check the published digests before retrying. The workflow rejects conflicting files.

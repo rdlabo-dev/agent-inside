@@ -4,6 +4,7 @@ cd "$(dirname "$0")"
 export PYO3_PYTHON="$PWD/.venv/bin/python"
 npm run lint
 npm run format:check
+node --test test/release.test.mjs
 .venv/bin/ruff check
 .venv/bin/ruff format --check
 .venv/bin/python sdk/python/check_imports.py
@@ -32,7 +33,7 @@ for pack in $packs; do
   ' "$version"
   cp "dist/$pack" "$tmp/"
 done
-cp -R test tsconfig.json dist/agent_inside-*.whl "$tmp/"
+cp -R test tsconfig.json dist/agent_inside-"$version"-*.whl "$tmp/"
 node -p 'JSON.stringify({private:true,type:"module"})' > "$tmp/package.json"
 # Run the two published quickstarts outside the checkout as consumers.
 sed -n '/^```js$/,/^```$/p' docs/README.md | sed '1d;$d' > "$tmp/lookup.mjs"
