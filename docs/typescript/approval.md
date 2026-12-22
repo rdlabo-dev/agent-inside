@@ -44,7 +44,7 @@ const update = tool({
 const bookingTools = { update }
 ```
 
-The tool ID `booking.update` stays fixed. Each thread offer gets its own `actionId` and carries the approved `revision`. For a direct save, load both values from your app’s approval record for this guest, booking and input. Never derive them from the hash.
+The tool ID `booking.update` stays fixed. Each thread offer gets its own `actionId` and carries the approved `revision`. For a direct save, load both values from your app’s approval record for this guest, booking and input.
 
 At commit, `change` must check access, party size and the approved revision and save at most once per action ID, all atomically. On recovery, `receipt` returns the matching receipt, `not_executed` if the write can never commit, or `unknown` if the outcome is uncertain.
 

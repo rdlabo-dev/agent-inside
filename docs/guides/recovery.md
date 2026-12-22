@@ -3,7 +3,7 @@
 The connection dropped after **Confirm**. Check the outcome before offering a retry.
 
 - **Agent or MCP.** Restore the original thread. This includes form proposals submitted through an agent without a model.
-- **Direct call.** Look up the submission in your service. There is no thread to restore, and a preview hash cannot tell you whether a write succeeded.
+- **Direct call.** Look up the submission in your service using your app’s request ID.
 
 ## Restore the operation
 

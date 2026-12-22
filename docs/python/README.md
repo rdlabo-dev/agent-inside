@@ -105,7 +105,7 @@ async def submit(booking, guests, received_hash=None):
     return await update(guests, context=booking, preview=True, hash=received_hash)
 ```
 
-Return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object from `quote`. Optional `warnings` are an array of strings. The serialized preview must fit in 16 KiB. Invalid previews produce no hash.
+Return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object from `quote`. Optional `warnings` are an array of strings. The serialized preview must fit in 16 KiB.
 
 Call `await submit(booking, 4)`. Show the summary, changes and warnings in `preview`. Keep the returned `hash` for the next request. The revision stays private.
 
@@ -115,9 +115,7 @@ Call `await submit(booking, 4)`. Show the summary, changes and warnings in `prev
 | Edit to three | `await submit(booking, 3, hash)` | Show the new preview and ask again. |
 | Cancel | No call | The booking stays unchanged. |
 
-**Changing `guests` from 4 to 3 changes the hash.** Here, `guests` is the only input. If the restaurant raises its price for four, the same input still matches the old hash.
-
-Anyone can compute the hash from the tool ID and validated JSON input. In `save`, verify consent, booking, access and current terms, and prevent duplicate writes.
+The SDK computes `hash` by applying SHA-256 to the JSON array `[toolId, normalizedInput]` after input validation.
 
 If the revision changed and nothing was written, return `{"status":"version_conflict"}`. The caller receives `{"status":"not_executed"}`. Get a fresh preview and ask again.
 

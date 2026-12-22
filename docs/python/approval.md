@@ -49,7 +49,7 @@ def update(guests: Guests, *, context, revision=None, action_id=None) -> Receipt
 booking_tools = [update]
 ```
 
-The tool ID `booking.update` stays fixed. Each thread offer gets its own `action_id` and carries the approved `revision`. For a direct save, load both values from your app’s approval record for this guest, booking and input. Never derive them from the hash.
+The tool ID `booking.update` stays fixed. Each thread offer gets its own `action_id` and carries the approved `revision`. For a direct save, load both values from your app’s approval record for this guest, booking and input.
 
 Keep `context`, `revision` and `action_id` keyword-only. Map any business field named `action_id` to a distinct tool argument.
 
