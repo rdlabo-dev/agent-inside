@@ -18,7 +18,7 @@ pub(super) enum Phase {
     },
     Start,
     Generate,
-    RepairOutput,
+    AnswerOnly,
     Review(Value),
     Read(Value),
     Preview {
