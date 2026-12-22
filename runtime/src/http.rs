@@ -18,7 +18,7 @@ pub(super) fn stream(accept: &str) -> Option<bool> {
         }
         !quoted && c == ','
     });
-    for range in ranges {
+    'ranges: for range in ranges {
         let mut parts = range.trim().split(';');
         let media = parts.next()?.trim().to_ascii_lowercase();
         let mut weight = 1000;
@@ -26,10 +26,12 @@ pub(super) fn stream(accept: &str) -> Option<bool> {
             let Some((key, value)) = param.trim().split_once('=') else {
                 continue;
             };
-            if key.trim().eq_ignore_ascii_case("q") {
-                weight = quality(value.trim()).unwrap_or(0);
-                break;
+            // Both offered representations are unparameterized. A profile
+            // applies only to that profile, even when its quoted value contains ";q=".
+            if !key.trim().eq_ignore_ascii_case("q") {
+                continue 'ranges;
             }
+            weight = quality(value.trim()).unwrap_or(0);
         }
         for (target, kind, best) in [
             ("application/json", "application/*", &mut json),

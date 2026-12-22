@@ -31,9 +31,12 @@ for (const [token, status] of [
   ['other', 401],
   ['limited', 403],
   ['ok', 200],
+  ['  ok', 200],
+  ['  limited', 403],
+  ['wrong token', 401],
 ]) {
   const result = await endpoint(new Request(resource, { headers: token ? { authorization: 'Bearer ' + token } : {} }));
   assert.equal(result.status, status);
   if (status !== 200) assert.ok(result.headers.get('www-authenticate').includes(metadata));
 }
-assert.equal(served, 1);
+assert.equal(served, 2);

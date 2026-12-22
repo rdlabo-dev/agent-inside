@@ -1,5 +1,7 @@
 {
   "http": [
+    ["POST", "application/json", "text/event-stream;profile=foo, text/event-stream;q=0, application/json;q=0.5", 200, "application/json"],
+    ["POST", "application/json", "text/event-stream;profile=\"x;q=1;z\", application/json;q=0.5", 200, "application/json"],
     ["GET", null, null, 405, null],
     ["POST", "text/plain", null, 415, null],
     ["POST", "Application/JSON; charset=utf-8", null, 200, "application/json"],

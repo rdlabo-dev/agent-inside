@@ -1,4 +1,5 @@
 import json
+import re
 
 from mcp import MCPError, types
 from mcp.server import Server
@@ -7,6 +8,18 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
 from . import Agent
 from ._callbacks import resolve
+
+
+class _BearerVerifier:
+    def __init__(self, verifier):
+        self.verifier = verifier
+
+    async def verify_token(self, token):
+        # MCP 2.4 consumes exactly one of the spaces permitted by RFC 6750.
+        token = token.lstrip(" ")
+        if not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token):
+            return None
+        return await self.verifier.verify_token(token)
 
 
 def create_mcp_server(
@@ -25,7 +38,7 @@ def create_mcp_server(
     return server.streamable_http_app(
         streamable_http_path=(auth.resource_server_url.path or "/") if auth else "/mcp",
         auth=auth,
-        token_verifier=token_verifier,
+        token_verifier=_BearerVerifier(token_verifier) if token_verifier is not None else None,
         stateless_http=True,
         json_response=True,
         json_cancel_on_disconnect=True,
