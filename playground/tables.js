@@ -49,7 +49,6 @@ export function createBooking() {
       receipts.set(actionId, receipt);
       return receipt;
     },
-    reconcile: ({ actionId }) => receipts.get(actionId) ?? 'not_executed',
   });
   return {
     update,

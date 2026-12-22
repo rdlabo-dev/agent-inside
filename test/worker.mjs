@@ -52,12 +52,6 @@ const context = {
     if (mode === 'lost') process.exit(86);
     return confirmation(guests);
   },
-  receipt(key) {
-    assert.ok(this.canChange && mode === 'restore');
-    if (db.prepare('SELECT 1 FROM cancelled WHERE key=?').get(key)) return 'not_executed';
-    const row = db.prepare('SELECT guests FROM booking WHERE receipt=?').get(key);
-    return row ? confirmation(row.guests) : 'unknown';
-  },
 };
 
 const script = mode === 'ask' ? JSON.parse(actionId) : null;

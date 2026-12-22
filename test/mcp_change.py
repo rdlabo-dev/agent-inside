@@ -56,11 +56,7 @@ async def main():
             raise ValueError("secret")
         return {"status": "completed", "text": "Done"}
 
-    def receipt(key):
-        assert key == writes[-1]
-        return {"status": "completed", "text": "Done"}
-
-    guest = SimpleNamespace(can_change=True, current=lambda: (revision, 2), change=change, receipt=receipt)
+    guest = SimpleNamespace(can_change=True, current=lambda: (revision, 2), change=change)
 
     def approve(*, thread_id, action_id, interrupt, context):
         nonlocal revision
@@ -145,7 +141,7 @@ async def main():
                     thread = Agent(**options).thread(id=calls[-1])
                     restored = await thread.restore(context=guest)
                     if mode == "lost":
-                        assert restored.action_status == "completed" and restored.action_id == displayed[-1]
+                        assert restored.finish_reason == "outcome_unknown" and restored.action_status is None
                     else:
                         assert restored.finish_reason == "interrupted" and restored.action_id != displayed[-1]
                         displayed.append(restored.action_id)

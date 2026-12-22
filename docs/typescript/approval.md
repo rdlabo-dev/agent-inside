@@ -38,7 +38,6 @@ const update = tool({
     if (!revision || !actionId) throw new Error('Missing approval')
     return context.change(guests, revision, actionId)
   },
-  reconcile: ({ context, actionId }) => context.receipt(actionId),
 })
 
 const bookingTools = { update }
@@ -46,7 +45,7 @@ const bookingTools = { update }
 
 The tool ID `booking.update` stays fixed. Each thread offer gets its own `actionId` and carries the approved `revision`. For a direct save, load both values from your app’s approval record for this guest, booking and input.
 
-At commit, `change` must check access, party size and the approved revision and save at most once per action ID, all atomically. On recovery, `receipt` returns the matching receipt, `not_executed` if the write can never commit, or `unknown` if the outcome is uncertain.
+At commit, `change` must check access, party size and the approved revision and save at most once per action ID, all atomically.
 
 ## Thread storage
 
@@ -122,11 +121,11 @@ const offer = await thread.run('Change my booking to four.', { context })
 
 ## Request approval over MCP
 
-[Collect the decision in the authenticated host](mcp.md#approve-a-change-in-the-host). Reuse the tools, storage and contract version. Save the thread ID before asking the guest so the app can restore a changed offer or a lost reply.
+[Collect the decision in the authenticated host](mcp.md#approve-a-change-in-the-host). Reuse the tools, storage and contract version. Save the thread and action IDs before asking the guest so the app can restore a changed offer or a lost reply.
 
 ## Confirm or decline
 
-For either form or chat, `confirmInApp` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Offers expire after 15 minutes. Rebuild authenticated context for each request.
+For either form or chat, `confirmInApp` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Offers expire after 15 minutes. Rebuild authenticated context for each request. Keep the displayed `actionId` with the thread ID for [recovery](../guides/recovery.md).
 
 ```ts
 let result = offer
@@ -140,7 +139,7 @@ If the price changes, the next preview has a new action ID. Never reuse the prev
 
 ## Recover an uncertain write
 
-Save `thread.id` in the authorized session before showing an offer. After a disconnect, verify the guest and booking again and use fresh context. Use the agent that created the offer (`actions` for a form or `agent` for chat). Restore the saved thread before considering a retry.
+After a disconnect, verify the guest and booking again and use fresh context. Use the agent that created the offer (`actions` for a form or `agent` for chat). Restore the saved thread before considering a retry.
 
 ```ts
 const reopened = actions.thread({ id: savedThreadId })

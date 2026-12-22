@@ -14,8 +14,7 @@ let mode,
   id,
   calls = 0,
   revision = 1,
-  writes = 0,
-  savedKey;
+  writes = 0;
 const context = {
   canChange: true,
   current: () => ({ guests: 2, version: revision }),
@@ -24,12 +23,7 @@ const context = {
     assert.equal(expected, String(revision));
     writes++;
     assert.equal(key, displayedId);
-    savedKey = key;
     if (mode === 'lost') throw new Error('secret');
-    return { status: 'completed', text: 'Done' };
-  },
-  receipt(key) {
-    assert.equal(key, savedKey);
     return { status: 'completed', text: 'Done' };
   },
 };
@@ -132,8 +126,8 @@ try {
         assert.equal(declined.actionStatus, 'declined');
         assert.equal(writes, 0);
       } else {
-        assert.equal(restored.actionStatus, 'completed');
-        assert.equal(restored.actionId, displayedId);
+        assert.equal(restored.finishReason, 'outcome_unknown');
+        assert.equal(restored.actionStatus, undefined);
       }
     }
   }

@@ -16,7 +16,7 @@ class Interrupt:
 
 @dataclass(frozen=True)
 class Result[T]:
-    """Inspect finish_reason before using output. Restore the thread if the outcome is unknown."""
+    """Inspect finish_reason before using output. For outcome_unknown, verify the original operation in your service before retrying."""
 
     finish_reason: str
     text: str | None = None

@@ -68,7 +68,7 @@ assert read_id("business") == "business"
 assert set(update.inputs.model_fields) == {"guests"}
 try:
 
-    @tool(id="booking.update", preview=lambda: None, reconcile=lambda: None)
+    @tool(id="booking.update", preview=lambda: None)
     def legacy(*, revision: str, context, expected_version, action_id) -> str:
         return revision
 except TypeError as error:
@@ -78,7 +78,7 @@ else:
 
 try:
 
-    @tool(id="booking.update", preview=lambda: None, reconcile=lambda: None)
+    @tool(id="booking.update", preview=lambda: None)
     def ambiguous(action_id: str, *, context, revision) -> str:
         return action_id
 except TypeError as error:
@@ -176,9 +176,15 @@ async def direct_change():
     try:
         await required(4, context=ctx)
     except TypeError as error:
-        assert "reconcile" in str(error)
+        assert "Agent.run" in str(error)
     else:
         raise AssertionError("Required revision ignored")
+    try:
+        Agent(tools=[required], storage=object(), version="1")
+    except TypeError as error:
+        assert "action_id" in str(error)
+    else:
+        raise AssertionError("Incomplete managed action registered")
 
     @tool(id="invalid.default", preview=quote)
     def invalid(guests: int = "4") -> int:
@@ -283,11 +289,11 @@ async def managed_input():
     def preview(party, *, context):
         return {"revision": "1", "summary": "Reserve?", "changes": {"guests": party.guests}}
 
-    @tool(id="booking.reserve", preview=preview, reconcile=lambda **_: "unknown")
+    @tool(id="booking.reserve", preview=preview)
     def reserve(party: Party, *, context, revision, action_id) -> int:
         return party.guests
 
-    @tool(id="booking.invalid", preview=preview, reconcile=lambda **_: "unknown")
+    @tool(id="booking.invalid", preview=preview)
     def invalid(
         party: Annotated[int, AfterValidator(lambda n: SimpleNamespace(guests=n))], *, context, revision, action_id
     ) -> int:

@@ -13,10 +13,7 @@ export function indexTools<C>(tools: Tools<C>, direct: boolean) {
       if (ids.has(tool.id)) throw new TypeError('Duplicate tool id: ' + tool.id);
       ids.add(tool.id);
     }
-    if (handlers in tool) {
-      if (!tool[handlers].recoverable) throw new TypeError('Actions need receipt lookup');
-      actions.set(name, tool);
-    }
+    if (handlers in tool) actions.set(name, tool);
     return { name, description: direct ? undefined : tool.description, estimate: actions.get(name)?.[handlers].inChat };
   });
   const Turn = loadTurn();

@@ -26,11 +26,7 @@ class Receipt(TypedDict):
     text: str
 
 
-def lookup(*, context, action_id):
-    return context.receipt(action_id)
-
-
-@tool(id="booking.update", enabled=lambda booking: booking.can_change, preview_in_chat=preview, reconcile=lookup)
+@tool(id="booking.update", enabled=lambda booking: booking.can_change, preview_in_chat=preview)
 def update(guests: int, *, context, revision=None, action_id=None) -> Receipt:
     """Change the number of guests on the selected booking"""
     if revision is None and action_id is None:

@@ -177,13 +177,11 @@ def check(scenario):
                 assert snapshot["action"]["toolId"] == "booking.update"
                 assert snapshot["action"]["state"] == "claimed"
                 assert request("restore-revoked", thread) == "thread_conflict"
-                assert request("restore", thread) == "completed"
-                print(sdk, "completed bytes", size())
-                assert request("approve", thread, button) == "completed"
-                completed = json.loads(saved())
-                history = completed["history"]
-                for question in ("A table for four tonight?", "Change my 19:00 booking to four."):
-                    assert question in json.dumps(history), history
+                assert request("restore", thread) == "outcome_unknown"
+                assert request("stale", thread, button) == "blocked"
+                assert json.loads(saved()) == snapshot
+                # Only the application can confirm the committed change after a crash.
+                assert db.execute("SELECT guests FROM booking WHERE receipt=?", (button,)).fetchone() == (4,)
             elif scenario == "before-save":
                 request(scenario, thread, button, code=85)
                 assert saved() == pending
@@ -201,7 +199,7 @@ def check(scenario):
                     assert json.loads(saved()) == json.loads(unresolved)
             elif scenario == "cancelled":
                 request("cancelled", thread, button, code=86)
-                assert request("restore", thread) == "not_executed"
+                assert request("restore", thread) == "outcome_unknown"
                 # A delayed original dispatch must still be unable to commit.
                 try:
                     db.execute("INSERT INTO booking VALUES (2,4,?)", (button,))
@@ -209,8 +207,10 @@ def check(scenario):
                     assert "Operation cancelled" in str(error)
                 else:
                     raise AssertionError("Cancelled write committed after recovery")
-                assert request("restore", thread) == "not_executed"
-                _, fresh, terms = ask(thread, "Change to four again.", "update", 4)
+                assert request("restore", thread) == "outcome_unknown"
+                assert request("stale", thread, button) == "blocked"
+                # The service has fenced the old operation. Collect new approval on a fresh thread.
+                thread, fresh, terms = ask("", "Change to four again.", "update", 4)
                 assert fresh != button and terms == changes
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (1,)
                 assert request("approve", thread, fresh) == "completed"
@@ -229,14 +229,17 @@ def check(scenario):
                 with ThreadPoolExecutor(max_workers=2) as clicks:
                     replies = [clicks.submit(request, "approve", thread, button) for _ in range(2)]
                     assert [reply.result() for reply in replies] == ["completed", "completed"]
+                history = json.loads(saved())["history"]
+                for question in ("A table for four tonight?", "Change my 19:00 booking to four."):
+                    assert question in json.dumps(history), history
             else:
                 assert request("decline", thread, button) == "declined"
                 assert request("decline", thread, button) == "declined"
-            if scenario not in ("revoked", "unconfirmed", "after-save"):
+            if scenario not in ("revoked", "unconfirmed", "after-save", "lost"):
                 expected = "declined" if scenario in ("before-save", "decline", "changed") else "completed"
                 assert request("restore", thread) == expected
                 assert request("restore", thread) == expected
-            if scenario in ("lost", "conversation"):
+            if scenario in ("approve", "conversation"):
                 prior = "Go ahead." if scenario == "conversation" else "Change my 19:00 booking to four."
                 _, current = ask(thread, "What is the final total?", "booking", prior=prior)
                 assert current == {"guests": 4, "totalJPY": 20000}, current

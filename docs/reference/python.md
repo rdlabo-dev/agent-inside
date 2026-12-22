@@ -48,7 +48,7 @@ Interrupt(preview: dict[str, Any], expires_at: int)
 
 ### `Result`
 
-Inspect finish_reason before using output. Restore the thread if the outcome is unknown.
+Inspect finish_reason before using output. For outcome_unknown, verify the original operation in your service before retrying.
 
 ```text
 Result(finish_reason: str, text: str | None = None, thread_id: str | None = None, interrupt: Interrupt | None = None, action_id: str | None = None, action_status: str | None = None, total_tokens: int | None = None, output: T | None = None, limit_reason: Literal['request_size', 'token_budget'] | None = None)
@@ -59,7 +59,7 @@ Result(finish_reason: str, text: str | None = None, thread_id: str | None = None
 Wrap a read or change. Direct changes execute immediately. Use Agent.run for approval.
 
 ```text
-tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile=None)
+tool(*, id=None, enabled=None, preview=None, preview_in_chat=None)
 ```
 
 ## Threads
@@ -84,7 +84,7 @@ thread.resume(*, action_id: str, approved: bool, context: Any = None) -> Result[
 
 ### `async thread.restore`
 
-Recover a saved action and reconcile an uncertain outcome before retrying.
+Restore the saved action. Verify unknown outcomes in your service before retrying.
 
 ```text
 thread.restore(*, context: Any = None) -> Result[None]

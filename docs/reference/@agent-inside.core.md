@@ -221,7 +221,6 @@ event:
   | "read"
   | "preview"
   | "execute"
-  | "reconcile"
   | "turn";
 ```
 
@@ -424,7 +423,7 @@ type Result<T = unknown> = object & (
 });
 ```
 
-Inspect finishReason before reading output. For outcome_unknown, restore the thread before retrying a write.
+Inspect finishReason before reading output. For outcome_unknown, verify the original operation in your service before retrying.
 
 #### Type Parameters
 
@@ -581,7 +580,7 @@ function tool<I extends ObjectSchema, O extends Schema, C extends object = objec
 
 Define a change with a stable id. Direct calls execute immediately. Use agent.run for approval.
 Use `preview` for human confirmation only, or `previewInChat` when the model may see an estimate.
-Check the revision in `execute` and reconcile uncertain writes by actionId using `reconcile`.
+Check the revision in `execute` and deduplicate writes by actionId.
 
 ##### Type Parameters
 

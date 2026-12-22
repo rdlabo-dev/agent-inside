@@ -130,7 +130,7 @@ impl Turn {
     }
 
     // Adapters measure their serialized requests. Budgets restrict inference only,
-    // never a human decision or a receipt lookup.
+    // never a human decision or a restore.
     pub fn limit_reason(
         question_bytes: usize,
         request_bytes: usize,

@@ -111,9 +111,6 @@ if (mode === 'decision') {
   );
   const reopened = agent().thread({ id: threadId });
   assert.equal((await reopened.resume(decision, { context })).finishReason, 'thread_conflict');
-  assert.equal(
-    (await reopened.restore({ context: { ...context, receipt: () => 'unknown' } })).finishReason,
-    'outcome_unknown',
-  );
+  assert.equal((await reopened.restore({ context })).finishReason, 'outcome_unknown');
   assert.ok(!writes.includes(actionId));
 }

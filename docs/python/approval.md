@@ -33,10 +33,7 @@ class Receipt(TypedDict):
 def preview(guests: Guests, *, context):
     return context.quote(guests)
 
-def lookup(*, context, action_id):
-    return context.receipt(action_id)
-
-@tool(id="booking.update", enabled=lambda booking: booking.can_change, preview_in_chat=preview, reconcile=lookup)
+@tool(id="booking.update", enabled=lambda booking: booking.can_change, preview_in_chat=preview)
 def update(guests: Guests, *, context, revision=None, action_id=None) -> Receipt:
     """Change the number of guests on my booking"""
     if revision is None and action_id is None:
@@ -52,11 +49,9 @@ booking_tools = [update]
 The tool ID `booking.update` stays fixed. Each thread offer gets its own `action_id` and carries the approved `revision`. For a direct save, load both values from your app’s approval record for this guest, booking and input.
 
 If `revision` or `action_id` has no default, a direct call raises `TypeError` before execution.
-To use `Agent.run` and `resume`, supply `reconcile` and declare all three keyword-only parameters shown above.
+For agent and MCP actions, declare `context`, `revision` and `action_id` as keyword-only parameters. Map any business field named `action_id` to a distinct tool argument.
 
-Keep `context`, `revision` and `action_id` keyword-only. Map any business field named `action_id` to a distinct tool argument.
-
-At commit, `change` must check access, party size and the approved revision and save at most once per action ID, all atomically. On recovery, `receipt` returns the matching receipt, `not_executed` if the write can never commit, or `unknown` if the outcome is uncertain.
+At commit, `change` must check access, party size and the approved revision and save at most once per action ID, all atomically.
 
 ## Thread storage
 
@@ -146,11 +141,11 @@ offer = await thread.run("Change my booking to four.", context=context)
 
 ## Request approval over MCP
 
-[Collect the decision in the authenticated host](mcp.md#approve-a-change-in-the-host). Reuse the tools, storage and contract version. Save the thread ID before asking the guest so the app can restore a changed offer or a lost reply.
+[Collect the decision in the authenticated host](mcp.md#approve-a-change-in-the-host). Reuse the tools, storage and contract version. Save the thread and action IDs before asking the guest so the app can restore a changed offer or a lost reply.
 
 ## Confirm or decline
 
-For either form or chat, `confirm_in_app` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Offers expire after 15 minutes. Rebuild authenticated context for each request.
+For either form or chat, `confirm_in_app` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Offers expire after 15 minutes. Rebuild authenticated context for each request. Keep the displayed `action_id` with the thread ID for [recovery](../guides/recovery.md).
 
 ```python
 result = offer
@@ -163,7 +158,7 @@ If the price changes, the next preview has a new action ID. Never reuse the prev
 
 ## Recover an uncertain write
 
-Save `thread.id` in the authorized session before showing an offer. After a disconnect, verify the guest and booking again and use fresh context. Use the agent that created the offer (`actions` for a form or `agent` for chat). Restore the saved thread before considering a retry.
+After a disconnect, verify the guest and booking again and use fresh context. Use the agent that created the offer (`actions` for a form or `agent` for chat). Restore the saved thread before considering a retry.
 
 ```python
 reopened = actions.thread(id=saved_thread_id)

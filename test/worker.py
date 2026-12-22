@@ -66,13 +66,6 @@ class Booking:
             os._exit(86)
         return confirmation(guests)
 
-    def receipt(self, key):
-        assert self.can_change and mode == "restore"
-        if db.execute("SELECT 1 FROM cancelled WHERE key=?", (key,)).fetchone():
-            return "not_executed"
-        row = db.execute("SELECT guests FROM booking WHERE receipt=?", (key,)).fetchone()
-        return confirmation(row[0]) if row else "unknown"
-
 
 script = json.loads(ids[1]) if mode == "ask" else None
 

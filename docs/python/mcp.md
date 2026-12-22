@@ -89,7 +89,7 @@ For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the
 
 ## Approve a change in the host
 
-Use the same [booking tools](approval.md#define-an-action), storage and version for MCP and recovery. Have the confirmation UI record the thread ID before it waits for the authenticated user.
+Use the same [booking tools](approval.md#define-an-action), storage and version for MCP and recovery. Have the confirmation UI record the thread and action IDs before it waits for the authenticated user.
 
 ```python
 async def approve(*, thread_id, action_id, interrupt, context):

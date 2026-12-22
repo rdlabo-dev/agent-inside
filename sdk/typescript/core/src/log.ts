@@ -44,7 +44,7 @@ export function emit(
 
 export async function observe<T>(
   logger: Logger | undefined,
-  event: 'read' | 'preview' | 'execute' | 'reconcile',
+  event: 'read' | 'preview' | 'execute',
   tool: string,
   work: () => Promise<T>,
 ) {

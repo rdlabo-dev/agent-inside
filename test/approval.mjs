@@ -28,7 +28,6 @@ const change = tool({
     context?.abort();
     return { status: 'completed', text: 'Reserved ' + guests };
   },
-  reconcile: () => 'completed',
 });
 const model = {
   async doGenerate({ tools }) {
@@ -37,6 +36,24 @@ const model = {
     };
   },
 };
+// Reads run immediately. The caller gets the original failure without a model retry.
+{
+  const failure = new Error('Service unavailable');
+  let attempts = 0;
+  const read = tool({
+    description: 'Check seats',
+    inputSchema: z.object({}),
+    outputSchema: z.number(),
+    execute() {
+      attempts++;
+      throw failure;
+    },
+  });
+  const reader = createAgent({ model, tools: { change: read } });
+  await assert.rejects(reader.run('Check seats'), error => error === failure);
+  assert.equal(attempts, 1);
+}
+
 const options = { model, tools: { change }, storage, version: '1' };
 const agent = createAgent(options);
 const thread = agent.thread();
@@ -240,7 +257,7 @@ for (const during of ['load', 'claim', 'execute']) {
   else assert.equal(state.actionStatus, during === 'claim' ? 'not_executed' : 'completed');
 }
 
-// Losing the reply must not expand the public output contract on restore.
+// A lost reply must reach the app. Restoring or clicking again cannot dispatch another write.
 {
   let attempts = 0;
   const recovery = createAgent({
@@ -256,17 +273,16 @@ for (const during of ['load', 'claim', 'execute']) {
           attempts++;
           throw new Error('Lost reply');
         },
-        reconcile: () => ({ status: 'completed', text: 'Private service note' }),
       }),
     },
   }).thread();
   const { actionId: lostId } = await recovery.run('Reserve four');
   await assert.rejects(recovery.resume({ actionId: lostId, approved: true }), /Lost reply/);
   const result = await recovery.restore();
-  assert.equal(result.actionStatus, 'completed');
-  assert.equal(result.text, 'Action completed.');
-  assert.equal(result.actionId, lostId);
-  assert.ok(!rows.get(recovery.id).includes('Private service note'));
+  assert.equal(result.finishReason, 'outcome_unknown');
+  assert.equal(result.actionStatus, undefined);
+  assert.equal((await recovery.resume({ actionId: lostId, approved: true })).finishReason, 'thread_conflict');
+  assert.ok(!rows.get(recovery.id).includes('Lost reply'));
   assert.equal(attempts, 1);
 }
 
@@ -283,7 +299,6 @@ for (const during of ['load', 'claim', 'execute']) {
       attempts++;
       return String(expectedVersion);
     },
-    reconcile: () => 'unknown',
   });
   const warnings = [];
   const logger = { ...console, debug() {}, info() {}, error() {}, warn: entry => warnings.push(entry) };
@@ -317,7 +332,6 @@ for (const selected of [true, false]) {
           return { revision: '1', summary: 'Reserve A?', changes: { seat: 'A' } };
         },
         execute: () => assert.fail('Human approval is still required'),
-        reconcile: () => 'unknown',
       }),
     },
     model: {

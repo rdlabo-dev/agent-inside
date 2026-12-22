@@ -254,11 +254,8 @@ impl Turn {
             {
                 json!({"actionId":id,"status":status,"complete":s.row.history.last().map(|h| &h[1])})
             }
-            Some(Action::Claimed { id, name, .. }) if decision.is_none() && s.is_action(name) => {
-                // Only restore can request a receipt. A repeated click never reclaims a write.
-                self.phase = Phase::Outcome;
-                json!({"lookup":name,"actionId":id})
-            }
+            // A claim prevents replay but cannot establish whether the service committed.
+            Some(Action::Claimed { .. }) if decision.is_none() => json!({"stop":"outcome_unknown"}),
             Some(Action::Claimed { .. }) => conflict(),
             _ if decision.is_none() => json!({"empty":true}),
             _ => conflict(),
@@ -490,7 +487,7 @@ mod tests {
     }
 
     #[test]
-    fn changed_or_missing_tool_identity_blocks_approval_and_receipt_lookup() {
+    fn changed_or_missing_tool_identity_blocks_approval_and_restore() {
         let open = pending();
         let mut turn = Turn::new();
         turn.advance(open.clone());
@@ -498,7 +495,10 @@ mod tests {
         claimed["saved"] = turn.advance(json!({"terms":terms(),"now":11}))["save"].take();
         claimed["op"] = json!("restore");
         claimed.as_object_mut().unwrap().remove("decision");
-        assert_eq!(Turn::new().advance(claimed.clone())["lookup"], "book");
+        assert_eq!(
+            Turn::new().advance(claimed.clone())["stop"],
+            "outcome_unknown"
+        );
         for mut request in [open, claimed] {
             request["actions"]["book"]["id"] = json!("other");
             assert_eq!(Turn::new().advance(request.clone()), conflict());
@@ -634,14 +634,6 @@ mod tests {
         assert_eq!(Turn::new().advance(open.clone()), conflict());
         open["op"] = json!("restore");
         open["now"] = json!(APPROVAL_MS + 100);
-        let mut recovery = Turn::new();
-        assert_eq!(
-            recovery.advance(open),
-            json!({"lookup":"book","actionId":"one"})
-        );
-        assert_eq!(
-            recovery.advance(json!({"status":"unknown"})),
-            json!({"stop":"outcome_unknown"})
-        );
+        assert_eq!(Turn::new().advance(open), json!({"stop":"outcome_unknown"}));
     }
 }

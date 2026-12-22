@@ -1,6 +1,8 @@
 # Recovery
 
-The connection dropped after **Confirm**. Check the outcome before offering a retry.
+Catch tool exceptions where you call the SDK. A read or initial preview can throw from `run()`. A fresh preview or the approved write can throw from `resume()`. Your app decides whether to retry.
+
+If the connection drops after **Confirm**, the booking might already have changed. Keep the thread ID and the displayed action ID in the authorized session before sending the decision.
 
 - **Agent or MCP.** Restore the original thread. This includes form proposals submitted through an agent without a model.
 - **Direct call.** Look up the submission in your service using your app’s request ID.
@@ -29,13 +31,15 @@ Update the screen from the operation result, independently of generated text.
 
 ## Verify the receipt
 
-Each action supplies `reconcile` to look up the receipt by action ID.
+If the SDK saved a receipt before the reply was lost, `restore()` returns that receipt. If it saved only the claim, `restore()` returns `outcome_unknown` without calling your tool. The process could have stopped before dispatch or after the service committed. The original thread stays blocked even after the offer expires.
 
-- Return `completed` for a matching receipt.
-- Return `not_executed` only when the original operation can never commit.
-- Return `unknown` if neither is certain. A missing receipt alone is inconclusive. A crash between recording the claim and dispatching the write can still require service-side resolution.
+Check the original operation in your service using the action ID you saved before approval.
 
-For a public confirmation, return the same `status` and `text` fields from execution and reconciliation. Include both in the output schema. Other successful results get a generic confirmation. Keep private data out of the message because it enters the conversation.
+- If the service confirms the change, show the result and refresh the booking.
+- If the service guarantees the original write can never commit, you can request a fresh approval on a new thread.
+- Otherwise, keep the change on hold and hand it off for investigation. A missing receipt or a matching guest count alone cannot establish what happened. A new thread gets a new action ID and could duplicate a previous write.
+
+For a public confirmation, return `status: "completed"` and `text` from execution. Include both in the output schema. Other successful results get a generic confirmation. Keep private data out of the message because it enters the conversation.
 
 A repeated identical decision can return the most recent receipt. A stale or opposite decision cannot write. The next saved turn replaces the last decision. See the [restart tests](../../test/journey.py).
 
@@ -45,14 +49,14 @@ Rust records completed question and answer pairs and the authorized catalog. App
 
 ## Switch traffic safely
 
-A pending offer or claimed write requires the original registered name and tool ID. A different or missing tool ID returns `thread_conflict` before preview, execution or receipt lookup. Completed receipts and history still reopen with matching ownership, catalog and contract version.
+A pending offer or claimed write requires the original registered name and tool ID. A different or missing tool ID returns `thread_conflict` before preview, execution or restore. Completed receipts and history still reopen with matching ownership, catalog and contract version.
 
 When upgrading from snapshots without tool IDs, finish pending approvals on the old deployment or ask for a new confirmation in a fresh thread. For a claimed write, **check the original service by action ID before retrying**. A conflict does not prove the write failed. Do not backfill IDs from today's catalog.
 
 Keep incompatible deployments on separate contract versions and storage namespaces during a rolling upgrade. There is no automatic migration from earlier snapshot formats.
 
-1. Pause new writes on the old deployment. Finish or expire its pending approvals there. Reconcile uncertain writes against the original service before retrying.
+1. Pause new writes on the old deployment. Finish or expire its pending approvals there. Verify uncertain writes against the original service before retrying.
 2. Keep old snapshots separate. Start 0.3 threads in a fresh storage namespace scoped to the authenticated user and resource. Never replay an old approval against a new tool.
-3. Verify access, approval, rejection and recovery on a test booking before switching traffic. To roll back, pause writes and reconcile the new deployment first. Reopen only the old namespace with the old code. Check business records again before accepting a change.
+3. Verify access, approval, rejection and recovery on a test booking before switching traffic. To roll back, pause writes and verify any uncertain writes on the new deployment first. Reopen only the old namespace with the old code. Check business records again before accepting a change.
 
 [Approval](approval.md) · [TypeScript](../typescript/agent.md#approval-and-recovery) · [Python](../python/agent.md#approval-and-recovery)

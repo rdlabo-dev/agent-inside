@@ -29,14 +29,15 @@ the shared runtime can make it from facts the host already has.
   counts with `Turn.usage`. Missing or invalid counts remain unknown.
   `Turn.limit_reason` checks question and request sizes first, then returns
   `token_budget` if a configured budget is spent or usage is unknown. Human
-  decisions and receipt lookups do not consume inference budget.
+  decisions and restores do not consume inference budget.
 - Each authorized action in the opening request maps its registered name to
   `{id, estimate}`. Pending and claimed actions require the same name and
   tool ID at recovery. The host owns consent.
 - Validate native values, check live permissions, perform I/O and hold the
   thread lock through each transition. Commit a requested save before the
-  subsequent operation. A saved claim can only be reconciled. Repeating a
-  decision cannot dispatch another write.
+  subsequent operation. Restoring a claim without a receipt returns
+  `outcome_unknown`. The host verifies the operation in its own service.
+  Repeating a decision cannot dispatch another write.
 
 Keep data definitions in `types.rs`, inference policy in `lib.rs`, tool
 presentation in `catalog.rs`, chat input and response negotiation in `http.rs` and durable transitions in `thread.rs`.

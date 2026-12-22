@@ -73,10 +73,7 @@ assert.deepEqual(execute.execute, call);
 assert.equal(replay(resume, quote, { saved: false, now: 12 }).at(-1).stop, 'thread_conflict');
 const retry = { ...resume, saved: claim.save };
 assert.deepEqual(replay(retry), [{ stop: 'thread_conflict' }]);
-assert.deepEqual(replay({ ...retry, op: 'restore' }, { status: 'unknown' }), [
-  { lookup: 'book', actionId: 'a' },
-  { stop: 'outcome_unknown' },
-]);
+assert.deepEqual(replay({ ...retry, op: 'restore' }), [{ stop: 'outcome_unknown' }]);
 
 const estimate = { name: 'preview_book', args: call.args };
 const withEstimate = {

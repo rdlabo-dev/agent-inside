@@ -38,7 +38,7 @@ def approve(*, thread_id: str, action_id: str, interrupt: Interrupt, context: ob
     return False
 
 
-@tool(id="booking.change", preview=lambda **kw: {}, reconcile=lambda **kw: "unknown")
+@tool(id="booking.change", preview=lambda **kw: {})
 def change(count: int, *, context: str, revision: str, action_id: str) -> int:
     return count
 

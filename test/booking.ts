@@ -8,7 +8,6 @@ type Booking = {
   approval?: { revision: string; actionId: string };
   current(): { version: number; guests: number };
   change(guests: number, revision: string, key: string): z.output<typeof receipt> | { status: 'version_conflict' };
-  receipt(key: string): z.output<typeof receipt> | 'unknown' | 'not_executed';
 };
 
 const update = tool({
@@ -37,7 +36,6 @@ const update = tool({
     if (!revision || !actionId) throw new Error('Missing approval');
     return context.change(guests, revision, actionId);
   },
-  reconcile: ({ context, actionId }) => context.receipt(actionId),
 });
 
 const booking = tool({

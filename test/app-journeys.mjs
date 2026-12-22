@@ -67,7 +67,6 @@ const order = tool({
     wine.orders.set(actionId, quantity);
     return { status: 'completed' };
   },
-  reconcile: ({ context, actionId }) => (context.orders.has(actionId) ? 'completed' : 'unknown'),
 });
 
 export async function wine(model) {
@@ -126,7 +125,6 @@ export async function draft(model, screen = true) {
       Object.assign(record, { quantity, key: actionId });
       return { status: 'completed' };
     },
-    reconcile: ({ actionId }) => (record.key === actionId ? 'completed' : 'unknown'),
   });
   const editor = createAgent({ tools: { update }, storage: store(), version: '1' });
   const form = { ...result.output, quantity: 8 };
