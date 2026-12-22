@@ -10,8 +10,6 @@ Let users preview changes and approve exactly what gets saved.
 
 Upgrading from 0.2? [Resolve pending changes before switching storage](docs/concepts/recovery.md#switch-traffic-safely).
 
-[Try one lookup in your app, chat and MCP](docs/README.md#compare-chat-and-mcp-offline) without a model key or server.
-
 > This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
 
 ## Why Agent Inside?
@@ -48,19 +46,17 @@ Your service checks access and the approved `revision` when it saves.
 Use the action ID to find the booking if the reply gets lost.
 [See how the integrations fit together](docs/concepts/approval.md).
 
-## Define one tool. Use it directly, through an agent or over MCP.
+## Define once. Use it three ways.
 
-[Try it without an API key](docs/README.md#compare-chat-and-mcp-offline).
-In the offline example, change `19:00` to `19:30` in `tables`. All three pick up the new time.
+[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) without an API key. In **Restaurant**, select **5 guests** to see how availability changes. Switch to **MCP** to inspect the same tool’s inputs and outputs.
 
 ### TypeScript
 
 ```js
-import { createAgent, tool } from '@agent-inside/core';
-import { createMcpServer } from '@agent-inside/mcp'; // Optional
+import { tool } from '@agent-inside/core';
 import { z } from 'zod';
 
-export const tables = tool({
+const tables = tool({
   enabled: true,
   description: 'Find tables tonight',
   inputSchema: z.object({ guests: z.int().min(1) }),
@@ -68,21 +64,36 @@ export const tables = tool({
   execute: ({ guests }) => venue.findTables(guests),
 });
 
-const tools = { tables };
-export const agent = createAgent({ model, tools });
-
-// MCP
-export const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
+export const tools = { tables };
 ```
 
-- **Call the function directly** — `await tables({ guests: 4 })`
-- **Ask the agent** — `await agent.run('A table for four tonight?')`
+**Call it directly**
+
+```js
+await tools.tables({ guests: 4 });
+```
+
+**Let your agent call it**
+
+```js
+import { createAgent } from '@agent-inside/core';
+
+const agent = createAgent({ model, tools });
+await agent.run('A table for four tonight?');
+```
+
+**Expose it over MCP**
+
+```js
+import { createMcpServer } from '@agent-inside/mcp';
+
+export const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
+```
 
 ### Python
 
 ```python
-from agent_inside import Agent, tool
-from agent_inside.mcp import create_mcp_server  # Optional
+from agent_inside import tool
 
 @tool(enabled=True)
 def tables(guests: int) -> list[str]:
@@ -92,18 +103,35 @@ def tables(guests: int) -> list[str]:
     return venue.find_tables(guests)
 
 tools = [tables]
-agent = Agent(model, tools=tools)
+```
 
-# MCP
+**Call it directly**
+
+```python
+tables(4)
+```
+
+**Let your agent call it**
+
+```python
+from agent_inside import Agent
+
+agent = Agent(model, tools=tools)
+await agent.run("A table for four tonight?")
+```
+
+**Expose it over MCP**
+
+```python
+from agent_inside.mcp import create_mcp_server
+
 app = create_mcp_server(
     "restaurant", version="1.0.0", tools=tools, allowed_hosts=["booking.example.com"],
 )
 ```
 
-- **Call the function directly** — `tables(4)`
-- **Ask the agent** — `await agent.run("A table for four tonight?")`
-
-These examples assume a public venue and a configured model. Authenticate requests before serving MCP.
+These examples assume a public venue. Only the agent needs a configured model.
+Authenticate requests before serving MCP.
 
 ## How the harness runs a turn
 
