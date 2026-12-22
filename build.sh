@@ -2,7 +2,9 @@
 set -eu
 cd "$(dirname "$0")"
 export PATH="$PWD/.venv/bin:$PWD/node_modules/.bin:$PATH"
-cargo build --locked --release --manifest-path runtime/Cargo.toml --target wasm32-unknown-unknown
+# Optimize only the Wasm shipped with the SDK. Keep native builds on the release defaults.
+CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+  cargo build --locked --release --manifest-path runtime/Cargo.toml --target wasm32-unknown-unknown
 out=sdk/typescript/core/dist
 rm -rf "$out" sdk/typescript/mcp/dist sdk/typescript/auth/dist
 wasm-bindgen --target web --out-name turn --out-dir "$out" runtime/target/wasm32-unknown-unknown/release/inside_turn.wasm
