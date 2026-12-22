@@ -14,7 +14,11 @@ from tau2.metrics.benchmark import export_submission
 from tau2.registry import registry
 from tau2.runner.presets import BenchmarkRequest, ExecutionSettings, execute_plan, resolve_benchmark
 
-TARGETS = ("native", "main", "next", "without-tool")
+TARGETS = ("vercel-ai-sdk", "main", "next", "without-tool")
+
+
+def target_name(target):
+    return "Vercel AI SDK" if target == "vercel-ai-sdk" else target
 
 
 def git(path, *args):
@@ -99,7 +103,7 @@ def main():
             print(roles, flush=True)
         plans[target] = plan
         print(
-            target,
+            target_name(target),
             plan.frame.benchmark_version,
             len(plan.configs),
             "cells",
@@ -151,7 +155,7 @@ def main():
         submission = export_submission(folder, plan.frame)
         (folder / "submission.json").write_text(submission.model_dump_json(indent=2))
         results[target] = submission
-        print(target, submission.summary.model_dump_json(), flush=True)
+        print(target_name(target), submission.summary.model_dump_json(), flush=True)
     comparison = {name: report(output / name, data, results["main"]) for name, data in results.items()}
     (output / "comparison.json").write_text(json.dumps(comparison, indent=2))
 

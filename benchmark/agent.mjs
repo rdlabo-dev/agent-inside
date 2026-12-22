@@ -13,7 +13,7 @@ async function receive() {
 const { policy, opening, model: id, settings, tools: definitions } = await receive();
 const target = process.env.INSIDE_TAU_TARGET;
 const sdk =
-  target === 'native'
+  target === 'vercel-ai-sdk'
     ? null
     : await import(target === 'main' ? '../dist/main/sdk/typescript/core/dist/index.js' : '@agent-inside/core');
 if (!process.env.INSIDE_TAU_OUTPUT && process.env.OPENAI_API_KEY !== 'offline')

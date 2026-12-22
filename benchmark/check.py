@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from bridge import AGENT_ARGS, MODEL, Harness
-from run import report
+from run import report, target_name
 from tau2.data_model.message import AssistantMessage, ToolMessage, UserMessage
 from tau2.domains.retail.environment import get_environment
 from tau2.evaluator import evaluator_nl_assertions as assertions
@@ -24,7 +24,7 @@ if os.getenv("INSIDE_TAU_PROFILE") == "development":
 
 env = get_environment()
 # 'next' must have been registered by the worker bootstrap.
-for target, requests in (("next", 5), ("native", 2), ("without-tool", 2)):
+for target, requests in (("next", 5), ("vercel-ai-sdk", 2), ("without-tool", 2)):
     if target != "next":
         registry.register_agent_factory(Harness, target)
     os.environ["INSIDE_TAU_TARGET"] = target
@@ -38,7 +38,7 @@ for target, requests in (("next", 5), ("native", 2), ("without-tool", 2)):
         answer, state = agent.generate_next_message(ToolMessage(role="tool", id=call.id, content=str(value)), state)
         assert answer.content == ("42" if target == "next" else "36")
         assert turn.usage["prompt_tokens"] + answer.usage["prompt_tokens"] == requests * 10
-        print(target, "received", answer.content)
+        print(target_name(target), "received", answer.content)
     finally:
         agent.stop()
 
