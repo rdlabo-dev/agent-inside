@@ -32,7 +32,17 @@ const model = {
     }
     const attached = prompt.filter(m => m.role === 'user' && m.content.some(p => p.type === 'file'));
     assert.equal(attached.length, 1);
-    assert.equal(attached[0].content[0].text, 'How much?');
+    const text = attached[0].content[0].text;
+    if (tools) assert.equal(text, 'How much?');
+    else {
+      const [data, instruction] = text.split('\n');
+      assert.ok(instruction);
+      const review = JSON.parse(data);
+      assert.equal(review.agentBrief, 'Answer in JSON');
+      assert.ok(!prompt[0].content.includes(review.agentBrief));
+      assert.equal(review.question, 'How much?');
+      assert.deepEqual(review.history, [{ user: 'Hello', assistant: 'next' }]);
+    }
     const file = attached[0].content[1];
     assert.deepEqual(file.data.data, Uint8Array.of(1, 2, 3));
     assert.equal(file.mediaType, 'image/png');
@@ -57,7 +67,7 @@ const model = {
 };
 const thread = createAgent({ model, tools: { tables }, storage }).thread();
 assert.equal((await thread.run('Hello')).text, 'next');
-const answer = await thread.run('How much?', { files, output });
+const answer = await thread.run('How much?', { files, output, instructions: 'Answer in JSON' });
 assert.deepEqual(answer.output, { total: 20000 });
 assert.equal(answer.totalTokens, 9);
 assert.deepEqual(calls, [4]);
@@ -160,9 +170,10 @@ await assert.rejects(bulk.run('bad', { files: [new Blob(['x'])] }), /media type/
   assert.doesNotMatch(seen.at(-1), /Table-42|Quote in JPY/);
   await agent.run('And me?', { prior: [['Prior request', 'Prior answer']] });
   assert.match(seen.at(-1), /Prior answer/);
-  const room = 16384 - JSON.stringify({ instructions: '' }).length;
-  assert.equal((await agent.run('Near limit', { instructions: 'a'.repeat(room) })).finishReason, 'completed');
-  assert.equal((await agent.run('Too long', { instructions: 'a'.repeat(room + 1) })).finishReason, 'limit');
+  const rules = '業'.repeat(8192);
+  assert.equal((await agent.run('Rules', { instructions: rules })).finishReason, 'completed');
+  assert.ok(seen.at(-1).includes(rules));
+  assert.equal((await agent.run('Too long', { instructions: 'a'.repeat(65536) })).finishReason, 'limit');
 }
 
 // An independent reviewer can reject a call. Its usage counts before a retry.

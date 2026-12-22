@@ -43,13 +43,14 @@ export function createSession(id, provider) {
       const last = options.prompt.at(-1);
       const review = !options.tools;
       const input = review ? JSON.parse(last.content[0].text) : {};
-      const proposal = input.proposal ?? input;
+      const proposal = input.proposal;
       if (!review) trace.model = options.tools;
-      if (
-        turn.needsStock &&
-        !options.prompt.some(row => row.role === 'assistant' && row.content.some(p => p.text === turn.stockAnswer))
-      )
-        throw Error('Missing history');
+      if (turn.needsStock) {
+        const found = review
+          ? input.history.some(row => row.assistant === turn.stockAnswer)
+          : options.prompt.some(row => row.role === 'assistant' && row.content.some(p => p.text === turn.stockAnswer));
+        if (!found) throw Error('Missing history');
+      }
       if (last.role === 'tool') {
         trace.result = last.content[0].output.value;
         trace.events.push({ type: 'tool.completed', name: turn.name });
@@ -59,7 +60,7 @@ export function createSession(id, provider) {
         : scripted(turn, demo, review, proposal);
       if (review)
         trace.reviews.push({
-          state: { question, proposal: input.proposal ? { calls: [proposal] } : proposal },
+          state: { question, proposal: proposal.name ? { calls: [proposal] } : proposal },
           decision: result.content.find(p => p.type === 'text')?.text.trim(),
         });
       const call = result.content.find(part => part.type === 'tool-call');

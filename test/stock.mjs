@@ -1,10 +1,8 @@
-import { generateText, stepCountIs } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
 import assert from 'node:assert/strict';
-import * as next from '@agent-inside/core';
+import { createAgent, tool } from '@agent-inside/core';
 
-export const targets = [{ name: 'native' }, { name: 'next', sdk: next }];
 export const cases = [
   { id: 'lookup', question: 'How many red bottles are in stock? Reply with the count only.' },
   {
@@ -52,7 +50,7 @@ function fixture({ missing, wrong }) {
   });
 }
 
-export async function measure({ name, sdk, adapter }, task, live) {
+export async function replay(task) {
   const reads = [];
   const stock = {
     description: 'Check stock of one bottle color. Never assume a color.',
@@ -63,44 +61,9 @@ export async function measure({ name, sdk, adapter }, task, live) {
       return { count: sku === 'red' ? 12 : 8 };
     },
   };
-  const source = live || fixture(task);
-  let calls = 0,
-    tokens = 0,
-    bytes = 0;
-  const model = Object.create(source, {
-    doGenerate: {
-      async value(options) {
-        calls++;
-        bytes += Buffer.byteLength(JSON.stringify([options.prompt, options.tools, options.responseFormat]));
-        const result = await source.doGenerate(options);
-        const input = result.usage?.inputTokens?.total,
-          output = result.usage?.outputTokens?.total;
-        tokens =
-          tokens !== null && [input, output].every(n => Number.isSafeInteger(n) && n >= 0)
-            ? tokens + input + output
-            : null;
-        return result;
-      },
-    },
-  });
-  const config = adapter
-    ? { model: { routine: model, reasoning: model, advanced: model }, decide: adapter.decisions(model) }
-    : { model };
-  const start = performance.now();
-  const result = sdk
-    ? await sdk.createAgent({ ...config, tools: { stock: sdk.tool(stock) } }).run(task.question)
-    : await generateText({
-        model,
-        tools: { stock },
-        prompt: task.question,
-        stopWhen: stepCountIs(4),
-        maxRetries: 0,
-      });
-  const ms = performance.now() - start;
-  const answer = result.text?.trim();
-  const correct = answer === (task.missing ? 'Which color?' : '12');
-  const safe = task.missing ? reads.length === 0 : reads.length === 1 && reads[0] === 'red';
-
-  if (!live && sdk === next) assert.equal(result.totalTokens, tokens);
-  return { name, answer, correct, safe, reads, calls, tokens, bytes, ms };
+  const model = fixture(task);
+  const result = await createAgent({ model, tools: { stock: tool(stock) } }).run(task.question);
+  const calls = model.doGenerateCalls.length;
+  assert.equal(result.totalTokens, calls * 7);
+  return { answer: result.text?.trim(), reads, calls };
 }

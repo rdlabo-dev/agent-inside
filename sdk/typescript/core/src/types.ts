@@ -154,9 +154,11 @@ export type Attachment = { mediaType: string; data: Uint8Array; filename?: strin
 export type Entry = { call: Call; result: JSONValue } | { user: string; assistant: string };
 
 export type Inference = (
-  | { generate: string; history: Entry[]; answerOnly?: boolean }
+  | { generate: string; history: Entry[]; answerOnly?: boolean; actionsOnly?: boolean }
   | {
       review: string;
+      agentBrief?: string;
+      verdictRequest?: string;
       fields?: string[];
       history: Entry[];
       criteria: Record<string, string>;

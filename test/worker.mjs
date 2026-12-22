@@ -80,7 +80,12 @@ const model = new MockLanguageModelV4({
     const compare = script.compare && step < 4;
     const toolName = compare ? 'tables' : step === (script.compare ? 4 : 0) ? script.tool : null;
     step++;
-    if (toolName)
+    if (script.compare && step === 5)
+      assert.deepEqual(
+        tools.map(t => t.name),
+        ['update'],
+      );
+    else if (toolName)
       assert.ok(
         tools.some(t => t.name === toolName),
         JSON.stringify(tools),

@@ -50,8 +50,8 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
     return tool[handlers];
   }
 
-  function visibleTools(context: C) {
-    return [...catalog].filter(([, entry]) => entry.tool.allowed(context));
+  function visibleTools(context: C, actionsOnly = false) {
+    return [...catalog].filter(([name, entry]) => (!actionsOnly || actions.has(name)) && entry.tool.allowed(context));
   }
 
   function names(context: C) {
@@ -141,7 +141,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
           }
           if (cmd.history.some(row => 'call' in row && !catalog.get(row.call.name)?.tool.allowed(context)))
             throw new Error('Access denied');
-          const visible = new Map('generate' in cmd && cmd.answerOnly ? [] : visibleTools(context));
+          const visible = new Map(
+            'generate' in cmd && cmd.answerOnly ? [] : visibleTools(context, 'generate' in cmd && cmd.actionsOnly),
+          );
           if ('review' in cmd && 'name' in cmd.proposal && !visible.has(cmd.proposal.name))
             throw new Error('Access denied');
           if (!prepare) throw new Error('Unexpected inference');

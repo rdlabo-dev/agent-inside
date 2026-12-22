@@ -96,7 +96,10 @@ class Model:
                 return {"text": script["reply"]}
             result = history[-1]["result"]
             return {"text": json.dumps(result["totalJPY"] if script["priceOnly"] else result)}
-        assert script["tool"] in kwargs["tools"], kwargs["tools"]
+        if script.get("compare"):
+            assert list(kwargs["tools"]) == ["update"]
+        else:
+            assert script["tool"] in kwargs["tools"], kwargs["tools"]
         return {"calls": [{"name": script["tool"], "args": script["args"]}]}
 
     def review(self, *args, **kwargs):

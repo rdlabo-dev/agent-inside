@@ -42,11 +42,13 @@ for (const { question, steps, text, stop, allowed = true, calls: expected, event
     async doGenerate({ prompt, tools }) {
       let step = steps.shift();
       assert.ok(step);
-      assert.equal(prompt[1].content[0].text, question);
+      if (tools) assert.equal(prompt[1].content[0].text, question);
       assert.ok(!JSON.stringify(prompt).includes('privateNote'));
       if (step === '$answerOnly') {
         assert.equal(tools.length, 0);
         step = text;
+      } else if (events.at(-1) === 'generate' && events.filter(e => e === 'generate').length === 5) {
+        assert.deepEqual(tools, []);
       } else if (tools) {
         assert.equal(
           tools.some(t => t.name === 'booking'),
@@ -56,7 +58,13 @@ for (const { question, steps, text, stop, allowed = true, calls: expected, event
         assert.ok(def.description.includes('totalJPY'));
         assert.ok(def.inputSchema.properties.guests);
       } else {
-        const { proposal, description } = JSON.parse(prompt.at(-1).content[0].text);
+        assert.deepEqual(
+          prompt.map(m => m.role),
+          ['system', 'user'],
+        );
+        const { proposal, description, question: request, history } = JSON.parse(prompt[1].content[0].text);
+        assert.equal(request, question);
+        assert.equal(history.length, calls.length);
         assert.ok(proposal.name);
         if (proposal.name === 'party') {
           assert.ok(description.includes('[["guests"]]'));
