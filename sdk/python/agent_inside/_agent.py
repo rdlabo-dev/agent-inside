@@ -194,6 +194,7 @@ class Agent:
         turn = Turn()
         value = {"open": opening, "guidance": guidance} if guidance else opening
         output = None
+        checked = None
         while True:
             if opening and self._names(context) != opening["tools"]:
                 raise PermissionError("Access denied")
@@ -217,7 +218,9 @@ class Agent:
                 return Result("interrupted", interrupt=interrupt, action_id=cmd["actionId"])
             if "preview" in cmd:
                 call = cmd["preview"]
-                terms, commit = await self.actions[call["name"]]._prepare(call["args"], context)
+                # Direct proposals and resumed approvals validate afresh in this turn.
+                args = checked if checked is not None else call["args"]
+                terms, commit = await self.actions[call["name"]]._prepare(args, context)
                 value = {"terms": terms, "now": now()}
                 continue
             if "execute" in cmd:
@@ -238,10 +241,18 @@ class Agent:
                 if on_progress:
                     on_progress("read")
                 call = cmd["read"]
-                value = {"result": await self.tools[call["name"]]._invoke(call["args"], context)}
+                value = {"result": await self.tools[call["name"]]._invoke(checked, context)}
                 continue
-            value = await self._model_step(cmd, question, context, infer)
-            if adapter and "generate" in cmd:
+            if "review" in cmd and checked is not None:
+                # JSON transport can round a large integer. Python equality alone accepts 2**64 == float(2**64).
+                submitted = json.dumps(value["calls"][0], sort_keys=True)
+                if submitted != json.dumps(cmd["proposal"], sort_keys=True):
+                    return Result("error")
+            value, parsed = await self._model_step(cmd, question, context, infer)
+            if "review" in cmd:
+                continue
+            checked = parsed
+            if adapter:
                 if value is None:
                     return Result("error")
                 if "text" in value:
@@ -298,7 +309,7 @@ class Agent:
                     options.update(brief=brief, verdict_request="\n" + cmd["verdictRequest"])
             elif brief is not None:
                 options["system"] += "\n" + json.dumps({"agentBrief": brief}, ensure_ascii=False)
-            return await infer(question, proposal, history=history, description=description, **options)
+            return await infer(question, proposal, history=history, description=description, **options), None
 
         if cmd.get("answerOnly"):
             visible = {}
@@ -309,12 +320,13 @@ class Agent:
         if isinstance(value, dict) and "calls" in value:
             try:
                 (call,) = value["calls"]
-                parsed = visible[call["name"]].inputs.model_validate(call["args"])
+                # Validators can mutate nested values. Rust and the reviewer need the original proposal.
+                parsed = visible[call["name"]].inputs.model_validate(deepcopy(call["args"]))
                 fields = [key for key, raw in call["args"].items() if getattr(parsed, key, None) == raw]
-                return {"calls": [{"name": call["name"], "args": call["args"]}], "fields": fields}
+                return {"calls": [{"name": call["name"], "args": call["args"]}], "fields": fields}, parsed
             except (ValueError, TypeError, KeyError):
-                return None
-        return value
+                return None, None
+        return value, None
 
 
 class _Thread:
