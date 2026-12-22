@@ -4,32 +4,36 @@ import json
 import sqlite3
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 node = ["node", "test/worker.mjs"]
 python = [sys.executable, "-B", "test/worker.py"]
 
-for sdk, command, decision_host in [
-    ("TypeScript", node, node),
-    ("Python", python, python),
-    ("TS → Python → TS", node, python),
-    ("Python → TS → Python", python, node),
-]:
-    for scenario in (
-        "claim",
-        "boundary",
-        "before-save",
-        "after-save",
-        "conversation",
-        "cancelled",
-        "approve",
-        "decline",
-        "lost",
-        "unconfirmed",
-        "changed",
-        "revoked",
-    ):
+scenarios = (
+    "claim",
+    "boundary",
+    "before-save",
+    "after-save",
+    "conversation",
+    "cancelled",
+    "approve",
+    "decline",
+    "lost",
+    "unconfirmed",
+    "changed",
+    "revoked",
+)
+
+
+def check(scenario):
+    for sdk, command, decision_host in [
+        ("TypeScript", node, node),
+        ("Python", python, python),
+        ("TS → Python → TS", node, python),
+        ("Python → TS → Python", python, node),
+    ]:
         if scenario == "boundary" and command == decision_host:
             continue
         if command != decision_host and scenario not in ("lost", "changed", "boundary"):
@@ -244,3 +248,8 @@ for sdk, command, decision_host in [
             )
             db.close()
             print(sdk, scenario, "passed")
+
+
+# Each scenario owns its databases. Requests within a booking stay sequential.
+with ThreadPoolExecutor(max_workers=4) as pool:
+    list(pool.map(check, scenarios))

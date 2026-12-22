@@ -11,28 +11,34 @@ permissions:
   contents: read
 jobs:
   build:
-    name: Build SDKs and check sources
+    name: Build SDKs
     timeout-minutes: 25
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - &checkout
+        uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - &node24
+        uses: actions/setup-node@v5
         with:
           node-version: 24
-      - uses: astral-sh/setup-uv@v7
-      - run: |
+      - &uv
+        uses: astral-sh/setup-uv@v7
+      - &rust
+        run: |
           rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
           rustup default 1.100.1
-      - uses: actions/cache@v4
+      - &tools-cache
+        uses: actions/cache@v4
         id: bindgen
         with:
           path: |
             ~/.cargo/bin/wasm-bindgen
             ~/.cargo/bin/cargo-arc
           key: standalone-${{ runner.os }}-${{ runner.arch }}-rust-1.100.1-bindgen-0.2.105-arc-0.6.2
-      - if: steps.bindgen.outputs.cache-hit != 'true'
+      - &install-tools
+        if: steps.bindgen.outputs.cache-hit != 'true'
         run: |
           cargo install wasm-bindgen-cli --version 0.2.105 --locked --bin wasm-bindgen
           cargo install cargo-arc --version 0.6.2 --locked --debug
@@ -45,8 +51,6 @@ jobs:
             echo "$changes"
             exit 1
           fi
-      - run: npm run test:source
-      - run: test/native/check.sh
       - uses: actions/upload-artifact@v4
         with:
           name: sdk-build
@@ -57,22 +61,37 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  source:
+    name: Source and native checks
+    needs: build
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *node24
+      - *uv
+      - *rust
+      - *tools-cache
+      - *install-tools
+      - &sdk
+        uses: actions/download-artifact@v4
+        with:
+          name: sdk-build
+      - run: sh scripts/install.sh
+      - run: uv pip install --python .venv/bin/python dist/*.whl
+      - run: npm run test:source
+      - run: test/native/check.sh
+
   packages:
     name: Installed SDKs
     needs: build
     timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - uses: astral-sh/setup-uv@v7
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-build
+      - *checkout
+      - *node24
+      - *uv
+      - *sdk
       - run: npm run test:packages
       - if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4
@@ -86,25 +105,12 @@ jobs:
     needs: build
     timeout-minutes: 15
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_PASSWORD: inventory
-        ports:
-          - 5432/tcp
-        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-build
-      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - *checkout
+      - *node24
+      - *sdk
+      - &dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm ci
         working-directory: playground
       - run: npm test
@@ -114,9 +120,27 @@ jobs:
         working-directory: playground
       - run: node --test views.test.js
         working-directory: playground
+
+  nestjs:
+    name: NestJS and PostgreSQL
+    needs: build
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: inventory
+        ports:
+          - 5432/tcp
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 10
+    steps:
+      - *checkout
       - uses: actions/setup-node@v5
         with:
           node-version: 26
+      - *sdk
+      - *dependencies
       - run: npm ci --ignore-scripts && npm test && npm run test:inventory
         working-directory: examples/typescript/serverless-nestjs
       - name: Verify cross-instance threads
@@ -127,27 +151,32 @@ jobs:
           psql "$DEMO_DATABASE_URL" -v ON_ERROR_STOP=1 -f threads.sql
           npm run test:threads
 
-  evaluation:
-    name: Offline evaluations
+  stock:
+    name: Promptfoo regressions
     needs: build
     timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - uses: astral-sh/setup-uv@v7
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-build
-      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - *checkout
+      - *node24
+      - *sdk
+      - *dependencies
       - name: Check scripted stock behavior
         run: |
           npm install --prefix dist/promptfoo --ignore-scripts --no-audit --no-fund promptfoo@0.128.0
           PATH="$PWD/dist/promptfoo/node_modules/.bin:$PATH" npm run eval:promptfoo
+
+  benchmark:
+    name: τ-bench compatibility
+    needs: build
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *node24
+      - *uv
+      - *sdk
+      - *dependencies
       - uses: actions/checkout@v5
         with:
           repository: sierra-research/tau2-bench
