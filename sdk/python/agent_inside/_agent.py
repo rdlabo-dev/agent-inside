@@ -275,6 +275,8 @@ class Agent:
 
         if cmd.get("answerOnly"):
             visible = {}
+        elif cmd.get("actionsOnly"):
+            visible = {name: fn for name, fn in visible.items() if name in self.actions}
         specs = {name: self._spec(name, fn) for name, fn in visible.items()}
         value = await infer(question, tools=specs, system=cmd["generate"], history=history)
         if isinstance(value, dict) and "calls" in value:

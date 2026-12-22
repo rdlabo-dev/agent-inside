@@ -198,6 +198,7 @@ impl Turn {
         }
         if self.remaining == 0 {
             system.push_str(" Last step. No further lookups. If replying, use verified evidence or explain what cannot be verified.");
+            return json!({"generate":system, "history":self.history, "actionsOnly":true});
         }
         json!({"generate":system, "history":self.history})
     }

@@ -51,6 +51,8 @@ async def check(case):
         if step == "$answerOnly":
             assert not tools
             step = case["text"]
+        elif events[-1] == "generate" and events.count("generate") == 5:
+            assert not tools
         elif tools:
             assert any(t["function"]["name"] == "booking" for t in tools) == context.allowed
             definition = next(t["function"] for t in tools if t["function"]["name"] == "tables")

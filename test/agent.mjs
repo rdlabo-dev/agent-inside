@@ -47,6 +47,8 @@ for (const { question, steps, text, stop, allowed = true, calls: expected, event
       if (step === '$answerOnly') {
         assert.equal(tools.length, 0);
         step = text;
+      } else if (events.at(-1) === 'generate' && events.filter(e => e === 'generate').length === 5) {
+        assert.deepEqual(tools, []);
       } else if (tools) {
         assert.equal(
           tools.some(t => t.name === 'booking'),
