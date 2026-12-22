@@ -1,6 +1,6 @@
 # Models and structured output
 
-The model also reviews proposed calls by default. Choose one with function calling for tools. This example uses `OPENAI_API_KEY` from the server environment and makes a paid request.
+By default, the model also reviews proposed calls. Choose one with function calling for tools. This example uses `OPENAI_API_KEY` on the server. Calling `run` incurs model charges.
 
 `npm install @agent-inside/core@0.3.0 @ai-sdk/openai@4`
 
@@ -8,12 +8,13 @@ The model also reviews proposed calls by default. Choose one with function calli
 import { openai } from '@ai-sdk/openai'
 import { createAgent } from '@agent-inside/core'
 
-const agent = createAgent({ model: openai('gpt-4.1') })
+const model = openai('gpt-4.1')
+const agent = createAgent({ model })
 const reply = await agent.run('Translate "dinner" into Japanese.')
 if (reply.finishReason === 'completed') console.log(reply.text)
 ```
 
-`agent.run` and `thread.run` accept the same options.
+[Agent](agent.md) and thread runs accept the same options.
 
 ## Send an image
 

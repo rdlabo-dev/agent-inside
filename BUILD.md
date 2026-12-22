@@ -30,7 +30,7 @@ Use `npm run build` after editing sources. The checks pack the three npm package
 
 ## Approval and recovery
 
-See [thread examples](docs/core.md#thread) and [host guarantees](docs/concepts/approval.md#what-the-host-guarantees) for the application contract.
+See thread examples in [TypeScript](docs/typescript/agent.md#thread) and [Python](docs/python/agent.md#thread) and [host guarantees](docs/concepts/approval.md#what-the-host-guarantees) for the application contract.
 
 ### Stored state and tests
 

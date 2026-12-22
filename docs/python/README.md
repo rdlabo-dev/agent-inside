@@ -1,14 +1,14 @@
-# Python SDK
+# Tool · Python
 
-Standard CPython 3.12+ on Linux (glibc 2.17+, x86-64 or arm64), macOS arm64 or Windows x86-64. [API reference](../api/python.md) · [Core](../core.md) · [Schemas](../guides/context.md#schemas)
+A tool wraps an app operation for direct calls, [chat](agent.md) and [MCP](mcp.md). The wheel supports standard CPython 3.12+ on Linux (glibc 2.17+, x86-64 or arm64), macOS arm64 and Windows x86-64.
 
 ```sh
 python -m pip install agent-inside==0.3.0
 ```
 
-## Tool
+## Read
 
-A public read can run without a model. Run with `python lookup.py`.
+Run `python lookup.py` without a model or credentials.
 
 ```python
 from agent_inside import tool
@@ -20,34 +20,25 @@ def tables(guests: int) -> list[str]:
         raise ValueError("Expected a positive guest count")
     return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
 
-print(tables(4))
+print(tables(4))  # ["19:00", "20:00"]
 ```
 
-Four guests get **19:00** and **20:00**. Five get **20:00** only.
+## Context and permissions
 
-## Agent
-
-Supply a configured [model](models.md) and a list of tools, such as `[tables]`. Call `run` in an async handler.
+Set `enabled` explicitly for MCP. Reserve `enabled=True` for public data. For a private `booking` tool, use `enabled=lambda ctx: ctx.allowed` and pass the signed-in caller’s context separately.
 
 ```python
-from agent_inside import Agent
-
-agent = Agent(model, tools=tools)
-result = await agent.run("Which times are available for four?")
-if result.finish_reason == "completed":
-    print(result.text)
+booking(context=context)
 ```
 
-[Thread](../core.md#thread) · [HTTP](../guides/http.md) · [Drafts and approval](drafts.md)
+Derive context from the authenticated request. Limit its service clients to authorized operations and recheck access at execution. See the [private booking example](../../test/tools.py).
 
-## MCP Server
+## Schemas
 
-`python -m pip install "agent-inside[mcp]==0.3.0"`
+The parameter annotations define the inputs. A keyword-only `context` stays out of model arguments. The return annotation defines the public result. Use a [TypedDict](../../test/tools.py) to expose selected fields and exclude private notes.
 
-```python
-from agent_inside.mcp import create_mcp_server
+## Actions
 
-app = create_mcp_server("restaurant", version="1", tools=tools, allowed_hosts=["example.org"])
-```
+A change requires human approval. Use `preview` for confirmation only or `preview_in_chat` to share a read-only estimate in chat. Check the approved revision at commit and supply `reconcile` to resolve uncertain writes by action ID.
 
-Replace `example.org` with your host and mount `app` as an ASGI app. Supply enabled tools from your app. [Authenticate requests](mcp.md) before serving the endpoint. No model is required.
+[Approval and recovery](drafts.md) · [Python reference](../api/python.md#tool)

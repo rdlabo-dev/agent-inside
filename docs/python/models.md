@@ -1,6 +1,6 @@
 # Models and structured output
 
-The model also reviews proposed calls by default. Choose one with function calling for tools. This example uses `OPENAI_API_KEY` from the server environment and makes a paid request.
+By default, the model also reviews proposed calls. Choose one with function calling for tools. This example uses `OPENAI_API_KEY` on the server. Calling `run` incurs model charges.
 
 `python -m pip install agent-inside==0.3.0 openai`
 
@@ -13,7 +13,8 @@ from agent_inside.providers import create_openai
 async def main():
     async with AsyncOpenAI() as client:
         openai = create_openai(client)
-        agent = Agent(openai("gpt-4.1"))
+        model = openai("gpt-4.1")
+        agent = Agent(model)
         reply = await agent.run('Translate "dinner" into Japanese.')
         if reply.finish_reason == "completed":
             print(reply.text)
@@ -21,7 +22,7 @@ async def main():
 asyncio.run(main())
 ```
 
-`agent.run` and `thread.run` accept the same options. Use an async handler with an open client.
+[Agent](agent.md) and thread runs accept the same options. Use an async handler with an open client.
 
 ## Send an image
 

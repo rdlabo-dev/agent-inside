@@ -1,12 +1,10 @@
-# Preview, approve and recover changes
+# Approval and recovery
 
 An [editable form](#draft-a-change-in-an-existing-form) and a [chat request](#from-a-question-to-a-confirmed-change) both need a [scoped store and a service that records receipts](../concepts/approval.md#what-the-host-guarantees). The examples below are excerpts from async handlers. Your app supplies the form, authenticated context and storage.
 
 ## Draft a change in an existing form
 
-A guest asks to add two seats to a booking for two. Give a model the visible count and reuse the action's input schema for the reply. The drafting agent has no tools. The separate form handler has no model, so saving an edit cannot trigger another generation. Show the validated draft of four in the form. The guest edits it to three and chooses **Review**.
-
-Reuse an input schema only when validation preserves the editable values. If a schema transforms an input (for example, adding a host to a guest count), use a separate plain form schema for the draft. Apply the transformation once, when proposing the edited input.
+A drafting agent fills an editable form without access to tools. A separate model-free agent proposes the guest’s edited values for approval. Reuse the action’s input schema only if validation preserves those values. Otherwise use a plain form schema and apply transforms once, when proposing the change.
 
 ```python
 from agent_inside import Agent
@@ -26,17 +24,13 @@ async def review(form, context):
     return await actions.run({"name": "update", "args": form.values()}, context=context)
 ```
 
-Put `test` on the module path. Call `await fill_draft(model, form)` to populate the form and `offer = await review(form, context)` on **Review**. Running a named action starts a fresh thread. Reopen it with the returned thread ID to restore or resume the offer. Show its preview of three guests and the new price. No model runs during approval. Only resume after an explicit decision on that preview.
+Put `test` on the module path. Call `await fill_draft(model, form)` to populate the form and `offer = await review(form, context)` on **Review**. Reopen the returned thread to resume or restore the offer. Show the full preview and wait for an explicit decision.
 
-[Run the form example](../../test/direct.py) with `npm test`. It restores the offer and verifies that approval writes three guests exactly once.
+[Run the form example](../../test/direct.py) with `npm test`. It restores the edited offer and verifies that approval writes the change exactly once.
 
 ## Edit an offer and refresh the screen
 
-An app can keep the form editable while the store loads. A direct action captures its arguments when the SDK starts processing the call. Await the call or schedule the coroutine before continuing. Use a fresh authorized context for each operation.
-
-If the user explicitly chooses to discard the current offer and edit it, decline that offer first. A new chat message alone is ambiguous. Keep the original offer pending until the user makes a decision.
-
-On **Discard and review edits**, use the original offer ID. A model-free thread supports `resume` and `restore`. Submit the edited values through the agent only after the decline succeeds.
+To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts. Await or schedule the coroutine before further edits.
 
 ```python
 if offer.interrupt and offer.thread_id:
@@ -51,7 +45,7 @@ if offer.interrupt and offer.thread_id:
 
 Use `preview` for confirmation only. Choose `preview_in_chat` when the model may see a read-only estimate. Both return a private `revision` for the service to check at commit.
 
-Show the quote first. Pass their actual reply as `guest_message`. Never generate consent on their behalf. Save the thread ID in the authorized session. To reopen after a restart, use the saved ID and a fresh `context`. Your app supplies `model`, `storage` and the confirmation UI.
+Display the quote and pass the guest’s actual reply as `guest_message`. Save the thread ID in the authorized session and rebuild `context` on reopening. The app supplies `model`, `storage` and the confirmation UI.
 
 Use an async context manager yielding a row with `load` and `save`. Each save must commit before it returns.
 

@@ -6,7 +6,7 @@
 
 Upgrade the [core SDK](README.md) and any [MCP or auth packages](mcp.md) together. The published SDKs include the Rust runtime.
 
-Remove `kind: ToolKind.Read` from reads. Supply `outputSchema` for the public result. Replace `agent.startThread()` with `agent.thread()`. Let TypeScript infer the tool map so it can check action arguments and required storage. For NestJS, mount the [HTTP handler](../../BUILD.md#app-http-endpoint) in your existing authenticated route.
+Remove `kind: ToolKind.Read` from reads. Supply `outputSchema` for the public result. Replace `agent.startThread()` with `agent.thread()`. Let TypeScript infer the tool map so it can check action arguments and required storage. For NestJS, mount the [HTTP handler](../guides/http.md) in your existing authenticated route.
 
 Set `enabled` explicitly for MCP. Recheck permissions in the business service. Retire old token endpoints and revoke obsolete grants and tokens before switching issuers. Require fresh authorization for the new resource.
 

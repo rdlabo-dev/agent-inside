@@ -14,8 +14,4 @@ With actions available, a reply based on estimates or missing tool evidence gets
 
 The [shared Rust runtime](../../runtime/BOUNDARIES.md) decides when to review, retry or stop. Each SDK calls models and tools. The app controls access and commits changes. MCP clients run their own loop.
 
-A turn allows up to five generation requests. Generation and review share the [token budget](../guides/http.md).
-
-## Choose a conversation lifetime
-
-Use [Agent](../core.md#agent) for one question or [Thread](../core.md#thread) for follow-ups, approval and recovery.
+A turn allows up to five generation requests. Generation and review share the [token budget](../guides/http.md#limits).

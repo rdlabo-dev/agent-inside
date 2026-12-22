@@ -1,14 +1,14 @@
-# TypeScript SDK
+# Tool · TypeScript
 
-Node.js 24. The example uses Zod. [API reference](../api/README.md) · [Core](../core.md) · [Schemas](../guides/context.md#schemas)
+A tool wraps an app operation for direct calls, [chat](agent.md) and [MCP](mcp.md). This example runs on Node.js 24 with Zod.
 
 ```sh
 npm install @agent-inside/core@0.3.0 zod@^4.5.4
 ```
 
-## Tool
+## Read
 
-A public read can run without a model. Run this JavaScript example with `node lookup.mjs`.
+Run `node lookup.mjs` without a model or credentials.
 
 ```js
 import { tool } from '@agent-inside/core'
@@ -21,33 +21,29 @@ const tables = tool({
   outputSchema: z.array(z.string()),
   execute: ({ guests }) => guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
 })
-console.log(await tables({ guests: 4 }))
+console.log(await tables({ guests: 4 })) // ['19:00', '20:00']
 ```
 
-Four guests get **19:00** and **20:00**. Five get **20:00** only.
+## Context and permissions
 
-## Agent
-
-Supply a configured [model](models.md) and a record of tools keyed by name, such as `{ tables }`.
+Set `enabled` explicitly for MCP. Reserve `enabled: true` for public data. For a private `booking` tool, use `enabled: (ctx: Context) => ctx.allowed` and pass the signed-in caller’s context separately.
 
 ```ts
-import { createAgent } from '@agent-inside/core'
-
-const agent = createAgent({ model, tools })
-const result = await agent.run('Which times are available for four?')
-if (result.finishReason === 'completed') console.log(result.text)
+await booking({}, { context })
 ```
 
-[Thread](../core.md#thread) · [HTTP](../guides/http.md) · [Drafts and approval](drafts.md)
+Derive context from the authenticated request. Limit its service clients to authorized operations and recheck access at execution. See the [private booking example](../../test/tools.ts).
 
-## MCP Server
+## Schemas
 
-`npm install @agent-inside/mcp@0.3.0`
+`inputSchema` validates the argument object. `outputSchema` defines the public result. Exclude private fields before returning data.
 
-```ts
-import { createMcpServer } from '@agent-inside/mcp'
+Direct calls accept async [Standard Schema V1](https://standardschema.dev/) validators. Model tools, structured replies and MCP also require Standard JSON Schema V1. `agent.handle` and `agent.run` use the same schemas. See [HTTP with ArkType](../../test/standard.mjs).
 
-const server = createMcpServer({ name: 'restaurant', version: '1', tools })
-```
+Zod objects retain strict key checking. Configure other validators to reject undeclared fields when needed. Model inputs use draft-07. Results and MCP use draft-2020-12. Keep transforms deterministic with a representable output schema so approval can revalidate the input.
 
-Mount `server.handle` as a Fetch handler. Supply enabled tools from your app. [Authenticate requests](mcp.md) before serving the endpoint. No model is required.
+## Actions
+
+A change requires human approval. Use `preview` for confirmation only or `previewInChat` to share a read-only estimate in chat. Check the approved revision at commit and supply `reconcile` to resolve uncertain writes by action ID.
+
+[Approval and recovery](drafts.md) · [TypeScript reference](../api/@agent-inside.core.md#tool)
