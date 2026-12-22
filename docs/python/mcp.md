@@ -1,6 +1,6 @@
-# Protect a tool and request a change
+# MCP and authorization
 
-Start with the [read-only server](README.md#expose-the-same-lookup-over-mcp). Supply a trusted host context for each call. If your app already verifies callers, pass that context directly and skip the OAuth setup.
+Supply a trusted host context for each [MCP server](README.md#mcp-server) call. If your app already verifies callers, pass that context directly and skip the OAuth setup.
 
 ## Use an existing OAuth issuer
 
@@ -44,7 +44,7 @@ On an error or disconnect, **do not issue another tools/call**. Reopen the recor
 
 Register before connecting a transport. The host owns authentication, rate limiting, origin checks and any resources or prompts.
 
-Import `register_tools` from `agent_inside.mcp`. Call `register_tools(server, tools=tools, context=resolve_guest)` on a low-level SDK Server. The callback receives the request, which may be absent on a local transport. The adapter takes ownership of both tool handlers and rejects a server already handling tools. For actions supply `storage` and `approve` as above and set the server version to the contract version.
+Import `register_tools` from `agent_inside.mcp`. Call `register_tools(server, tools=tools, context=resolve_guest)` on a low-level SDK Server. The callback receives the request, which may be absent on a local transport. The adapter takes ownership of both tool handlers and rejects a server already handling tools. For actions supply `storage` and `approve` and set the server version to the contract version.
 
 See [the registration tests](../../test/mcp_read.py).
 

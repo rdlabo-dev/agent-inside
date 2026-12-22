@@ -1,6 +1,8 @@
-# Connect a model
+# Models and structured output
 
-Start with one model. It also reviews proposed calls by default. Choose a model with function calling when using tools. The examples use `OPENAI_API_KEY` from your server environment and make a paid request. See [Get Started](README.md#ask-in-chat) for installation and a lookup you can add to the agent.
+The model also reviews proposed calls by default. Choose one with function calling for tools. This example uses `OPENAI_API_KEY` from the server environment and makes a paid request.
+
+`npm install @agent-inside/core@0.3.0 @ai-sdk/openai@4`
 
 ```ts
 import { openai } from '@ai-sdk/openai'
@@ -11,7 +13,7 @@ const reply = await agent.run('Translate "dinner" into Japanese.')
 if (reply.finishReason === 'completed') console.log(reply.text)
 ```
 
-The following snippets replace the question above. You can use `thread.run` with the same options.
+`agent.run` and `thread.run` accept the same options.
 
 ## Send an image
 
@@ -81,7 +83,7 @@ await agent.run('How many seats?', { context, ephemeral: { venue: 'West' } })
 | If you need to… | Supply |
 | --- | --- |
 | Give trusted rules to the model | `instructions`, such as `"Quote in JPY"` |
-| Share data for this request | `ephemeral`, such as the venue above |
+| Share data for this request | `ephemeral`, such as the current venue |
 | Bring your own conversation to `agent.run()` | `prior`, ordered pairs such as `[["Dinner?", "How many guests?"]]` |
 
 These three inputs share a 16 KiB serialized limit. Both generation and review can see them. The store does not copy the fields into history, but replies and proposals may repeat them. Threads and HTTP use their own history. Set `instructions` and `ephemeral` on the server’s `handle` call. The client body cannot set them.

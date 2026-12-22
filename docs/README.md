@@ -1,34 +1,43 @@
-# Agent Inside developer guide
+# Agent Inside
 
-This guide covers the 0.3 API. Start with one existing lookup. Use it in your app, in chat or over MCP.
+[TypeScript SDK](typescript/README.md) · [Python SDK](python/README.md) · [Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
 
-[Open the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) and select **5 guests** in **Restaurant**. Only 8 pm remains available. Switch to **MCP** to see which inputs and outputs the tool exposes.
+## Concepts
+
+- [Motivation](concepts/motivation.md) — Why start with an existing app?
+- [Tools](concepts/tools.md) — What can the app, chat and MCP share?
+- [Agent Harness](concepts/agent-loop.md) — When should a proposed call run?
+- [Standards](concepts/standards.md) — Which parts can you bring from your stack?
+- [Benchmarks](concepts/benchmarks.md) — What does each review cost and prevent?
+
+## Core
+
+[Tool](core.md#tool) · [Agent](core.md#agent) · [Thread](core.md#thread) · [MCP Server](core.md#mcp-server)
 
 ## Guides by language
 
 | Task | TypeScript | Python |
 | --- | --- | --- |
-| Calculate a price | [Get started](typescript/README.md) | [Get started](python/README.md) |
-| Ask a question | [Chat](typescript/README.md#ask-in-chat) | [Chat](python/README.md#ask-in-chat) |
-| Preview and approve a change | [Booking example](typescript/drafts.md) | [Booking example](python/drafts.md) |
-| Look up signatures | [TypeScript API](api/README.md) | [Python API](api/python.md) |
-| Upgrade from 0.2 | [Migration](typescript/migration.md) | [Migration](python/migration.md) |
+| Define a tool | [TypeScript](typescript/README.md#tool) | [Python](python/README.md#tool) |
+| Edit and approve a draft | [TypeScript](typescript/drafts.md) | [Python](python/drafts.md) |
+| Upgrade to 0.3 | [TypeScript](typescript/migration.md) | [Python](python/migration.md) |
 
-## Models and structured output
+[Context and permissions](guides/context.md) · [HTTP](guides/http.md) · [Approval](concepts/approval.md) · [Recovery](concepts/recovery.md)
 
-Choose a model, send files or request a typed reply in [TypeScript](typescript/models.md) or [Python](python/models.md).
+### Models and structured output
 
-## MCP and authorization
+Connect a model, send files or request a typed reply in [TypeScript](typescript/models.md) or [Python](python/models.md).
 
-Expose selected tools and verify callers in [TypeScript](typescript/mcp.md) or [Python](python/mcp.md).
+### MCP and authorization
 
-## Continue a conversation
+Verify callers or add tools to an existing server in [TypeScript](typescript/mcp.md) or [Python](python/mcp.md).
 
-[Choose a conversation lifetime](concepts/agent-loop.md#choose-a-conversation-lifetime) for a single request, existing app history or a thread shared across instances.
+## API Reference
 
-## Concepts
+[TypeScript](api/README.md) · [Python](api/python.md)
 
-- [Tools](concepts/tools.md) — What can the caller see and do?
-- [Agent loop](concepts/agent-loop.md) — How does a question become a tool call?
-- [Approval](concepts/approval.md) — Which terms did the guest agree to?
-- [Recovery](concepts/recovery.md) — Did the booking change when the response was lost?
+## Examples
+
+In the [Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/), choose **Restaurant** and **5 guests**. Only 8 pm remains. Switch to **MCP** to inspect the same tool.
+
+[Booking in TypeScript](../test/booking.ts) · [Booking in Python](../test/booking.py) · [NestJS and PostgreSQL](../examples/typescript/serverless-nestjs/README.md)

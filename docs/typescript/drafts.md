@@ -1,6 +1,6 @@
 # Preview, approve and recover changes
 
-Start with an [editable form](#draft-a-change-in-an-existing-form) or a [chat request](#from-a-question-to-a-confirmed-change). Both need a [scoped store and a service that records receipts](../concepts/approval.md#what-the-host-guarantees). The examples below are excerpts from async handlers. Your app supplies the form, authenticated context and storage.
+An [editable form](#draft-a-change-in-an-existing-form) and a [chat request](#from-a-question-to-a-confirmed-change) both need a [scoped store and a service that records receipts](../concepts/approval.md#what-the-host-guarantees). The examples below are excerpts from async handlers. Your app supplies the form, authenticated context and storage.
 
 ## Draft a change in an existing form
 

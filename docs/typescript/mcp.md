@@ -1,6 +1,6 @@
-# Protect a tool and request a change
+# MCP and authorization
 
-Start with the [read-only server](README.md#expose-the-same-lookup-over-mcp). Supply a trusted host context for each call. If your app already verifies callers, pass that context directly and skip the OAuth setup.
+Supply a trusted host context for each [MCP server](README.md#mcp-server) call. If your app already verifies callers, pass that context directly and skip the OAuth setup.
 
 ## Use an existing OAuth issuer
 
@@ -48,6 +48,6 @@ On an error or disconnect, **do not issue another tools/call**. Reopen the recor
 
 Register before connecting a transport. The host owns authentication, rate limiting, origin checks and any resources or prompts.
 
-Call `server.register(existingMcpServer, { context })` on the adapter above. Use one SDK server per authorized scope. Visible tools are selected at registration and access is checked again on use. Rebuild on scope changes. Use unique names alongside native tools.
+Call `server.register(existingMcpServer, { context })` on the adapter returned by `createMcpServer`. Use one SDK server per authorized scope. Visible tools are selected at registration and access is checked again on use. Rebuild on scope changes. Use unique names alongside native tools.
 
 See [the registration tests](../../test/mcp-read.mjs).
