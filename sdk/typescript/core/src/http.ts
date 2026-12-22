@@ -1,13 +1,34 @@
 import { loadTurn } from '#turn';
-import { z } from 'zod';
-import type { Result } from './types.js';
+import type { ChatRequest, Result } from './types.js';
 
-const id = z.uuid();
-const body = z.union([
-  z.strictObject({ question: z.string().trim().min(1), threadId: id.optional() }),
-  z.strictObject({ threadId: id, restore: z.literal(true) }),
-  z.strictObject({ threadId: id, actionId: id, approved: z.boolean() }),
-]);
+function isId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    (value === '00000000-0000-0000-0000-000000000000' ||
+      value === 'ffffffff-ffff-ffff-ffff-ffffffffffff' ||
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value))
+  );
+}
+
+// The endpoint has three fixed messages. Application schemas only validate tool data.
+function parse(bytes: Uint8Array): ChatRequest | undefined {
+  const body: Record<string, unknown> = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return;
+  const keys = Object.keys(body);
+  const only = (...fields: string[]) => keys.length === fields.length && fields.every(field => keys.includes(field));
+  const { threadId, actionId, approved } = body;
+  if (only('question') || only('question', 'threadId')) {
+    if (typeof body.question !== 'string') return;
+    const question = body.question.trim();
+    if (!question) return;
+    if (keys.length === 1) return { question };
+    return isId(threadId) ? { question, threadId } : undefined;
+  }
+  if (!isId(threadId)) return;
+  if (only('threadId', 'restore') && body.restore === true) return { threadId, restore: true };
+  if (only('threadId', 'actionId', 'approved') && isId(actionId) && typeof approved === 'boolean')
+    return { threadId, actionId, approved };
+}
 
 function wire({ finishReason, text, threadId, totalTokens, interrupt, actionId, actionStatus }: Result) {
   return { finishReason, text, threadId, totalTokens, actionStatus, ...(interrupt && { interrupt, actionId }) };
@@ -15,7 +36,7 @@ function wire({ finishReason, text, threadId, totalTokens, interrupt, actionId, 
 
 export async function serve(
   request: Request,
-  dispatch: (input: z.output<typeof body>, signal: AbortSignal, progress?: (stage: string) => void) => Promise<Result>,
+  dispatch: (input: ChatRequest, signal: AbortSignal, progress?: (stage: string) => void) => Promise<Result>,
 ) {
   const headers = { 'cache-control': 'no-store' };
   const fail = (status: number) => new Response(null, { status, headers });
@@ -40,7 +61,8 @@ export async function serve(
   }
   let data;
   try {
-    data = body.parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, offset))));
+    data = parse(buffer.subarray(0, offset));
+    if (!data) return fail(400);
   } catch {
     return fail(400);
   }

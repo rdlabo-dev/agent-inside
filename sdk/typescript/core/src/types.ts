@@ -186,6 +186,9 @@ export type Operation =
   | { op: 'restore' }
   | { op: 'propose'; proposal: { name: string; args: unknown } };
 
+export type ChatRequest =
+  { question: string; threadId?: string } | { threadId: string; restore: true } | ({ threadId: string } & Decision);
+
 export type HttpControls = {
   instructions?: string;
   ephemeral?: Record<string, JSONValue>;

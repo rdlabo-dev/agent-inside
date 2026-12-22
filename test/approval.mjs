@@ -102,6 +102,16 @@ assert.equal((await post({ question: 'x'.repeat(66000) })).status, 413);
 const offer = await (await post({ question: 'Reserve five' })).json();
 const id = offer.threadId;
 const resume = { threadId: id, actionId: offer.actionId, approved: true };
+for (const invalid of [
+  { question: '   ' },
+  { question: 'hello', threadId: null },
+  { threadId: 'invalid', restore: true },
+  { threadId: id, restore: false },
+  { ...resume, actionId: 'invalid' },
+  { ...resume, approved: 'false' },
+  { ...resume, restore: true },
+])
+  assert.equal((await post(invalid)).status, 400);
 const restored = await (await post({ threadId: id, restore: true })).json();
 assert.deepEqual(restored.interrupt, offer.interrupt);
 assert.equal(restored.actionId, offer.actionId);
