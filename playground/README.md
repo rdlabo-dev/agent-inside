@@ -36,4 +36,20 @@ does not start inference. Select Mock model or reload to discard the key.
 A turn admits up to five steps with a 12,000-token threshold. A call in progress
 can exceed that threshold. Set a spending limit with your provider.
 
-ChatGPT sign-in is available only in the [local Playground](../CONTRIBUTING.md#playground-development).
+ChatGPT sign-in is available only in the [local Playground](#local-development).
+
+## Local development
+
+After [building the SDKs](../CONTRIBUTING.md#build-and-check), run these checks from the repository root.
+
+```sh
+cd playground
+npm ci
+npm test
+npm run build
+node --test views.test.js
+```
+
+Run `npm start` in this directory for the dev server. Use mock data for standard tests and `npm run chatgpt` only for local sign-in testing.
+
+Pyodide loads its matching Pydantic wheels at build time. The browser bundle serves them locally. The walkthrough keeps the reservation on the current thread. Choose **Decline** to continue without a write.

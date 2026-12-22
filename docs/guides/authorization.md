@@ -4,9 +4,13 @@ An access token can let someone call the booking server. Your app still needs to
 
 If the host already verifies requests, map the verified identity to fresh permissions and pass that context to the [TypeScript](../typescript/mcp.md) or [Python](../python/mcp.md) server. Keep bearer tokens out of tool arguments, thread data and model inputs.
 
+## Host responsibilities
+
+Route only trusted hosts, preserve Origin through proxies and construct Fetch URLs from a trusted public origin. Both adapters return HTTP 403 for a disallowed Origin. Enforce rate limits, validate inputs and expose only sanitized output fields. Explicitly enable each MCP tool and recheck permissions in the service at execution.
+
 ## OAuth
 
-For a protected resource, use a trusted issuer and keep rate limiting on the host.
+For a protected resource, use a trusted issuer.
 
 1. Verify the signature or use introspection. Check the issuer, expiry and claims.
 2. Return the token’s actual resource and scopes. Never substitute the expected audience when it is missing.

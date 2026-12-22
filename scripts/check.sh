@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 export PYO3_PYTHON="$PWD/.venv/bin/python"
 npm run lint
 npm run format:check
