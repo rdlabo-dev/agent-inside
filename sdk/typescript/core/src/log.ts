@@ -27,8 +27,15 @@ export function emit(
       .filter(Boolean)
       .join(' ');
     const entry = { ...fields, durationMs, message };
-    const pending =
-      level === 'info' ? ('info' in logger ? logger.info(entry) : logger.log(entry)) : logger[level](entry);
+    const write =
+      level === 'info'
+        ? 'info' in logger && typeof logger.info === 'function'
+          ? logger.info
+          : 'log' in logger
+            ? logger.log
+            : undefined
+        : logger[level];
+    const pending = write?.call(logger, entry);
     if (pending) void Promise.resolve(pending).catch(() => {});
   } catch {
     // A diagnostic sink must never affect dispatch or recovery.

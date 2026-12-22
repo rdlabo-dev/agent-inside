@@ -35,7 +35,7 @@ async def observe(logger, event, tool, work):
     start = perf_counter()
     try:
         value = await work
-    except Exception:
+    except BaseException:
         emit(logger, logging.ERROR, start, event, tool=tool, failed=True)
         raise
     emit(logger, logging.DEBUG, start, event, tool=tool)

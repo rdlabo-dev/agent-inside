@@ -281,7 +281,7 @@ class Agent[S: _Thread]:
             result = Result("error")
         except Limit as error:
             result = Result("limit", limit_reason=error.args[0])
-        except Exception:
+        except BaseException:
             emit(self._logger, logging.ERROR, start, "turn", operation=operation, failed=True)
             raise
         result = replace(result, total_tokens=total)
