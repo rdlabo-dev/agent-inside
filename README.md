@@ -5,7 +5,7 @@
 Users can operate the app they already know in their own words. They can
 see what will change and decide whether to proceed.
 
-Agent Inside is an AI agent framework for TypeScript and Python. Define
+Agent Inside is an AI agent library for TypeScript and Python. Define
 your existing functions as tools once, and share their business logic
 and permissions across in-app chat and MCP servers.
 
