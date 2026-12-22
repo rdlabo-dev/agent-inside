@@ -29,12 +29,12 @@ and permissions across in-app chat and MCP servers.
 > **Note:** Some MCP SDK contributions remain under MIT. Mastra’s fine-grained
 > authorization (FGA) requires an Enterprise Edition (EE) license in production.
 
-**Your app defines the business logic. Agent Inside handles the agent.**
+Your app defines the business logic. Agent Inside handles the agent.
 
 Consider a restaurant booking app.
 
-**“How much would it cost for four?”**\
-**“Change my booking to four.”**
+“How much would it cost for four?”\
+“Change my booking to four.”
 
 Both can produce `{ guests: 4 }`. In chat, Agent Inside checks the proposed
 tool call against the conversation. The first request gets a quote.
