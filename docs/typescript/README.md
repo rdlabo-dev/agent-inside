@@ -110,9 +110,7 @@ function submit(booking: Booking, guests: number, hash?: string) {
 }
 ```
 
-Return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object from `quote`. Optional `warnings` are an array of strings. The serialized preview must fit in 16 KiB.
-
-Call `await submit(booking, 4)`. Show the summary, changes and warnings in `preview`. Keep the returned `hash` for the next request. The revision stays private.
+Call `await submit(booking, 4)`. Show the summary, changes and warnings in `preview`, and keep the returned `hash` for the next request. The revision stays private.
 
 | Guest decision | Server call | Result |
 | --- | --- | --- |
@@ -120,12 +118,9 @@ Call `await submit(booking, 4)`. Show the summary, changes and warnings in `prev
 | Edit to three | `await submit(booking, 3, hash)` | Show the new preview and ask again. |
 | Cancel | No call | The booking stays unchanged. |
 
-The SDK computes `hash` by applying SHA-256 to the JSON array `[toolId, normalizedInput]` after input validation.
+### Production notes
 
-If the revision changed and nothing was written, return `{"status":"version_conflict"}`. The caller receives `{"status":"not_executed"}`. Get a fresh preview and ask again.
-
-Use the same SDK for both requests. Preview mode passes normalized JSON to both callbacks. Use string keys and explicit arrays when order matters. Keep the success output distinct from `{preview, hash}`.
-
-Agent and MCP actions also require JSON-compatible values after schema transforms. Convert class instances to plain data before returning them from a transform.
-
-Direct calls supply no managed revision or action ID. Use [thread approval](approval.md) for durable recovery.
+- **Preview shape:** Return a nonblank `summary`, a nonblank private `revision`, and a nonempty `changes` object from `quote` (optional `warnings` is a string array). Serialized previews must fit in 16 KiB.
+- **Hash & SDK parity:** The SDK computes `hash` as SHA-256 of `[toolId, normalizedInput]` after validation. Use the same SDK for both requests, keep success output distinct from `{ preview, hash }`, and pass plain JSON-compatible values after transforms.
+- **Version conflicts:** If the revision changed and nothing was written, return `{ status: 'version_conflict' }`. The caller receives `{ status: 'not_executed' }` so you can show a fresh preview.
+- **Durable recovery:** Direct calls do not manage revisions or action IDs. Use [thread approval](approval.md) when you need durable recovery across disconnects.

@@ -105,9 +105,7 @@ async def submit(booking, guests, received_hash=None):
     return await update(guests, context=booking, preview=True, hash=received_hash)
 ```
 
-Return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object from `quote`. Optional `warnings` are an array of strings. The serialized preview must fit in 16 KiB.
-
-Call `await submit(booking, 4)`. Show the summary, changes and warnings in `preview`. Keep the returned `hash` for the next request. The revision stays private.
+Call `await submit(booking, 4)`. Show the summary, changes and warnings in `preview`, and keep the returned `hash` for the next request. The revision stays private.
 
 | Guest decision | Server call | Result |
 | --- | --- | --- |
@@ -115,14 +113,9 @@ Call `await submit(booking, 4)`. Show the summary, changes and warnings in `prev
 | Edit to three | `await submit(booking, 3, hash)` | Show the new preview and ask again. |
 | Cancel | No call | The booking stays unchanged. |
 
-The SDK computes `hash` by applying SHA-256 to the JSON array `[toolId, normalizedInput]` after input validation.
+### Production notes
 
-If the revision changed and nothing was written, return `{"status":"version_conflict"}`. The caller receives `{"status":"not_executed"}`. Get a fresh preview and ask again.
-
-Use the same SDK for both requests. Preview mode passes normalized JSON to both callbacks. Use string keys and explicit arrays when order matters. Keep the success output distinct from `{preview, hash}`.
-
-Direct calls supply no managed revision or action ID. Use [thread approval](approval.md) for durable recovery.
-
-Direct reads keep the original function’s sync or async calling convention. Always await actions. Use JSON-compatible values after validation for previews. Agent and MCP actions also support typed Pydantic models, reconstructed from saved input on resume.
-
-On actions, reserve `preview` and `hash` for the caller. To share a handler with an agent, give the keyword-only `revision` and `action_id` parameters defaults and handle their absence explicitly.
+- **Preview shape:** Return a nonblank `summary`, a nonblank private `revision`, and a nonempty `changes` object from `quote` (optional `warnings` is a list of strings). Serialized previews must fit in 16 KiB.
+- **Hash & calling convention:** The SDK computes `hash` as SHA-256 of `[toolId, normalizedInput]` after validation. Use the same SDK for both requests and keep success output distinct from `{ preview, hash }`. Direct reads keep the original sync/async convention; actions are always awaited.
+- **Input types & reserved names:** Use JSON-compatible values after validation for direct previews (agent and MCP actions also support typed Pydantic models, reconstructed from saved input on resume). Reserve `preview` and `hash` for the caller, and give keyword-only `revision` and `action_id` parameters defaults when sharing a handler with an agent.
+- **Version conflicts & recovery:** If the revision changed and nothing was written, return `{"status": "version_conflict"}` (the caller receives `{"status": "not_executed"}`). Direct calls do not manage revisions or action IDs; use [thread approval](approval.md) for durable recovery.
