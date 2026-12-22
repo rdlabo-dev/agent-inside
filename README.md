@@ -54,8 +54,8 @@ Use the action ID to find the booking if the reply gets lost.
 Change one time in the lookup and see it change in your app, chat and MCP.
 
 Wrap your existing `venue` lookup once. Call it directly from your app, then
-pass the same tools to chat and MCP. Only chat needs a model. These examples
-assume a public venue. Authenticate requests before serving MCP.
+pass the same tools to chat and MCP. These examples use a public venue and a
+configured chat model. Authenticate requests before serving MCP.
 
 ### TypeScript
 
@@ -63,7 +63,7 @@ Use an [AI SDK model](docs/typescript/models.md) for chat. [Set up MCP](docs/typ
 
 ```js
 import { createAgent, tool } from '@agent-inside/core';
-import { createMcpServer } from '@agent-inside/mcp';  // Optional
+import { createMcpServer } from '@agent-inside/mcp'; // Optional
 import { z } from 'zod';
 
 export const tables = tool({
@@ -73,20 +73,12 @@ export const tables = tool({
   outputSchema: z.array(z.string()),
   execute: ({ guests }) => venue.findTables(guests),
 });
+// await tables({ guests: 4 })
+
 const tools = { tables };
+export const agent = createAgent({ model, tools });
+// await agent.run('A table for four tonight?')
 
-if (import.meta.main) {
-  // In your app
-  console.log(await tables({ guests: 4 }));
-
-  // In chat
-  const agent = createAgent({ model, tools });
-  const result = await agent.run('A table for four tonight?');
-  if (result.finishReason !== 'completed') throw new Error(result.finishReason);
-  console.log(result.text);
-}
-
-// Over MCP
 export const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
 ```
 
@@ -95,7 +87,6 @@ export const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools
 Use a [connected model](docs/python/models.md) for chat. [Set up MCP](docs/python/mcp.md) to serve the same lookup.
 
 ```python
-import asyncio
 from agent_inside import Agent, tool
 from agent_inside.mcp import create_mcp_server  # Optional
 
@@ -106,20 +97,12 @@ def tables(guests: int) -> list[str]:
         raise ValueError("Expected at least one guest")
     return venue.find_tables(guests)
 
+# tables(4)
+
 tools = [tables]
+agent = Agent(model, tools=tools)
+# await agent.run("A table for four tonight?")
 
-if __name__ == "__main__":
-    # In your app
-    print(tables(4))
-
-    # In chat
-    agent = Agent(model, tools=tools)
-    result = asyncio.run(agent.run("A table for four tonight?"))
-    if result.finish_reason != "completed":
-        raise RuntimeError(result.finish_reason)
-    print(result.text)
-
-# Over MCP
 app = create_mcp_server(
     "restaurant", version="1.0.0", tools=tools, allowed_hosts=["booking.example.com"],
 )
