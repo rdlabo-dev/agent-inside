@@ -111,6 +111,7 @@ assert.deepEqual(check.proposal, { answer: 'Booked.' });
 assert.deepEqual(Object.keys(check.criteria).sort(), ['accept', 'intent']);
 assert.equal(check.agentBrief, undefined);
 assert.equal(check.screen, undefined);
+assert.ok(initial.screen.includes('selected'));
 assert.equal(correction.screen, initial.screen);
 assert.equal(changed.agentBrief, 'Reply in JSON');
 assert.equal(changed.screen, initial.screen);

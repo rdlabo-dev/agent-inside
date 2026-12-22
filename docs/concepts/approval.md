@@ -13,9 +13,7 @@ The thread ID identifies the conversation. The action ID identifies this particu
 
 ## When a request is conditional
 
-Consent and eligibility are separate. For “Cancel only if I get a full refund”, the app must verify the refund against the current booking terms. A reviewer verdict or a previous assistant reply cannot establish eligibility.
-
-Check the condition in the preview. If the refund is unknown or partial, stop without offering the cancellation. Approval runs the preview again, so the same check protects a guest who confirms after the terms change. Enforce the condition again in the write transaction to cover changes after that last preview.
+For “Cancel only if I get a full refund”, check the current refund in the preview. Stop if the refund is unknown or partial, even if the reviewer accepts the request. Repeat the check in the write transaction in case the terms changed after the last preview.
 
 ## When the price changes
 

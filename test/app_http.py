@@ -52,26 +52,6 @@ async def main():
 
     agent = Agent(Model(), tools=[reserve], storage=store, version="1")
 
-    # A model verdict and human approval both remain subject to current availability.
-    thread = agent.thread()
-    try:
-        await thread.run("Reserve four")
-        raise AssertionError("Unexpected offer")
-    except ValueError as error:
-        assert str(error) == "Not enough seats"
-    assert not rows
-    available = 4
-    pending = await thread.run("Reserve four")
-    available = 3
-    try:
-        await thread.resume(action_id=pending.action_id, approved=True)
-        raise AssertionError("Unexpected dispatch")
-    except ValueError as error:
-        assert str(error) == "Not enough seats"
-    assert not writes and (await thread.restore()).action_id == pending.action_id
-
-    available = 5
-
     async def post(data, status=200, stream=False, **kwargs):
         async def app(scope, receive, send):
             await agent.handle(scope, receive, send, **kwargs)
@@ -89,6 +69,10 @@ async def main():
     assert "threadId" not in await post({"question": "Reserve four"}, 429, token_budget=7)
     await post({"question": "x" * 17000}, 429)
     await post({"question": "x" * 66000}, 413)
+    # Reviewer acceptance cannot override availability, even on a later approval.
+    await post({"question": "Reserve four"}, 500)
+    assert not rows
+    available = 4
     offer = await post({"question": "Reserve four"})
     assert offer["totalTokens"] == 8 and offer["interrupt"]["changes"] == {"guests": 4}
     key = offer["threadId"]
@@ -97,6 +81,10 @@ async def main():
     decision = {"threadId": key, "actionId": offer["actionId"], "approved": True}
     assert offer["actionId"] and "actionId" not in offer["interrupt"]
     assert (await post(restore))["actionId"] == offer["actionId"]
+    available = 3
+    await post(decision, 500)
+    assert not writes and (await post(restore))["actionId"] == offer["actionId"]
+    available = 5
     committed = await post(decision)
     assert committed["text"] == "Reserved 4" and "actionId" not in committed
     assert b"actionId" not in await post(restore, stream=True)

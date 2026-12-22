@@ -4,11 +4,11 @@
 
 ## Tool review
 
-In chat, the model can answer, ask for clarification or propose a call. The SDK validates the arguments and requests a review against the conversation. A rejected proposal can be corrected within the turn budget. A read supplies evidence for the next step. A change pauses for [human approval](approval.md).
+In chat, the model can answer, ask for clarification or propose a call. The SDK validates the arguments and requests a review against the conversation. After a rejection, the model can correct the arguments or gather more evidence. Repeating the same rejected change without a new read leads to a clarification or explanation. A read supplies evidence for the next step. A change pauses for [human approval](approval.md).
 
 ## Answer review
 
-With actions available, a reply based on estimates or missing tool evidence gets an additional check for unsupported claims. Ordinary read-only replies skip this review. A completed turn alone cannot prove a write succeeded. Check the [service receipt](recovery.md#verify-the-receipt).
+With actions available, a reply based on estimates or missing tool evidence gets a check for false claims that a change was made this turn. Ordinary read-only replies skip this review. A completed turn alone cannot prove a write succeeded. Check the [service receipt](recovery.md#verify-the-receipt).
 
 ## Execution
 
