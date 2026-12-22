@@ -41,7 +41,7 @@ Feature coverage varies by model and endpoint. [Transport tests](../../test/prov
 
 ## Choose a separate reviewer
 
-Pass a second model as `reviewer` to check proposed calls. It shares the turn budget and can see argument descriptions. For multi-tool lookups it can also see the names and fields of other authorized reads. Changes still require [human approval](../concepts/approval.md). For Google, install `@ai-sdk/google`.
+Pass a second model as `reviewer` to check proposed calls. It shares the turn budget and can see argument descriptions. For multi-tool lookups it can also see the names and fields of other authorized reads. Changes still require [human approval](../guides/approval.md). For Google, install `@ai-sdk/google`.
 
 ```ts
 import { google } from '@ai-sdk/google'

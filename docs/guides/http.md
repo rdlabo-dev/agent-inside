@@ -84,7 +84,7 @@ Show the full `interrupt` and keep the top-level `actionId` for the decision. Th
 
 Request `text/event-stream` for progress events followed by a result. The handler respects `Accept` weights and defaults to JSON. If neither format is acceptable it returns 406 before running the agent.
 
-A disconnect stops the client waiting. In Fetch, cancellation before dispatch prevents the write. Once execution starts, the server still records its receipt. [Restore an uncertain write](../concepts/recovery.md) before offering another change.
+A disconnect stops the client waiting. In Fetch, cancellation before dispatch prevents the write. Once execution starts, the server still records its receipt. [Restore an uncertain write](recovery.md) before offering another change.
 
 ## Limits
 

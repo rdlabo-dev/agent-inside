@@ -192,7 +192,7 @@ flowchart TD
 ```
 
 Your service must prevent duplicate writes. If the outcome is uncertain,
-[restore the original thread](docs/concepts/recovery.md) to look up the
+[restore the original thread](docs/guides/recovery.md) to look up the
 receipt by action ID before offering a retry.
 
 ## Documentation

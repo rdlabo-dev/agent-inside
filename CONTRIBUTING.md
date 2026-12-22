@@ -40,7 +40,7 @@ PATH="$PWD/dist/promptfoo/node_modules/.bin:$PATH" npm run eval:promptfoo
 
 ### Application journeys
 
-Run `node test/app-journeys.mjs` after building. These in-memory fixtures cover a booking quote followed by a changed decision, an order on a selected item, and an editable draft with and without screen data. They exercise the SDK without touching a production app or database. The stores only support sequential tests. Use the [host guarantees](docs/concepts/approval.md#what-the-host-guarantees) in a real application.
+Run `node test/app-journeys.mjs` after building. These in-memory fixtures cover a booking quote followed by a changed decision, an order on a selected item, and an editable draft with and without screen data. They exercise the SDK without touching a production app or database. The stores only support sequential tests. Use the [host guarantees](docs/guides/approval.md#what-the-host-guarantees) in a real application.
 
 For an optional paid pass, run `node test/app-journeys.mjs --live ./model.mjs` with a trusted module exporting a default model and a spending limit enforced by your provider or adapter. This sends synthetic Japanese requests to the model. The same assertions check the approved quantity, saved record, stale decisions and cross-store isolation. The offline suite uses scripted responses and measures no model accuracy.
 
@@ -49,7 +49,7 @@ For external evaluation, follow the [τ-bench setup](benchmark/README.md).
 ## API reference
 
 Document public TypeScript exports and overloads with JSDoc and Python APIs with docstrings.
-The build generates the [TypeScript](docs/api/README.md) and [Python](docs/api/python.md)
+The build generates the [TypeScript](docs/reference/typescript.md) and [Python](docs/reference/python.md)
 references automatically. Run `npm run prebuild` to refresh just the references after setup.
 Commit the generated files with the source change. CI checks for drift after the build.
 
