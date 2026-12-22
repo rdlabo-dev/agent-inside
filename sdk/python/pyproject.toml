@@ -5,7 +5,7 @@ version = "0.3.0"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
-dependencies = ["pydantic==2.14.4"]
+dependencies = ["pydantic==2.14.4", "typing-extensions>=4.16.0"]
 
 [project.optional-dependencies]
 mcp = ["mcp==2.4.0"]
