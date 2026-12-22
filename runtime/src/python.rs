@@ -14,9 +14,14 @@ impl Turn {
     }
 
     #[staticmethod]
-    #[pyo3(name = "catalog", signature = (input, direct=false))]
-    fn py_catalog(input: &str, direct: bool) -> Option<String> {
-        Self::catalog(input, direct)
+    #[pyo3(name = "catalog")]
+    fn py_catalog(input: &str) -> Option<String> {
+        Self::catalog(input)
+    }
+
+    #[staticmethod]
+    fn direct_catalog(input: &str) -> Option<String> {
+        super::catalog::catalog(input, true)
     }
 
     #[staticmethod]

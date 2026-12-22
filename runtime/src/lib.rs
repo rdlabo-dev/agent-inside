@@ -44,8 +44,13 @@ impl Turn {
         }
     }
 
-    pub fn catalog(input: &str, direct: bool) -> Option<String> {
-        catalog::catalog(input, direct)
+    pub fn catalog(input: &str) -> Option<String> {
+        catalog::catalog(input, false)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn direct_catalog(input: &str) -> Option<String> {
+        catalog::catalog(input, true)
     }
 
     pub fn review_context(input: &str) -> String {

@@ -43,7 +43,8 @@ class Agent:
                 self.actions[name] = fn
                 fact["estimate"] = fn.in_chat
             facts.append(fact)
-        catalog = Turn.catalog(json.dumps(facts), model is None)
+        build = Turn.direct_catalog if model is None else Turn.catalog
+        catalog = build(json.dumps(facts))
         if not catalog:
             raise ValueError("Duplicate tool name")
         self._catalog = {entry["name"]: entry for entry in json.loads(catalog)}

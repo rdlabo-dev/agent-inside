@@ -11,7 +11,8 @@ export function indexTools<C>(tools: Tools<C>, direct: boolean) {
     if (handlers in tool) actions.set(name, tool);
     return { name, description: direct ? undefined : tool.description, estimate: actions.get(name)?.[handlers].inChat };
   });
-  const entries = loadTurn().catalog(JSON.stringify(facts), direct);
+  const Turn = loadTurn();
+  const entries = (direct ? Turn.direct_catalog : Turn.catalog)(JSON.stringify(facts));
   if (!entries) throw new TypeError('Duplicate tool name');
   for (const { name, source, description = '', outputSchema } of JSON.parse(entries)) {
     const tool = registered.get(source)!;

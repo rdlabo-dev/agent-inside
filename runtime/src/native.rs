@@ -65,7 +65,7 @@ unsafe extern "C" fn turn_catalog(
     let Some(handle) = (unsafe { handle.as_mut() }) else {
         return ptr::null();
     };
-    handle.reply(Turn::catalog(unsafe { input(data, len) }, false))
+    handle.reply(Turn::catalog(unsafe { input(data, len) }))
 }
 
 #[unsafe(no_mangle)]
