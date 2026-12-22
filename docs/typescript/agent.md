@@ -51,13 +51,7 @@ Reopen with `agent.thread({ id })`. Scope [shared storage](../../examples/typesc
 
 ## Approval and recovery
 
-For an action, bind the decision to the ID of the offer the user saw.
-
-```ts
-await thread.resume({ actionId, approved }, { context })
-```
-
-If the connection drops, call `await thread.restore({ context })` before retrying. A [model-free agent](drafts.md#draft-a-change-in-an-existing-form) can propose a change and reopen its thread by ID.
+Only threads created by an agent with actions support `resume` and `restore`. See how to [confirm a booking change in chat](drafts.md#from-a-question-to-a-confirmed-change) or [propose one from a form](drafts.md#draft-a-change-in-an-existing-form).
 
 ## async handle
 

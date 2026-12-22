@@ -24,7 +24,7 @@ const tables = tool({
   execute: ({ guests }) => venue.findTables(guests),
 })
 
-const tools = { tables }
+await tables({ guests: 4 })
 ```
 
 In Python, the function name, docstring and annotations describe the same operation.
@@ -39,7 +39,7 @@ def tables(guests: int) -> list[str]:
         raise ValueError("Expected a positive guest count")
     return venue.find_tables(guests)
 
-tools = [tables]
+tables(4)
 ```
 
 ## Who supplies the arguments?
@@ -54,13 +54,11 @@ flowchart TD
     T --> V["Reservation service"]
 ```
 
-| Caller | TypeScript | Python |
+| Caller | Who supplies `guests`? | When does the lookup run? |
 | --- | --- | --- |
-| Your app knows the party size | `await tables({ guests: 4 })` | `tables(4)` |
-| A model interprets “A table for four?” | `createAgent({ model, tools })` | `Agent(model, tools=tools)` |
-| An external client chooses the tool | `createMcpServer({ name: 'venue', version: '1', tools })` | `create_mcp_server("venue", version="1", tools=tools, allowed_hosts=["example.org"])` |
-
-The last two rows register the tool. A request from the assistant or client triggers the lookup. Only the chat path uses the [agent harness](agent-loop.md).
+| App | Your code passes the party size from a form. | When your code calls `tables`. |
+| In-app chat | The model infers `4` from “A table for four?” | When the [harness](agent-loop.md) accepts the proposed call. |
+| MCP | The client sends `{"guests": 4}`. | When the server receives an authorized tool call. |
 
 ## What stays in your app?
 

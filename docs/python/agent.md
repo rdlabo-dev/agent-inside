@@ -52,13 +52,7 @@ Reopen with `agent.thread(id=id)`. Scope [shared storage](../../test/worker.py) 
 
 ## Approval and recovery
 
-For an action, bind the decision to the ID of the offer the user saw.
-
-```python
-await thread.resume(action_id=action_id, approved=approved, context=context)
-```
-
-If the connection drops, call `await thread.restore(context=context)` before retrying. A [model-free agent](drafts.md#draft-a-change-in-an-existing-form) can propose a change and reopen its thread by ID.
+Only threads created by an agent with actions support `resume` and `restore`. See how to [confirm a booking change in chat](drafts.md#from-a-question-to-a-confirmed-change) or [propose one from a form](drafts.md#draft-a-change-in-an-existing-form).
 
 ## async handle
 

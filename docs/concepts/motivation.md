@@ -1,21 +1,15 @@
 # Motivation
 
-In March 2024, I started using a large language model to read wine labels in winecode, an app I build and run. I'd send it a photo and get back the details I needed. For that one exchange, a little work on the prompt went a long way.
+In March 2024, I started using a large language model to read wine labels in winecode, an app I build and run. I'd send a photo and get the details back. A few tweaks to the prompt were enough.
 
 Then I added chat.
 
-I'd written tools for the model to use. Getting it to pick the right one, or even to use one at all, was surprisingly hard.
+Getting the model to use the right tool was hard. Sometimes it wouldn't use a tool at all.
 
-I already had a service layer for the REST API. Why was I describing the same operations all over again for chat? And was I going to have to build a harness to check what the model wanted to do, too?
+My REST API already had a service layer. Why was I implementing the same operations again as tools for chat? And did I have to build my own harness to check the model's calls?
 
-What got me thinking beyond winecode was seeing people adopt AI assistants like Muse. I started to think that every business app I built would need to support MCP.
+As people started using assistants like Muse, I could imagine them wanting to use my apps from the assistant they already had. I began to think every business app I built would need an MCP server, too.
 
-So now I needed an MCP server as well?
+Was I going to build all of that again for each app?
 
-I could solve all of this once for winecode. But what would I do when I started work on the next app?
-
-The next app would have its own services and its own rules. What I wanted to take with me was a way to [define a tool once](tools.md) and use it in the app, in chat and over MCP. I also wanted to reuse the [checks that help a model follow the user's request](agent-loop.md).
-
-That's why I built Agent Inside.
-
-**More capability, less to learn, less to do.**
+That's why I built Agent Inside. In each app, I can [define a tool once](tools.md) and call it directly, from chat or over MCP. Across apps, I can reuse the [harness that checks proposed calls against the user's request](agent-loop.md).
