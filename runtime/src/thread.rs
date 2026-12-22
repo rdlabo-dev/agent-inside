@@ -73,7 +73,7 @@ impl Session {
         self.actions.contains_key(name)
     }
 
-    fn preview_target<'a>(&self, name: &'a str) -> Option<&'a str> {
+    pub(super) fn preview_target<'a>(&self, name: &'a str) -> Option<&'a str> {
         name.strip_prefix(super::catalog::PREFIX)
             .filter(|n| self.actions.get(*n) == Some(&true))
     }
