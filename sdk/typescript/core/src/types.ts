@@ -41,8 +41,10 @@ type Terms = { revision: string; summary: string; changes: Record<string, unknow
 
 type Offer = { preview: Omit<Terms, 'revision'>; hash: string };
 
+type DirectResult<O extends Schema> = Output<O> | { status: 'not_executed' };
+
 type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
-  (input: Input<I>, ...options: RunAccess<C, { preview?: false; hash?: never }>): Promise<Output<O>>;
+  (input: Input<I>, ...options: RunAccess<C, { preview?: false; hash?: never }>): Promise<DirectResult<O>>;
   (
     input: Input<I>,
     options: { preview: true; hash?: undefined } & (object extends C ? { context?: C } : ToolContext<C>),
@@ -50,7 +52,7 @@ type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
   (
     input: Input<I>,
     options: { preview: true; hash?: string } & (object extends C ? { context?: C } : ToolContext<C>),
-  ): Promise<Offer | Output<O>>;
+  ): Promise<Offer | DirectResult<O>>;
 };
 
 type Preview<I extends ObjectSchema, C> = (args: Output<I>, options: ToolContext<C>) => Maybe<Terms>;

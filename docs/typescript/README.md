@@ -111,4 +111,8 @@ function submit(booking: Booking, guests: number, hash?: string) {
 2. After confirmation, submit the same input and hash. A match executes once per call without running the preview again and returns the validated output. A mismatch returns a fresh preview. Keep the preview response shape distinct from your output.
 3. Recheck access, target and current terms in your service before writing. The hash covers the tool ID and validated JSON input. Anyone can compute it. It proves neither consent nor freshness and cannot prevent replays.
 
+If the change handler returns `{"status":"version_conflict"}`, the direct call returns only `{"status":"not_executed"}`. Refresh the record and ask for a new decision. The success schema applies only to completed writes.
+
+Preview mode uses the same normalized JSON input for the hash, preview and execution. Use string keys and explicit arrays when order matters. Keep the same SDK on both requests.
+
 Direct calls check `enabled` and validate input and execution output. They supply no managed revision or action ID. Your app owns approval and duplicate submission handling. Use [thread approval](approval.md) for durable recovery.

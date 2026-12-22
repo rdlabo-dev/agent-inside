@@ -121,6 +121,8 @@ async def edit_draft():
     assert writes == [3]
     assert (await update(4, context=context, preview=True, hash=quote["hash"]))["text"] == "Saved"
     assert writes == [3, 4]
+    context.change = lambda *_: {"status": "version_conflict", "private": "hidden"}
+    assert await update(4, context=context, preview=True, hash=quote["hash"]) == {"status": "not_executed"}
 
 
 asyncio.run(edit_draft())
@@ -195,3 +197,31 @@ except ValueError as error:
     assert "Duplicate tool id" in str(error)
 else:
     raise AssertionError("Duplicate IDs registered")
+
+
+async def ordered_change():
+    writes = []
+
+    def quote(items, *, context):
+        return {"summary": next(iter(items)), "changes": items, "revision": "1"}
+
+    @tool(id="order.first", preview=quote)
+    def change(items: dict) -> str:
+        writes.append(next(iter(items)))
+        return writes[-1]
+
+    offer = await change({"B": 2, "A": 1}, preview=True)
+    result = await change({"A": 1, "B": 2}, preview=True, hash=offer["hash"])
+    assert result == offer["preview"]["summary"] == "A"
+    numeric = await change({"1": 2}, preview=True)
+    for items in ({1: 2}, {"nested": [{1: 2}]}, {"nested": (1, 2)}):
+        try:
+            await change(items, preview=True, hash=numeric["hash"])
+        except TypeError:
+            pass
+        else:
+            raise AssertionError("Lossy input accepted")
+    assert writes == ["A"]
+
+
+asyncio.run(ordered_change())

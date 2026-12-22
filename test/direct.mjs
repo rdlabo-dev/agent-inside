@@ -162,3 +162,12 @@ await assert.rejects(bad({}));
   });
   await assert.rejects(change({}, { context }), /Access denied/);
 }
+
+{
+  const context = {
+    canChange: true,
+    change: () => ({ status: 'version_conflict', private: 'hidden' }),
+    approval: { revision: '1', actionId: 'form-1' },
+  };
+  assert.deepEqual(await bookingTools.update({ guests: 3 }, { context }), { status: 'not_executed' });
+}

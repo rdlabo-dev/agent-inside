@@ -11,6 +11,21 @@ from pydantic.fields import FieldInfo
 from ._callbacks import resolve
 
 
+def _canonical(value):
+    """Keep callback values identical to the JSON data used for the preview hash."""
+    if type(value) is dict and all(type(key) is str for key in value):
+        return {key: _canonical(value[key]) for key in sorted(value)}
+    if type(value) is list:
+        return [_canonical(item) for item in value]
+    if value is None or type(value) in (str, int, float, bool):
+        return value
+    raise TypeError("Expected JSON input with string keys")
+
+
+def _conflict(value):
+    return isinstance(value, dict) and value.get("status") == "version_conflict"
+
+
 def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
     """Wrap a read or change. Direct changes execute unless the host sets preview=True."""
     if preview_in_chat is not None and preview is not None:
@@ -67,6 +82,8 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
         def validate(value, context):
             if not allowed(context):
                 raise PermissionError("Access denied")
+            if quote is not None and _conflict(value):
+                return {"status": "not_executed"}
             return outputs.validate_python(value, strict=True)
 
         async def finish(value, context):
@@ -120,7 +137,7 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
                     if not allowed(context):
                         raise PermissionError("Access denied")
                     result = await resolve(fn(**values, context=context, **write))
-                    if isinstance(result, dict) and result.get("status") == "version_conflict":
+                    if _conflict(result):
                         return {"status": "not_executed"}
                     return completed(result)
 
@@ -138,9 +155,8 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
                 if preview:
                     if not allowed(context):
                         raise PermissionError("Access denied")
-                    payload = json.dumps(
-                        [id, values], sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
-                    )
+                    values = _canonical(values)
+                    payload = json.dumps([id, values], separators=(",", ":"), ensure_ascii=False, allow_nan=False)
                     expected = hashlib.sha256(payload.encode()).hexdigest()
                     if hash != expected:
                         terms = await resolve(quote(**values, context=context))

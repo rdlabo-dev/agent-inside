@@ -58,6 +58,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
     authorize(context);
     const result = await execute(args, { context });
     authorize(context);
+    if (writing && conflict(result)) return { status: 'not_executed' as const };
     const output = await validate(outputSchema, result);
     authorize(context);
     return output;
@@ -99,8 +100,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
                 },
               });
               const result = await execute(args, write);
-              if (result && typeof result === 'object' && 'status' in result && result.status === 'version_conflict')
-                return { status: 'not_executed' };
+              if (conflict(result)) return { status: 'not_executed' };
               return completed(result);
             },
           };
@@ -135,6 +135,10 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
   }
   const call = (input: Input<I>, ...[options]: Access<C>) => invoke(input, options?.context as C);
   return Object.freeze(Object.assign(call, fields, { invoke }));
+}
+
+function conflict(result: unknown) {
+  return !!result && typeof result === 'object' && 'status' in result && result.status === 'version_conflict';
 }
 
 // Hash the validated JSON value, independent of object insertion order.
