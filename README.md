@@ -146,7 +146,7 @@ flowchart TD
     Model -->|Reply| Answer[Validate the reply and review when needed]
     Answer -->|Accepted| Reply[Reply to the guest]
     Answer -->|False completion claim| Retry{Steps left?}
-    Model -->|Tool call| Call[Validate arguments and review intent]
+    Model -->|Tool call| Call[Validate arguments and review the call]
     Call -->|Rejected| Retry
     Call -->|Accepted| Access{Still authorized?}
     Access -->|No| Stop[Stop]
@@ -156,6 +156,10 @@ flowchart TD
     Retry -->|No| Stop
     Access -->|Change| Offer[Save the preview and pause for approval]
 ```
+
+For ordinary reads with no supplied arguments, the reviewer checks only
+the source and scope. For other calls, including estimates and changes,
+it also checks intent and the evidence for any supplied values.
 
 When actions are available, the harness checks whether a reply falsely
 claims a change was made. It runs this review only if the turn includes
