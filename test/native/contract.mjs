@@ -96,7 +96,7 @@ assert.ok(evidence.screen.includes('guests'));
 
 // A provider cannot reopen dispatch by ignoring the request for an answer only.
 const proposal = { calls: [call] };
-const rejected = replay(open, proposal, 'intent', proposal, 'intent', proposal, proposal);
+const rejected = replay(open, proposal, 'intent', proposal, proposal);
 assert.equal(rejected.at(-2).answerOnly, true);
 assert.deepEqual(rejected.at(-1), { stop: 'error' });
 
@@ -114,3 +114,19 @@ assert.equal(check.screen, undefined);
 assert.equal(correction.screen, initial.screen);
 assert.equal(changed.agentBrief, 'Reply in JSON');
 assert.equal(changed.screen, initial.screen);
+
+// A changed proposal or fresh evidence can resolve a rejection. Repetition alone cannot.
+const revised = { ...call, args: { guests: 2 } };
+const corrected = replay(open, proposal, 'arguments', { calls: [revised] }, 'accept');
+assert.deepEqual(corrected.at(-1).preview, revised);
+const lookup = { calls: [{ name: 'availability', args: {} }] };
+const reconsidered = replay(
+  { ...open, tools: ['book', 'availability'] },
+  proposal,
+  'intent',
+  lookup,
+  'accept',
+  { result: { available: 4 } },
+  proposal,
+);
+assert.deepEqual(reconsidered.at(-1).proposal, call);
