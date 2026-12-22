@@ -67,14 +67,17 @@ export const tables = tool({
   outputSchema: z.array(z.string()),
   execute: ({ guests }) => venue.findTables(guests),
 });
-// await tables({ guests: 4 })
 
 const tools = { tables };
 export const agent = createAgent({ model, tools });
-// await agent.run('A table for four tonight?')
-
 export const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
 ```
+
+| Caller | Find a table for four |
+| --- | --- |
+| Your app | `await tables({ guests: 4 })` |
+| In-app chat | `await agent.run('A table for four tonight?')` |
+| Connected MCP client | `await client.callTool({ name: 'tables', arguments: { guests: 4 } })` |
 
 ### Python
 
@@ -89,16 +92,18 @@ def tables(guests: int) -> list[str]:
         raise ValueError("Expected at least one guest")
     return venue.find_tables(guests)
 
-# tables(4)
-
 tools = [tables]
 agent = Agent(model, tools=tools)
-# await agent.run("A table for four tonight?")
-
 app = create_mcp_server(
     "restaurant", version="1.0.0", tools=tools, allowed_hosts=["booking.example.com"],
 )
 ```
+
+| Caller | Find a table for four |
+| --- | --- |
+| Your app | `tables(4)` |
+| In-app chat | `await agent.run("A table for four tonight?")` |
+| Connected MCP client | `await client.call_tool("tables", {"guests": 4})` |
 
 These examples assume a public venue and a configured model. Authenticate requests before serving MCP.
 
