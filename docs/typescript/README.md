@@ -83,4 +83,5 @@ Define tool arguments as objects. Zod objects retain strict key checking. With o
 - [Protect MCP and approve changes](mcp.md)
 - [Page through results and understand conversation limits](../../BUILD.md#paging-and-conversation-limits)
 - [Serve chat over HTTP](../../BUILD.md#app-http-endpoint)
+- [API reference](../api/README.md)
 - [Differences from the previous SDK](migration.md)

@@ -88,4 +88,5 @@ Declare the public result in the return annotation. The [booking example](../../
 - [Protect MCP and approve changes](mcp.md)
 - [Page through results and understand conversation limits](../../BUILD.md#paging-and-conversation-limits)
 - [Serve chat over HTTP](../../BUILD.md#app-http-endpoint)
+- [API reference](../api/python.md)
 - [Differences from the previous SDK](migration.md)

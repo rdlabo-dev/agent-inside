@@ -1,6 +1,7 @@
 import { decisionResult } from './decisions.js';
 import type { DecisionProvider } from './types.js';
 
+/** Use a Vercel AI Gateway key to review proposals. */
 export function vercelDecisions(key: string): DecisionProvider {
   if (!key?.trim()) throw new TypeError('A Vercel AI Gateway API key is required');
   return async ({ messages, instructions, criteria }, signal) => {

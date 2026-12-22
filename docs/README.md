@@ -11,6 +11,7 @@ This guide covers the 0.3 API. Start with one existing lookup. Use it in your ap
 | Calculate a price | [Get started](typescript/README.md) | [Get started](python/README.md) |
 | Ask a question | [Chat](typescript/README.md#ask-in-chat) | [Chat](python/README.md#ask-in-chat) |
 | Preview and approve a change | [Booking example](typescript/drafts.md) | [Booking example](python/drafts.md) |
+| Look up signatures | [TypeScript API](api/README.md) | [Python API](api/python.md) |
 | Upgrade from 0.2 | [Migration](typescript/migration.md) | [Migration](python/migration.md) |
 
 ## Models and structured output

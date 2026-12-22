@@ -23,6 +23,8 @@ def now():
 
 
 class Agent:
+    """Create a chat agent with a model, or supply actions, storage and a version for model-free proposals."""
+
     def __init__(self, model=None, *, reviewer=None, tools=(), storage=None, version=None):
         self.version = version
         self.storage = storage
@@ -66,6 +68,10 @@ class Agent:
         }
 
     async def run(self, question, *, context=None, prior=None, **options: Unpack[_RunOptions]):
+        """Run one turn with optional prior question and answer pairs. Pass trusted application state in context.
+
+        Without a model, pass a dictionary with `name` and `args` in place of the question to propose an action.
+        """
         if self.model is None:
             if not isinstance(question, dict) or set(question) != {"name", "args"} or options or prior is not None:
                 raise TypeError("Expected a direct action with name and args")
@@ -77,6 +83,7 @@ class Agent:
         return await self._drive(question, context, None, None, prior=prior, **options)
 
     async def handle(self, scope, receive, send, *, context=None, token_budget=None, instructions=None, ephemeral=None):
+        """Serve an ASGI chat request using context from the host."""
         from ._http import serve
 
         await serve(
@@ -91,6 +98,7 @@ class Agent:
         )
 
     def thread(self, *, id=None):
+        """Start a conversation or open a saved thread by ID. Without a model, an existing ID is required."""
         if self.model is None:
             if id is None:
                 raise ValueError("A saved thread ID is required")
@@ -339,6 +347,7 @@ class _Thread:
 
 class Thread(_Thread):
     async def run(self, question, *, context=None, **options: Unpack[_RunOptions]):
+        """Continue the conversation with the current caller’s context."""
         if "prior" in options:
             raise TypeError("Only Agent.run accepts prior")
         return await self._request({"op": "run", "question": question}, context, **options)
@@ -346,9 +355,11 @@ class Thread(_Thread):
 
 class _ApprovalThread(_Thread):
     async def resume(self, *, action_id, approved, context=None):
+        """Apply a human decision to the pending action identified by action_id."""
         return await self._request({"op": "resume", "decision": {"actionId": action_id, "approved": approved}}, context)
 
     async def restore(self, *, context=None):
+        """Recover a saved action and reconcile an uncertain outcome before retrying."""
         return await self._request({"op": "restore"}, context)
 
 

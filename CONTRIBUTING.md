@@ -2,6 +2,13 @@
 
 Follow [AGENTS.md](AGENTS.md) and the [build guide](BUILD.md). Run `./setup.sh` once and `./build.sh && ./check.sh` after changes. For browser changes also run the Playground checks in the build guide.
 
+## API reference
+
+Document public TypeScript exports and overloads with JSDoc and Python APIs with docstrings.
+After setup, run `npm run api:update` and commit the generated [reference](docs/api/README.md)
+and [Python reference](docs/api/python.md) with your change. Keep handwritten guides outside
+`docs/api/`. The `npm run api:check` step in `./check.sh` checks coverage and drift without editing files.
+
 ## Review every pull request
 
 Explain what users and developers can do before and after, including extra configuration, dependencies, persisted data, calls and tokens. Test the expected result and forbidden effects. Report the difference between scripted evidence and live measurements.

@@ -14,14 +14,17 @@ export type Output<S extends Schema> = StandardSchemaV1.InferOutput<S>;
 
 type Maybe<T> = T | Promise<T>;
 
+/** Trusted per-call application state passed to tool callbacks. */
 export type ToolContext<C> = { context: C };
 
 export type RunAccess<C, Options> = object extends C
   ? [options?: Options & { context?: C }]
   : [options: Options & ToolContext<C>];
 
+/** Arguments for a direct read. Supply { context } when the tool requires application state. */
 export type Access<C> = RunAccess<C, ToolContext<C>>;
 
+/** A lookup shared by chat and MCP. Set enabled explicitly to allow MCP access. */
 export type Read<C> = {
   readonly description: string;
   readonly inputSchema: ObjectSchema;
@@ -60,8 +63,10 @@ export type Writer<I extends ObjectSchema, O extends Schema, C> = Definition<I, 
     reconcile: (options: ActionContext<C>) => Maybe<'completed' | 'unknown' | 'not_executed' | Outcome>;
   };
 
+/** A proposed change. The host must approve the preview before the tool can commit. */
 export type Action<C, I extends ObjectSchema = ObjectSchema> = Omit<Read<C>, 'invoke' | 'inputSchema'> & {
   readonly inputSchema: I;
+  /** @internal Only the runtime can prepare or reconcile an action. */
   readonly [handlers]: {
     inChat: boolean;
     prepare: (
@@ -100,6 +105,7 @@ export type ModelTool = {
   outputSchema: () => unknown;
 };
 
+/** Show the summary, changes and warnings to the person deciding whether to approve. */
 export type Interrupt = {
   expiresAt: number;
   summary: string;
@@ -107,6 +113,7 @@ export type Interrupt = {
   warnings?: string[];
 };
 
+/** Inspect finishReason before reading output. For outcome_unknown, restore the thread before retrying a write. */
 export type Result<T = unknown> = {
   output?: T;
   totalTokens?: number;
@@ -128,9 +135,13 @@ export type Result<T = unknown> = {
     }
 );
 
+/** Store opaque thread snapshots under IDs scoped to the authorized caller. */
 export interface ThreadStorage {
+  /** Run work exclusively for this thread until it settles, including across workers. */
   withLock<T>(id: string, work: () => Promise<T>): Promise<T>;
+  /** Return the saved snapshot, or undefined for a new thread. */
   load(id: string): Promise<string | undefined>;
+  /** Replace the snapshot atomically before resolving. */
   save(id: string, data: string): Promise<void>;
 }
 
@@ -140,6 +151,7 @@ export type Review = {
   criteria: Record<string, string>;
 };
 
+/** Select a review criterion or return a null choice when the decision is inconclusive. */
 export type DecisionProvider = (
   input: Review,
   signal?: AbortSignal,
