@@ -1,10 +1,43 @@
-# Approval and recovery
+# Implementing approval · TypeScript
 
-An [editable form](#draft-a-change-in-an-existing-form) and a [chat request](#from-a-question-to-a-confirmed-change) both need a [scoped store and a service that records receipts](../concepts/approval.md#what-the-host-guarantees). The examples below are excerpts from async handlers. Your app supplies the form, authenticated context and storage.
+An action can start in chat or in a form. Both produce an offer that the user can inspect before the app saves anything.
+
+These excerpts use [booking tools](../../test/booking.ts), an authenticated `context` and a [durable store](../concepts/approval.md#what-the-host-guarantees). The store implements `withLock`, `load` and `save`. Each save must commit before returning. See the [SQLite host](../../test/worker.mjs).
+
+## From a question to a confirmed change
+
+The guest can ask for a quote because this action uses `previewInChat`. Use `preview` when only the person confirming the change should see the offer. Both return a private `revision` that the service checks at commit.
+
+Show the quote. Pass the guest's next message as `guestMessage`, then show any resulting offer in your confirmation UI. Save the thread ID in the authorized session and obtain fresh context on reopening.
+
+```ts
+import { createAgent } from '@agent-inside/core'
+import { bookingTools } from './test/booking.ts'
+
+const agent = createAgent({ model, tools: bookingTools, storage, version: 'booking-v1' })
+const thread = agent.thread()
+const quote = await thread.run('What if I changed my booking to four?', { context })
+// Only on the guest's next message, after displaying the quote
+const offer = await thread.run(guestMessage, { context })
+
+// On reopening, after the host authorizes the saved ID for this guest
+const reopened = agent.thread({ id: thread.id })
+let result = await reopened.restore({ context })
+
+if (result.interrupt) {
+  const approved = await confirmInApp(result.interrupt)
+  result = await reopened.resume({ actionId: result.actionId, approved }, { context })
+}
+if (result.actionStatus === 'completed') await context.receipt(result.actionId)
+```
+
+Bind the decision to the action ID on screen. If the terms change, show the new preview and wait for another decision. [Restore a lost reply](../concepts/recovery.md) before offering a retry.
 
 ## Draft a change in an existing form
 
-A drafting agent fills an editable form without access to tools. A separate model-free agent proposes the guest’s edited values for approval. Reuse the action’s input schema only if validation preserves those values. Otherwise use a plain form schema and apply transforms once, when proposing the change.
+The user can edit a suggested value before asking for a preview. A model with no tools fills the form. A separate agent with no model proposes the edited action.
+
+Reuse the input schema only if validation preserves the editable values. Otherwise use a plain form schema and apply the transformation once, at proposal time.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
@@ -38,39 +71,6 @@ if (offer.interrupt && offer.threadId) {
   }
 }
 ```
-
-## From a question to a confirmed change
-
-Use `preview` for confirmation only. Choose `previewInChat` when the model may see a read-only estimate. Both return a private `revision` for the service to check at commit.
-
-Display the quote and pass the guest’s actual reply as `guestMessage`. Save the thread ID in the authorized session and rebuild `context` on reopening. The app supplies `model`, `storage` and the confirmation UI.
-
-The store implements `withLock`, `load` and `save`. Each save must commit before it returns.
-
-[Booking tools](../../test/booking.ts) · [SQLite host](../../test/worker.mjs)
-
-```ts
-import { createAgent } from '@agent-inside/core'
-import { bookingTools } from './test/booking.ts'
-
-const agent = createAgent({ model, tools: bookingTools, storage, version: 'booking-v1' })
-const thread = agent.thread()
-const quote = await thread.run('What if I changed my booking to four?', { context })
-// Only on the guest's next message, after displaying the quote
-const offer = await thread.run(guestMessage, { context })
-
-// On reopening, after the host authorizes the saved ID for this guest
-const reopened = agent.thread({ id: thread.id })
-let result = await reopened.restore({ context })
-
-if (result.interrupt) {
-  const approved = await confirmInApp(result.interrupt)
-  result = await reopened.resume({ actionId: result.actionId, approved }, { context })
-}
-if (result.actionStatus === 'completed') await context.receipt(result.actionId)
-```
-
-If the reply is lost, [restore the original thread](../concepts/recovery.md) before retrying. If the terms changed, present the new offer and wait for a fresh decision. Always use the action ID displayed with the offer.
 
 ## Keep the operation notice separate from chat
 

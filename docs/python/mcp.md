@@ -1,12 +1,14 @@
 # MCP Server · Python
 
-Expose [enabled tools](README.md#context-and-permissions) to an MCP client. The client runs its own loop. The server needs no model.
+An MCP client can discover and call the [`tables` tool](README.md#read) without going through your chat agent. The client runs its own loop. The server needs no model.
 
-`python -m pip install "agent-inside[mcp]==0.3.0"`
+```sh
+python -m pip install "agent-inside[mcp]==0.3.0"
+```
 
 ## create_mcp_server
 
-For a public `tables` tool from your app, replace `example.org` with your host and mount `app` as an ASGI app.
+Pass the tools you want to expose. The public `tables` lookup has [`enabled`](README.md#context-and-permissions) set explicitly.
 
 ```python
 from agent_inside.mcp import create_mcp_server
@@ -14,21 +16,35 @@ from agent_inside.mcp import create_mcp_server
 app = create_mcp_server("restaurant", version="1", tools=[tables], allowed_hosts=["example.org"])
 ```
 
-[Authenticate requests](../guides/authorization.md) and supply fresh context through the `context` callback for private tools.
+### ASGI
+
+Replace `example.org` with your host. The ASGI app serves MCP at `/mcp`. For private tools, supply a `context` callback that resolves the authenticated caller on each request.
+
+See [MCP authorization](../guides/authorization.md) for caller verification.
+
+### What the client sees
+
+A client listing tools sees `tables` with an integer `guests` argument. With the sample lookup, a call with `{"guests": 6}` returns one time, `20:00`. A client negotiating MCP 2026-07-28 receives `["20:00"]` as structured content. Legacy clients receive `{"result":["20:00"]}`.
 
 ## Add tools to an existing server
 
-Register before connecting a transport. The host owns authentication, rate limiting, origin checks and any resources or prompts.
+Register before connecting the transport. The host handles authentication, rate limits, origin checks, resources and prompts.
 
-Import `register_tools` from `agent_inside.mcp`. Call `register_tools(server, tools=tools, context=resolve_guest)` on a low-level SDK Server. The callback receives the request, which may be absent on a local transport. The adapter takes ownership of both tool handlers and rejects a server already handling tools. For actions supply `storage` and `approve` and set the server version to the contract version.
+```python
+from agent_inside.mcp import register_tools
 
-See [the registration tests](../../test/mcp_read.py).
+register_tools(server, tools=tools, context=resolve_guest)
+```
 
-For tools with `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset. The MCP SDK checks the request against the caller's visible tools. A custom lookup would override that check.
+Pass a low-level SDK `Server`. The context callback may receive no request on a local transport. Registration installs the list and call handlers and rejects a server that already handles tools. For actions, supply `storage` and `approve` and use the contract version as the server version.
+
+For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the SDK looks up the schema among the caller's visible tools.
+
+[Registration tests](../../test/mcp_read.py)
 
 ## Approve a change in the host
 
-Record the thread ID before asking the user. Share the [booking tools](drafts.md#from-a-question-to-a-confirmed-change), storage and version with the agent that recovers changes.
+Use the same [booking tools](drafts.md#from-a-question-to-a-confirmed-change), storage and version for MCP and recovery. Have the confirmation UI record the thread ID before it waits for the authenticated user.
 
 ```python
 async def approve(*, thread_id, action_id, interrupt, context):
@@ -39,6 +55,11 @@ app = create_mcp_server("venue", **options,
     approve=approve, context=authenticated_guest, allowed_hosts=["example.org"])
 ```
 
-After a disconnect, avoid a second tool call. To recover, call `await Agent(**options).thread(id=thread_id).restore(context=context)` with the same authorized owner.
+If the client disconnects, reopen that thread for the same owner. A new tool call would create another offer.
+
+```python
+actions = Agent(**options)
+await actions.thread(id=thread_id).restore(context=context)
+```
 
 [Host approval and recovery](../concepts/approval.md#mcp) · [Python reference](../api/python.md#create_mcp_server)
