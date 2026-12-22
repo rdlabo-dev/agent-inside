@@ -14,7 +14,7 @@ from agent_inside.mcp import create_mcp_server
 app = create_mcp_server("restaurant", version="1", tools=[tables], allowed_hosts=["example.org"])
 ```
 
-[Authenticate requests](../guides/authorization.md#python) and supply fresh context through the `context` callback for private tools.
+[Authenticate requests](../guides/authorization.md) and supply fresh context through the `context` callback for private tools.
 
 ## Add tools to an existing server
 

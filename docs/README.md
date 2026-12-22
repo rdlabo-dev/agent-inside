@@ -26,11 +26,11 @@ Define a tool once. Call it from your app, use it in chat or expose it over MCP.
 
 ### HTTP
 
-[Fetch](guides/http.md#typescript) · [ASGI](guides/http.md#python)
+[Fetch and ASGI handlers](guides/http.md)
 
 ### MCP and authorization
 
-[TypeScript](guides/authorization.md#typescript) · [Python](guides/authorization.md#python)
+[OAuth verification for TypeScript and Python](guides/authorization.md)
 
 ## API Reference
 

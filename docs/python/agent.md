@@ -25,7 +25,7 @@ await thread.run("A table for four?")
 await thread.run("How about six?")
 ```
 
-A thread keeps history in memory by default. With storage, reopen it using `agent.thread(id=id)`. Scope storage to the authenticated owner and resource, and rebuild context on every request. [Shared storage](../../examples/typescript/serverless-nestjs/README.md#continue-on-another-instance) lets another instance resume at a saved boundary. In-flight model calls cannot resume midway.
+A thread keeps history in memory by default. With storage, reopen it using `agent.thread(id=id)`. Scope storage to the authenticated owner and resource, and rebuild context on every request. [Shared storage](../../test/worker.py) lets another instance resume at a saved boundary. In-flight model calls cannot resume midway.
 
 ## Approval and recovery
 

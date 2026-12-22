@@ -1,6 +1,6 @@
 # Tool · TypeScript
 
-A tool wraps an app operation for direct calls, [chat](agent.md) and [MCP](mcp.md). This example runs on Node.js 24 with Zod.
+Call a read tool directly, let an [agent](agent.md) call it or expose it over [MCP](mcp.md). This example runs on Node.js 24 with Zod.
 
 ```sh
 npm install @agent-inside/core@0.3.0 zod@^4.5.4

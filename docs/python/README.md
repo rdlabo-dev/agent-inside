@@ -1,6 +1,6 @@
 # Tool · Python
 
-A tool wraps an app operation for direct calls, [chat](agent.md) and [MCP](mcp.md). The wheel supports standard CPython 3.12+ on Linux (glibc 2.17+, x86-64 or arm64), macOS arm64 and Windows x86-64.
+Call a read tool directly, let an [agent](agent.md) call it or expose it over [MCP](mcp.md). The wheel supports standard CPython 3.12+ on Linux (glibc 2.17+, x86-64 or arm64), macOS arm64 and Windows x86-64.
 
 ```sh
 python -m pip install agent-inside==0.3.0

@@ -14,7 +14,7 @@ import { createMcpServer } from '@agent-inside/mcp'
 const server = createMcpServer({ name: 'restaurant', version: '1', tools: { tables } })
 ```
 
-[Authenticate requests](../guides/authorization.md#typescript) and supply fresh context with `server.handle(request, { context })` for private tools.
+[Authenticate requests](../guides/authorization.md) and supply fresh context with `server.handle(request, { context })` for private tools.
 
 ## Add tools to an existing server
 
