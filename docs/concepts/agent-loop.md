@@ -1,17 +1,46 @@
 # Agent Harness
 
-“What would four guests cost?” and “Change my booking to four” both yield `guests: 4`. A schema can validate the number. It cannot tell which operation the guest requested.
+“What would dinner for four cost?” and “Change my booking to four” can both produce `{ "guests": 4 }`. The input schema accepts either. Only the second request asks for a change.
+
+The harness is the part of Agent Inside that decides what to do with a model's proposal during a chat turn.
 
 ## Tool review
 
-In chat, the model can answer, ask for clarification or propose a call. The SDK validates the arguments and requests a review against the conversation. A rejected proposal can be corrected within the turn budget. A read supplies evidence for the next step. A change pauses for [human approval](approval.md).
+Before a proposed tool runs, the SDK validates its arguments and asks a reviewer to compare the call with the request and conversation. By default the same model takes a second look. A rejected proposal can be corrected while the turn has budget left.
+
+```mermaid
+flowchart TD
+    P["Proposed call"] --> R{"Does it fit the request?"}
+    R -->|No| Retry["Retry or stop"]
+    R -->|Yes| A{"Access allowed?"}
+    A -->|No| Stop["Stop"]
+    A -->|Read| Evidence["Return public data to the model"]
+    A -->|Change| Offer["Show a preview and pause"]
+```
+
+A read-only preview lets the model quote a price using the same calculation the app will show for confirmation.
 
 ## Answer review
 
-With actions available, a reply based on estimates or missing tool evidence gets an additional check for unsupported claims. Ordinary read-only replies skip this review. A completed turn alone cannot prove a write succeeded. Check the [service receipt](recovery.md#verify-the-receipt).
+An estimate can support “It would cost ¥20,000.” It cannot support “I've changed your booking.”
+
+When actions are available, the harness checks answers based on estimates or missing tool evidence for unsupported claims. Ordinary read-only replies skip this extra review.
+
+## Human approval
+
+A reviewer can be wrong. It cannot grant access or approve a write. The app shows the guest the terms, collects a decision and checks the approved revision when saving. The [service receipt](recovery.md#verify-the-receipt) establishes what happened.
 
 ## Execution
 
-The [shared Rust runtime](../../runtime/BOUNDARIES.md) decides when to review, retry or stop. Each SDK calls models and tools. The app controls access and commits changes. MCP clients run their own loop.
+```mermaid
+flowchart TD
+    TS["TypeScript SDK"] --> R["Shared Rust runtime"]
+    PY["Python SDK"] --> R
+    R --> D["Review, retry or stop"]
+```
 
-A turn allows up to five generation requests. Generation and review share the [token budget](../guides/http.md#limits).
+The [runtime](../../runtime/BOUNDARIES.md) makes the same turn decisions in both languages. Each SDK handles model calls, tools and storage. External MCP clients run their own loops.
+
+## Trade-offs
+
+A second opinion costs time and tokens. It can also reject a useful call. A turn allows up to five generation requests, and generation and review share a [token budget](../guides/http.md#limits). The [benchmarks](benchmarks.md) compare the outcome of the whole task with the cost of getting there.

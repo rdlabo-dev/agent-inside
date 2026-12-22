@@ -1,14 +1,16 @@
 # Tool · TypeScript
 
-Call a read tool directly, let an [agent](agent.md) call it or expose it over [MCP](mcp.md). This example runs on Node.js 24 with Zod.
+A read tool is a function you can call directly. Pass the same function to an [agent](agent.md) or an [MCP server](mcp.md) when you want another caller to use it.
 
 ```sh
 npm install @agent-inside/core@0.3.0 zod@^4.5.4
 ```
 
+The example runs on Node.js 24. It uses Zod, but you can [reuse another validator](#schemas).
+
 ## Read
 
-Save this code as `lookup.mjs` and run `node lookup.mjs`. No model or credentials are required.
+Save this as `lookup.mjs` and run `node lookup.mjs`. No model or API key is required.
 
 <!-- quickstart -->
 
@@ -27,26 +29,44 @@ const times = await tables({ guests: 4 })
 console.log(times.join(', ')) // 19:00, 20:00
 ```
 
-## Context and permissions
-
-Set `enabled` explicitly for MCP. Reserve `enabled: true` for public data. For a private `booking` tool, use `enabled: (ctx: Context) => ctx.allowed` and pass the signed-in caller’s context separately.
-
-```ts
-await booking({}, { context })
-```
-
-Derive context from the authenticated request. Limit its service clients to authorized operations and recheck access at execution. See the [private booking example](../../test/tools.ts).
+The lookup returns two times for four guests. For six, `await tables({ guests: 6 })` returns only `["20:00"]`.
 
 ## Schemas
 
-`inputSchema` validates the argument object. `outputSchema` defines the public result. Exclude private fields before returning data.
+`inputSchema` validates the argument object. `outputSchema` defines what callers can see. Keep private data out of the result.
 
-Direct calls accept async [Standard Schema V1](https://standardschema.dev/) validators. Model tools, structured replies and MCP also require Standard JSON Schema V1. `agent.handle` and `agent.run` use the same schemas. See [HTTP with ArkType](../../test/standard.mjs).
+Direct reads accept [Standard Schema V1](../concepts/standards.md#standard-schema-and-json-schema), including async validators. For chat, structured output and MCP, choose a schema that also implements Standard JSON Schema V1. `agent.handle` uses the same tool schemas as `agent.run`.
 
-Zod objects retain strict key checking. Configure other validators to reject undeclared fields when needed. Model inputs use draft-07. Results and MCP use draft-2020-12. Keep transforms deterministic with a representable output schema so approval can revalidate the input.
+- Model inputs use draft-07. Tool results and MCP use draft-2020-12.
+- Zod objects retain strict key checking. Configure other validators to reject extra fields when required.
+- Keep transforms deterministic and their output representable as a schema. Approval validates the original input again.
+
+## Context and permissions
+
+Anyone can ask for public opening times. Only the signed-in guest should see their own booking. Pass the guest’s authorized booking details through `context`.
+
+```ts
+const booking = tool({
+  description: 'Read my booking time',
+  enabled: (ctx: { allowed: boolean; time: string }) => ctx.allowed,
+  inputSchema: z.object({}),
+  outputSchema: z.string(),
+  execute: (_, { context }) => context.time,
+})
+
+await booking({}, { context })
+```
+
+Derive `context` from the authenticated request. Set `enabled` explicitly for MCP and reserve `enabled: true` for public data. Recheck access in the business service when the operation runs.
 
 ## Actions
 
-A change requires human approval. Use `preview` for confirmation only or `previewInChat` to share a read-only estimate in chat. Check the approved revision at commit and supply `reconcile` to resolve uncertain writes by action ID.
+A read returns data. An action proposes a change and waits for [approval](drafts.md).
 
-[Approval and recovery](drafts.md) · [TypeScript reference](../api/@agent-inside.core.md#tool)
+| Option | Purpose |
+| --- | --- |
+| `preview` | Show the change to the person deciding. |
+| `previewInChat` | Also let the model request a read-only estimate. |
+| `reconcile` | Look up the receipt by action ID if the reply is lost. |
+
+Choose one preview option. Check the approved revision at commit. See the [booking implementation](../../test/booking.ts) and [TypeScript reference](../api/@agent-inside.core.md#tool).

@@ -1,10 +1,16 @@
 # MCP authorization
 
-Derive tool context from the authenticated caller on each request. If your host already verifies callers, pass the context directly to the [TypeScript](../typescript/mcp.md) or [Python](../python/mcp.md) server.
+An access token can let someone call the booking server. Your app still needs to decide **which booking** they can read or change.
+
+If the host already verifies requests, map the verified identity to fresh permissions and pass that context to the [TypeScript](../typescript/mcp.md) or [Python](../python/mcp.md) server. Keep bearer tokens out of tool arguments, thread data and model inputs.
 
 ## OAuth
 
-The issuer's verifier must validate signature or introspection, issuer, expiry and claims, and return the **actual** resource and scopes. Never fill in the expected audience for a token that lacks one. The MCP SDK checks the resource and required scopes. Map the verified identity to current app permissions. Do not put tokens in tool arguments, thread data or model inputs. Keep host rate limiting enabled.
+For a protected resource, use a trusted issuer and keep rate limiting on the host.
+
+1. Verify the signature or use introspection. Check the issuer, expiry and claims.
+2. Return the token’s actual resource and scopes. Never substitute the expected audience when it is missing.
+3. Let the MCP SDK check the resource and required scopes. Require a user identity for guest-specific access.
 
 ## TypeScript
 
@@ -40,4 +46,10 @@ app = create_mcp_server("venue", version="1", tools=tools,
 
 ## Verify the deployment
 
-Use a single trusted issuer and reject absent user identity for guest-specific access. Test discovery at `/.well-known/oauth-protected-resource/mcp`, invalid audience (401) and insufficient scope (403). See [Fetch tests](../../test/auth.mjs) and [ASGI tests](../../test/mcp_change.py).
+| Check | Expected response |
+| --- | --- |
+| `/.well-known/oauth-protected-resource/mcp` | Metadata for the public MCP resource |
+| Token for a different audience | 401 |
+| Valid token without the booking scope | 403 |
+
+See [Fetch tests](../../test/auth.mjs) and [ASGI tests](../../test/mcp_change.py).

@@ -1,9 +1,15 @@
 # Motivation
 
-A restaurant already knows which tables are free. Its booking service knows who can change a reservation and how much the change costs. Adding chat raises a question. How much of that code should you have to write again?
+In March 2024, I started using a large language model to read wine labels in winecode, an app I build and run. I'd send a photo and get the details back. A few tweaks to the prompt were enough.
 
-Agent Inside grew out of a repository that began with [Serverless NestJS](../../examples/typescript/serverless-nestjs/README.md) in 2018. The starting point is still an application with its own rules.
+Then I added chat.
 
-Wrap one function as a [tool](../README.md#api). Call it from the app, give it to an in-app assistant or expose it over MCP. Only the assistant needs a model.
+Getting the model to use the right tool was hard. Sometimes it wouldn't use a tool at all.
 
-Sharing a function raises a second question. When someone asks about a price, what stops the assistant from changing their booking? The [harness](agent-loop.md) checks the proposed call against the request. The app shows the consequences and the guest decides whether to proceed.
+My REST API already had a service layer. Why was I implementing the same operations again as tools for chat? And did I have to build my own harness to check the model's calls?
+
+As people started using assistants like Muse, I could imagine them wanting to use my apps from the assistant they already had. I began to think every business app I built would need an MCP server, too.
+
+Was I going to build all of that again for each app?
+
+That's why I built Agent Inside. In each app, I can [define a tool once](tools.md) and call it directly, from chat or over MCP. Across apps, I can reuse the [harness that checks proposed calls against the user's request](agent-loop.md).

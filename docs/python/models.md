@@ -1,6 +1,10 @@
-# Models and structured output
+# Models and structured output · Python
 
-By default, the model also reviews proposed calls. Choose one with function calling for tools. This example uses `OPENAI_API_KEY` on the server. Calling `run` incurs model charges.
+Use a model that supports function calling for tools. The same model reviews proposed calls by default.
+
+## Connect a model
+
+This example reads `OPENAI_API_KEY` on the server. Running it makes a paid request.
 
 `python -m pip install agent-inside==0.3.0 openai`
 
@@ -22,47 +26,7 @@ async def main():
 asyncio.run(main())
 ```
 
-[Agent](agent.md) and thread runs accept the same options. Use an async handler with an open client.
-
-## Send an image
-
-Supply JPEG bytes from your app. Choose a model that accepts images.
-
-```python
-await agent.run("How many seats are in this photo?", files=[("image/jpeg", photo_bytes)])
-```
-
-## Request a typed reply
-
-Use `output` for the final model reply. The tool's result schema describes service data. For wide compatibility, use an object with required fields and no extra properties.
-
-```python
-from pydantic import BaseModel, ConfigDict
-
-class Seats(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    count: int
-
-answer = await agent.run("Count the seats at two tables of four.", output=Seats)
-if answer.output is not None:
-    print(answer.output.count)
-```
-
-You can combine `files` and `output` in the same call. Check for an interrupt before using output. Receipts come from the service and never trigger another generation. An invalid typed answer gets one answer-only retry within the remaining budget. Invalid answers are never saved. Valid JSON can still state incorrect facts.
-
-## Send multiple files
-
-Pass images, audio and documents together in order. Use pairs of MIME type and bytes.
-
-```python
-await agent.run("Compare the two recordings with the agenda.", files=[
-    ("audio/wav", first), ("audio/mpeg", second), ("application/pdf", agenda)
-])
-```
-
-Enforce file counts, sizes and allowed content in your app before calling the SDK. Check that the model and reviewer both support every format. The Chat Completions adapter sends images, WAV, MP3 and PDF. The Google adapter sends inline bytes. Provider limits still apply.
-
-Generation and review receive the files on every inference in this turn. The thread stores dialogue and can contain details inferred from the files. It never stores the attachments themselves. Supply them again if needed. The JSON chat endpoint accepts text only.
+[`agent.run`](agent.md#async-run) and `thread.run` accept the same options for files and structured output. Use an async handler with an open client.
 
 ## Swap the connection
 
@@ -96,11 +60,57 @@ await agent.run("How many seats?", context=context, ephemeral={"venue": "West"})
 | Share data for this request | `ephemeral`, such as the current venue |
 | Bring your own conversation to `agent.run()` | `prior`, ordered pairs such as `[["Dinner?", "How many guests?"]]` |
 
-The serialized guidance, including `instructions`, must fit within 64 KiB. The screen data and prior conversation together are limited to 16 KiB. The full model request, including tool definitions, must also fit within 64 KiB before attachments. Both generation and review can see them. The store does not copy the fields into history, but replies and proposals may repeat them. Threads and HTTP use their own history. Set `instructions` and `ephemeral` on the server’s `handle` call. The client body cannot set them.
+Generation and review can both see these fields. The store omits the fields themselves, but replies and proposals may repeat their contents. Threads and HTTP manage their own history. Only the server can pass `instructions` and `ephemeral` to `handle`.
+
+| Limit | Size |
+| --- | --- |
+| Screen data and prior conversation combined | 16 KiB |
+| Serialized guidance including instructions | 64 KiB |
+| Full request including tool definitions, before attachments | 64 KiB |
+
+## Send an image
+
+Supply JPEG bytes from your app. Choose a model that accepts images.
+
+```python
+await agent.run("How many seats are in this photo?", files=[("image/jpeg", photo_bytes)])
+```
+
+## Send multiple files
+
+Pass images, audio and documents together in order. Use pairs of MIME type and bytes.
+
+```python
+await agent.run("Compare the two recordings with the agenda.", files=[
+    ("audio/wav", first), ("audio/mpeg", second), ("application/pdf", agenda)
+])
+```
+
+Enforce file counts, sizes and allowed content in your app before calling the SDK. Check that the model and reviewer both support every format. The Chat Completions adapter sends images, WAV, MP3 and PDF. The Google adapter sends inline bytes. Provider limits still apply.
+
+Generation and review receive the files on every inference in this turn. The thread stores dialogue and can contain details inferred from the files. It never stores the attachments themselves. Supply them again if needed. The JSON chat endpoint accepts text only.
+
+## Request a typed reply
+
+Use `output` to shape the final answer. A tool's output schema applies to the data returned by the service. For broad model support, require every field and forbid extras.
+
+```python
+from pydantic import BaseModel, ConfigDict
+
+class Seats(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    count: int
+
+answer = await agent.run("Count the seats at two tables of four.", output=Seats)
+if answer.output is not None:
+    print(answer.output.count)
+```
+
+You can combine `files` and `output`. Check for an interrupt before using the answer. Invalid answers get one answer-only retry within the remaining budget and are never saved. A valid shape cannot establish factual accuracy. Receipts come directly from the service without another generation.
 
 ## Choose a separate reviewer
 
-With your existing `model` and `tools`, pass a second model as `reviewer`. Both models share the turn budget. The reviewer can see descriptions of supplied arguments and, for multi-tool lookups, names and field names of other authorized reads. Changes still require human approval. For Google, install `google-genai`.
+Pass a second model as `reviewer` to check proposed calls. It shares the turn budget and can see argument descriptions. For multi-tool lookups it can also see the names and fields of other authorized reads. Changes still require [human approval](../concepts/approval.md). For Google, install `google-genai`.
 
 ```python
 from google import genai
@@ -112,7 +122,9 @@ async with genai.Client().aio as client:
     answer = await agent.run("What would four guests cost?")
 ```
 
-For text reviews you can use a dedicated decision model. The agent supplies the questions and checks the answers. Keep the client context open while running the agent.
+### Decision models
+
+A dedicated decision model can review text. The agent supplies the questions and checks the answers. Keep the client context open while running the agent.
 
 ```python
 agent = Agent(model=model, reviewer=google.decision_model("gemini-decision-2"), tools=tools)
@@ -120,4 +132,4 @@ agent = Agent(model=model, reviewer=google.decision_model("gemini-decision-2"), 
 
 Use `openai.decision_model(id)` for OpenAI-compatible Decisions endpoints, including Vercel AI Gateway. Use an async client to support cancellation. An incomplete or refused review stops the turn without switching models.
 
-Choice services cannot review attachments. When any tool is visible, the SDK rejects file input before generation with a text-only choice service. Questions with files without tools still work. Choose a reviewer that supports every supplied format instead. For custom connections implement `generate` and `review`. See [the model tests](../../test/model.py).
+A text-only choice service cannot review attachments. With visible tools the SDK rejects files before generation. Either choose a reviewer that supports the formats or ask a question without tools. For custom connections implement `generate` and `review`. See [the model tests](../../test/model.py).
