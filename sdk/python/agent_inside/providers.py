@@ -2,10 +2,13 @@
 
 import json
 from base64 import b64encode
+from collections.abc import Callable
+from typing import Any
 
 from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import check_request
 from ._limits import usage as add_tokens
+from ._types import _Chat, _Provider
 
 
 def _description(spec):
@@ -38,7 +41,7 @@ def _invalid_constant(token):
     raise ValueError(token)
 
 
-def chat(create, *, model):
+def chat(create: Callable[..., Any], *, model: str) -> _Chat:
     """Adapt an async chat completion function for the selected model."""
     return _chat(create, model, openai=False)
 
@@ -141,7 +144,7 @@ def _chat(create, model, *, openai):
     return Chat()
 
 
-def decision(resource, *, model):
+def decision(resource: Any, *, model: str) -> ChoiceReviewer:
     """Review text proposals with an OpenAI-compatible Decisions resource."""
 
     async def ask(state, system, criteria):
@@ -177,7 +180,7 @@ def _choice_reviewer(ask):
     return ChoiceReviewer(review)
 
 
-def create_openai(client):
+def create_openai(client: Any) -> _Provider:
     """Bind a caller-owned OpenAI-compatible client without requiring Decisions support for chat.
 
     Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
@@ -193,7 +196,7 @@ def create_openai(client):
     return OpenAI()
 
 
-def create_google(client):
+def create_google(client: Any) -> _Provider:
     """Bind an async Google Gen AI client. The caller owns its lifetime.
 
     Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.

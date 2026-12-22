@@ -1,14 +1,16 @@
 import hashlib
 import json
 import math
+from collections.abc import Callable
 from copy import deepcopy
 from functools import wraps
 from inspect import Parameter, isawaitable, signature
-from typing import get_type_hints
+from typing import Any, get_type_hints, overload
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter, create_model
 
 from ._callbacks import resolve
+from ._types import _Action, _Enabled, _ReadDecorator
 
 
 def _canonical(value, *, managed=False):
@@ -31,6 +33,33 @@ def _conflict(value):
     return isinstance(value, dict) and value.get("status") == "version_conflict"
 
 
+@overload
+def tool(
+    *,
+    id: str | None = None,
+    enabled: _Enabled = None,
+    preview: None = None,
+    preview_in_chat: None = None,
+    reconcile: None = None,
+) -> _ReadDecorator: ...
+@overload
+def tool(
+    *,
+    id: str,
+    enabled: _Enabled = None,
+    preview: Callable[..., Any],
+    preview_in_chat: None = None,
+    reconcile: Callable[..., Any] | None = None,
+) -> Callable[[Callable[..., Any]], _Action]: ...
+@overload
+def tool(
+    *,
+    id: str,
+    enabled: _Enabled = None,
+    preview: None = None,
+    preview_in_chat: Callable[..., Any],
+    reconcile: Callable[..., Any] | None = None,
+) -> Callable[[Callable[..., Any]], _Action]: ...
 def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
     """Wrap a read or change. Direct changes execute unless the host sets preview=True."""
     if preview_in_chat is not None and preview is not None:
