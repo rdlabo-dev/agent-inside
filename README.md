@@ -2,13 +2,11 @@
 
 **Turn your app’s existing functions into tools for AI chat and MCP.**
 
-Agent Inside gives **TypeScript** and **Python** apps a shared set of tools
+Agent Inside gives `TypeScript` and `Python` apps a shared set of tools
 for in-app assistants and MCP servers. Define who can use a tool once.
 Let users preview changes and approve exactly what gets saved.
 
-[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) · [TypeScript quickstart](docs/typescript/README.md) · [Python quickstart](docs/python/README.md)
-
-Upgrading from 0.2? [Resolve pending changes before switching storage](docs/concepts/recovery.md#switch-traffic-safely).
+[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) 
 
 > This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
 
@@ -90,6 +88,8 @@ import { createMcpServer } from '@agent-inside/mcp';
 export const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
 ```
 
+[TypeScript quickstart](docs/typescript/README.md)
+
 ### Python
 
 ```python
@@ -130,8 +130,7 @@ app = create_mcp_server(
 )
 ```
 
-These examples assume a public venue. Only the agent needs a configured model.
-Authenticate requests before serving MCP.
+[Python quickstart](docs/python/README.md)
 
 ## How the harness runs a turn
 
@@ -181,4 +180,7 @@ before retrying. MCP clients run their own loop.
 
 ## Documentation
 
-[Developer guide](docs/README.md) · [Models and structured output](docs/README.md#models-and-structured-output) · [MCP and authorization](docs/README.md#mcp-and-authorization) · [Build and test](BUILD.md)
+- [Developer guide](docs/README.md)
+- [Models and structured output](docs/README.md#models-and-structured-output)
+- [MCP and authorization](docs/README.md#mcp-and-authorization)
+- [Build and test](BUILD.md)
