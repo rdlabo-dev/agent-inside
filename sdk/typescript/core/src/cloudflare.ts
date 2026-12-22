@@ -27,6 +27,7 @@ async function run<M extends string>(
   return 'result' in body ? body.result : body;
 }
 
+/** Review proposals through a Workers AI binding and gateway. */
 export function workersJev(ai: Binding<typeof jev>, gatewayId: string): DecisionProvider {
   return async (input, signal) => {
     const result = await run(ai, gatewayId, jev, choiceInput(input), signal);
@@ -37,6 +38,7 @@ export function workersJev(ai: Binding<typeof jev>, gatewayId: string): Decision
 }
 
 // Reuse the official Responses serializer and parser only when generation is requested.
+/** Generate replies with an OpenAI model and review them with Jev through the same Workers AI gateway. */
 export function workersProvider(
   ai: Binding<typeof jev> & Binding<`openai/${string}`>,
   gatewayId: string,

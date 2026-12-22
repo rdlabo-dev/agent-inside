@@ -38,11 +38,12 @@ node -p 'JSON.stringify({private:false,type:"module"})' > "$tmp/package.json"
 # Run the two published quickstarts outside the checkout as consumers.
 extract_lookup() {
   awk -v fence='```'"$1" '
-    /^## / { if (lookup) exit 1; lookup = ($0 == "## Wrap your own function") }
-    lookup && $0 == fence { copying = 1; next }
+    $0 == "<!-- quickstart -->" { marked = 1; next }
+    marked && $0 == fence { copying = 1; next }
+    marked && !copying && NF { exit 1 }
     copying && /^```$/ { done = 1; exit }
     copying
-    END { if (!done) exit 1 }
+    END { if (!done) { print "Missing quickstart in " FILENAME > "/dev/stderr"; exit 1 } }
   ' "docs/$2/README.md"
 }
 extract_lookup js typescript > "$tmp/lookup.mjs"
@@ -60,8 +61,9 @@ uv pip install ./*.whl
 python -c 'from importlib.metadata import version; import sys; assert version("agent-inside") == sys.argv[1]' "$version"
 test ! -d node_modules/@modelcontextprotocol
 python -c 'from importlib.util import find_spec; assert find_spec("mcp") is None'
-test "$(node lookup.mjs)" = 20000
-test "$(python lookup.py)" = 20000
+expected='19:00, 20:00'
+test "$(node lookup.mjs)" = "$expected"
+test "$(python lookup.py)" = "$expected"
 node test/direct.mjs
 node test/app-journeys.mjs
 python -B test/direct.py

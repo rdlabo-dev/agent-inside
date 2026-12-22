@@ -3,10 +3,19 @@ import { CheckedInput, validate } from './schema.js';
 import { handlers } from './handlers.js';
 import type { Access, Read, Reader, Writer, Action } from './types.js';
 
+/**
+ * Define a change with a description, inputSchema, outputSchema and execute.
+ * Use `preview` for human confirmation only, or `previewInChat` when the model may see an estimate.
+ * Check the revision in `execute` and reconcile uncertain writes by actionId using `reconcile`.
+ */
 export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
   options: Writer<I, O, C>,
 ): Action<C, I>;
 
+/**
+ * Wrap a lookup as a callable function. Supply a description, inputSchema, outputSchema and execute.
+ * Both direct and model calls validate the input and output schemas. Set `enabled` explicitly for MCP.
+ */
 export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
   options: Reader<I, O, C>,
 ): Omit<Read<C>, 'inputSchema' | 'outputSchema'> & { readonly inputSchema: I; readonly outputSchema: O } & ((

@@ -32,6 +32,7 @@ def _chat_file(media, data, index):
 
 
 def chat(create, *, model):
+    """Adapt an async chat completion function for the selected model."""
     return _chat(create, model, openai=False)
 
 
@@ -164,7 +165,10 @@ def _choice_reviewer(ask):
 
 
 def create_openai(client):
-    """Bind a caller-owned OpenAI-compatible client without requiring Decisions support for chat."""
+    """Bind a caller-owned OpenAI-compatible client without requiring Decisions support for chat.
+
+    Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
+    """
 
     class OpenAI:
         def __call__(self, model: str):
@@ -177,7 +181,10 @@ def create_openai(client):
 
 
 def create_google(client):
-    """Bind an async Google Gen AI client. The caller owns its lifetime."""
+    """Bind an async Google Gen AI client. The caller owns its lifetime.
+
+    Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
+    """
 
     class Google:
         def __call__(self, model: str):

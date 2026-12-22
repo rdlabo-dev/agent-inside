@@ -12,6 +12,9 @@
     "format": "prettier --write \"**/*.{ts,mts,cts,js,mjs,cjs}\" .prettierrc.json && eslint sdk/typescript --fix --fix-type layout",
     "format:check": "prettier --check \"**/*.{ts,mts,cts,js,mjs,cjs}\" .prettierrc.json",
     "eval:promptfoo": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c promptfooconfig.mjs --no-cache --no-write",
+    "prebuild": "node scripts/api.mjs",
+    "build": "./build.sh",
+    "test": "./check.sh",
     "benchmark": "sh benchmark/run.sh"
   },
   "devDependencies": {
@@ -27,6 +30,8 @@
     "eslint": "10.17.0",
     "globals": "17.15.0",
     "prettier": "3.10.3",
+    "typedoc": "0.28.20",
+    "typedoc-plugin-markdown": "4.14.1",
     "typescript": "5.9.3",
     "typescript-eslint": "8.76.0"
   }

@@ -1,6 +1,8 @@
-# Connect a model
+# Models and structured output
 
-Start with one model. It also reviews proposed calls by default. Choose a model with function calling when using tools. The examples use `OPENAI_API_KEY` from your server environment and make a paid request. See [Get Started](README.md#ask-in-chat) for installation and a lookup you can add to the agent.
+By default, the model also reviews proposed calls. Choose one with function calling for tools. This example uses `OPENAI_API_KEY` on the server. Calling `run` incurs model charges.
+
+`python -m pip install agent-inside==0.3.0 openai`
 
 ```python
 import asyncio
@@ -11,7 +13,8 @@ from agent_inside.providers import create_openai
 async def main():
     async with AsyncOpenAI() as client:
         openai = create_openai(client)
-        agent = Agent(openai("gpt-4.1"))
+        model = openai("gpt-4.1")
+        agent = Agent(model)
         reply = await agent.run('Translate "dinner" into Japanese.')
         if reply.finish_reason == "completed":
             print(reply.text)
@@ -19,7 +22,7 @@ async def main():
 asyncio.run(main())
 ```
 
-The following snippets replace the question above. Keep calls inside the async client block. You can use `thread.run` with the same options.
+[Agent](agent.md) and thread runs accept the same options. Use an async handler with an open client.
 
 ## Send an image
 
@@ -90,7 +93,7 @@ await agent.run("How many seats?", context=context, ephemeral={"venue": "West"})
 | If you need to… | Supply |
 | --- | --- |
 | Give trusted rules to the model | `instructions`, such as `"Quote in JPY"` |
-| Share data for this request | `ephemeral`, such as the venue above |
+| Share data for this request | `ephemeral`, such as the current venue |
 | Bring your own conversation to `agent.run()` | `prior`, ordered pairs such as `[["Dinner?", "How many guests?"]]` |
 
 The serialized guidance, including `instructions`, must fit within 64 KiB. The screen data and prior conversation together are limited to 16 KiB. The full model request, including tool definitions, must also fit within 64 KiB before attachments. Both generation and review can see them. The store does not copy the fields into history, but replies and proposals may repeat them. Threads and HTTP use their own history. Set `instructions` and `ephemeral` on the server’s `handle` call. The client body cannot set them.

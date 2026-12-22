@@ -6,7 +6,11 @@ import {
   type OAuthTokenVerifier,
 } from '@modelcontextprotocol/server';
 
-/** Mount at the public MCP URL and its RFC 9728 metadata path. The issuer verifies the token. */
+/**
+ * Mount at the public MCP URL and its RFC 9728 metadata path.
+ * @param options - Public resource, issuer, token verifier and required scopes.
+ * @param handle - Receive the verified identity without the raw bearer token.
+ */
 export function protectMcp(
   {
     resource,

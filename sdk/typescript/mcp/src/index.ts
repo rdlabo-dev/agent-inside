@@ -13,6 +13,10 @@ function wireSchema(schema: Read<never>['outputSchema'], io: 'input' | 'output')
   return fromJsonSchema(converter[io]({ target: 'draft-2020-12' }) as JsonSchemaType, validator);
 }
 
+/**
+ * Pass a server name, version and tools. Call `handle(request, { context })` with the authenticated caller.
+ * For actions, provide durable storage and an approval callback that obtains a human decision.
+ */
 export function createMcpServer<C extends object = object>(
   options: {
     name: string;

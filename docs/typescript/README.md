@@ -1,86 +1,52 @@
-# Get started with TypeScript
+# Tool · TypeScript
 
-Calculate the price of dinner for four. Then reuse `total` in chat or MCP.
-
-## Wrap your own function
-
-With Node.js 24, install the core package and Zod for this example. Save the code as `lookup.mjs` and run `node lookup.mjs`.
+Call a read tool directly, let an [agent](agent.md) call it or expose it over [MCP](mcp.md). This example runs on Node.js 24 with Zod.
 
 ```sh
 npm install @agent-inside/core@0.3.0 zod@^4.5.4
 ```
 
+## Read
+
+Save this code as `lookup.mjs` and run `node lookup.mjs`. No model or credentials are required.
+
+<!-- quickstart -->
+
 ```js
 import { tool } from '@agent-inside/core'
 import { z } from 'zod'
 
-const price = guests => guests * 5000
-const total = tool({
-  description: 'Dinner price in yen',
+const tables = tool({
+  enabled: true,
+  description: 'Find tables tonight',
   inputSchema: z.object({ guests: z.int().positive() }),
-  outputSchema: z.int(),
-  execute: ({ guests }) => price(guests),
+  outputSchema: z.array(z.string()),
+  execute: ({ guests }) => guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
 })
-console.log(await total({ guests: 4 }))
+const times = await tables({ guests: 4 })
+console.log(times.join(', ')) // 19:00, 20:00
 ```
 
-It prints **20000**. Your app can call this [read tool](../concepts/tools.md) without a model.
+## Context and permissions
 
-## Ask in chat
+Set `enabled` explicitly for MCP. Reserve `enabled: true` for public data. For a private `booking` tool, use `enabled: (ctx: Context) => ctx.allowed` and pass the signed-in caller’s context separately.
 
-[Try chat in the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) with the mock model. No API key is required.
-
-To use a paid model with your lookup, set `OPENAI_API_KEY` on your server and append this example to the lookup file.
-
-`npm install @ai-sdk/openai@4`
-
-```js
-import { createAgent } from '@agent-inside/core'
-import { openai } from '@ai-sdk/openai'
-
-const agent = createAgent({ model: openai('gpt-4.1'), tools: { total } })
-const reply = await agent.run('What would dinner for four cost in yen?')
-if (reply.finishReason !== 'completed') throw new Error(reply.finishReason)
-console.log(reply.text)
+```ts
+await booking({}, { context })
 ```
 
-Run the file again. The answer should quote ¥20,000. The model chooses the wording. For follow-ups, start with `const thread = agent.thread()` and use `await thread.run(question)` for every turn. See [how the agent loop works](../concepts/agent-loop.md). [Use shared storage](../concepts/agent-loop.md#choose-a-conversation-lifetime) to reopen a thread across requests.
+Derive context from the authenticated request. Limit its service clients to authorized operations and recheck access at execution. See the [private booking example](../../test/tools.ts).
 
-## Expose the same lookup over MCP
+## Schemas
 
-Start with the [original lookup](#wrap-your-own-function) and omit the chat block so loading the server never starts a paid model call. For this public price, add `enabled: true` inside `tool({ ... })`. Private tools need a permission check against the authenticated caller. Append the server setup to the lookup file.
+`inputSchema` validates the argument object. `outputSchema` defines the public result. Exclude private fields before returning data.
 
-`npm install @agent-inside/mcp@0.3.0`
+Direct calls accept async [Standard Schema V1](https://standardschema.dev/) validators. Model tools, structured replies and MCP also require Standard JSON Schema V1. `agent.handle` and `agent.run` use the same schemas. See [HTTP with ArkType](../../test/standard.mjs).
 
-```js
-import { createMcpServer } from '@agent-inside/mcp'
+Zod objects retain strict key checking. Configure other validators to reject undeclared fields when needed. Model inputs use draft-07. Results and MCP use draft-2020-12. Keep transforms deterministic with a representable output schema so approval can revalidate the input.
 
-const server = createMcpServer({ name: 'dinner', version: '1', tools: { total } })
-```
+## Actions
 
-Mount `server.handle` as a Fetch handler. [Authenticate requests](mcp.md) before serving the endpoint. An MCP client can call `total` with `{"guests": 4}` to get ¥20,000.
+A change requires human approval. Use `preview` for confirmation only or `previewInChat` to share a read-only estimate in chat. Check the approved revision at commit and supply `reconcile` to resolve uncertain writes by action ID.
 
-## Approve and recover a change
-
-Start with the [booking tools](../../test/booking.ts). [Preview the change, ask for approval and restore a lost reply](drafts.md#from-a-question-to-a-confirmed-change). Use the service receipt to confirm a write.
-
-## Use your existing server
-
-For a Hono app on Workers, mount the agent inside the authenticated route. With the chat agent above, use `app.post('/chat', c => agent.handle(c.req.raw))`. The `workerd` package condition selects a static Wasm import. If you bundle manually, enable that condition and include the imported `.wasm` as a compiled module.
-
-Send JSON by POST. Request `text/event-stream` for progress events. The handler uses `Accept` weights, defaults to JSON and returns 406 before running the agent if neither format is acceptable.
-
-## Reuse a TypeScript schema
-
-Direct tools accept [Standard Schema V1](https://standardschema.dev/) validators, including async ones. For model tools, structured answers and MCP, use a schema that also implements Standard JSON Schema V1. The HTTP handler uses the same tool schemas as `agent.run()`. See the [ArkType example](../../test/standard.mjs) for an HTTP lookup without Zod.
-
-Define tool arguments as objects. Zod objects retain strict key checking. With other validators, configure the schema to reject undeclared fields when needed. Model calls use draft-07 for inputs. Tool results and MCP use draft-2020-12. Use transforms with a representable output schema and keep them deterministic so approval can revalidate the original input.
-
-## Next steps
-
-- [Draft, edit and approve a change in an existing form](drafts.md)
-- [Model connections, files and typed replies](models.md)
-- [Protect MCP and approve changes](mcp.md)
-- [Page through results and understand conversation limits](../../BUILD.md#paging-and-conversation-limits)
-- [Serve chat over HTTP](../../BUILD.md#app-http-endpoint)
-- [Differences from the previous SDK](migration.md)
+[Approval and recovery](drafts.md) · [TypeScript reference](../api/@agent-inside.core.md#tool)
