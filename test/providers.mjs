@@ -130,6 +130,7 @@ const answer = {
   content: [{ type: 'output_text', text: '20000', annotations: [] }],
 };
 function generate(body) {
+  assert.equal(body.parallel_tool_calls, false);
   assert.ok(body.tools.some(t => t.name === 'tables'));
   const complete = body.input.some(x => x.type === 'function_call_output');
   return { output: [complete ? answer : request], usage };
@@ -154,6 +155,7 @@ const model = createOpenAI({
     assert.ok(url.endsWith('/v1/responses'));
     const body = JSON.parse(init.body);
     if (!body.tools?.length) {
+      assert.equal(body.parallel_tool_calls, undefined);
       assert.match(JSON.stringify(body.input), /tables/);
       return Response.json({ output: [{ ...answer, content: [{ ...answer.content[0], text: 'accept' }] }], usage });
     }
