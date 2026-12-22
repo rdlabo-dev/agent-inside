@@ -48,7 +48,7 @@ const open = {
   nextId: 'a',
   question: '変更 🪑',
   tools: ['book'],
-  actions: { book: false },
+  actions: { book: { id: 'booking.update', estimate: false } },
   op: 'run',
   now: 10,
 };
@@ -79,7 +79,11 @@ assert.deepEqual(replay({ ...retry, op: 'restore' }, { status: 'unknown' }), [
 ]);
 
 const estimate = { name: 'preview_book', args: call.args };
-const withEstimate = { ...open, tools: ['book', 'preview_book'], actions: { book: true } };
+const withEstimate = {
+  ...open,
+  tools: ['book', 'preview_book'],
+  actions: { book: { id: 'booking.update', estimate: true } },
+};
 const [, estimateReview] = replay(withEstimate, { calls: [{ name: estimate.name, args: {} }] });
 assert.ok(estimateReview.criteria.arguments);
 assert.ok(!estimateReview.sources);

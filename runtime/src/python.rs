@@ -25,6 +25,12 @@ impl Turn {
     }
 
     #[staticmethod]
+    #[pyo3(name = "public_preview")]
+    fn py_public_preview(input: &str) -> Option<String> {
+        Self::public_preview(input)
+    }
+
+    #[staticmethod]
     #[pyo3(name = "review_context")]
     fn py_review_context(input: &str) -> String {
         Self::review_context(input)

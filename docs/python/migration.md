@@ -4,9 +4,13 @@
 
 Give every action using `preview` or `preview_in_chat` a stable `id`, for example `@tool(id="booking.update", preview=quote, reconcile=lookup)`. Reads can omit it. All supplied IDs must be unique within an agent or MCP server. Keep the existing tool name.
 
+Before deploying, [check pending approvals and writes](../guides/recovery.md#switch-traffic-safely). If a stored offer or claimed write lacks the original tool ID, resuming returns `thread_conflict`. Check the original service by action ID before retrying a write.
+
 Keep `reconcile` and storage for agents and MCP. Calling the tool directly is optional and executes immediately by default. A shared handler must account for missing `revision` and `action_id` on [direct calls](approval.md#define-an-action).
 
 On Python actions, rename any business arguments called `preview` or `hash`. The SDK reserves them for direct calls. Tool inputs now validate defaults too. For example, use `guests: int = 2` instead of `guests: int = "2"`.
+
+Review Pydantic `Annotated` constraints, validators and serializers. Direct calls use parameter names. Agents and MCP use input aliases and receive serialized results.
 
 ## Upgrade from 0.2 to 0.3
 

@@ -3,7 +3,7 @@ import json
 from types import SimpleNamespace as Item
 from typing import TypedDict
 
-from agent_inside import Agent
+from agent_inside import Agent, tool
 from agent_inside.providers import chat
 from pydantic import BaseModel, field_validator
 from tools import calls, tables
@@ -184,3 +184,64 @@ async def rejected():
 
 
 asyncio.run(rejected())
+
+
+async def checked_input():
+    transformations = []
+
+    class Party(BaseModel):
+        guests: list[str]
+
+        @field_validator("guests", mode="before")
+        @classmethod
+        def include_host(cls, guests):
+            transformations.append(list(guests))
+            guests.append("host")
+            return guests
+
+    @tool()
+    def seats(party: Party) -> int:
+        """Count everyone attending."""
+        return len(party.guests)
+
+    def generate(question, *, history, **kwargs):
+        if not history:
+            return {"calls": [{"name": "seats", "args": {"party": {"guests": ["Alex"]}}}]}
+        assert history[0]["result"] == 2
+        return {"text": "Two seats"}
+
+    def review(question, proposal, **kwargs):
+        assert proposal["args"] == {"party": {"guests": ["Alex"]}}
+        return "accept"
+
+    model = Item(generate=generate, review=review)
+    result = await Agent(model, tools=[seats]).run("Seats for Alex and the host?")
+    assert result.text == "Two seats"
+    assert transformations == [["Alex"]]
+
+
+asyncio.run(checked_input())
+
+
+async def changed_proposal():
+    @tool()
+    def lookup(ids: list[int]) -> int:
+        """Look up the selected records."""
+        raise AssertionError("A different proposal must not run")
+
+    def generate(*args, **kwargs):
+        return {"calls": [{"name": "lookup", "args": {"ids": [record_id]}}]}
+
+    reviews = []
+
+    def review(question, proposal, **kwargs):
+        reviews.append(proposal)
+        return "accept"
+
+    agent = Agent(Item(generate=generate, review=review), tools=[lookup])
+    for record_id in (2**64, 2**64 + 1):
+        result = await agent.run("Check these records")
+        assert result.finish_reason == "error" and not reviews
+
+
+asyncio.run(changed_proposal())

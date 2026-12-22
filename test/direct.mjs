@@ -67,6 +67,22 @@ await assert.rejects(bad({}));
   const offer = await submitted;
   assert.ok(offer.actionId);
   assert.deepEqual(offer.interrupt.changes.guests, { before: 2, after: 3 });
+  const replacement = tool({
+    id: 'booking.other',
+    description: 'Different action',
+    inputSchema: bookingTools.update.inputSchema,
+    outputSchema: bookingTools.update.outputSchema,
+    previewInChat: () => assert.fail('Rebound action previewed'),
+    execute: () => assert.fail('Rebound action executed'),
+    reconcile: () => assert.fail('Wrong receipt lookup'),
+  });
+  const changed = createAgent({ ...options, tools: { ...bookingTools, update: replacement } }).thread({
+    id: offer.threadId,
+  });
+  assert.equal(
+    (await changed.resume({ actionId: offer.actionId, approved: true }, { context })).finishReason,
+    'thread_conflict',
+  );
   const reopened = createAgent(options).thread({ id: offer.threadId });
   const pending = await reopened.restore({ context });
   assert.deepEqual(pending.interrupt, offer.interrupt);
@@ -117,8 +133,21 @@ await assert.rejects(bad({}));
       return this.#guests;
     }
   }
-  const opaque = tool({ ...definition, id: 'opaque', inputSchema: z.object({}).transform(() => new PrivateInput()) });
+  const opaque = tool({
+    ...definition,
+    id: 'opaque',
+    reconcile: () => 'unknown',
+    inputSchema: z.object({}).transform(() => new PrivateInput()),
+  });
   await assert.rejects(opaque({}, { context: { allowed: true }, preview: true }), /JSON input/);
+  const agent = createAgent({
+    tools: { opaque },
+    storage: { withLock: (_, work) => work(), load: () => undefined, save: () => assert.fail('Invalid input saved') },
+    version: '1',
+  });
+  await assert.rejects(agent.run({ name: 'opaque', args: {} }, { context: { allowed: true } }), /JSON input/);
+  const blank = tool({ ...definition, id: 'blank', preview: () => ({ revision: '1', summary: ' ', changes: {} }) });
+  await assert.rejects(blank({ guests: '4' }, { context: { allowed: true }, preview: true }), /preview/);
   assert.throws(() => tool(definition), /id/);
   const update = tool({ ...definition, id: 'booking.update' });
   const context = { allowed: true };

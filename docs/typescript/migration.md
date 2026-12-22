@@ -4,7 +4,11 @@
 
 Give every action using `preview` or `previewInChat` a stable `id`, for example `tool({ ...options, id: 'booking.update' })`. Reads can omit it. All supplied IDs must be unique within an agent or MCP server. Keep the existing tool name.
 
+Before deploying, [check pending approvals and writes](../guides/recovery.md#switch-traffic-safely). If a stored offer or claimed write lacks the original tool ID, resuming returns `thread_conflict`. Check the original service by action ID before retrying a write.
+
 Keep `reconcile` and storage for agents and MCP. Calling the tool directly is optional and executes immediately by default. A shared handler must account for missing `revision` and `actionId` on [direct calls](approval.md#define-an-action).
+
+Check schema transforms on agent and MCP actions. Return plain JSON data, including when a transform previously returned a class instance.
 
 ## Upgrade from 0.2 to 0.3
 

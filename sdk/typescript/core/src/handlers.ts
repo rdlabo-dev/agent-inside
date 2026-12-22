@@ -1,2 +1,2 @@
-// Internal capability. An action has no public invocation method.
+// Managed approval handlers stay separate from direct function calls.
 export const handlers = Symbol('action handlers');

@@ -1,13 +1,15 @@
 import asyncio
 import json
 from types import SimpleNamespace
+from typing import Annotated
 
 import httpx2
-from agent_inside import tool
+from agent_inside import Agent, tool
 from agent_inside.mcp import create_mcp_server, register_tools
 from mcp import Client, MCPError, types
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import Server
+from pydantic import Field, PlainSerializer
 from tools import booking, calls, tables
 
 
@@ -29,6 +31,31 @@ else:
     raise AssertionError("Duplicate IDs registered")
 
 
+@tool(enabled=True)
+def note(
+    count: Annotated[int, Field(alias="partySize", ge=1, description="Number of guests")],
+) -> Annotated[str, PlainSerializer(lambda _: "hidden", return_type=str)]:
+    """Read a note"""
+    return f"private {count}"
+
+
+class NoteModel:
+    def generate(self, question, *, history, **kwargs):
+        if not history:
+            return {"calls": [{"name": "note", "args": {"partySize": 2}}]}
+        assert history[-1]["result"] == "hidden"
+        return {"text": "Hidden"}
+
+    def review(self, question, proposal, *, description, **kwargs):
+        if "name" in proposal:
+            assert "Number of guests" in description
+        return "accept"
+
+
+assert note(count=2) == "private 2"
+assert asyncio.run(Agent(NoteModel(), tools=[note]).run("Read note for two")).text == "Hidden"
+
+
 async def assert_hidden(client):
     try:
         await client.call_tool("booking", {})
@@ -44,7 +71,7 @@ async def main(mode, *, empty=False):
     app = create_mcp_server(
         "venue",
         version="1",
-        tools=[booking] if empty else [tables, booking, invalid],
+        tools=[booking] if empty else [tables, booking, invalid, note],
         allowed_hosts=["demo.test"],
         context=lambda request: context,
     )
@@ -58,7 +85,11 @@ async def main(mode, *, empty=False):
             assert not tools
             await assert_hidden(client)
             return
-        assert set(tools) == {"booking", "tables", "invalid"}
+        assert set(tools) == {"booking", "tables", "invalid", "note"}
+        assert tools["note"].input_schema["properties"]["partySize"]["minimum"] == 1
+        result = await client.call_tool("note", {"partySize": 2})
+        assert result.structured_content == ({"result": "hidden"} if mode == "legacy" else "hidden")
+        assert "private" not in result.content[0].text
         info = tools["tables"]
         assert info.input_schema["properties"]["guests"]["type"] == "integer"
         fields = info.output_schema["properties"]
@@ -75,7 +106,7 @@ async def main(mode, *, empty=False):
         assert failed.is_error and failed.structured_content is None and "private" not in str(failed)
         context.allowed = False
         await assert_hidden(client)
-        assert {t.name for t in (await client.list_tools()).tools} == {"tables", "invalid"}
+        assert {t.name for t in (await client.list_tools()).tools} == {"tables", "invalid", "note"}
         denied = await http.post("https://demo.test/mcp", headers={"origin": "https://wrong.test"}, json={})
         assert denied.status_code == 403, denied
 

@@ -41,11 +41,15 @@ A repeated identical decision can return the most recent receipt. A stale or opp
 
 ## Stored state
 
-Rust records completed question and answer pairs and the authorized catalog. Approval adds the current question, action ID, call, terms and expiry. Before dispatch the operation retains just its state, ID, name and question. The question becomes part of the dialogue at resolution. Only the last action ID and status are needed for redelivery.
+Rust records completed question and answer pairs and the authorized catalog. Approval adds the current question, action ID, tool ID, call, terms and expiry. Before dispatch the operation retains just its state, action ID, tool ID, registered name and question. The question becomes part of the dialogue at resolution. Only the last action ID and status are needed for redelivery.
 
 ## Switch traffic safely
 
-There is no automatic migration from earlier snapshot formats.
+A pending offer or claimed write requires the original registered name and tool ID. A different or missing tool ID returns `thread_conflict` before preview, execution or receipt lookup. Completed receipts and history still reopen with matching ownership, catalog and contract version.
+
+When upgrading from snapshots without tool IDs, finish pending approvals on the old deployment or ask for a new confirmation in a fresh thread. For a claimed write, **check the original service by action ID before retrying**. A conflict does not prove the write failed. Do not backfill IDs from today's catalog.
+
+Keep incompatible deployments on separate contract versions and storage namespaces during a rolling upgrade. There is no automatic migration from earlier snapshot formats.
 
 1. Pause new writes on the old deployment. Finish or expire its pending approvals there. Reconcile uncertain writes against the original service before retrying.
 2. Keep old snapshots separate. Start 0.3 threads in a fresh storage namespace scoped to the authenticated user and resource. Never replay an old approval against a new tool.

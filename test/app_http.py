@@ -38,8 +38,14 @@ async def main():
             raise ValueError("Not enough seats")
         return {"revision": "1", "summary": "Seats?", "changes": {"guests": guests}}
 
+    defaults = []
+
+    def party_size():
+        defaults.append(n)
+        return n
+
     @tool(id="booking.update", preview=preview, reconcile=lambda **kw: "completed")
-    def reserve(guests: int = Field(default_factory=lambda: n), *, context, revision, action_id) -> Receipt:
+    def reserve(guests: int = Field(default_factory=party_size), *, context, revision, action_id) -> Receipt:
         writes.append(guests)
         return {"status": "completed", "text": f"Reserved {guests}"}
 
@@ -73,7 +79,9 @@ async def main():
     await post({"question": "Reserve four"}, 500)
     assert not rows
     available = 4
+    defaults.clear()
     offer = await post({"question": "Reserve four"})
+    assert defaults == [4]
     assert offer["totalTokens"] == 8 and offer["interrupt"]["changes"] == {"guests": 4}
     key = offer["threadId"]
     restore = {"threadId": key, "restore": True}

@@ -110,6 +110,8 @@ function submit(booking: Booking, guests: number, hash?: string) {
 }
 ```
 
+Return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object from `quote`. Optional `warnings` are an array of strings. The serialized preview must fit in 16 KiB. Invalid previews produce no hash.
+
 Call `await submit(booking, 4)`. Show the summary, changes and warnings in `preview`. Keep the returned `hash` for the next request. The revision stays private.
 
 | Guest decision | Server call | Result |
@@ -123,5 +125,7 @@ Call `await submit(booking, 4)`. Show the summary, changes and warnings in `prev
 If the revision changed and nothing was written, return `{"status":"version_conflict"}`. The caller receives `{"status":"not_executed"}`. Get a fresh preview and ask again.
 
 Use the same SDK for both requests. Preview mode passes normalized JSON to both callbacks. Use string keys and explicit arrays when order matters. Keep the success output distinct from `{preview, hash}`.
+
+Agent and MCP actions also require JSON-compatible values after schema transforms. Convert class instances to plain data before returning them from a transform.
 
 Direct calls supply no managed revision or action ID. Use [thread approval](approval.md) for durable recovery.

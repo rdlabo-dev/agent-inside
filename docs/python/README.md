@@ -46,6 +46,8 @@ The function name becomes the tool name for chat and MCP.
 
 For records, a [TypedDict](../../test/tools.py) can expose available times and prices while excluding private notes.
 
+The SDK preserves Pydantic `Annotated` constraints, validators and serializers. Direct Python calls use parameter names and return validated Python values. Agent and MCP callers use the schema's input aliases and receive serialized results. Check existing annotations when upgrading, especially any validators or aliases that were previously ignored. Use side-effect-free validators and default factories. Approval can validate again when resuming.
+
 Keep the caller's `context` keyword-only. The SDK supplies it separately from model arguments.
 
 ## Context and permissions
@@ -102,6 +104,8 @@ def update(guests: Guests, *, context) -> int:
 async def submit(booking, guests, received_hash=None):
     return await update(guests, context=booking, preview=True, hash=received_hash)
 ```
+
+Return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object from `quote`. Optional `warnings` are an array of strings. The serialized preview must fit in 16 KiB. Invalid previews produce no hash.
 
 Call `await submit(booking, 4)`. Show the summary, changes and warnings in `preview`. Keep the returned `hash` for the next request. The revision stays private.
 

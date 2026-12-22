@@ -86,7 +86,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
           return { status: receipt.status };
         },
         async prepare(input, context) {
-          const args = structuredClone(await parse(input));
+          const { args } = snapshot(action.id, await parse(input));
           authorize(context);
           const terms = await preview(structuredClone(args), { context });
           return {
@@ -119,12 +119,16 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       const validated = await validate(inputSchema, input);
       if (!show) return run(validated, ctx);
       authorize(ctx);
-      const { args, expected } = await fingerprint(action.id, validated);
+      const { args, json } = snapshot(action.id, validated);
+      const expected = await fingerprint(json);
       authorize(ctx);
       if (hash !== expected) {
-        const { summary, changes, warnings } = await preview!(args, { context: ctx });
+        const terms = await preview!(args, { context: ctx });
+        const { loadTurn } = await import('#turn');
+        const value = loadTurn().public_preview(JSON.stringify(terms) ?? 'null');
+        if (!value) throw new TypeError('Invalid preview');
         authorize(ctx);
-        return { preview: { summary, changes, ...(warnings === undefined ? {} : { warnings }) }, hash: expected };
+        return { preview: JSON.parse(value), hash: expected };
       }
       return run(args, ctx);
     }
@@ -141,8 +145,8 @@ function conflict(result: unknown) {
   return !!result && typeof result === 'object' && 'status' in result && result.status === 'version_conflict';
 }
 
-// Hash the validated JSON value, independent of object insertion order.
-async function fingerprint<T>(id: string, input: T) {
+// Capture validated JSON without losing class state or non-enumerable fields.
+function snapshot<T>(id: string, input: T) {
   const json = JSON.stringify([id, input], function (key, value) {
     const original = this[key];
     if (
@@ -166,9 +170,11 @@ async function fingerprint<T>(id: string, input: T) {
         .map(k => [k, value[k]]),
     );
   });
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json));
-  // Execute exactly the snapshot used for the digest, even if input changed while awaiting it.
   const args: T = JSON.parse(json)[1];
-  const expected = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
-  return { args, expected };
+  return { args, json };
+}
+
+async function fingerprint(json: string) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json));
+  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 }
