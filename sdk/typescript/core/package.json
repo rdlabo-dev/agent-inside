@@ -43,14 +43,10 @@
   },
   "private": false,
   "peerDependencies": {
-    "@ai-sdk/openai": "^4.0.141",
-    "zod": "^4.5.4"
+    "@ai-sdk/openai": "^4.0.141"
   },
   "peerDependenciesMeta": {
     "@ai-sdk/openai": {
-      "optional": true
-    },
-    "zod": {
       "optional": true
     }
   }

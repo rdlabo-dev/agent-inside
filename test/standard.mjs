@@ -21,6 +21,29 @@ const model = {
 const draft = await createAgent({ model, tools: { stock } }).run('Draft a reorder', { output: stock.outputSchema });
 assert.deepEqual(draft.output, { quantity: 2 });
 
+// The packed consumer has ArkType but no Zod. Exercise the entire HTTP tool round trip.
+const chat = createAgent({
+  tools: { stock },
+  model: {
+    async doGenerate({ prompt, tools }) {
+      if (!tools) return { content: [{ type: 'text', text: 'accept' }] };
+      const last = prompt.at(-1);
+      if (last.role === 'tool')
+        return { content: [{ type: 'text', text: String(last.content[0].output.value.quantity) }] };
+      assert.equal(last.content[0].text, 'Stock?');
+      return { content: [{ type: 'tool-call', toolName: 'stock', input: '{"sku":"A"}' }] };
+    },
+  },
+});
+const response = await chat.handle(
+  new Request('https://example.org/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ question: ' Stock? ' }),
+  }),
+);
+assert.equal((await response.json()).text, '2');
+
 // Validation-only schemas may suspend while the caller loses access.
 let active = true;
 const read = tool({
