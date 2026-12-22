@@ -29,6 +29,17 @@ export interface Trace {
     durationMs?: number;
   }[];
   finishReason: string;
+  actionId?: string;
+  actionStatus?: string;
+  booking?: {
+    tool: string;
+    saved: { guests: number; total: number };
+    total: number;
+    writes: number;
+    previous?: number;
+    from?: number;
+    to?: number;
+  };
   args?: Record<string, string | number>;
   result?: unknown;
   answer: string;
@@ -71,7 +82,25 @@ export function inspect(trace: Trace, tab: View) {
   let data: unknown;
   switch (tab) {
     case 'Model': {
-      data = { tools: trace.model, arguments: trace.args, result: trace.result };
+      const model = { tools: trace.model, arguments: trace.args, result: trace.result };
+      if (trace.booking) {
+        const { tool, total, writes } = trace.booking;
+        data = {
+          ...model,
+          ...trace.booking,
+          finishReason: trace.finishReason,
+          actionStatus: trace.actionStatus,
+        };
+        rows.push(
+          ['Tool', tool],
+          ['Arguments', JSON.stringify(trace.args)],
+          ['Total', '$' + total],
+          ['Finish reason', trace.finishReason],
+          ['Writes', String(writes)],
+        );
+        break;
+      }
+      data = model;
       for (const tool of trace.model)
         rows.push(['Name', tool.name], ['Description', tool.description], ['Input schema', fields(tool.inputSchema)]);
       if (trace.args)

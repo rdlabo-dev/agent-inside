@@ -20,6 +20,27 @@ by the Python MCP adapter. The demo intentionally exposes only reads. See [host-
 Return to **Chat** to resume your conversation and draft. If you changed
 the demo or language in MCP, the new mock thread runs its first lookup now.
 
+## Change a booking
+
+In Restaurant with **Mock model**, select **Change booking** or open the first
+offer in [TypeScript](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval)
+or [Python](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py).
+No API key is needed.
+
+1. Review the change from two guests ($100) to four ($200).
+2. Select **Approve**. The demo raises the price before the SDK rechecks
+   the offer. Your booking is still for two. The SDK asks again at $220.
+3. Select **Approve $220** to save the change once, or **Decline** to keep the original booking.
+
+Compare the runs in **Inspector → Model**. The tool stays `booking.update`
+and the arguments stay `{"guests":4}`. Writes stay at zero until you approve
+the new price. Neither decision calls the model.
+
+The booking and receipts live only in this conversation. **New conversation**
+resets the demo. Live providers and the MCP preview only get the table lookup.
+See the [TypeScript](../docs/typescript/approval.md) and [Python](../docs/python/approval.md)
+guides for storage and approval in an application.
+
 ## Find a table for four
 
 Run the [TypeScript](../docs/typescript/README.md) or [Python](../docs/python/README.md) example without an API key. Both print the available times for four guests, `19:00, 20:00`.

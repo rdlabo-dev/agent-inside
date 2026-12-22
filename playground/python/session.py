@@ -13,9 +13,13 @@ class Session:
         module = importlib.import_module(source)
         self.tools = module.tools
         self.snapshot = None
-        self.action_id = None
-        options = dict(storage=self.store, version="1") if source == "walkthrough" else {}
-        self.thread = Agent(self, tools=self.tools, **options).thread()
+        self.booking = module.Booking() if source == "tables" and infer is None else None
+        chat_tools = self.tools
+        if self.booking:
+            self.update = module.update
+            chat_tools = [*self.tools, self.update]
+        options = dict(storage=self.store, version="1") if self.booking or source == "walkthrough" else {}
+        self.thread = Agent(self, tools=chat_tools, **options).thread()
 
     @asynccontextmanager
     async def store(self, key):
@@ -95,19 +99,30 @@ class Session:
         self.args, self.name = self.call.get("args"), self.call.get("name")
         self.trace = dict(model=[], reviews=[], events=[])
         started = perf_counter()
-        if self.call.get("decline"):
-            reply = await self.thread.resume(action_id=self.action_id, approved=False)
+        if self.call.get("reprice"):
+            self.booking.change_price()
+        if self.call.get("actionId"):
+            reply = await self.thread.resume(
+                action_id=self.call["actionId"], approved=self.call["approved"], context=self.booking
+            )
         else:
             reply = await self.thread.run(
                 question,
+                context=self.booking,
                 token_budget=0 if self.call.get("exhausted") else 12000,
                 on_progress=lambda stage: self.trace["events"].append(dict(type=stage + ".started")),
             )
         self.trace["events"].append(
             dict(type="run.completed", totalTokens=reply.total_tokens, durationMs=(perf_counter() - started) * 1000)
         )
+        self.trace.update(actionId=reply.action_id, actionStatus=reply.action_status)
+        if self.name == "update":
+            self.trace["booking"] = dict(
+                tool=self.update.id,
+                saved=self.booking.saved,
+                writes=len(self.booking.receipts),
+            )
         if reply.interrupt:
-            self.action_id = reply.action_id
             preview = reply.interrupt.preview
             self.trace["result"] = {key: preview[key] for key in ("summary", "changes")}
         answer = reply.text or {

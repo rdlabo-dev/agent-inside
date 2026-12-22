@@ -17,7 +17,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatButton } from '@angular/material/button';
 import { MatCard } from '@angular/material/card';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
-import { demos } from '../demos.js';
+import { bookingRequest, demos } from '../demos.js';
 import { createSession } from '../run.js';
 import { Toolbar, type Connection, type Demo, type Language } from './toolbar';
 import { pythonSession } from '../python-session.js';
@@ -28,7 +28,7 @@ import { files, setupExample, type FileName } from './examples';
 import { Code, Copy, Icon } from './ui';
 
 type Entry = { question: string; trace: Trace };
-type Turn = { question: string; answer: string; message?: boolean };
+type Turn = { question: string; answer: string; message?: boolean; trace?: Trace };
 type Panel = 'code' | 'inspector';
 
 @Component({
@@ -81,13 +81,23 @@ class Playground {
   });
   readonly code = computed(() => {
     const file = this.file();
-    if (file !== 'tools') return setupExample(file, this.language(), this.demoId());
+    if (file !== 'tools') return setupExample(file, this.language(), this.demoId(), !!this.selected()?.trace.booking);
     return this.source.error() ? undefined : this.source.value();
   });
   readonly turns = signal<Turn[]>([]);
   readonly pending = signal('');
   readonly runs = signal<Entry[]>([]);
   readonly deciding = computed(() => this.runs().at(-1)?.trace.finishReason === 'interrupted');
+  readonly bookingRequest = bookingRequest;
+  readonly suggestions = computed(() => {
+    if (this.deciding()) return this.demoId() === 'walkthrough' ? ['Decline'] : [];
+    const items = this.demo().suggestions;
+    return this.demoId() === 'restaurant' &&
+      this.active() === 'Mock model' &&
+      !this.runs().some(run => run.trace.booking?.writes)
+      ? [...items, 'Change booking']
+      : items;
+  });
   readonly runIndex = signal(-1);
   readonly notice = signal('');
   readonly selected = computed(() => this.runs()[this.runIndex()]);
@@ -147,7 +157,8 @@ class Playground {
         this.pending.set('');
       }
     }
-    this.start(this.demoId());
+    const reapproval = demo === 'restaurant' && params.get('scenario') === 'reapproval';
+    this.start(this.demoId(), reapproval ? bookingRequest : undefined);
   }
 
   changeLanguage(language: Language) {
@@ -155,10 +166,10 @@ class Playground {
     this.start(this.demoId());
   }
 
-  start(id: Demo) {
+  start(id: Demo, initial?: string) {
     this.demoId.set(id);
     this.clear();
-    if (!this.mcp() && this.active() === 'Mock model') void this.ask(this.demo().question);
+    if (!this.mcp() && this.active() === 'Mock model') void this.ask(initial ?? this.demo().question);
   }
 
   clear() {
@@ -200,7 +211,7 @@ class Playground {
     this.expanded.update(current => (current === panel ? null : panel));
   }
 
-  async ask(value: string) {
+  async ask(value: string, actionId?: string) {
     if (!this.session) return;
     const question = value.trim();
     this.pending.set(question);
@@ -208,14 +219,15 @@ class Playground {
     this.notice.set('');
     let turn: Turn;
     try {
-      const trace = await this.session.ask(question);
+      const trace = await this.session.ask(question, actionId);
       if (trace) {
         this.runs.update(runs => [...runs, { question, trace }]);
         this.runIndex.set(this.runs().length - 1);
         turn = {
           question,
+          trace,
           answer: trace.answer,
-          message: trace.answer === 'Run failed. Check your key, provider access and usage limits.',
+          message: !!trace.booking || trace.answer === 'Run failed. Check your key, provider access and usage limits.',
         };
       } else {
         this.notice.set('No tool called for this message.');
