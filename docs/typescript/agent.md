@@ -50,7 +50,8 @@ Run one turn. Check `result.finishReason` before using the answer.
 | `completed` | Read `text` or the typed `output`. For a write, check `result.actionStatus`. |
 | `interrupted` | Show the preview and wait for a decision. |
 | `outcome_unknown` or `thread_conflict` | Check the saved state before retrying. |
-| `limit`, `max_steps` or `error` | Handle the stop without assuming the task succeeded. |
+| `limit` | Check [`result.limitReason`](../guides/context.md#limits) when available before retrying. |
+| `max_steps` or `error` | Handle the stop without assuming the task succeeded. |
 
 A declined action can finish a turn successfully. Only `actionStatus` equal to `completed` confirms a completed write.
 

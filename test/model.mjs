@@ -202,6 +202,7 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   };
   const blocked = await createAgent({ model, reviewer, tools: { tables } }).run('How many?', { tokenBudget: 5 });
   assert.equal(blocked.finishReason, 'limit');
+  assert.equal(blocked.limitReason, 'token_budget');
   assert.equal(blocked.totalTokens, 5);
   const incomplete = createAgent({
     model,

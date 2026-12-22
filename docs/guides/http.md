@@ -117,6 +117,6 @@ A disconnect stops the client waiting. In Fetch and ASGI, cancellation before di
 
 ## Limits
 
-The runtime limits questions to 16 KiB and serialized model requests to 64 KiB before adding attachments. Enforce attachment limits in the host. See [request context](context.md#limits).
+The runtime limits questions to 16 KiB and serialized model requests to 64 KiB before adding attachments. Enforce attachment limits in the host. JSON and SSE results with `finishReason: "limit"` can include [`limitReason`](context.md#limits) (`request_size` or `token_budget`).
 
 A host may set `tokenBudget` or `token_budget` per request. HTTP responses use `totalTokens` in both languages when usage is available. Each generation and review counts. A configured budget stops the next model request when exhausted or when a provider reports missing, negative, fractional or unsafe token counts. An individual response may exceed the remaining allowance.

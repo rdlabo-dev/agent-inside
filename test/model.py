@@ -186,6 +186,7 @@ async def rejected():
     reviewer = Item(review=lambda *a, **kw: ("arguments", 3))
     result = await Agent(model, reviewer=reviewer, tools=[tables]).run("How many?", token_budget=5)
     assert result.finish_reason == "limit" and result.total_tokens == 5 and not calls
+    assert result.limit_reason == "token_budget"
 
 
 asyncio.run(rejected())

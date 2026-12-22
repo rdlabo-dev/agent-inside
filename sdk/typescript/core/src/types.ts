@@ -147,6 +147,7 @@ export type Interrupt = {
 export type Result<T = unknown> = {
   output?: T;
   totalTokens?: number;
+  limitReason?: 'request_size' | 'token_budget';
   threadId?: string;
   text: string | null;
 } & (

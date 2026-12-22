@@ -276,6 +276,12 @@ Inspect finishReason before reading output. For outcome_unknown, restore the thr
 
 #### Type Declaration
 
+##### limitReason?
+
+```ts
+limitReason?: "request_size" | "token_budget";
+```
+
 ##### output?
 
 ```ts

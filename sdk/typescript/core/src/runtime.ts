@@ -158,8 +158,13 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
           });
           if (!request) return { finishReason: 'error', text: null };
           signal?.throwIfAborted();
-          if (!Turn.allows(questionBytes, request.bytes, total, tokenBudget))
-            return { finishReason: 'limit', text: null };
+          const limitReason = Turn.limit_reason(
+            questionBytes,
+            request.bytes,
+            total,
+            tokenBudget,
+          ) as Result['limitReason'];
+          if (limitReason) return { finishReason: 'limit', limitReason, text: null };
           onProgress?.('generate' in cmd ? 'generate' : 'review');
           signal?.throwIfAborted();
           const reply = await request.send(signal);

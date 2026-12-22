@@ -51,7 +51,7 @@ Interrupt(preview: dict[str, Any], expires_at: int)
 Inspect finish_reason before using output. Restore the thread if the outcome is unknown.
 
 ```text
-Result(finish_reason: str, text: str | None = None, thread_id: str | None = None, interrupt: Interrupt | None = None, action_id: str | None = None, action_status: str | None = None, total_tokens: int | None = None, output: T | None = None)
+Result(finish_reason: str, text: str | None = None, thread_id: str | None = None, interrupt: Interrupt | None = None, action_id: str | None = None, action_status: str | None = None, total_tokens: int | None = None, output: T | None = None, limit_reason: Literal['request_size', 'token_budget'] | None = None)
 ```
 
 ### `tool`
