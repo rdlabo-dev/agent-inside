@@ -3,7 +3,7 @@
 import json
 from base64 import b64encode
 
-from ._callbacks import ChoiceReviewer, resolve
+from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import check_request
 from ._limits import usage as add_tokens
 
@@ -36,6 +36,12 @@ def chat(create, *, model):
     return _chat(create, model, openai=False)
 
 
+def _review_input(question, history, proposal, description, brief):
+    data = {"agentBrief": brief} if brief is not None else {}
+    data.update(question=question, history=history, proposal=proposal, description=description)
+    return json.dumps(data, ensure_ascii=False)
+
+
 def _chat(create, model, *, openai):
     def messages(system, question, history):
         rows = [{"role": "system", "content": system}]
@@ -58,10 +64,8 @@ def _chat(create, model, *, openai):
             rows.append({"role": "tool", "tool_call_id": ref, "content": json.dumps(entry["result"])})
         return rows, user
 
-    async def request(system, question, history, files, *, review=None, **options):
+    async def request(system, question, history, files, **options):
         rows, user = messages(system, question, history)
-        if review is not None:
-            rows.append(review)
         payload = dict(model=model, messages=rows, **options)
         check_request(payload)
         if files:
@@ -78,7 +82,7 @@ def _chat(create, model, *, openai):
             return None, tokens
         return (None if getattr(choice.message, "refusal", None) else choice.message), tokens
 
-    class Chat:
+    class Chat(ReviewAdapter):
         async def generate(self, question, *, tools, system, history, output=None, files=()):
             functions = [
                 {
@@ -113,9 +117,11 @@ def _chat(create, model, *, openai):
             except (json.JSONDecodeError, TypeError):
                 return None, tokens
 
-        async def review(self, question, proposal, *, system, history, description, files=()):
-            review = {"role": "user", "content": json.dumps({"proposal": proposal, "description": description})}
-            message, tokens = await request(system, question, history, files, review=review)
+        async def review(
+            self, question, proposal, *, system, history, description, brief=None, verdict_request="", files=()
+        ):
+            review = _review_input(question, history, proposal, description, brief) + verdict_request
+            message, tokens = await request(system, review, [], files)
             verdict = None if message is None or message.tool_calls else (message.content or "").strip()
             return verdict, tokens
 
@@ -142,11 +148,11 @@ def decision(resource, *, model):
 
 
 def _choice_reviewer(ask):
-    async def review(question, proposal, *, history, description, system, criteria, files=()):
+    async def review(question, proposal, *, history, description, system, criteria, brief=None, files=()):
         if files:
             return None
-        state = dict(question=question, history=history, proposal=proposal, description=description)
-        result, answer, tokens = await ask(json.dumps(state, ensure_ascii=False), system, criteria)
+        state = _review_input(question, history, proposal, description, brief)
+        result, answer, tokens = await ask(state, system, criteria)
         if getattr(result, "truncated", False) is not False or getattr(answer, "type", None) != "choice":
             return None, tokens
         confidence = getattr(answer, "confidence", None)
@@ -200,12 +206,12 @@ def create_google(client):
     return Google()
 
 
-class _Gemini:
+class _Gemini(ReviewAdapter):
     def __init__(self, models, model):
         self.models = models
         self.model = model
 
-    async def _request(self, system, question, history, files, *, review=None, **config):
+    async def _request(self, system, question, history, files, **config):
         contents = []
         for row in history:
             if "user" in row:
@@ -216,8 +222,6 @@ class _Gemini:
         for row in history:
             if "call" in row:
                 parts.append(dict(text=json.dumps(row)))
-        if review is not None:
-            parts.append(dict(text=json.dumps(review)))
         contents.append(dict(role="user", parts=parts))
         config.update(system_instruction=system, automatic_function_calling={"disable": True})
         payload = dict(model=self.model, contents=contents, config=config)
@@ -253,7 +257,9 @@ class _Gemini:
             config.update(response_mime_type="application/json", response_json_schema=output)
         return await self._request(system, question, history, files, **config)
 
-    async def review(self, question, proposal, *, system, history, description, files=()):
-        review = dict(proposal=proposal, description=description)
-        reply, tokens = await self._request(system, question, history, files, review=review)
+    async def review(
+        self, question, proposal, *, system, history, description, brief=None, verdict_request="", files=()
+    ):
+        review = _review_input(question, history, proposal, description, brief) + verdict_request
+        reply, tokens = await self._request(system, review, [], files)
         return (reply["text"].strip() if reply and "text" in reply else None), tokens

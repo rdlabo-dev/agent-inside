@@ -96,7 +96,7 @@ await agent.run("How many seats?", context=context, ephemeral={"venue": "West"})
 | Share data for this request | `ephemeral`, such as the current venue |
 | Bring your own conversation to `agent.run()` | `prior`, ordered pairs such as `[["Dinner?", "How many guests?"]]` |
 
-These three inputs share a 16 KiB serialized limit. Both generation and review can see them. The store does not copy the fields into history, but replies and proposals may repeat them. Threads and HTTP use their own history. Set `instructions` and `ephemeral` on the server’s `handle` call. The client body cannot set them.
+The serialized guidance, including `instructions`, must fit within 64 KiB. The screen data and prior conversation together are limited to 16 KiB. The full model request, including tool definitions, must also fit within 64 KiB before attachments. Both generation and review can see them. The store does not copy the fields into history, but replies and proposals may repeat them. Threads and HTTP use their own history. Set `instructions` and `ephemeral` on the server’s `handle` call. The client body cannot set them.
 
 ## Choose a separate reviewer
 

@@ -64,15 +64,21 @@ jobs:
       - run: npm ci && npm test && npm run build && node --test views.test.js
         working-directory: playground
 
-      # Build the previous SDK only after the standalone package and browser checks.
+      - name: Check scripted stock behavior
+        run: |
+          npm install --prefix dist/promptfoo --ignore-scripts --no-audit --no-fund promptfoo@0.128.0
+          PATH="$PWD/dist/promptfoo/node_modules/.bin:$PATH" npm run eval:promptfoo
       - uses: actions/checkout@v5
         with:
+          repository: sierra-research/tau2-bench
+          ref: 9daa383b5fe51615248e320759c86a9e100ba5fa
           persist-credentials: false
-          ref: 3d41b0a2198b9227476de00765d27fc3dd6f43ca
-          path: baseline
-      - run: npm ci --ignore-scripts && npm run build -w @agent-inside/core
-        working-directory: baseline
-      - run: node test/compare.mjs baseline
+          path: dist/tau
+      - name: Verify official text-v1 plans and simulator round trip without keys
+        run: |
+          uv sync --project dist/tau --frozen --no-dev --python 3.12
+          npm run benchmark
+          INSIDE_TAU_PROFILE=development INSIDE_TAU_TARGET=next PYTHONPATH="$PWD/benchmark" LITELLM_LOCAL_MODEL_COST_MAP=True dist/tau/.venv/bin/python benchmark/check.py
 
       - uses: actions/setup-node@v5
         with:

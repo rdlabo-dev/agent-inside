@@ -1,14 +1,15 @@
 # Benchmarks
 
-Does a review prevent a wrong call often enough to justify another model request?
+Does reviewing a proposed call prevent enough mistakes to justify another model request? Compare task outcomes, token use and elapsed time under the same conditions.
 
-Consider a customer who corrects “blue” to “red”. A correct final answer can hide an unnecessary lookup of blue stock. The [comparison](../../test/compare.mjs) records the reply and the service calls separately.
+## Scripted checks
 
-| Run | What it can tell you |
-| --- | --- |
-| Scripted | Whether the harness blocks a seeded mistake and accounts for calls. Token counts are synthetic. |
-| Live | How often a model succeeds, how many tokens it uses and how long the task takes under the tested conditions. |
+A customer corrects “blue” to “red”. A correct final answer can hide an unnecessary lookup of blue stock. [Promptfoo regressions](../../BUILD.md#scripted-regressions-and-playground) check both the answer and the calls. Synthetic token counts test accounting only.
 
-Compare the native AI SDK with the workspace build and, optionally, a separate checkout of `main`. Keep the model and tasks fixed. Report failed cases, unexpected calls and missing usage alongside latency and token counts.
+## τ-bench text-v1
 
-[Reproduce the comparison](../../BUILD.md#offline-comparison-and-playground). Live runs are opt-in and incur model charges.
+The [comparison](../../BUILD.md#performance-on-τ-bench-text-v1) uses the official evaluator with custom orchestration. It compares Agent Inside, the Vercel AI SDK and the stock τ-bench agent. A separate variant accepts every proposed call to isolate the effect of tool review.
+
+The simulator executes all operations. This setup does not exercise answer review, host authorization, human approval or recovery. Those have separate tests.
+
+After setup, `npm run benchmark` previews the configuration. [Live trials](../../BUILD.md#paid-comparison) require explicit opt-in and incur charges.

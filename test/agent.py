@@ -46,18 +46,24 @@ async def check(case):
 
     def create(*, model, messages, tools=None):
         step = case["steps"].pop(0)
-        assert messages[1]["content"] == case["question"]
+        if events[-1] == "generate":
+            assert messages[1]["content"] == case["question"]
         assert "privateNote" not in json.dumps(messages)
         if step == "$answerOnly":
             assert not tools
             step = case["text"]
+        elif events[-1] == "generate" and events.count("generate") == 5:
+            assert not tools
         elif tools:
             assert any(t["function"]["name"] == "booking" for t in tools) == context.allowed
             definition = next(t["function"] for t in tools if t["function"]["name"] == "tables")
             assert "totalJPY" in definition["description"]
             assert "guests" in definition["parameters"]["properties"]
         else:
+            assert [m["role"] for m in messages] == ["system", "user"]
             review = json.loads(messages[-1]["content"])
+            assert review["question"] == case["question"]
+            assert len(review["history"]) == len(calls)
             name = review["proposal"]["name"]
             if name == "party":
                 assert '[["guests"]]' in review["description"]

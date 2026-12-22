@@ -23,7 +23,16 @@ async def main():
             assert "image_url" not in json.dumps(messages) and not response_format
             return Item(choices=[Item(message=Item(content="next", tool_calls=[]))])
         (attached,) = [row["content"] for row in messages if isinstance(row.get("content"), list)]
-        assert attached[0]["text"] == "How much?"
+        if tools:
+            assert attached[0]["text"] == "How much?"
+        else:
+            data, instruction = attached[0]["text"].split("\n")
+            assert instruction
+            review = json.loads(data)
+            assert review["agentBrief"] == "Answer in JSON"
+            assert review["agentBrief"] not in messages[0]["content"]
+            assert review["question"] == "How much?"
+            assert review["history"] == [{"user": "Hello", "assistant": "next"}]
         assert attached[1]["image_url"]["url"] == "data:image/png;base64,AQID"
         assert attached[2]["input_audio"] == {"format": "wav", "data": "YQ=="}
         assert attached[3]["input_audio"] == {"format": "mp3", "data": "Yg=="}
@@ -45,6 +54,7 @@ async def main():
     assert (await thread.run("Hello")).text == "next"
     result = await thread.run(
         "How much?",
+        instructions="Answer in JSON",
         output=Answer,
         files=[
             ("IMAGE/PNG", bytes([1, 2, 3])),
@@ -156,9 +166,10 @@ async def guidance():
     assert "Table-42" not in seen[-1] and "Quote in JPY" not in seen[-1]
     await agent.run("And me?", prior=[("Prior request", "Prior answer")])
     assert "Prior answer" in seen[-1]
-    room = 16384 - len('{"instructions":""}')
-    assert (await agent.run("Near limit", instructions="a" * room)).finish_reason == "completed"
-    assert (await agent.run("Too long", instructions="a" * (room + 1))).finish_reason == "limit"
+    rules = "業" * 8192
+    assert (await agent.run("Rules", instructions=rules)).finish_reason == "completed"
+    assert rules in seen[-1]
+    assert (await agent.run("Too long", instructions="a" * 65536)).finish_reason == "limit"
 
 
 asyncio.run(guidance())
