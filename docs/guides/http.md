@@ -111,7 +111,7 @@ data: {"finishReason":"completed","text":"19:00"}
 
 Once streaming starts, the status stays 200. Read `finishReason` on the `result` event for `thread_conflict` or `limit`. An uncaught dispatch failure emits `error` with `{"finishReason":"error"}` instead of `result`.
 
-A disconnect stops the client waiting. In Fetch, cancellation before dispatch prevents the write. Once execution starts, the server still records its receipt. [Restore an uncertain write](recovery.md) before offering another change.
+A disconnect stops the client waiting. In Fetch and ASGI, cancellation before dispatch prevents the write. Once execution starts, the server continues through receipt storage. A process shutdown or storage failure can still leave the outcome uncertain. [Restore an uncertain write](recovery.md) before offering another change.
 
 ## Limits
 

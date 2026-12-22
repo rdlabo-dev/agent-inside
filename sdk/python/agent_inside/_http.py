@@ -67,7 +67,7 @@ async def serve(agent, scope, receive, send, context, **controls):
     queue = asyncio.Queue()
 
     async def dispatch():
-        if "threadId" in item and not agent.storage:
+        if ("question" in item and agent.model is None) or ("threadId" in item and not agent.storage):
             return {"finishReason": "thread_conflict", "text": None}
         thread = agent.thread(id=item.get("threadId"))
         if "question" in item:
@@ -93,7 +93,15 @@ async def serve(agent, scope, receive, send, context, **controls):
     if stream:
         await start(200, b"text/event-stream")
     task = asyncio.create_task(dispatch())
-    disconnect = asyncio.create_task(receive())
+
+    async def watch_disconnect():
+        while True:
+            if (await receive())["type"] == "http.disconnect":
+                # Notify the approval task before another ready callback can claim a write.
+                task.cancel()
+                return
+
+    disconnect = asyncio.create_task(watch_disconnect())
     event = None
     try:
         while not task.done() or not queue.empty():

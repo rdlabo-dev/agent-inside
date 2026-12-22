@@ -1,11 +1,11 @@
 import asyncio
 import json
 from types import SimpleNamespace as Item
-from typing import TypedDict
+from typing import Annotated, TypedDict
 
 from agent_inside import Agent, tool
 from agent_inside.providers import chat
-from pydantic import BaseModel, field_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator
 from tools import calls, tables
 
 
@@ -245,3 +245,61 @@ async def changed_proposal():
 
 
 asyncio.run(changed_proposal())
+
+
+async def argument_boundaries():
+    @tool()
+    def amount(value: float) -> float:
+        raise AssertionError("Non-finite value reached the tool")
+
+    for literal in ("NaN", "Infinity", "-Infinity", "1e999"):
+        attempts = []
+
+        def create(*, raw=literal, **kwargs):
+            attempts.append(1)
+            if len(attempts) > 1:
+                return Item(choices=[Item(message=Item(content="Try again", tool_calls=[]))])
+            call = Item(function=Item(name="amount", arguments='{"value":' + raw + "}"))
+            return Item(choices=[Item(message=Item(tool_calls=[call]))])
+
+        result = await Agent(chat(create, model="local"), tools=[amount]).run("Check amount")
+        assert result.text == "Try again" and len(attempts) == 2, result
+
+    def answer(**kwargs):
+        return Item(choices=[Item(message=Item(content="ok", tool_calls=[]))])
+
+    model = chat(answer, model="local")
+    for text in ("あ" * 15000, "🍷" * 11250):
+        reply, _ = await model.generate("next", tools={}, system="", history=[{"user": text, "assistant": "ok"}])
+        assert reply == {"text": "ok"}
+
+
+async def transformed():
+    class Opaque:
+        def __eq__(self, other):
+            raise ValueError("Not comparable")
+
+    @tool()
+    def lookup(
+        flag: Annotated[int, AfterValidator(bool), Field(description="Original flag")],
+        nested: Annotated[list[int], AfterValidator(lambda _: [1.0]), Field(description="Original count")],
+        token: Annotated[int, AfterValidator(lambda _: Opaque()), Field(description="Original token")],
+        keep: Annotated[str, Field(description="Unchanged field")],
+    ) -> int:
+        return 42
+
+    def generate(*args, history, **kwargs):
+        if history:
+            return {"text": "42"}
+        return {"calls": [{"name": "lookup", "args": {"flag": 1, "nested": [1], "token": 1, "keep": "yes"}}]}
+
+    def review(question, proposal, *, description, **kwargs):
+        if "name" in proposal:
+            assert "Original" not in description and "Unchanged field" in description, description
+        return "accept"
+
+    assert (await Agent(Item(generate=generate, review=review), tools=[lookup]).run("Lookup")).text == "42"
+
+
+asyncio.run(transformed())
+asyncio.run(argument_boundaries())

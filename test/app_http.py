@@ -103,6 +103,11 @@ async def main():
     assert b"event: progress" in body and b"event: result" in body and b"interrupted" in body
     assert writes == [4]
 
+    agent = Agent(tools=[reserve], storage=store, version="1")
+    for request in ({"question": "Hello"}, {"question": "Hello", "threadId": key}):
+        assert (await post(request, 409))["finishReason"] == "thread_conflict"
+    assert (await post(restore))["actionStatus"] == "completed"
+
     # Recovery uses the same public output contract as successful execution.
     class StatusOnly(TypedDict):
         status: Literal["completed"]
@@ -161,3 +166,75 @@ async def disconnect():
 
 
 asyncio.run(disconnect())
+
+
+async def cancel_approval(stage):
+    rows = {}
+    writes = []
+    reached = asyncio.Event()
+    release = asyncio.Event()
+
+    async def pause(at):
+        if stage == at:
+            reached.set()
+            await release.wait()
+
+    @asynccontextmanager
+    async def store(key):
+        class Row:
+            async def load(self):
+                return rows.get(key)
+
+            async def save(self, value):
+                await pause(value["action"]["state"])
+                rows[key] = value
+
+        yield Row()
+
+    def preview(*, context):
+        return {"revision": "1", "summary": "Reserve?", "changes": {"guests": 4}}
+
+    @tool(id="reserve", preview=preview, reconcile=lambda **_: "unknown")
+    async def reserve(*, context, revision, action_id) -> Receipt:
+        writes.append(action_id)
+        await pause("write")
+        return {"status": "completed", "text": "Saved"}
+
+    agent = Agent(tools=[reserve], storage=store, version="1")
+    offer = await agent.run({"name": "reserve", "args": {}})
+    thread = agent.thread(id=offer.thread_id)
+    if stage == "disconnect":
+        body = json.dumps({"threadId": thread.id, "actionId": offer.action_id, "approved": True})
+        packets = iter([{"type": "http.request", "body": body.encode()}, {"type": "http.disconnect"}])
+
+        async def receive():
+            return next(packets)
+
+        async def send(message):
+            raise AssertionError(message)
+
+        await agent.handle({"method": "POST", "headers": [(b"content-type", b"application/json")]}, receive, send)
+        assert not writes
+        assert (await thread.restore()).interrupt == offer.interrupt
+        return
+    resume = asyncio.create_task(thread.resume(action_id=offer.action_id, approved=True))
+    await asyncio.wait_for(reached.wait(), 2)
+    if stage == "claimed":
+        # The save can wake before the caller handles CancelledError.
+        release.set()
+    resume.cancel()
+    await asyncio.sleep(0)
+    release.set()
+    try:
+        await resume
+    except asyncio.CancelledError:
+        pass
+    else:
+        raise AssertionError("Caller cancellation swallowed")
+    result = await thread.restore()
+    assert result.action_status == ("not_executed" if stage == "claimed" else "completed"), (stage, result)
+    assert writes == ([] if stage == "claimed" else [offer.action_id])
+
+
+for stage in ("write", "receipt", "claimed", "disconnect"):
+    asyncio.run(cancel_approval(stage))

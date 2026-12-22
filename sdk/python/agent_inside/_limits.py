@@ -16,9 +16,9 @@ class Limit(Exception):
     pass
 
 
-def check_request(payload, *, question_bytes=0, total=None, budget=None, ensure_ascii=True):
+def check_request(payload, *, question_bytes=0, total=None, budget=None):
     from ._turn import Turn
 
-    size = len(json.dumps(payload, ensure_ascii=ensure_ascii).encode())
+    size = len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode())
     if not Turn.allows(question_bytes, size, total, budget):
         raise Limit
