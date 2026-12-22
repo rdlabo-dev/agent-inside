@@ -1,25 +1,16 @@
 # One lookup in your app, chat and MCP
 
-Build the [standalone packages](../BUILD.md) first. These examples work locally with no credentials. The packages at version 0.0.0 are development artifacts. Run Node 24 from the checkout, or use its Python 3.12 virtual environment.
-
-## Compare chat and MCP offline
-
-Run either command from the checkout after setup.
-
-| Language | Command | Change the lookup here |
-| --- | --- | --- |
-| TypeScript | `node test/lookup.mjs` | [tools.ts](../test/tools.ts) |
-| Python | `.venv/bin/python test/lookup.py` | [tools.py](../test/tools.py) |
-
-For four guests, all three paths return **19:00 and 20:00, ¥20,000**. Change the price per guest in the linked function and rerun. The app, the chat answer and the MCP client all pick up the change. The private note stays inside the service.
-
-Only the model is scripted. [TypeScript](../test/lookup.mjs) and [Python](../test/lookup.py) call the tool directly, run the agent and connect a local MCP client. MCP requires an explicit `enabled` policy. Use `true` (Python `True`) only for public data.
+Start with a local price calculation. Neither example needs a model key, a server or a source checkout.
 
 ## Wrap your own function
 
 ### TypeScript
 
-This example uses Zod 4 (4.5.4 or later in the 4.x series). Save as `lookup.mjs` and run `node lookup.mjs`.
+With Node.js 24, install the core package and Zod for this example. Save the code as `lookup.mjs` and run `node lookup.mjs`.
+
+```sh
+npm install @agent-inside/core@0.3.0 zod@^4.5.4
+```
 
 ```js
 import { tool } from '@agent-inside/core'
@@ -37,7 +28,11 @@ console.log(await total({ guests: 4 }))
 
 ### Python
 
-Save as `lookup.py` and run `.venv/bin/python lookup.py`.
+Wheels support standard CPython 3.12+ on Linux with glibc 2.17+ (x86-64 and arm64), macOS arm64 and Windows x86-64. Use a virtual environment. Save the code as `lookup.py` and run `python lookup.py`.
+
+```sh
+python -m pip install agent-inside==0.3.0
+```
 
 ```python
 from agent_inside import tool
@@ -53,6 +48,19 @@ print(total(4))
 ```
 
 Both print **20000**. Call the tool like any function. For a private read, derive the permission from authenticated host context on every call. The [TypeScript](../test/tools.ts) and [Python](../test/tools.py) examples also remove a private note through the public result type.
+
+## Compare chat and MCP offline
+
+In a source checkout, [build the SDKs](../BUILD.md#build-and-check) and run either command. For a browser demo, [open the Playground](../playground/README.md).
+
+| Language | Command | Change the lookup here |
+| --- | --- | --- |
+| TypeScript | `node test/lookup.mjs` | [tools.ts](../test/tools.ts) |
+| Python | `.venv/bin/python test/lookup.py` | [tools.py](../test/tools.py) |
+
+For four guests, all three paths return **19:00 and 20:00, ¥20,000**. Change the price per guest in the linked function and rerun. The app, the chat answer and the MCP client all pick up the change. The private note stays inside the service.
+
+Only the model is scripted. [TypeScript](../test/lookup.mjs) and [Python](../test/lookup.py) call the tool directly, run the agent and connect a local MCP client. MCP requires an explicit `enabled` policy. Use `true` (Python `True`) only for public data.
 
 ## Continue a conversation
 

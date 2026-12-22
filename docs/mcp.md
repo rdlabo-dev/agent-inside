@@ -2,13 +2,15 @@
 
 Start with the [read-only server](../README.md#one-lookup-three-ways-to-use-it). Supply a trusted host context for each call. If your app already verifies callers, pass that context directly and skip the OAuth setup.
 
+For TypeScript, run `npm install @agent-inside/mcp@0.3.0`. For Python, run `python -m pip install "agent-inside[mcp]==0.3.0"`.
+
 ## Use an existing OAuth issuer
 
 The issuer's verifier must validate signature or introspection, issuer, expiry and claims, and return the **actual** resource and scopes. Never fill in the expected audience for a token that lacks one. The MCP SDK checks the resource and required scopes. Map the verified identity to current app permissions. Do not put tokens in tool arguments, thread data or model inputs. Keep host rate limiting enabled.
 
 ### TypeScript
 
-Install `@agent-inside/auth` only for protected MCP. Route both the resource and its metadata path to this Fetch handler. Use the official OAuthTokenVerifier contract. For invalid credentials return the SDK's invalid-token error from the verifier.
+For this verifier, run `npm install @agent-inside/auth@0.3.0`. Route both the resource and its metadata path to this Fetch handler. Use the official OAuthTokenVerifier contract. For invalid credentials return the SDK's invalid-token error from the verifier.
 
 ```ts
 import { protectMcp } from '@agent-inside/auth'

@@ -4,7 +4,7 @@ Start with one model. It also reviews proposals by default. Choose a model with 
 
 ### TypeScript
 
-Install the provider you use. Any AI SDK LanguageModelV4 with the required capabilities fits the same entry point.
+Install the provider you use (`npm install @ai-sdk/openai@4` for this example). Any AI SDK LanguageModelV4 with the required capabilities fits the same entry point.
 
 ```ts
 import { openai } from '@ai-sdk/openai'
@@ -21,7 +21,7 @@ if (answer.output) console.log(answer.output.count)
 
 ### Python
 
-Install the OpenAI client alongside the wheel. The caller owns the client lifetime.
+Install the OpenAI client with `python -m pip install openai`. The caller owns the client lifetime.
 
 ```python
 from openai import AsyncOpenAI

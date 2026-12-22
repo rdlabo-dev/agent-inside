@@ -7,6 +7,7 @@
     "sdk/typescript/*"
   ],
   "scripts": {
+    "release": "node scripts/release.mjs",
     "lint": "eslint . --max-warnings 0 && depcruise --config .dependency-cruiser.mjs sdk/typescript",
     "format": "prettier --write \"**/*.{ts,mts,cts,js,mjs,cjs}\" .prettierrc.json && eslint sdk/typescript --fix --fix-type layout",
     "format:check": "prettier --check \"**/*.{ts,mts,cts,js,mjs,cjs}\" .prettierrc.json",

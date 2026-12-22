@@ -1,6 +1,6 @@
-# Standalone Agent Inside SDK
+# Build and test Agent Inside
 
-This branch starts with an empty tree. It builds a shared Rust turn engine, TypeScript core, MCP and auth packages, and a Python wheel. It adds chat actions to the standalone read SDK at `ddaa533`. No older Agent Inside installation, checkout, patch or prebuilt Wasm is used.
+The TypeScript packages and Python wheel share a Rust runtime. To use the SDK without building it, [start with a lookup](docs/README.md).
 
 ## Build and check
 
@@ -161,7 +161,7 @@ Use one authenticated POST route. In TypeScript return `agent.handle(request, { 
 
 Send JSON with `{ "question": "A table for four?" }`. Use the returned `threadId` with the next question. If a first request stops before saving anything, retry without an ID. Reopen with `{ "threadId": "...", "restore": true }` or submit the displayed choice with `{ "threadId": "...", "actionId": "...", "approved": true }`. JSON and SSE expose the action ID only with a pending interrupt, at the top level. Clients cannot supply context or spending limits. Request `text/event-stream` for progress followed by a result. Disconnecting stops waiting for the answer. In Fetch, cancellation before dispatch prevents the write. Once execution starts, the server still records its receipt. Always restore an uncertain write before offering another change.
 
-Rust limits questions to 16 KiB and serialized model requests to 64 KiB before adding image parts. Images have a separate limit of 16 files and 4 MiB combined per turn. See [models](docs/models.md).
+Rust limits questions to 16 KiB and serialized model requests to 64 KiB before adding attachments. Enforce attachment limits in the host. See [models](docs/models.md).
 
 A host may set `tokenBudget` or `token_budget` per request. The SDK reports `totalTokens` or `total_tokens` when the provider supplies usage. Each generation and review counts. A configured budget stops the next model request when exhausted or when a provider reports missing, negative, fractional or unsafe token counts. An individual response may exceed the remaining allowance.
 

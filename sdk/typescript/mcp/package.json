@@ -1,6 +1,11 @@
 {
   "name": "@agent-inside/mcp",
   "version": "0.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rdlabo-dev/agent-inside.git",
+    "directory": "sdk/typescript/mcp"
+  },
   "license": "MIT",
   "type": "module",
   "exports": {

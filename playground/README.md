@@ -20,6 +20,10 @@ by the Python MCP adapter. The demo intentionally exposes only reads. See [host-
 Return to **Chat** to resume your conversation and draft. If you changed
 the demo or language in MCP, the new mock thread runs its first lookup now.
 
+## Try a price lookup in your app
+
+Start with the [TypeScript](../docs/README.md#typescript) or [Python](../docs/README.md#python) price lookup. Both run without a model key.
+
 ## Use a live model
 
 Select OpenRouter or Vercel AI Gateway and paste a temporary, spend-limited
