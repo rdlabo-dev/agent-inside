@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
@@ -78,8 +79,17 @@ async def main():
         return guest
 
     options = dict(tools=booking_tools, storage=storage, version="1")
+    logs = []
+
+    class Capture(logging.Handler):
+        def emit(self, record):
+            logs.append(record.agent_inside)
+
+    logger = logging.Logger("mcp", logging.DEBUG)
+    logger.addHandler(Capture())
     app = create_mcp_server(
         "venue",
+        logger=logger,
         **options,
         context=context,
         approve=approve,
@@ -107,7 +117,16 @@ async def main():
             assert not calls
             for mode in ("decline", "changed", "revoked", "approve", "lost"):
                 guest.can_change = True
+                logs.clear()
                 result = await client.call_tool("update", {"guests": 4})
+                assert [e["operation"] for e in logs if e["event"] == "turn"] == ["propose", "resume"]
+                assert sum(e["event"] == "execute" for e in logs) == int(mode in ("approve", "lost"))
+                assert logs[-1].get("actionStatus") == {"approve": "completed", "decline": "declined"}.get(mode)
+                if mode == "changed":
+                    assert logs[-1]["finishReason"] == "interrupted"
+                if mode == "lost":
+                    assert logs[-1]["failed"]
+                assert "secret" not in str(logs) and displayed[-1] not in str(logs)
                 if mode in ("decline", "approve"):
                     assert result.structured_content["status"] == ("declined" if mode == "decline" else "completed"), (
                         result

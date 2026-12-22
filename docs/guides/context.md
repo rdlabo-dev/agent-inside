@@ -53,4 +53,24 @@ When a turn stops with `limit`, check `result.limitReason` in TypeScript or `res
 
 ## Observing calls
 
-Wrap `run`, `resume` and `restore` in the host's tracer. Record the operation, finish reason and reported token count. Use `onProgress` or `on_progress` for generation, review and read events. These events do not time writes or recovery. Keep user data out of traces. Isolate exporter failures inside the observer. A throwing progress callback interrupts the operation.
+Pass your existing logger to see which tools ran, what the reviewer decided and how long each step took. Omit it to disable SDK diagnostics.
+
+```ts
+const agent = createAgent({ model, tools, logger: console });
+```
+
+```python
+import logging
+
+agent = Agent(model, tools=tools, logger=logging.getLogger("agent"))
+```
+
+TypeScript sends one object to `debug`, `info` (or `log` for NestJS), `warn` or `error`. You can also pass a Pino or Winston instance. Python sends a readable message with structured fields on `record.agent_inside`. Configure levels and destinations in your app. For example, use `logging.basicConfig(level=logging.DEBUG)` in a standalone Python script. Keep logs off stdout when using a stdio transport.
+
+- Enable debug to see `generate`, `tool.review`, `answer.review`, `read`, `preview`, `execute` and `reconcile`. Entries include `durationMs` and, when available, the tool name, verdict or token count.
+- Check the `turn` entry for the operation, finish reason and any action status, limit reason or total token count. Completed and interrupted turns use info. Other stops such as `outcome_unknown` use warning. Errors use error. A thrown operation can have `failed: true` without a finish reason.
+- An `execute` entry times the callback. Check `actionStatus` for the business outcome. A completed turn can record a declined action.
+
+Pass the same option to `createMcpServer`, `create_mcp_server` or `register_tools` for MCP reads and action turns. Calling a tool function directly bypasses the agent logger. Use stable tool names without personal data. Entries omit prompts, arguments, outputs, exception messages and identifiers for threads and actions.
+
+Use `onProgress` or `on_progress` for UI updates during generation, review and reads. A throwing progress callback interrupts the operation. The SDK isolates logger failures and leaves the progress stream unchanged.

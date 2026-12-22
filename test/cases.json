@@ -58,6 +58,7 @@
   },
   {
     "question": "A table for four?",
+    "logs": ["generate", "tool.review", "generate", "tool.review", "read", "generate", "turn"],
     "steps": [["tables", { "guests": 5 }], "arguments", ["tables", { "guests": 4 }], "accept", "$result"],
     "text": "20000",
     "calls": [4]

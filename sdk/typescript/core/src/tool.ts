@@ -1,4 +1,5 @@
-import type { ObjectSchema, Schema, Input, Output } from './types.js';
+import { observe } from './log.js';
+import type { Logger, ObjectSchema, Schema, Input, Output } from './types.js';
 import { CheckedInput, validate } from './schema.js';
 import { handlers } from './handlers.js';
 import type { Access, Read, Reader, Writer, Action } from './types.js';
@@ -134,7 +135,9 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
     }
     return Object.freeze(Object.assign(call, action));
   }
-  async function invoke(input: unknown, context: C) {
+  async function invoke(input: unknown, context: C, name?: string, logger?: Logger) {
+    if (logger && name !== undefined)
+      return observe(logger, 'read', name, async () => run(await parse(input), context));
     return run(await parse(input), context);
   }
   const call = (input: Input<I>, ...[options]: Access<C>) => invoke(input, options?.context as C);

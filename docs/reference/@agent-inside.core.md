@@ -189,6 +189,164 @@ warnings?: string[];
 
 ***
 
+### LogEntry
+
+```ts
+type LogEntry = object;
+```
+
+A single structured diagnostic with no prompt, arguments, results or credentials.
+
+#### Properties
+
+##### actionStatus?
+
+```ts
+actionStatus?: Result["actionStatus"];
+```
+
+##### durationMs
+
+```ts
+durationMs: number;
+```
+
+##### event
+
+```ts
+event:
+  | "generate"
+  | "tool.review"
+  | "answer.review"
+  | "read"
+  | "preview"
+  | "execute"
+  | "reconcile"
+  | "turn";
+```
+
+##### failed?
+
+```ts
+failed?: boolean;
+```
+
+##### finishReason?
+
+```ts
+finishReason?: Result["finishReason"];
+```
+
+##### limitReason?
+
+```ts
+limitReason?: Result["limitReason"];
+```
+
+##### message
+
+```ts
+message: string;
+```
+
+##### operation?
+
+```ts
+operation?: Operation["op"];
+```
+
+##### tokens?
+
+```ts
+tokens?: number;
+```
+
+##### tool?
+
+```ts
+tool?: string;
+```
+
+##### totalTokens?
+
+```ts
+totalTokens?: number;
+```
+
+##### verdict?
+
+```ts
+verdict?: string;
+```
+
+***
+
+### Logger
+
+```ts
+type Logger = object & (
+  | {
+  info(entry: LogEntry): unknown;
+}
+  | {
+  log(entry: LogEntry): unknown;
+});
+```
+
+Pass console or an application logger. NestJS uses log instead of info.
+
+#### Type Declaration
+
+##### debug()
+
+```ts
+debug(entry: LogEntry): unknown;
+```
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `entry` | [`LogEntry`](#logentry) |
+
+###### Returns
+
+`unknown`
+
+##### error()
+
+```ts
+error(entry: LogEntry): unknown;
+```
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `entry` | [`LogEntry`](#logentry) |
+
+###### Returns
+
+`unknown`
+
+##### warn()
+
+```ts
+warn(entry: LogEntry): unknown;
+```
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `entry` | [`LogEntry`](#logentry) |
+
+###### Returns
+
+`unknown`
+
+***
+
 ### Read
 
 ```ts

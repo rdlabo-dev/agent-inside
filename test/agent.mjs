@@ -110,7 +110,14 @@ for (const scenario of cases) {
     },
   });
   const events = [];
-  const run = createAgent({ model, tools: { tables, booking, page, party, warehouse } }).run(question, {
+  const logs = [];
+  function capture(entry) {
+    logs.push({ ...entry });
+    entry.message = 'mutated';
+    throw new Error('logger unavailable');
+  }
+  const logger = { debug: capture, log: capture, warn: capture, error: capture };
+  const run = createAgent({ model, logger, tools: { tables, booking, page, party, warehouse } }).run(question, {
     context,
     tokenBudget: scenario.tokenBudget,
     instructions: scenario.instructionBytes && 'a'.repeat(scenario.instructionBytes),
@@ -124,6 +131,20 @@ for (const scenario of cases) {
     assert.equal(result.limitReason, scenario.limitReason);
     if (scenario.limitReason) assert.equal(result.totalTokens, 0);
     else assert.ok(result.totalTokens > 0);
+  }
+  if (scenario.logs) {
+    assert.deepEqual(
+      logs.map(e => e.event),
+      scenario.logs,
+    );
+    assert.deepEqual(
+      logs.filter(e => e.verdict).map(e => e.verdict),
+      ['arguments', 'accept'],
+    );
+    assert.equal(logs.at(-1).totalTokens, 10);
+    assert.equal(logs[4].tool, 'tables');
+    assert.ok(logs.every(e => e.durationMs >= 0));
+    assert.doesNotMatch(JSON.stringify(logs), /guests|20000|private|four|mutated/);
   }
   if (expectedEvents) assert.deepEqual(events, expectedEvents);
   assert.deepEqual(calls, expected);

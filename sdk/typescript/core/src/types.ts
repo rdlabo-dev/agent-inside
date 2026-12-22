@@ -34,7 +34,7 @@ export type Read<C> = {
   /** @internal Core and MCP recheck the enabled policy at each boundary. */
   allowed: (context: C) => boolean;
   /** @internal Accept untrusted arguments from adapters. Apps call the typed function directly. */
-  invoke: (input: unknown, context: C) => Promise<unknown>;
+  invoke: (input: unknown, context: C, name?: string, logger?: Logger) => Promise<unknown>;
 };
 
 type Terms = { revision: string; summary: string; changes: Record<string, unknown>; warnings?: string[] };
@@ -267,7 +267,33 @@ export type Command =
   | { complete: string; status: NonNullable<Result['actionStatus']>; actionId: string }
   | { stop: Exclude<Result['finishReason'], 'completed' | 'interrupted'>; limitReason?: Result['limitReason'] };
 
+/** A single structured diagnostic with no prompt, arguments, results or credentials. */
+export type LogEntry = {
+  message: string;
+  durationMs: number;
+  event: 'generate' | 'tool.review' | 'answer.review' | 'read' | 'preview' | 'execute' | 'reconcile' | 'turn';
+  operation?: Operation['op'];
+  tool?: string;
+  verdict?: string;
+  tokens?: number;
+  totalTokens?: number;
+  finishReason?: Result['finishReason'];
+  actionStatus?: Result['actionStatus'];
+  limitReason?: Result['limitReason'];
+  failed?: boolean;
+};
+
+export type LogFields = Omit<LogEntry, 'message' | 'durationMs'>;
+
+/** Pass console or an application logger. NestJS uses log instead of info. */
+export type Logger = {
+  debug(entry: LogEntry): unknown;
+  warn(entry: LogEntry): unknown;
+  error(entry: LogEntry): unknown;
+} & ({ info(entry: LogEntry): unknown } | { log(entry: LogEntry): unknown });
+
 export type ActionOptions<C extends object, T = Tools<C>> = {
+  logger?: Logger;
   version: string;
   storage: ThreadStorage;
   tools: Tools<C> & T;

@@ -9,7 +9,7 @@
 Create a chat agent with a model, or supply actions, storage and a version for model-free proposals.
 
 ```text
-Agent(model=None, *, reviewer=None, tools=(), storage=None, version=None)
+Agent(model=None, *, reviewer=None, tools=(), storage=None, version=None, logger=None)
 ```
 
 ### `async agent.run`
@@ -108,7 +108,7 @@ ephemeral: dict[str, Any] | None
 Expose enabled tools to allowed hosts. Supply storage and human approval for actions.
 
 ```text
-create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str], context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage=None, approve=None) -> Starlette
+create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str], context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage=None, approve=None, logger: logging.Logger | None = None) -> Starlette
 ```
 
 ### `register_tools`
@@ -116,7 +116,7 @@ create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str], c
 Install the tool handlers on a host's server before connecting a transport.
 
 ```text
-register_tools(server: Server, *, tools, context: Callable[[Any], Any] | None = None, storage=None, approve=None) -> Server
+register_tools(server: Server, *, tools, context: Callable[[Any], Any] | None = None, storage=None, approve=None, logger: logging.Logger | None = None) -> Server
 ```
 
 ## `agent_inside.providers`

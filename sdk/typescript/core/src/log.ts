@@ -1,0 +1,78 @@
+import type { Logger, LogFields, Result, Operation } from './types.js';
+
+// Only SDK-owned metadata crosses this boundary. Never pass a Result or a provider response.
+export function emit(
+  logger: Logger | undefined,
+  level: 'debug' | 'info' | 'warn' | 'error',
+  start: number,
+  fields: LogFields,
+) {
+  if (!logger) return;
+  try {
+    const durationMs = Math.round(performance.now() - start);
+    const message = [
+      'agent-inside',
+      fields.operation,
+      fields.event,
+      fields.tool,
+      fields.verdict,
+      fields.finishReason,
+      fields.actionStatus,
+      fields.limitReason,
+      durationMs + 'ms',
+      fields.failed && 'failed',
+      fields.tokens !== undefined && fields.tokens + ' tokens',
+      fields.totalTokens !== undefined && fields.totalTokens + ' tokens',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const entry = { ...fields, durationMs, message };
+    const write =
+      level === 'info'
+        ? 'info' in logger && typeof logger.info === 'function'
+          ? logger.info
+          : 'log' in logger
+            ? logger.log
+            : undefined
+        : logger[level];
+    const pending = write?.call(logger, entry);
+    if (pending) void Promise.resolve(pending).catch(() => {});
+  } catch {
+    // A diagnostic sink must never affect dispatch or recovery.
+  }
+}
+
+export async function observe<T>(
+  logger: Logger | undefined,
+  event: 'read' | 'preview' | 'execute' | 'reconcile',
+  tool: string,
+  work: () => Promise<T>,
+) {
+  const start = logger ? performance.now() : 0;
+  try {
+    const value = await work();
+    emit(logger, 'debug', start, { event, tool });
+    return value;
+  } catch (error) {
+    emit(logger, 'error', start, { event, tool, failed: true });
+    throw error;
+  }
+}
+
+export function finish(logger: Logger, start: number, operation: Operation['op'], result: Result) {
+  const { finishReason, actionStatus, limitReason, totalTokens } = result;
+  const level =
+    finishReason === 'error'
+      ? 'error'
+      : finishReason === 'completed' || finishReason === 'interrupted'
+        ? 'info'
+        : 'warn';
+  emit(logger, level, start, {
+    event: 'turn',
+    operation,
+    finishReason,
+    ...(actionStatus && { actionStatus }),
+    ...(limitReason && { limitReason }),
+    ...(totalTokens !== undefined && { totalTokens }),
+  });
+}
