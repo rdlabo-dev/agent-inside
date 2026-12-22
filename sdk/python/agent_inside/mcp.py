@@ -169,6 +169,16 @@ def register_tools(
                 if type(approved) is not bool:
                     raise TypeError("Expected a host decision")
                 outcome = await thread.resume(action_id=action_id, approved=approved, context=host)
+                if outcome.interrupt is not None:
+                    return types.CallToolResult(
+                        is_error=True,
+                        content=[
+                            types.TextContent(
+                                type="text",
+                                text="The terms changed. Review the updated terms in the app. Do not retry.",
+                            )
+                        ],
+                    )
                 if not outcome.action_status:
                     raise ValueError("Check the original thread")
                 result = {"status": outcome.action_status, "text": outcome.text}

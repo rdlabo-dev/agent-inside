@@ -97,12 +97,17 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
         def allowed(context):
             return enabled is None or (enabled(context) if callable(enabled) else enabled) is True
 
-        def validate(value, context):
+        def authorize(context):
             if not allowed(context):
                 raise PermissionError("Access denied")
+
+        def validate(value, context):
+            authorize(context)
             if quote is not None and _conflict(value):
                 return {"status": "not_executed"}
-            return outputs.validate_python(value, strict=True)
+            output = outputs.validate_python(value, strict=True)
+            authorize(context)
+            return output
 
         async def finish(value, context):
             return validate(await value, context)
@@ -120,8 +125,7 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
         def execute(values, context):
             if "context" in params:
                 values["context"] = context
-            if not allowed(context):
-                raise PermissionError("Access denied")
+            authorize(context)
             value = fn(**values)
             return finish(value, context) if isawaitable(value) else validate(value, context)
 
@@ -139,6 +143,10 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
             if reconcile is not None and not injected.issubset(params):
                 raise TypeError("Missing action parameters")
 
+            requires_approval = any(
+                name in params and params[name].default is Parameter.empty for name in ("revision", "action_id")
+            )
+
             def completed(result):
                 output = outputs.validate_python(result, strict=True)
                 return {"status": "completed", "result": outputs.dump_python(output, mode="json", by_alias=True)}
@@ -153,13 +161,11 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
 
             async def prepare(args, context):
                 values = _canonical(arguments(args))
-                if not allowed(context):
-                    raise PermissionError("Access denied")
+                authorize(context)
                 terms = await resolve(quote(**deepcopy(values), context=context))
 
                 async def commit(write):
-                    if not allowed(context):
-                        raise PermissionError("Access denied")
+                    authorize(context)
                     result = await resolve(fn(**values, context=context, **write))
                     if _conflict(result):
                         return {"status": "not_executed"}
@@ -171,10 +177,18 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
                 if "preview" in kwargs or "hash" in kwargs:
                     raise TypeError("Direct actions no longer accept preview or hash. Use Agent.run for approval.")
                 context = direct_context(kwargs)
-                if not allowed(context):
-                    raise PermissionError("Access denied")
+                authorize(context)
                 if "action_id" in kwargs or "revision" in kwargs:
                     raise TypeError("Reserved action parameters")
+                if requires_approval:
+                    if reconcile is None:
+                        raise TypeError(
+                            "Direct calls cannot supply revision or action_id. "
+                            "For Agent.run, provide reconcile and keyword-only context, revision and action_id."
+                        )
+                    raise TypeError(
+                        "This action requires approval. Use Agent.run and resume with the approved action ID."
+                    )
                 values = arguments(sig.bind_partial(*args, **kwargs).arguments, direct=True)
                 return await resolve(execute(values, context))
 
@@ -193,7 +207,9 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
 
         async def invoke(args, context):
             result = await resolve(execute(arguments(args), context))
-            return outputs.dump_python(result, mode="json", by_alias=True)
+            output = outputs.dump_python(result, mode="json", by_alias=True)
+            authorize(context)
+            return output
 
         call._invoke = invoke
         return register(call)

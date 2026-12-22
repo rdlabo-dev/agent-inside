@@ -51,6 +51,9 @@ booking_tools = [update]
 
 The tool ID `booking.update` stays fixed. Each thread offer gets its own `action_id` and carries the approved `revision`. For a direct save, load both values from your app’s approval record for this guest, booking and input.
 
+If `revision` or `action_id` has no default, a direct call raises `TypeError` before execution.
+To use `Agent.run` and `resume`, supply `reconcile` and declare all three keyword-only parameters shown above.
+
 Keep `context`, `revision` and `action_id` keyword-only. Map any business field named `action_id` to a distinct tool argument.
 
 At commit, `change` must check access, party size and the approved revision and save at most once per action ID, all atomically. On recovery, `receipt` returns the matching receipt, `not_executed` if the write can never commit, or `unknown` if the outcome is uncertain.

@@ -89,6 +89,13 @@ export function createMcpServer<C extends object = object>(
             });
             if (typeof approved !== 'boolean') throw new TypeError('Expected a host decision');
             const outcome = await session.resume({ actionId, approved }, { context, signal });
+            if (outcome.interrupt)
+              return {
+                isError: true,
+                content: [
+                  { type: 'text', text: 'The terms changed. Review the updated terms in the app. Do not retry.' },
+                ],
+              };
             if (!outcome.actionStatus) throw new Error('Check the original thread');
             structuredContent = { status: outcome.actionStatus, text: outcome.text };
           }

@@ -89,7 +89,9 @@ try {
       continue;
     }
     logs.length = 0;
+    const before = calls;
     const result = await call();
+    assert.equal(calls, before + 1);
     assert.deepEqual(
       logs.filter(e => e.event === 'turn').map(e => e.operation),
       ['propose', 'resume'],
@@ -107,6 +109,7 @@ try {
     else {
       assert.ok(result.isError);
       assert.match(result.content[0].text, /Do not retry/);
+      assert.equal(result.content[0].text.includes('Review the updated terms'), mode === 'changed');
     }
     assert.ok(!JSON.stringify(result).includes('secret'));
     assert.equal(writes, mode === 'lost' ? 2 : mode === 'approve' ? 1 : 0);
@@ -118,6 +121,16 @@ try {
       if (mode === 'changed') {
         assert.equal(restored.finishReason, 'interrupted');
         assert.notEqual(restored.actionId, displayedId);
+        const stale = await reopened.resume({ actionId: displayedId, approved: true }, { context });
+        assert.equal(stale.finishReason, 'thread_conflict');
+        revision++;
+        const next = await reopened.resume({ actionId: restored.actionId, approved: true }, { context });
+        assert.equal(next.finishReason, 'interrupted');
+        assert.notEqual(next.actionId, restored.actionId);
+        assert.equal((await reopened.restore({ context })).actionId, next.actionId);
+        const declined = await reopened.resume({ actionId: next.actionId, approved: false }, { context });
+        assert.equal(declined.actionStatus, 'declined');
+        assert.equal(writes, 0);
       } else {
         assert.equal(restored.actionStatus, 'completed');
         assert.equal(restored.actionId, displayedId);

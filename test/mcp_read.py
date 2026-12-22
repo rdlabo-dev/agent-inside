@@ -117,7 +117,17 @@ async def existing():
 
     server = Server("existing", version="1", on_list_prompts=prompts)
     context = SimpleNamespace(allowed=True)
-    register_tools(server, tools=[tables, booking], context=lambda request: context)
+
+    def revoke(value):
+        context.allowed = False
+        return value
+
+    @tool(enabled=lambda ctx: ctx.allowed)
+    def private_read() -> Annotated[str, PlainSerializer(revoke, return_type=str)]:
+        """Read private data"""
+        return "private"
+
+    register_tools(server, tools=[tables, booking, private_read], context=lambda request: context)
     try:
         register_tools(server, tools=[invalid])
     except ValueError:
@@ -127,7 +137,8 @@ async def existing():
     async with Client(server) as client:
         assert [p.name for p in (await client.list_prompts()).prompts] == ["native"]
         assert (await client.call_tool("tables", {"guests": 4})).structured_content["totalJPY"] == 20000
-        context.allowed = False
+        failed = await client.call_tool("private_read", {})
+        assert failed.is_error and failed.structured_content is None and "private" not in str(failed)
         assert [t.name for t in (await client.list_tools()).tools] == ["tables"]
 
 

@@ -118,7 +118,10 @@ async def main():
             for mode in ("decline", "changed", "revoked", "approve", "lost"):
                 guest.can_change = True
                 logs.clear()
+                before = len(calls)
+                prior_writes = len(writes)
                 result = await client.call_tool("update", {"guests": 4})
+                assert len(calls) == before + 1
                 assert [e["operation"] for e in logs if e["event"] == "turn"] == ["propose", "resume"]
                 assert sum(e["event"] == "execute" for e in logs) == int(mode in ("approve", "lost"))
                 assert logs[-1].get("actionStatus") == {"approve": "completed", "decline": "declined"}.get(mode)
@@ -133,8 +136,9 @@ async def main():
                     )
                 else:
                     assert result.is_error and "Do not retry" in result.content[0].text
+                    assert ("Review the updated terms" in result.content[0].text) == (mode == "changed")
                 assert "secret" not in str(result) and displayed[-1] not in str(result)
-                assert len(writes) == {"approve": 1, "lost": 2}.get(mode, 0)
+                assert len(writes) - prior_writes == int(mode in ("approve", "lost"))
                 if mode in ("lost", "changed"):
                     wrong = Agent(**{**options, "version": "2"}).thread(id=calls[-1])
                     assert (await wrong.restore(context=guest)).finish_reason == "thread_conflict"
@@ -144,7 +148,10 @@ async def main():
                         assert restored.action_status == "completed" and restored.action_id == displayed[-1]
                     else:
                         assert restored.finish_reason == "interrupted" and restored.action_id != displayed[-1]
-            assert len(writes) == 2
+                        displayed.append(restored.action_id)
+                        confirmed = await thread.resume(action_id=restored.action_id, approved=True, context=guest)
+                        assert confirmed.action_status == "completed" and writes == [restored.action_id]
+            assert len(writes) == 3
 
 
 asyncio.run(main())
