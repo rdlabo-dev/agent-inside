@@ -106,6 +106,7 @@ async def main():
     agent = Agent(tools=[reserve], storage=store, version="1")
     for request in ({"question": "Hello"}, {"question": "Hello", "threadId": key}):
         assert (await post(request, 409))["finishReason"] == "thread_conflict"
+        assert b"thread_conflict" in await post(request, stream=True)
     assert (await post(restore))["actionStatus"] == "completed"
 
     # Recovery uses the same public output contract as successful execution.

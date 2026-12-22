@@ -40,7 +40,7 @@ fn id(value: &Value) -> bool {
 }
 
 // Match Fetch decoding and ECMAScript trim.
-pub(super) fn request(bytes: &[u8]) -> Option<String> {
+pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -> Option<String> {
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     let mut json = serde_json::Deserializer::from_str(str::from_utf8(bytes).ok()?);
     let mut body = json.deserialize_map(ChatFields).ok()?;
@@ -70,7 +70,24 @@ pub(super) fn request(bytes: &[u8]) -> Option<String> {
             _ => return None,
         }
     }
+    // Only valid requests can conflict. Malformed input stays a transport error.
+    let supported = if body.contains_key("question") {
+        model
+    } else {
+        actions
+    };
+    if !supported || (thread && !storage) {
+        return Some(r#"{"finishReason":"thread_conflict","text":null}"#.into());
+    }
     Some(Value::Object(body).to_string())
+}
+
+pub(super) fn status(reason: &str) -> u16 {
+    match reason {
+        "thread_conflict" => 409,
+        "limit" => 429,
+        _ => 200,
+    }
 }
 
 pub(super) fn values(header: &str) -> impl Iterator<Item = &str> {

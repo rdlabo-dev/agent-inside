@@ -1,16 +1,7 @@
+import { loadTurn } from '#turn';
 import { InvalidResponseDataError } from '@ai-sdk/provider';
 import { usage } from './usage.js';
 import type { Review, DecisionProvider, DecisionModel } from './types.js';
-
-// Normalization can discard truncation and collapse duplicate question names.
-function originalChoice(body: unknown) {
-  if (!body || typeof body !== 'object' || !('answers' in body)) return null;
-  if ('truncated' in body && body.truncated !== false) return null;
-  const { answers } = body;
-  if (!Array.isArray(answers)) return verdict(answers);
-  if (answers.length !== 1 || answers[0]?.name !== 'review') return null;
-  return verdict({ review: answers[0] });
-}
 
 export function prepareDecision(provider: DecisionProvider | DecisionModel, review: Review) {
   if (typeof provider === 'function')
@@ -23,8 +14,13 @@ export function prepareDecision(provider: DecisionProvider | DecisionModel, revi
     async send(abortSignal?: AbortSignal) {
       try {
         const { answers, usage, response } = await provider.doDecide({ ...input, abortSignal });
-        const result = decisionResult(answers, usage?.inputTokens, usage?.outputTokens);
-        if (originalChoice(response?.body) !== result.choice) result.choice = null;
+        const result = decisionResult(
+          Array.isArray(answers) ? null : { answers },
+          usage?.inputTokens,
+          usage?.outputTokens,
+        );
+        // Normalization can discard truncation and collapse duplicate question names.
+        if (verdict(response?.body) !== result.choice) result.choice = null;
         return result;
       } catch (error) {
         if (InvalidResponseDataError.isInstance(error)) return { choice: null, tokens: undefined };
@@ -38,23 +34,31 @@ export function choiceInput({ messages, instructions, criteria }: Review) {
   return { state: { messages }, questions: { review: { type: 'choice' as const, instructions, criteria } } };
 }
 
-export function decisionResult(answers: unknown, input: unknown, output: unknown) {
-  return { choice: verdict(answers), tokens: usage(input, output) };
+export function decisionResult(body: unknown, input: unknown, output: unknown) {
+  return { choice: verdict(body), tokens: usage(input, output) };
 }
 
-function verdict(answers: unknown) {
-  if (!answers || typeof answers !== 'object' || Object.keys(answers).length !== 1 || !('review' in answers))
-    return null;
-  const entry = answers.review;
-  if (!entry || typeof entry !== 'object' || !('type' in entry) || entry.type !== 'choice' || !('choice' in entry))
-    return null;
-  if (
-    'confidence' in entry &&
-    (typeof entry.confidence !== 'number' ||
-      !Number.isFinite(entry.confidence) ||
-      entry.confidence < 0 ||
-      entry.confidence > 1)
-  )
-    return null;
-  return typeof entry.choice === 'string' ? entry.choice : null;
+// Do not let JSON.stringify invoke a provider value's toJSON or drop an invalid field.
+function scalar(value: unknown) {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? value : null;
+}
+
+function verdict(body: unknown) {
+  if (!body || typeof body !== 'object' || !('answers' in body)) return null;
+  const answers = body.answers;
+  if (!answers || typeof answers !== 'object') return null;
+  const list = Array.isArray(answers);
+  const keys = list ? [] : Object.keys(answers);
+  const entry = list ? answers[0] : (answers as Record<string, unknown>)[keys[0]];
+  if (!entry || typeof entry !== 'object') return null;
+  const truncated = 'truncated' in body ? body.truncated : undefined;
+  const facts = {
+    truncated: truncated === undefined ? false : scalar(truncated),
+    count: list ? answers.length : keys.length,
+    name: list ? scalar(entry.name) : keys[0],
+    type: scalar(entry.type),
+    choice: scalar(entry.choice),
+    confidence: 'confidence' in entry ? scalar(entry.confidence) : undefined,
+  };
+  return loadTurn().review_choice(JSON.stringify(facts)) ?? null;
 }

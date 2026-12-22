@@ -269,21 +269,22 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
     async handle(request: Request, ...[options]: RunAccess<C, HttpControls>) {
       const context = options?.context as C;
       const { serve } = await import('./http.js');
-      return serve(request, async (input, signal, onProgress) => {
-        if (options && 'prior' in options) return { finishReason: 'thread_conflict', text: null };
-        if (!actions.size && !('question' in input)) return { finishReason: 'thread_conflict', text: null };
-        if (input.threadId && !storage) return { finishReason: 'thread_conflict', text: null };
-        if ('question' in input) {
-          if (!model) return { finishReason: 'thread_conflict', text: null };
-          const { instructions, ephemeral, tokenBudget } = options ?? {};
-          const controls = { instructions, ephemeral, tokenBudget, signal, onProgress };
-          if (!storage) return drive(input.question, context, controls);
-          const row = conversation(storage, input.threadId);
-          return dispatch(row, { op: 'run', question: input.question }, context, controls);
-        }
-        const operation: Operation = 'restore' in input ? { op: 'restore' } : resumeOperation(input);
-        return dispatch(conversation(storage, input.threadId), operation, context, { signal });
-      });
+      return serve(
+        request,
+        { model: !!model, storage: !!storage, actions: actions.size > 0 },
+        async (input, signal, onProgress) => {
+          if (options && 'prior' in options) return { finishReason: 'thread_conflict', text: null };
+          if ('question' in input) {
+            const { instructions, ephemeral, tokenBudget } = options ?? {};
+            const controls = { instructions, ephemeral, tokenBudget, signal, onProgress };
+            if (!storage) return drive(input.question, context, controls);
+            const row = conversation(storage, input.threadId);
+            return dispatch(row, { op: 'run', question: input.question }, context, controls);
+          }
+          const operation: Operation = 'restore' in input ? { op: 'restore' } : resumeOperation(input);
+          return dispatch(conversation(storage, input.threadId), operation, context, { signal });
+        },
+      );
     },
     run: <O extends ObjectSchema = ObjectSchema>(question: string, ...[options]: RunAccess<C, Initial<O>>) =>
       (actions.size

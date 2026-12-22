@@ -16,11 +16,15 @@ unsafe extern "C" fn turn_close(handle: *mut Handle) {
     }
 }
 
-unsafe fn input<'a>(data: *const c_char, len: usize) -> &'a str {
+unsafe fn bytes<'a>(data: *const c_char, len: usize) -> &'a [u8] {
     if data.is_null() || len > isize::MAX as usize {
-        return "";
+        return &[];
     }
-    str::from_utf8(unsafe { slice::from_raw_parts(data.cast(), len) }).unwrap_or("")
+    unsafe { slice::from_raw_parts(data.cast(), len) }
+}
+
+unsafe fn input<'a>(data: *const c_char, len: usize) -> &'a str {
+    str::from_utf8(unsafe { bytes(data, len) }).unwrap_or("")
 }
 
 #[unsafe(no_mangle)]
@@ -56,29 +60,29 @@ extern "C" fn turn_allows(question: usize, request: usize, used: f64, budget: f6
     )
 }
 
-#[unsafe(no_mangle)]
-unsafe extern "C" fn turn_catalog(
-    handle: *mut Handle,
-    data: *const c_char,
-    len: usize,
-) -> *const c_char {
-    let Some(handle) = (unsafe { handle.as_mut() }) else {
-        return ptr::null();
+// All borrowed string results use the same handle-owned output buffer.
+macro_rules! text_export {
+    ($name:ident, $method:ident) => {
+        #[unsafe(no_mangle)]
+        unsafe extern "C" fn $name(
+            handle: *mut Handle,
+            data: *const c_char,
+            len: usize,
+        ) -> *const c_char {
+            let Some(handle) = (unsafe { handle.as_mut() }) else {
+                return ptr::null();
+            };
+            handle.reply(Turn::$method(unsafe { input(data, len) }).into())
+        }
     };
-    handle.reply(Turn::catalog(unsafe { input(data, len) }))
 }
 
-#[unsafe(no_mangle)]
-unsafe extern "C" fn turn_review_context(
-    handle: *mut Handle,
-    data: *const c_char,
-    len: usize,
-) -> *const c_char {
-    let Some(handle) = (unsafe { handle.as_mut() }) else {
-        return ptr::null();
-    };
-    handle.reply(Some(Turn::review_context(unsafe { input(data, len) })))
-}
+text_export!(turn_catalog, catalog);
+text_export!(turn_direct_catalog, direct_catalog);
+text_export!(turn_public_preview, public_preview);
+text_export!(turn_review_context, review_context);
+text_export!(turn_review_choice, review_choice);
+text_export!(turn_media_type, media_type);
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn turn_describe(
@@ -101,15 +105,38 @@ extern "C" fn turn_usage(left: f64, right: f64) -> f64 {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn turn_media_type(
+extern "C" fn turn_body_limit() -> usize {
+    Turn::body_limit()
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn turn_chat_request(
     handle: *mut Handle,
     data: *const c_char,
     len: usize,
+    model: bool,
+    storage: bool,
+    actions: bool,
 ) -> *const c_char {
     let Some(handle) = (unsafe { handle.as_mut() }) else {
         return ptr::null();
     };
-    handle.reply(Turn::media_type(unsafe { input(data, len) }))
+    handle.reply(Turn::chat_request(
+        unsafe { bytes(data, len) },
+        model,
+        storage,
+        actions,
+    ))
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn turn_chat_status(data: *const c_char, len: usize) -> u16 {
+    Turn::chat_status(unsafe { input(data, len) })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn turn_valid_filename(data: *const c_char, len: usize) -> bool {
+    Turn::valid_filename(unsafe { input(data, len) })
 }
 
 #[unsafe(no_mangle)]

@@ -18,9 +18,8 @@ export function vercelDecisions(key: string): DecisionProvider {
     });
     if (!response.ok) throw new Error('Gateway decision failed');
     const data = await response.json();
-    const answer = Array.isArray(data.answers) && data.answers.length === 1 ? data.answers[0] : undefined;
     return decisionResult(
-      answer?.name === 'review' && !data.truncated ? { review: answer } : undefined,
+      Array.isArray(data.answers) ? data : null,
       data.usage?.input_tokens,
       data.usage?.output_tokens,
     );

@@ -50,13 +50,30 @@ impl Turn {
         catalog::catalog(input, false)
     }
 
-    #[cfg(target_arch = "wasm32")]
     pub fn direct_catalog(input: &str) -> Option<String> {
         catalog::catalog(input, true)
     }
 
     pub fn public_preview(input: &str) -> Option<String> {
         thread::public_preview(input)
+    }
+
+    // Bindings retain the answer count before projecting the first answer.
+    pub fn review_choice(input: &str) -> Option<String> {
+        let answer: Value = serde_json::from_str(input).ok()?;
+        if answer["truncated"] != false
+            || answer["count"] != 1
+            || answer["name"] != "review"
+            || answer["type"] != "choice"
+        {
+            return None;
+        }
+        if let Some(confidence) = answer.get("confidence")
+            && !(0.0..=1.0).contains(&confidence.as_f64()?)
+        {
+            return None;
+        }
+        Some(answer["choice"].as_str()?.to_owned())
     }
 
     pub fn review_context(input: &str) -> String {
@@ -77,8 +94,12 @@ impl Turn {
         64 * 1024
     }
 
-    pub fn chat_request(bytes: &[u8]) -> Option<String> {
-        http::request(bytes)
+    pub fn chat_request(bytes: &[u8], model: bool, storage: bool, actions: bool) -> Option<String> {
+        http::request(bytes, model, storage, actions)
+    }
+
+    pub fn chat_status(reason: &str) -> u16 {
+        http::status(reason)
     }
 
     // Hosts choose allowed formats, sizes and counts. Only the MIME essence crosses providers.

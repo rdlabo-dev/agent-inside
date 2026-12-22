@@ -115,6 +115,7 @@ const resume = { threadId: id, actionId: offer.actionId, approved: true };
 const forms = createAgent({ tools: options.tools, storage, version: '1' });
 for (const body of [{ question: 'No model' }, { threadId: id, question: 'No model' }]) {
   assert.equal((await post(body, {}, false, forms)).status, 409);
+  assert.match(await (await post(body, {}, true, forms)).text(), /thread_conflict/);
 }
 assert.match(await (await post({ threadId: id, restore: true }, {}, true, forms)).text(), /interrupted/);
 const restored = await (await post({ threadId: id, restore: true }, {}, false, forms)).json();

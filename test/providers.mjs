@@ -164,17 +164,22 @@ const model = createOpenAI({
   },
 })('gpt-4.1');
 await lookup({ model });
-let truncated = false;
+let truncated;
+let routerAnswer = review;
 const reviewer = openRouterJev({
   async create({ decisionsV1Request: input }) {
     assert.equal(input.model, 'typesafe/jev-1.14');
     checkDecision(input);
-    return { answers: { review }, usage: { inputTokens: 2, outputTokens: 1 }, truncated };
+    return { answers: { review: routerAnswer }, usage: { inputTokens: 2, outputTokens: 1 }, truncated };
   },
 });
 await lookup({ model, reviewer });
-truncated = true;
-await lookup({ model, reviewer }, 'error');
+for (truncated of [true, null]) await lookup({ model, reviewer }, 'error');
+truncated = false;
+for (const confidence of [undefined, 1n, { toJSON: () => 1 }]) {
+  routerAnswer = { ...review, confidence };
+  await lookup({ model, reviewer }, 'error');
+}
 
 const originalFetch = globalThis.fetch;
 try {

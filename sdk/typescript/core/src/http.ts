@@ -7,6 +7,7 @@ function wire({ finishReason, text, threadId, totalTokens, interrupt, actionId, 
 
 export async function serve(
   request: Request,
+  capabilities: { model: boolean; storage: boolean; actions: boolean },
   dispatch: (input: ChatRequest, signal: AbortSignal, progress?: (stage: string) => void) => Promise<Result>,
 ) {
   const headers = { 'cache-control': 'no-store' };
@@ -30,14 +31,21 @@ export async function serve(
     buffer.set(value, offset);
     offset += value.length;
   }
-  const parsed = Turn.chat_request(buffer.subarray(0, offset));
+  const parsed = Turn.chat_request(
+    buffer.subarray(0, offset),
+    capabilities.model,
+    capabilities.storage,
+    capabilities.actions,
+  );
   if (!parsed) return fail(400);
-  const data: ChatRequest = JSON.parse(parsed);
+  const data: ChatRequest | Result = JSON.parse(parsed);
+  const run = (signal: AbortSignal, progress?: (stage: string) => void) =>
+    'finishReason' in data ? data : dispatch(data, signal, progress);
   request.signal.throwIfAborted();
   if (!events) {
     try {
-      const result = await dispatch(data, request.signal);
-      const status = result.finishReason === 'limit' ? 429 : result.finishReason === 'thread_conflict' ? 409 : 200;
+      const result = await run(request.signal);
+      const status = Turn.chat_status(result.finishReason);
       return Response.json(wire(result), { status, headers });
     } catch {
       request.signal.throwIfAborted();
@@ -53,7 +61,7 @@ export async function serve(
           controller.enqueue(new TextEncoder().encode('event: ' + event + '\ndata: ' + JSON.stringify(value) + '\n\n'));
       };
       try {
-        emit('result', wire(await dispatch(data, signal, stage => emit('progress', stage))));
+        emit('result', wire(await run(signal, stage => emit('progress', stage))));
       } catch {
         emit('error', { finishReason: 'error' });
       } finally {
