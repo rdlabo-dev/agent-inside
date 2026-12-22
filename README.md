@@ -15,6 +15,19 @@ and permissions across in-app chat and MCP servers.
 
 ## Why Agent Inside?
 
+**“What would four guests cost?”**\
+**“Change my booking to four.”**
+
+Both can produce `{ guests: 4 }`. Only one asks to change the booking.
+In chat, Agent Inside reviews the proposed tool call against the conversation.
+
+**Same tool. Same arguments. Different price.**
+
+The guest sees a total of $200 for four. When they approve, Agent Inside
+runs the preview again. If the total is now $220, the booking stays unchanged.
+In both chat and MCP, your app must show the new price and collect
+[approval](docs/guides/approval.md) again.
+
 | TypeScript feature | [AI SDK 7.1](https://vercel.com/blog/ai-sdk-7-1) | [MCP SDK 2.5](https://github.com/modelcontextprotocol/typescript-sdk/releases/tag/v2.5.0) | **Agent Inside** |
 | --- | :---: | :---: | :---: |
 | Agent loop | ✅ | — | ✅ |
@@ -28,21 +41,6 @@ and permissions across in-app chat and MCP servers.
 | Live text streaming | ✅ | — | — |
 
 ✅ SDK or official package · — App or third-party library
-
-AI SDK and MCP SDK help you build AI agents and MCP servers. Agent Inside
-is designed to bring an AI agent into your existing app.
-
-**“What would four guests cost?”**\
-**“Change my booking to four.”**
-
-Both give you `{ guests: 4 }`. Only one asks you to change the booking.
-
-In chat, Agent Inside reviews tool calls against the conversation before
-execution. For a quote, the reservation stays at two. For a change, it
-shows the price for four and waits for approval. If the price changes
-before confirmation, it asks for approval again.
-
-You can focus on what your tools do.
 
 ## Define once. Use it three ways.
 
@@ -164,3 +162,14 @@ See how the [harness reviews a turn](docs/concepts/agent-loop.md), how to
 - [MCP and authorization](docs/README.md#mcp-and-authorization)
 - [Release notes](https://github.com/rdlabo-dev/agent-inside/releases)
 - [Build and test](CONTRIBUTING.md#build-and-check)
+
+## License
+
+| Project | Code license |
+| --- | --- |
+| Agent Inside | [MIT](LICENSE) |
+| Vercel AI SDK | [Apache 2.0](https://github.com/vercel/ai/blob/main/LICENSE) |
+| MCP TypeScript SDK | [Apache 2.0, with some contributions remaining under MIT](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/LICENSE) |
+| Mastra | [Apache 2.0](https://mastra.ai/docs/license) for most code. The Mastra Enterprise License covers `ee/` code, including [EE code shipped in `@mastra/core`](https://mastra.ai/docs/license#distributing-mastra-in-your-product). |
+
+Third-party dependencies retain their own licenses.
