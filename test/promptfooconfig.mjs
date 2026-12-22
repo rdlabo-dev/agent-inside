@@ -1,4 +1,4 @@
-import { cases, replay } from './test/stock.mjs';
+import { cases, replay } from './stock.mjs';
 
 export default {
   description: 'Scripted stock regressions',

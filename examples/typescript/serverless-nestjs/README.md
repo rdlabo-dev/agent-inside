@@ -7,8 +7,8 @@ the [Lambda handler](src/index.ts).
 
 ## Try the inventory demo
 
-From the repository root, [build the local SDKs](../../../BUILD.md#build-and-check)
-with `./setup.sh`. Then use Node.js 26 for the example.
+From the repository root, [build the local SDKs](../../../CONTRIBUTING.md#build-and-check)
+with `npm run setup`. Then use Node.js 26 for the example.
 
 ```sh
 cd examples/typescript/serverless-nestjs
