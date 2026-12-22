@@ -218,9 +218,9 @@ class Agent:
                 return Result("interrupted", interrupt=interrupt, action_id=cmd["actionId"])
             if "preview" in cmd:
                 call = cmd["preview"]
-                terms, commit = await self.actions[call["name"]]._prepare(
-                    checked if checked is not None else call["args"], context
-                )
+                # Direct proposals and resumed approvals validate afresh in this turn.
+                args = checked if checked is not None else call["args"]
+                terms, commit = await self.actions[call["name"]]._prepare(args, context)
                 value = {"terms": terms, "now": now()}
                 continue
             if "execute" in cmd:
@@ -241,16 +241,18 @@ class Agent:
                 if on_progress:
                     on_progress("read")
                 call = cmd["read"]
-                value = {
-                    "result": await self.tools[call["name"]]._invoke(
-                        checked if checked is not None else call["args"], context
-                    )
-                }
+                value = {"result": await self.tools[call["name"]]._invoke(checked, context)}
                 continue
+            if "review" in cmd and checked is not None:
+                # JSON transport can round a large integer. Python equality alone accepts 2**64 == float(2**64).
+                submitted = json.dumps(value["calls"][0], sort_keys=True)
+                if submitted != json.dumps(cmd["proposal"], sort_keys=True):
+                    return Result("error")
             value, parsed = await self._model_step(cmd, question, context, infer)
-            if "generate" in cmd:
-                checked = parsed
-            if adapter and "generate" in cmd:
+            if "review" in cmd:
+                continue
+            checked = parsed
+            if adapter:
                 if value is None:
                     return Result("error")
                 if "text" in value:
@@ -318,6 +320,7 @@ class Agent:
         if isinstance(value, dict) and "calls" in value:
             try:
                 (call,) = value["calls"]
+                # Validators can mutate nested values. Rust and the reviewer need the original proposal.
                 parsed = visible[call["name"]].inputs.model_validate(deepcopy(call["args"]))
                 fields = []
                 for name, field in type(parsed).model_fields.items():
