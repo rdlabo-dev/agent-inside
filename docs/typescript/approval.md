@@ -4,7 +4,7 @@ An action can start in chat or in a form. Both produce an offer that the user ca
 
 ## Define an action
 
-Here `context` is your authenticated booking service (`Booking`). `quote(4)` calculates the change without saving it. Keep `revision` private and show the guest the summary and changes.
+This booking accepts one to four guests. Here `context` is your authenticated booking service (`Booking`). `quote(4)` calculates the change without saving it. Keep `revision` private and show the guest the summary and changes.
 
 ```json
 {
@@ -37,7 +37,7 @@ const update = tool({
 const bookingTools = { update }
 ```
 
-At commit, `change` must check access and the approved revision and save at most once per action ID, all atomically. On recovery, `receipt` returns the matching receipt, `not_executed` if the write can never commit, or `unknown` if the outcome is uncertain.
+At commit, `change` must check access, party size and the approved revision and save at most once per action ID, all atomically. On recovery, `receipt` returns the matching receipt, `not_executed` if the write can never commit, or `unknown` if the outcome is uncertain.
 
 ## Thread storage
 
@@ -61,29 +61,39 @@ Set `version` to identify the stored contract. Change it when saved operations t
 
 The model can request an estimate through `previewInChat`. Use `preview` when only the person confirming the change should see the offer.
 
-Show the quote. Pass the guest's next message as `guestMessage`, then show any resulting offer in your confirmation UI. Save the thread ID in the authorized session and obtain fresh context on reopening.
+Use your configured model and the authorized booking context. Display the quote and wait for the next message. The reservation stays at two.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
 
 const agent = createAgent({ model, tools: bookingTools, storage, version: 'booking-v1' })
 const thread = agent.thread()
-const quote = await thread.run('What if I changed my booking to four?', { context })
-// Only on the guest's next message, after displaying the quote
-const offer = await thread.run(guestMessage, { context })
-
-// On reopening, after the host authorizes the saved ID for this guest
-const reopened = agent.thread({ id: thread.id })
-let result = await reopened.restore({ context })
-
-if (result.interrupt) {
-  const approved = await confirmInApp(result.interrupt)
-  result = await reopened.resume({ actionId: result.actionId, approved }, { context })
-}
-if (result.actionStatus === 'completed') await context.receipt(result.actionId)
+const quote = await thread.run('What would four guests cost?', { context })
 ```
 
-Bind the decision to the action ID on screen. If the terms change, show the new preview and wait for another decision. If the reply is lost, restore the original thread before offering a retry.
+Only when the guest asks for a change, pass their message to the same thread.
+`confirmInApp` is your UI. Show the full preview and wait for an explicit yes or no each time.
+
+```ts
+let result = await thread.run('Change my booking to four.', { context })
+while (result.interrupt) {
+  const approved = await confirmInApp(result.interrupt)
+  result = await thread.resume({ actionId: result.actionId, approved }, { context })
+}
+```
+
+If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `result.actionStatus === 'completed'` confirms a saved change.
+
+### Reopen after a lost reply
+
+Save `thread.id` in the authorized session before showing an offer. After a disconnect, verify the guest and booking again and use fresh context. Restore the saved thread before considering a retry.
+
+```ts
+const reopened = agent.thread({ id: savedThreadId })
+const pending = await reopened.restore({ context })
+```
+
+If a preview is still pending, use the same decision loop with `reopened` and the restored result. For `outcome_unknown`, [check the original receipt](../guides/recovery.md#verify-the-receipt) before offering another change.
 
 ## Draft a change in an existing form
 

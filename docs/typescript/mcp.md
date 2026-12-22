@@ -1,34 +1,89 @@
 # MCP Server · TypeScript
 
-Expose a read tool to an MCP client. The client runs its own loop, so the server needs no model.
+Run a local server with a public lookup. The MCP client runs its own loop, so you need no model or API key.
 
 ```sh
-npm install @agent-inside/mcp@0.3.0
+npm install @agent-inside/core@0.3.0 @agent-inside/mcp@0.3.0 zod@^4.5.4 @hono/node-server@2
 ```
 
 ## createMcpServer
 
-Reuse your public `tables` tool or copy the imports and `tables` definition from [lookup.mjs](README.md#read) into `server.mjs`. The lookup example also needs `zod@^4.5.4`. Skip the demo call and add the code below. MCP registration requires an explicit `enabled` value.
+Save this as `server.mjs` (Node.js 24). MCP requires an explicit `enabled` setting.
 
-```ts
+```js
+import { tool } from '@agent-inside/core'
 import { createMcpServer } from '@agent-inside/mcp'
+import { serve } from '@hono/node-server'
+import { z } from 'zod'
+
+const tables = tool({
+  enabled: true,
+  description: 'Find tables tonight',
+  inputSchema: z.object({ guests: z.int().positive() }),
+  outputSchema: z.array(z.string()),
+  execute: ({ guests }) => guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
+})
 
 const server = createMcpServer({ name: 'restaurant', version: '1', tools: { tables } })
+serve({
+  hostname: '127.0.0.1', port: 8000,
+  fetch: request => new URL(request.url).pathname === '/mcp'
+    ? server.handle(request) : new Response(null, { status: 404 }),
+})
 ```
 
-### async server.handle()
-
-In an existing Hono app, route the public lookup to the Fetch handler.
-
-```ts
-app.all('/mcp', c => server.handle(c.req.raw))
+```sh
+node server.mjs
 ```
-
-For private tools, pass `server.handle(c.req.raw, { context })` with the authenticated caller's permissions. See [MCP authorization](../guides/authorization.md) for caller verification.
 
 ### What the client sees
 
-A client listing tools sees `tables` with an integer `guests` argument. With the sample lookup, a call with `{"guests": 6}` returns one time, `20:00`. A client negotiating MCP 2026-07-28 receives `["20:00"]` as structured content. Legacy clients receive `{"result":["20:00"]}`.
+In another terminal, call `tables` for six guests. Expect only `20:00`.
+
+```sh
+curl -sS http://127.0.0.1:8000/mcp \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tables","arguments":{"guests":6}}}'
+```
+
+In a Streamable HTTP client, connect to `http://127.0.0.1:8000/mcp` and list tools. MCP 2026-07-28 returns `["20:00"]` as structured content for this call. Legacy clients and the request above receive `{"result":["20:00"]}`.
+
+### async server.handle()
+
+In an existing Hono app, replace `serve(...)` with `app.all('/mcp', c => server.handle(c.req.raw))`.
+
+## Share permissions across callers
+
+In your TypeScript app, reuse `tool`, `z` and `createMcpServer` from above. The chat call uses your configured model and may incur charges. The sample guest can read the 19:00 booking. In your app, derive the guest from the [authenticated request](../guides/authorization.md) and check access again in the service.
+
+```ts
+import { createAgent } from '@agent-inside/core'
+
+type Guest = { canView: boolean; time: string }
+const booking = tool({
+  enabled: (guest: Guest) => guest.canView,
+  description: 'Read my booking time',
+  inputSchema: z.object({}),
+  outputSchema: z.string(),
+  execute: (_, { context }) => context.time,
+})
+
+const tools = { booking }
+const guest = { canView: true, time: '19:00' }
+const time = await booking({}, { context: guest })
+
+const agent = createAgent({ model, tools })
+const reply = await agent.run('When is my booking?', { context: guest })
+
+const privateServer = createMcpServer({ name: 'venue', version: '1', tools })
+function handle(request: Request, guest: Guest) {
+  return privateServer.handle(request, { context: guest })
+}
+```
+
+Pass the current guest to `handle` on every MCP request.
+
+With permission denied, the direct call fails and the tool is hidden from chat and MCP.
 
 ## Add tools to an existing server
 
