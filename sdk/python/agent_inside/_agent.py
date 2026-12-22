@@ -1,17 +1,23 @@
+from __future__ import annotations
+
 import asyncio
 import json
 import time
+from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from copy import deepcopy
 from dataclasses import replace
-from typing import Unpack
+from typing import Any, Unpack, overload
 from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError
+from typing_extensions import TypeVar
 
 from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import Limit, check_request, usage
-from ._types import Interrupt, Result, _Approval, _RunOptions
+from ._types import Interrupt, Result, _Approval, _Read, _RunOptions, _Storage, _Tools
+
+T = TypeVar("T", default=None)
 
 
 def _unchanged(value, raw):
@@ -37,9 +43,39 @@ def now():
     return time.time_ns() // 1_000_000
 
 
-class Agent:
+class Agent[S: _Thread]:
     """Create a chat agent with a model, or supply actions, storage and a version for model-free proposals."""
 
+    @overload
+    def __init__(
+        self: Agent[_ApprovalThread],
+        model: None = None,
+        *,
+        reviewer: Any = None,
+        tools: _Tools,
+        storage: _Storage,
+        version: str,
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Agent[Thread],
+        model: object,
+        *,
+        reviewer: Any = None,
+        tools: Sequence[_Read[Any, ...]] = (),
+        storage: _Storage | None = None,
+        version: str | None = None,
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Agent[_ActionThread],
+        model: object,
+        *,
+        reviewer: Any = None,
+        tools: _Tools,
+        storage: _Storage,
+        version: str,
+    ) -> None: ...
     def __init__(self, model=None, *, reviewer=None, tools=(), storage=None, version=None):
         self.version = version
         self.storage = storage
@@ -89,7 +125,14 @@ class Agent:
             else fn.outputs.json_schema(mode="serialization"),
         }
 
-    async def run(self, question, *, context=None, prior=None, **options: Unpack[_RunOptions]):
+    async def run(
+        self,
+        question: str | dict[str, Any],
+        *,
+        context: Any = None,
+        prior: Sequence[tuple[str, str]] | None = None,
+        **options: Unpack[_RunOptions[T]],
+    ) -> Result[T]:
         """Run one turn with optional prior question and answer pairs. Pass trusted application state in context.
 
         Without a model, pass a dictionary with `name` and `args` in place of the question to propose an action.
@@ -104,7 +147,17 @@ class Agent:
             return await self.thread()._request({"op": "run", "question": question}, context, prior=prior, **options)
         return await self._drive(question, context, None, None, prior=prior, **options)
 
-    async def handle(self, scope, receive, send, *, context=None, token_budget=None, instructions=None, ephemeral=None):
+    async def handle(
+        self,
+        scope: Any,
+        receive: Any,
+        send: Any,
+        *,
+        context: Any = None,
+        token_budget: int | None = None,
+        instructions: str | None = None,
+        ephemeral: dict[str, Any] | None = None,
+    ) -> None:
         """Serve an ASGI chat request using context from the host."""
         from ._http import serve
 
@@ -119,7 +172,7 @@ class Agent:
             ephemeral=ephemeral,
         )
 
-    def thread(self, *, id=None):
+    def thread(self, *, id: str | None = None) -> S:
         """Start a conversation or open a saved thread by ID. Without a model, an existing ID is required."""
         if self.model is None:
             if id is None:
@@ -161,13 +214,15 @@ class Agent:
         from ._turn import Turn
 
         checked = []
-        for media, data in files:
+        for media, data, *name in files:
+            if name and (len(name) != 1 or not isinstance(name[0], str) or not name[0].strip()):
+                raise TypeError("Expected a filename")
             if not isinstance(media, str) or not isinstance(data, bytes):
                 raise TypeError("Expected a media type and file bytes")
             media = Turn.media_type(media)
             if not media:
                 raise ValueError("Expected a file media type")
-            checked.append((media, data))
+            checked.append((media, data, *name))
         files = tuple(checked)
         question_bytes = len((question or "").encode())
         total = 0
@@ -407,15 +462,15 @@ class _Thread:
 
 
 class Thread(_Thread):
-    async def run(self, question, *, context=None, **options: Unpack[_RunOptions]):
+    async def run(self, question: str, *, context: Any = None, **options: Unpack[_RunOptions[T]]) -> Result[T]:
         """Continue the conversation with the current caller’s context."""
         if "prior" in options:
-            raise TypeError("Only Agent.run accepts prior")
+            return Result("thread_conflict")
         return await self._request({"op": "run", "question": question}, context, **options)
 
 
 class _ApprovalThread(_Thread):
-    async def resume(self, *, action_id, approved, context=None):
+    async def resume(self, *, action_id: str, approved: bool, context: Any = None) -> Result[None]:
         """Apply a human decision to the pending action identified by action_id."""
         operation = {"op": "resume", "decision": {"actionId": action_id, "approved": approved}}
         if approved is not True:
@@ -442,7 +497,7 @@ class _ApprovalThread(_Thread):
                 task.result()
             raise
 
-    async def restore(self, *, context=None):
+    async def restore(self, *, context: Any = None) -> Result[None]:
         """Recover a saved action and reconcile an uncertain outcome before retrying."""
         return await self._request({"op": "restore"}, context)
 

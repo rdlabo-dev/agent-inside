@@ -123,4 +123,6 @@ Use the same SDK for both requests. Preview mode passes normalized JSON to both 
 
 Direct calls supply no managed revision or action ID. Use [thread approval](approval.md) for durable recovery.
 
+Direct reads keep the original function’s sync or async calling convention. Always await actions. Use JSON-compatible values after validation for previews. Agent and MCP actions also support typed Pydantic models, reconstructed from saved input on resume.
+
 On actions, reserve `preview` and `hash` for the caller. To share a handler with an agent, give the keyword-only `revision` and `action_id` parameters defaults and handle their absence explicitly.

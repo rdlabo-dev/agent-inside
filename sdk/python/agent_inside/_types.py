@@ -1,18 +1,21 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Any, Protocol, TypedDict
+
+from pydantic import BaseModel
 
 
 @dataclass(frozen=True)
 class Interrupt:
     """Show the preview to the person deciding whether to approve the change."""
 
-    preview: dict
+    preview: dict[str, Any]
     expires_at: int
 
 
 @dataclass(frozen=True)
-class Result:
+class Result[T]:
     """Inspect finish_reason before using output. Restore the thread if the outcome is unknown."""
 
     finish_reason: str
@@ -22,19 +25,75 @@ class Result:
     action_id: str | None = None
     action_status: str | None = None
     total_tokens: int | None = None
-    output: object = None
+    output: T | None = None
 
 
-class _RunOptions(TypedDict, total=False):
+class _RunOptions[T](TypedDict, total=False):
     token_budget: int | None
     on_progress: Callable[[str], None] | None
-    output: type | None
-    files: Sequence[tuple[str, bytes]]
+    output: type[T] | None
+    files: Sequence[tuple[str, bytes] | tuple[str, bytes, str]]
     instructions: str | None
-    ephemeral: dict | None
+    ephemeral: dict[str, Any] | None
 
 
 @dataclass
 class _Approval:
     cancelled: Callable[[], bool]
     claiming: bool = False
+
+
+class _Row(Protocol):
+    async def load(self) -> dict[str, Any] | None: ...
+    async def save(self, data: dict[str, Any], /) -> None: ...
+
+
+type _Storage = Callable[[str], AbstractAsyncContextManager[_Row]]
+type _Tools = Sequence[Callable[..., Any]]
+type _Enabled = bool | Callable[[Any], bool] | None
+
+
+class _Approve(Protocol):
+    def __call__(
+        self, *, thread_id: str, action_id: str, interrupt: Interrupt, context: Any
+    ) -> bool | Awaitable[bool]: ...
+
+
+class _Read[R, **P](Protocol):
+    inputs: type[BaseModel]
+
+    async def _invoke(self, args: Any, context: Any) -> Any: ...
+    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R: ...
+
+
+class _ReadDecorator(Protocol):
+    def __call__[**P, R](self, fn: Callable[P, R], /) -> _Read[R, P]: ...
+
+
+class _Action(Protocol):
+    inputs: type[BaseModel]
+
+    def __call__(self, *args: Any, preview: bool = ..., hash: str | None = ..., **kwargs: Any) -> Awaitable[Any]: ...
+
+
+class _Chat(Protocol):
+    async def generate(
+        self, question: str, *, tools: Any, system: str, history: Any, output: Any = ..., files: Any = ...
+    ) -> tuple[dict[str, Any] | None, int | None]: ...
+    async def review(
+        self,
+        question: str,
+        proposal: Any,
+        *,
+        system: str,
+        history: Any,
+        description: Any,
+        brief: Any = ...,
+        verdict_request: str = ...,
+        files: Any = ...,
+    ) -> tuple[str | None, int | None]: ...
+
+
+class _Provider(Protocol):
+    def __call__(self, model: str) -> _Chat: ...
+    def decision_model(self, model: str) -> Any: ...

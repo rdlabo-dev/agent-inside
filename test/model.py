@@ -36,6 +36,7 @@ async def main():
         assert attached[1]["image_url"]["url"] == "data:image/png;base64,AQID"
         assert attached[2]["input_audio"] == {"format": "wav", "data": "YQ=="}
         assert attached[3]["input_audio"] == {"format": "mp3", "data": "Yg=="}
+        assert [v["file"]["filename"] for v in attached[4:]] == ["report.pdf", "document-5.pdf"]
         assert [v["file"]["file_data"] for v in attached[4:]] == [
             "data:application/pdf;base64,Yw==",
             "data:application/pdf;base64,ZA==",
@@ -60,7 +61,7 @@ async def main():
             ("IMAGE/PNG", bytes([1, 2, 3])),
             ("audio/wav", b"a"),
             ("audio/mpeg", b"b"),
-            ("application/pdf", b"c"),
+            ("application/pdf", b"c", "report.pdf"),
             ("application/pdf", b"d"),
         ],
     )
@@ -121,10 +122,11 @@ async def main():
 
     class Bulk:
         def generate(self, question, *, files, **kwargs):
+            assert files[0][2] == "dish.png" and len(files[1]) == 2
             assert len(files) == 18 and len(files[0][1]) == 4194305
             return {"text": "ok"}
 
-    payload = [("image/png", bytes(4194305))] + [("audio/wav", b"x")] * 17
+    payload = [("image/png", bytes(4194305), "dish.png")] + [("audio/wav", b"x")] * 17
     assert (await Agent(Bulk()).run("bulk", files=payload)).text == "ok"
 
 
@@ -154,12 +156,7 @@ async def guidance():
     )
     assert result.text == "20000" and len(seen) == 3
     assert all("Quote in JPY" in s and "Table-42" in s and "private-key" not in s for s in seen)
-    try:
-        await thread.run("Again", prior=[("spoof", "history")])
-    except TypeError:
-        pass
-    else:
-        raise AssertionError("A thread cannot replace its history")
+    assert (await thread.run("Again", prior=[("spoof", "history")])).finish_reason == "thread_conflict"
     assert (await thread.run("Again", ephemeral={"text": "a" * 16384})).finish_reason == "limit"
     assert len(seen) == 3
     await thread.run("Again")

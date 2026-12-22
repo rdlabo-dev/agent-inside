@@ -1,14 +1,18 @@
 import json
 import re
+from collections.abc import Callable
+from typing import Any
 
 from mcp import MCPError, types
 from mcp.server import Server
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.inbound import find_invalid_x_mcp_header, x_mcp_header_map
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
+from starlette.applications import Starlette
 
 from . import Agent
 from ._callbacks import resolve
+from ._types import _Approve, _Storage, _Tools
 
 
 class _BearerVerifier:
@@ -24,8 +28,17 @@ class _BearerVerifier:
 
 
 def create_mcp_server(
-    name, *, version, tools, allowed_hosts, context=None, auth=None, token_verifier=None, storage=None, approve=None
-):
+    name: str,
+    *,
+    version: str,
+    tools: _Tools,
+    allowed_hosts: list[str],
+    context: Callable[[Any], Any] | None = None,
+    auth: Any = None,
+    token_verifier: Any = None,
+    storage: _Storage | None = None,
+    approve: _Approve | None = None,
+) -> Starlette:
     """Expose enabled tools to allowed hosts. Supply storage and human approval for actions."""
     if auth is not None or token_verifier is not None:
         if auth is None or token_verifier is None or not auth.resource_server_url or not auth.validate_token_resource:
@@ -48,7 +61,14 @@ def create_mcp_server(
     )
 
 
-def register_tools(server: Server, *, tools, context=None, storage=None, approve=None):
+def register_tools(
+    server: Server,
+    *,
+    tools: _Tools,
+    context: Callable[[Any], Any] | None = None,
+    storage: _Storage | None = None,
+    approve: _Approve | None = None,
+) -> Server:
     """Install the tool handlers on a host's server before connecting a transport."""
     if any(server.get_request_handler(method) is not None for method in ("tools/list", "tools/call")):
         raise ValueError("Server already handles tools")

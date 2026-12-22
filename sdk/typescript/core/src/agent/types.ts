@@ -11,7 +11,7 @@ export type Chat<C extends object, T = ReadThread<C>> = Pick<Runtime<C>, 'run' |
   thread(options?: { id?: string }): T;
 };
 
-export type Direct<C extends object, T> = {
+export type Direct<C extends object, T> = Pick<Runtime<C>, 'handle'> & {
   run(proposal: Proposal<T>, ...options: RunAccess<C, Cancellation>): Promise<Result>;
   thread(options: { id: string }): Omit<Thread<C>, 'run'>;
 };

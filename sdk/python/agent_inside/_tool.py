@@ -1,21 +1,29 @@
 import hashlib
 import json
+import math
+from collections.abc import Callable
 from copy import deepcopy
 from functools import wraps
 from inspect import Parameter, isawaitable, signature
-from typing import get_type_hints
+from typing import Any, get_type_hints, overload
 
-from pydantic import ConfigDict, TypeAdapter, create_model
+from pydantic import BaseModel, ConfigDict, TypeAdapter, create_model
 
 from ._callbacks import resolve
+from ._types import _Action, _Enabled, _ReadDecorator
 
 
-def _canonical(value):
+def _canonical(value, *, managed=False):
     """Keep callback values identical to the JSON data used for the preview hash."""
+    if managed and isinstance(value, BaseModel):
+        # Managed calls persist the original JSON and reconstruct the validated model on resume.
+        return deepcopy(value)
+    if type(value) is float and not math.isfinite(value):
+        raise TypeError("Expected finite JSON input")
     if type(value) is dict and all(type(key) is str for key in value):
-        return {key: _canonical(value[key]) for key in sorted(value)}
+        return {key: _canonical(value[key], managed=managed) for key in sorted(value)}
     if type(value) is list:
-        return [_canonical(item) for item in value]
+        return [_canonical(item, managed=managed) for item in value]
     if value is None or type(value) in (str, int, float, bool):
         return value
     raise TypeError("Expected JSON input with string keys")
@@ -25,6 +33,33 @@ def _conflict(value):
     return isinstance(value, dict) and value.get("status") == "version_conflict"
 
 
+@overload
+def tool(
+    *,
+    id: str | None = None,
+    enabled: _Enabled = None,
+    preview: None = None,
+    preview_in_chat: None = None,
+    reconcile: None = None,
+) -> _ReadDecorator: ...
+@overload
+def tool(
+    *,
+    id: str,
+    enabled: _Enabled = None,
+    preview: Callable[..., Any],
+    preview_in_chat: None = None,
+    reconcile: Callable[..., Any] | None = None,
+) -> Callable[[Callable[..., Any]], _Action]: ...
+@overload
+def tool(
+    *,
+    id: str,
+    enabled: _Enabled = None,
+    preview: None = None,
+    preview_in_chat: Callable[..., Any],
+    reconcile: Callable[..., Any] | None = None,
+) -> Callable[[Callable[..., Any]], _Action]: ...
 def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
     """Wrap a read or change. Direct changes execute unless the host sets preview=True."""
     if preview_in_chat is not None and preview is not None:
@@ -119,7 +154,7 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
                 return {"status": receipt}
 
             async def prepare(args, context):
-                values = deepcopy(arguments(args))
+                values = _canonical(arguments(args), managed=True)
                 if not allowed(context):
                     raise PermissionError("Access denied")
                 terms = await resolve(quote(**deepcopy(values), context=context))

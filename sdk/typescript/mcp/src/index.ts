@@ -26,7 +26,9 @@ export function createMcpServer<C extends object = object>(
     | {
         tools: Record<string, Read<C> | Action<C>>;
         storage: ThreadStorage;
-        approve: (offer: Interrupt & { threadId: string; actionId: string; context: C }) => Promise<boolean>;
+        approve: (
+          offer: Interrupt & { interrupt: Interrupt; threadId: string; actionId: string; context: C },
+        ) => Promise<boolean>;
       }
   ),
 ) {
@@ -77,7 +79,13 @@ export function createMcpServer<C extends object = object>(
             if (!offer.interrupt || !offer.threadId) throw new Error('Missing approval');
             const { actionId } = offer;
             const session = agent!.thread({ id: offer.threadId });
-            const approved = await options.approve!({ ...offer.interrupt, actionId, threadId: session.id, context });
+            const approved = await options.approve!({
+              ...offer.interrupt,
+              interrupt: offer.interrupt,
+              actionId,
+              threadId: session.id,
+              context,
+            });
             if (typeof approved !== 'boolean') throw new TypeError('Expected a host decision');
             const outcome = await session.resume({ actionId, approved }, { context, signal });
             if (!outcome.actionStatus) throw new Error('Check the original thread');

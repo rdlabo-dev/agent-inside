@@ -39,6 +39,9 @@ const app = createMcpServer({
   ...options,
   name: 'venue',
   async approve(offer) {
+    assert.deepEqual(offer.interrupt.changes, offer.changes);
+    assert.equal(offer.interrupt.summary, offer.summary);
+    assert.ok(!('revision' in offer.interrupt));
     calls++;
     assert.equal(offer.changes.guests.after, 4);
     id = offer.threadId;

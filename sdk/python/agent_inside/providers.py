@@ -2,10 +2,13 @@
 
 import json
 from base64 import b64encode
+from collections.abc import Callable
+from typing import Any
 
 from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import check_request
 from ._limits import usage as add_tokens
+from ._types import _Chat, _Provider
 
 
 def _description(spec):
@@ -16,7 +19,7 @@ def _description(spec):
     )
 
 
-def _chat_file(media, data, index):
+def _chat_file(index, media, data, filename=None):
     encoded = b64encode(data).decode("ascii")
     if media.startswith("image/"):
         return {"type": "image_url", "image_url": {"url": f"data:{media};base64,{encoded}"}}
@@ -26,7 +29,10 @@ def _chat_file(media, data, index):
     if media == "application/pdf":
         return {
             "type": "file",
-            "file": {"filename": f"document-{index + 1}.pdf", "file_data": f"data:{media};base64,{encoded}"},
+            "file": {
+                "filename": filename or f"document-{index + 1}.pdf",
+                "file_data": f"data:{media};base64,{encoded}",
+            },
         }
     raise ValueError(f"Unsupported Chat Completions attachment: {media}")
 
@@ -35,7 +41,7 @@ def _invalid_constant(token):
     raise ValueError(token)
 
 
-def chat(create, *, model):
+def chat(create: Callable[..., Any], *, model: str) -> _Chat:
     """Adapt an async chat completion function for the selected model."""
     return _chat(create, model, openai=False)
 
@@ -76,7 +82,7 @@ def _chat(create, model, *, openai):
         check_request(payload)
         if files:
             user["content"] = [{"type": "text", "text": user["content"]}] + [
-                _chat_file(media, data, i) for i, (media, data) in enumerate(files)
+                _chat_file(i, *file) for i, file in enumerate(files)
             ]
         response = await resolve(create(**payload))
         tokens = getattr(getattr(response, "usage", None), "total_tokens", None)
@@ -138,7 +144,7 @@ def _chat(create, model, *, openai):
     return Chat()
 
 
-def decision(resource, *, model):
+def decision(resource: Any, *, model: str) -> ChoiceReviewer:
     """Review text proposals with an OpenAI-compatible Decisions resource."""
 
     async def ask(state, system, criteria):
@@ -174,7 +180,7 @@ def _choice_reviewer(ask):
     return ChoiceReviewer(review)
 
 
-def create_openai(client):
+def create_openai(client: Any) -> _Provider:
     """Bind a caller-owned OpenAI-compatible client without requiring Decisions support for chat.
 
     Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
@@ -190,7 +196,7 @@ def create_openai(client):
     return OpenAI()
 
 
-def create_google(client):
+def create_google(client: Any) -> _Provider:
     """Bind an async Google Gen AI client. The caller owns its lifetime.
 
     Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
@@ -236,8 +242,11 @@ class _Gemini(ReviewAdapter):
         config.update(system_instruction=system, automatic_function_calling={"disable": True})
         payload = dict(model=self.model, contents=contents, config=config)
         check_request(payload)
-        for media, data in files:
-            parts.append(dict(inline_data=dict(mime_type=media, data=data)))
+        for media, data, *name in files:
+            blob = dict(mime_type=media, data=data)
+            if name:
+                blob["display_name"] = name[0]
+            parts.append(dict(inline_data=blob))
         result = await self.models.generate_content(**payload)
         tokens = getattr(result.usage_metadata, "total_token_count", None)
         if getattr(result.prompt_feedback, "block_reason", None) or len(result.candidates or []) != 1:

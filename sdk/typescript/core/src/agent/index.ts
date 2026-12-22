@@ -31,6 +31,7 @@ export function createAgent<C extends object = object>(options: AgentOptions<C> 
     if (!hasActions) throw new TypeError('A model or action is required');
     return {
       run: direct,
+      handle,
       thread({ id }: { id: string }) {
         const { restore, resume } = thread({ id });
         return { id, restore, resume };

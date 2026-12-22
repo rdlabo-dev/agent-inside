@@ -54,7 +54,8 @@ node test/app-journeys.mjs
 python -B test/direct.py
 
 npm install --ignore-scripts --no-audit --no-fund ./agent-inside-mcp-*.tgz ./agent-inside-auth-*.tgz
-uv pip install "./$(basename ./*.whl)[mcp]" httpx2==2.18.1 openai==3.74.1 google-genai==3.12.0
+uv pip install "./$(basename ./*.whl)[mcp]" httpx2==2.18.1 openai==3.74.1 google-genai==3.12.0 mypy==1.18.2
+python -m mypy --strict test/public.py
 tsc -p test --skipLibCheck false
 node test/agent.mjs
 python -B test/agent.py

@@ -8,7 +8,7 @@ package = griffe.load("agent_inside", search_paths=["sdk/python"], allow_inspect
 def render(obj, prefix=""):
     if not obj.docstring or not obj.docstring.value.strip():
         raise ValueError(f"Missing docstring for {obj.path}")
-    signature = obj.signature().replace(": Unpack[_RunOptions]", "")
+    signature = obj.signature().replace(": Unpack[_RunOptions[T]]", "")
     keyword = "async " if "async" in obj.labels else ""
     print(f"\n### `{keyword}{prefix}{obj.name}`\n\n{obj.docstring.value}\n")
     print(f"```text\n{prefix}{signature}\n```")

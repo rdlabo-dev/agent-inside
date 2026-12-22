@@ -74,12 +74,15 @@ createMcpServer({
   tools,
   storage,
   version,
-  async approve({ threadId, actionId, context, ...interrupt }) {
+  async approve({ threadId, actionId, context, interrupt }) {
     return await confirmInApp(context, threadId, actionId, interrupt);
   },
 });
 
 const direct = createAgent({ tools, storage, version });
+direct.handle(request, { context: guest });
+// @ts-expect-error approval endpoints still require context
+direct.handle(request);
 direct.run({ name: 'update', args: { guests: 3 } }, { context: guest });
 // @ts-expect-error proposal requires the authenticated host context
 direct.run({ name: 'update', args: { guests: 3 } });

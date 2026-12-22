@@ -112,11 +112,16 @@ assert.ok(!('threadId' in (await blocked.json())));
 const offer = await (await post({ question: 'Reserve five' })).json();
 const id = offer.threadId;
 const resume = { threadId: id, actionId: offer.actionId, approved: true };
-const restored = await (await post({ threadId: id, restore: true })).json();
+const forms = createAgent({ tools: options.tools, storage, version: '1' });
+for (const body of [{ question: 'No model' }, { threadId: id, question: 'No model' }]) {
+  assert.equal((await post(body, {}, false, forms)).status, 409);
+}
+assert.match(await (await post({ threadId: id, restore: true }, {}, true, forms)).text(), /interrupted/);
+const restored = await (await post({ threadId: id, restore: true }, {}, false, forms)).json();
 assert.deepEqual(restored.interrupt, offer.interrupt);
 assert.equal(restored.actionId, offer.actionId);
 assert.ok(offer.actionId && !('actionId' in offer.interrupt));
-const committed = await (await post(resume)).json();
+const committed = await (await post(resume, {}, false, forms)).json();
 assert.equal(committed.text, 'Reserved 5');
 assert.ok(!('actionId' in committed));
 const replayStream = await post({ threadId: id, restore: true }, {}, true);
@@ -221,7 +226,9 @@ for (const during of ['load', 'claim', 'execute']) {
       approved: true,
     }),
   });
-  await target.handle(request, { context: during === 'execute' ? controller : undefined });
+  const response = target.handle(request, { context: during === 'execute' ? controller : undefined });
+  if (during === 'load') await assert.rejects(response, { name: 'AbortError' });
+  else await response;
   const state = await agent.thread({ id: offer.threadId }).restore();
   assert.equal(writes.length - before, during === 'execute' ? 1 : 0);
   if (during === 'load') assert.deepEqual(state.interrupt, offer.interrupt);
@@ -328,4 +335,37 @@ for (const selected of [true, false]) {
   assert.ok(checked);
   assert.equal(previews, selected ? 1 : 0);
   assert.equal(result.finishReason, selected ? 'interrupted' : 'completed');
+}
+
+{
+  const controller = new AbortController();
+  const target = createAgent({
+    model: {
+      async doGenerate() {
+        controller.abort();
+        throw controller.signal.reason;
+      },
+    },
+  });
+  const request = () =>
+    new Request('https://booking.example/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ question: 'hello' }),
+      signal: controller.signal,
+    });
+  await assert.rejects(target.handle(request()), { name: 'AbortError' });
+  await assert.rejects(target.handle(request()), { name: 'AbortError' });
+  let calls = 0;
+  const invalid = createAgent({
+    model: {
+      async doGenerate() {
+        calls++;
+        throw new Error('provider');
+      },
+    },
+  });
+  await assert.rejects(invalid.run('hello', { output: z.string() }), /object output/);
+  assert.equal(calls, 0);
+  assert.equal((await post({ question: 'hello' }, {}, false, invalid)).status, 500);
 }

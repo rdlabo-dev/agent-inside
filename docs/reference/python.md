@@ -19,7 +19,7 @@ Run one turn with optional prior question and answer pairs. Pass trusted applica
 Without a model, pass a dictionary with `name` and `args` in place of the question to propose an action.
 
 ```text
-agent.run(question, *, context=None, prior=None, **options)
+agent.run(question: str | dict[str, Any], *, context: Any = None, prior: Sequence[tuple[str, str]] | None = None, **options)
 ```
 
 ### `async agent.handle`
@@ -27,7 +27,7 @@ agent.run(question, *, context=None, prior=None, **options)
 Serve an ASGI chat request using context from the host.
 
 ```text
-agent.handle(scope, receive, send, *, context=None, token_budget=None, instructions=None, ephemeral=None)
+agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
 ```
 
 ### `agent.thread`
@@ -35,7 +35,7 @@ agent.handle(scope, receive, send, *, context=None, token_budget=None, instructi
 Start a conversation or open a saved thread by ID. Without a model, an existing ID is required.
 
 ```text
-agent.thread(*, id=None)
+agent.thread(*, id: str | None = None)
 ```
 
 ### `Interrupt`
@@ -43,7 +43,7 @@ agent.thread(*, id=None)
 Show the preview to the person deciding whether to approve the change.
 
 ```text
-Interrupt(preview: dict, expires_at: int)
+Interrupt(preview: dict[str, Any], expires_at: int)
 ```
 
 ### `Result`
@@ -51,7 +51,7 @@ Interrupt(preview: dict, expires_at: int)
 Inspect finish_reason before using output. Restore the thread if the outcome is unknown.
 
 ```text
-Result(finish_reason: str, text: str | None = None, thread_id: str | None = None, interrupt: Interrupt | None = None, action_id: str | None = None, action_status: str | None = None, total_tokens: int | None = None, output: object = None)
+Result(finish_reason: str, text: str | None = None, thread_id: str | None = None, interrupt: Interrupt | None = None, action_id: str | None = None, action_status: str | None = None, total_tokens: int | None = None, output: T | None = None)
 ```
 
 ### `tool`
@@ -71,7 +71,7 @@ Use the object returned by `agent.thread()`. Chat supports `run`. Actions suppor
 Continue the conversation with the current caller’s context.
 
 ```text
-thread.run(question, *, context=None, **options)
+thread.run(question: str, *, context: Any = None, **options) -> Result[T]
 ```
 
 ### `async thread.resume`
@@ -79,7 +79,7 @@ thread.run(question, *, context=None, **options)
 Apply a human decision to the pending action identified by action_id.
 
 ```text
-thread.resume(*, action_id, approved, context=None)
+thread.resume(*, action_id: str, approved: bool, context: Any = None) -> Result[None]
 ```
 
 ### `async thread.restore`
@@ -87,7 +87,7 @@ thread.resume(*, action_id, approved, context=None)
 Recover a saved action and reconcile an uncertain outcome before retrying.
 
 ```text
-thread.restore(*, context=None)
+thread.restore(*, context: Any = None) -> Result[None]
 ```
 
 ## Keyword options for `agent.run` and `thread.run`
@@ -95,10 +95,10 @@ thread.restore(*, context=None)
 ```python
 token_budget: int | None
 on_progress: Callable[[str], None] | None
-output: type | None
-files: Sequence[tuple[str, bytes]]
+output: type[T] | None
+files: Sequence[tuple[str, bytes] | tuple[str, bytes, str]]
 instructions: str | None
-ephemeral: dict | None
+ephemeral: dict[str, Any] | None
 ```
 
 ## `agent_inside.mcp`
@@ -108,7 +108,7 @@ ephemeral: dict | None
 Expose enabled tools to allowed hosts. Supply storage and human approval for actions.
 
 ```text
-create_mcp_server(name, *, version, tools, allowed_hosts, context=None, auth=None, token_verifier=None, storage=None, approve=None)
+create_mcp_server(name: str, *, version: str, tools: _Tools, allowed_hosts: list[str], context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage: _Storage | None = None, approve: _Approve | None = None) -> Starlette
 ```
 
 ### `register_tools`
@@ -116,7 +116,7 @@ create_mcp_server(name, *, version, tools, allowed_hosts, context=None, auth=Non
 Install the tool handlers on a host's server before connecting a transport.
 
 ```text
-register_tools(server: Server, *, tools, context=None, storage=None, approve=None)
+register_tools(server: Server, *, tools: _Tools, context: Callable[[Any], Any] | None = None, storage: _Storage | None = None, approve: _Approve | None = None) -> Server
 ```
 
 ## `agent_inside.providers`
@@ -126,7 +126,7 @@ register_tools(server: Server, *, tools, context=None, storage=None, approve=Non
 Adapt an async chat completion function for the selected model.
 
 ```text
-chat(create, *, model)
+chat(create: Callable[..., Any], *, model: str) -> _Chat
 ```
 
 ### `decision`
@@ -134,7 +134,7 @@ chat(create, *, model)
 Review text proposals with an OpenAI-compatible Decisions resource.
 
 ```text
-decision(resource, *, model)
+decision(resource: Any, *, model: str) -> ChoiceReviewer
 ```
 
 ### `create_openai`
@@ -144,7 +144,7 @@ Bind a caller-owned OpenAI-compatible client without requiring Decisions support
 Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
 
 ```text
-create_openai(client)
+create_openai(client: Any) -> _Provider
 ```
 
 ### `create_google`
@@ -154,5 +154,5 @@ Bind an async Google Gen AI client. The caller owns its lifetime.
 Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
 
 ```text
-create_google(client)
+create_google(client: Any) -> _Provider
 ```
