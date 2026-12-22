@@ -48,18 +48,12 @@ Your service checks access and the approved `revision` when it saves.
 Use the action ID to find the booking if the reply gets lost.
 [See how the integrations fit together](docs/concepts/approval.md).
 
-## One lookup, three ways to use it
+## Define one tool. Use it in your app, chat and MCP.
 
-[Run the example locally without an API key](docs/README.md#compare-chat-and-mcp-offline).
-Change one time in the lookup and see it change in your app, chat and MCP.
-
-Wrap your existing `venue` lookup once. Call it directly from your app, then
-pass the same tools to chat and MCP. These examples use a public venue and a
-configured chat model. Authenticate requests before serving MCP.
+[Try it without an API key](docs/README.md#compare-chat-and-mcp-offline).
+In the offline example, change `19:00` to `19:30` in `tables`. All three pick up the new time.
 
 ### TypeScript
-
-Use an [AI SDK model](docs/typescript/models.md) for chat. [Set up MCP](docs/typescript/mcp.md) to serve the same lookup.
 
 ```js
 import { createAgent, tool } from '@agent-inside/core';
@@ -84,8 +78,6 @@ export const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools
 
 ### Python
 
-Use a [connected model](docs/python/models.md) for chat. [Set up MCP](docs/python/mcp.md) to serve the same lookup.
-
 ```python
 from agent_inside import Agent, tool
 from agent_inside.mcp import create_mcp_server  # Optional
@@ -107,6 +99,8 @@ app = create_mcp_server(
     "restaurant", version="1.0.0", tools=tools, allowed_hosts=["booking.example.com"],
 )
 ```
+
+These examples assume a public venue and a configured model. Authenticate requests before serving MCP.
 
 ## How the harness runs a turn
 
