@@ -13,9 +13,9 @@ Resolve pending writes with the original service before switching. Start a new s
 | Long-running conversations | Bounded recent dialogue. No automatic summary. |
 | Automatic result slicing | Return a page from the business service and declare its cursor in the tool. |
 | Dedicated tracing package | Progress callback and reported token usage. No bundled exporter. |
-| Framework and deployment examples | Runnable service, HTTP, SQL and MCP cases in [test](../test) and the [Playground](../playground). |
+| Framework and deployment examples | [Serverless NestJS](../examples/typescript/serverless-nestjs/) and runnable service, HTTP, SQL and MCP cases in [test](../test) and the [Playground](../playground). |
 
-The [earlier source](https://github.com/rdlabo-dev/agent-inside/tree/3d41b0a2198b9227476de00765d27fc3dd6f43ca) includes the retired integrations, evaluation suites and Serverless NestJS example. The [comparison](../BUILD.md#offline-comparison-and-playground) scores observable business calls separately from exact answers. It does not establish live model accuracy.
+The [earlier source](https://github.com/rdlabo-dev/agent-inside/tree/3d41b0a2198b9227476de00765d27fc3dd6f43ca) includes the retired integrations and evaluation suites. The [comparison](../BUILD.md#offline-comparison-and-playground) scores observable business calls separately from exact answers. It does not establish live model accuracy.
 
 ## Updating an earlier standalone build
 
