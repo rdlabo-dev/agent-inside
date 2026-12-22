@@ -15,7 +15,7 @@ from typing_extensions import TypeVar
 
 from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import Limit, check_request, usage
-from ._types import Interrupt, Result, _Approval, _RunOptions, _Storage, _Tools
+from ._types import Interrupt, Result, _Approval, _Read, _RunOptions, _Storage, _Tools
 
 T = TypeVar("T", default=None)
 
@@ -58,6 +58,16 @@ class Agent[S: _Thread]:
     ) -> None: ...
     @overload
     def __init__(
+        self: Agent[Thread],
+        model: object,
+        *,
+        reviewer: Any = None,
+        tools: Sequence[_Read[Any, ...]] = (),
+        storage: _Storage | None = None,
+        version: str | None = None,
+    ) -> None: ...
+    @overload
+    def __init__(
         self: Agent[_ActionThread],
         model: object,
         *,
@@ -65,16 +75,6 @@ class Agent[S: _Thread]:
         tools: _Tools,
         storage: _Storage,
         version: str,
-    ) -> None: ...
-    @overload
-    def __init__(
-        self: Agent[Thread],
-        model: object,
-        *,
-        reviewer: Any = None,
-        tools: _Tools = (),
-        storage: _Storage | None = None,
-        version: str | None = None,
     ) -> None: ...
     def __init__(self, model=None, *, reviewer=None, tools=(), storage=None, version=None):
         self.version = version

@@ -59,8 +59,15 @@ class _Approve(Protocol):
     ) -> bool | Awaitable[bool]: ...
 
 
+class _Read[R, **P](Protocol):
+    inputs: type[BaseModel]
+
+    async def _invoke(self, args: Any, context: Any) -> Any: ...
+    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R: ...
+
+
 class _ReadDecorator(Protocol):
-    def __call__[**P, R](self, fn: Callable[P, R], /) -> Callable[P, R]: ...
+    def __call__[**P, R](self, fn: Callable[P, R], /) -> _Read[R, P]: ...
 
 
 class _Action(Protocol):

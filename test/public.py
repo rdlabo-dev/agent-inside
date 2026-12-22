@@ -57,11 +57,14 @@ async def check() -> None:
     assert_type(plain.text, str | None)
     await agent.run("Hello", token_budget="1")  # type: ignore[arg-type]
     await agent.thread().run("Hello", prior=[])  # type: ignore[call-arg]
+    reads = Agent(model, tools=[lookup], storage=storage, version="1").thread()
+    await reads.restore()  # type: ignore[attr-defined]
+    await reads.resume(action_id="id", approved=True)  # type: ignore[attr-defined]
     forms = Agent(tools=[change], storage=storage, version="1")
     saved = forms.thread(id="thread")
     assert_type(await saved.restore(), Result[None])
     await saved.run("Hello")  # type: ignore[attr-defined]
     await saved.resume(action_id="id", approved="yes")  # type: ignore[arg-type]
-    conversation = Agent(model, tools=[change], storage=storage, version="1").thread()
+    conversation = Agent(model, tools=[lookup, change], storage=storage, version="1").thread()
     assert_type(await conversation.resume(action_id="id", approved=False), Result[None])
     create_mcp_server("app", version="1", tools=[change], allowed_hosts=["localhost"], storage=storage, approve=approve)
