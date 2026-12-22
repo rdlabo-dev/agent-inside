@@ -24,6 +24,13 @@ flowchart TD
 | In-app chat | The model infers `4` from “A table for four?” | When the [harness](agent-loop.md) accepts the proposed call. |
 | MCP | The client sends `{"guests": 4}`. | When the server receives an authorized tool call. |
 
+## What about changes?
+
+The same `update` action can change a booking from a form, chat or MCP.
+Calling it directly runs the change immediately by default. Use this path when your app already handles confirmation.
+
+For [thread approval](../guides/approval.md), submit a proposal to an agent or expose the action over MCP. Even a form can use `agent.run(proposal)` without a model.
+
 ## What stays in your app?
 
 Change the seating rules once in the service. All three callers get the new availability.

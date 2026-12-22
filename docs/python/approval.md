@@ -1,6 +1,8 @@
 # Implementing approval · Python
 
-An action can start in chat or in a form. Both produce an offer that the user can inspect before the app saves anything.
+Use a thread when you want the SDK to pause for approval and recheck the offer. Chat, MCP and a form using `agent.run(proposal)` all support this flow.
+
+Calling the action directly runs the handler immediately by default. With [`preview=True`](README.md#preview-and-save-on-one-endpoint), a matching hash runs it without a fresh quote. Your app handles confirmation and recovery.
 
 ## Define an action
 
@@ -47,7 +49,7 @@ def update(guests: Guests, *, context, revision=None, action_id=None) -> Receipt
 booking_tools = [update]
 ```
 
-Use this same tool for a form, chat and MCP. For a direct save, the authenticated service supplies `context.approval` with the approved `revision` and a stable `action_id` for that submission. Read them from your own approval record. Never derive them from the input hash. Agent and MCP calls supply both values through the managed approval flow.
+The tool ID `booking.update` stays fixed. Each thread offer gets its own `action_id` and carries the approved `revision`. For a direct save, load both values from your app’s approval record for this guest, booking and input.
 
 Keep `context`, `revision` and `action_id` keyword-only. Map any business field named `action_id` to a distinct tool argument.
 

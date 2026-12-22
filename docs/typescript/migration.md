@@ -1,8 +1,20 @@
-# Upgrade from 0.2 to 0.3
+# Migration · TypeScript
+
+## Changes since 0.3.0
+
+Give every action using `preview` or `previewInChat` a stable `id`, for example `tool({ ...options, id: 'booking.update' })`. Reads can omit it. All supplied IDs must be unique within an agent or MCP server. Keep the existing tool name.
+
+Before deploying, [check pending approvals and writes](../guides/recovery.md#switch-traffic-safely). If a stored offer or claimed write lacks the original tool ID, resuming returns `thread_conflict`. Check the original service by action ID before retrying a write.
+
+Keep `reconcile` and storage for agents and MCP. Calling the tool directly is optional and executes immediately by default. A shared handler must account for missing `revision` and `actionId` on [direct calls](approval.md#define-an-action).
+
+Check schema transforms on agent and MCP actions. Return plain JSON data, including when a transform previously returned a class instance.
+
+## Upgrade from 0.2 to 0.3
 
 [Resolve pending writes and switch storage safely](../guides/recovery.md#switch-traffic-safely) before moving from 0.2.
 
-## Update your app
+### Update your app
 
 Upgrade the [core SDK](README.md) and any [MCP or auth packages](mcp.md) together. The published SDKs include the Rust runtime.
 
@@ -10,21 +22,21 @@ Remove `kind: ToolKind.Read` from reads. Supply `outputSchema` for the public re
 
 Set `enabled` explicitly for MCP. Recheck permissions in the business service. Retire old token endpoints and revoke obsolete grants and tokens before switching issuers. Require fresh authorization for the new resource.
 
-## Keep a Chat Completions endpoint
+### Keep a Chat Completions endpoint
 
 Reuse your existing URL, API key and model ID. Change the connection before starting a conversation.
 
 Replace `openAICompatible` from `@agent-inside/core/provider`. Install `@ai-sdk/openai@4`, import `createOpenAI` from `@ai-sdk/openai` and pass `createOpenAI({ baseURL, apiKey }).chat(id)` as the [model](models.md).
 
-## Move an approved write
+### Move an approved write
 
-Register changes alongside reads in `tools`. Each action needs a preview and a receipt lookup (`reconcile`). Supply durable `storage` and a contract `version` to the agent. Keep [human approval](../guides/approval.md) explicit.
+Register changes alongside reads in `tools`. Each agent action needs a preview and a receipt lookup (`reconcile`). Supply durable `storage` and a contract `version` to the agent. Keep [human approval](../guides/approval.md) explicit.
 
 Remove `kind: ToolKind.Action` and `approval`. Use `result.actionId` when `result.interrupt` is present. Pass that ID to `resume` as `actionId` in place of `interruptId`. In execution and receipt lookup, `actionId` replaces `idempotencyKey`. Use `revision` in place of `expectedVersion` when committing.
 
 [Reopen the thread](approval.md#from-a-question-to-a-confirmed-change) to confirm or recover a change. Never replay a 0.2 decision against a 0.3 action.
 
-## Other changes
+### Other changes
 
 | Previous experience | 0.3 experience |
 | --- | --- |
