@@ -39,9 +39,27 @@ const bookingTools = { update }
 
 At commit, `change` must check access and the approved revision and save at most once per action ID, all atomically. On recovery, `receipt` returns the matching receipt, `not_executed` if the write can never commit, or `unknown` if the outcome is uncertain.
 
+## Thread storage
+
+Actions need durable storage. Here `db` is your app's database adapter, already scoped to the authenticated owner and booking. These example methods store snapshots as JSON text.
+
+```ts
+import type { ThreadStorage } from '@agent-inside/core'
+
+const storage: ThreadStorage = {
+  withLock: (id, work) => db.withThreadLock(id, work),
+  load: async id => (await db.readSnapshot(id)) ?? undefined,
+  save: async (id, data) => { await db.commitSnapshot(id, data) },
+}
+```
+
+The SDK passes an opaque string to `save`. Return `undefined` from `load` for a new thread. Hold an exclusive lock per thread across all workers. Each save must commit before returning, including the claim saved before the action runs. A single transaction around the whole lock would delay that commit.
+
 ## From a question to a confirmed change
 
-The model can request an estimate through `previewInChat`. Use `preview` when only the person confirming the change should see the offer. Use durable storage with an exclusive lock per thread. Implement `withLock`, `load` and `save`. Commit each save before returning.
+Set `version` to identify the stored contract. Change it when saved operations take on a different meaning.
+
+The model can request an estimate through `previewInChat`. Use `preview` when only the person confirming the change should see the offer.
 
 Show the quote. Pass the guest's next message as `guestMessage`, then show any resulting offer in your confirmation UI. Save the thread ID in the authorized session and obtain fresh context on reopening.
 

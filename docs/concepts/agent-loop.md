@@ -2,7 +2,9 @@
 
 “What would dinner for four cost?” and “Change my booking to four” can both produce `{ "guests": 4 }`. The input schema accepts either. Only the second request asks for a change.
 
-The harness is the part of Agent Inside that decides what to do with a model's proposal during a chat turn.
+<a id="execution"></a>
+
+The harness decides how to handle a model’s proposal. Both SDKs share the same [Rust runtime](../../runtime/BOUNDARIES.md) for turn decisions and handle model calls, tools and storage in the host language. MCP clients run their own loops.
 
 ## Tool review
 
@@ -29,10 +31,6 @@ When actions are available, the harness checks answers based on estimates or mis
 ## Human approval
 
 A reviewer can be wrong. It cannot grant access or approve a write. The app shows the guest the terms, collects a decision and checks the approved revision when saving. The [service receipt](../guides/recovery.md#verify-the-receipt) establishes what happened.
-
-## Execution
-
-The [runtime](../../runtime/BOUNDARIES.md) makes the same turn decisions in both languages. Each SDK handles model calls, tools and storage. The runtime suppresses duplicate reads and only accepts reviewed results as evidence. External MCP clients run their own loops.
 
 ## Trade-offs
 

@@ -1,6 +1,6 @@
 # MCP Server · Python
 
-An MCP client can discover and call the [`tables` tool](README.md#read) without going through your chat agent. The client runs its own loop. The server needs no model.
+Expose a read tool to an MCP client. The client runs its own loop, so the server needs no model.
 
 ```sh
 python -m pip install "agent-inside[mcp]==0.3.0"
@@ -8,7 +8,7 @@ python -m pip install "agent-inside[mcp]==0.3.0"
 
 ## create_mcp_server
 
-Pass the tools you want to expose. The public `tables` lookup sets `enabled=True`. Registration fails if you omit `enabled`.
+Reuse your public `tables` tool or copy the imports and `tables` definition from [lookup.py](README.md#read) into `restaurant.py`. Skip the demo call and add the following code in the same file. MCP registration requires an explicit `enabled` value.
 
 ```python
 from agent_inside.mcp import create_mcp_server
@@ -18,7 +18,7 @@ app = create_mcp_server("restaurant", version="1", tools=[tables], allowed_hosts
 
 ### ASGI
 
-For a local test, set `allowed_hosts=["127.0.0.1:8000"]` and save the tool and app in `restaurant.py`. With Uvicorn installed, run `python -m uvicorn restaurant:app`. Connect your client to `http://127.0.0.1:8000/mcp`.
+For a local test, set `allowed_hosts=["127.0.0.1:8000"]` before starting the server. With Uvicorn installed, run `python -m uvicorn restaurant:app`. Connect your client to `http://127.0.0.1:8000/mcp`.
 
 Use the actual host in production. For private tools, supply a `context` callback that resolves the authenticated caller on each request.
 
@@ -35,10 +35,10 @@ Register before connecting the transport. The host handles authentication, rate 
 ```python
 from agent_inside.mcp import register_tools
 
-register_tools(server, tools=tools, context=resolve_guest)
+register_tools(server, tools=[tables])
 ```
 
-Pass a low-level SDK `Server`. The context callback may receive no request on a local transport. Registration installs the list and call handlers and rejects a server that already handles tools. For actions, supply `storage` and `approve` and use the contract version as the server version.
+Pass a low-level SDK `Server`. For private tools, supply `context=resolve_guest`. The context callback may receive no request on a local transport. Registration installs the list and call handlers and rejects a server that already handles tools. For actions, supply `storage` and `approve` and use the contract version as the server version.
 
 For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the SDK looks up the schema among the caller's visible tools.
 

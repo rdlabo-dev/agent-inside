@@ -4,7 +4,7 @@ Use a model that supports function calling for tools. The same model reviews pro
 
 ## Connect a model
 
-Set `OPENAI_API_KEY` on the server. Install `openai` alongside `agent-inside`. Use an async handler and keep the client open while using the agent. The example uses your existing `tables` tool. Calling `ask` makes paid requests.
+Set `OPENAI_API_KEY` on the server. Install `openai` alongside `agent-inside`. The example uses your existing `tables` tool. Calling `ask` makes paid requests.
 
 ```python
 from openai import AsyncOpenAI
@@ -29,9 +29,9 @@ async def ask(question):
 
 | Provider | Connection |
 | --- | --- |
-| OpenAI | `openai(id)` |
+| OpenAI | `create_openai(client)(id)` |
 | Anthropic | [Compatibility endpoint](https://platform.claude.com/docs/en/api/openai-sdk) |
-| Google | `google(id)` from `create_google(client)` |
+| Google | `create_google(gemini)(id)` |
 | OpenRouter | `base_url="https://openrouter.ai/api/v1"` |
 | Vercel | Use a configured Chat Completions client |
 | Workers AI | [Workers AI account endpoint](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/) |
@@ -43,26 +43,29 @@ Feature coverage varies by model and endpoint. [Transport tests](../../test/prov
 
 ## Choose a separate reviewer
 
-Pass a second model as `reviewer` to check proposed calls. It shares the turn budget and can see argument descriptions. For multi-tool lookups it can also see the names and fields of other authorized reads. Changes still require [human approval](../guides/approval.md). For Google, install `google-genai`.
+To review proposed calls with Google, install `google-genai` and set `GEMINI_API_KEY` alongside `OPENAI_API_KEY`. This example uses your `tables` tool. Calling `ask` makes paid requests.
 
 ```python
+from openai import AsyncOpenAI
 from google import genai
-from agent_inside.providers import create_google
+from agent_inside import Agent
+from agent_inside.providers import create_google, create_openai
 
-async with genai.Client().aio as client:
-    google = create_google(client)
-    agent = Agent(model=model, reviewer=google("gemini-2.5-flash"), tools=tools)
-    answer = await agent.run("What would four guests cost?")
+async def ask(question):
+    async with AsyncOpenAI() as client, genai.Client().aio as gemini:
+        model = create_openai(client)("gpt-4.1")
+        google = create_google(gemini)
+        reviewer = google("gemini-2.5-flash")
+        agent = Agent(model, reviewer=reviewer, tools=[tables])
+        return await agent.run(question)
 ```
+
+Review shares the turn budget. The reviewer sees argument descriptions and, for multi-tool lookups, the names and fields of other authorized reads. Changes still require [human approval](../guides/approval.md).
 
 ### Decision models
 
-A dedicated decision model can review text. The agent supplies the questions and checks the answers. Keep the client context open while running the agent.
+For text reviews, replace the `reviewer` assignment above with `reviewer = google.decision_model("gemini-decision-2")`. The agent supplies the questions and checks the answers.
 
-```python
-agent = Agent(model=model, reviewer=google.decision_model("gemini-decision-2"), tools=tools)
-```
-
-Use `openai.decision_model(id)` for OpenAI-compatible Decisions endpoints, including Vercel AI Gateway. Use an async client to support cancellation. An incomplete or refused review stops the turn without switching models.
+Use `create_openai(client).decision_model(id)` for OpenAI-compatible Decisions endpoints, including Vercel AI Gateway. Use an async client to support cancellation. An incomplete or refused review stops the turn without switching models.
 
 A text-only choice service cannot review attachments. With visible tools the SDK rejects files before generation. Either choose a reviewer that supports the formats or ask a question without tools. For custom connections implement `generate` and `review`. See [the model tests](../../test/model.py).
