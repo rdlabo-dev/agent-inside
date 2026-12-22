@@ -1,12 +1,15 @@
 # Agent Inside
 
-**Turn your app’s existing functions into tools for AI chat and MCP.**
+**An AI agent that lives inside your app.**
 
-Agent Inside gives `TypeScript` and `Python` apps a shared set of tools
-for in-app assistants and MCP servers. Define who can use a tool once.
-Let users preview changes and approve exactly what gets saved.
+Users can operate the app they already know in their own words. They can
+see what will change and decide whether to proceed.
 
-[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) 
+Agent Inside is an AI agent framework for TypeScript and Python. Define
+your existing functions as tools once, and share their business logic
+and permissions across in-app chat and MCP servers.
+
+[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
 
 > This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
 
@@ -26,23 +29,20 @@ Let users preview changes and approve exactly what gets saved.
 
 ✅ SDK or official package · — App or third-party library
 
-Agent Inside streams progress and then the final reply. MCP
-[elicitation](https://ts.sdk.modelcontextprotocol.io/v2/servers/elicitation)
-can collect user input. Every change requires host-confirmed approval.
+AI SDK and MCP SDK help you build AI agents and MCP servers. Agent Inside
+is designed to bring an AI agent into your existing app.
 
-**“What would four guests cost?”** and **“Change my booking to four.”** both
-give you a valid guest count. Only one asks you to change the booking.
+**“What would four guests cost?”**\
+**“Change my booking to four.”**
 
-Agent Inside reviews proposed tool calls against the conversation before
-running them in chat. Enable a read-only preview on your booking action
-and the assistant can quote a price for four while the reservation stays
-at two. When the guest requests a change, the same pricing function supplies
-the preview they approve. If the price changes before they confirm, Agent
-Inside asks them to approve the new quote.
+Both give you `{ guests: 4 }`. Only one asks you to change the booking.
 
-Your service checks access and the approved `revision` when it saves.
-Use the action ID to find the booking if the reply gets lost.
-[See how the integrations fit together](docs/concepts/approval.md).
+In chat, Agent Inside reviews tool calls against the conversation before
+execution. For a quote, the reservation stays at two. For a change, it
+shows the price for four and waits for approval. If the price changes
+before confirmation, it asks for approval again.
+
+You can focus on what your tools do.
 
 ## Define once. Use it three ways.
 
@@ -134,49 +134,66 @@ app = create_mcp_server(
 
 ## How the harness runs a turn
 
-In chat, the model proposes the next step. The [shared Rust runtime](runtime/BOUNDARIES.md)
-decides when to request review, retry or stop. The SDK calls your tools and
-records usage. Your app checks access and collects approval for changes.
+In chat, the model proposes one step at a time. The [shared Rust runtime](runtime/BOUNDARIES.md)
+decides when to review, retry or stop. The SDK checks access and runs your
+tools. MCP clients run their own loop.
 
-Here’s how a guest can get a quote or request a change that requires approval.
+### Answer or propose a change
 
 ```mermaid
 flowchart TD
-    Request[Guest request and history] --> Context[Select authorized tools]
-    Context --> Model[Model proposes a step]
-    Model -->|Answer| Answer[Validate the reply]
-    Answer -->|Valid| Reply[Reply to the guest]
-    Model -->|Local tool call| Call[Validate arguments and review intent]
-    Answer -->|Invalid format| Repair{Answer-only retry available?}
-    Repair -->|Yes| Fix[Generate without tools]
-    Fix --> Answer
-    Repair -->|No| Stop[Stop without a new answer]
-    Answer -->|Review rejects claim| Retry{Another step allowed?}
+    Start[Guest request and authorized tools] --> Model[Generate the next step]
+    Model -->|Reply| Answer[Validate the reply and review when needed]
+    Answer -->|Accepted| Reply[Reply to the guest]
+    Answer -->|False completion claim| Retry{Steps left?}
+    Model -->|Tool call| Call[Validate arguments and review the call]
     Call -->|Rejected| Retry
+    Call -->|Accepted| Access{Still authorized?}
+    Access -->|No| Stop[Stop]
+    Access -->|Read or quote| Read[Add the result as evidence]
+    Read --> Retry
     Retry -->|Yes| Model
     Retry -->|No| Stop
-    Call -->|Accepted| Access{Access allowed?}
-    Access -->|No| Stop
-    Access -->|Read or quote| Read[Add the read result]
-    Read --> Retry
-    Access -->|Booking change| Preview[Show preview and pause]
-    Preview -->|Guest declines| Decline[Save declined receipt]
-    Preview -->|Guest confirms| Check[Recheck access, expiry and preview]
-    Check -->|Access lost or expired| Stop
-    Check -->|Terms changed| Preview
-    Check -->|Still valid| Claim[Persist action claim]
-    Claim --> Save[App checks access and revision at commit]
-    Save -->|Success| Receipt[Save and return the action result]
-    Save -->|Outcome uncertain| Recover[Restore and check the service receipt]
+    Access -->|Change| Offer[Save the preview and pause for approval]
 ```
 
-With actions available, the harness checks replies based on estimates or no
-tool evidence for unsupported completion claims. Ordinary read replies skip
-that check. A model’s verdict cannot approve a booking. The guest sees the
-new terms before deciding. The app must check
-the approved revision and prevent duplicate writes. If the connection
-drops during a write, [check the outcome](docs/concepts/recovery.md)
-before retrying. MCP clients run their own loop.
+For ordinary reads with no supplied arguments, the reviewer checks only
+the source and scope. For other calls, including estimates and changes,
+it also checks intent and the evidence for any supplied values.
+
+When actions are available, the harness checks whether a reply falsely
+claims a change was made. It runs this review only if the turn includes
+an estimate or has no tool results.
+
+On the last step, the model can reply or propose a change, but cannot
+request another lookup. If a structured reply fails validation and a step
+remains, the harness retries once without tools. If the revised reply
+fails validation or review, the turn stops.
+
+### Approve a change
+
+Your app submits the guest’s decision with the action ID of the current,
+unexpired preview. No model runs during confirmation.
+
+```mermaid
+flowchart TD
+    Offer[Show the saved preview] --> Decision{Guest decision}
+    Decision -->|Decline| Decline[Record the refusal]
+    Decision -->|Approve| Check[Recheck access and expiry, then compare previews]
+    Check -->|Access lost or expired| Stop[Stop without writing]
+    Check -->|Terms changed| New[Save a new preview and action ID]
+    New --> Offer
+    Check -->|Same terms| Claim[Claim the action before writing]
+    Claim -->|Expired after claim| Skip[Record that no change was made]
+    Claim -->|Still valid| Write[App checks access and revision at commit]
+    Write -->|Version conflict| Skip
+    Write -->|Success| Receipt[Save the receipt]
+    Write -->|Outcome unknown| Hold[Keep the claim pending]
+```
+
+Your service must prevent duplicate writes. If the outcome is uncertain,
+[restore the original thread](docs/concepts/recovery.md) to look up the
+receipt by action ID before offering a retry.
 
 ## Documentation
 
