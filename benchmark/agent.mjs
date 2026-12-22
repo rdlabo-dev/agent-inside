@@ -13,7 +13,7 @@ async function receive() {
 const { policy, opening, model: id, settings, tools: definitions } = await receive();
 const target = process.env.INSIDE_TAU_TARGET;
 const sdk =
-  target === 'vercel-ai-sdk'
+  target === 'vercel-ai-sdk' || target === 'openai-agents'
     ? null
     : await import(target === 'main' ? '../dist/main/sdk/typescript/core/dist/index.js' : '@agent-inside/core');
 if (!process.env.INSIDE_TAU_OUTPUT && process.env.OPENAI_API_KEY !== 'offline')
@@ -23,6 +23,16 @@ let usage;
 function send(value) {
   console.log(JSON.stringify({ ...value, usage }));
   usage = { prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0 };
+}
+function record(input, output, cached) {
+  if (input == null || output == null) usage = null;
+  if (usage) {
+    usage.prompt_tokens += input;
+    usage.completion_tokens += output;
+    usage.cached_tokens += cached ?? 0;
+  }
+  // Flush known usage before a later request (e.g. review) can fail.
+  console.log(JSON.stringify({ progress: usage }));
 }
 const model = Object.create(base, {
   doGenerate: {
@@ -44,14 +54,7 @@ const model = Object.create(base, {
         },
       });
       const { inputTokens, outputTokens } = result.usage;
-      if (inputTokens.total == null || outputTokens.total == null) usage = null;
-      if (usage) {
-        usage.prompt_tokens += inputTokens.total;
-        usage.completion_tokens += outputTokens.total;
-        usage.cached_tokens += inputTokens.cacheRead ?? 0;
-      }
-      // Flush known usage before a later request (e.g. review) can fail.
-      console.log(JSON.stringify({ progress: usage }));
+      record(inputTokens.total, outputTokens.total, inputTokens.cacheRead);
       return result;
     },
   },
@@ -67,6 +70,7 @@ const tools = Object.fromEntries(
       if (reply?.id !== id) throw Error('Unexpected tool response');
       return reply.error ? { error: reply.result } : reply.result;
     }
+    if (target === 'openai-agents') return [name, { name, description, parameters, execute }];
     const schema = z.fromJSONSchema(parameters);
     const validate = value => {
       const parsed = schema.safeParse(value);
@@ -87,10 +91,25 @@ const tools = Object.fromEntries(
 // Simulator RPCs never run application handlers, so no host action or answer check is present.
 const reviewer = target === 'without-tool' ? async () => ({ choice: 'accept', tokens: 0 }) : model;
 const thread = sdk?.createAgent({ model, tools, reviewer }).thread();
+const agents =
+  target === 'openai-agents'
+    ? (await import('./openai.mjs')).openaiAgents({
+        id,
+        policy,
+        opening,
+        settings,
+        tools: Object.values(tools),
+        record,
+      })
+    : null;
 const messages = [];
 for (let input; (input = await receive());) {
   usage = { prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0 };
-  if (thread) {
+  if (agents) {
+    const result = await agents(input.question);
+    send(result);
+    if (result.failure) break;
+  } else if (thread) {
     const result = await thread.run(input.question, { instructions: policy });
     if (!result.text?.trim()) {
       send({ failure: result.finishReason });

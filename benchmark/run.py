@@ -15,11 +15,13 @@ from tau2.metrics.benchmark import export_submission
 from tau2.registry import registry
 from tau2.runner.presets import BenchmarkRequest, ExecutionSettings, execute_plan, resolve_benchmark
 
-TARGETS = ("vercel-ai-sdk", "llm_agent", "next", "without-tool", "main")
+TARGETS = ("vercel-ai-sdk", "llm_agent", "next", "without-tool", "main", "openai-agents")
 
 
 def target_name(target):
-    return {"vercel-ai-sdk": "Vercel AI SDK", "llm_agent": "τ-bench"}.get(target, target)
+    return {"vercel-ai-sdk": "Vercel AI SDK", "llm_agent": "τ-bench", "openai-agents": "OpenAI Agents SDK"}.get(
+        target, target
+    )
 
 
 def git(path, *args):
@@ -50,6 +52,12 @@ def conditions(target, profile, live):
             for name, pkg in lock.items()
             if name.startswith("node_modules/@ai-sdk/") or name in ("node_modules/ai", "node_modules/zod")
         }
+    if target == "openai-agents":
+        lockfile = Path("dist/agents/package-lock.json")
+        if not lockfile.is_file():
+            raise SystemExit("Install the optional OpenAI Agents SDK per BUILD.md")
+        identity["agents"] = git(".", "ls-tree", "HEAD", "benchmark/openai.mjs")
+        identity["agents_lock"] = hashlib.sha256(lockfile.read_bytes()).hexdigest()
     if target in ("main", "next", "without-tool"):
         path = Path("dist/main" if target == "main" else ".")
         if live and (

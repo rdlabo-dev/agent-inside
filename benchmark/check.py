@@ -24,7 +24,10 @@ if os.getenv("INSIDE_TAU_PROFILE") == "development":
 
 env = get_environment()
 # 'next' must have been registered by the worker bootstrap.
-for target, requests in (("next", 5), ("vercel-ai-sdk", 2), ("without-tool", 2)):
+targets = [("next", 5), ("vercel-ai-sdk", 2), ("without-tool", 2)]
+if Path("dist/agents/package-lock.json").is_file():
+    targets.append(("openai-agents", 2))
+for target, requests in targets:
     if target != "next":
         registry.register_agent_factory(Harness, target)
     os.environ["INSIDE_TAU_TARGET"] = target

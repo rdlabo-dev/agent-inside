@@ -92,6 +92,17 @@ Each target uses the same simulator settings, single-call tool interface and dom
 
 **Scope:** [custom text agent](https://github.com/sierra-research/tau2-bench/blob/9daa383b5fe51615248e320759c86a9e100ba5fa/docs/leaderboard-submission.md#standard-and-custom-submissions). This is a comparison of orchestration under the official evaluator. It is ineligible for a standard text claim. All tools, including simulated mutations, are requests for observations through read proxies. Only the official synthetic environment executes them. Never connect this adapter to app data or production tools. The benchmark does not test host approval, recovery or authorization. With no SDK actions, answer review never runs. The only ablation replaces tool review with a local accept. It does not change the SDK.
 
+### Optional OpenAI Agents SDK
+
+Install the comparison SDK separately. This also enables its offline test in `benchmark/check.py`.
+
+```sh
+npm install --prefix dist/agents --ignore-scripts --save-exact @openai/agents@0.25.0 openai@7.80.0
+npm run benchmark -- --target vercel-ai-sdk --target openai-agents --target next
+```
+
+The opt-in `openai-agents` target uses Chat Completions, five turns per user message, the simulator's original tool schemas and no tracing. Its cache key includes the separate lockfile. Add `--live` only for a paid run.
+
 ### Paid comparison
 
 Start with a clean build, a provider spending limit and an explicit key. Both simulator and judge calls incur costs. The default comparison uses Vercel AI SDK, τ-bench and the candidate. Repeat `--target` to select specific harnesses. The first target is the comparison baseline.
