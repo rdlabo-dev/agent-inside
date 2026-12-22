@@ -1,7 +1,6 @@
 import { loadTurn } from '#turn';
 import { usage } from './usage.js';
 import { prepareDecision } from './decisions.js';
-import type { ObjectSchema } from './types.js';
 import { jsonSchema } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type { LanguageModelV4Prompt, LanguageModelV4 } from '@ai-sdk/provider';
@@ -71,7 +70,7 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
     cmd: Inference,
     question: string,
     visible: Catalog,
-    { files, output }: { files: readonly Attachment[]; output?: ObjectSchema },
+    { files, output }: { files: readonly Attachment[]; output?: JSONSchema7 },
   ) {
     if (files.length && !loadTurn().accepts_files(!('doGenerate' in reviewer), visible.size > 0, 'review' in cmd))
       return null;
@@ -94,11 +93,7 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
         : prompt(cmd.generate, question, cmd.history);
     const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
     if ('generate' in cmd) {
-      if (output) {
-        const schema = jsonSchema(output, 'input') as JSONSchema7;
-        if (schema.type !== 'object') throw new TypeError('Expected object output');
-        options.responseFormat = { type: 'json', name: 'answer', schema };
-      }
+      if (output) options.responseFormat = { type: 'json', name: 'answer', schema: output };
       // The turn reviews one proposal at a time. Ask OpenAI to emit at most one.
       if (visible.size) options.providerOptions = { openai: { parallelToolCalls: false } };
       options.tools = [...visible].map(([name, tool]) => ({

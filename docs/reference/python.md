@@ -108,7 +108,7 @@ ephemeral: dict[str, Any] | None
 Expose enabled tools to allowed hosts. Supply storage and human approval for actions.
 
 ```text
-create_mcp_server(name: str, *, version: str, tools: _Tools, allowed_hosts: list[str], context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage: _Storage | None = None, approve: _Approve | None = None) -> Starlette
+create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str], context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage=None, approve=None) -> Starlette
 ```
 
 ### `register_tools`
@@ -116,7 +116,7 @@ create_mcp_server(name: str, *, version: str, tools: _Tools, allowed_hosts: list
 Install the tool handlers on a host's server before connecting a transport.
 
 ```text
-register_tools(server: Server, *, tools: _Tools, context: Callable[[Any], Any] | None = None, storage: _Storage | None = None, approve: _Approve | None = None) -> Server
+register_tools(server: Server, *, tools, context: Callable[[Any], Any] | None = None, storage=None, approve=None) -> Server
 ```
 
 ## `agent_inside.providers`
@@ -126,7 +126,7 @@ register_tools(server: Server, *, tools: _Tools, context: Callable[[Any], Any] |
 Adapt an async chat completion function for the selected model.
 
 ```text
-chat(create: Callable[..., Any], *, model: str) -> _Chat
+chat(create: Callable[..., Any], *, model: str)
 ```
 
 ### `decision`
@@ -144,7 +144,7 @@ Bind a caller-owned OpenAI-compatible client without requiring Decisions support
 Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
 
 ```text
-create_openai(client: Any) -> _Provider
+create_openai(client: Any)
 ```
 
 ### `create_google`
@@ -154,5 +154,5 @@ Bind an async Google Gen AI client. The caller owns its lifetime.
 Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
 
 ```text
-create_google(client: Any) -> _Provider
+create_google(client: Any)
 ```

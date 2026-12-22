@@ -172,7 +172,10 @@ def _choice_reviewer(ask):
         if getattr(result, "truncated", False) is not False or getattr(answer, "type", None) != "choice":
             return None, tokens
         confidence = getattr(answer, "confidence", None)
-        if confidence is not None and (type(confidence) not in (int, float) or not 0 <= confidence <= 1):
+        # Client models can default an omitted field to None. Only omission is valid.
+        fields = getattr(answer, "model_fields_set", None)
+        supplied = "confidence" in fields if fields is not None else hasattr(answer, "confidence")
+        if supplied and (type(confidence) not in (int, float) or not 0 <= confidence <= 1):
             return None, tokens
         choice = getattr(answer, "choice", None)
         return (choice if isinstance(choice, str) else None), tokens

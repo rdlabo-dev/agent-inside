@@ -1,4 +1,5 @@
 // Check real provider serialization with a local HTTP substitute, never credentials.
+import { registerHooks } from 'node:module';
 import decisions from './decisions.json' with { type: 'json' };
 import { createGateway } from 'ai';
 import assert from 'node:assert/strict';
@@ -215,6 +216,18 @@ const workers = workersProvider(
   'demo',
   'gpt-4.1',
 );
+// A transient import failure must not poison this provider for later requests.
+const hook = registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === '@ai-sdk/openai') throw new Error('Unavailable provider');
+    return next(specifier, context);
+  },
+});
+try {
+  await assert.rejects(workers.doGenerate({ prompt: [] }), /Unavailable provider/);
+} finally {
+  hook.deregister();
+}
 await lookup({ model: workers });
 let overrides = 0;
 await lookup({
@@ -226,7 +239,7 @@ await lookup({
 });
 assert.ok(overrides);
 
-for (const { choices, truncated, finish } of decisions) {
+for (const { choices, truncated, finish, confidence } of decisions) {
   const reviewer = createOpenAI({
     apiKey: 'local',
     async fetch(url, init) {
@@ -237,7 +250,7 @@ for (const { choices, truncated, finish } of decisions) {
       const answers = choices.map(choice =>
         choice === null
           ? { name: 'review', type: 'refusal' }
-          : { name: 'review', type: 'choice', choice, probabilities: [{ value: choice, probability: 1 }] },
+          : { name: 'review', type: 'choice', choice, confidence, probabilities: [{ value: choice, probability: 1 }] },
       );
       return Response.json({ answers, truncated, usage });
     },

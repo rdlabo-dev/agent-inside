@@ -101,6 +101,12 @@ impl Turn {
         http::stream(accept)
     }
 
+    pub fn valid_filename(name: &str) -> bool {
+        // Preserve Python's existing str.strip semantics, including ASCII separators.
+        name.chars()
+            .any(|c| !c.is_whitespace() && !('\u{1c}'..='\u{1f}').contains(&c))
+    }
+
     pub fn accepts_files(text_only: bool, has_tools: bool, reviewing: bool) -> bool {
         !text_only || (!has_tools && !reviewing)
     }

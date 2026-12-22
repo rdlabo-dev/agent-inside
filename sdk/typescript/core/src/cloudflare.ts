@@ -59,7 +59,10 @@ export function workersProvider(
   return {
     reviewer: workersJev(ai, gatewayId),
     async doGenerate(options) {
-      connection ??= load();
+      connection ??= load().catch(error => {
+        connection = undefined;
+        throw error;
+      });
       return (await connection).doGenerate(options);
     },
   };

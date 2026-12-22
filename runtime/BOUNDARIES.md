@@ -11,7 +11,9 @@ the shared runtime can make it from facts the host already has.
 - `Turn.step` consumes JSON facts and selects the next operation. The runtime
   orders prior dialogue before read evidence and selects the proposal to
   review. Render the current question between dialogue and reads. Send
-  files only via provider fields. The host sets upload limits. Never persist screen data as dialogue.
+  files only via provider fields. Check supplied filenames with
+  `Turn.valid_filename` before inference. The host sets upload limits.
+  Never persist screen data as dialogue.
 - For chat HTTP, cap incoming chunks at `Turn.body_limit()` in total. Pass
   the body bytes to `Turn.chat_request` before starting SSE or accessing a
   thread. Rust checks UTF-8, operation fields and IDs and trims the question.

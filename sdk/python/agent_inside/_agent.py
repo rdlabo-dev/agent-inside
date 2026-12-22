@@ -215,7 +215,7 @@ class Agent[S: _Thread]:
 
         checked = []
         for media, data, *name in files:
-            if name and (len(name) != 1 or not isinstance(name[0], str) or not name[0].strip()):
+            if name and (len(name) != 1 or not isinstance(name[0], str) or not Turn.valid_filename(name[0])):
                 raise TypeError("Expected a filename")
             if not isinstance(media, str) or not isinstance(data, bytes):
                 raise TypeError("Expected a media type and file bytes")
