@@ -113,6 +113,8 @@ function submit(booking: Booking, guests: number, hash?: string) {
 
 If the change handler returns `{"status":"version_conflict"}`, the direct call returns only `{"status":"not_executed"}`. Refresh the record and ask for a new decision. The success schema applies only to completed writes.
 
-Preview mode uses the same normalized JSON input for the hash, preview and execution. Use string keys and explicit arrays when order matters. Keep the same SDK on both requests.
+Every preview must return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object. Optional `warnings` are strings in an array. The serialized preview is limited to 16 KiB. Invalid previews cannot issue a hash.
+
+Preview mode uses the same normalized JSON input for the hash, preview and execution. Use string keys and explicit arrays when order matters. Keep the same SDK on both requests. Agent and MCP actions also require JSON-compatible values after schema transforms. Convert class instances to plain data before returning them from a transform.
 
 Direct calls check `enabled` and validate input and execution output. They supply no managed revision or action ID. Your app owns approval and duplicate submission handling. Use [thread approval](approval.md) for durable recovery.

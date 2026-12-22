@@ -222,7 +222,14 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, storage
         ...operation,
         tools,
         version,
-        actions: Object.fromEntries(tools.filter(n => actions.has(n)).map(n => [n, actions.get(n)![handlers].inChat])),
+        actions: Object.fromEntries(
+          tools
+            .filter(n => actions.has(n))
+            .map(n => {
+              const action = actions.get(n)!;
+              return [n, { id: action.id, estimate: action[handlers].inChat }];
+            }),
+        ),
         now: Date.now(),
         nextId: crypto.randomUUID(),
       };

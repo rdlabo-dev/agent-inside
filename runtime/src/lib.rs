@@ -55,6 +55,10 @@ impl Turn {
         catalog::catalog(input, true)
     }
 
+    pub fn public_preview(input: &str) -> Option<String> {
+        thread::public_preview(input)
+    }
+
     pub fn review_context(input: &str) -> String {
         catalog::review_context(input)
     }

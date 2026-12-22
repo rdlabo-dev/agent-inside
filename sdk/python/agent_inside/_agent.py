@@ -194,6 +194,7 @@ class Agent:
         turn = Turn()
         value = {"open": opening, "guidance": guidance} if guidance else opening
         output = None
+        checked = None
         while True:
             if opening and self._names(context) != opening["tools"]:
                 raise PermissionError("Access denied")
@@ -217,7 +218,9 @@ class Agent:
                 return Result("interrupted", interrupt=interrupt, action_id=cmd["actionId"])
             if "preview" in cmd:
                 call = cmd["preview"]
-                terms, commit = await self.actions[call["name"]]._prepare(call["args"], context)
+                terms, commit = await self.actions[call["name"]]._prepare(
+                    checked if checked is not None else call["args"], context
+                )
                 value = {"terms": terms, "now": now()}
                 continue
             if "execute" in cmd:
@@ -238,9 +241,15 @@ class Agent:
                 if on_progress:
                     on_progress("read")
                 call = cmd["read"]
-                value = {"result": await self.tools[call["name"]]._invoke(call["args"], context)}
+                value = {
+                    "result": await self.tools[call["name"]]._invoke(
+                        checked if checked is not None else call["args"], context
+                    )
+                }
                 continue
-            value = await self._model_step(cmd, question, context, infer)
+            value, parsed = await self._model_step(cmd, question, context, infer)
+            if "generate" in cmd:
+                checked = parsed
             if adapter and "generate" in cmd:
                 if value is None:
                     return Result("error")
@@ -298,7 +307,7 @@ class Agent:
                     options.update(brief=brief, verdict_request="\n" + cmd["verdictRequest"])
             elif brief is not None:
                 options["system"] += "\n" + json.dumps({"agentBrief": brief}, ensure_ascii=False)
-            return await infer(question, proposal, history=history, description=description, **options)
+            return await infer(question, proposal, history=history, description=description, **options), None
 
         if cmd.get("answerOnly"):
             visible = {}
@@ -309,12 +318,16 @@ class Agent:
         if isinstance(value, dict) and "calls" in value:
             try:
                 (call,) = value["calls"]
-                parsed = visible[call["name"]].inputs.model_validate(call["args"])
-                fields = [key for key, raw in call["args"].items() if getattr(parsed, key, None) == raw]
-                return {"calls": [{"name": call["name"], "args": call["args"]}], "fields": fields}
+                parsed = visible[call["name"]].inputs.model_validate(deepcopy(call["args"]))
+                fields = []
+                for name, field in type(parsed).model_fields.items():
+                    key = field.validation_alias or name
+                    if isinstance(key, str) and key in call["args"] and getattr(parsed, name) == call["args"][key]:
+                        fields.append(key)
+                return {"calls": [{"name": call["name"], "args": call["args"]}], "fields": fields}, parsed
             except (ValueError, TypeError, KeyError):
-                return None
-        return value
+                return None, None
+        return value, None
 
 
 class _Thread:
@@ -350,7 +363,9 @@ class _Thread:
             names = self._agent._names(context)
             opening = {
                 **operation,
-                "actions": {n: self._agent.actions[n].in_chat for n in names if n in self._agent.actions},
+                "actions": {
+                    n: {"id": fn.id, "estimate": fn.in_chat} for n, fn in self._agent.actions.items() if n in names
+                },
                 "version": self._agent.version,
                 "now": now(),
                 "nextId": str(uuid4()),

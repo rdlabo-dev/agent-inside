@@ -1,9 +1,11 @@
 import asyncio
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
+from typing import Annotated
 
 from agent_inside import Agent, tool
 from booking import booking_tools, update
+from pydantic import Field
 from tools import booking, calls, tables
 
 assert tables(4) == {"times": ["19:00", "20:00"], "totalJPY": 20000}
@@ -136,9 +138,9 @@ async def direct_change():
         return {"summary": "Change?", "changes": {"guests": guests}, "revision": "private"}
 
     @tool(id="booking.update", enabled=lambda ctx: ctx.allowed, preview=quote)
-    def change(guests: int, *, context) -> int:
+    def change(guests: Annotated[int, Field(ge=0, le=5)], *, context) -> Annotated[int, Field(gt=0)]:
         writes.append(guests)
-        return guests if guests else "bad"
+        return guests
 
     @tool(id="invalid.default", preview=quote)
     def invalid(guests: int = "4") -> int:
@@ -156,7 +158,7 @@ async def direct_change():
     assert offer["preview"] == {"summary": "Change?", "changes": {"guests": 4}}
     options = {"context": ctx, "preview": True, "hash": offer["hash"]}
     assert (await change(5, **options))["hash"] != offer["hash"]
-    for value, allowed, error in [("4", True, ValueError), (4, False, PermissionError)]:
+    for value, allowed, error in [(99, True, ValueError), ("4", True, ValueError), (4, False, PermissionError)]:
         ctx.allowed = allowed
         try:
             await change(value, **options)
@@ -225,3 +227,24 @@ async def ordered_change():
 
 
 asyncio.run(ordered_change())
+
+
+@tool()
+def default_count(count: int = Field(default_factory=lambda: 3)) -> int:
+    return count
+
+
+assert default_count() == 3
+
+
+@tool(id="empty", preview=lambda **_: {"summary": " ", "changes": {}, "revision": "1"})
+def empty() -> int:
+    raise AssertionError("Empty preview executed")
+
+
+try:
+    asyncio.run(empty(preview=True))
+except ValueError:
+    pass
+else:
+    raise AssertionError("Empty preview accepted")
