@@ -18,35 +18,37 @@ and permissions across in-app chat and MCP servers.
 **“What would four guests cost?”**\
 **“Change my booking to four.”**
 
-Both can produce `{ guests: 4 }`. Only one asks to change the booking.
+Both can produce `{ guests: 4 }`. Only the second asks you to change the booking.
 In chat, Agent Inside reviews the proposed tool call against the conversation.
 
 **Same tool. Same arguments. Different price.**
 
 The guest sees a total of $200 for four. When they approve, Agent Inside
 runs the preview again. If the total is now $220, the booking stays unchanged.
-Your app must show the new price and ask again. The same [approval flow](docs/guides/approval.md)
-works in a form, in chat, and over MCP.
+Your app must show the new price and ask again. Over MCP, the call stops
+with an error. Your app [restores the original thread](docs/guides/approval.md#mcp)
+to collect the new approval.
 
 | | [AI SDK 7.1](https://vercel.com/blog/ai-sdk-7-1) | [MCP SDK 2.5](https://github.com/modelcontextprotocol/typescript-sdk/releases/tag/v2.5.0) | [Mastra](https://mastra.ai/docs/agents/human-in-the-loop) | **Agent Inside** |
 | --- | :---: | :---: | :---: | :---: |
 | Agent loop | ✅ | — | ✅ | ✅ |
 | Live text streaming | ✅ | — | ✅ | — |
 | MCP support | Client | Client & server | Client & server | Server |
-| Shared permissions for chat and MCP | — | — | [✅ FGA](https://mastra.ai/docs/auth/fga) | ✅ |
-| Pre-execution model review in chat | — | — | — | ✅ |
-| Human approval for tool calls | [Chat](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling#tool-execution-approval) | — | Chat | App, Chat, MCP |
+| Tool authorization across chat and MCP | — | — | [FGA](https://mastra.ai/docs/auth/fga) (EE) | `enabled` |
+| Model review of intent before chat tool calls | — | — | — | ✅ |
+| Built-in tool approval | [Chat](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling#tool-execution-approval) | — | Chat | App, Chat, MCP |
 | Reapproval on preview changes | — | — | — | ✅ |
 | License | [Apache 2.0](https://github.com/vercel/ai/blob/main/LICENSE) | [Apache 2.0 / MIT](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/LICENSE) | [Apache 2.0 + EE](https://mastra.ai/docs/license#distributing-mastra-in-your-product) | [MIT](LICENSE) |
 
-✅ SDK or official package · — Requires app code or a third-party library
+TypeScript SDKs · ✅ Built in or available in an official package · — No built-in equivalent
 
-**App** means a model-free `agent.run(proposal)` from a form, **Chat** a
-model-proposed tool call, and **MCP** a server-side tool call. In Agent Inside,
-direct function calls run immediately by default.
+Tool approval means the SDK pauses execution for a human decision.
+**App** uses `agent.run(proposal)` from a form without a model. **Chat** covers
+model-proposed calls and **MCP** covers server-side calls. Direct calls to
+Agent Inside actions run immediately by default.
 
-Some MCP SDK contributions remain under MIT. Mastra’s `@mastra/core`
-includes code under the Mastra Enterprise License (EE).
+Some MCP SDK contributions remain under MIT. Mastra’s fine-grained
+authorization (FGA) requires an Enterprise Edition (EE) license in production.
 
 ## Define once. Use it three ways.
 
