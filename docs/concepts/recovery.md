@@ -1,6 +1,20 @@
 # Recovery
 
-If the connection drops while a booking is being saved, reopen the original thread under the same authorized owner and call `restore`. Do not repeat the write. Use the result to update the screen separately from generated text.
+The guest clicked **Confirm** and the connection dropped. The booking may already have changed. **Restore the original thread before you offer a retry.**
+
+## Restore the operation
+
+Authorize the original owner and resource again. Use the saved thread ID and fresh context.
+
+```ts
+const result = await agent.thread({ id }).restore({ context })
+```
+
+```python
+result = await agent.thread(id=id).restore(context=context)
+```
+
+Update the screen from the operation result, independently of generated text.
 
 | Result | What to do |
 | --- | --- |
@@ -12,7 +26,11 @@ If the connection drops while a booking is being saved, reopen the original thre
 
 ## Verify the receipt
 
-Every action supplies `reconcile` to look up its receipt by action ID. Return `completed` only for a matching receipt, or `not_executed` only when the original operation can never commit. A missing receipt alone proves neither. Even a crash after the durable claim but before dispatch can need service-side resolution.
+Each action supplies `reconcile` to look up the receipt by action ID.
+
+- Return `completed` for a matching receipt.
+- Return `not_executed` only when the original operation can never commit.
+- Return `unknown` if neither is certain. A missing receipt alone is inconclusive. A crash between recording the claim and dispatching the write can still require service-side resolution.
 
 For a public confirmation, return the same `status` and `text` fields from execution and reconciliation. Include both in the output schema. Other successful results get a generic confirmation. Keep private data out of the message because it enters the conversation.
 
@@ -24,4 +42,4 @@ A repeated identical decision can return the most recent receipt. A stale or opp
 2. Keep old snapshots separate. Start 0.3 threads in a fresh storage namespace scoped to the authenticated user and resource. Never replay an old approval against a new tool.
 3. Verify access, approval, rejection and recovery on a test booking before switching traffic. To roll back, pause writes and reconcile the new deployment first. Reopen only the old namespace with the old code. Check business records again before accepting a change.
 
-[Developer guide](../README.md)
+[Approval](approval.md) · [TypeScript](../typescript/agent.md#approval-and-recovery) · [Python](../python/agent.md#approval-and-recovery)

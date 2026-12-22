@@ -1,14 +1,16 @@
 # Tool · Python
 
-Call a read tool directly, let an [agent](agent.md) call it or expose it over [MCP](mcp.md). The wheel supports standard CPython 3.12+ on Linux (glibc 2.17+, x86-64 or arm64), macOS arm64 and Windows x86-64.
+A read tool is a function you can call directly. Pass the same function to an [agent](agent.md) or an [MCP server](mcp.md) when you want another caller to use it.
 
 ```sh
 python -m pip install agent-inside==0.3.0
 ```
 
+The wheel supports standard CPython 3.12+ on Linux (glibc 2.17+, x86-64 or arm64), macOS arm64 and Windows x86-64.
+
 ## Read
 
-Save this code as `lookup.py` and run `python lookup.py`. No model or credentials are required.
+Save this as `lookup.py` and run `python lookup.py`. No model or API key is required.
 
 <!-- quickstart -->
 
@@ -26,22 +28,37 @@ times = tables(4)
 print(", ".join(times))  # 19:00, 20:00
 ```
 
-## Context and permissions
-
-Set `enabled` explicitly for MCP. Reserve `enabled=True` for public data. For a private `booking` tool, use `enabled=lambda ctx: ctx.allowed` and pass the signed-in caller’s context separately.
-
-```python
-booking(context=context)
-```
-
-Derive context from the authenticated request. Limit its service clients to authorized operations and recheck access at execution. See the [private booking example](../../test/tools.py).
+The lookup returns two times for four guests. For six, `tables(6)` returns only `["20:00"]`.
 
 ## Schemas
 
-The parameter annotations define the inputs. A keyword-only `context` stays out of model arguments. The return annotation defines the public result. Use a [TypedDict](../../test/tools.py) to expose selected fields and exclude private notes.
+The SDK uses parameter annotations for inputs and the return annotation for the public result. The docstring describes the operation. For records, a [TypedDict](../../test/tools.py) can expose available times and prices while excluding private notes.
+
+Keep the caller's `context` keyword-only. The SDK supplies it separately from model arguments.
+
+## Context and permissions
+
+Anyone can ask for public opening times. Only the signed-in guest should see their own booking. Pass the guest’s authorized booking details through `context`.
+
+```python
+@tool(enabled=lambda ctx: ctx.allowed)
+def booking(*, context) -> str:
+    """Read my booking time"""
+    return context.time
+
+booking(context=context)
+```
+
+Derive `context` from the authenticated request. Set `enabled` explicitly for MCP and reserve `enabled=True` for public data. Recheck access in the business service when the operation runs.
 
 ## Actions
 
-A change requires human approval. Use `preview` for confirmation only or `preview_in_chat` to share a read-only estimate in chat. Check the approved revision at commit and supply `reconcile` to resolve uncertain writes by action ID.
+A read returns data. An action proposes a change and waits for [approval](drafts.md).
 
-[Approval and recovery](drafts.md) · [Python reference](../api/python.md#tool)
+| Option | Purpose |
+| --- | --- |
+| `preview` | Show the change to the person deciding. |
+| `preview_in_chat` | Also let the model request a read-only estimate. |
+| `reconcile` | Look up the receipt by action ID if the reply is lost. |
+
+Choose one preview option. Check the approved revision at commit. See the [booking implementation](../../test/booking.py) and [Python reference](../api/python.md#tool).

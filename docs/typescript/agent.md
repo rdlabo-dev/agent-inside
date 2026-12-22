@@ -1,8 +1,10 @@
 # Agent · TypeScript
 
-An agent uses a model to answer questions and call tools. This example uses a [configured model](models.md) and your app’s [tables function](README.md#read).
+An agent gives a model access to your tools. These examples use a [configured model](models.md) and a [public lookup called `tables`](README.md#read).
 
-## run
+## async run
+
+Use `agent.run` for one turn. The model can respond directly, ask for more information or propose a tool call.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
@@ -12,26 +14,47 @@ const result = await agent.run('Which times are available for four?')
 if (result.finishReason === 'completed') console.log(result.text)
 ```
 
-With read-only tools, `run` creates no thread, even with storage. Pass authorized question and answer pairs as `prior` to reuse app history.
+### Reading the result
 
-For an agent with actions, supply storage and a contract version. Each `agent.run` starts a thread, even for a question. A completed turn alone cannot confirm a write. Check `result.actionStatus`.
+Check `result.finishReason` before using the answer.
+
+| Value | What to do |
+| --- | --- |
+| `completed` | Read `text` or the [typed output](models.md#request-a-typed-reply). For a write, check `result.actionStatus`. |
+| `interrupted` | Show the preview and wait for a decision. |
+| `outcome_unknown` or `thread_conflict` | [Recover the operation](../concepts/recovery.md) before another attempt. |
+| `limit`, `max_steps` or `error` | Handle the stop without assuming the task succeeded. |
+
+A declined action can finish a turn successfully. Only `actionStatus` equal to `completed` confirms a completed write.
 
 ## thread
 
+Use the same thread when the next question depends on the previous one.
+
 ```ts
 const thread = agent.thread()
-await thread.run('A table for four?')
-await thread.run('How about six?')
+await thread.run('Which times are available for four tonight?')
+const followUp = await thread.run('What about six?')
 ```
 
-A thread keeps history in memory by default. With storage, reopen it using `agent.thread({ id })`. Scope storage to the authenticated owner and resource, and rebuild context on every request. [Shared storage](../../examples/typescript/serverless-nestjs/README.md#continue-on-another-instance) lets another instance resume at a saved boundary. In-flight model calls cannot resume midway.
+With the sample lookup, the first answer should mention 19:00 and 20:00. The follow-up still refers to tonight’s availability. Only 20:00 fits six.
+
+### When is a thread saved?
+
+| Call | Lifetime |
+| --- | --- |
+| `agent.run` with reads only | No thread, even with storage. Pass authorized question and answer pairs as `prior` to use app history. |
+| `thread.run` | In memory by default. Configure storage to reopen the conversation later. |
+| `agent.run` with actions available | A new thread on every call, even for a question. Requires durable storage and a contract version. |
+
+Reopen with `agent.thread({ id })`. Scope [shared storage](../../examples/typescript/serverless-nestjs/README.md#continue-on-another-instance) to the authenticated owner and resource. Rebuild authorized tools and context for each request. A saved thread resumes at a saved boundary. An interrupted model call cannot resume midway.
 
 ## Approval and recovery
 
-For an action, pass the decision for the displayed offer to `await thread.resume({ actionId, approved })`. After a lost reply, use `await thread.restore()` before retrying. A [model-free agent](drafts.md#draft-a-change-in-an-existing-form) can propose a named action and reopen its thread by ID.
+Only threads created by an agent with actions support `resume` and `restore`. See how to [confirm a booking change in chat](drafts.md#from-a-question-to-a-confirmed-change) or [propose one from a form](drafts.md#draft-a-change-in-an-existing-form).
 
-## handle
+## async handle
 
-`return agent.handle(request, { context })` serves a Fetch request. [HTTP](../guides/http.md) uses one authenticated POST route for chat, approval and recovery.
+`return agent.handle(request, { context })` serves a Fetch request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery.
 
 [TypeScript reference](../api/@agent-inside.core.md#createagent) · [Conversation limits](../../BUILD.md#paging-and-conversation-limits)

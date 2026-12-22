@@ -1,12 +1,14 @@
 # MCP Server · TypeScript
 
-Expose [enabled tools](README.md#context-and-permissions) to an MCP client. The client runs its own loop. The server needs no model.
+An MCP client can discover and call the [`tables` tool](README.md#read) without going through your chat agent. The client runs its own loop. The server needs no model.
 
-`npm install @agent-inside/mcp@0.3.0`
+```sh
+npm install @agent-inside/mcp@0.3.0
+```
 
 ## createMcpServer
 
-For a public `tables` tool from your app, mount `server.handle` as a Fetch handler.
+Pass the tools you want to expose. The public `tables` lookup has [`enabled`](README.md#context-and-permissions) set explicitly.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
@@ -14,19 +16,35 @@ import { createMcpServer } from '@agent-inside/mcp'
 const server = createMcpServer({ name: 'restaurant', version: '1', tools: { tables } })
 ```
 
-[Authenticate requests](../guides/authorization.md) and supply fresh context with `server.handle(request, { context })` for private tools.
+### async server.handle()
+
+Mount `server.handle` on your MCP route. For private tools, pass the authenticated caller’s context on each request.
+
+```ts
+return server.handle(request, { context })
+```
+
+See [MCP authorization](../guides/authorization.md) for caller verification.
+
+### What the client sees
+
+A client listing tools sees `tables` with an integer `guests` argument. With the sample lookup, a call with `{"guests": 6}` returns one time, `20:00`. A client negotiating MCP 2026-07-28 receives `["20:00"]` as structured content. Legacy clients receive `{"result":["20:00"]}`.
 
 ## Add tools to an existing server
 
-Register before connecting a transport. The host owns authentication, rate limiting, origin checks and any resources or prompts.
+Register before connecting the transport. The host handles authentication, rate limits, origin checks, resources and prompts.
 
-Call `server.register(existingMcpServer, { context })` on the adapter returned by `createMcpServer`. Use one SDK server per authorized scope. Visible tools are selected at registration and access is checked again on use. Rebuild on scope changes. Use unique names alongside native tools.
+```ts
+server.register(existingMcpServer, { context })
+```
 
-See [the registration tests](../../test/mcp-read.mjs).
+Use one SDK server per authorized scope. Registration selects visible tools and each call rechecks access. Rebuild on scope changes. Choose names distinct from the host's native tools.
+
+[Registration tests](../../test/mcp-read.mjs)
 
 ## Approve a change in the host
 
-Record the thread ID before asking the user. Share the [booking tools](drafts.md#from-a-question-to-a-confirmed-change), storage and version with the agent that recovers changes.
+Use the same [booking tools](drafts.md#from-a-question-to-a-confirmed-change), storage and version for MCP and recovery. Have the confirmation UI record the thread ID before it waits for the authenticated user.
 
 ```ts
 const tools = bookingTools
@@ -39,6 +57,11 @@ const server = createMcpServer({
 })
 ```
 
-After a disconnect, avoid a second tool call. To recover, call `await createAgent({ tools, storage, version }).thread({ id: threadId }).restore({ context })` with the same authorized owner.
+If the client disconnects, reopen that thread for the same owner. A new tool call would create another offer.
+
+```ts
+const actions = createAgent({ tools, storage, version })
+await actions.thread({ id: threadId }).restore({ context })
+```
 
 [Host approval and recovery](../concepts/approval.md#mcp) · [TypeScript reference](../api/@agent-inside.mcp.md#createmcpserver)

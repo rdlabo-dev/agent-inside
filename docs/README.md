@@ -1,14 +1,20 @@
 # Agent Inside
 
-Define a tool once. Call it from your app, use it in chat or expose it over MCP. [Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/).
+Give your app, its chat assistant and an MCP client access to the same function. Only in-app chat requires you to configure a model.
+
+[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) · [Run a TypeScript tool](typescript/README.md) · [Run a Python tool](python/README.md)
 
 ## Concepts
 
-[Motivation](concepts/motivation.md) · [Agent Harness](concepts/agent-loop.md) · [Standards](concepts/standards.md) · [Benchmarks](concepts/benchmarks.md)
+- [Motivation](concepts/motivation.md) — How reading wine labels led to an agent library.
+- [One Tool, Three Ways](concepts/tools.md) — What stays in your service and what a tool adds.
+- [Agent Harness](concepts/agent-loop.md) — Why a valid call can still be the wrong call.
+- [Standards](concepts/standards.md) — Which parts of your stack you can reuse.
+- [Benchmarks](concepts/benchmarks.md) — How to tell whether a review earns its cost.
 
 ## API
 
-| API | TypeScript | Python |
+| | TypeScript | Python |
 | --- | --- | --- |
 | Tool | [`tool`](typescript/README.md) | [`@tool`](python/README.md) |
 | Agent | [`createAgent`](typescript/agent.md) | [`Agent`](python/agent.md) |
@@ -18,23 +24,23 @@ Define a tool once. Call it from your app, use it in chat or expose it over MCP.
 
 ### Models and structured output
 
-[TypeScript](typescript/models.md) · [Python](python/models.md)
+Connect a model, pass files and request typed answers in [TypeScript](typescript/models.md) or [Python](python/models.md).
 
 ### Approval and recovery
 
-[Host guarantees](concepts/approval.md) · [Recovery](concepts/recovery.md) · [TypeScript](typescript/drafts.md) · [Python](python/drafts.md)
+[What the user approves](concepts/approval.md) · [TypeScript examples](typescript/drafts.md) · [Python examples](python/drafts.md) · [Recover a lost reply](concepts/recovery.md)
 
 ### HTTP
 
-[Fetch and ASGI handlers](guides/http.md)
+[Serve chat, approvals and recovery on one route](guides/http.md) with Fetch or ASGI.
 
 ### MCP and authorization
 
-[OAuth verification for TypeScript and Python](guides/authorization.md)
+[Verify callers and map them to app permissions](guides/authorization.md).
 
-## API Reference
+## SDK Reference
 
-[TypeScript](api/README.md) · [Python](api/python.md)
+Signatures and types for [TypeScript](api/README.md) and [Python](api/python.md).
 
 ## Examples
 
@@ -42,4 +48,4 @@ Define a tool once. Call it from your app, use it in chat or expose it over MCP.
 
 ## Upgrade to 0.3
 
-[TypeScript](typescript/migration.md) · [Python](python/migration.md)
+[TypeScript migration](typescript/migration.md) · [Python migration](python/migration.md)

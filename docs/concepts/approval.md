@@ -1,15 +1,18 @@
 # Approval
 
-A guest asks to change a reservation from two to four. Show the new guest count, total price, expiry and any warnings. Let the guest confirm or decline the displayed offer.
+A guest with a booking for two asks what dinner for four would cost. The [booking example](../../test/booking.ts) uses the same pricing function for a quote and for a change.
 
-The thread ID identifies the conversation. The action ID identifies this particular offer. Bind the decision to the ID shown on screen. Never load a newer ID when the guest clicks.
+| What happens | What the guest sees | Saved party size |
+| --- | --- | --- |
+| “What would four cost?” | A ¥20,000 estimate | 2 |
+| “Change my booking to four.” | An offer to review | 2 |
+| The guest confirms and the service commits | A receipt for the change | 4 |
 
-## What the host guarantees
+## What the user approves
 
-- Use a fresh, authenticated context for each call. Scope the store and service to the authorized guest and resource. An ID and a matching tool list cannot establish identity.
-- An action needs an exclusive thread lock, durable storage and a contract version. Change that version when the meaning of a stored operation changes. Each save must commit before it returns, even if a later step crashes. The SQLite fixtures separate the lock from the data transaction. Persist the action claim before dispatch.
-- Show the full interrupt, including warnings and expiry. The runtime sets a 15-minute deadline. Approval repeats the preview and compares revision, summary, changes and warnings. Changed terms require a fresh interrupt. A refusal closes the offer without dispatch.
-- The business service must check current authority and the expected revision and enforce uniqueness of the action ID atomically. A successful callback must mean a committed change. Return `{status: "version_conflict"}` only if the service has ruled out any effect. Other ambiguous failures must raise. Success values are checked against the action's output schema.
+Show the full preview, including the target, changes, warnings and expiry. The runtime gives the guest 15 minutes to decide. A refusal closes the offer without dispatch.
+
+The thread ID identifies the conversation. The action ID identifies **the offer on screen**. Send that ID with the decision. Looking up the latest offer when someone clicks could apply their decision to different terms.
 
 ## When a request is conditional
 
@@ -17,16 +20,25 @@ For “Cancel only if I get a full refund”, check the current refund in the pr
 
 ## When the price changes
 
-If the price rises before confirmation, the previous decision cannot authorize the new amount. Show the updated terms and wait for a fresh decision. A model verdict cannot approve the offer.
+Suppose the price rises while the confirmation screen is open. Approval runs the preview again and compares the revision, summary, changes and warnings. If the terms differ, show the new offer and wait for a fresh decision.
 
-Keep the service scoped to the original guest and booking even if the screen changes. If the response is lost, [recover the original operation](recovery.md) before offering another change.
+## What the host guarantees
+
+- **Access.** Rebuild authenticated context for each call. Scope the service and store to the original owner and booking, even if the current screen changes.
+- **Storage.** Provide an exclusive thread lock and durable storage. Each save must commit before it returns, including the claim recorded before dispatch. The SQLite examples separate the lock from the data transaction.
+- **Versioning.** Change the contract version when the meaning of a stored operation changes.
+- **Commit.** In one atomic operation, check current permissions, check the approved revision and enforce uniqueness of the action ID. Return success only after committing. The SDK validates the result against the output schema.
+
+Return `{status: "version_conflict"}` only when the service has ruled out any effect. Raise an error for an uncertain outcome and [check the original receipt](recovery.md).
+
+[TypeScript implementation](../typescript/drafts.md) · [Python implementation](../python/drafts.md)
 
 ## MCP
 
-The host records the thread ID before waiting, shows the full offer in a trusted UI and returns the authenticated user's decision. Never take approval from tool arguments or client elicitation alone. No model runs during confirmation. A decline returns a declined receipt. Only status and public receipt text cross MCP.
+Record the thread ID before waiting for a decision. Show the complete offer in a trusted app UI. Tool arguments and MCP elicitation alone cannot establish the authenticated user's approval.
 
-The server version identifies the stored contract. A mismatch returns `thread_conflict`. Resolve pending changes with the original version. After a disconnect, **do not repeat `tools/call`**. A new call creates a separate offer. Reopen the recorded thread and [check the receipt](recovery.md).
+No model runs during confirmation. A decline returns a declined receipt. Only status and public receipt text cross MCP for the decision.
+
+The server version identifies the stored contract. A mismatch returns `thread_conflict`. Resolve pending changes with the original version. After a disconnect, **do not repeat `tools/call`**. A new call creates a separate offer.
 
 [TypeScript server](../typescript/mcp.md#approve-a-change-in-the-host) · [Python server](../python/mcp.md#approve-a-change-in-the-host)
-
-[Developer guide](../README.md)
