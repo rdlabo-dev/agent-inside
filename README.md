@@ -66,7 +66,7 @@ import { createAgent, tool } from '@agent-inside/core';
 import { createMcpServer } from '@agent-inside/mcp';  // Optional
 import { z } from 'zod';
 
-const tables = tool({
+export const tables = tool({
   enabled: true,
   description: 'Find tables tonight',
   inputSchema: z.object({ guests: z.int().min(1) }),
@@ -75,17 +75,19 @@ const tables = tool({
 });
 const tools = { tables };
 
-// In your app
-console.log(await tables({ guests: 4 }));
+if (import.meta.main) {
+  // In your app
+  console.log(await tables({ guests: 4 }));
 
-// In chat
-const agent = createAgent({ model, tools });
-const result = await agent.run('A table for four tonight?');
-if (result.finishReason !== 'completed') throw new Error(result.finishReason);
-console.log(result.text);
+  // In chat
+  const agent = createAgent({ model, tools });
+  const result = await agent.run('A table for four tonight?');
+  if (result.finishReason !== 'completed') throw new Error(result.finishReason);
+  console.log(result.text);
+}
 
 // Over MCP
-const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
+export const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
 ```
 
 ### Python
@@ -106,15 +108,16 @@ def tables(guests: int) -> list[str]:
 
 tools = [tables]
 
-# In your app
-print(tables(4))
+if __name__ == "__main__":
+    # In your app
+    print(tables(4))
 
-# In chat
-agent = Agent(model, tools=tools)
-result = asyncio.run(agent.run("A table for four tonight?"))
-if result.finish_reason != "completed":
-    raise RuntimeError(result.finish_reason)
-print(result.text)
+    # In chat
+    agent = Agent(model, tools=tools)
+    result = asyncio.run(agent.run("A table for four tonight?"))
+    if result.finish_reason != "completed":
+        raise RuntimeError(result.finish_reason)
+    print(result.text)
 
 # Over MCP
 app = create_mcp_server(
