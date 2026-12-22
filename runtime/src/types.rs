@@ -68,6 +68,8 @@ pub(super) enum Status {
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Action {
     Pending {
+        #[serde(rename = "toolId")]
+        tool_id: String,
         id: String,
         question: String,
         call: Value,
@@ -75,6 +77,8 @@ pub(super) enum Action {
         expires: u64,
     },
     Claimed {
+        #[serde(rename = "toolId")]
+        tool_id: String,
         id: String,
         question: String,
         name: String,
@@ -97,11 +101,17 @@ pub(super) struct Row {
     pub(super) action: Option<Action>,
 }
 
+#[derive(Deserialize)]
+pub(super) struct ActionSpec {
+    pub(super) id: String,
+    pub(super) estimate: bool,
+}
+
 pub(super) struct Session {
     pub(super) row: Row,
     pub(super) question: String,
     // Each permitted action specifies whether its preview is visible in chat.
-    pub(super) actions: std::collections::BTreeMap<String, bool>,
+    pub(super) actions: std::collections::BTreeMap<String, ActionSpec>,
     pub(super) next_id: String,
 }
 

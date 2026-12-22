@@ -46,6 +46,8 @@ The function name becomes the tool name for chat and MCP.
 
 For records, a [TypedDict](../../test/tools.py) can expose available times and prices while excluding private notes.
 
+The SDK preserves Pydantic `Annotated` constraints, validators and serializers. Direct Python calls use parameter names and return validated Python values. Agent and MCP callers use the schema's input aliases and receive serialized results. Check existing annotations when upgrading, especially any validators or aliases that were previously ignored. Use side-effect-free validators and default factories. Approval can validate again when resuming.
+
 Keep the caller's `context` keyword-only. The SDK supplies it separately from model arguments.
 
 ## Context and permissions
@@ -104,6 +106,8 @@ async def submit(booking, guests, received_hash=None):
 3. Recheck access, target and current terms in your service before writing. The hash covers the tool ID and validated JSON input. Anyone can compute it. It proves neither consent nor freshness and cannot prevent replays.
 
 If the change handler returns `{"status":"version_conflict"}`, the direct call returns only `{"status":"not_executed"}`. Refresh the record and ask for a new decision. The success schema applies only to completed writes.
+
+Every preview must return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object. Optional `warnings` are strings in an array. The serialized preview is limited to 16 KiB. Invalid previews cannot issue a hash.
 
 Preview mode uses the same normalized JSON input for the hash, preview and execution. Use string keys and explicit arrays when order matters. Keep the same SDK on both requests.
 

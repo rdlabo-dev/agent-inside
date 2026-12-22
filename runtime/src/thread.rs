@@ -1,10 +1,16 @@
-use super::types::{Action, Row, Session, Status, Terms};
+use super::types::{Action, ActionSpec, Row, Session, Status, Terms};
 use super::{LIMIT, Phase, Turn, call_name};
 use serde_json::{Value, json};
 
 const APPROVAL_MS: u64 = 15 * 60 * 1000;
 
 impl Terms {
+    fn valid(&self) -> bool {
+        !self.revision.trim().is_empty()
+            && !self.summary.trim().is_empty()
+            && !self.changes.is_empty()
+    }
+
     fn public(&self) -> Value {
         let mut result = json!(self);
         result.as_object_mut().unwrap().remove("revision");
@@ -18,6 +24,15 @@ impl Terms {
     }
 }
 
+pub(super) fn public_preview(input: &str) -> Option<String> {
+    let raw: Value = serde_json::from_str(input).ok()?;
+    if raw.to_string().len() > LIMIT {
+        return None;
+    }
+    let terms: Terms = serde_json::from_value(raw).ok()?;
+    terms.valid().then(|| terms.public().to_string())
+}
+
 fn conflict() -> Value {
     json!({"stop":"thread_conflict"})
 }
@@ -28,7 +43,7 @@ impl Session {
         let mut tools: Vec<String> = serde_json::from_value(input.get_mut("tools")?.take()).ok()?;
         // Compare membership independently of host registration order and string collation.
         tools.sort_unstable();
-        let actions: std::collections::BTreeMap<String, bool> =
+        let actions: std::collections::BTreeMap<String, ActionSpec> =
             serde_json::from_value(input.get_mut("actions")?.take()).ok()?;
         let version = input["version"].as_str().map(str::to_owned);
         if !actions.is_empty() && version.as_deref().is_none_or(|v| v.trim().is_empty()) {
@@ -54,6 +69,19 @@ impl Session {
                 {
                     return None;
                 }
+                // A registered name can be rebound between deployments.
+                let binding = match &saved.action {
+                    Some(Action::Pending { call, tool_id, .. }) => {
+                        Some((call_name(call)?, tool_id))
+                    }
+                    Some(Action::Claimed { name, tool_id, .. }) => Some((name.as_str(), tool_id)),
+                    _ => None,
+                };
+                if let Some((name, tool_id)) = binding
+                    && actions.get(name)?.id != *tool_id
+                {
+                    return None;
+                }
                 saved.tools.sort_unstable();
                 if saved.id != id || saved.tools != tools || saved.version != version {
                     return None;
@@ -76,7 +104,7 @@ impl Session {
 
     pub(super) fn preview_target<'a>(&self, name: &'a str) -> Option<&'a str> {
         name.strip_prefix(super::catalog::PREFIX)
-            .filter(|n| self.actions.get(*n) == Some(&true))
+            .filter(|n| self.actions.get(*n).is_some_and(|spec| spec.estimate))
     }
 
     // Ordinary reads already passed review. Estimates and ungrounded replies
@@ -279,10 +307,7 @@ impl Turn {
         let Some(now) = input["now"].as_u64() else {
             return conflict();
         };
-        if terms.revision.trim().is_empty()
-            || terms.summary.trim().is_empty()
-            || terms.changes.is_empty()
-        {
+        if !terms.valid() {
             return conflict();
         }
         if quote_only {
@@ -310,6 +335,7 @@ impl Turn {
                     expires: *expires,
                 };
                 s.row.action = Some(Action::Claimed {
+                    tool_id: s.actions[&name].id.clone(),
                     id: id.clone(),
                     question: question.clone(),
                     name,
@@ -320,6 +346,7 @@ impl Turn {
         let expires = now + APPROVAL_MS;
         let interrupt = terms.interrupt(expires);
         s.row.action = Some(Action::Pending {
+            tool_id: s.actions[call_name(&call).unwrap()].id.clone(),
             id: s.next_id.clone(),
             question: std::mem::take(&mut s.question),
             call,
@@ -370,7 +397,7 @@ impl Turn {
 mod tests {
     use super::*;
     fn request() -> Value {
-        json!({"id":"thread","fresh":true,"version":"1","nextId":"one","question":"Change seats","tools":["book"],"actions":{"book":false},"op":"run","now":10})
+        json!({"id":"thread","fresh":true,"version":"1","nextId":"one","question":"Change seats","tools":["book"],"actions":{"book":{"id":"booking.update","estimate":false}},"op":"run","now":10})
     }
     fn terms() -> Value {
         json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4}},"warnings":["fee"],"private":"hidden"})
@@ -468,6 +495,28 @@ mod tests {
         open["nextId"] = json!("two");
         open["decision"] = json!({"approved":true,"actionId":"one"});
         open
+    }
+
+    #[test]
+    fn changed_or_missing_tool_identity_blocks_approval_and_receipt_lookup() {
+        let open = pending();
+        let mut turn = Turn::new();
+        turn.advance(open.clone());
+        let mut claimed = open.clone();
+        claimed["saved"] = turn.advance(json!({"terms":terms(),"now":11}))["save"].take();
+        claimed["op"] = json!("restore");
+        claimed.as_object_mut().unwrap().remove("decision");
+        assert_eq!(Turn::new().advance(claimed.clone())["lookup"], "book");
+        for mut request in [open, claimed] {
+            request["actions"]["book"]["id"] = json!("other");
+            assert_eq!(Turn::new().advance(request.clone()), conflict());
+            request["actions"]["book"]["id"] = json!("booking.update");
+            request["saved"]["action"]
+                .as_object_mut()
+                .unwrap()
+                .remove("toolId");
+            assert_eq!(Turn::new().advance(request), conflict());
+        }
     }
 
     #[test]

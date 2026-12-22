@@ -3,10 +3,9 @@ import json
 from copy import deepcopy
 from functools import wraps
 from inspect import Parameter, isawaitable, signature
-from typing import Annotated, get_type_hints
+from typing import get_type_hints
 
-from pydantic import ConfigDict, Field, TypeAdapter, create_model
-from pydantic.fields import FieldInfo
+from pydantic import ConfigDict, TypeAdapter, create_model
 
 from ._callbacks import resolve
 
@@ -40,8 +39,7 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
         raise TypeError("Expected a tool id")
 
     def decorate(fn):
-        hints = get_type_hints(fn)
-        annotated = get_type_hints(fn, include_extras=True)
+        hints = get_type_hints(fn, include_extras=True)
         if "return" not in hints:
             raise TypeError(f"{fn.__name__} needs a return annotation for its output schema")
         fields = {}
@@ -57,20 +55,7 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
                 continue
             if param.kind not in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.KEYWORD_ONLY):
                 raise TypeError("Expected named arguments")
-            hint = hints[name]
-            # Preserve descriptions without activating previously ignored validators or aliases.
-            for meta in getattr(annotated[name], "__metadata__", ()):
-                if not isinstance(meta, FieldInfo):
-                    continue
-                extra = meta.json_schema_extra
-                header = (
-                    {"x-mcp-header": extra["x-mcp-header"]}
-                    if isinstance(extra, dict) and "x-mcp-header" in extra
-                    else None
-                )
-                if meta.description or header:
-                    hint = Annotated[hint, Field(description=meta.description, json_schema_extra=header)]
-            fields[name] = (hint, ... if param.default is Parameter.empty else param.default)
+            fields[name] = hints[name] if param.default is Parameter.empty else (hints[name], param.default)
         inputs = create_model(
             fn.__name__, __config__=ConfigDict(strict=True, extra="forbid", validate_default=True), **fields
         )
@@ -89,8 +74,14 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
         async def finish(value, context):
             return validate(await value, context)
 
-        def arguments(args):
-            data = inputs.model_validate(args)
+        def direct_context(kwargs):
+            default = params["context"].default if "context" in params else None
+            if default is Parameter.empty and "context" not in kwargs:
+                raise TypeError("Missing required context")
+            return kwargs.pop("context", default)
+
+        def arguments(args, *, direct=False):
+            data = inputs.model_validate(args, by_name=True, by_alias=False) if direct else inputs.model_validate(args)
             return {name: getattr(data, name) for name in fields}
 
         def execute(values, context):
@@ -117,7 +108,7 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
 
             def completed(result):
                 output = outputs.validate_python(result, strict=True)
-                return {"status": "completed", "result": outputs.dump_python(output, mode="json")}
+                return {"status": "completed", "result": outputs.dump_python(output, mode="json", by_alias=True)}
 
             async def lookup(*, context, action_id):
                 receipt = await resolve(reconcile(context=context, action_id=action_id))
@@ -146,12 +137,12 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
             async def action(*args, preview=False, hash=None, **kwargs):
                 if type(preview) is not bool or (hash is not None and (not preview or not isinstance(hash, str))):
                     raise TypeError("Expected preview=True with a hash")
-                context = kwargs.pop("context", None)
+                context = direct_context(kwargs)
                 if not allowed(context):
                     raise PermissionError("Access denied")
                 if "action_id" in kwargs or "revision" in kwargs:
                     raise TypeError("Reserved action parameters")
-                values = arguments(sig.bind_partial(*args, **kwargs).arguments)
+                values = arguments(sig.bind_partial(*args, **kwargs).arguments, direct=True)
                 if preview:
                     if not allowed(context):
                         raise PermissionError("Access denied")
@@ -162,10 +153,12 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
                         terms = await resolve(quote(**values, context=context))
                         if not allowed(context):
                             raise PermissionError("Access denied")
-                        public = {key: terms[key] for key in ("summary", "changes")}
-                        if "warnings" in terms:
-                            public["warnings"] = terms["warnings"]
-                        return {"preview": public, "hash": expected}
+                        from ._turn import Turn
+
+                        public = Turn.public_preview(json.dumps(terms, allow_nan=False, ensure_ascii=False))
+                        if public is None:
+                            raise ValueError("Invalid preview")
+                        return {"preview": json.loads(public), "hash": expected}
                 return await resolve(execute(values, context))
 
             action.__name__ = fn.__name__
@@ -177,15 +170,13 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
 
         @wraps(fn)
         def call(*args, **kwargs):
-            context = kwargs.pop("context", None) if "context" not in params else None
-            bound = sig.bind(*args, **kwargs)
-            bound.apply_defaults()
-            context = bound.arguments.pop("context", context)
-            return execute(arguments(bound.arguments), context)
+            context = direct_context(kwargs)
+            bound = sig.bind_partial(*args, **kwargs)
+            return execute(arguments(bound.arguments, direct=True), context)
 
         async def invoke(args, context):
             result = await resolve(execute(arguments(args), context))
-            return outputs.dump_python(result, mode="json")
+            return outputs.dump_python(result, mode="json", by_alias=True)
 
         call._invoke = invoke
         return register(call)

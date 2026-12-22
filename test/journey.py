@@ -169,7 +169,8 @@ for sdk, command, decision_host in [
                 request("lost", thread, button, code=86)
                 print(sdk, "claimed bytes", size())
                 snapshot = json.loads(saved())
-                assert set(snapshot["action"]) == {"state", "id", "question", "name"}
+                assert set(snapshot["action"]) == {"state", "id", "question", "name", "toolId"}
+                assert snapshot["action"]["toolId"] == "booking.update"
                 assert snapshot["action"]["state"] == "claimed"
                 assert request("restore-revoked", thread) == "thread_conflict"
                 assert request("restore", thread) == "completed"

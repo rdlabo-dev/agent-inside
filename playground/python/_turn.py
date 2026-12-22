@@ -7,6 +7,7 @@ class Turn:
     accepts_files = staticmethod(wasm.Turn.accepts_files)
     catalog = staticmethod(wasm.Turn.catalog)
     direct_catalog = staticmethod(wasm.Turn.direct_catalog)
+    public_preview = staticmethod(wasm.Turn.public_preview)
     review_context = staticmethod(wasm.Turn.review_context)
     describe = staticmethod(wasm.Turn.describe)
 

@@ -322,7 +322,11 @@ class Agent:
                 (call,) = value["calls"]
                 # Validators can mutate nested values. Rust and the reviewer need the original proposal.
                 parsed = visible[call["name"]].inputs.model_validate(deepcopy(call["args"]))
-                fields = [key for key, raw in call["args"].items() if getattr(parsed, key, None) == raw]
+                fields = []
+                for name, field in type(parsed).model_fields.items():
+                    key = field.validation_alias or name
+                    if isinstance(key, str) and key in call["args"] and getattr(parsed, name) == call["args"][key]:
+                        fields.append(key)
                 return {"calls": [{"name": call["name"], "args": call["args"]}], "fields": fields}, parsed
             except (ValueError, TypeError, KeyError):
                 return None, None
@@ -362,7 +366,9 @@ class _Thread:
             names = self._agent._names(context)
             opening = {
                 **operation,
-                "actions": {n: self._agent.actions[n].in_chat for n in names if n in self._agent.actions},
+                "actions": {
+                    n: {"id": fn.id, "estimate": fn.in_chat} for n, fn in self._agent.actions.items() if n in names
+                },
                 "version": self._agent.version,
                 "now": now(),
                 "nextId": str(uuid4()),
