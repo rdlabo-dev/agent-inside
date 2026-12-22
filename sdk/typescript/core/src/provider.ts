@@ -43,13 +43,25 @@ function inputSchema(tool: ModelTool) {
   return jsonSchema(tool.inputSchema, 'input') as JSONSchema7;
 }
 
-function reviewDescription(visible: Catalog, name: string, fields?: string[]) {
+function reviewDescription(
+  visible: Catalog,
+  name: string,
+  { fields, sources }: Extract<Inference, { review: string }>,
+) {
   const tool = visible.get(name)!;
   const reads = tool.read ? [...visible].filter(([, entry]) => entry.read) : [];
   const facts = {
     fields,
     input: inputSchema(tool),
-    reads: reads.length > 1 ? reads.map(([id, entry]) => [id, inputSchema(entry), entry.outputSchema()]) : [],
+    reads:
+      reads.length > 1
+        ? reads.map(([id, entry]) => [
+            id,
+            inputSchema(entry),
+            entry.outputSchema(),
+            sources ? entry.description : undefined,
+          ])
+        : [],
   };
   return tool.description + loadTurn().review_context(JSON.stringify(facts));
 }
@@ -75,7 +87,7 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
               history: cmd.history,
               proposal: cmd.proposal,
               description:
-                'name' in cmd.proposal ? reviewDescription(visible, cmd.proposal.name, cmd.fields) : 'Proposed answer',
+                'name' in cmd.proposal ? reviewDescription(visible, cmd.proposal.name, cmd) : 'Proposed answer',
             }) + (cmd.verdictRequest && 'doGenerate' in reviewer ? `\n${cmd.verdictRequest}` : ''),
             [],
           )

@@ -68,6 +68,7 @@ async def check(case):
             if name == "party":
                 assert '[["guests"]]' in review["description"]
                 assert "tables" in review["description"] and "totalJPY" in review["description"]
+                assert "Warehouse stock only" in review["description"]
                 assert "booking" not in review["description"]
             if name == "page":
                 assert "Opaque page token" in review["description"]

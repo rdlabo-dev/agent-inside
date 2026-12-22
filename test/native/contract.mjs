@@ -79,9 +79,13 @@ assert.deepEqual(replay({ ...retry, op: 'restore' }, { status: 'unknown' }), [
 ]);
 
 const estimate = { name: 'preview_book', args: call.args };
+const withEstimate = { ...open, tools: ['book', 'preview_book'], actions: { book: true } };
+const [, estimateReview] = replay(withEstimate, { calls: [{ name: estimate.name, args: {} }] });
+assert.ok(estimateReview.criteria.arguments);
+assert.ok(!estimateReview.sources);
 const [, , , evidence] = replay(
   {
-    open: { ...open, tools: ['book', 'preview_book'], actions: { book: true } },
+    open: withEstimate,
     guidance: { prior: [['Q', 'A']], ephemeral: { guests: 4 } },
   },
   { calls: [estimate] },
@@ -123,7 +127,17 @@ assert.deepEqual(corrected.at(-1).preview, revised);
 const lookup = { calls: [{ name: 'availability', args: {} }] };
 const withLookup = { ...open, tools: ['book', 'availability'] };
 const readRetry = replay(withLookup, lookup, 'intent', lookup, 'intent', lookup);
+assert.deepEqual(Object.keys(readRetry[1].criteria).sort(), ['accept', 'intent']);
+assert.equal(readRetry[1].sources, true);
 assert.deepEqual(readRetry[3].proposal, lookup.calls[0]);
 assert.equal(readRetry.at(-1).answerOnly, true);
+for (const call of [
+  { name: 'book', args: {} },
+  { name: 'availability', args: { guests: 2 } },
+]) {
+  const [, review] = replay(withLookup, { calls: [call], fields: [] });
+  assert.ok(!review.sources);
+  assert.ok(review.criteria.arguments);
+}
 const reconsidered = replay(withLookup, proposal, 'intent', lookup, 'accept', { result: { available: 4 } }, proposal);
 assert.deepEqual(reconsidered.at(-1).proposal, call);

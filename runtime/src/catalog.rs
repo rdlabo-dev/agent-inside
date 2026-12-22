@@ -94,6 +94,14 @@ pub(super) fn review_context(input: &str) -> String {
             signatures.push(json!([read[0], keys(&read[1]), shape]));
         }
         let summary = format!("\nReads [name,input,output]: {}", Value::Array(signatures));
+        // Include descriptions as a set, without displacing the schema summary.
+        if reads.iter().all(|read| read[3].is_string()) {
+            let sources: Vec<_> = reads.iter().map(|r| (&r[0], &r[3])).collect();
+            let descriptions = format!("\nAvailable sources: {}", json!(sources));
+            if extra.len() + descriptions.len() + summary.len() <= 4096 {
+                extra.push_str(&descriptions);
+            }
+        }
         if extra.len() + summary.len() <= 4096 {
             extra.push_str(&summary);
         }

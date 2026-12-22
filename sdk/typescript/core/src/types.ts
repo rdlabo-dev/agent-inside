@@ -172,6 +172,7 @@ export type Inference = (
       agentBrief?: string;
       verdictRequest?: string;
       fields?: string[];
+      sources?: boolean;
       history: Entry[];
       criteria: Record<string, string>;
       proposal: Call | { answer: string };

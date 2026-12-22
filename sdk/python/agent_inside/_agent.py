@@ -269,11 +269,18 @@ class Agent:
                 if name not in visible:
                     raise PermissionError("Access denied")
                 reads = [key for key in visible if self._catalog[key]["source"] not in self.actions]
-                facts = {"fields": cmd["fields"], "input": visible[name].inputs.model_json_schema(), "reads": []}
+                facts = {"fields": cmd.get("fields"), "input": visible[name].inputs.model_json_schema(), "reads": []}
                 if name in reads and len(reads) > 1:
                     for key in reads:
                         spec = self._spec(key, visible[key])
-                        facts["reads"].append([key, spec["inputSchema"], spec["outputSchema"]])
+                        facts["reads"].append(
+                            [
+                                key,
+                                spec["inputSchema"],
+                                spec["outputSchema"],
+                                spec["description"] if cmd.get("sources") else None,
+                            ]
+                        )
                 description = self._catalog[name]["description"] + Turn.review_context(json.dumps(facts))
             options = {"system": cmd["review"]}
             brief = cmd.get("agentBrief")
