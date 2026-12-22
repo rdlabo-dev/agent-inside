@@ -121,13 +121,9 @@ const revised = { ...call, args: { guests: 2 } };
 const corrected = replay(open, proposal, 'arguments', { calls: [revised] }, 'accept');
 assert.deepEqual(corrected.at(-1).preview, revised);
 const lookup = { calls: [{ name: 'availability', args: {} }] };
-const reconsidered = replay(
-  { ...open, tools: ['book', 'availability'] },
-  proposal,
-  'intent',
-  lookup,
-  'accept',
-  { result: { available: 4 } },
-  proposal,
-);
+const withLookup = { ...open, tools: ['book', 'availability'] };
+const readRetry = replay(withLookup, lookup, 'intent', lookup, 'intent', lookup);
+assert.deepEqual(readRetry[3].proposal, lookup.calls[0]);
+assert.equal(readRetry.at(-1).answerOnly, true);
+const reconsidered = replay(withLookup, proposal, 'intent', lookup, 'accept', { result: { available: 4 } }, proposal);
 assert.deepEqual(reconsidered.at(-1).proposal, call);
