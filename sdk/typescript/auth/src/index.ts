@@ -42,13 +42,11 @@ export function protectMcp(
         bearer_methods_supported: ['header'],
       });
     if (url.href !== resource.href) return new Response(null, { status: 404 });
-    const header = request.headers.get('authorization');
+    // RFC 6750 allows multiple spaces. The SDK splits on a single space.
+    const bearer = request.headers.get('authorization')?.match(/^Bearer +([A-Za-z0-9._~+/-]+=*)$/i)?.[1];
     let identity;
     try {
-      const { token, ...claims } = await verifyBearerToken(
-        header && /^Bearer [A-Za-z0-9._~+/-]+=*$/i.test(header) ? header : null,
-        options,
-      );
+      const { token, ...claims } = await verifyBearerToken(bearer ? `Bearer ${bearer}` : null, options);
       identity = claims;
     } catch (error) {
       return bearerAuthChallengeResponse(error, options);

@@ -1,12 +1,26 @@
 import json
+import re
 
 from mcp import MCPError, types
 from mcp.server import Server
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.shared.inbound import find_invalid_x_mcp_header, x_mcp_header_map
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
 from . import Agent
 from ._callbacks import resolve
+
+
+class _BearerVerifier:
+    def __init__(self, verifier):
+        self.verifier = verifier
+
+    async def verify_token(self, token):
+        # MCP 2.4 consumes exactly one of the spaces permitted by RFC 6750.
+        token = token.lstrip(" ")
+        if not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token):
+            return None
+        return await self.verifier.verify_token(token)
 
 
 def create_mcp_server(
@@ -20,12 +34,12 @@ def create_mcp_server(
             for url in (auth.issuer_url, auth.resource_server_url)
         ):
             raise ValueError("Expected HTTPS OAuth URLs")
-    server = Server(name, version=version, get_tool_input_schema=lambda name: {})
+    server = Server(name, version=version)
     register_tools(server, tools=tools, context=context, storage=storage, approve=approve)
     return server.streamable_http_app(
         streamable_http_path=(auth.resource_server_url.path or "/") if auth else "/mcp",
         auth=auth,
-        token_verifier=token_verifier,
+        token_verifier=_BearerVerifier(token_verifier) if token_verifier is not None else None,
         stateless_http=True,
         json_response=True,
         json_cancel_on_disconnect=True,
@@ -44,9 +58,15 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
     if actions and (not callable(approve) or storage is None):
         raise ValueError("MCP actions need storage and host approval")
     agent = Agent(tools=tools, storage=storage, version=server.version) if actions else None
+    inputs = {}
     for key, fn in catalog.items():
         if fn.enabled is None:
             raise ValueError(f"Declare enabled on MCP tool: {key}")
+        schema = inputs[key] = fn.inputs.model_json_schema()
+        if reason := find_invalid_x_mcp_header(schema):
+            raise ValueError(f"Invalid x-mcp-header for {key}: {reason}")
+        if server.get_tool_input_schema is not None and x_mcp_header_map(schema):
+            raise ValueError(f"Remove get_tool_input_schema to validate x-mcp-header for {key}")
 
     async def access(ctx):
         return await resolve(context(ctx.request)) if context else None
@@ -54,7 +74,15 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
     def legacy(ctx, schema):
         return ctx.protocol_version not in MODERN_PROTOCOL_VERSIONS and schema.get("type") != "object"
 
+    def request_state(ctx):
+        return getattr(ctx.request, "state", None) if ctx.protocol_version in MODERN_PROTOCOL_VERSIONS else None
+
     async def list_tools(ctx, params):
+        # MCP 2.4 can ask for a scoped listing before dispatching tools/call.
+        # If that lookup fails the SDK skips header checks. Do not proceed in that case.
+        state = request_state(ctx)
+        if state is not None:
+            state.agent_inside_listing = {}
         host = await access(ctx)
         offered = []
         for key, fn in catalog.items():
@@ -70,20 +98,32 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
                 else fn.outputs.json_schema(mode="serialization")
             )
             if legacy(ctx, schema):
-                schema = {"type": "object", "properties": {"result": schema}, "required": ["result"]}
+                # Preserve the document root for local references inside the legacy envelope.
+                root = {key: schema.pop(key) for key in ("$schema", "$id", "$defs") if key in schema}
+                schema = {**root, "type": "object", "properties": {"result": schema}, "required": ["result"]}
             offered.append(
                 types.Tool(
                     name=key,
                     description=fn.__doc__,
-                    input_schema=fn.inputs.model_json_schema(),
+                    input_schema=inputs[key],
                     output_schema=schema,
                     annotations=types.ToolAnnotations(read_only_hint=key not in actions),
                 )
             )
-        return types.ListToolsResult(tools=offered)
+        listing = types.ListToolsResult(tools=offered)
+        if state is not None:
+            state.agent_inside_listing = {entry.name: host for entry in offered}
+        return listing
 
     async def call_tool(ctx, params):
-        host = await access(ctx)
+        state = request_state(ctx)
+        if hasattr(state, "agent_inside_listing"):
+            listing = state.agent_inside_listing
+            if params.name not in listing:
+                raise MCPError(types.INVALID_PARAMS, "Unknown tool")
+            host = listing[params.name]
+        else:
+            host = await access(ctx)
         fn = catalog.get(params.name)
         if fn is None or not fn._allowed(host):
             raise MCPError(types.INVALID_PARAMS, "Unknown tool")
@@ -113,6 +153,15 @@ def register_tools(server: Server, *, tools, context=None, storage=None, approve
             message = "Check the original change in the app. Do not retry." if params.name in actions else "Tool failed"
             return types.CallToolResult(is_error=True, content=[types.TextContent(type="text", text=message)])
 
+    # MCP 2.4 drops explicit None during result serialization. Every successful
+    # read here supplies structured content, including JSON null on modern clients.
+    async def preserve_null(ctx, call_next):
+        result = await call_next(ctx)
+        if ctx.method == "tools/call" and result.get("resultType") == "complete" and not result.get("isError"):
+            result.setdefault("structuredContent", None)
+        return result
+
+    server.middleware.append(preserve_null)
     server.add_request_handler("tools/list", types.PaginatedRequestParams, list_tools)
     server.add_request_handler("tools/call", types.CallToolRequestParams, call_tool)
     return server

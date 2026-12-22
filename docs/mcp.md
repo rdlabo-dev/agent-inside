@@ -77,3 +77,5 @@ Register before connecting a transport. The host owns authentication, rate limit
 - Python — Import `register_tools` from `agent_inside.mcp`. Call `register_tools(server, tools=tools, context=resolve_guest)` on a low-level SDK Server. The callback receives the request, which may be absent on a local transport. The adapter takes ownership of both tool handlers and rejects a server already handling tools. For actions supply `storage` and `approve` as above and set the server version to the contract version.
 
 See the [TypeScript](../test/mcp-read.mjs) and [Python](../test/mcp_read.py) examples for registration alongside existing server features.
+
+For Python tools with `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset. The MCP SDK checks the request against the caller's visible tools. A custom lookup would override that check.

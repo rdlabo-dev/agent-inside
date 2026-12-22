@@ -42,7 +42,9 @@ async def main():
             if "tools" in body:
                 fn = body["tools"][0]["functionDeclarations"][0]
                 assert fn["name"] == "tables" and "totalJPY" in fn["description"]
-                assert "inlineData" in str(body) and "responseJsonSchema" in str(body)
+                config = body["generationConfig"]
+                assert config["responseMimeType"] == "application/json"
+                assert config["responseJsonSchema"]["properties"]["total"]["type"] == "integer"
                 part = (
                     dict(text='{"total":20000}')
                     if "20000" in str(body)
@@ -54,6 +56,13 @@ async def main():
             candidate = dict(content=dict(role="model", parts=[part]), finishReason="STOP")
             return httpx2.Response(200, json=dict(candidates=[candidate], usageMetadata=dict(totalTokenCount=3)))
         assert path == "/custom/chat/completions" and body["model"] == "gpt-4.1"
+        if "response_format" in body:
+            fmt = body["response_format"]
+            assert fmt["type"] == "json_schema"
+            assert fmt["json_schema"]["schema"]["properties"]["total"]["type"] == "integer"
+            assert body["messages"][-1]["content"][-1]["type"] == "image_url"
+            message = dict(role="assistant", content='{"total":20000}')
+            return httpx2.Response(200, json=dict(choices=[dict(message=message)], usage=dict(total_tokens=3)))
         message = dict(role="assistant", content="accept")
         if body.get("tools"):
             if any(m["role"] == "tool" for m in body["messages"]):
@@ -79,6 +88,8 @@ async def main():
         openai = create_openai(client)
         google = create_google(gemini)
         model = openai("gpt-4.1")
+        answer = await Agent(model=model).run("Price?", files=[("image/png", b"photo")], output=Price)
+        assert answer.output == {"total": 20000}
         flash = google("gemini-2.5-flash")
         judge = google.decision_model("gemini-decision-2")
         flags = {}

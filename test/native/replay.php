@@ -5,6 +5,9 @@ assert($abi->turn_allows(0, 0, NAN, NAN));
 $turn = $abi->turn_open();
 try {
     assert($abi->turn_media_type($turn, 'Audio/WAV', 9) === 'audio/wav');
+    assert($abi->turn_stream('*/*', 3) === 0);
+    assert($abi->turn_stream('text/event-stream', 17) === 1);
+    assert($abi->turn_stream('text/plain', 10) === -1);
     assert(!$abi->turn_accepts_files(true, true, false));
     assert($abi->turn_usage(2, 3) === 5.0);
     assert(is_nan($abi->turn_usage(NAN, 1)));

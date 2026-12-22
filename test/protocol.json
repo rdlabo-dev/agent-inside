@@ -1,0 +1,44 @@
+{
+  "http": [
+    ["POST", "application/json; charset=utf-8, text/plain", null, 415, null],
+    ["POST", "application/json; profile=\"a,b\"", null, 200, "application/json"],
+    ["POST", "application/json", "", 406, null],
+    ["POST", "application/json", "application/json;q=0, */*;q=1, text/*;q=0", 406, null],
+    ["POST", "application/json", "text/event-stream;profile=foo, text/event-stream;q=0, application/json;q=0.5", 200, "application/json"],
+    ["POST", "application/json", "text/event-stream;profile=\"x;q=1;z\", application/json;q=0.5", 200, "application/json"],
+    ["GET", null, null, 405, null],
+    ["POST", "text/plain", null, 415, null],
+    ["POST", "Application/JSON; charset=utf-8", null, 200, "application/json"],
+    ["POST", "application/json", "*/*", 200, "application/json"],
+    ["POST", "application/json", "text/event-stream, */*", 200, "text/event-stream"],
+    ["POST", "application/json", "text/html;profile=\"a,text/event-stream,b\", application/json", 200, "application/json"],
+    ["POST", "application/json", "application/json, text/event-stream;q=0", 200, "application/json"],
+    ["POST", "application/json", "text/event-stream;q=0.3, application/json;q=0.8", 200, "application/json"],
+    ["POST", "application/json", "TEXT/EVENT-STREAM;Q=1, application/json;q=0.3", 200, "text/event-stream"],
+    ["POST", "application/json", "text/*, application/json;q=0", 200, "text/event-stream"],
+    ["POST", "application/json", "*/*;q=0.7, text/event-stream;q=0", 200, "application/json"],
+    ["POST", "application/json", "text/event-stream;q=0, application/json;q=0", 406, null]
+  ],
+  "results": {"listing": [{"name":"tea"}], "optional": null},
+  "request": {
+    "headers": {
+      "content-type": "application/json",
+      "accept": "application/json, text/event-stream",
+      "MCP-Protocol-Version": "2026-07-28",
+      "Mcp-Method": "tools/call",
+      "Mcp-Name": "region"
+    },
+    "body": {
+      "jsonrpc": "2.0", "method": "tools/call", "id": 1,
+      "params": {
+        "name": "region", "arguments": {"name": "East"},
+        "_meta": {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientInfo": {"name": "demo", "version": "1"},
+          "io.modelcontextprotocol/clientCapabilities": {}
+        }
+      }
+    }
+  },
+  "headers": [[null,400], ["West",400], ["East",200]]
+}

@@ -18,6 +18,7 @@ metadata = "https://demo.test/.well-known/oauth-protected-resource/api/mcp"
 
 class Verifier:
     async def verify_token(self, token):
+        assert token and " " not in token
         return AccessToken(
             token=token,
             client_id="app",
@@ -90,10 +91,17 @@ async def main():
     )
     async with app.router.lifespan_context(app), httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
         assert (await http.get(metadata)).json()["resource"] == resource
-        for token, status in [("", 401), ("other", 401), ("limited", 403), ("expired", 401)]:
+        for token, status in [
+            ("", 401),
+            ("other", 401),
+            ("limited", 403),
+            ("  limited", 403),
+            ("wrong token", 401),
+            ("expired", 401),
+        ]:
             reply = await http.post(resource, headers={"authorization": "Bearer " + token} if token else {}, json={})
             assert reply.status_code == status and metadata in reply.headers["www-authenticate"], reply
-        http.headers["authorization"] = "Bearer valid"
+        http.headers["authorization"] = "Bearer   valid"
         async with Client(streamable_http_client(resource, http_client=http), mode="2026-07-28") as client:
             assert (await client.call_tool("update", {"guests": 4, "approved": True})).is_error
             assert not calls

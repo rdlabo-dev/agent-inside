@@ -1,4 +1,5 @@
 mod catalog;
+mod http;
 mod thread;
 mod types;
 
@@ -63,6 +64,10 @@ impl Turn {
 
     // Hosts choose allowed formats, sizes and counts. Only the MIME essence crosses providers.
     pub fn media_type(raw: &str) -> Option<String> {
+        // A combined Content-Type field must still describe a single media type.
+        if http::values(raw).nth(1).is_some() {
+            return None;
+        }
         let media = raw.split(';').next()?.trim();
         let (kind, subtype) = media.split_once('/')?;
         let token = |s: &str| {
@@ -71,6 +76,10 @@ impl Turn {
                     .all(|c| c.is_ascii_alphanumeric() || b"!#$%&'+-.^_~|`".contains(&c))
         };
         (token(kind) && token(subtype)).then(|| media.to_ascii_lowercase())
+    }
+
+    pub fn stream(accept: &str) -> Option<bool> {
+        http::stream(accept)
     }
 
     pub fn accepts_files(text_only: bool, has_tools: bool, reviewing: bool) -> bool {

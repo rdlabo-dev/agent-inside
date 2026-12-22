@@ -2,6 +2,7 @@ import turn_wasm as wasm
 
 
 class Turn:
+    stream = staticmethod(wasm.Turn.stream)
     media_type = staticmethod(wasm.Turn.media_type)
     accepts_files = staticmethod(wasm.Turn.accepts_files)
     catalog = staticmethod(wasm.Turn.catalog)

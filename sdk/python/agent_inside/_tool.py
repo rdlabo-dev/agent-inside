@@ -43,8 +43,16 @@ def tool(*, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
             hint = hints[name]
             # Preserve descriptions without activating previously ignored validators or aliases.
             for meta in getattr(annotated[name], "__metadata__", ()):
-                if isinstance(meta, FieldInfo) and meta.description:
-                    hint = Annotated[hint, Field(description=meta.description)]
+                if not isinstance(meta, FieldInfo):
+                    continue
+                extra = meta.json_schema_extra
+                header = (
+                    {"x-mcp-header": extra["x-mcp-header"]}
+                    if isinstance(extra, dict) and "x-mcp-header" in extra
+                    else None
+                )
+                if meta.description or header:
+                    hint = Annotated[hint, Field(description=meta.description, json_schema_extra=header)]
             fields[name] = (hint, ... if param.default is Parameter.empty else param.default)
         inputs = create_model(fn.__name__, __config__=ConfigDict(strict=True, extra="forbid"), **fields)
         outputs = TypeAdapter(hints["return"])

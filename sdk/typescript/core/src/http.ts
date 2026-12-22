@@ -1,3 +1,4 @@
+import { loadTurn } from '#turn';
 import { z } from 'zod';
 import type { Result } from './types.js';
 
@@ -18,8 +19,11 @@ export async function serve(
 ) {
   const headers = { 'cache-control': 'no-store' };
   const fail = (status: number) => new Response(null, { status, headers });
-  if (request.method !== 'POST') return fail(405);
-  if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') return fail(415);
+  if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...headers, allow: 'POST' } });
+  const Turn = loadTurn();
+  if (Turn.media_type(request.headers.get('content-type') ?? '') !== 'application/json') return fail(415);
+  const events = Turn.stream(request.headers.get('accept') ?? '*/*');
+  if (events === undefined) return fail(406);
   const reader = request.body?.getReader();
   if (!reader) return fail(400);
   const buffer = new Uint8Array(65536);
@@ -41,7 +45,7 @@ export async function serve(
     return fail(400);
   }
   request.signal.throwIfAborted();
-  if (!request.headers.get('accept')?.includes('text/event-stream')) {
+  if (!events) {
     try {
       const result = await dispatch(data, request.signal);
       const status = result.finishReason === 'limit' ? 429 : result.finishReason === 'thread_conflict' ? 409 : 200;

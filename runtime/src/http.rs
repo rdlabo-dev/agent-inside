@@ -1,0 +1,67 @@
+pub(super) fn values(header: &str) -> impl Iterator<Item = &str> {
+    let mut quoted = false;
+    let mut escaped = false;
+    header.split(move |c| {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' && quoted {
+            escaped = true;
+        } else if c == '"' {
+            quoted = !quoted;
+        }
+        !quoted && c == ','
+    })
+}
+
+// The chat endpoint offers JSON and SSE. A more specific range overrides
+// a wildcard, even at zero weight. Keep explicit SSE opt-in on equal weights.
+pub(super) fn stream(accept: &str) -> Option<bool> {
+    let mut json = (0, 0);
+    let mut events = (0, 0);
+    'ranges: for range in values(accept) {
+        let mut parts = range.trim().split(';');
+        let media = parts.next()?.trim().to_ascii_lowercase();
+        let mut weight = 1000;
+        for param in parts {
+            let Some((key, value)) = param.trim().split_once('=') else {
+                continue;
+            };
+            // Both offered representations are unparameterized. A profile
+            // applies only to that profile, even when its quoted value contains ";q=".
+            if !key.trim().eq_ignore_ascii_case("q") {
+                continue 'ranges;
+            }
+            weight = quality(value.trim()).unwrap_or(0);
+        }
+        for (target, kind, best) in [
+            ("application/json", "application/*", &mut json),
+            ("text/event-stream", "text/*", &mut events),
+        ] {
+            let specificity = if media == target {
+                3
+            } else if media == kind {
+                2
+            } else if media == "*/*" {
+                1
+            } else {
+                continue;
+            };
+            *best = (*best).max((specificity, weight));
+        }
+    }
+    (json.1 > 0 || events.1 > 0)
+        .then_some(events.1 > json.1 || (events.1 == json.1 && events.0 == 3))
+}
+
+fn quality(raw: &str) -> Option<u16> {
+    let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
+    if fraction.len() > 3 || !fraction.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    match whole {
+        "1" if fraction.bytes().all(|b| b == b'0') => Some(1000),
+        "0" if fraction.is_empty() => Some(0),
+        "0" => Some(fraction.parse::<u16>().ok()? * 10u16.pow(3 - fraction.len() as u32)),
+        _ => None,
+    }
+}

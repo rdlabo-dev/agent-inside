@@ -44,6 +44,12 @@ impl Turn {
     }
 
     #[staticmethod]
+    #[pyo3(name = "stream")]
+    fn py_stream(accept: &str) -> Option<bool> {
+        Self::stream(accept)
+    }
+
+    #[staticmethod]
     #[pyo3(name = "accepts_files")]
     fn py_accepts_files(text_only: bool, has_tools: bool, reviewing: bool) -> bool {
         Self::accepts_files(text_only, has_tools, reviewing)

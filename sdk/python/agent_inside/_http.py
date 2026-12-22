@@ -37,14 +37,19 @@ def wire(result):
 
 
 async def serve(agent, scope, receive, send, context, **controls):
-    headers = dict(scope["headers"])
+    from ._turn import Turn
+
+    headers = [(key.lower(), value) for key, value in scope["headers"]]
 
     async def start(status, mime=b"application/json"):
+        fields = [(b"content-type", mime), (b"cache-control", b"no-store")]
+        if status == 405:
+            fields.append((b"allow", b"POST"))
         await send(
             {
                 "type": "http.response.start",
                 "status": status,
-                "headers": [(b"content-type", mime), (b"cache-control", b"no-store")],
+                "headers": fields,
             }
         )
 
@@ -54,8 +59,13 @@ async def serve(agent, scope, receive, send, context, **controls):
 
     if scope.get("method") != "POST":
         return await finish(405)
-    if headers.get(b"content-type", b"").split(b";")[0].strip() != b"application/json":
+    media = b",".join(value for key, value in headers if key == b"content-type")
+    if Turn.media_type(media.decode("latin-1")) != "application/json":
         return await finish(415)
+    accept = b",".join([value for key, value in headers if key == b"accept"] or [b"*/*"])
+    stream = Turn.stream(accept.decode("latin-1"))
+    if stream is None:
+        return await finish(406)
     body = bytearray()
     while True:
         packet = await receive()
@@ -70,7 +80,6 @@ async def serve(agent, scope, receive, send, context, **controls):
         item = parse(body)
     except (ValueError, RecursionError):
         return await finish(400)
-    stream = b"text/event-stream" in headers.get(b"accept", b"")
     queue = asyncio.Queue()
 
     async def dispatch():
