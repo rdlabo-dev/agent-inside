@@ -26,20 +26,27 @@ A guest has a booking for two.
 
 Show the target, changes, warnings and expiry for every thread offer. Offers expire after 15 minutes, and declining closes the offer without dispatching a write.
 
-Send both the `threadId` (the conversation) and the `actionId` (**the exact offer on screen**) when submitting a decision so a late click can never approve different terms.
+Use the thread ID to reopen the conversation. Submit the decision with the action ID of **the offer on screen**.
+
+<a id="when-a-request-is-conditional"></a>
+<a id="when-the-price-changes"></a>
 
 ## When a request is conditional or the price changes
 
-- **Conditional requests** (e.g. “Cancel only if I get a full refund”): check the current refund in the preview and recheck it inside the write transaction in case terms changed after the preview.
-- **Price changes while deciding** (e.g. ¥20,000 rises to ¥22,000):
-  - **Thread approval:** the SDK repeats the preview and compares `revision`, `summary`, `changes` and `warnings`. If anything changed, it returns a new offer with a new `actionId`.
-  - **Direct preview:** your service checks the approved `revision` at commit and asks again if the terms changed.
+For “Cancel only if I get a full refund”, proceed only if the preview confirms a full refund. Check again in the write transaction.
+
+Suppose the price for four rises from ¥20,000 to ¥22,000 while the guest is deciding.
+
+- **Thread approval.** The SDK repeats the preview and compares the revision, summary, changes and warnings. Show the new offer and ask again with its new action ID.
+- **Direct preview.** Your service checks the approved revision at commit. If the terms changed, show a fresh quote and ask again.
 
 [TypeScript implementation](../typescript/approval.md) · [Python implementation](../python/approval.md)
 
 ## MCP
 
-With MCP, the host collects approval in a trusted app UI while no model runs during confirmation. A decline returns a declined receipt, and only the status and public receipt text cross MCP.
+Record the thread ID before asking for a decision. Show the complete offer in a trusted app UI. If the terms change, restore the original thread in your app to show the new offer and collect a new decision.
+
+No model runs during confirmation. A decline returns a declined receipt. MCP receives only the status and public receipt text for the decision.
 
 [TypeScript server](../typescript/mcp.md#approve-a-change-in-the-host) · [Python server](../python/mcp.md#approve-a-change-in-the-host)
 
@@ -47,10 +54,15 @@ With MCP, the host collects approval in a trusted app UI while no model runs dur
 
 ## Production checklist
 
-Before shipping approval flows to production, verify that your host enforces these guarantees:
+### All changes
 
-- **Access:** Rebuild authenticated `context` on every call and scope the service and store to the original owner and resource.
-- **Storage:** Provide durable storage with an exclusive per-thread lock across workers. Each save—including the claim written before dispatch—must commit before returning (the SQLite examples separate the lock from the data transaction).
-- **Versioning:** Bump the contract `version` (and MCP server version) whenever the meaning of a stored operation changes. A mismatch returns `thread_conflict`.
-- **Atomic commit:** In one atomic operation, recheck current permissions and the approved `revision`, and deduplicate writes by `actionId` (or your submission ID). Return `{ status: "version_conflict" }` only when no effect occurred; raise an error for uncertain outcomes and [restore the thread](recovery.md).
-- **MCP disconnect recovery:** Record the `threadId` before waiting for a decision. After a disconnect, [restore the original thread](recovery.md#restore-the-operation) instead of repeating `tools/call`, which would create a separate offer. Tool arguments and MCP elicitation alone cannot establish authenticated user approval.
+- **Access.** Rebuild authenticated context for each call. Scope the service and any stored data to the original owner and resource.
+- **Commit.** In one transaction, recheck permissions and the approved revision, then deduplicate the write by action ID or your app’s submission ID. Return success only after commit. The SDK validates the result against the output schema.
+- **Recovery.** Return `{"status":"version_conflict"}` only when nothing was written. If the outcome is uncertain, raise an error. For direct calls, check the service receipt by submission ID. For agents and MCP, [restore the original thread](recovery.md#restore-the-operation).
+
+### Agents and MCP
+
+- **Storage.** Use durable storage with an exclusive per-thread lock across workers. Each save must commit before returning, including the claim before dispatch. The SQLite examples separate the lock from the data transaction.
+- **Versioning.** Change the contract version when the meaning of a stored operation changes. MCP uses the server version. A mismatch returns `thread_conflict`. Resolve pending changes with the original version.
+- **MCP approval.** Collect the authenticated user’s decision in the host. Tool arguments and MCP elicitation alone cannot establish approval.
+- **MCP disconnects.** Restore the thread with the same tools, owner, storage and contract version. Repeating `tools/call` creates a separate offer.

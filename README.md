@@ -132,6 +132,8 @@ app = create_mcp_server(
 
 [Python quickstart](docs/python/README.md)
 
+<a id="how-the-harness-runs-a-turn"></a>
+
 ## How a turn works
 
 In chat, the model proposes one step at a time. The [shared Rust runtime](runtime/BOUNDARIES.md)
@@ -145,13 +147,15 @@ flowchart TD
     Model -->|Tool call| Review[Validate arguments and review]
     Review -->|Rejected| Model
     Review -->|Read or estimate| Read[Run tool and add evidence] --> Model
-    Review -->|Change| Offer[Save preview and pause for human approval]
-    Offer -->|Approved| Commit[Recheck terms, commit and save receipt]
+    Review -->|Change| Offer[Show a new preview for approval]
+    Offer -->|Approved| Check{Terms unchanged?}
+    Check -->|No| Offer
+    Check -->|Yes| Commit[Commit and save receipt]
 ```
 
-See [Agent Harness](docs/concepts/agent-loop.md) for turn and review rules, and
-[Approval](docs/guides/approval.md) / [Recovery](docs/guides/recovery.md) for reapproval on price changes,
-version conflicts and receipt lookup.
+See how the [harness reviews a turn](docs/concepts/agent-loop.md), how to
+[collect approval](docs/guides/approval.md) and how to
+[recover a lost reply](docs/guides/recovery.md).
 
 ## Documentation
 
