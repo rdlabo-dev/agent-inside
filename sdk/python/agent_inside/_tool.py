@@ -38,7 +38,6 @@ def tool(
     enabled: _Enabled = None,
     preview: None = None,
     preview_in_chat: None = None,
-    reconcile: None = None,
 ) -> _ReadDecorator: ...
 @overload
 def tool(
@@ -47,7 +46,6 @@ def tool(
     enabled: _Enabled = None,
     preview: Callable[..., Any],
     preview_in_chat: None = None,
-    reconcile: Callable[..., Any] | None = None,
 ) -> Callable[[Callable[..., Any]], _Action]: ...
 @overload
 def tool(
@@ -56,18 +54,14 @@ def tool(
     enabled: _Enabled = None,
     preview: None = None,
     preview_in_chat: Callable[..., Any],
-    reconcile: Callable[..., Any] | None = None,
 ) -> Callable[[Callable[..., Any]], _Action]: ...
-def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile=None):
+def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
     """Wrap a read or change. Direct changes execute immediately. Use Agent.run for approval."""
     if preview_in_chat is not None and preview is not None:
         raise TypeError("Expected one preview")
     quote = preview_in_chat if preview_in_chat is not None else preview
     if quote is not None and not callable(quote):
         raise TypeError("Expected a preview function")
-    if reconcile is not None and (not callable(reconcile) or quote is None):
-        raise TypeError("Expected an action with receipt lookup")
-
     if (quote is not None or id is not None) and (not isinstance(id, str) or not id or id.strip() != id):
         raise TypeError("Expected a tool id")
 
@@ -140,24 +134,9 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
         if quote is not None:
             if {"preview", "hash"}.intersection(fields):
                 raise TypeError("preview and hash are reserved for direct actions")
-            if reconcile is not None and not injected.issubset(params):
-                raise TypeError("Missing action parameters")
-
             requires_approval = any(
                 name in params and params[name].default is Parameter.empty for name in ("revision", "action_id")
             )
-
-            def completed(result):
-                output = outputs.validate_python(result, strict=True)
-                return {"status": "completed", "result": outputs.dump_python(output, mode="json", by_alias=True)}
-
-            async def lookup(*, context, action_id):
-                receipt = await resolve(reconcile(context=context, action_id=action_id))
-                if isinstance(receipt, dict):
-                    if receipt.get("status") == "completed" and "text" in receipt:
-                        return completed(receipt)
-                    return {"status": receipt.get("status")}
-                return {"status": receipt}
 
             async def prepare(args, context):
                 values = _canonical(arguments(args))
@@ -169,7 +148,8 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
                     result = await resolve(fn(**values, context=context, **write))
                     if _conflict(result):
                         return {"status": "not_executed"}
-                    return completed(result)
+                    output = outputs.validate_python(result, strict=True)
+                    return {"status": "completed", "result": outputs.dump_python(output, mode="json", by_alias=True)}
 
                 return terms, commit
 
@@ -181,11 +161,6 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
                 if "action_id" in kwargs or "revision" in kwargs:
                     raise TypeError("Reserved action parameters")
                 if requires_approval:
-                    if reconcile is None:
-                        raise TypeError(
-                            "Direct calls cannot supply revision or action_id. "
-                            "For Agent.run, provide reconcile and keyword-only context, revision and action_id."
-                        )
                     raise TypeError(
                         "This action requires approval. Use Agent.run and resume with the approved action ID."
                     )
@@ -194,9 +169,8 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None, reconcile
 
             action.__name__ = fn.__name__
             action.__doc__ = fn.__doc__
-            action._prepare = prepare
+            action._prepare = prepare if injected.issubset(params) else None
             action.in_chat = preview_in_chat is not None
-            action._reconcile = lookup if reconcile is not None else None
             return register(action)
 
         @wraps(fn)

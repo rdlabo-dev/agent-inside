@@ -44,7 +44,7 @@ async def main():
         defaults.append(n)
         return n
 
-    @tool(id="booking.update", preview=preview, reconcile=lambda **kw: "completed")
+    @tool(id="booking.update", preview=preview)
     def reserve(guests: int = Field(default_factory=party_size), *, context, revision, action_id) -> Receipt:
         writes.append(guests)
         return {"status": "completed", "text": f"Reserved {guests}"}
@@ -55,6 +55,24 @@ async def main():
 
         def review(self, *args, **kwargs):
             return "accept", 1
+
+    failure = RuntimeError("Service unavailable")
+
+    @tool()
+    def check() -> int:
+        """Check seats"""
+        raise failure
+
+    class ReadModel(Model):
+        def generate(self, *args, **kwargs):
+            return {"calls": [{"name": "check", "args": {}}]}
+
+    try:
+        await Agent(ReadModel(), tools=[check]).run("Check seats")
+    except RuntimeError as error:
+        assert error is failure
+    else:
+        raise AssertionError("Read failure swallowed")
 
     agent = Agent(Model(), tools=[reserve], storage=store, version="1")
 
@@ -112,16 +130,9 @@ async def main():
         assert b"thread_conflict" in await post(request, stream=True)
     assert (await post(restore))["actionStatus"] == "completed"
 
-    # Recovery uses the same public output contract as successful execution.
-    class StatusOnly(TypedDict):
-        status: Literal["completed"]
-
-    @tool(
-        id="booking.update",
-        preview=preview,
-        reconcile=lambda **kw: {"status": "completed", "text": "Private service note"},
-    )
-    def reserve(guests: int = 4, *, context, revision, action_id) -> StatusOnly:
+    # A handler failure cannot be turned into a successful receipt on restore.
+    @tool(id="booking.update", preview=preview)
+    def reserve(guests: int = 4, *, context, revision, action_id) -> Receipt:
         writes.append(guests)
         raise RuntimeError("Lost reply")
 
@@ -130,10 +141,22 @@ async def main():
     key = offer["threadId"]
     await post({"threadId": key, "actionId": offer["actionId"], "approved": True}, 500)
     result = await post({"threadId": key, "restore": True})
-    assert result["actionStatus"] == "completed"
-    assert result["text"] == "Action completed.", result
-    assert "Private service note" not in json.dumps(rows[key])
+    assert result["finishReason"] == "outcome_unknown" and "actionStatus" not in result
+    assert "Lost reply" not in json.dumps(rows[key])
     assert writes == [4, 4]
+
+    agent = Agent(tools=[reserve], storage=store, version="2")
+    offer = await agent.run({"name": "reserve", "args": {"guests": 3}})
+    thread = agent.thread(id=offer.thread_id)
+    try:
+        await thread.resume(action_id=offer.action_id, approved=True)
+    except RuntimeError as error:
+        assert str(error) == "Lost reply"
+    else:
+        raise AssertionError("Write failure swallowed")
+    assert (await thread.restore()).finish_reason == "outcome_unknown"
+    assert (await thread.resume(action_id=offer.action_id, approved=True)).finish_reason == "thread_conflict"
+    assert writes == [4, 4, 3]
 
 
 asyncio.run(main())
@@ -198,7 +221,7 @@ async def cancel_approval(stage):
     def preview(*, context):
         return {"revision": "1", "summary": "Reserve?", "changes": {"guests": 4}}
 
-    @tool(id="reserve", preview=preview, reconcile=lambda **_: "unknown")
+    @tool(id="reserve", preview=preview)
     async def reserve(*, context, revision, action_id) -> Receipt:
         writes.append(action_id)
         await pause("write")

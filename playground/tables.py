@@ -45,11 +45,7 @@ def quote(guests, *, context):
     }
 
 
-def lookup(*, context, action_id):
-    return context.receipts.get(action_id, "not_executed")
-
-
-@tool(id="booking.update", preview=quote, reconcile=lookup)
+@tool(id="booking.update", preview=quote)
 def update(guests: Annotated[int, Field(ge=1, le=4)], *, context, revision, action_id) -> Receipt:
     """Change the number of guests on my booking"""
     if not revision or not action_id:

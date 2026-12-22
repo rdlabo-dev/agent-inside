@@ -7,7 +7,7 @@ import type { Access, Read, Reader, Writer, Action } from './types.js';
 /**
  * Define a change with a stable id. Direct calls execute immediately. Use agent.run for approval.
  * Use `preview` for human confirmation only, or `previewInChat` when the model may see an estimate.
- * Check the revision in `execute` and reconcile uncertain writes by actionId using `reconcile`.
+ * Check the revision in `execute` and deduplicate writes by actionId.
  */
 export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
   options: Writer<I, O, C>,
@@ -32,7 +32,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
   if ((writing || id !== undefined) && (typeof id !== 'string' || !id.trim() || id !== id.trim()))
     throw new TypeError('Expected a tool id');
   const keys = ['id', 'description', 'outputSchema', 'inputSchema', 'enabled', 'execute'];
-  if (writing) keys.push('preview', 'previewInChat', 'reconcile');
+  if (writing) keys.push('preview', 'previewInChat');
   if (Object.keys(options).some(key => !keys.includes(key))) throw new TypeError('Unsupported tool option');
   const allowed = (context: C) =>
     enabled === undefined || (typeof enabled === 'function' ? enabled(context) : enabled) === true;
@@ -68,24 +68,11 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
     const preview = options.previewInChat ?? options.preview;
     if (typeof preview !== 'function' || ('preview' in options && 'previewInChat' in options))
       throw new TypeError('Expected one preview');
-    const { reconcile } = options;
-    if (reconcile !== undefined && typeof reconcile !== 'function') throw new TypeError('Actions need receipt lookup');
-    const completed = async (value: unknown) => ({
-      status: 'completed' as const,
-      result: await validate(outputSchema, value),
-    });
     const action: Action<C> = {
       ...fields,
       id: id!,
       [handlers]: {
-        recoverable: !!reconcile,
         inChat: 'previewInChat' in options,
-        async reconcile(options) {
-          const receipt = await reconcile!(options);
-          if (typeof receipt === 'string') return { status: receipt };
-          if (receipt.status === 'completed' && receipt.text !== undefined) return completed(receipt);
-          return { status: receipt.status };
-        },
         async prepare(input, context) {
           const args = snapshot(await parse(input));
           authorize(context);
@@ -102,7 +89,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
               });
               const result = await execute(args, write);
               if (conflict(result)) return { status: 'not_executed' };
-              return completed(result);
+              return { status: 'completed', result: await validate(outputSchema, result) };
             },
           };
         },

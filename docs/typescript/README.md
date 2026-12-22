@@ -83,9 +83,8 @@ Agents and MCP require approval for changes. Calling an action directly checks `
 | `id` | Give each action a stable ID such as `booking.update`. Reads may omit it. |
 | `preview` | Show the change to the person deciding. |
 | `previewInChat` | Also let the model request a read-only estimate. |
-| `reconcile` | Look up the receipt by action ID if the reply is lost. |
 
-Choose one preview option. Supply `reconcile` for agents and MCP. Each agent or MCP server rejects duplicate IDs, including IDs on reads. See the [action definition](approval.md#define-an-action) and [TypeScript reference](../reference/@agent-inside.core.md#tool).
+Choose one preview option. Each agent or MCP server rejects duplicate IDs, including IDs on reads. See the [action definition](approval.md#define-an-action) and [TypeScript reference](../reference/@agent-inside.core.md#tool).
 
 ## Request approval
 

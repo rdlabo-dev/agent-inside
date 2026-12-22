@@ -104,8 +104,8 @@ class Agent[S: _Thread]:
             if model is not None:
                 fact["description"] = fn.__doc__
             if hasattr(fn, "_prepare"):
-                if fn._reconcile is None:
-                    raise TypeError("Actions need receipt lookup")
+                if fn._prepare is None:
+                    raise TypeError("Agent actions need keyword-only context, revision and action_id")
                 self.actions[name] = fn
                 fact["estimate"] = fn.in_chat
             facts.append(fact)
@@ -306,14 +306,6 @@ class Agent[S: _Thread]:
                 continue
             if "save" in cmd:
                 await save(cmd["save"])
-            if "lookup" in cmd:
-                fn = self.actions[cmd["lookup"]]
-                if not fn._allowed(context):
-                    raise PermissionError("Access denied")
-                value = await observe(
-                    self._logger, "reconcile", cmd["lookup"], fn._reconcile(context=context, action_id=cmd["actionId"])
-                )
-                continue
             if "empty" in cmd:
                 return Result("completed")
             if "interrupt" in cmd:
@@ -539,7 +531,7 @@ class _ApprovalThread(_Thread):
             raise
 
     async def restore(self, *, context: Any = None) -> Result[None]:
-        """Recover a saved action and reconcile an uncertain outcome before retrying."""
+        """Restore the saved action. Verify unknown outcomes in your service before retrying."""
         return await self._request({"op": "restore"}, context)
 
 

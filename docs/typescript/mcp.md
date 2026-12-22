@@ -97,7 +97,7 @@ For private tools, pass `{ context }` as the second argument and use one SDK ser
 
 ## Approve a change in the host
 
-Use the same [booking tools](approval.md#define-an-action), storage and version for MCP and recovery. Have the confirmation UI record the thread ID before it waits for the authenticated user.
+Use the same [booking tools](approval.md#define-an-action), storage and version for MCP and recovery. Have the confirmation UI record the thread and action IDs before it waits for the authenticated user.
 
 ```ts
 const tools = bookingTools

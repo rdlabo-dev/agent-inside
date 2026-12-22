@@ -48,11 +48,7 @@ type DirectAction<I extends ObjectSchema, O extends Schema, C> = (
 
 type Preview<I extends ObjectSchema, C> = (args: Output<I>, options: ToolContext<C>) => Maybe<Terms>;
 
-type Outcome = { status: 'completed'; text?: string } | { status: 'not_executed' };
-
-type ActionContext<C> = ToolContext<C> & { actionId: string };
-
-type Write<C> = ActionContext<C> & { revision: string };
+type Write<C> = ToolContext<C> & { actionId: string; revision: string };
 
 type Definition<I extends ObjectSchema, O extends Schema, C> = {
   id?: string;
@@ -65,7 +61,6 @@ type Definition<I extends ObjectSchema, O extends Schema, C> = {
 export type Reader<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> & {
   preview?: never;
   previewInChat?: never;
-  reconcile?: never;
   execute: (input: Output<I>, options: ToolContext<C>) => Maybe<Input<O>>;
 };
 
@@ -76,7 +71,6 @@ export type Writer<I extends ObjectSchema, O extends Schema, C> = Definition<I, 
       input: Output<I>,
       options: ToolContext<C> & { revision?: string; actionId?: string },
     ) => Maybe<Input<O> | { status: 'version_conflict' }>;
-    reconcile?: (options: ActionContext<C>) => Maybe<'completed' | 'unknown' | 'not_executed' | Outcome>;
   };
 
 /** A change requiring host approval when registered with an agent or MCP. */
@@ -86,9 +80,8 @@ export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = 
   Omit<Read<C>, 'invoke' | 'inputSchema'> & {
     readonly id: string;
     readonly inputSchema: I;
-    /** @internal Only the runtime can prepare or reconcile an action. */
+    /** @internal Only the runtime can prepare an action. */
     readonly [handlers]: {
-      recoverable: boolean;
       inChat: boolean;
       prepare: (
         input: unknown,
@@ -97,9 +90,6 @@ export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = 
         terms: Terms;
         commit: (options: Write<C>) => Promise<{ status: 'completed'; result: unknown } | { status: 'not_executed' }>;
       }>;
-      reconcile: (
-        options: ActionContext<C>,
-      ) => Promise<{ status: 'completed' | 'unknown' | 'not_executed'; result?: unknown }>;
     };
   };
 
@@ -134,7 +124,7 @@ export type Interrupt = {
   warnings?: string[];
 };
 
-/** Inspect finishReason before reading output. For outcome_unknown, restore the thread before retrying a write. */
+/** Inspect finishReason before reading output. For outcome_unknown, verify the original operation in your service before retrying. */
 export type Result<T = unknown> = {
   output?: T;
   totalTokens?: number;
@@ -247,7 +237,6 @@ export type Initial<O extends ObjectSchema = ObjectSchema> = Controls<O> & {
 
 export type Command =
   | { preview: Call }
-  | { lookup: string; actionId: string }
   | { claim: true }
   | { execute: Call; revision: string; actionId: string }
   | { interrupt: Interrupt; actionId: string }
@@ -262,7 +251,7 @@ export type Command =
 export type LogEntry = {
   message: string;
   durationMs: number;
-  event: 'generate' | 'tool.review' | 'answer.review' | 'read' | 'preview' | 'execute' | 'reconcile' | 'turn';
+  event: 'generate' | 'tool.review' | 'answer.review' | 'read' | 'preview' | 'execute' | 'turn';
   operation?: Operation['op'];
   tool?: string;
   verdict?: string;

@@ -82,7 +82,6 @@ await assert.rejects(bad({}));
     outputSchema: bookingTools.update.outputSchema,
     previewInChat: () => assert.fail('Rebound action previewed'),
     execute: () => assert.fail('Rebound action executed'),
-    reconcile: () => assert.fail('Wrong receipt lookup'),
   });
   const changed = createAgent({ ...options, tools: { ...bookingTools, update: replacement } }).thread({
     id: offer.threadId,
@@ -141,7 +140,6 @@ await assert.rejects(bad({}));
   const opaque = tool({
     ...definition,
     id: 'opaque',
-    reconcile: () => 'unknown',
     inputSchema: z.object({}).transform(() => new PrivateInput()),
   });
   const agent = createAgent({
@@ -166,7 +164,6 @@ await assert.rejects(bad({}));
   assert.equal(previews, 0);
   assert.deepEqual(writes, ['4']);
   await assert.rejects(update({ guests: 'bad' }, { context }));
-  assert.throws(() => createAgent({ model: {}, tools: { update } }), /receipt/);
   assert.throws(
     () => createAgent({ model: {}, tools: { ...bookingTools, alias: bookingTools.update } }),
     /Duplicate tool id/,
@@ -212,7 +209,6 @@ await assert.rejects(bad({}));
     outputSchema: z.number(),
     preview: changes => ({ summary: 'Change?', revision: '1', changes }),
     execute: args => args.guests,
-    reconcile: () => 'unknown',
   });
   const args = { guests: 4, note: undefined };
   const storage = { withLock: (_, work) => work(), load: () => undefined, save() {} };

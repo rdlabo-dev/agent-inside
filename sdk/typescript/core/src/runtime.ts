@@ -105,11 +105,6 @@ export function runtime<C extends object>({
             throw new Error('Access denied');
           const cmd: Command & { save?: unknown } = JSON.parse(turn.step(JSON.stringify(input)));
           if (cmd.save) await session!.save(cmd.save);
-          if ('lookup' in cmd) {
-            const lookup = action(cmd.lookup, context).reconcile;
-            input = await observe(logger, 'reconcile', cmd.lookup, () => lookup({ context, actionId: cmd.actionId }));
-            continue;
-          }
           if ('claim' in cmd) {
             // Settle the durable claim even if the client disconnected while saving it.
             input = { saved: true, now: Date.now(), cancelled: signal?.aborted };
