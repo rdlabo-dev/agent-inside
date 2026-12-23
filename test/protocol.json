@@ -19,7 +19,7 @@
     {"body": {"threadId": "abcdef12-1234-9abc-8def-123456789abc", "restore": true}, "status": 400},
     {"body": {"threadId": "ABCDEF12-1234-4ABC-7DEF-123456789ABC", "restore": true}, "status": 400},
     {"body": {"question": "😀"}, "status": 200, "question": "😀"},
-    {"body": {"question": "x"}, "repeat": 16385, "status": 429},
+    {"body": {"question": "x"}, "repeat": 16385, "status": 422},
     {"body": [], "status": 400},
     {"body": "null", "status": 400},
     {"body": "{", "status": 400},
