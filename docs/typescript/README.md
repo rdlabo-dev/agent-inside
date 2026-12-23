@@ -12,7 +12,7 @@ The example runs on Node.js 24. It uses Zod, but you can [reuse another validato
 
 Save this as `lookup.mjs` and run `node lookup.mjs`. No model or API key is required.
 
-<!-- quickstart -->
+<!-- quickstart js -->
 
 ```js
 import { tool } from '@agent-inside/core'

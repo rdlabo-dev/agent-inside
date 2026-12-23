@@ -83,21 +83,29 @@ from booking import update_booking
 result = await update_booking(4, context=context, storage=storage)
 ```
 
-Display the pending offer. After the guest explicitly approves, submit the displayed ID with the same function. For a refusal, pass `action="reject"` instead.
+The next step belongs to your app. The local `booking_ui` module displays the offer and waits for the guest. Return `True` for **Approve**, `False` for **Reject**, or `None` if the guest closes the dialog. Keep the [thread and action IDs](../guides/recovery.md) in the authorized session. This example stays in one session. Across requests, rebuild `context` and `storage` for each decision.
 
 ```python
-if result.status == "pending" and result.action_id is not None:
-    result = await update_booking(action_id=result.action_id, action="approve", context=context, storage=storage)
+from booking_ui import confirm_booking_change
+
+while result.status == "pending":
+    approved = await confirm_booking_change(result)
+    if not isinstance(approved, bool):
+        break
+    result = await update_booking(
+        action_id=result.action_id, action="approve" if approved else "reject",
+        context=context, storage=storage,
+    )
 ```
 
 If the price changes, show the new terms and collect a new decision. The function uses its tool ID as the default contract version. If you set `version`, pass the same value on review, decision and `update_booking.restore`.
 
 ## Request approval from a form
 
-Use the [booking action](#define-an-action) with your existing `form`. On **Review**, pass only the edited business fields. Build decision options in the authenticated host after an explicit choice. Never forward a request body or model output as options. The action ID identifies an offer and grants no authority.
+Use the [booking action](#define-an-action) with the guest count from your own form (`guests`). On **Review**, pass only the edited business fields. Build decision options in the authenticated host after an explicit choice. Never forward a request body or model output as options. The action ID identifies an offer and grants no authority.
 
 ```python
-offer = await update_booking(form.values()["guests"], context=context, storage=storage)
+offer = await update_booking(guests, context=context, storage=storage)
 if not offer.thread_id:
     raise ValueError("Missing thread")
 ```
@@ -114,14 +122,14 @@ the same duration and requires a new decision. The next run uses the default unl
 
 ### Edit an offer
 
-To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts. Await or schedule the coroutine before further edits.
+When the guest edits the count, read `edited_guests` from your form. Decline the displayed action ID before proposing the new count. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts. Await or schedule the coroutine before further edits.
 
 ```python
 if offer.status == "pending":
     discarded = await update_booking(action_id=offer.action_id, action="reject", context=context, storage=storage)
     if discarded.status != "rejected":
         raise RuntimeError("Restore the original thread")
-    offer = await update_booking(form.values()["guests"], context=context, storage=storage)
+    offer = await update_booking(edited_guests, context=context, storage=storage)
     if not offer.thread_id:
         raise ValueError("Missing thread")
 ```

@@ -35,7 +35,11 @@ await assert.rejects(agent.run('Four', { threadId: null, ...a }), TypeError);
 const empty = createAgent({ model, tools: {}, version: '1' });
 await assert.rejects(empty.restore(first.threadId, a), /action/i);
 await assert.rejects(empty.run({ actionId: 'id', action: 'approve', ...a }), /decision/i);
-await assert.rejects(agent.run('Four', { threadId, ...b }), { name: 'AgentError', reason: 'thread_conflict' });
+await assert.rejects(agent.run('Four', { threadId, ...b }), {
+  name: 'AgentError',
+  reason: 'thread_conflict',
+  message: /Restore/,
+});
 assert.equal(model.doGenerateCalls.length, calls);
 assert.equal((await agent.run('Four', { threadId, ...a })).output, 'Table/How many guests?');
 assert.equal((await agent.run('Four', { threadId: other.threadId, ...b })).output, 'Birthday/How many guests?');

@@ -55,6 +55,12 @@ The build generates the [TypeScript](docs/reference/typescript.md) and [Python](
 references automatically. Run `npm run prebuild` to refresh just the references after setup.
 Commit the generated files with the source change. CI checks for drift after the build.
 
+## Check the developer experience
+
+For an SDK or guide change, start at the README in a clean project. Follow the same task in TypeScript and Python. Record any missing imports, app functions mistaken for SDK calls, extra setup and steps that require a second guide. Compare with the previous release. The installed-package checks run and type-check the lookup examples in the README and both language guides.
+
+For approval changes, try closing the dialog, rejecting, then approving a revised price in separate runs. Verify the booking stays unchanged until the guest approves the displayed terms. Restore the saved thread after a lost reply and check the write count. Use the [offline journeys](test/app-journeys.mjs) for repeatable checks.
+
 ## Review every pull request
 
 Explain what users and developers can do before and after, including extra configuration, dependencies, persisted data, calls and tokens. Test the expected result and forbidden effects. Report the difference between scripted evidence and live measurements.

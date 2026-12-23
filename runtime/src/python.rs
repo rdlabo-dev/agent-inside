@@ -68,6 +68,12 @@ impl Turn {
     }
 
     #[staticmethod]
+    #[pyo3(name = "stop_message")]
+    fn py_stop_message(reason: &str, detail: &str) -> String {
+        Self::stop_message(reason, detail)
+    }
+
+    #[staticmethod]
     #[pyo3(name = "valid_filename")]
     fn py_valid_filename(name: &str) -> bool {
         Self::valid_filename(name)

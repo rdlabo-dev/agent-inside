@@ -1,5 +1,26 @@
 # Agent Inside documentation
 
+<a id="guides-by-language"></a>
+<a id="sdk-guides"></a>
+<a id="api"></a>
+<a id="typescript"></a>
+<a id="python"></a>
+<a id="models-and-structured-output"></a>
+
+## Start with your app
+
+| Goal | What your app supplies | TypeScript | Python |
+| --- | --- | --- | --- |
+| Call a read directly | Your function and its inputs | [Tool](typescript/README.md) | [Tool](python/README.md) |
+| Ask a question | A model and the tools it can use | [Agent](typescript/agent.md) | [Agent](python/agent.md) |
+| Connect a provider | A model ID and server-side credentials | [Models](typescript/models.md) | [Models](python/models.md) |
+| Attach files or request a typed reply | Files or an output schema for this turn | [Inputs and outputs](typescript/inputs.md) | [Inputs and outputs](python/inputs.md) |
+| Continue a conversation | Storage scoped to the caller and the returned thread ID | [Thread](typescript/agent.md#thread) | [Thread](python/agent.md#thread) |
+| Confirm a change | A preview, a write, scoped storage and the guest’s choice | [Approval](typescript/approval.md) | [Approval](python/approval.md) |
+| Expose tools over MCP | The authenticated caller and permitted tools | [MCP](typescript/mcp.md) | [MCP](python/mcp.md) |
+
+Pass private services and permissions through [context](guides/context.md). For a lost reply after a write, [check the saved operation](guides/recovery.md) before retrying.
+
 ## Concepts
 
 - [Motivation](concepts/motivation.md)
@@ -19,30 +40,6 @@
 - [Recovery](guides/recovery.md)
 - <a id="http"></a><a id="http-and-mcp"></a><a id="mcp-and-authorization"></a>[Chat over HTTP](guides/http.md)
 - [MCP authorization](guides/authorization.md)
-
-<a id="guides-by-language"></a>
-<a id="api"></a>
-<a id="models-and-structured-output"></a>
-
-<a id="sdk-guides"></a>
-
-## TypeScript
-
-- [Tool](typescript/README.md)
-- [Agent](typescript/agent.md)
-- [Models](typescript/models.md)
-- [Inputs and outputs](typescript/inputs.md)
-- [Approval](typescript/approval.md)
-- [MCP server](typescript/mcp.md)
-
-## Python
-
-- [Tool](python/README.md)
-- [Agent](python/agent.md)
-- [Models](python/models.md)
-- [Inputs and outputs](python/inputs.md)
-- [Approval](python/approval.md)
-- [MCP server](python/mcp.md)
 
 ## Examples
 

@@ -124,6 +124,7 @@ async def check(case):
     except AgentError as exc:
         assert exc.reason == case["stop"]
         assert exc.limit_reason == case.get("limitReason")
+        assert (exc.limit_reason or exc.reason) in str(exc)
         assert logs[-1]["finishReason"] == case["stop"]
     else:
         assert "stop" not in case and result.status == "completed" and result.output == case.get("text"), result

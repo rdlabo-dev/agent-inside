@@ -10,7 +10,7 @@ If the connection drops after **Confirm**, the booking might already have change
 
 ## Stopped turns
 
-Catch `AgentError` from `@agent-inside/core` or `agent_inside` and inspect `reason`. Application exceptions and cancellation propagate separately. A returned `outcome_unknown` is a signal to verify the original write.
+Catch `AgentError` from `@agent-inside/core` or `agent_inside` and inspect `reason`. The exception message suggests a next step for developers. Branch on the fields, as the wording can change. Application exceptions and cancellation propagate separately. A returned `outcome_unknown` is a signal to verify the original write.
 
 | Reason | Next step |
 | --- | --- |

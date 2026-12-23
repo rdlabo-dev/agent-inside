@@ -41,6 +41,7 @@ async def main():
     with TestCase().assertRaises(AgentError) as conflict:
         await agent.run("Four", thread_id=first.thread_id, storage=b)
     assert conflict.exception.reason == "thread_conflict"
+    assert "Restore" in str(conflict.exception)
     assert (await agent.run("Four", thread_id=first.thread_id, storage=a)).output == "Table/How many guests?"
     assert (await agent.run("Four", thread_id=other.thread_id, storage=b)).output == "Birthday/How many guests?"
 
