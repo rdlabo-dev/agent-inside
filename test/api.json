@@ -1,0 +1,249 @@
+{
+  "uuids": {
+    "thread": "00000000-0000-4000-8000-000000000001",
+    "actionId": "v1.00000000-0000-4000-8000-000000000001.00000000-0000-4000-8000-000000000002"
+  },
+  "run": [
+    {
+      "name": "plainQuestion",
+      "kind": "question",
+      "status": "completed",
+      "thread": false
+    },
+    {
+      "name": "storageStartsThread",
+      "kind": "question",
+      "storage": true,
+      "status": "completed",
+      "thread": true
+    },
+    {
+      "name": "unknownOptionKey",
+      "kind": "question",
+      "misspelledTimeout": true,
+      "throws": "validation"
+    },
+    {
+      "name": "mixedDecisionKey",
+      "kind": "question",
+      "decisionKey": true,
+      "storage": true,
+      "throws": "validation"
+    },
+    {
+      "name": "objectQuestion",
+      "kind": "objectQuestion",
+      "storage": true,
+      "throws": "validation"
+    },
+    {
+      "name": "blankThreadId",
+      "kind": "followUp",
+      "threadId": " ",
+      "storage": true,
+      "throws": "validation"
+    },
+    {
+      "name": "numericThreadId",
+      "kind": "followUp",
+      "threadId": 42,
+      "storage": true,
+      "throws": "validation"
+    },
+    {
+      "name": "missingStorageFollowUp",
+      "kind": "followUp",
+      "threadId": "thread",
+      "throws": "validation"
+    },
+    {
+      "name": "customThreadId",
+      "kind": "followUp",
+      "threadId": "saved",
+      "storage": true,
+      "stop": "thread_conflict"
+    }
+  ],
+  "decisions": [
+    {
+      "name": "malformedActionId",
+      "fields": {
+        "actionId": "id",
+        "action": "approve"
+      },
+      "storage": true,
+      "throws": "validation"
+    },
+    {
+      "name": "missingAction",
+      "fields": {
+        "actionId": "actionId"
+      },
+      "storage": true,
+      "throws": "validation"
+    },
+    {
+      "name": "invalidActionValue",
+      "fields": {
+        "actionId": "actionId",
+        "action": "approved"
+      },
+      "storage": true,
+      "throws": "validation"
+    },
+    {
+      "name": "nonStringAction",
+      "fields": {
+        "actionId": "actionId",
+        "action": true
+      },
+      "storage": true,
+      "throws": "validation"
+    },
+    {
+      "name": "legacyRejectKey",
+      "fields": {
+        "reject": "actionId"
+      },
+      "storage": true,
+      "throws": "validation"
+    },
+    {
+      "name": "extraPriorKey",
+      "fields": {
+        "actionId": "actionId",
+        "action": "approve",
+        "prior": []
+      },
+      "storage": true,
+      "throws": "validation"
+    },
+    {
+      "name": "unknownThread",
+      "fields": {
+        "actionId": "actionId",
+        "action": "approve"
+      },
+      "storage": true,
+      "stop": "thread_conflict"
+    },
+    {
+      "name": "unknownThreadReject",
+      "fields": {
+        "actionId": "actionId",
+        "action": "reject"
+      },
+      "storage": true,
+      "stop": "thread_conflict"
+    }
+  ],
+  "direct": [
+    {
+      "name": "proposePositive",
+      "kind": "propose",
+      "args": {
+        "guests": 3
+      },
+      "status": "pending"
+    },
+    {
+      "name": "proposeMissingStorage",
+      "kind": "propose",
+      "args": {
+        "guests": 3
+      },
+      "storage": false,
+      "throws": "validation"
+    },
+    {
+      "name": "approveScenario",
+      "kind": "scenario"
+    },
+    {
+      "name": "decisionOnlyActionId",
+      "kind": "decision",
+      "fields": {
+        "actionId": "actionId"
+      },
+      "throws": "validation"
+    },
+    {
+      "name": "decisionInvalidAction",
+      "kind": "decision",
+      "fields": {
+        "actionId": "actionId",
+        "action": "approved"
+      },
+      "throws": "validation"
+    },
+    {
+      "name": "decisionWithTimeout",
+      "kind": "decision",
+      "fields": {
+        "actionId": "actionId",
+        "action": "approve"
+      },
+      "timeout": 120000,
+      "throws": "validation"
+    },
+    {
+      "name": "decisionWithPrior",
+      "kind": "decision",
+      "fields": {
+        "actionId": "actionId",
+        "action": "approve"
+      },
+      "prior": true,
+      "throws": "validation"
+    },
+    {
+      "name": "decisionMixedArgs",
+      "kind": "decisionMixedArgs",
+      "throws": "validation"
+    },
+    {
+      "name": "timeoutZero",
+      "kind": "propose",
+      "args": {
+        "guests": 3
+      },
+      "timeout": 0,
+      "throws": "validation"
+    },
+    {
+      "name": "timeoutNegative",
+      "kind": "propose",
+      "args": {
+        "guests": 3
+      },
+      "timeout": -1,
+      "throws": "validation"
+    },
+    {
+      "name": "timeoutFraction",
+      "kind": "propose",
+      "args": {
+        "guests": 3
+      },
+      "timeout": 1.5,
+      "throws": "validation"
+    },
+    {
+      "name": "timeoutString",
+      "kind": "propose",
+      "args": {
+        "guests": 3
+      },
+      "timeout": "1000",
+      "throws": "validation"
+    },
+    {
+      "name": "argsWrongType",
+      "kind": "propose",
+      "args": {
+        "guests": "3"
+      },
+      "throws": "validation"
+    }
+  ]
+}

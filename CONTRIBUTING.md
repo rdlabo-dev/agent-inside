@@ -38,6 +38,8 @@ PATH="$PWD/dist/promptfoo/node_modules/.bin:$PATH" npm run eval:promptfoo
 
 [test/cases.json](test/cases.json) supplies the same scripted provider steps and expected service calls to both bindings. This measures control flow and forbidden dispatches. Live model accuracy, billed tokens and latency remain unmeasured.
 
+[test/api.json](test/api.json) supplies the same option validation, decision and direct action expectations to both bindings. Add a vector instead of parallel assertions when checking accept or reject behavior that must stay uniform across languages. Harness logic belongs in test/api.mjs and test/api.py; language spellings and schema construction are translated there.
+
 ### Application journeys
 
 Run `node test/app-journeys.mjs` after building. These in-memory fixtures cover a booking quote followed by a changed decision, an order on a selected item, and an editable draft with and without screen data. They exercise the SDK without touching a production app or database. The stores only support sequential tests. Use the [host guarantees](docs/guides/approval.md#what-the-host-guarantees) in a real application.
