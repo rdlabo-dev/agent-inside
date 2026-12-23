@@ -143,7 +143,7 @@ const initial = await agent.run('Change my booking to four.', { context, storage
 
 ## Confirm or decline
 
-Continue the [chat example](#request-approval-from-chat) with its first result, `initial`. Your UI supplies `confirmBookingChange`. It saves the thread ID and displayed `actionId` for [recovery](../guides/recovery.md), shows the target, changes, warnings and expiry, and waits for an explicit yes or no. If the guest closes the dialog without deciding, return `undefined` to leave the offer pending.
+Continue the [chat example](#request-approval-from-chat) with its first result, `initial`. Your UI supplies `confirmBookingChange`. It saves the thread ID and displayed `actionId` for [recovery](../guides/recovery.md), shows the target, changes, warnings and expiry, and waits for an explicit yes or no. Return `true` to approve or `false` to reject. Any other value, including `undefined` when the guest closes the dialog, leaves the offer pending.
 
 This example runs in one authenticated session. Across requests, rebuild the guest’s context and scoped storage for each decision.
 
@@ -153,7 +153,7 @@ import { confirmBookingChange } from './booking-ui'
 let result = initial
 while (result.status === 'pending') {
   const approved = await confirmBookingChange(result)
-  if (approved === undefined) break
+  if (typeof approved !== 'boolean') break
   result = await agent.run({
     actionId: result.actionId,
     action: approved ? 'approve' : 'reject',

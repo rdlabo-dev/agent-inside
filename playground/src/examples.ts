@@ -15,7 +15,7 @@ async def change_booking(model, store, confirm_booking_change):
     result = await agent.run("Change my booking to four.", **access)
     while result.status == "pending":
         approved = await confirm_booking_change(result)
-        if approved is None:
+        if not isinstance(approved, bool):
             break
         if approved and booking.version == 1:
             booking.change_price()  # Simulate a new price once.
@@ -36,7 +36,7 @@ export async function changeBooking(model: LanguageModelV4, storage: ThreadStora
   let changed = false;
   while (result.status === 'pending') {
     const approved = await confirmBookingChange(result);
-    if (approved === undefined) break;
+    if (typeof approved !== 'boolean') break;
     if (approved && !changed) {
       booking.changePrice(); // Simulate a new price once.
       changed = true;

@@ -150,7 +150,7 @@ initial = await agent.run("Change my booking to four.", context=context, storage
 
 ## Confirm or decline
 
-Continue the [chat example](#request-approval-from-chat) with its first result, `initial`. Your UI supplies `confirm_booking_change`. It saves the thread ID and displayed `action_id` for [recovery](../guides/recovery.md), shows the target, changes, warnings and expiry, and waits for an explicit yes or no. If the guest closes the dialog without deciding, return `None` to leave the offer pending.
+Continue the [chat example](#request-approval-from-chat) with its first result, `initial`. Your UI supplies `confirm_booking_change`. It saves the thread ID and displayed `action_id` for [recovery](../guides/recovery.md), shows the target, changes, warnings and expiry, and waits for an explicit yes or no. Return `True` to approve or `False` to reject. Any other value, including `None` when the guest closes the dialog, leaves the offer pending.
 
 This example runs in one authenticated session. Across requests, rebuild the guest’s context and scoped storage for each decision.
 
@@ -160,7 +160,7 @@ from booking_ui import confirm_booking_change
 result = initial
 while result.status == "pending":
     approved = await confirm_booking_change(result)
-    if approved is None:
+    if not isinstance(approved, bool):
         break
     result = await agent.run(
         action_id=result.action_id, action="approve" if approved else "reject",
