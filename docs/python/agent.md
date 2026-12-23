@@ -64,7 +64,7 @@ Use `try/except` around calls that can fail. A thread conflict, exhausted budget
 
 ## Follow-up questions
 
-Pass `storage` to save the conversation, including read-only turns. You can pass `thread_id=None` for a new conversation and the returned ID for later turns. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
+Pass `storage` to save the conversation, including read-only turns. Omit `thread_id` to start a conversation. For follow-ups, pass the UUID returned in `thread_id`. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
 
 ```python
 first = await agent.run("Which times are available for four tonight?", storage=storage)

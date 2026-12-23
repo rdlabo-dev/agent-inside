@@ -59,7 +59,7 @@ Use `try/catch` around calls that can fail. A thread conflict, exhausted budget,
 
 ## Follow-up questions
 
-Pass `storage` to save the conversation, including read-only turns. You can pass `threadId: undefined` for a new conversation and the returned ID for later turns. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
+Pass `storage` to save the conversation, including read-only turns. Omit `threadId` to start a conversation. For follow-ups, pass the UUID returned in `threadId`. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
 
 ```ts
 const first = await agent.run('Which times are available for four tonight?', { storage })
