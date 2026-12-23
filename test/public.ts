@@ -28,13 +28,23 @@ import { bookingTools } from './booking.ts';
 import type { ThreadStorage } from '@agent-inside/core';
 declare const storage: ThreadStorage;
 const reader = createAgent({ model });
-const followUp = { threadId: 'thread', question: 'What about six?' };
-reader.run(followUp, { storage });
-reader.run(Math.random() ? followUp : 'First question', { storage });
+const threadId = 'thread';
+reader.run('What about six?', { threadId, storage });
+declare const saved: { threadId?: string; storage: ThreadStorage };
+reader.run('Continue', saved);
+reader.run('How many?', { threadId: Math.random() ? threadId : undefined, storage });
+// @ts-expect-error the question is always a string
+reader.run({ threadId, question: 'Four' }, { storage });
 // @ts-expect-error a follow-up needs scoped storage even for reads
-reader.run(followUp);
+reader.run('Four', { threadId });
 // @ts-expect-error a saved conversation already has its own history
-reader.run(followUp, { storage, prior: [] });
+reader.run('Four', { threadId, storage, prior: [] });
+// @ts-expect-error internal handlers are not public
+tables.invoke({});
+// @ts-expect-error internal handlers are not public
+tables.allowed({});
+// @ts-expect-error internal handlers are not public
+bookingTools.update.allowed({});
 declare const guest: Parameters<typeof bookingTools.booking>[1]['context'];
 const shared = createAgent({ model, tools: bookingTools, version: '1' });
 const access = { context: guest, storage };

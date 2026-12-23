@@ -112,7 +112,8 @@ async def request():
 
     if script:
         result = await agent.run(
-            {"threadId": ids[0], "question": script["question"]} if ids and ids[0] else script["question"],
+            script["question"],
+            thread_id=ids[0] or None,
             context=context,
             storage=storage,
             approval_timeout_ms=script.get("approvalTimeoutMs"),

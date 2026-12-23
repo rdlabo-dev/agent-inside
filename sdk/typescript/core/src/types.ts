@@ -33,10 +33,11 @@ export type Read<C> = {
   readonly inputSchema: ObjectSchema;
   readonly outputSchema: Schema;
   readonly enabled?: boolean | ((context: C) => boolean);
-  /** @internal Core and MCP recheck the enabled policy at each boundary. */
-  allowed: (context: C) => boolean;
-  /** @internal Accept untrusted arguments from adapters. Apps call the typed function directly. */
-  invoke: (input: unknown, context: C, name?: string, logger?: Logger, signal?: AbortSignal) => Promise<unknown>;
+  /** @internal Core and MCP recheck access before invoking a read. */
+  readonly [handlers]: {
+    allowed: (context: C) => boolean;
+    invoke: (input: unknown, context: C, name?: string, logger?: Logger, signal?: AbortSignal) => Promise<unknown>;
+  };
 };
 
 type Terms = { revision: string; summary: string; changes: Record<string, unknown>; warnings?: string[] };
@@ -85,11 +86,11 @@ export type Writer<I extends ObjectSchema, O extends Schema, C> = Definition<I, 
 export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = never> = ([O] extends [never]
   ? unknown
   : DirectAction<I, O, C>) &
-  Omit<Read<C>, 'invoke' | 'inputSchema'> & {
+  Readonly<Definition<I, Schema, C>> & {
     readonly id: string;
-    readonly inputSchema: I;
     /** @internal Only the runtime can prepare an action. */
     readonly [handlers]: {
+      allowed: (context: C) => boolean;
       /** @internal MCP supplies untrusted input separately from trusted host decisions. */
       managed(
         version: string,
@@ -219,8 +220,6 @@ export type Binding<Model extends string> = {
 };
 
 export type DecisionInput = { approve: string; reject?: never } | { reject: string; approve?: never };
-
-export type Question = string | { threadId: string; question: string };
 
 export type Store = { storage: ThreadStorage };
 

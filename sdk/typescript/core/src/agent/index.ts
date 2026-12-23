@@ -13,7 +13,7 @@ export function createAgent<C extends object = object, T extends Tools<C> = Tool
 
 /**
  * Create a chat agent with a model and optional tools and reviewer.
- * Use `run(question)` for one turn, `run({threadId, question})` for conversation, or `handle(request)` for HTTP.
+ * Use `run(question)` for one turn, `run(question, { threadId, storage })` for conversation, or `handle(request)` for HTTP.
  */
 export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
   options: AgentOptions<C, T> & (HasKnownAction<T> extends true ? never : unknown),

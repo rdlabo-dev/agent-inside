@@ -110,7 +110,8 @@ class Session:
             )
         else:
             reply = await self.agent.run(
-                {"threadId": self.thread_id, "question": question} if self.thread_id else question,
+                question,
+                thread_id=self.thread_id,
                 context=self.booking,
                 storage=self.store,
                 token_budget=0 if self.call.get("exhausted") else 12000,

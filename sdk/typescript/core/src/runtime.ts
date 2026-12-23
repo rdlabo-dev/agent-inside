@@ -10,7 +10,6 @@ import { conversation } from './thread.js';
 import type {
   RunAccess,
   Store,
-  Question,
   DecisionInput,
   Action,
   Result,
@@ -60,12 +59,14 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
 
   function action(name: string, context: C) {
     const tool = actions.get(name);
-    if (!tool?.allowed(context)) throw new Error('Access denied');
+    if (!tool?.[handlers].allowed(context)) throw new Error('Access denied');
     return tool[handlers];
   }
 
   function visibleTools(context: C, actionsOnly = false) {
-    return [...catalog].filter(([name, entry]) => (!actionsOnly || actions.has(name)) && entry.tool.allowed(context));
+    return [...catalog].filter(
+      ([name, entry]) => (!actionsOnly || actions.has(name)) && entry.tool[handlers].allowed(context),
+    );
   }
 
   function names(context: C) {
@@ -182,12 +183,12 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           if ('read' in cmd) {
             onProgress?.('read');
             signal?.throwIfAborted();
-            const { tool } = catalog.get(cmd.read.name)!;
-            if (!('invoke' in tool)) throw new Error('Expected a read');
-            input = { result: await tool.invoke(checked ?? cmd.read.args, context, cmd.read.name, logger, signal) };
+            const handler = catalog.get(cmd.read.name)!.tool[handlers];
+            if (!('invoke' in handler)) throw new Error('Expected a read');
+            input = { result: await handler.invoke(checked ?? cmd.read.args, context, cmd.read.name, logger, signal) };
             continue;
           }
-          if (cmd.history.some(row => 'call' in row && !catalog.get(row.call.name)?.tool.allowed(context)))
+          if (cmd.history.some(row => 'call' in row && !catalog.get(row.call.name)?.tool[handlers].allowed(context)))
             throw new Error('Access denied');
           const visible = new Map(
             'generate' in cmd && cmd.answerOnly ? [] : visibleTools(context, 'generate' in cmd && cmd.actionsOnly),
@@ -393,28 +394,25 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         },
       );
     },
-    async run(input: Question | (DecisionInput & Store & { context?: C }), ...[options]: RunAccess<C, Initial>) {
-      if (typeof input !== 'string' && ('approve' in input || 'reject' in input)) {
-        if (arguments.length !== 1) throw new TypeError('Expected decision options only');
+    async run(
+      input: string | (DecisionInput & Store & { context?: C }),
+      ...[options]: RunAccess<C, Initial & { threadId?: string }>
+    ) {
+      if (typeof input !== 'string') {
+        if (arguments.length !== 1 || !input || typeof input !== 'object')
+          throw new TypeError('Expected decision options only');
         return decide(input);
       }
+      if (options && ('approve' in options || 'reject' in options))
+        throw new TypeError('A decision cannot include a question');
       const context = options?.context as C;
-      if (typeof input !== 'string') {
-        if (
-          !('question' in input) ||
-          !Object.hasOwn(input, 'threadId') ||
-          !Object.hasOwn(input, 'question') ||
-          typeof input.question !== 'string' ||
-          typeof input.threadId !== 'string' ||
-          !input.threadId ||
-          Object.keys(input).length !== 2 ||
-          options?.prior
-        )
-          throw new TypeError('Expected a thread and question');
-        return dispatch(conversation(input.threadId), { op: 'run', question: input.question }, context, options);
-      }
-      if (actions.size || options?.storage)
-        return dispatch(conversation(), { op: 'run', question: input }, context, options);
+      if (options && 'threadId' in options && !Object.hasOwn(options, 'threadId'))
+        throw new TypeError('Inherited thread ID');
+      const threadId = options?.threadId;
+      if (threadId !== undefined && (typeof threadId !== 'string' || options?.prior !== undefined))
+        throw new TypeError('Expected a thread ID without prior history');
+      if (threadId !== undefined || actions.size || options?.storage)
+        return dispatch(conversation(threadId), { op: 'run', question: input }, context, options);
       return drive(input, context, options);
     },
   };

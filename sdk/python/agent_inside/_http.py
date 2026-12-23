@@ -86,7 +86,8 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
             return item
         if "question" in item:
             result = await agent.run(
-                item if "threadId" in item else item["question"],
+                item["question"],
+                thread_id=item.get("threadId"),
                 context=context,
                 storage=storage,
                 **controls,

@@ -76,15 +76,12 @@ const thread = createAgent({ model, tools: { tables } });
 const hello = await thread.run('Hello', { storage });
 const { threadId } = hello;
 assert.equal(hello.text, 'next');
-const answer = await thread.run(
-  { threadId, question: 'How much?' },
-  { storage, files, output, instructions: 'Answer in JSON' },
-);
+const answer = await thread.run('How much?', { threadId, storage, files, output, instructions: 'Answer in JSON' });
 assert.deepEqual(answer.output, { total: 20000 });
 assert.equal(answer.totalTokens, 9);
 assert.deepEqual(calls, [4]);
 assert.ok(!/extra|image\/png/.test(rows.get(threadId)));
-assert.equal((await thread.run({ threadId, question: 'Next' }, { storage })).text, 'next');
+assert.equal((await thread.run('Next', { threadId, storage })).text, 'next');
 const replies = ['{}', '{"total":20000}'];
 const repair = createAgent({
   tools: { tables },
@@ -179,18 +176,12 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   }
   const threadId = result.threadId;
   assert.doesNotMatch(rows.get(threadId), /Table-42|Quote in JPY/);
-  await assert.rejects(
-    agent.run({ threadId, question: 'Again' }, { storage, prior: [['spoof', 'history']] }),
-    TypeError,
-  );
-  const oversized = await agent.run(
-    { threadId, question: 'Again' },
-    { storage, ephemeral: { text: 'a'.repeat(16384) } },
-  );
+  await assert.rejects(agent.run('Again', { threadId, storage, prior: [['spoof', 'history']] }), TypeError);
+  const oversized = await agent.run('Again', { threadId, storage, ephemeral: { text: 'a'.repeat(16384) } });
   assert.equal(oversized.finishReason, 'limit');
   assert.equal(oversized.limitReason, undefined);
   assert.equal(seen.length, 3);
-  await agent.run({ threadId, question: 'Again' }, { storage });
+  await agent.run('Again', { threadId, storage });
   assert.doesNotMatch(seen.at(-1), /Table-42|Quote in JPY/);
   await agent.run('And me?', { prior: [['Prior request', 'Prior answer']] });
   assert.match(seen.at(-1), /Prior answer/);

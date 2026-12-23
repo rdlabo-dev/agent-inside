@@ -58,7 +58,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       ? schema.strict()
       : schema;
   if (typeof outputSchema?.['~standard']?.validate !== 'function') throw new TypeError('Expected an outputSchema');
-  const fields = { id, description, inputSchema, outputSchema, enabled, allowed };
+  const fields = { id, description, inputSchema, outputSchema, enabled };
   function parse(input: unknown) {
     return input instanceof CheckedInput && input.schema === inputSchema
       ? (input.value as Output<I>)
@@ -86,6 +86,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       ...fields,
       id: id!,
       [handlers]: {
+        allowed,
         managed(version, logger) {
           const { propose, decide } = standalone(version, logger);
           return { propose, decide };
@@ -184,7 +185,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
   }
   const call = (input: Input<I>, ...[options]: Access<C>) =>
     invoke(input, options?.context as C, id, options?.logger, options?.signal);
-  return Object.freeze(Object.assign(call, fields, { invoke }));
+  return Object.freeze(Object.assign(call, fields, { [handlers]: Object.freeze({ allowed, invoke }) }));
 }
 
 function conflict(result: unknown) {

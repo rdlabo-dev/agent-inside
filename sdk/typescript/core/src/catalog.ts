@@ -3,6 +3,10 @@ import { loadTurn } from '#turn';
 import { handlers } from './handlers.js';
 import type { Read, Action, Tools, ModelTool } from './types.js';
 
+function isAction<C>(tool: Read<C> | Action<C>): tool is Action<C> {
+  return 'prepare' in tool[handlers];
+}
+
 export function indexTools<C>(tools: Tools<C>) {
   const catalog = new Map<string, ModelTool & { tool: Read<C> | Action<C> }>();
   const actions = new Map<string, Action<C>>();
@@ -13,7 +17,7 @@ export function indexTools<C>(tools: Tools<C>) {
       if (ids.has(tool.id)) throw new TypeError('Duplicate tool id: ' + tool.id);
       ids.add(tool.id);
     }
-    if (handlers in tool) actions.set(name, tool);
+    if (isAction(tool)) actions.set(name, tool);
     return { name, description: tool.description, action: actions.has(name) };
   });
   const Turn = loadTurn();

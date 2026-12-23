@@ -119,7 +119,7 @@ for (let input; (input = await receive());) {
     if (result.failure) break;
   } else if (thread) {
     const { question } = input;
-    const result = await thread.run(threadId ? { threadId, question } : question, { storage, instructions: policy });
+    const result = await thread.run(question, { threadId, storage, instructions: policy });
     threadId = result.threadId ?? threadId;
     if (!result.text?.trim()) {
       send({ failure: result.finishReason });

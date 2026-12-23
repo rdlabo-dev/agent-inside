@@ -5,8 +5,8 @@ import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/server/valida
 // Use the SDK interpreter so hosts can disable dynamic code generation.
 const validator = new CfWorkerJsonSchemaValidator();
 
-// Core keeps the action adapter off the callable's public method list.
-const handlers: keyof Action<never> & symbol = Symbol.for('@agent-inside/core/action-handlers') as keyof Action<never> &
+// Core keeps tool handlers off the callable's public method list.
+const handlers: keyof Action<never> & symbol = Symbol.for('@agent-inside/core/tool-handlers') as keyof Action<never> &
   symbol;
 
 function wireSchema(schema: Read<never>['outputSchema'], io: 'input' | 'output') {
@@ -57,7 +57,8 @@ export function createMcpServer<C extends object = object>(
   const ids = Object.values(tools).flatMap(tool => (tool.id ? [tool.id] : []));
   if (new Set(ids).size !== ids.length) throw new TypeError('Duplicate tool id');
   const catalog = Object.entries<Read<C> | Action<C>>(tools).map(([key, tool]) => {
-    const read = 'invoke' in tool;
+    const handler = tool[handlers];
+    const read = 'invoke' in handler;
     if (tool.enabled === undefined) throw new TypeError('Declare enabled on MCP tool: ' + key);
     if (!read && (!options.storage || !version?.trim() || (preview && typeof options.approve !== 'function')))
       throw new TypeError('MCP actions need storage and approval: ' + key);
@@ -77,20 +78,20 @@ export function createMcpServer<C extends object = object>(
           ),
       annotations: { readOnlyHint: read },
     };
-    return { key, tool, definition };
+    return { key, handler, definition };
   });
 
   function mount(server: McpServer, context: C, requestSignal?: AbortSignal) {
-    for (const { key, tool, definition } of catalog) {
-      if (!tool.allowed(context)) continue;
+    for (const { key, handler, definition } of catalog) {
+      if (!handler.allowed(context)) continue;
       server.registerTool(key, definition, async (args, { mcpReq }) => {
         try {
           let structuredContent;
           const signal = requestSignal ? AbortSignal.any([requestSignal, mcpReq.signal]) : mcpReq.signal;
-          if ('invoke' in tool) structuredContent = await tool.invoke(args, context, key, logger, signal);
+          if ('invoke' in handler) structuredContent = await handler.invoke(args, context, key, logger, signal);
           else {
             const access = { context, signal, storage: options.storage!(context) };
-            const action = tool[handlers].managed(version, logger);
+            const action = handler.managed(version, logger);
             let outcome = await action.propose(args, { ...access, preview });
             if (preview) {
               const offer = outcome;
@@ -117,7 +118,7 @@ export function createMcpServer<C extends object = object>(
             content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
           };
         } catch {
-          const text = 'invoke' in tool ? 'Tool failed' : 'Check the original change in the app. Do not retry.';
+          const text = 'invoke' in handler ? 'Tool failed' : 'Check the original change in the app. Do not retry.';
           return { isError: true, content: [{ type: 'text', text }] };
         }
       });
