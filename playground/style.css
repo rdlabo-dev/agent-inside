@@ -117,7 +117,7 @@ small, footer { font-size:.8125rem; font-weight:470; color:var(--dim); letter-sp
 small { margin-left:auto; margin-right:8px }
 pre, code { font:var(--mono) }
 pre { overflow:auto; padding:8px 22px 18px 0; counter-reset:line }
-pre, [role=log], .trace { scrollbar-width:thin; scrollbar-color:color-mix(in srgb,var(--dim) 42%,transparent) transparent }
+pre, [role=log], .trace, .timeline { scrollbar-width:thin; scrollbar-color:color-mix(in srgb,var(--dim) 42%,transparent) transparent }
 .line { display:block; min-height:1lh }
 .line:before {
   counter-increment:line; content:counter(line);
@@ -163,12 +163,24 @@ form button { background:var(--primary); color:var(--on-primary) }
 .inspect-title app-icon { color:var(--accent) }
 .inspect .icon { width:36px; height:36px }
 .inspect .raw { height:36px; padding-inline:8px }
-.inspect .bar :focus-visible, .trace:focus-visible { outline-offset:-3px }
+.inspect .bar :focus-visible, .trace:focus-visible, .timeline:focus-visible { outline-offset:-3px }
 .trace > * { padding-block:10px }
 .trace > * + * { border-top:1px solid var(--line) }
 .trace h3 { color:var(--accent); font-weight:650 }
 .trace p { margin-block:2px 6px }
 .trace dl { display:grid; grid-template-columns:fit-content(42%) minmax(0,1fr); gap:4px 16px }
+.timeline li { position:relative; display:grid; grid-template-columns:24px minmax(0,1fr); gap:10px; line-height:24px }
+.timeline li:not(:last-child) { padding-bottom:8px }
+.timeline li:not(:last-child)::before {
+  content:""; position:absolute; left:11px; top:24px; bottom:0; width:2px; background:var(--line);
+}
+.event-number {
+  display:grid; place-items:center; height:24px; border-radius:50%; border:1px solid var(--line);
+  background:var(--high); color:var(--dim); font-size:.75rem; font-weight:600; font-variant-numeric:tabular-nums;
+}
+.event-detail { color:var(--dim); font-size:.8125rem; font-variant-numeric:tabular-nums }
+.timeline li:last-child .event-number { background:var(--container); border-color:transparent; color:var(--on-container) }
+.timeline li:last-child div > :first-child { color:var(--accent); font-weight:625 }
 .inspect mat-button-toggle-group { align-self:flex-end; border:0; border-radius:0; flex-shrink:0 }
 .inspect .mat-button-toggle-label-content { padding-inline:10px; font-size:.8125rem }
 .inspect mat-button-toggle.mat-button-toggle-checked { box-shadow:inset 0 -2px var(--accent) }

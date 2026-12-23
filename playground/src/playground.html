@@ -166,6 +166,18 @@
     } @else if (detail(); as current) {
       @if (raw()) {
         <app-code [text]="current.json" [wrap]="true" />
+      } @else if (tab() === 'Events' && selected().trace.events.length) {
+        <ol class="timeline overflow-auto px-4 py-3 text-sm wrap-anywhere" tabindex="0" [attr.aria-label]="t('Events')">
+          @for (event of current.rows; track $index) {
+            <li>
+              <span class="event-number" aria-hidden="true">{{ $index + 1 }}</span>
+              <div class="flex flex-wrap items-baseline gap-x-3">
+                <span>{{ event[0] }}</span>
+                @if (event[1]) { <span class="event-detail">{{ event[1] }}</span> }
+              </div>
+            </li>
+          }
+        </ol>
       } @else {
         <div class="trace overflow-auto px-4 text-sm wrap-anywhere" tabindex="0">
           @for (tool of current.tools; track tool.name) {
