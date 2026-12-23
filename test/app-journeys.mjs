@@ -36,12 +36,12 @@ export async function booking(model) {
   });
   assert.deepEqual(quote.output, { totalJPY: 20000 });
   assert.equal(quote.actionStatus, undefined);
-  const first = await thread.run({ threadId: quote.threadId, question: 'その人数に変更してください。' }, options);
+  const first = await thread.run('その人数に変更してください。', { ...options, threadId: quote.threadId });
   assert.equal(first.changes.guests.after, 4);
   const old = first.actionId;
   // The guest clicks Edit. Never infer consent or refusal from new text.
   assert.equal((await thread.run({ reject: old, context, storage })).actionStatus, 'declined');
-  const next = await thread.run({ threadId: quote.threadId, question: 'やっぱり3名に変更してください。' }, options);
+  const next = await thread.run('やっぱり3名に変更してください。', { ...options, threadId: quote.threadId });
   assert.equal(next.changes.guests.after, 3);
   assert.equal((await thread.run({ approve: old, context, storage })).finishReason, 'thread_conflict');
   assert.deepEqual(changes, []);

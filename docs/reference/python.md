@@ -22,14 +22,14 @@ agent.restore(thread_id: str, *, context: Any = None, storage)
 
 ### `async agent.run`
 
-Run one turn with optional prior question and answer pairs. Pass trusted application state in context.
+Pass a question and optional thread_id with scoped storage to continue a conversation. Pass trusted application state in context.
 
 Supply scoped storage for actions. Omit the question and pass approve=result.action_id or reject=result.action_id for a decision.
 Pass preview=False only for host-authorized immediate changes.
 Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
 
 ```text
-agent.run(question: str | dict[str, Any] | None = None, *, context: Any = None, storage=None, prior: Sequence[tuple[str, str]] | None = None, **options)
+agent.run(question: str | None = None, *, thread_id: str | None = None, context: Any = None, storage=None, prior: Sequence[tuple[str, str]] | None = None, **options)
 ```
 
 ### `async agent.handle`

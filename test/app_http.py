@@ -109,6 +109,14 @@ async def main():
     assert defaults == [4]
     assert offer["totalTokens"] == 8 and offer["changes"] == {"guests": 4}
     key = offer["threadId"]
+    # The HTTP body still uses threadId. A second question cannot replace a pending offer.
+    await post({"threadId": key, "question": "Reserve five"}, 409)
+    try:
+        await agent.run(approve=offer["actionId"], thread_id=key, storage=store)
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("A decision cannot choose a thread")
     restore = {"threadId": key, "restore": True}
     restored = await post(restore)
     for field in ("toolId", "summary", "changes", "warnings", "expiresAt"):

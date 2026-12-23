@@ -112,7 +112,8 @@ const agent = createAgent({ model, tools: bookingTools, version: 'booking-v1' })
 
 async function request() {
   if (script) {
-    const result = await agent.run(id ? { threadId: id, question: script.question } : script.question, {
+    const result = await agent.run(script.question, {
+      threadId: id || undefined,
       context,
       storage,
       approvalTimeoutMs: script.approvalTimeoutMs,

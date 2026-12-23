@@ -63,16 +63,16 @@ A declined action can finish a turn successfully. Only `action_status` equal to 
 
 ## Follow-up questions
 
-Pass `storage` to save the conversation, including read-only turns. Use the returned ID on the next request. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
+Pass `storage` to save the conversation, including read-only turns. You can pass `thread_id=None` for a new conversation and the returned ID for later turns. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
 
 ```python
 first = await agent.run("Which times are available for four tonight?", storage=storage)
 if first.thread_id:
-    next_turn = await agent.run({"threadId": first.thread_id, "question": "What about six?"}, storage=storage)
+    next_turn = await agent.run("What about six?", thread_id=first.thread_id, storage=storage)
     print(next_turn.text)
 ```
 
-For a single read-only turn, omit `storage`. If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `threadId` reads its own history and cannot accept `prior`.
+For a single read-only turn, omit `storage`. If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `thread_id` reads its own history and cannot accept `prior`.
 
 ## Approval and recovery
 
@@ -85,7 +85,7 @@ if result.finish_reason == "pending":
     return await agent.run(**{"approve" if approved else "reject": result.action_id}, context=context, storage=storage)
 ```
 
-Use `agent.run({"threadId": thread_id, "question": question}, context=context, storage=storage)` for a follow-up and `await agent.restore(thread_id, context=context, storage=storage)` for recovery.
+Use `agent.run(question, thread_id=thread_id, context=context, storage=storage)` for a follow-up and `await agent.restore(thread_id, context=context, storage=storage)` for recovery.
 
 If the outcome is uncertain, [verify the original receipt](../guides/recovery.md#verify-the-receipt).
 

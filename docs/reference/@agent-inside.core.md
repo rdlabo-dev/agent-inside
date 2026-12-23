@@ -101,7 +101,7 @@ Direct calls accept a logger, cancellation signal and application context.
 ### Action
 
 ```ts
-type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = never> = ([O] extends [never] ? unknown : DirectAction<I, O, C>) & Omit<Read<C>, "invoke" | "inputSchema"> & object;
+type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = never> = ([O] extends [never] ? unknown : DirectAction<I, O, C>) & Readonly<Definition<I, Schema, C>> & object;
 ```
 
 A change that requests approval by default.
@@ -120,12 +120,6 @@ A change that requests approval by default.
 
 ```ts
 readonly id: string;
-```
-
-##### inputSchema
-
-```ts
-readonly inputSchema: I;
 ```
 
 ***
@@ -494,7 +488,7 @@ function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(o
 ```
 
 Create a chat agent with a model and optional tools and reviewer.
-Use `run(question)` for one turn, `run({threadId, question})` for conversation, or `handle(request)` for HTTP.
+Use `run(question)` for one turn, `run(question, { threadId, storage })` for conversation, or `handle(request)` for HTTP.
 
 ##### Type Parameters
 

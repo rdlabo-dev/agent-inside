@@ -58,7 +58,8 @@ async def main():
     first = await thread.run("Hello", storage=storage)
     assert first.text == "next"
     result = await thread.run(
-        {"threadId": first.thread_id, "question": "How much?"},
+        "How much?",
+        thread_id=first.thread_id,
         storage=storage,
         instructions="Answer in JSON",
         output=Answer,
@@ -72,7 +73,7 @@ async def main():
     )
     assert result.output == {"total": 20000} and result.total_tokens == 9
     assert calls == [4]
-    assert (await thread.run({"threadId": first.thread_id, "question": "Next"}, storage=storage)).text == "next"
+    assert (await thread.run("Next", thread_id=first.thread_id, storage=storage)).text == "next"
     replies = iter(["{}", '{"total":20000}'])
 
     def repair(**kwargs):
@@ -171,17 +172,16 @@ async def guidance():
     )
     assert result.text == "20000" and len(seen) == 3
     assert all("Quote in JPY" in s and "Table-42" in s and "private-key" not in s for s in seen)
-    follow = {"threadId": result.thread_id, "question": "Again"}
     try:
-        await agent.run(follow, storage=storage, prior=[("spoof", "history")])
+        await agent.run("Again", thread_id=result.thread_id, storage=storage, prior=[("spoof", "history")])
     except (ValueError, TypeError):
         pass
     else:
         raise AssertionError("accepted prior with threadId")
-    oversized = await agent.run(follow, storage=storage, ephemeral={"text": "a" * 16384})
+    oversized = await agent.run("Again", thread_id=result.thread_id, storage=storage, ephemeral={"text": "a" * 16384})
     assert oversized.finish_reason == "limit" and oversized.limit_reason is None
     assert len(seen) == 3
-    await agent.run(follow, storage=storage)
+    await agent.run("Again", thread_id=result.thread_id, storage=storage)
     assert "Table-42" not in seen[-1] and "Quote in JPY" not in seen[-1]
     await agent.run("And me?", prior=[("Prior request", "Prior answer")])
     assert "Prior answer" in seen[-1]

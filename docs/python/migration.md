@@ -1,5 +1,9 @@
 # Migration · Python
 
+## Continue a conversation
+
+Keep the question as the first argument on every turn. Move the saved ID from the question object to the [run options](agent.md#thread) with `await agent.run(question, thread_id=thread_id, context=context, storage=storage)`. Existing chat history and [HTTP request bodies](../guides/http.md) are unchanged.
+
 ## Call actions directly
 
 Agents now require a model. Replace named form proposals and `tool.run` with [calls to the action](approval.md#call-an-action-as-a-function). For chat decisions, pass `await agent.run(approve=action_id, context=context, storage=storage)`. Use `reject` for a refusal. The HTTP decision body stays the same.
@@ -8,7 +12,7 @@ Functions, forms and MCP now store a single action under its stable tool ID. Bef
 
 ## Scope storage to each request
 
-Remove `storage` from agent construction. Pass it to `run`, `handle` and `restore` after checking the authenticated user and resource. For [follow-ups](agent.md#thread), pass the saved ID and question to `run`. A read-only call with storage now saves history. Omit storage for a one-off read.
+Remove `storage` from agent construction. Pass it to `run`, `handle` and `restore` after checking the authenticated user and resource. For [follow-ups](agent.md#thread), pass the saved ID in the run options. A read-only call with storage now saves history. Omit storage for a one-off read.
 
 Finish pending UUID approvals before upgrading or request fresh offers. Send only `approve` or `reject` with the displayed action ID. The old three-field HTTP decision is rejected. MCP approval callbacks receive the pending result directly with the trusted context.
 

@@ -56,8 +56,7 @@ def start(model, store):
 
     async def ask(question):
         nonlocal thread_id
-        message = {"threadId": thread_id, "question": question} if thread_id else question
-        result = await agent.run(message, storage=store)
+        result = await agent.run(question, thread_id=thread_id, storage=store)
         thread_id = result.thread_id or thread_id
         return result
 
@@ -87,8 +86,7 @@ export function start(model: LanguageModelV4, storage: import('@agent-inside/cor
   const agent = createAgent({ model, tools${write ? ", version: '1'" : ''} });
   let threadId: string | undefined;
   return async (question: string) => {
-    const message = threadId ? { threadId, question } : question;
-    const result = await agent.run(message, { storage${shared ? ', context' : ''} });
+    const result = await agent.run(question, { threadId, storage${shared ? ', context' : ''} });
     threadId = result.threadId ?? threadId;
     return result;
   };

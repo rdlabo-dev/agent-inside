@@ -58,12 +58,12 @@ A declined action can finish a turn successfully. Only `actionStatus` equal to `
 
 ## Follow-up questions
 
-Pass `storage` to save the conversation, including read-only turns. Use the returned ID on the next request. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
+Pass `storage` to save the conversation, including read-only turns. You can pass `threadId: undefined` for a new conversation and the returned ID for later turns. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
 
 ```ts
 const first = await agent.run('Which times are available for four tonight?', { storage })
 if (first.threadId) {
-  const next = await agent.run({ threadId: first.threadId, question: 'What about six?' }, { storage })
+  const next = await agent.run('What about six?', { threadId: first.threadId, storage })
   console.log(next.text)
 }
 ```
@@ -85,7 +85,7 @@ if (result.finishReason === 'pending') {
 }
 ```
 
-Use `agent.run({ threadId, question }, { context, storage })` for a follow-up and `agent.restore(threadId, { context, storage })` for recovery.
+Use `agent.run(question, { threadId, context, storage })` for a follow-up and `agent.restore(threadId, { context, storage })` for recovery.
 
 If the outcome is uncertain, [verify the original receipt](../guides/recovery.md#verify-the-receipt).
 

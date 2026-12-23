@@ -53,6 +53,8 @@ async def check() -> None:
     answer = await agent.run("Count", output=Answer, files=[("application/pdf", b"x", "menu.pdf")])
     assert_type(answer, Result[Answer])
     assert_type((await agent.run("Count", storage=storage, output=Answer)).output, Answer | None)
+    await agent.run("Again", thread_id=answer.thread_id, storage=storage)
+    await agent.run({"threadId": "id", "question": "Again"}, storage=storage)  # type: ignore[arg-type]
     plain = await agent.run("Hello")
     assert_type(plain.text, str | None)
     await agent.run("Hello", token_budget="1")  # type: ignore[arg-type]

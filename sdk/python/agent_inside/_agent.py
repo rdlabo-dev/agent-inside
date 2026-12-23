@@ -127,14 +127,15 @@ class Agent:
 
     async def run(
         self,
-        question: str | dict[str, Any] | None = None,
+        question: str | None = None,
         *,
+        thread_id: str | None = None,
         context: Any = None,
         storage: _Storage | None = None,
         prior: Sequence[tuple[str, str]] | None = None,
         **options: Unpack[_RunOptions[T]],
     ) -> Result[T]:
-        """Run one turn with optional prior question and answer pairs. Pass trusted application state in context.
+        """Pass a question and optional thread_id with scoped storage to continue a conversation. Pass trusted application state in context.
 
         Supply scoped storage for actions. Omit the question and pass approve=result.action_id or reject=result.action_id for a decision.
         Pass preview=False only for host-authorized immediate changes.
@@ -143,28 +144,26 @@ class Agent:
         if "approve" in options or "reject" in options:
             from ._turn import Turn
 
-            if not self.actions or question is not None or len(options) != 1 or prior is not None:
+            if (
+                not self.actions
+                or question is not None
+                or thread_id is not None
+                or len(options) != 1
+                or prior is not None
+            ):
                 raise TypeError("Expected one decision")
             key, action_id = next(iter(options.items()))
             thread_id = Turn.action_thread(action_id) if isinstance(action_id, str) else None
             if not thread_id:
                 raise TypeError("Expected an action ID from the displayed offer")
             return await self._request(thread_id, {"op": key, "actionId": action_id}, context, storage=storage)
-        if isinstance(question, dict) and set(question) == {"threadId", "question"}:
-            if not question["threadId"] or prior is not None or not isinstance(question["question"], str):
-                raise TypeError("Expected a thread and question")
-            return await self._request(
-                question["threadId"],
-                {"op": "run", "question": question["question"]},
-                context,
-                storage=storage,
-                **options,
-            )
         if not isinstance(question, str):
             raise TypeError("Expected a question")
-        if self.actions or storage is not None:
+        if thread_id is not None and prior is not None:
+            raise TypeError("A saved conversation already has its own history")
+        if thread_id is not None or self.actions or storage is not None:
             return await self._request(
-                None, {"op": "run", "question": question}, context, storage=storage, prior=prior, **options
+                thread_id, {"op": "run", "question": question}, context, storage=storage, prior=prior, **options
             )
         return await self._drive(question, context, None, None, prior=prior, **options)
 

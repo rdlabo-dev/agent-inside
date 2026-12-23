@@ -70,6 +70,8 @@ assert.ok(expiresAt >= start + 120_000 && expiresAt <= Date.now() + 120_000);
 assert.equal(changes.guests, 4);
 const decision = { approve: actionId };
 await assert.rejects(agent.run(decision, { storage }), TypeError);
+await assert.rejects(agent.run({ ...decision, threadId, storage }), TypeError);
+await assert.rejects(agent.run('Four', { ...decision, storage }), TypeError);
 await assert.rejects(agent.run({ ...decision, reject: actionId, storage }), TypeError);
 available = 3;
 await assert.rejects(agent.run({ ...decision, storage }), /Not enough seats/);

@@ -15,6 +15,10 @@ context.allowed = false;
 await assert.rejects(booking({}, { context }));
 import { createAgent, tool } from '@agent-inside/core';
 import { bookingTools } from './booking.ts';
+for (const fn of [tables, bookingTools.update]) {
+  assert.equal('invoke' in fn, false);
+  assert.equal('allowed' in fn, false);
+}
 // JavaScript callers must supply an output contract before a handler can run.
 assert.throws(() => tool({ description: 'Unchecked', inputSchema: z.object({}), execute: () => 1 }), /outputSchema/);
 const bad = tool({

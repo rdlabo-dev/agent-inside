@@ -7,7 +7,6 @@ import type {
   Cancellation,
   DecisionInput,
   Store,
-  Question,
   Initial,
   Controls,
   HttpControls,
@@ -30,10 +29,10 @@ type RequiredStore<T> = [T] extends [never] ? unknown : HasKnownAction<T> extend
 export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & {
   run<O extends ObjectSchema = ObjectSchema>(
     question: string,
-    ...options: RunAccess<C, Initial<O> & RequiredStore<T>>
+    ...options: RunAccess<C, Initial<O> & RequiredStore<T> & { threadId?: never }>
   ): Promise<Result<Output<O>>>;
   run<O extends ObjectSchema = ObjectSchema>(
-    question: Question,
-    ...options: RunAccess<C, Controls<O> & Store & { prior?: never }>
+    question: string,
+    ...options: RunAccess<C, Controls<O> & Store & { threadId?: string | undefined; prior?: never }>
   ): Promise<Result<Output<O>>>;
 } & ([T] extends [Record<string, Read<C>>] ? unknown : Decisions<C>);

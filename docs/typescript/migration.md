@@ -1,5 +1,11 @@
 # Migration · TypeScript
 
+## Continue a conversation
+
+Keep the question as the first argument on every turn. Move the saved ID from the question object to the [run options](agent.md#thread) with `agent.run(question, { threadId, context, storage })`. Existing chat history and [HTTP request bodies](../guides/http.md) are unchanged.
+
+Upgrade `@agent-inside/core` and `@agent-inside/mcp` together if you use MCP. TypeScript tools no longer expose `invoke` or `allowed`. Call the function directly. The SDK checks the tool’s `enabled` policy for direct calls, chat and MCP.
+
 ## Call actions directly
 
 Agents now require a model. Replace named form proposals and `tool.run` with [calls to the action](approval.md#call-an-action-as-a-function). For chat decisions, pass `agent.run({ approve: actionId, context, storage })`. Use `reject` for a refusal. The HTTP decision body stays the same.
@@ -8,7 +14,7 @@ Functions, forms and MCP now store a single action under its stable tool ID. Bef
 
 ## Scope storage to each request
 
-Remove `storage` from agent construction. Pass it to `run`, `handle` and `restore` after checking the authenticated user and resource. For [follow-ups](agent.md#thread), pass the saved ID and question to `run`. A read-only call with storage now saves history. Omit storage for a one-off read.
+Remove `storage` from agent construction. Pass it to `run`, `handle` and `restore` after checking the authenticated user and resource. For [follow-ups](agent.md#thread), pass the saved ID in the run options. A read-only call with storage now saves history. Omit storage for a one-off read.
 
 Finish pending UUID approvals before upgrading or request fresh offers. Send only `approve` or `reject` with the displayed action ID. The old three-field HTTP decision is rejected. MCP approval callbacks receive the pending result directly with the trusted context.
 
