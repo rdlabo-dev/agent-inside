@@ -20,6 +20,7 @@ import type {
   Operation,
   HttpControls,
   Cancellation,
+  ProposalControls,
   Controls,
   Initial,
   Command,
@@ -82,11 +83,23 @@ export function runtime<C extends object>({
     question: string,
     context: C,
     controls: Initial = {},
-    session?: { open: { tools: string[]; op: Operation['op'] }; save: (row: unknown) => Promise<void> },
+    session?: {
+      open: { tools: string[]; op: Operation['op']; approvalTimeoutMs?: number };
+      save: (row: unknown) => Promise<void>;
+    },
   ): Promise<Result> {
     if (typeof question !== 'string') throw new TypeError('Expected a question');
     let total: number | undefined = 0;
-    const { tokenBudget, onProgress, output: answer } = controls;
+    const { tokenBudget, onProgress, output: answer, approvalTimeoutMs } = controls;
+    if (approvalTimeoutMs !== undefined) {
+      if (
+        !Number.isSafeInteger(approvalTimeoutMs) ||
+        approvalTimeoutMs <= 0 ||
+        !Number.isSafeInteger(Date.now() + approvalTimeoutMs)
+      )
+        throw new TypeError('Invalid approvalTimeoutMs');
+      if (session) session.open.approvalTimeoutMs = approvalTimeoutMs;
+    }
     let { signal } = controls;
     if (tokenBudget !== undefined && usage(0, tokenBudget) === undefined) throw new TypeError('Invalid token budget');
     const outputSchema = answer ? jsonSchema(answer, 'input') : undefined;
@@ -340,10 +353,7 @@ export function runtime<C extends object>({
 
   return {
     hasActions: actions.size > 0,
-    async direct(
-      input: { name: string; args: unknown } | DecisionInput,
-      ...[options]: RunAccess<C, Cancellation & Store>
-    ) {
+    async direct(input: { name: string; args: unknown } | DecisionInput, ...[options]: RunAccess<C, ProposalControls>) {
       if (!('name' in input)) return decide(input, options?.context as C, options);
       if (!Object.hasOwn(input, 'name') || Object.keys(input).length !== 2 || !Object.hasOwn(input, 'args'))
         throw new TypeError('Expected name and args');
@@ -351,7 +361,7 @@ export function runtime<C extends object>({
         conversation(),
         { op: 'propose', proposal: { name: input.name, args: structuredClone(input.args) } },
         options?.context as C,
-        { signal: options?.signal, storage: options?.storage },
+        { approvalTimeoutMs: options?.approvalTimeoutMs, signal: options?.signal, storage: options?.storage },
       );
     },
     thread,
@@ -371,8 +381,8 @@ export function runtime<C extends object>({
           if (options && 'prior' in options) return { finishReason: 'thread_conflict', text: null };
           const access = { storage: options?.storage, signal };
           if ('question' in input) {
-            const { instructions, ephemeral, tokenBudget } = options ?? {};
-            const controls = { instructions, ephemeral, tokenBudget, ...access, onProgress };
+            const { instructions, ephemeral, tokenBudget, approvalTimeoutMs } = options ?? {};
+            const controls = { instructions, ephemeral, tokenBudget, approvalTimeoutMs, ...access, onProgress };
             if (!selected) return drive(input.question, context, controls);
             return dispatch(conversation(input.threadId), { op: 'run', question: input.question }, context, controls);
           }

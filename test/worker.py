@@ -111,6 +111,7 @@ async def request():
             {"threadId": ids[0], "question": script["question"]} if ids and ids[0] else script["question"],
             context=context,
             storage=storage,
+            approval_timeout_ms=script.get("approvalTimeoutMs"),
         )
         assert result.action_status is None
         if script.get("compare"):

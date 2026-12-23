@@ -225,13 +225,21 @@ export type Operation =
 export type ChatRequest =
   { question: string; threadId?: string } | { threadId: string; restore: true } | ({ threadId: string } & Decision);
 
-export type HttpControls = Store & {
-  instructions?: string;
-  ephemeral?: Record<string, JSONValue>;
-  tokenBudget?: number;
+type ApprovalTiming = {
+  /** Time to approve each offer, in positive whole milliseconds. Defaults to 15 minutes. */
+  approvalTimeoutMs?: number;
 };
 
+export type HttpControls = Store &
+  ApprovalTiming & {
+    instructions?: string;
+    ephemeral?: Record<string, JSONValue>;
+    tokenBudget?: number;
+  };
+
 export type Cancellation = { signal?: AbortSignal };
+
+export type ProposalControls = Cancellation & Store & ApprovalTiming;
 
 export type Controls<O extends ObjectSchema = ObjectSchema> = HttpControls &
   Cancellation & {

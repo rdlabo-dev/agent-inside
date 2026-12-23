@@ -1,4 +1,5 @@
 import asyncio
+import time
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from typing import Annotated
@@ -119,11 +120,23 @@ async def edit_draft():
     options = dict(tools=booking_tools, storage=storage, version="1")
     actions = Agent(tools=booking_tools, version="1")
     access = dict(context=context, storage=storage)
-    first = await actions.run({"name": "update", "args": edited}, **access)
+    proposal = {"name": "update", "args": edited}
+    start = time.time_ns() // 1_000_000
+    first = await actions.run(proposal, **access, approval_timeout_ms=60_000)
+    assert start + 60_000 <= first.interrupt.expires_at <= time.time_ns() // 1_000_000 + 60_000
+    for timeout in (0, -1, 1.5, True, 2**53, "1000"):
+        try:
+            await actions.run(proposal, **access, approval_timeout_ms=timeout)
+        except ValueError as error:
+            assert "approval_timeout_ms" in str(error)
+        else:
+            raise AssertionError("Invalid approval timeout accepted")
     declined = await actions.run({"reject": first.action_id}, **access)
     assert declined.action_status == "declined"
     edited["guests"] = 3
+    start = time.time_ns() // 1_000_000
     offer = await actions.run({"name": "update", "args": edited}, **access)
+    assert start + 900_000 <= offer.interrupt.expires_at <= time.time_ns() // 1_000_000 + 900_000
     assert offer.action_id != first.action_id
     stale = await actions.run({"approve": first.action_id}, **access)
     assert stale.finish_reason == "thread_conflict"
@@ -146,6 +159,7 @@ async def edit_draft():
     assert (await actions.restore(offer.thread_id, context=context, storage=other)).finish_reason == "thread_conflict"
     for invalid in (
         actions.run(decision, prior=[], **access),
+        actions.run(decision, approval_timeout_ms=120_000, **access),
         actions.run({**decision, "reject": pending.action_id}, **access),
         actions.thread(id=offer.thread_id).restore(context=context),
         actions.run(decision, context=context),

@@ -99,6 +99,14 @@ if not offer.thread_id:
 
 On a single HTTP route, have the app call `run` for both review and decisions. The built-in chat handler does not accept a new form proposal. Save the thread ID in the authorized session. If there is no preview, check the result before continuing.
 
+### Set the approval window
+
+Offers expire after **15 minutes** by default. For a five-minute window, pass `approval_timeout_ms=300_000`
+alongside `context` in `agent.run`, `thread.run` or the host's `handle` options. Use a positive whole number of milliseconds.
+Set the window on the proposal. A decision cannot change it.
+The clock starts when the offer is issued. Restoring it keeps its deadline. If the terms change, the new offer gets
+the same duration and requires a new decision. The next run uses the default unless you set it again.
+
 ### Edit an offer
 
 To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts. Await or schedule the coroutine before further edits.
@@ -135,7 +143,7 @@ offer = await agent.run("Change my booking to four.", context=context, storage=s
 
 ## Confirm or decline
 
-For a form, use `actions` in place of `agent` below. In chat, `confirm_in_app` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Offers expire after 15 minutes. Rebuild authenticated context for each request. Keep the displayed `action_id` with the thread ID for [recovery](../guides/recovery.md).
+For a form, use `actions` in place of `agent` below. In chat, `confirm_in_app` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Rebuild authenticated context for each request. Keep the displayed `action_id` with the thread ID for [recovery](../guides/recovery.md).
 
 ```python
 result = offer

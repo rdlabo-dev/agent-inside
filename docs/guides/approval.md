@@ -21,7 +21,9 @@ A guest has a booking for two.
 
 ## What the user approves
 
-Show the target, changes, warnings and expiry for every thread offer. Offers expire after 15 minutes, and declining closes the offer without dispatching a write.
+Show the target, changes, warnings and expiry for every thread offer. Offers expire after 15 minutes by default. The host can set a different duration per run in [TypeScript](../typescript/approval.md#set-the-approval-window) or [Python](../python/approval.md#set-the-approval-window). Declining closes the offer without dispatching a write.
+
+Upgrade every worker that can reopen a thread before setting a custom duration. Older runtimes reject pending offers with the new duration field. Leaving the option unset keeps the existing storage format.
 
 Use the thread ID to reopen the conversation. Submit the decision with the action ID of **the offer on screen**.
 

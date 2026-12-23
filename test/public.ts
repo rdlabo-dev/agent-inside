@@ -101,7 +101,9 @@ const direct = createAgent({ tools, storage, version });
 direct.handle(request, { context: guest });
 // @ts-expect-error approval endpoints still require context
 direct.handle(request);
-direct.run({ name: 'update', args: { guests: 3 } }, { context: guest });
+direct.run({ name: 'update', args: { guests: 3 } }, { context: guest, approvalTimeoutMs: 60_000 });
+// @ts-expect-error only proposals can set the approval window
+direct.run({ approve: 'id' }, { context: guest, approvalTimeoutMs: 60_000 });
 // @ts-expect-error proposal requires the authenticated host context
 direct.run({ name: 'update', args: { guests: 3 } });
 // @ts-expect-error no model is configured

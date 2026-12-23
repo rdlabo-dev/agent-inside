@@ -2,6 +2,7 @@ import type { runtime } from '../runtime.js';
 import type {
   RunAccess,
   Proposal,
+  ProposalControls,
   HasKnownAction,
   Result,
   Cancellation,
@@ -32,7 +33,8 @@ export type Chat<C extends object, T = ReadThread<C>> = Pick<Runtime<C>, 'handle
     : unknown);
 
 export type Direct<C extends object, T> = Pick<Runtime<C>, 'handle' | 'restore'> & {
-  run(proposal: Proposal<T> | DecisionInput, ...options: RunAccess<C, Cancellation & Store>): Promise<Result>;
+  run(proposal: Proposal<T>, ...options: RunAccess<C, ProposalControls>): Promise<Result>;
+  run(decision: DecisionInput, ...options: RunAccess<C, Cancellation & Store>): Promise<Result>;
   thread(options: { id: string }): Omit<Thread<C>, 'run'>;
 };
 

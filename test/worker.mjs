@@ -108,6 +108,7 @@ async function request() {
     const result = await agent.run(id ? { threadId: id, question: script.question } : script.question, {
       context,
       storage,
+      approvalTimeoutMs: script.approvalTimeoutMs,
     });
     assert.equal(result.actionStatus, undefined);
     if (script.compare) {

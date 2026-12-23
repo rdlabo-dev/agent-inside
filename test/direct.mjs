@@ -64,12 +64,21 @@ await assert.rejects(bad({}));
   );
   const actions = createAgent({ tools: bookingTools, version: '1' });
   const access = { context, storage };
-  const first = await actions.run({ name: 'update', args: draft.output }, access);
+  const proposal = { name: 'update', args: draft.output };
+  const start = Date.now();
+  const first = await actions.run(proposal, { ...access, approvalTimeoutMs: 60_000 });
+  assert.ok(first.interrupt.expiresAt >= start + 60_000 && first.interrupt.expiresAt <= Date.now() + 60_000);
+  for (const approvalTimeoutMs of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER, '1000'])
+    await assert.rejects(actions.run(proposal, { ...access, approvalTimeoutMs }), /approvalTimeoutMs/);
+  await assert.rejects(actions.run({ approve: first.actionId }, { ...access, approvalTimeoutMs: 120_000 }), TypeError);
+  assert.equal((await actions.restore(first.threadId, access)).preview.expiresAt, first.preview.expiresAt);
   const declined = await actions.run({ reject: first.actionId }, access);
   assert.equal(declined.actionStatus, 'declined');
+  const nextStart = Date.now();
   const submitted = actions.run({ name: 'update', args: edited }, access);
   edited.guests = 4; // The form stays editable while storage is loading.
   const offer = await submitted;
+  assert.ok(offer.interrupt.expiresAt >= nextStart + 900_000 && offer.interrupt.expiresAt <= Date.now() + 900_000);
   assert.ok(offer.actionId);
   assert.notEqual(offer.actionId, first.actionId);
   const stale = await actions.run({ approve: first.actionId }, access);
