@@ -129,7 +129,11 @@ for (const scenario of cases) {
     if (stop)
       await assert.rejects(
         run,
-        error => error instanceof AgentError && error.reason === stop && error.limitReason === scenario.limitReason,
+        error =>
+          error instanceof AgentError &&
+          error.reason === stop &&
+          error.limitReason === scenario.limitReason &&
+          error.message.includes(scenario.limitReason ?? stop),
       );
     else {
       const result = await run;

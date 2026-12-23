@@ -99,6 +99,19 @@ impl Turn {
         http::status(reason)
     }
 
+    // Keep diagnostics independent of user input, provider output and saved state.
+    pub fn stop_message(reason: &str, detail: &str) -> String {
+        match (reason, detail) {
+            ("limit", "token_budget") => "Cannot continue within the token budget (token_budget). Check reported usage and the budget.",
+            ("limit", REQUEST_SIZE) => "Model request too large (request_size). Shorten the input, history or tool definitions.",
+            ("limit", _) => "Turn limit reached. Reduce the context or return smaller tool results.",
+            ("max_steps", _) => "Step limit reached (max_steps). Narrow the question or reduce the number of lookups.",
+            ("thread_conflict", _) => "Thread unavailable or changed (thread_conflict). Check caller access and the thread ID. Restore the latest state before retrying.",
+            _ => "Agent error. Check the turn log and verify any pending write before retrying.",
+        }
+        .into()
+    }
+
     // Hosts choose allowed formats, sizes and counts. Only the MIME essence crosses providers.
     pub fn media_type(raw: &str) -> Option<String> {
         // A combined Content-Type field must still describe a single media type.

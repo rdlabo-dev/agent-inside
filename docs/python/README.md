@@ -12,7 +12,7 @@ The wheel supports standard CPython 3.12+ on Linux (glibc 2.17+, x86-64 or arm64
 
 Save this as `lookup.py` and run `python lookup.py`. No model or API key is required.
 
-<!-- quickstart -->
+<!-- quickstart python -->
 
 ```python
 from agent_inside import tool

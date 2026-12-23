@@ -153,10 +153,9 @@ const missing = createAgent({
 const exhausted = await post({ question: 'Unavailable' }, { storage }, false, missing);
 assert.equal(exhausted.status, 422);
 assert.deepEqual(await exhausted.json(), { error: 'max_steps' });
-assert.match(
-  await (await post({ question: 'Unavailable' }, { storage }, true, missing)).text(),
-  /event: error.*"error":"max_steps"/s,
-);
+const stoppedStream = await post({ question: 'Unavailable' }, { storage }, true, missing);
+assert.equal(stoppedStream.status, 200);
+assert.match(await stoppedStream.text(), /event: error.*"error":"max_steps"/s);
 const blocked = await post({ question: 'change' }, { tokenBudget: 0 });
 assert.equal(blocked.status, 422);
 const denied = await blocked.json();

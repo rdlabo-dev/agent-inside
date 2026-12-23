@@ -67,7 +67,7 @@ export class AgentError extends Error {
     readonly reason: Stop['stop'],
     readonly limitReason?: Stop['limitReason'],
   ) {
-    super('Agent operation failed');
+    super(loadTurn().stop_message(reason, limitReason ?? ''));
     this.name = 'AgentError';
   }
 }

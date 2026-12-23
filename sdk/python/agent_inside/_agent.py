@@ -69,7 +69,9 @@ class AgentError(RuntimeError):
     """A turn stopped by the agent. Inspect reason and limit_reason before retrying."""
 
     def __init__(self, reason: _Reason, limit_reason: _LimitReason | None = None):
-        super().__init__("Agent operation failed")
+        from ._turn import Turn
+
+        super().__init__(Turn.stop_message(reason, limit_reason or ""))
         self.reason = reason
         self.limit_reason = limit_reason
 

@@ -77,11 +77,19 @@ import { updateBooking } from './booking'
 let result = await updateBooking({ guests: 4 }, { context, storage })
 ```
 
-Display the pending offer. After the guest explicitly approves, submit the displayed ID with the same function. For a refusal, pass `action: 'reject'` instead.
+The next step belongs to your app. The local `booking-ui` module displays the offer and waits for the guest. Return `true` for **Approve**, `false` for **Reject**, or `undefined` if the guest closes the dialog. Keep the [thread and action IDs](../guides/recovery.md) in the authorized session. This example stays in one session. Across requests, rebuild `context` and `storage` for each decision.
 
 ```ts
-if (result.status === 'pending') {
-  result = await updateBooking({ actionId: result.actionId, action: 'approve', context, storage })
+import { confirmBookingChange } from './booking-ui'
+
+while (result.status === 'pending') {
+  const approved = await confirmBookingChange(result)
+  if (typeof approved !== 'boolean') break
+  result = await updateBooking({
+    actionId: result.actionId,
+    action: approved ? 'approve' : 'reject',
+    context, storage,
+  })
 }
 ```
 
@@ -89,10 +97,10 @@ If the price changes, show the new terms and collect a new decision. The functio
 
 ## Request approval from a form
 
-Use the [booking action](#define-an-action) with your existing `form`. On **Review**, pass only the edited business fields. Build decision options in the authenticated host after an explicit choice. Never forward a request body or model output as options. The action ID identifies an offer and grants no authority.
+Use the [booking action](#define-an-action) with the guest count from your own form (`guests`). On **Review**, pass only the edited business fields. Build decision options in the authenticated host after an explicit choice. Never forward a request body or model output as options. The action ID identifies an offer and grants no authority.
 
 ```ts
-let offer = await updateBooking({ guests: form.values().guests }, { context, storage })
+let offer = await updateBooking({ guests }, { context, storage })
 if (!offer.threadId) throw new Error('Missing thread')
 ```
 
@@ -108,13 +116,13 @@ the same duration and requires a new decision. The next run uses the default unl
 
 ### Edit an offer
 
-To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts.
+When the guest edits the count, read `editedGuests` from your form. Decline the displayed action ID before proposing the new count. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts.
 
 ```ts
 if (offer.status === 'pending') {
   const discarded = await updateBooking({ actionId: offer.actionId, action: 'reject', context, storage })
   if (discarded.status !== 'rejected') throw new Error('Restore the original thread')
-  offer = await updateBooking({ guests: form.values().guests }, { context, storage })
+  offer = await updateBooking({ guests: editedGuests }, { context, storage })
   if (!offer.threadId) throw new Error('Missing thread')
 }
 ```

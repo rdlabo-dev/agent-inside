@@ -78,28 +78,12 @@ If you assemble tools at runtime and the registry can include actions, set `vers
 Use the [agent configured with your booking action](approval.md#request-approval-from-chat). Your app supplies the authenticated guest’s `context` and scoped `storage`.
 
 ```ts
-let result = await agent.run('Change my booking to four.', { context, storage })
+const initial = await agent.run('Change my booking to four.', { context, storage })
 ```
 
-When `status` is `pending`, show the guest the full offer, including warnings and expiry. Save the thread ID and displayed `actionId` for recovery. Run **only the branch the guest chooses** with fresh access to the same booking.
+When `initial.status` is `pending`, your app needs a decision. Show the target, changes, warnings and expiry, and save the thread and action IDs for recovery. Wait for the guest to choose **Approve** or **Reject**. Closing the dialog leaves the offer pending.
 
-**On Approve**
-
-```ts
-if (result.status === 'pending') {
-  result = await agent.run({ actionId: result.actionId, action: 'approve', context, storage })
-}
-```
-
-**On Reject**
-
-```ts
-if (result.status === 'pending') {
-  result = await agent.run({ actionId: result.actionId, action: 'reject', context, storage })
-}
-```
-
-If approval returns `pending` again, [show the new terms and ask again](approval.md#confirm-or-decline). Only `executed` confirms the write.
+After the guest chooses, [submit the decision](approval.md#confirm-or-decline) with fresh access to the same booking. Use `agent.run({ actionId, action, context, storage })`. If the terms change, display the new offer and wait for a new decision. Only `executed` confirms the write.
 
 Use `agent.run(question, { threadId, context, storage })` for a follow-up and `agent.restore(threadId, { context, storage })` for recovery.
 

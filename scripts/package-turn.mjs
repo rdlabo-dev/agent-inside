@@ -20,5 +20,16 @@ copyFileSync(bindings, worker);
 appendFileSync(worker, "\nimport compiled from './turn_bg.wasm';" + loader('compiled'));
 
 const bytes = readFileSync(join(out, 'turn_bg.wasm'), 'base64');
-appendFileSync(bindings, loader(`Uint8Array.from(atob('${bytes}'),c=>c.charCodeAt(0))`));
+// Copy directly into the Wasm buffer to avoid materializing an array of characters.
+appendFileSync(
+  bindings,
+  `
+function decodeTurn() {
+  const binary = atob('${bytes}');
+  const buffer = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) buffer[i] = binary.charCodeAt(i);
+  return buffer;
+}
+` + loader('decodeTurn()'),
+);
 unlinkSync(join(out, 'turn_bg.wasm.d.ts'));

@@ -3,6 +3,7 @@ import turn_wasm as wasm
 
 class Turn:
     action_thread = staticmethod(wasm.Turn.action_thread)
+    stop_message = staticmethod(wasm.Turn.stop_message)
     stream = staticmethod(wasm.Turn.stream)
     valid_filename = staticmethod(wasm.Turn.valid_filename)
     media_type = staticmethod(wasm.Turn.media_type)
