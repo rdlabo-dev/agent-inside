@@ -103,7 +103,7 @@ Save the thread ID and displayed action ID in the authorized session. Use the [f
 
 ### Set the approval window
 
-Offers expire after **15 minutes** by default. For a five-minute window, pass `approval_timeout_ms=300_000`
+Offers expire after **15 minutes** by default. For a five-minute window, pass `approval_timeout_ms=5 * 60 * 1000`
 alongside `context` in `update`, `agent.run` or the host's `handle` options. Use a positive whole number of milliseconds.
 Set the window on the proposal. A decision cannot change it.
 The clock starts when the offer is issued. Restoring it keeps its deadline. If the terms change, the new offer gets
