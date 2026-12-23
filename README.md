@@ -13,23 +13,6 @@ and permissions across in-app chat and MCP servers.
 
 > This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
 
-Consider a restaurant booking app.
-
-“How much would it cost for four?”\
-“Change my booking to four.”
-
-Both requests can produce `{ guests: 4 }`. Register a read for quotes and
-an action for changes. Both use the same pricing function. In chat, Agent Inside
-checks the proposed tool call against the conversation. By default, the
-action waits for approval before changing the booking.
-
-When the guest approves $200, Agent Inside asks the app to preview the
-change again. If the app now quotes $220, Agent Inside leaves the booking
-unchanged and requires [fresh approval](docs/guides/approval.md).
-[Try the booking change](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval)
-without an API key. Select **Approve** to simulate the price change.
-Only **Approve $220** updates the demo booking.
-
 ## Define once. Use it three ways.
 
 Start with a table lookup. Run either example without a model, API key or storage.
@@ -90,9 +73,7 @@ print(", ".join(tables(4)))
 | Chat | [Pass `tools: { tables }` to `createAgent`](docs/typescript/agent.md) | [Pass `tools=[tables]` to `Agent`](docs/python/agent.md) |
 | MCP server | [Register with `createMcpServer`](docs/typescript/mcp.md) | [Register with `create_mcp_server`](docs/python/mcp.md) |
 
-[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) without an API key. In **Restaurant**, select **5 guests**, then switch to **MCP** to inspect the same tool’s inputs and outputs.
-
-For changes, [define an action](docs/guides/approval.md). Your app provides the signed-in user's permissions, the current price and the final write. Agent Inside saves the offer and rechecks it on approval.
+For changes, [define an action](docs/guides/approval.md). If the terms change before approval, Agent Inside asks again. [Try reapproval in the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval) without an API key.
 
 ## Why Agent Inside?
 
