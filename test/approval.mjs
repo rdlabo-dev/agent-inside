@@ -1,6 +1,6 @@
 import { capture } from './turn.mjs';
 import assert from 'node:assert/strict';
-import { createAgent, tool } from '@agent-inside/core';
+import { createAgent, keyValueStorage, tool } from '@agent-inside/core';
 import { z } from 'zod';
 
 let n = 4,
@@ -62,6 +62,27 @@ const agent = createAgent(options);
 await assert.rejects(agent.run('Reserve four', { storage }), /Not enough seats/);
 assert.equal(rows.size, 0);
 available = 4;
+{
+  let row = null;
+  const client = {
+    async get() {
+      return row;
+    },
+    async set(_, data) {
+      if (row) return false;
+      row = data;
+      return true;
+    },
+  };
+  const store = keyValueStorage(client, { withLock: storage.withLock });
+  const pending = await agent.run('Reserve four', { storage: store });
+  const approve = () => agent.run({ actionId: pending.actionId, action: 'approve', storage: store });
+  await assert.rejects(approve(), /save/i);
+  row = null;
+  await assert.rejects(approve(), { reason: 'thread_conflict' });
+  assert.deepEqual(writes, []);
+}
+
 const start = Date.now();
 const { expiresAt, changes, actionId, threadId } = await agent.run('Reserve four', {
   storage,

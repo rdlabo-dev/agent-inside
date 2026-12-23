@@ -1,4 +1,4 @@
-import { createAgent, memoryStorage } from '@agent-inside/core';
+import { createAgent, keyValueStorage, memoryStorage } from '@agent-inside/core';
 import { openai } from '@ai-sdk/openai';
 import { google } from '@ai-sdk/google';
 import type { LanguageModelV4 } from '@ai-sdk/provider';
@@ -27,6 +27,15 @@ server.handle(request);
 import { bookingTools } from './booking.ts';
 import type { Read, ThreadStorage, ToolServices } from '@agent-inside/core';
 const storage: ThreadStorage = memoryStorage();
+keyValueStorage(localStorage);
+declare const redis: {
+  get(key: string): Promise<string | null>;
+  set(key: string, data: string): Promise<string | null>;
+};
+keyValueStorage(redis, { withLock: storage.withLock });
+// @ts-expect-error Server clients need a shared lock.
+keyValueStorage(redis);
+
 const reader = createAgent({ model });
 const threadId = 'thread';
 reader.run('What about six?', { threadId, storage });

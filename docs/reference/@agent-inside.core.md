@@ -632,6 +632,48 @@ Use `run(question)` for one turn, `run(question, { threadId, storage })` for con
 
 ***
 
+### keyValueStorage()
+
+#### Call Signature
+
+```ts
+function keyValueStorage(client: Storage, options?: Pick<ThreadStorage, "prefix">): ThreadStorage;
+```
+
+Store local browser conversations in localStorage or sessionStorage using Web Locks.
+
+##### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `client` | `Storage` |
+| `options?` | `Pick`\<[`ThreadStorage`](#threadstorage), `"prefix"`\> |
+
+##### Returns
+
+[`ThreadStorage`](#threadstorage)
+
+#### Call Signature
+
+```ts
+function keyValueStorage(client: KeyValueClient, options: Pick<ThreadStorage, "withLock" | "prefix">): ThreadStorage;
+```
+
+Store snapshots with an async Redis or Memcached client and an app lock shared by all workers.
+
+##### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `client` | `KeyValueClient` |
+| `options` | `Pick`\<[`ThreadStorage`](#threadstorage), `"withLock"` \| `"prefix"`\> |
+
+##### Returns
+
+[`ThreadStorage`](#threadstorage)
+
+***
+
 ### memoryStorage()
 
 ```ts

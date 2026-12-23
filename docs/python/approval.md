@@ -69,7 +69,24 @@ storage = memory_storage()
 
 Reuse the same instance for follow-ups, decisions and recovery. Each call to `memory_storage()` starts empty. The store keeps snapshots in memory for its lifetime and serializes calls per thread within one Python event loop. Restarting the process loses the data.
 
-For approvals that must survive restarts or span workers, implement `ThreadStorage`. Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
+### Key-value storage
+
+Pass an async client such as `redis.asyncio.Redis` or `aiomcache.Client`. Your app's `with_lock(key)` returns an async context manager that holds an exclusive lock shared by all workers. It receives the key as a string.
+
+```python
+from agent_inside import key_value_storage
+from booking_store import redis, with_lock
+
+storage = key_value_storage(redis, with_lock=with_lock)
+```
+
+The SDK encodes keys and snapshot strings as UTF-8 bytes for the client. Awaiting `get` returns bytes, text or `None` for a miss. Each `set` must atomically replace the snapshot and return `True`, `"OK"` or `b"OK"` when awaited.
+
+Scope the store and lock to the authenticated owner and resource. Hold the lock through the final save. For reliable approval recovery, use durable storage without eviction and keep receipts in the app. Memcached can evict a pending offer or claim. Use it only for disposable conversations. Check Redis persistence and eviction settings before relying on it for recovery.
+
+### Custom storage
+
+Implement `ThreadStorage` for other backends. Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
 
 | Method | Returns | Responsibility |
 | --- | --- | --- |

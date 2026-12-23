@@ -335,3 +335,8 @@ export type ActionOptions<C extends object, T = Tools<C>> = {
 export type ModelOptions = { model: Model; reviewer?: Reviewer };
 
 export type AgentOptions<C extends object, T = Tools<C>> = ModelOptions & Partial<ActionOptions<C, T>>;
+
+export interface KeyValueClient {
+  get(key: string): Promise<string | Uint8Array | null | { value: Uint8Array | null }>;
+  set(key: string, value: string): Promise<string | boolean | null>;
+}

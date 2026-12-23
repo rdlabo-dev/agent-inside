@@ -71,7 +71,34 @@ const storage = memoryStorage()
 
 Reuse the same instance for follow-ups, decisions and recovery. Each call to `memoryStorage()` starts empty. The store keeps snapshots in memory for its lifetime and serializes calls per thread within one JavaScript instance. Restarting the process loses the data.
 
-For approvals that must survive restarts or span workers, implement `ThreadStorage`. Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
+### Key-value storage
+
+For a local browser demo, pass `localStorage` or `sessionStorage`. The SDK requires Web Locks to serialize cooperating callers on the same origin. Use a secure context such as HTTPS or localhost.
+
+```ts
+import { keyValueStorage } from '@agent-inside/core'
+
+const storage = keyValueStorage(localStorage)
+```
+
+Browser storage is readable and editable by scripts on the origin. Duplicating a tab can also copy session storage. Use browser storage only for disposable demos without real writes or sensitive data. Clear local conversations when switching accounts.
+
+On a server, pass a connected asynchronous client such as `node-redis` or `memjs`. Supply your app's `withLock(key, work)` to run and return the work under an exclusive lock shared by all workers.
+
+```ts
+import { keyValueStorage } from '@agent-inside/core'
+import { redis, withLock } from './booking-store'
+
+const storage = keyValueStorage(redis, { withLock })
+```
+
+The client receives string keys and snapshot strings. `get` resolves to text, bytes or `null` for a miss. The SDK also reads the `{ value }` result from memjs. Each `set` must atomically replace the snapshot and resolve to `'OK'` or `true`.
+
+Scope the store and lock to the authenticated owner and resource. Hold the lock through the final save. For reliable approval recovery, use durable storage without eviction and keep receipts in the app. Memcached can evict a pending offer or claim. Use it only for disposable conversations. Check Redis persistence and eviction settings before relying on it for recovery.
+
+### Custom storage
+
+Implement `ThreadStorage` for other backends. Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
 
 | Method | Returns | Responsibility |
 | --- | --- | --- |
