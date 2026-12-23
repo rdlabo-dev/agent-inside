@@ -27,6 +27,14 @@ server.handle(request);
 import { bookingTools } from './booking.ts';
 import type { ThreadStorage } from '@agent-inside/core';
 declare const storage: ThreadStorage;
+const reader = createAgent({ model });
+const followUp = { threadId: 'thread', question: 'What about six?' };
+reader.run(followUp, { storage });
+reader.run(Math.random() ? followUp : 'First question', { storage });
+// @ts-expect-error a follow-up needs scoped storage even for reads
+reader.run(followUp);
+// @ts-expect-error a saved conversation already has its own history
+reader.run(followUp, { storage, prior: [] });
 declare const guest: Parameters<typeof bookingTools.booking>[1]['context'];
 const shared = createAgent({ model, tools: bookingTools, version: '1' });
 const access = { context: guest, storage };

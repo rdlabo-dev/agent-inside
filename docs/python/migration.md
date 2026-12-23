@@ -28,7 +28,7 @@ Existing saved receipts still restore. For a saved claim without a receipt, `res
 
 ## Migrate direct previews
 
-Direct action calls now reject `preview=True` and `hash` before executing, even when an option is false or empty. Keep the preview callback on the tool. Simply dropping the options would execute the change immediately.
+Python no longer reserves `preview` or `hash` as action arguments. If a handler declares either name, a direct call passes it as ordinary business data and can execute the change immediately. Undeclared arguments raise `TypeError`. For approval, keep the preview callback on the tool and migrate the caller to `run`.
 
 1. Register the action with a contract `version` and pass durable `storage` to `run`. [Submit the form](approval.md#request-approval-from-a-form) with `run` without a model.
 2. Discard outstanding hashes. Show a fresh offer and [submit the decision through `run`](approval.md#confirm-or-decline) with its `action_id` and the guest’s decision. Offers expire after [15 minutes by default](approval.md#set-the-approval-window).
@@ -42,7 +42,7 @@ Before deploying, [check pending approvals and writes](../guides/recovery.md#swi
 
 Pass storage on each agent call and configure it when creating the MCP server. Calling the tool directly is optional and executes immediately. A shared handler must account for missing `revision` and `action_id` on [direct calls](approval.md#define-an-action).
 
-On Python actions, rename any business arguments called `preview` or `hash`. The SDK reserves them for direct calls. Tool inputs now validate defaults too. For example, use `guests: int = 2` instead of `guests: int = "2"`.
+Tool inputs now validate defaults too. For example, use `guests: int = 2` instead of `guests: int = "2"`.
 
 Review Pydantic `Annotated` constraints, validators and serializers. Direct calls use parameter names. Agents and MCP use input aliases and receive serialized results.
 

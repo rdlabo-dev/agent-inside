@@ -10,6 +10,7 @@ import type {
   Store,
   Question,
   Initial,
+  Controls,
   HttpControls,
   ObjectSchema,
   Output,
@@ -29,8 +30,12 @@ type RequiredStore<T> = [T] extends [never] ? unknown : HasKnownAction<T> extend
 
 export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & {
   run<O extends ObjectSchema = ObjectSchema>(
-    question: Question,
+    question: string,
     ...options: RunAccess<C, Initial<O> & RequiredStore<T>>
+  ): Promise<Result<Output<O>>>;
+  run<O extends ObjectSchema = ObjectSchema>(
+    question: Question,
+    ...options: RunAccess<C, Controls<O> & Store & { prior?: never }>
   ): Promise<Result<Output<O>>>;
 } & ([T] extends [never]
     ? unknown

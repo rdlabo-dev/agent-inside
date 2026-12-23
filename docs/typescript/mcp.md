@@ -104,8 +104,8 @@ const tools = bookingTools
 const version = 'booking-v1'
 const server = createMcpServer({
   name: 'venue', tools, storage, version,
-  async approve(offer) {
-    return await confirmInApp(offer.context, offer.threadId, offer.actionId, offer)
+  async approve({ context, ...offer }) {
+    return await confirmInApp(context, offer.threadId, offer.actionId, offer)
   },
 })
 ```
