@@ -2,6 +2,7 @@ export { tool } from './tool.js';
 export { createAgent } from './agent/index.js';
 export type {
   ToolContext,
+  ToolServices,
   Read,
   Action,
   Access,

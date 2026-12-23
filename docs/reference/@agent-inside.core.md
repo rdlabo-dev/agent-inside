@@ -425,6 +425,23 @@ context: C;
 signal?: AbortSignal;
 ```
 
+***
+
+### ToolServices
+
+```ts
+type ToolServices<T extends Tools<never>> = TypedCheck<AccessChecks<T>> extends (context: infer C) => boolean ? C : object;
+```
+
+The context shared by all tools in a registry. Use `ToolServices<typeof tools>`
+to type a host function that supplies the context for chat or MCP.
+
+#### Type Parameters
+
+| Type Parameter |
+| ------ |
+| <a id="type-parameter-t-2"></a> `T` *extends* `Tools`\<`never`\> |
+
 ## Functions
 
 ### createAgent()
@@ -432,7 +449,7 @@ signal?: AbortSignal;
 #### Call Signature
 
 ```ts
-function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ModelOptions & ActionOptions<C, T>): Chat<C, T>;
+function createAgent<T extends Tools<never>>(options: ModelOptions & ActionOptions<ToolServices<T>, T>): Chat<ToolServices<T>, T>;
 ```
 
 Chat with actions. Pass scoped storage on each call. Pass the displayed action ID to
@@ -442,10 +459,58 @@ Set `approvalTimeoutMs` on `run` to change the 15-minute approval window.
 
 ##### Type Parameters
 
+| Type Parameter |
+| ------ |
+| <a id="type-parameter-t-3"></a> `T` *extends* `Tools`\<`never`\> |
+
+##### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `options` | `ModelOptions` & `ActionOptions`\<[`ToolServices`](#toolservices)\<`T`\>, `T`\> |
+
+##### Returns
+
+`Chat`\<[`ToolServices`](#toolservices)\<`T`\>, `T`\>
+
+#### Call Signature
+
+```ts
+function createAgent<T extends Tools<never>>(options: ModelOptions & Partial<ActionOptions<ToolServices<T>, T>> & object & (HasKnownAction<T> extends true ? never : unknown)): Chat<ToolServices<T>>;
+```
+
+Infer the caller context from all registered reads.
+
+##### Type Parameters
+
+| Type Parameter |
+| ------ |
+| <a id="type-parameter-t-4"></a> `T` *extends* `Tools`\<`never`\> |
+
+##### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `options` | `ModelOptions` & `Partial`\<`ActionOptions`\<[`ToolServices`](#toolservices)\<`T`\>, `T`\>\> & `object` & (`HasKnownAction`\<`T`\> *extends* `true` ? `never` : `unknown`) |
+
+##### Returns
+
+`Chat`\<[`ToolServices`](#toolservices)\<`T`\>\>
+
+#### Call Signature
+
+```ts
+function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ModelOptions & ActionOptions<C, T>): Chat<C, T>;
+```
+
+Use an explicit host context for a versioned agent.
+
+##### Type Parameters
+
 | Type Parameter | Default type |
 | ------ | ------ |
 | <a id="type-parameter-c-4"></a> `C` *extends* `object` | `object` |
-| <a id="type-parameter-t-2"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
+| <a id="type-parameter-t-5"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
 
 ##### Parameters
 
@@ -471,7 +536,7 @@ Use `run(question)` for one turn, `run(question, { threadId, storage })` for con
 | Type Parameter | Default type |
 | ------ | ------ |
 | <a id="type-parameter-c-5"></a> `C` *extends* `object` | `object` |
-| <a id="type-parameter-t-3"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
+| <a id="type-parameter-t-6"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
 
 ##### Parameters
 
