@@ -13,6 +13,94 @@ and permissions across in-app chat and MCP servers.
 
 > This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
 
+## Define once. Use it three ways.
+
+The same `tables` function works in your **app**, in **chat** and over **MCP**. Only the chat example needs a configured `model`.
+
+### TypeScript
+
+**1. Call `tables` directly in your app**
+
+<!-- quickstart js -->
+
+```js
+import { tool } from '@agent-inside/core'
+import { z } from 'zod'
+
+const tables = tool({
+  description: 'Find tables tonight',
+  enabled: true,
+  inputSchema: z.object({ guests: z.int().positive() }),
+  outputSchema: z.array(z.string()),
+  execute: ({ guests }) => guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
+})
+
+const times = await tables({ guests: 4 })
+console.log(times.join(', ')) // 19:00, 20:00
+```
+
+**2. Let your chat agent call `tables`**
+
+```js
+import { createAgent } from '@agent-inside/core'
+
+const agent = createAgent({ model, tools: { tables } })
+const reply = await agent.run('A table for four tonight?')
+```
+
+**3. Expose `tables` through your MCP server**
+
+```js
+import { createMcpServer } from '@agent-inside/mcp'
+
+const mcp = createMcpServer({ name: 'restaurant', version: '1', tools: { tables } })
+```
+
+[TypeScript quickstart](docs/typescript/README.md)
+
+### Python
+
+**1. Call `tables` directly in your app**
+
+<!-- quickstart python -->
+
+```python
+from agent_inside import tool
+
+@tool(enabled=True)
+def tables(guests: int) -> list[str]:
+    """Find tables tonight"""
+    if guests < 1:
+        raise ValueError("Expected a positive guest count")
+    return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
+
+print(", ".join(tables(4)))  # 19:00, 20:00
+```
+
+**2. Let your chat agent call `tables`**
+
+```python
+from agent_inside import Agent
+
+# Inside your app's async request handler
+agent = Agent(model, tools=[tables])
+reply = await agent.run("A table for four tonight?")
+```
+
+**3. Expose `tables` through your MCP server**
+
+```python
+from agent_inside.mcp import create_mcp_server
+
+app = create_mcp_server(
+    "restaurant", version="1", tools=[tables], allowed_hosts=["booking.example.com"],
+)
+```
+
+[Python quickstart](docs/python/README.md)
+
+For changes, [define an action](docs/guides/approval.md). If the terms change before approval, Agent Inside asks again. [Try reapproval in the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval) without an API key.
+
 ## Why Agent Inside?
 
 | | [AI SDK 7.1](https://vercel.com/blog/ai-sdk-7-1) | [MCP TypeScript SDK 2.5](https://github.com/modelcontextprotocol/typescript-sdk/releases/tag/v2.5.0) | [Mastra](https://mastra.ai/docs/agents/human-in-the-loop) | **Agent Inside** |
@@ -28,113 +116,6 @@ and permissions across in-app chat and MCP servers.
 
 > **Note:** Some MCP SDK contributions remain under MIT. Mastra’s fine-grained
 > authorization (FGA) requires an Enterprise Edition (EE) license in production.
-
-Your app defines the business logic. Agent Inside handles the agent.
-
-Consider a restaurant booking app.
-
-“How much would it cost for four?”\
-“Change my booking to four.”
-
-Both requests can produce `{ guests: 4 }`. Register a read for quotes and
-an action for changes. Both use the same pricing function. In chat, Agent Inside
-checks the proposed tool call against the conversation. By default, the
-action waits for approval before changing the booking.
-
-When the guest approves $200, Agent Inside asks the app to preview the
-change again. If the app now quotes $220, Agent Inside leaves the booking
-unchanged and requires [fresh approval](docs/guides/approval.md).
-[Try the booking change](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval)
-without an API key. Select **Approve** to simulate the price change.
-Only **Approve $220** updates the demo booking.
-
-## Define once. Use it three ways.
-
-[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/) without an API key. In **Restaurant**, select **5 guests** to see how availability changes. Switch to **MCP** to inspect the same tool’s inputs and outputs.
-
-### TypeScript
-
-```js
-import { tool } from '@agent-inside/core';
-import { z } from 'zod';
-
-const tables = tool({
-  enabled: true,
-  description: 'Find tables tonight',
-  inputSchema: z.object({ guests: z.int().min(1) }),
-  outputSchema: z.array(z.string()),
-  execute: ({ guests }) => venue.findTables(guests),
-});
-
-export const tools = { tables };
-```
-
-**Call it directly**
-
-```js
-await tools.tables({ guests: 4 });
-```
-
-**Let your agent call it**
-
-```js
-import { createAgent } from '@agent-inside/core';
-
-const agent = createAgent({ model, tools });
-await agent.run('A table for four tonight?');
-```
-
-**Expose it over MCP**
-
-```js
-import { createMcpServer } from '@agent-inside/mcp';
-
-export const mcp = createMcpServer({ name: 'restaurant', version: '1.0.0', tools });
-```
-
-[TypeScript quickstart](docs/typescript/README.md)
-
-### Python
-
-```python
-from agent_inside import tool
-
-@tool(enabled=True)
-def tables(guests: int) -> list[str]:
-    """Find tables tonight"""
-    if guests < 1:
-        raise ValueError("Expected at least one guest")
-    return venue.find_tables(guests)
-
-tools = [tables]
-```
-
-**Call it directly**
-
-```python
-tables(4)
-```
-
-**Let your agent call it**
-
-```python
-from agent_inside import Agent
-
-agent = Agent(model, tools=tools)
-await agent.run("A table for four tonight?")
-```
-
-**Expose it over MCP**
-
-```python
-from agent_inside.mcp import create_mcp_server
-
-app = create_mcp_server(
-    "restaurant", version="1.0.0", tools=tools, allowed_hosts=["booking.example.com"],
-)
-```
-
-[Python quickstart](docs/python/README.md)
 
 <a id="how-the-harness-runs-a-turn"></a>
 
