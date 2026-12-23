@@ -84,20 +84,20 @@ For real bookings, [check the revision and save once per action ID](approval.md#
 With `preview` in place, a form can request a change. Pass the guest count to `updateBooking` with [storage scoped to the guest](approval.md#thread-storage).
 
 ```ts
-let result = await updateBooking({ guests: 4 }, { context, storage })
+const result = await updateBooking({ guests: 4 }, { context, storage })
 ```
 
 While `result.status` is `pending`, display `result.summary`, `result.changes`, any warnings and the expiry. Only after the guest chooses **Approve**, send the displayed offer’s ID.
 
 ```ts
 if (result.status === 'pending') {
-  result = await updateBooking({
+  const next = await updateBooking({
     actionId: result.actionId, action: 'approve', context, storage,
   })
 }
 ```
 
-Send `reject` if the guest declines. If you get another `pending` result, display the new offer and wait for a fresh decision with its new `actionId`.
+Send `reject` if the guest declines. If `next.status` is `pending`, display the new offer and wait for a fresh decision with its new `actionId`.
 
 ## 5. Use the tool in chat
 
