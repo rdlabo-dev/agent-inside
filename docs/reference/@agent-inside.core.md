@@ -81,16 +81,20 @@ Run work exclusively for this thread until it settles, including across workers.
 ### Access
 
 ```ts
-type Access<C> = RunAccess<C, ToolContext<C>>;
+type Access<C, Controls = {
+  logger?: Logger;
+  signal?: AbortSignal;
+}> = RunAccess<C, Controls>;
 ```
 
-Arguments for a direct read. Supply { context } when the tool requires application state.
+Direct calls accept a logger, cancellation signal and application context.
 
 #### Type Parameters
 
-| Type Parameter |
-| ------ |
-| <a id="type-parameter-c"></a> `C` |
+| Type Parameter | Default type |
+| ------ | ------ |
+| <a id="type-parameter-c"></a> `C` | - |
+| <a id="type-parameter-controls"></a> `Controls` | `object` |
 
 ***
 
@@ -488,6 +492,12 @@ Trusted per-call application state passed to tool callbacks.
 context: C;
 ```
 
+##### signal?
+
+```ts
+signal?: AbortSignal;
+```
+
 ## Functions
 
 ### createAgent()
@@ -578,12 +588,10 @@ Use `run(question)` for one turn, `thread().run(question)` for conversation, or 
 #### Call Signature
 
 ```ts
-function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(options: Writer<I, O, C>): Action<C, I, O>;
+function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(options: Writer<I, O, C, false>): Action<C, I>;
 ```
 
-Define a change with a stable id. Direct calls execute immediately. Use agent.run for approval.
-Use `preview` for human confirmation only, or `previewInChat` when the model may see an estimate.
-Check the revision in `execute` and deduplicate writes by actionId.
+Require SDK approval. The handler receives a revision and action ID and cannot be called directly.
 
 ##### Type Parameters
 
@@ -592,6 +600,34 @@ Check the revision in `execute` and deduplicate writes by actionId.
 | <a id="type-parameter-i-1"></a> `I` *extends* `ObjectSchema` | - |
 | <a id="type-parameter-o-1"></a> `O` *extends* `Schema` | - |
 | <a id="type-parameter-c-7"></a> `C` *extends* `object` | `object` |
+
+##### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `options` | `Writer`\<`I`, `O`, `C`, `false`\> |
+
+##### Returns
+
+[`Action`](#action)\<`C`, `I`\>
+
+#### Call Signature
+
+```ts
+function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(options: Writer<I, O, C>): Action<C, I, O>;
+```
+
+Define a change with a stable id. Direct calls execute immediately. Use agent.run for approval.
+Use preview for human confirmation. Register a read for estimates.
+Check the revision in `execute` and deduplicate writes by actionId.
+
+##### Type Parameters
+
+| Type Parameter | Default type |
+| ------ | ------ |
+| <a id="type-parameter-i-2"></a> `I` *extends* `ObjectSchema` | - |
+| <a id="type-parameter-o-2"></a> `O` *extends* `Schema` | - |
+| <a id="type-parameter-c-8"></a> `C` *extends* `object` | `object` |
 
 ##### Parameters
 
@@ -616,9 +652,9 @@ Both direct and model calls validate the input and output schemas. Set `enabled`
 
 | Type Parameter | Default type |
 | ------ | ------ |
-| <a id="type-parameter-i-2"></a> `I` *extends* `ObjectSchema` | - |
-| <a id="type-parameter-o-2"></a> `O` *extends* `Schema` | - |
-| <a id="type-parameter-c-8"></a> `C` *extends* `object` | `object` |
+| <a id="type-parameter-i-3"></a> `I` *extends* `ObjectSchema` | - |
+| <a id="type-parameter-o-3"></a> `O` *extends* `Schema` | - |
+| <a id="type-parameter-c-9"></a> `C` *extends* `object` | `object` |
 
 ##### Parameters
 

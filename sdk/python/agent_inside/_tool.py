@@ -1,6 +1,8 @@
 import math
 from collections.abc import Callable
 from copy import deepcopy
+from datetime import date, datetime
+from decimal import Decimal
 from functools import wraps
 from inspect import Parameter, isawaitable, signature
 from typing import Any, get_type_hints, overload
@@ -8,11 +10,14 @@ from typing import Any, get_type_hints, overload
 from pydantic import BaseModel, ConfigDict, TypeAdapter, create_model
 
 from ._callbacks import resolve
+from ._log import direct_call
 from ._types import _Action, _Enabled, _ReadDecorator
 
 
 def _canonical(value):
     """Snapshot managed inputs for preview and execution."""
+    if type(value) in (date, datetime) or (type(value) is Decimal and value.is_finite()):
+        return value
     if isinstance(value, BaseModel):
         # Managed calls persist the original JSON and reconstruct the validated model on resume.
         return deepcopy(value)
@@ -37,7 +42,6 @@ def tool(
     id: str | None = None,
     enabled: _Enabled = None,
     preview: None = None,
-    preview_in_chat: None = None,
 ) -> _ReadDecorator: ...
 @overload
 def tool(
@@ -45,24 +49,12 @@ def tool(
     id: str,
     enabled: _Enabled = None,
     preview: Callable[..., Any],
-    preview_in_chat: None = None,
 ) -> Callable[[Callable[..., Any]], _Action]: ...
-@overload
-def tool(
-    *,
-    id: str,
-    enabled: _Enabled = None,
-    preview: None = None,
-    preview_in_chat: Callable[..., Any],
-) -> Callable[[Callable[..., Any]], _Action]: ...
-def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
+def tool(*, id=None, enabled=None, preview=None):
     """Wrap a read or change. Direct changes execute immediately. Use Agent.run for approval."""
-    if preview_in_chat is not None and preview is not None:
-        raise TypeError("Expected one preview")
-    quote = preview_in_chat if preview_in_chat is not None else preview
-    if quote is not None and not callable(quote):
+    if preview is not None and not callable(preview):
         raise TypeError("Expected a preview function")
-    if (quote is not None or id is not None) and (not isinstance(id, str) or not id or id.strip() != id):
+    if (preview is not None or id is not None) and (not isinstance(id, str) or not id or id.strip() != id):
         raise TypeError("Expected a tool id")
 
     def decorate(fn):
@@ -72,8 +64,8 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
         fields = {}
         sig = signature(fn)
         params = sig.parameters
-        injected = {"context", "revision", "action_id"} if quote is not None else {"context"}
-        if quote is not None and "expected_version" in params:
+        injected = {"context", "revision", "action_id"} if preview is not None else {"context"}
+        if preview is not None and "expected_version" in params:
             raise TypeError("Use revision instead of expected_version. Rename any business field named revision.")
         for name, param in params.items():
             if name in injected:
@@ -95,12 +87,19 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
             if not allowed(context):
                 raise PermissionError("Access denied")
 
-        def validate(value, context):
+        def wire(output, context):
+            data = outputs.dump_python(output, mode="json", by_alias=True)
             authorize(context)
-            if quote is not None and _conflict(value):
+            return data
+
+        def validate(value, context, *, managed=False):
+            authorize(context)
+            if preview is not None and _conflict(value):
                 return {"status": "not_executed"}
             output = outputs.validate_python(value, strict=True)
             authorize(context)
+            if managed:
+                return {"status": "completed", "result": wire(output, context)}
             return output
 
         async def finish(value, context):
@@ -131,7 +130,7 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
             handler.outputs = outputs
             return handler
 
-        if quote is not None:
+        if preview is not None:
             if {"preview", "hash"}.intersection(fields):
                 raise TypeError("preview and hash are reserved for direct actions")
             requires_approval = any(
@@ -141,15 +140,12 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
             async def prepare(args, context):
                 values = _canonical(arguments(args))
                 authorize(context)
-                terms = await resolve(quote(**deepcopy(values), context=context))
+                terms = await resolve(preview(**deepcopy(values), context=context))
 
                 async def commit(write):
                     authorize(context)
                     result = await resolve(fn(**values, context=context, **write))
-                    if _conflict(result):
-                        return {"status": "not_executed"}
-                    output = outputs.validate_python(result, strict=True)
-                    return {"status": "completed", "result": outputs.dump_python(output, mode="json", by_alias=True)}
+                    return validate(result, context, managed=True)
 
                 return terms, commit
 
@@ -170,8 +166,7 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
             action.__name__ = fn.__name__
             action.__doc__ = fn.__doc__
             action._prepare = prepare if injected.issubset(params) else None
-            action.in_chat = preview_in_chat is not None
-            return register(action)
+            return register(direct_call(action, "execute", fn.__name__))
 
         @wraps(fn)
         def call(*args, **kwargs):
@@ -181,10 +176,9 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
 
         async def invoke(args, context):
             result = await resolve(execute(arguments(args), context))
-            output = outputs.dump_python(result, mode="json", by_alias=True)
-            authorize(context)
-            return output
+            return wire(result, context)
 
+        call = direct_call(call, "read", fn.__name__)
         call._invoke = invoke
         return register(call)
 

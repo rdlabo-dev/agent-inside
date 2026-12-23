@@ -15,21 +15,32 @@ def stock(sku: str) -> Stock:
     return {"count": RED_STOCK if sku == "red" else 0}
 
 
-def quote(sku: str, *, context):
+class Remaining(TypedDict):
+    available: int
+
+
+@tool()
+def estimate(sku: str) -> Remaining:
+    """Check remaining stock after reserving one bottle"""
     before = stock(sku)["count"]
     if not before:
         raise ValueError("Out of stock")
+    return {"available": before - 1}
+
+
+def quote(sku: str, *, context):
+    after = estimate(sku)["available"]
     return {
         "revision": "1",
         "summary": f"Reserve one {sku} bottle?",
-        "changes": {"available": {"before": before, "after": before - 1}},
+        "changes": {"available": {"before": after + 1, "after": after}},
     }
 
 
-@tool(id="order.update", enabled=True, preview_in_chat=quote)
+@tool(id="order.update", enabled=True, preview=quote)
 def reserve(sku: str, *, context, revision, action_id) -> Stock:
     """Reserve a bottle"""
     raise RuntimeError("This walkthrough never writes")
 
 
-tools = [stock, reserve]
+tools = [stock, estimate, reserve]

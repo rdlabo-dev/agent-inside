@@ -76,15 +76,15 @@ await booking({}, { context })
 
 ## Actions
 
-Agents and MCP require approval for changes. Calling an action directly checks `enabled` and validates the input, then executes immediately.
+Agents and MCP require approval for changes. When available, calling an action directly checks `enabled` and validates the input, then executes immediately.
 
 | Option | Purpose |
 | --- | --- |
 | `id` | Give each action a stable ID such as `booking.update`. Reads may omit it. |
 | `preview` | Show the change to the person deciding. |
-| `previewInChat` | Also let the model request a read-only estimate. |
+| `direct: false` | Require SDK approval and receive a typed revision and action ID. |
 
-Choose one preview option. Each agent or MCP server rejects duplicate IDs, including IDs on reads. See the [action definition](approval.md#define-an-action) and [TypeScript reference](../reference/@agent-inside.core.md#tool).
+For estimates, register a read that returns the price. Each agent or MCP server rejects duplicate IDs, including IDs on reads. See the [action definition](approval.md#define-an-action) and [TypeScript reference](../reference/@agent-inside.core.md#tool).
 
 ## Request approval
 
@@ -92,7 +92,9 @@ Choose one preview option. Each agent or MCP server rejects duplicate IDs, inclu
 
 Return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object from the preview. Optional `warnings` are an array of strings. The serialized preview must fit in 16 KiB.
 
-Return plain JSON-compatible values from schema transforms on managed actions.
+Submit JSON arguments. A schema transform can return a valid `Date` or plain JSON values. The SDK saves the original input and validates it again on approval. Keep transforms deterministic and bind all material terms to the revision.
+
+Direct reads and actions accept `{ context, logger, signal }`. Reads and previews receive the caller’s signal when available. Once an approved write starts, the SDK finishes recording its outcome even if the caller disconnects.
 
 ### Version conflicts
 

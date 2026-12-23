@@ -7,13 +7,17 @@ import { z } from 'zod';
 import { createMcpServer } from '@agent-inside/mcp';
 import { tables, booking, calls } from './tools.ts';
 
+let received;
 const converted = tool({
   id: 'seats',
   enabled: true,
   description: 'Include the host in the party size',
   inputSchema: z.object({ guests: z.int().transform(n => n + 1) }),
   outputSchema: z.object({ seats: z.number().transform(String).pipe(z.string()) }),
-  execute: ({ guests }) => ({ seats: guests }),
+  execute({ guests }, { signal }) {
+    received = signal;
+    return { seats: guests };
+  },
 });
 assert.throws(
   () => createMcpServer({ name: 'venue', version: '1', tools: { converted, alias: converted } }),
@@ -44,8 +48,10 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     );
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map(t => t.name).sort(), ['booking', 'converted', 'invalid', 'tables']);
+    received = undefined;
     const seats = await client.callTool({ name: 'converted', arguments: { guests: 2 } });
     assert.deepEqual(seats.structuredContent, direct);
+    assert.ok(received instanceof AbortSignal);
     const info = tools.find(t => t.name === 'tables');
     assert.equal(info.inputSchema.properties.guests.type, 'integer');
     assert.equal(info.outputSchema.properties.times.items.type, 'string');

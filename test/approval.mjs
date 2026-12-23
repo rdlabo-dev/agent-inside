@@ -204,11 +204,15 @@ assert.deepEqual(writes, [4, 5]);
 // A read has the same inference cost when an unrelated action is available.
 for (const enabled of [false, true]) {
   const history = [];
+  const signal = new AbortController().signal;
   const lookup = tool({
     description: 'Seats',
     inputSchema: z.object({}),
     outputSchema: z.number(),
-    execute: () => 4,
+    execute(_, options) {
+      assert.equal(options.signal, signal);
+      return 4;
+    },
   });
   const a = createAgent({
     ...options,
@@ -224,7 +228,7 @@ for (const enabled of [false, true]) {
       },
     },
   });
-  const result = await a.run('How many seats?', { tokenBudget: 6 });
+  const result = await a.run('How many seats?', { tokenBudget: 6, signal });
   assert.equal(result.text, '4');
   assert.equal(result.totalTokens, 6);
   assert.deepEqual(history, ['generate', 'review', 'generate']);

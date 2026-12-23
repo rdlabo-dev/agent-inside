@@ -5,8 +5,15 @@ import { handlers } from './handlers.js';
 import type { Access, Read, Reader, Writer, Action } from './types.js';
 
 /**
+ * Require SDK approval. The handler receives a revision and action ID and cannot be called directly.
+ */
+export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
+  options: Writer<I, O, C, false>,
+): Action<C, I>;
+
+/**
  * Define a change with a stable id. Direct calls execute immediately. Use agent.run for approval.
- * Use `preview` for human confirmation only, or `previewInChat` when the model may see an estimate.
+ * Use preview for human confirmation. Register a read for estimates.
  * Check the revision in `execute` and deduplicate writes by actionId.
  */
 export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
@@ -25,14 +32,16 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
   ) => Promise<Output<O>>);
 
 export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
-  options: Reader<I, O, C> | Writer<I, O, C>,
+  options: Reader<I, O, C> | Writer<I, O, C> | Writer<I, O, C, false>,
 ): Read<C> | Action<C> {
-  const { id, description, outputSchema, enabled, execute } = options;
-  const writing = 'preview' in options || 'previewInChat' in options;
+  const { id, description, outputSchema, enabled, execute, direct } = options;
+  const writing = 'preview' in options;
   if ((writing || id !== undefined) && (typeof id !== 'string' || !id.trim() || id !== id.trim()))
     throw new TypeError('Expected a tool id');
   const keys = ['id', 'description', 'outputSchema', 'inputSchema', 'enabled', 'execute'];
-  if (writing) keys.push('preview', 'previewInChat');
+  if (writing) keys.push('preview', 'direct');
+  if ('direct' in options && typeof options.direct !== 'boolean')
+    throw new TypeError('Expected a boolean direct option');
   if (Object.keys(options).some(key => !keys.includes(key))) throw new TypeError('Unsupported tool option');
   const allowed = (context: C) =>
     enabled === undefined || (typeof enabled === 'function' ? enabled(context) : enabled) === true;
@@ -55,9 +64,11 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
     if (!allowed(context)) throw new Error('Access denied');
   }
 
-  async function run(args: Output<I>, context: C) {
+  async function run(args: Output<I>, context: C, signal?: AbortSignal) {
+    if (direct === false) throw new TypeError('Use agent.run for approval');
     authorize(context);
-    const result = await execute(args, { context });
+    signal?.throwIfAborted();
+    const result = await execute(args, { context, signal });
     authorize(context);
     if (writing && conflict(result)) return { status: 'not_executed' as const };
     const output = await validate(outputSchema, result);
@@ -65,18 +76,17 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
     return output;
   }
   if (writing) {
-    const preview = options.previewInChat ?? options.preview;
-    if (typeof preview !== 'function' || ('preview' in options && 'previewInChat' in options))
-      throw new TypeError('Expected one preview');
+    const preview = options.preview;
+    if (typeof preview !== 'function') throw new TypeError('Expected one preview');
     const action: Action<C> = {
       ...fields,
       id: id!,
       [handlers]: {
-        inChat: 'previewInChat' in options,
-        async prepare(input, context) {
+        async prepare(input, context, signal) {
           const args = snapshot(await parse(input));
           authorize(context);
-          const terms = await preview(structuredClone(args), { context });
+          signal?.throwIfAborted();
+          const terms = await preview(structuredClone(args), { context, signal });
           return {
             terms,
             async commit(write) {
@@ -96,21 +106,29 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       },
     };
     Object.freeze(action[handlers]);
-    async function call(input: unknown, options: { context?: C } = {}) {
+    if (direct === false) return Object.freeze(action);
+    async function call(input: unknown, options: { context?: C; logger?: Logger; signal?: AbortSignal } = {}) {
       if ('preview' in options || 'hash' in options)
         throw new TypeError('Direct actions no longer accept preview or hash. Use agent.run for approval.');
       const context = options.context as C;
-      authorize(context);
-      return run(await validate(inputSchema, input), context);
+      return observe(options.logger, 'execute', action.id, async () => {
+        options.signal?.throwIfAborted();
+        authorize(context);
+        return run(await validate(inputSchema, input), context, options.signal);
+      });
     }
     return Object.freeze(Object.assign(call, action));
   }
-  async function invoke(input: unknown, context: C, name?: string, logger?: Logger) {
-    if (logger && name !== undefined)
-      return observe(logger, 'read', name, async () => run(await parse(input), context));
-    return run(await parse(input), context);
+  async function invoke(input: unknown, context: C, name?: string, logger?: Logger, signal?: AbortSignal) {
+    return observe(logger, 'read', name ?? id, async () => {
+      signal?.throwIfAborted();
+      const output = await run(await parse(input), context, signal);
+      signal?.throwIfAborted();
+      return output;
+    });
   }
-  const call = (input: Input<I>, ...[options]: Access<C>) => invoke(input, options?.context as C);
+  const call = (input: Input<I>, ...[options]: Access<C>) =>
+    invoke(input, options?.context as C, id, options?.logger, options?.signal);
   return Object.freeze(Object.assign(call, fields, { invoke }));
 }
 
@@ -118,32 +136,45 @@ function conflict(result: unknown) {
   return !!result && typeof result === 'object' && 'status' in result && result.status === 'version_conflict';
 }
 
-// Capture validated JSON without losing class state or non-enumerable fields.
+// The thread stores the original JSON. Copy validated values for this invocation
+// without invoking accessors, dropping class state or sharing mutable dates.
 function snapshot<T>(input: T): T {
-  const json = JSON.stringify([input], function (key, value) {
-    const original = this[key];
-    // Optional object fields are absent on the wire. Array holes would become null.
-    if (original === undefined && !Array.isArray(this)) return undefined;
+  const active = new Set<object>();
+  function copy(value: unknown): unknown {
     if (
-      original !== value ||
-      (typeof value === 'number' && !Number.isFinite(value)) ||
-      ['undefined', 'function', 'symbol'].includes(typeof value)
+      value === null ||
+      typeof value === 'string' ||
+      typeof value === 'boolean' ||
+      (typeof value === 'number' && Number.isFinite(value))
     )
-      throw new TypeError('Expected JSON input');
-    if (!value || typeof value !== 'object') return value;
-    if (Array.isArray(value)) {
-      if (Object.getPrototypeOf(value) !== Array.prototype || Reflect.ownKeys(value).length !== value.length + 1)
-        throw new TypeError('Expected JSON input');
       return value;
+    if (!value || typeof value !== 'object' || active.has(value)) throw new TypeError('Expected JSON input');
+    const proto = Object.getPrototypeOf(value);
+    const keys = Reflect.ownKeys(value);
+    if (proto === Date.prototype && !keys.length) {
+      const time = Date.prototype.getTime.call(value);
+      if (Number.isFinite(time)) return new Date(time);
     }
-    if (Reflect.ownKeys(value).length !== Object.keys(value).length) throw new TypeError('Expected JSON input');
-    if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
-      throw new TypeError('Expected JSON input');
-    return Object.fromEntries(
-      Object.keys(value)
+    active.add(value);
+    const field = (key: string) => {
+      const d = Object.getOwnPropertyDescriptor(value, key);
+      if (!d?.enumerable || !('value' in d)) throw new TypeError('Expected JSON input');
+      return d.value;
+    };
+    let result;
+    if (Array.isArray(value) && proto === Array.prototype && keys.length === value.length + 1) {
+      result = Array.from({ length: value.length }, (_, i) => copy(field(String(i))));
+    } else if ((proto === Object.prototype || proto === null) && keys.length === Object.keys(value).length) {
+      const entries = Object.keys(value)
         .sort()
-        .map(k => [k, value[k]]),
-    );
-  });
-  return JSON.parse(json)[0];
+        .flatMap(key => {
+          const item = field(key);
+          return item === undefined ? [] : [[key, copy(item)]];
+        });
+      result = Object.fromEntries(entries);
+    } else throw new TypeError('Expected JSON input');
+    active.delete(value);
+    return result;
+  }
+  return copy(input) as T;
 }

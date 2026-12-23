@@ -98,24 +98,6 @@ impl Session {
         self.actions.contains_key(name)
     }
 
-    pub(super) fn preview_target<'a>(&self, name: &'a str) -> Option<&'a str> {
-        name.strip_prefix(super::catalog::PREFIX)
-            .filter(|n| self.actions.get(*n).is_some_and(|spec| spec.estimate))
-    }
-
-    // Ordinary reads already passed review. Estimates and ungrounded replies
-    // still need a check against false completion when changes are possible.
-    pub(super) fn needs_answer_check(&self, history: &[Value]) -> bool {
-        !self.actions.is_empty()
-            && (history.is_empty()
-                || history.iter().any(|item| {
-                    item["call"]["name"]
-                        .as_str()
-                        .and_then(|name| self.preview_target(name))
-                        .is_some()
-                }))
-    }
-
     pub(super) fn prior(&self) -> &[[String; 2]] {
         &self.row.history
     }
@@ -247,10 +229,7 @@ impl Turn {
                 if !approved {
                     return s.resolve(Status::Declined, None);
                 }
-                self.phase = Phase::Preview {
-                    call: call.clone(),
-                    quote_only: false,
-                };
+                self.phase = Phase::Preview(call.clone());
                 json!({"preview":call})
             }
             Some(Action::Receipt { id, status })
@@ -271,24 +250,16 @@ impl Turn {
     pub(super) fn dispatch(&mut self, call: Value) -> Value {
         if let Some(s) = &self.session {
             let name = call["name"].as_str().unwrap_or_default();
-            let target = if s.is_action(name) {
-                Some(name)
-            } else {
-                s.preview_target(name)
-            };
-            if let Some(action) = target {
-                self.phase = Phase::Preview {
-                    call: call.clone(),
-                    quote_only: name != action,
-                };
-                return json!({"preview":{"name":action,"args":call["args"]}});
+            if s.is_action(name) {
+                self.phase = Phase::Preview(call.clone());
+                return json!({"preview":call});
             }
         }
         self.phase = Phase::Read(call.clone());
         json!({"read":call})
     }
 
-    pub(super) fn preview(&mut self, call: Value, quote_only: bool, mut input: Value) -> Value {
+    pub(super) fn preview(&mut self, call: Value, mut input: Value) -> Value {
         let Some(raw) = input.get_mut("terms") else {
             return conflict();
         };
@@ -303,9 +274,6 @@ impl Turn {
         };
         if !terms.valid() {
             return conflict();
-        }
-        if quote_only {
-            return self.record_read(call, &terms.public());
         }
         let s = self.session.as_mut().unwrap();
         if let Some(Action::Pending {
@@ -399,7 +367,7 @@ impl Turn {
 mod tests {
     use super::*;
     fn request() -> Value {
-        json!({"id":"thread","fresh":true,"version":"1","nextId":"one","question":"Change seats","tools":["book"],"actions":{"book":{"id":"booking.update","estimate":false}},"op":"run","now":10})
+        json!({"id":"thread","fresh":true,"version":"1","nextId":"one","question":"Change seats","tools":["book"],"actions":{"book":{"id":"booking.update"}},"op":"run","now":10})
     }
     fn terms() -> Value {
         json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4},"totalUSD":200},"warnings":["fee"],"private":"hidden"})
@@ -467,7 +435,7 @@ mod tests {
     }
 
     #[test]
-    fn final_generation_still_checks_answers_and_actions_without_chat_estimates() {
+    fn final_generation_still_checks_answers_and_actions_at_step_limit() {
         for proposal in [
             json!({"text":"Booked!"}),
             json!({"calls":[{"name":"book","args":{}}]}),

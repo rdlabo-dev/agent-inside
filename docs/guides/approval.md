@@ -4,14 +4,14 @@
 
 | How you call the action | What happens |
 | --- | --- |
-| Direct call | The handler runs immediately. Your app collects any required approval first. |
+| Direct call | If direct calls are enabled, the handler runs immediately. Your app collects any required approval first. |
 | Form, chat or MCP | The SDK saves an offer and checks its terms again when the guest approves it. |
 
 Use [TypeScript](../typescript/approval.md#request-approval-from-a-form) or [Python](../python/approval.md#request-approval-from-a-form) to request approval from an existing form without a model.
 
 ## Thread approval
 
-A guest has a booking for two.
+A guest has a booking for two. A price lookup answers the first question. The action uses the same pricing rules to prepare the offer.
 
 | What happens | What the guest sees | Saved party size |
 | --- | --- | --- |

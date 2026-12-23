@@ -37,7 +37,7 @@ Only questions and final replies carry into later turns. Tool results and cursor
 
 For a count or total, let the app calculate it. To browse, expose a normal read tool returning `{ items, nextCursor }` through its public result schema. Validate the cursor and access to each page in the app. See the [TypeScript](../../test/agent.mjs) and [Python](../../test/agent.py) examples.
 
-A turn allows five generations. Four page reads leave one generation for an answer if no corrections were needed. The last generation offers only authorized changes. A model that still requests a read or estimate stops with `max_steps` before review or execution. A proposed change can still go through review and preview for human approval. Accumulated evidence can hit `limit` earlier because the serialized runtime command must fit in 16 KiB before prior conversation is attached.
+A turn allows five generations. Four page reads leave one generation for an answer if no corrections were needed. The last generation offers only authorized changes. A model that still requests a read stops with `max_steps` before review or execution. A proposed change can still go through review and preview for human approval. Accumulated evidence can hit `limit` earlier because the serialized runtime command must fit in 16 KiB before prior conversation is attached.
 
 ## Limits
 
@@ -71,6 +71,6 @@ TypeScript sends one object to `debug`, `info` (or `log` for NestJS), `warn` or 
 - Check the `turn` entry for the operation, finish reason and any action status, limit reason or total token count. Completed and pending turns use info. Other stops such as `outcome_unknown` use warning. Errors use error. A thrown operation can have `failed: true` without a finish reason.
 - An `execute` entry times the callback. Check `actionStatus` for the business outcome. A completed turn can record a declined action.
 
-Pass the same option to `createMcpServer`, `create_mcp_server` or `register_tools` for MCP reads and action turns. Calling a tool function directly bypasses the agent logger. Use stable tool names without personal data. Entries omit prompts, arguments, outputs, exception messages and identifiers for threads and actions.
+Pass the same option to `createMcpServer`, `create_mcp_server` or `register_tools` for MCP reads and action turns. Direct calls use their own diagnostics. Pass a logger with the TypeScript call options or enable DEBUG on the Python logger named agent_inside.tools. Use stable tool names without personal data. Entries omit prompts, arguments, outputs, exception messages and identifiers for threads and actions.
 
 Use `onProgress` or `on_progress` for UI updates during generation, review and reads. A throwing progress callback interrupts the operation. The SDK isolates logger failures and leaves the progress stream unchanged.

@@ -1,8 +1,12 @@
 import asyncio
+import logging
 import time
 from contextlib import asynccontextmanager
+from datetime import date
+from decimal import Decimal
 from types import SimpleNamespace
 from typing import Annotated
+from unittest.mock import Mock
 
 from agent_inside import Agent, tool
 from booking import booking_tools, update
@@ -347,7 +351,23 @@ async def managed_input():
     else:
         raise AssertionError("Missing approved revision and action ID")
 
-    agent = Agent(tools=[reserve, invalid], storage=store, version="1")
+    def dated_preview(day, cost, *, context):
+        assert day == date(2026, 12, 23) and cost == Decimal("1.25")
+        return {"revision": day.isoformat(), "summary": "Pay?", "changes": {"cost": str(cost)}}
+
+    @tool(id="booking.pay", preview=dated_preview)
+    def pay(
+        day: Annotated[str, AfterValidator(date.fromisoformat)],
+        cost: Annotated[str, AfterValidator(Decimal)],
+        *,
+        context,
+        revision,
+        action_id,
+    ) -> int:
+        assert day.isoformat() == revision and cost == Decimal("1.25")
+        return 1
+
+    agent = Agent(tools=[reserve, invalid, pay], storage=store, version="1")
     try:
         await agent.run({"name": "invalid", "args": {"party": 3}})
     except TypeError as error:
@@ -359,6 +379,45 @@ async def managed_input():
     assert offer.changes["guests"] == 3
     result = await agent.thread(id=offer.thread_id).resume(action_id=offer.action_id, approved=True)
     assert result.action_status == "completed"
+    pending = await agent.run({"name": "pay", "args": {"day": "2026-12-23", "cost": "1.25"}})
+    assert (await agent.run({"approve": pending.action_id})).action_status == "completed"
 
 
 asyncio.run(managed_input())
+
+
+class Amount(BaseModel):
+    price: Decimal = Field(serialization_alias="totalJPY")
+
+
+@tool()
+def price(guests: Annotated[int, Field(validation_alias="partySize")]) -> Amount:
+    return Amount(price=Decimal(guests * 5000))
+
+
+class PriceModel:
+    def generate(self, question, *, history, **kwargs):
+        if not history:
+            return {"calls": [{"name": "price", "args": {"partySize": 2}}]}
+        assert history[-1]["result"] == {"totalJPY": "10000"}
+        return {"text": "10000"}
+
+    def review(self, *args, **kwargs):
+        return "accept"
+
+
+assert asyncio.run(Agent(PriceModel(), tools=[price]).run("Price for two?")).text == "10000"
+
+
+logger = logging.getLogger("agent_inside.tools")
+handler = logging.Handler()
+handler.emit = Mock()
+logger.addHandler(handler)
+logger.setLevel(logging.DEBUG)
+try:
+    assert price(guests=2).price == Decimal("10000")
+    entry = handler.emit.call_args.args[0].agent_inside
+    assert entry["event"] == "read" and entry["tool"] == "price" and "10000" not in str(entry)
+finally:
+    logger.removeHandler(handler)
+    logger.setLevel(logging.NOTSET)

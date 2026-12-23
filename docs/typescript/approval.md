@@ -2,7 +2,7 @@
 
 Use a thread when you want the SDK to pause for approval and recheck the offer. Chat, MCP and a form using `agent.run(proposal)` all support this flow.
 
-Calling the action directly executes it immediately. Your app must collect any required approval and handle recovery.
+An action that allows direct calls executes immediately when called as a function. Your app must collect any required approval and handle recovery.
 
 ## Define an action
 
@@ -29,13 +29,11 @@ const update = tool({
   enabled: (booking: Booking) => booking.canChange,
   inputSchema: z.strictObject({ guests: z.int().min(1).max(4) }),
   outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
-  previewInChat({ guests }, { context }: ToolContext<Booking>) {
+  direct: false,
+  preview({ guests }, { context }: ToolContext<Booking>) {
     return context.quote(guests)
   },
   execute({ guests }, { context, revision, actionId }) {
-    revision ??= context.approval?.revision
-    actionId ??= context.approval?.actionId
-    if (!revision || !actionId) throw new Error('Missing approval')
     return context.change(guests, revision, actionId)
   },
 })
@@ -43,7 +41,9 @@ const update = tool({
 const bookingTools = { update }
 ```
 
-The tool ID `booking.update` stays fixed. Each thread offer gets its own `actionId` and carries the approved `revision`. For a direct save, load both values from your app’s approval record for this guest, booking and input.
+The tool ID `booking.update` stays fixed. Each thread offer gets its own `actionId` and carries the approved `revision`.
+
+With `direct: false`, only the approval flow can invoke the handler. Omit it to allow immediate function calls. In that case both values are optional and the app must supply its own approval checks.
 
 At commit, `change` must check access, party size and the approved revision and save at most once per action ID, all atomically.
 
@@ -107,7 +107,7 @@ If the decline fails or its outcome is unclear, stop and restore the original th
 
 ## Request approval from chat
 
-The model can request an estimate through `previewInChat`. Use `preview` when only the person confirming the change should see the offer.
+For “What would four cost?”, register a [price lookup](../../test/booking.ts) alongside the action. The model can request the price without creating an offer. Only the person deciding sees the approval preview.
 
 Use your configured model and the authorized booking context.
 ```ts

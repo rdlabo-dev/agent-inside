@@ -1,5 +1,13 @@
 # Migration · TypeScript
 
+## Separate estimates from approval
+
+Replace `previewInChat` with `preview`. For price questions, register a read that shares the pricing function and returns only public fields. Check its access independently. Include it in MCP only if those clients should see it.
+
+Estimates now follow the ordinary read path and skip the extra answer review. A model can still claim success after a lookup. Use the completed action receipt to show that a change was saved.
+
+Saved threads check the authorized tool names. To resume existing offers, keep the same names and permissions by registering the read as `preview_<name>` or finish pending offers on the previous version first. Keep the action’s tool ID and contract version stable when the meaning is unchanged.
+
 ## Read pending approvals
 
 Check `result.finishReason === 'pending'` for both the first offer and any changed terms. The former `interrupted` finish reason and the `result.interrupt` and `result.preview` properties are removed. Read `toolId`, `summary`, `changes`, `warnings` and `expiresAt` directly from the result. [Show the offer and collect a decision](approval.md#confirm-or-decline).
@@ -22,7 +30,7 @@ Direct action calls now reject `preview: true` and `hash` before executing, even
 
 ## Changes since 0.3.0
 
-Give every action using `preview` or `previewInChat` a stable `id`, for example `tool({ ...options, id: 'booking.update' })`. Reads can omit it. All supplied IDs must be unique within an agent or MCP server. Keep the existing tool name.
+Give every action using `preview` a stable `id`, for example `tool({ ...options, id: 'booking.update' })`. Reads can omit it. All supplied IDs must be unique within an agent or MCP server. Keep the existing tool name.
 
 Before deploying, [check pending approvals and writes](../guides/recovery.md#switch-traffic-safely). If a stored offer or claimed write lacks the original tool ID, resuming returns `thread_conflict`. Check the original service by action ID before retrying a write.
 

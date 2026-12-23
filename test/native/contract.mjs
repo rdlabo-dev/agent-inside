@@ -3,14 +3,14 @@ import { execFileSync } from 'node:child_process';
 import { loadTurn } from '../../sdk/typescript/core/dist/turn.js';
 
 const Turn = loadTurn();
-const tools = [{ name: 'book', description: '予約 🪑', estimate: true }];
+const tools = [{ name: 'book', description: '予約 🪑', action: true }, { name: 'preview_book' }];
 const factsJSON = JSON.stringify(tools);
 const catalog = JSON.parse(Turn.catalog(factsJSON));
 assert.deepEqual(
   catalog.map(t => t.name),
   ['book', 'preview_book'],
 );
-assert.deepEqual(catalog[1].outputSchema.required, ['summary', 'changes']);
+assert.equal(catalog[1].source, 'preview_book');
 assert.equal(Turn.catalog(JSON.stringify([...tools, { name: 'preview_book' }])), undefined);
 assert.equal(Turn.usage(2, 3), 5);
 assert.equal(Turn.usage(undefined, 1), undefined);
@@ -48,7 +48,7 @@ const open = {
   nextId: 'a',
   question: '変更 🪑',
   tools: ['book'],
-  actions: { book: { id: 'booking.update', estimate: false } },
+  actions: { book: { id: 'booking.update' } },
   op: 'run',
   now: 10,
 };
@@ -79,11 +79,7 @@ const estimate = { name: 'preview_book', args: call.args };
 const withEstimate = {
   ...open,
   tools: ['book', 'preview_book'],
-  actions: { book: { id: 'booking.update', estimate: true } },
 };
-const [, estimateReview] = replay(withEstimate, { calls: [{ name: estimate.name, args: {} }] });
-assert.ok(estimateReview.criteria.arguments);
-assert.ok(!estimateReview.sources);
 const [, , , evidence] = replay(
   {
     open: withEstimate,
@@ -91,11 +87,11 @@ const [, , , evidence] = replay(
   },
   { calls: [estimate] },
   'accept',
-  quote,
+  { result: { price: 42 } },
 );
 assert.deepEqual(evidence.history, [
   { user: 'Q', assistant: 'A' },
-  { call: estimate, result: { summary: quote.terms.summary, changes: quote.terms.changes } },
+  { call: estimate, result: { price: 42 } },
 ]);
 assert.ok(evidence.screen.includes('guests'));
 

@@ -187,3 +187,19 @@ const _draft: Promise<{ output?: { quantity: number } }> = createAgent({ model, 
   output: stock.outputSchema,
 });
 tables.inputSchema.safeParse({ guests: 4 });
+
+const approvedOnly = tool({
+  id: 'reserve',
+  direct: false,
+  description: 'Reserve seats',
+  inputSchema: z.object({ seats: z.int() }),
+  outputSchema: z.string(),
+  preview: ({ seats }) => ({ revision: '1', summary: 'Reserve?', changes: { seats } }),
+  execute({ seats }, { revision, actionId }) {
+    return [seats.toFixed(), revision.toUpperCase(), actionId.toUpperCase()].join('/');
+  },
+});
+// @ts-expect-error Only the SDK can supply the approved revision and action ID.
+approvedOnly({ seats: 2 });
+createAgent({ tools: { approvedOnly }, storage, version }).run({ name: 'approvedOnly', args: { seats: 2 } });
+tables({ guests: 2 }, { signal: request.signal, logger: console });

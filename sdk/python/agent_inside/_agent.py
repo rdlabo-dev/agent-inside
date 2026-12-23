@@ -107,7 +107,7 @@ class Agent[S: _Thread]:
                 if fn._prepare is None:
                     raise TypeError("Agent actions need keyword-only context, revision and action_id")
                 self.actions[name] = fn
-                fact["estimate"] = fn.in_chat
+                fact["action"] = True
             facts.append(fact)
         build = Turn.direct_catalog if model is None else Turn.catalog
         catalog = build(json.dumps(facts))
@@ -118,17 +118,13 @@ class Agent[S: _Thread]:
             raise ValueError("A model or action is required")
         if self.actions and (not isinstance(version, str) or not version.strip()):
             raise ValueError("Actions need a version")
-        for name, entry in self._catalog.items():
-            self.tools[name] = self.tools[entry["source"]]
 
     def _spec(self, name, fn):
         entry = self._catalog[name]
         return {
             "description": entry["description"],
             "inputSchema": fn.inputs.model_json_schema(),
-            "outputSchema": deepcopy(entry["outputSchema"])
-            if "outputSchema" in entry
-            else fn.outputs.json_schema(mode="serialization"),
+            "outputSchema": fn.outputs.json_schema(mode="serialization"),
         }
 
     def _store(self, storage):
@@ -446,7 +442,7 @@ class Agent[S: _Thread]:
                 name = proposal["name"]
                 if name not in visible:
                     raise PermissionError("Access denied")
-                reads = [key for key in visible if self._catalog[key]["source"] not in self.actions]
+                reads = [key for key in visible if key not in self.actions]
                 facts = {"fields": cmd.get("fields"), "input": visible[name].inputs.model_json_schema(), "reads": []}
                 if name in reads and len(reads) > 1:
                     for key in reads:
@@ -539,9 +535,7 @@ class _Thread:
             names = self._agent._names(context)
             opening = {
                 **operation,
-                "actions": {
-                    n: {"id": fn.id, "estimate": fn.in_chat} for n, fn in self._agent.actions.items() if n in names
-                },
+                "actions": {n: {"id": fn.id} for n, fn in self._agent.actions.items() if n in names},
                 "version": self._agent.version,
                 "now": now(),
                 "nextId": str(uuid4()),

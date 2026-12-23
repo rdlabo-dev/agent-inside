@@ -27,7 +27,7 @@ try {
     $direct = $abi->turn_direct_catalog($turn, $tools, strlen($tools));
     assert(json_decode($direct, true) === [
         ['name' => 'book', 'source' => 'book'],
-        ['name' => 'preview_book', 'source' => 'book'],
+        ['name' => 'preview_book', 'source' => 'preview_book'],
     ]);
     echo $abi->turn_catalog($turn, $tools, strlen($tools)), PHP_EOL;
     while (($line = fgets(STDIN)) !== false) {

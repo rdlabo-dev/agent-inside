@@ -58,10 +58,7 @@ await assert.rejects(bad({}));
     },
   };
   const options = { tools: bookingTools, storage, version: '1' };
-  assert.throws(
-    () => createAgent({ ...options, tools: { ...bookingTools, preview_update: tables } }),
-    /Duplicate tool name/,
-  );
+  assert.doesNotThrow(() => createAgent({ ...options, tools: { ...bookingTools, preview_update: tables } }));
   const actions = createAgent({ tools: bookingTools, version: '1' });
   const access = { context, storage };
   const proposal = { name: 'update', args: draft.output };
@@ -92,7 +89,7 @@ await assert.rejects(bad({}));
     description: 'Different action',
     inputSchema: bookingTools.update.inputSchema,
     outputSchema: bookingTools.update.outputSchema,
-    previewInChat: () => assert.fail('Rebound action previewed'),
+    preview: () => assert.fail('Rebound action previewed'),
     execute: () => assert.fail('Rebound action executed'),
   });
   const changed = createAgent({ ...options, tools: { ...bookingTools, update: replacement } }).thread({
@@ -235,4 +232,74 @@ await assert.rejects(bad({}));
   const offer = await agent.run({ name: 'update', args });
   assert.deepEqual(offer.changes, { guests: 4 });
   await assert.rejects(agent.run({ name: 'update', args: { guests: 4, tags: ['invalid'] } }), /JSON input/);
+}
+
+{
+  const events = [];
+  const controller = new AbortController();
+  const options = { signal: controller.signal, logger: { debug: event => events.push(event.event) } };
+  const read = tool({
+    description: 'Read the price',
+    inputSchema: z.object({}),
+    outputSchema: z.number(),
+    execute(_, { signal }) {
+      assert.equal(signal, controller.signal);
+      return 42;
+    },
+  });
+  assert.equal(await read({}, options), 42);
+  const change = tool({
+    id: 'change',
+    description: 'Update the price',
+    inputSchema: z.object({}),
+    outputSchema: z.number(),
+    preview: () => assert.fail('Unexpected direct preview'),
+    execute(_, { signal }) {
+      assert.equal(signal, controller.signal);
+      return 43;
+    },
+  });
+  assert.equal(await change({}, options), 43);
+  assert.deepEqual(events, ['read', 'execute']);
+  controller.abort();
+  await assert.rejects(change({}, options), { name: 'AbortError' });
+  await assert.rejects(read({}, options), { name: 'AbortError' });
+}
+
+{
+  const rows = new Map();
+  const storage = {
+    withLock: (_, work) => work(),
+    load: id => rows.get(id),
+    save: (id, data) => rows.set(id, data),
+  };
+  const day = '2026-12-23';
+  const writes = [];
+  const signal = new AbortController().signal;
+  const reserve = tool({
+    id: 'reserve',
+    direct: false,
+    description: 'Reserve a date',
+    inputSchema: z.object({ day: z.iso.date().transform(value => new Date(value)) }),
+    outputSchema: z.object({ status: z.literal('completed') }),
+    preview(input, options) {
+      assert.equal(options.signal, signal);
+      const date = input.day.toISOString();
+      input.day.setUTCDate(1);
+      return { revision: date, summary: 'Reserve?', changes: { date } };
+    },
+    execute(input, { revision, actionId }) {
+      writes.push([input.day.toISOString(), revision, actionId]);
+      return { status: 'completed' };
+    },
+  });
+  assert.equal(typeof reserve, 'object');
+  const agent = () => createAgent({ tools: { reserve }, storage, version: '1' });
+  const offer = await agent().run({ name: 'reserve', args: { day } }, { signal });
+  assert.equal(offer.finishReason, 'pending');
+  assert.deepEqual(writes, []);
+  const done = await agent().run({ approve: offer.actionId }, { signal });
+  assert.equal(done.actionStatus, 'completed');
+  const iso = new Date(day).toISOString();
+  assert.deepEqual(writes, [[iso, iso, offer.actionId]]);
 }

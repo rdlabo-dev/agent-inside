@@ -73,9 +73,9 @@ export function createMcpServer<C extends object = object>(
       server.registerTool(key, definition, async (args, { mcpReq }) => {
         try {
           let structuredContent;
-          if ('invoke' in tool) structuredContent = await tool.invoke(args, context, key, logger);
+          const signal = requestSignal ? AbortSignal.any([requestSignal, mcpReq.signal]) : mcpReq.signal;
+          if ('invoke' in tool) structuredContent = await tool.invoke(args, context, key, logger, signal);
           else {
-            const signal = requestSignal ? AbortSignal.any([requestSignal, mcpReq.signal]) : mcpReq.signal;
             const offer = await agent!.run({ name: key, args }, { context, signal });
             if (offer.finishReason !== 'pending' || !offer.threadId) throw new Error('Missing approval');
             const { actionId, toolId, summary, changes, warnings, expiresAt } = offer;
@@ -115,10 +115,10 @@ export function createMcpServer<C extends object = object>(
   }
   return {
     /** Bind a caller-scoped server before it connects to its transport. */
-    register(server: McpServer, ...[access]: Access<C>) {
+    register(server: McpServer, ...[access]: Access<C, object>) {
       return mount(server, access?.context as C);
     },
-    async handle(request: Request, ...[access]: Access<C>) {
+    async handle(request: Request, ...[access]: Access<C, object>) {
       const origin = request.headers.get('origin');
       if (origin !== null && origin !== new URL(request.url).origin) return new Response('Forbidden', { status: 403 });
       return createMcpHandler(() =>

@@ -15,14 +15,14 @@ export type Output<S extends Schema> = StandardSchemaV1.InferOutput<S>;
 type Maybe<T> = T | Promise<T>;
 
 /** Trusted per-call application state passed to tool callbacks. */
-export type ToolContext<C> = { context: C };
+export type ToolContext<C> = { context: C; signal?: AbortSignal };
 
 export type RunAccess<C, Options> = object extends C
   ? [options?: Options & { context?: C }]
-  : [options: Options & ToolContext<C>];
+  : [options: Options & { context: C }];
 
-/** Arguments for a direct read. Supply { context } when the tool requires application state. */
-export type Access<C> = RunAccess<C, ToolContext<C>>;
+/** Direct calls accept a logger, cancellation signal and application context. */
+export type Access<C, Controls = { signal?: AbortSignal; logger?: Logger }> = RunAccess<C, Controls>;
 
 /** A lookup shared by chat and MCP. Set enabled explicitly to allow MCP access. */
 export type Read<C> = {
@@ -34,7 +34,7 @@ export type Read<C> = {
   /** @internal Core and MCP recheck the enabled policy at each boundary. */
   allowed: (context: C) => boolean;
   /** @internal Accept untrusted arguments from adapters. Apps call the typed function directly. */
-  invoke: (input: unknown, context: C, name?: string, logger?: Logger) => Promise<unknown>;
+  invoke: (input: unknown, context: C, name?: string, logger?: Logger, signal?: AbortSignal) => Promise<unknown>;
 };
 
 type Terms = { revision: string; summary: string; changes: Record<string, unknown>; warnings?: string[] };
@@ -43,7 +43,7 @@ type DirectResult<O extends Schema> = Output<O> | { status: 'not_executed' };
 
 type DirectAction<I extends ObjectSchema, O extends Schema, C> = (
   input: Input<I>,
-  ...options: RunAccess<C, { preview?: never; hash?: never }>
+  ...options: RunAccess<C, Cancellation & { logger?: Logger; preview?: never; hash?: never }>
 ) => Promise<DirectResult<O>>;
 
 type Preview<I extends ObjectSchema, C> = (args: Output<I>, options: ToolContext<C>) => Maybe<Terms>;
@@ -60,16 +60,17 @@ type Definition<I extends ObjectSchema, O extends Schema, C> = {
 
 export type Reader<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> & {
   preview?: never;
-  previewInChat?: never;
+  direct?: never;
   execute: (input: Output<I>, options: ToolContext<C>) => Maybe<Input<O>>;
 };
 
-export type Writer<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> &
-  ({ preview: Preview<I, C>; previewInChat?: never } | { previewInChat: Preview<I, C>; preview?: never }) & {
+export type Writer<I extends ObjectSchema, O extends Schema, C, Direct extends boolean = true> = Definition<I, O, C> &
+  (Direct extends false ? { direct: false } : { direct?: true }) & {
     id: string;
+    preview: Preview<I, C>;
     execute: (
       input: Output<I>,
-      options: ToolContext<C> & { revision?: string; actionId?: string },
+      options: Direct extends false ? Write<C> : ToolContext<C> & { revision?: string; actionId?: string },
     ) => Maybe<Input<O> | { status: 'version_conflict' }>;
   };
 
@@ -82,10 +83,10 @@ export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = 
     readonly inputSchema: I;
     /** @internal Only the runtime can prepare an action. */
     readonly [handlers]: {
-      inChat: boolean;
       prepare: (
         input: unknown,
         context: C,
+        signal?: AbortSignal,
       ) => Promise<{
         terms: Terms;
         commit: (options: Write<C>) => Promise<{ status: 'completed'; result: unknown } | { status: 'not_executed' }>;

@@ -159,7 +159,7 @@ if (import.meta.main) {
   await booking(
     live ||
       scripted(
-        call('preview_update', { guests: 4 }),
+        call('tables', { guests: 4 }),
         text({ totalJPY: 20000 }),
         call('update', { guests: 4 }),
         call('update', { guests: 3 }),

@@ -1,4 +1,6 @@
 import logging
+from functools import wraps
+from inspect import isawaitable, iscoroutinefunction, markcoroutinefunction
 from time import perf_counter
 
 
@@ -29,10 +31,33 @@ def emit(logger, level, start, event, **fields):
         pass
 
 
-async def observe(logger, event, tool, work):
+def direct_call(fn, event, name):
+    """Keep Python function arguments and sync returns intact when tracing direct calls."""
+    logger = logging.getLogger("agent_inside.tools")
+
+    @wraps(fn)
+    def call(*args, **kwargs):
+        if not logger.isEnabledFor(logging.DEBUG):
+            return fn(*args, **kwargs)
+        start = perf_counter()
+        try:
+            result = fn(*args, **kwargs)
+        except BaseException:
+            emit(logger, logging.ERROR, start, event, tool=name, failed=True)
+            raise
+        if isawaitable(result):
+            return observe(logger, event, name, result, start)
+        emit(logger, logging.DEBUG, start, event, tool=name)
+        return result
+
+    return markcoroutinefunction(call) if iscoroutinefunction(fn) else call
+
+
+async def observe(logger, event, tool, work, start=None):
     if logger is None:
         return await work
-    start = perf_counter()
+    if start is None:
+        start = perf_counter()
     try:
         value = await work
     except BaseException:

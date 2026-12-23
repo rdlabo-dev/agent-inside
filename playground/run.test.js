@@ -162,7 +162,7 @@ test('walkthrough uses thread history, rejects blue, and blocks writes and over-
   assert.equal('revision' in preview.result, false);
   const reserve = await session.ask('Reserve');
   assert.equal(reserve.finishReason, 'pending');
-  assert.deepEqual(reserve.result, preview.result);
+  assert.equal(reserve.result.changes.available.after, preview.result.available);
   assert.deepEqual(
     reserve.events.filter(e => e.type === 'approval.required').map(e => e.name),
     ['reserve'],

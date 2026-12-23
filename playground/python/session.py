@@ -74,8 +74,8 @@ class Session:
             return ({"calls": [{"name": self.name, "args": args}]}, 7)
         elif self.source == "tables":
             text = " or ".join(results[0]) if results[0] else "No tables available tonight."
-        elif self.name == "preview_reserve":
-            after = results[0]["changes"]["available"]["after"]
+        elif self.name == "estimate":
+            after = results[0]["available"]
             text = f"Reserving one would leave {after} bottles. Nothing was saved."
         elif self.name == "shortage":
             text = f"{results[0]['sku']}: {results[0]['missing']} more needed."

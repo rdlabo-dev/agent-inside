@@ -14,19 +14,19 @@ export function indexTools<C>(tools: Tools<C>, direct: boolean) {
       ids.add(tool.id);
     }
     if (handlers in tool) actions.set(name, tool);
-    return { name, description: direct ? undefined : tool.description, estimate: actions.get(name)?.[handlers].inChat };
+    return { name, description: direct ? undefined : tool.description, action: actions.has(name) };
   });
   const Turn = loadTurn();
   const entries = (direct ? Turn.direct_catalog : Turn.catalog)(JSON.stringify(facts));
   if (!entries) throw new TypeError('Duplicate tool name');
-  for (const { name, source, description = '', outputSchema } of JSON.parse(entries)) {
+  for (const { name, source, description = '' } of JSON.parse(entries)) {
     const tool = registered.get(source)!;
     catalog.set(name, {
       tool,
       read: !actions.has(source),
       description,
       inputSchema: tool.inputSchema,
-      outputSchema: () => outputSchema ?? jsonSchema(tool.outputSchema, 'output'),
+      outputSchema: () => jsonSchema(tool.outputSchema, 'output'),
     });
   }
   return { catalog, actions };

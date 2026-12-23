@@ -143,7 +143,7 @@ export function runtime<C extends object>({
             };
           if ('preview' in cmd) {
             prepared = await observe(logger, 'preview', cmd.preview.name, () =>
-              action(cmd.preview.name, context).prepare(checked ?? cmd.preview.args, context),
+              action(cmd.preview.name, context).prepare(checked ?? cmd.preview.args, context, signal),
             );
             input = { terms: prepared.terms, now: Date.now() };
             continue;
@@ -179,7 +179,7 @@ export function runtime<C extends object>({
             signal?.throwIfAborted();
             const { tool } = catalog.get(cmd.read.name)!;
             if (!('invoke' in tool)) throw new Error('Expected a read');
-            input = { result: await tool.invoke(checked ?? cmd.read.args, context, cmd.read.name, logger) };
+            input = { result: await tool.invoke(checked ?? cmd.read.args, context, cmd.read.name, logger, signal) };
             continue;
           }
           if (cmd.history.some(row => 'call' in row && !catalog.get(row.call.name)?.tool.allowed(context)))
@@ -306,7 +306,7 @@ export function runtime<C extends object>({
             .filter(n => actions.has(n))
             .map(n => {
               const action = actions.get(n)!;
-              return [n, { id: action.id, estimate: action[handlers].inChat }];
+              return [n, { id: action.id }];
             }),
         ),
         now: Date.now(),

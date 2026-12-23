@@ -46,7 +46,7 @@ For actions, provide durable storage and an approval callback that obtains a hum
 ##### handle()
 
 ```ts
-handle(request: Request, ...__namedParameters: Access<C>): Promise<Response>;
+handle(request: Request, ...__namedParameters: Access<C, object>): Promise<Response>;
 ```
 
 ###### Parameters
@@ -54,7 +54,7 @@ handle(request: Request, ...__namedParameters: Access<C>): Promise<Response>;
 | Parameter | Type |
 | ------ | ------ |
 | `request` | `Request` |
-| ...`__namedParameters` | [`Access`](@agent-inside.core.md#access)\<`C`\> |
+| ...`__namedParameters` | [`Access`](@agent-inside.core.md#access)\<`C`, `object`\> |
 
 ###### Returns
 
@@ -63,7 +63,7 @@ handle(request: Request, ...__namedParameters: Access<C>): Promise<Response>;
 ##### register()
 
 ```ts
-register(server: McpServer, ...__namedParameters: Access<C>): McpServer;
+register(server: McpServer, ...__namedParameters: Access<C, object>): McpServer;
 ```
 
 Bind a caller-scoped server before it connects to its transport.
@@ -73,7 +73,7 @@ Bind a caller-scoped server before it connects to its transport.
 | Parameter | Type |
 | ------ | ------ |
 | `server` | `McpServer` |
-| ...`__namedParameters` | [`Access`](@agent-inside.core.md#access)\<`C`\> |
+| ...`__namedParameters` | [`Access`](@agent-inside.core.md#access)\<`C`, `object`\> |
 
 ###### Returns
 

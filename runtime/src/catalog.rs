@@ -2,8 +2,6 @@ use super::types::Tool;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
-pub(super) const PREFIX: &str = "preview_";
-
 pub(super) fn catalog(input: &str, direct: bool) -> Option<String> {
     let tools: Vec<Tool> = serde_json::from_str(input).ok()?;
     let mut names = HashSet::new();
@@ -16,33 +14,14 @@ pub(super) fn catalog(input: &str, direct: bool) -> Option<String> {
             entries.push(json!({"name":tool.name,"source":tool.name}));
             continue;
         }
-        let description = match tool.estimate {
-            Some(_) => format!(
+        let description = match tool.action {
+            true => format!(
                 "Request approval only for a change the user specified. Never use this to look up values or guess a missing one: {}",
                 tool.description.as_ref().unwrap_or(&tool.name)
             ),
-            None => tool.description.clone().unwrap_or_default(),
+            false => tool.description.clone().unwrap_or_default(),
         };
         entries.push(json!({"name":tool.name,"source":tool.name,"description":description}));
-    }
-    for tool in &tools {
-        if tool.estimate != Some(true) {
-            continue;
-        }
-        let alias = format!("{PREFIX}{}", tool.name);
-        if names.contains(alias.as_str()) {
-            return None;
-        }
-        if direct {
-            entries.push(json!({"name":alias,"source":tool.name}));
-            continue;
-        }
-        let description = format!(
-            "Estimate only. Cannot request approval or make changes: {}",
-            tool.description.as_ref().unwrap_or(&tool.name)
-        );
-        entries.push(json!({"name":alias,"source":tool.name,"description":description,
-            "outputSchema":{"type":"object","required":["summary","changes"],"properties":{"warnings":{"type":"array","items":{"type":"string"}}}}}));
     }
     Some(Value::Array(entries).to_string())
 }
