@@ -51,7 +51,15 @@ Rust records completed question and answer pairs and the authorized catalog. App
 
 ## Switch traffic safely
 
-A pending offer or claimed write requires the original registered name and tool ID. A different or missing tool ID raises an exception and logs `thread_conflict` before preview, execution or restore. Completed receipts and history still reopen with matching ownership, catalog and contract version.
+A pending offer or claimed write requires the original registered name and tool ID. A different or missing tool ID stops the operation before preview, execution or restore. The SDK raises an exception. A configured turn logger reports `thread_conflict`. HTTP returns 409 for a valid conflicting request or an SSE error event. Completed receipts and history still reopen with matching ownership, catalog and contract version.
+
+For v0.4.0 chat threads, keep the same storage scope, authorized tools and contract version.
+
+- **Pending** — A bare UUID action ID cannot be approved or rejected on the new deployment. Finish the decision on the old deployment or wait until expiry. Once expired, restore returns no offer and a new question can continue the UUID thread. Ask for a fresh decision on any new offer.
+- **Claimed** — Restore returns `outcome_unknown`. Check the original service before starting another write, even after expiry.
+- **Receipt** — Restore reads the saved result without executing the action again. Keep the original action ID for receipt lookup.
+
+For custom thread IDs, use SDK restore for receipts and claims. Start a new conversation with an SDK-generated UUID for further questions. HTTP rejects non-UUID thread IDs and old decision bodies with 400.
 
 When upgrading from snapshots without tool IDs, finish pending approvals on the old deployment or ask for a new confirmation in a fresh thread. For a claimed write, **check the original service by action ID before retrying**. A conflict does not prove the write failed. Do not backfill IDs from today's catalog.
 

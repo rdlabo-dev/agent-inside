@@ -1,30 +1,34 @@
 # Migration · Python
 
+## Upgrade from 0.4.0
+
+Replace `agent.thread()` with [agent calls](agent.md#thread). Remove `storage` from agent construction. Scope it to the authenticated user and resource on each call, including `handle`. Omit it for a one-off read. To continue even an in-memory conversation, supply storage and keep the returned `thread_id`.
+
+| v0.4.0 | Current |
+| --- | --- |
+| `agent.thread().run(question)` | `agent.run(question, context=context, storage=storage)` |
+| `agent.thread(id=id).run(question)` | `agent.run(question, thread_id=id, context=context, storage=storage)` |
+| `thread.resume(action_id=key, approved=True)` | `agent.run(approve=key, context=context, storage=storage)` |
+| `thread.resume(action_id=key, approved=False)` | `agent.run(reject=key, context=context, storage=storage)` |
+| `thread.restore()` | `agent.restore(id, context=context, storage=storage)` |
+
+Await each call. Use `token_budget` and `approval_timeout_ms` for per-call limits.
+
+Use the SDK-generated UUID for follow-ups. For a custom ID, recover any receipt or uncertain write through the SDK, then start a fresh conversation without an ID. Keep the mapping to your application ID in the app. [Check existing offers and writes before switching traffic](../guides/recovery.md#switch-traffic-safely).
+
+For [HTTP](../guides/http.md), replace the three-field decision with just `approve` or `reject` and the new action ID. Read `status` and `output` and handle the SSE `error` event. In turn log filters, replace `resume` with `approve` and `reject`.
+
 ## Handle results and failures
 
 Replace `finish_reason` and `action_status` with [`result.status`](agent.md#async-run). A reply is `completed`. A completed write is `executed` and a declined offer is `rejected`. Read text, typed answers and public confirmations from `output`. A valid thread with no current offer or receipt restores as `None`.
 
 Use `try/except` for failures. Move diagnostics such as `limit_reason` and `total_tokens` to the [turn log](../guides/context.md#observing-calls). Keep handling `outcome_unknown` as a result. Check the original service before retrying an uncertain write.
 
-Update [HTTP clients](../guides/http.md) to read `status` and `output`, and handle the SSE `error` event. Request bodies, stored threads and MCP wire results are unchanged by this migration.
-
-## Continue a conversation
-
-Keep the question as the first argument on every turn. Move the saved ID from the question object to the [run options](agent.md#thread) with `await agent.run(question, thread_id=thread_id, context=context, storage=storage)`. Existing chat history and [HTTP request bodies](../guides/http.md) are unchanged.
-
 ## Call actions directly
 
-Agents now require a model. Replace named form proposals and `tool.run` with [calls to the action](approval.md#call-an-action-as-a-function). For chat decisions, pass `await agent.run(approve=action_id, context=context, storage=storage)`. Use `reject` for a refusal. The HTTP decision body stays the same.
+Agents now require a model. Replace named form proposals with [calls to the action](approval.md#call-an-action-as-a-function). MCP approval callbacks receive the pending result directly with the trusted context. Supply a storage factory scoped to that caller.
 
 Functions, forms and MCP now store a single action under its stable tool ID. Before upgrading, finish outstanding offers on these paths with the previous deployment or let them expire. Use the previous deployment to recover older receipts. Verify uncertain writes against the original receipt before requesting another change. For new MCP offers, [restore through the action](mcp.md#recover-a-lost-reply) with the server version.
-
-## Scope storage to each request
-
-Remove `storage` from agent construction. Pass it to `run`, `handle` and `restore` after checking the authenticated user and resource. For [follow-ups](agent.md#thread), pass the saved ID in the run options. A read-only call with storage now saves history. Omit storage for a one-off read.
-
-Finish pending UUID approvals before upgrading or request fresh offers. Send only `approve` or `reject` with the displayed action ID. The old three-field HTTP decision is rejected. MCP approval callbacks receive the pending result directly with the trusted context.
-
-Turn logs now record `approve` or `reject` for a decision. Update filters that previously matched `resume`.
 
 ## Separate estimates from approval
 
@@ -32,7 +36,7 @@ Replace `preview_in_chat` with `preview`. For price questions, register a read t
 
 Estimates follow the ordinary read path. When actions are available, the SDK also reviews each generated answer for false completion claims after a lookup. The reviewer can miss a false claim. Use the completed action receipt to show that a change was saved.
 
-Saved threads check the authorized tool names. To resume existing offers, keep the same names and permissions by registering the read as `preview_<name>` or finish pending offers on the previous version first. Keep the action’s tool ID and contract version stable when the meaning is unchanged.
+Saved threads check the authorized tool names. To retain the same catalog, register the read as `preview_<name>` with the same permissions. Keep the action’s tool ID and contract version stable when the meaning is unchanged.
 
 ## Read pending approvals
 
@@ -56,9 +60,7 @@ Discard outstanding hashes. [Call the function](approval.md#call-an-action-as-a-
 
 Give every action using `preview` a stable `id`, for example `@tool(id="booking.update", preview=quote)`. Reads can omit it. All supplied IDs must be unique within an agent or MCP server. Keep the existing tool name.
 
-Before deploying, [check pending approvals and writes](../guides/recovery.md#switch-traffic-safely). If a stored offer or claimed write lacks the original tool ID, resuming returns `thread_conflict`. Check the original service by action ID before retrying a write.
-
-Pass storage on each agent call. For MCP actions, configure a factory that returns storage scoped to the trusted caller context.
+Before deploying, [check pending approvals and writes](../guides/recovery.md#switch-traffic-safely). If a stored offer or claimed write lacks the original tool ID, the SDK raises an exception. A configured turn logger reports `thread_conflict`. Check the original service by action ID before retrying a write.
 
 Tool inputs now validate defaults too. For example, use `guests: int = 2` instead of `guests: int = "2"`.
 

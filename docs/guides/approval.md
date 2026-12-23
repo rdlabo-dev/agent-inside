@@ -67,6 +67,6 @@ No model runs during confirmation. A decline returns a declined receipt. MCP rec
 ### Agents and MCP
 
 - **Storage.** Use durable storage with an exclusive per-thread lock across workers. Each save must commit before returning, including the claim before dispatch. The SQLite examples separate the lock from the data transaction.
-- **Versioning.** Change the contract version when the meaning of a stored operation changes. MCP uses the server version. A mismatch returns `thread_conflict`. Resolve pending changes with the original version.
+- **Versioning.** Change the contract version when the meaning of a stored operation changes. MCP uses the server version. A mismatch raises an exception. A configured turn logger reports `thread_conflict`. Resolve pending changes with the original version.
 - **MCP approval.** Collect the authenticated user’s decision in the host. Tool arguments and MCP elicitation alone cannot establish approval.
 - **MCP disconnects.** Restore the thread with the same tools, owner, storage and contract version. Repeating `tools/call` creates a separate offer.

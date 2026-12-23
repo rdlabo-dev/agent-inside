@@ -24,9 +24,26 @@ fn conflict() -> Value {
     json!({"stop":"thread_conflict"})
 }
 
+impl Status {
+    // Saved receipts keep their original names. Both SDKs distinguish a write from a chat reply.
+    fn result_status(self) -> &'static str {
+        match self {
+            Self::Completed => "executed",
+            Self::Declined => "rejected",
+            Self::NotExecuted => "not_executed",
+        }
+    }
+}
+
 impl Session {
-    fn load(input: &mut Value) -> Option<Self> {
+    fn load(input: &mut Value, now: u64) -> Option<Self> {
         let id = input["id"].as_str()?.to_owned();
+        let offer = input["nextId"].as_str()?;
+        // Keep recovery available for receipts and claims stored under old custom keys.
+        if input["op"] != "restore" && (!crate::http::uuid(&id) || !crate::http::uuid(offer)) {
+            return None;
+        }
+        let next_id = format!("v1.{id}.{offer}");
         let mut tools: Vec<String> = serde_json::from_value(input.get_mut("tools")?.take()).ok()?;
         // Compare membership independently of host registration order and string collation.
         tools.sort_unstable();
@@ -62,9 +79,12 @@ impl Session {
                         call,
                         tool_id,
                         id: action_id,
+                        expires,
                         ..
                     }) => {
-                        if crate::http::action_thread(action_id)? != id {
+                        // A legacy UUID can expire, but can never authorize a decision.
+                        let expired_legacy = *expires <= now && crate::http::uuid(action_id);
+                        if !expired_legacy && crate::http::action_thread(action_id)? != id {
                             return None;
                         }
                         Some((call_name(call)?, tool_id))
@@ -91,7 +111,7 @@ impl Session {
             row,
             actions,
             question: input["question"].as_str().unwrap_or_default().to_owned(),
-            next_id: format!("v1.{}.{}", input["id"].as_str()?, input["nextId"].as_str()?),
+            next_id,
             approval_timeout_ms: match input.get("approvalTimeoutMs") {
                 Some(ms) => Some(std::num::NonZeroU64::new(ms.as_u64()?)?),
                 None => None,
@@ -153,7 +173,7 @@ impl Session {
             Status::NotExecuted => "Action not executed.",
         };
         let mut result = self.finish(text);
-        result["status"] = json!(status);
+        result["status"] = json!(status.result_status());
         result["actionId"] = json!(id);
         result
     }
@@ -164,13 +184,13 @@ impl Turn {
         if input.is_null() {
             return self.generate("");
         }
-        let Some(session) = Session::load(&mut input) else {
-            return conflict();
-        };
-        let s = self.session.insert(session);
         let Some(now) = input["now"].as_u64() else {
             return conflict();
         };
+        let Some(session) = Session::load(&mut input, now) else {
+            return conflict();
+        };
+        let s = self.session.insert(session);
         // Only the host can opt out of preview for a new operation.
         if input["op"] == "propose" {
             let call = input["proposal"].take();
@@ -232,7 +252,7 @@ impl Turn {
                     action_id == id && approved == (*status != Status::Declined)
                 }) =>
             {
-                json!({"actionId":id,"status":status,"complete":s.row.history.last().map(|h| &h[1])})
+                json!({"actionId":id,"status":status.result_status(),"complete":s.row.history.last().map(|h| &h[1])})
             }
             // A claim prevents replay but cannot establish whether the service committed.
             Some(Action::Claimed { .. }) if decision.is_none() => json!({"stop":"outcome_unknown"}),
@@ -641,7 +661,8 @@ mod tests {
         open["op"] = json!("reject");
         open["saved"] = Turn::new().advance(open.clone())["save"].take();
         open["op"] = json!("restore");
-        assert_eq!(Turn::new().advance(open.clone())["status"], "declined");
+        assert_eq!(open["saved"]["action"]["status"], "declined");
+        assert_eq!(Turn::new().advance(open.clone())["status"], "rejected");
 
         let mut invalid = open.clone();
         invalid["saved"]["action"]["status"] = json!("unknown");
@@ -662,6 +683,8 @@ mod tests {
             turn.advance(json!({"terms":terms(),"now":11}));
             turn.advance(json!({"saved":true,"now":12}));
             let response = turn.advance(json!({"status":"completed","result":result}));
+            assert_eq!(response["save"]["action"]["status"], "completed");
+            assert_eq!(response["status"], "executed");
             assert_eq!(
                 response["complete"],
                 if result["status"] == "completed" {

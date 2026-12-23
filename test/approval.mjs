@@ -112,6 +112,22 @@ const chat = createAgent({
     },
   },
 });
+for (const key of ['approve', 'reject']) {
+  const mixed = Object.assign(Object.create({ [key]: actionId }), { storage });
+  await assert.rejects(chat.run('Hello', mixed), TypeError);
+}
+assert.equal(generated, undefined);
+for (const invalid of [{ token_budget: 0 }, { approvalTimeout: 1 }, { thread_id: threadId }]) {
+  await assert.rejects(chat.run('Hello', invalid), TypeError);
+  await assert.rejects(post({ question: 'Hello' }, invalid, false, chat), TypeError);
+}
+await assert.rejects(agent.restore(threadId, { storage, preview: false }), TypeError);
+const unsupported = { threadId: crypto.randomUUID(), restore: true };
+const unavailable = await post(unsupported, {}, false, chat);
+assert.equal(unavailable.status, 409);
+assert.deepEqual(await unavailable.json(), { error: 'thread_conflict' });
+assert.match(await (await post(unsupported, {}, true, chat)).text(), /event: error.*thread_conflict/s);
+assert.equal(generated, undefined);
 const shared = {
   tokenBudget: 10,
   files: [{ mediaType: 'image/png', data: new Uint8Array([1]) }],

@@ -34,6 +34,9 @@ the shared runtime can make it from facts the host already has.
 - Each authorized action in the opening request maps its registered name to
   `{id}`. Pending and claimed actions require the same name and
   tool ID at recovery. The host owns consent.
+- Rust maps stored receipts to SDK results on both completion and restore.
+  Stored receipts, MCP and action logs retain `completed` and `declined`.
+  The SDK reports `executed` and `rejected` so a chat reply remains distinct from a write.
 - The host may send `approvalTimeoutMs` on `run` or `propose`. Rust sets
   the deadline when it issues an offer. A replacement offer inherits the
   duration. Restoring the same offer preserves its absolute deadline.

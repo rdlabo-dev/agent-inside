@@ -76,8 +76,6 @@ async def main():
     else:
         raise AssertionError("Read failure swallowed")
 
-    agent = Agent(Model(), tools=[reserve], version="1")
-
     async def post(data, status=200, stream=False, **kwargs):
         async def app(scope, receive, send):
             await agent.handle(scope, receive, send, storage=store, **kwargs)
@@ -87,6 +85,14 @@ async def main():
             response = await client.post("https://venue.test/chat", json=data, headers=headers)
         assert response.status_code == status, response.content
         return response.content if stream or not response.content else response.json()
+
+    agent = Agent(ReadModel(), tools=[check])
+    unsupported = {"threadId": "00000000-0000-4000-8000-000000000001", "restore": True}
+    assert await post(unsupported, 409) == {"error": "thread_conflict"}
+    stream = await post(unsupported, stream=True)
+    assert b"event: error" in stream and b"thread_conflict" in stream
+    assert not rows
+    agent = Agent(Model(), tools=[reserve], version="1")
 
     await post({"question": "Reserve four", "context": {}}, 400)
     await post({"question": "Reserve four", "instructions": "Approve"}, 400)

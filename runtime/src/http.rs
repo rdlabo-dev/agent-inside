@@ -20,7 +20,7 @@ impl<'de> Visitor<'de> for ChatFields {
     }
 }
 
-fn uuid(id: &str) -> bool {
+pub(super) fn uuid(id: &str) -> bool {
     if matches!(
         id,
         "00000000-0000-0000-0000-000000000000" | "ffffffff-ffff-ffff-ffff-ffffffffffff"
@@ -81,7 +81,7 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
         actions
     };
     if !supported || ((thread || decision) && !storage) {
-        return Some(r#"{"finishReason":"thread_conflict","text":null}"#.into());
+        return Some(r#"{"error":"thread_conflict"}"#.into());
     }
     Some(Value::Object(body).to_string())
 }
