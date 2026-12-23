@@ -169,17 +169,17 @@ form button { background:var(--primary); color:var(--on-primary) }
 .trace h3 { color:var(--accent); font-weight:650 }
 .trace p { margin-block:2px 6px }
 .trace dl { display:grid; grid-template-columns:fit-content(42%) minmax(0,1fr); gap:4px 16px }
-.timeline li { position:relative; display:grid; grid-template-columns:24px minmax(0,1fr); gap:10px; line-height:24px }
-.timeline li:not(:last-child) { padding-bottom:8px }
-.timeline li:not(:last-child)::before {
-  content:""; position:absolute; left:11px; top:24px; bottom:0; width:2px; background:var(--line);
+.timeline li { position:relative; padding-left:20px; line-height:24px }
+.timeline li::before {
+  content:""; position:absolute; left:0; top:8px; width:8px; height:8px; border-radius:50%;
+  background:color-mix(in srgb,var(--dim) 65%,var(--panel));
 }
-.event-number {
-  display:grid; place-items:center; height:24px; border-radius:50%; border:1px solid var(--line);
-  background:var(--high); color:var(--dim); font-size:.75rem; font-weight:600; font-variant-numeric:tabular-nums;
+.timeline li:not(:last-child) { padding-bottom:8px }
+.timeline li:not(:last-child)::after {
+  content:""; position:absolute; left:3px; top:16px; bottom:-8px; width:2px; background:var(--line);
 }
 .event-detail { color:var(--dim); font-size:.8125rem; font-variant-numeric:tabular-nums }
-.timeline li:last-child .event-number { background:var(--container); border-color:transparent; color:var(--on-container) }
+.timeline li:last-child::before { background:var(--accent) }
 .timeline li:last-child div > :first-child { color:var(--accent); font-weight:625 }
 .inspect mat-button-toggle-group { align-self:flex-end; border:0; border-radius:0; flex-shrink:0 }
 .inspect .mat-button-toggle-label-content { padding-inline:10px; font-size:.8125rem }
