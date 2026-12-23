@@ -57,31 +57,34 @@ await assert.rejects(bad({}));
       return { status: 'completed', text: 'Updated' };
     },
   };
-  const options = { tools: bookingTools, version: '1' };
+  const options = { model, tools: bookingTools, version: '1' };
   assert.doesNotThrow(() => createAgent({ ...options, tools: { ...bookingTools, preview_update: tables } }));
-  const actions = createAgent({ tools: bookingTools, version: '1' });
-  const access = { context, storage };
-  const proposal = { name: 'update', args: draft.output };
+  const { update } = bookingTools;
+  assert.equal('run' in update, false);
+  assert.throws(() => createAgent({ tools: bookingTools, version: '1' }), /model/);
+  const access = { context, storage, version: '1' };
+  const proposal = draft.output;
+  await assert.rejects(createAgent(options).run({ name: 'update', args: proposal }, { context, storage }));
   const start = Date.now();
-  const first = await actions.run(proposal, { ...access, approvalTimeoutMs: 60_000 });
+  const first = await update(proposal, { ...access, approvalTimeoutMs: 60_000 });
   assert.equal(first.finishReason, 'pending');
   assert.equal(first.toolId, 'booking.update');
   assert.ok(!('preview' in first || 'interrupt' in first || 'revision' in first));
   assert.ok(first.expiresAt >= start + 60_000 && first.expiresAt <= Date.now() + 60_000);
   for (const approvalTimeoutMs of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER, '1000'])
-    await assert.rejects(actions.run(proposal, { ...access, approvalTimeoutMs }), /approvalTimeoutMs/);
-  await assert.rejects(actions.run({ approve: first.actionId }, { ...access, approvalTimeoutMs: 120_000 }), TypeError);
-  assert.equal((await actions.restore(first.threadId, access)).expiresAt, first.expiresAt);
-  const declined = await actions.run({ reject: first.actionId }, access);
+    await assert.rejects(update(proposal, { ...access, approvalTimeoutMs }), /approvalTimeoutMs/);
+  await assert.rejects(update({ approve: first.actionId, ...access, approvalTimeoutMs: 120_000 }), TypeError);
+  assert.equal((await update.restore(first.threadId, access)).expiresAt, first.expiresAt);
+  const declined = await update({ reject: first.actionId, ...access });
   assert.equal(declined.actionStatus, 'declined');
   const nextStart = Date.now();
-  const submitted = actions.run({ name: 'update', args: edited }, access);
+  const submitted = update(edited, access);
   edited.guests = 4; // The form stays editable while storage is loading.
   const offer = await submitted;
   assert.ok(offer.expiresAt >= nextStart + 900_000 && offer.expiresAt <= Date.now() + 900_000);
   assert.ok(offer.actionId);
   assert.notEqual(offer.actionId, first.actionId);
-  const stale = await actions.run({ approve: first.actionId }, access);
+  const stale = await update({ approve: first.actionId, ...access });
   assert.equal(stale.finishReason, 'thread_conflict');
   assert.deepEqual(offer.changes.guests, { before: 2, after: 3 });
   const replacement = tool({
@@ -92,27 +95,27 @@ await assert.rejects(bad({}));
     preview: () => assert.fail('Rebound action previewed'),
     execute: () => assert.fail('Rebound action executed'),
   });
-  const changed = createAgent({ ...options, tools: { ...bookingTools, update: replacement } });
-  assert.equal((await changed.run({ approve: offer.actionId }, access)).finishReason, 'thread_conflict');
-  const reopened = createAgent(options);
-  const pending = await reopened.restore(offer.threadId, access);
+  assert.equal((await replacement({ approve: offer.actionId, ...access })).finishReason, 'thread_conflict');
+  const pending = await update.restore(offer.threadId, access);
   assert.deepEqual(pending, offer);
   assert.equal(pending.actionId, offer.actionId);
   assert.deepEqual(writes, []);
   const decision = { approve: pending.actionId };
   const other = { ...storage, load: () => undefined, save: () => assert.fail('wrong owner') };
-  assert.equal((await actions.run(decision, { context, storage: other })).finishReason, 'thread_conflict');
-  assert.equal((await actions.restore(offer.threadId, { context, storage: other })).finishReason, 'thread_conflict');
-  await assert.rejects(actions.run({ ...decision, reject: pending.actionId }, access));
-  await assert.rejects(actions.restore(offer.threadId, { context }));
-  await assert.rejects(actions.run(decision, { context }));
+  assert.equal((await update({ ...decision, context, storage: other })).finishReason, 'thread_conflict');
+  assert.equal((await update.restore(offer.threadId, { context, storage: other })).finishReason, 'thread_conflict');
+  await assert.rejects(update({ ...decision, reject: pending.actionId, ...access }));
+  await assert.rejects(update.restore(offer.threadId, { context }));
+  await assert.rejects(update({ ...decision, context }));
   assert.throws(() => createAgent({ ...options, storage }));
   for (let click = 0; click < 2; click++) {
-    const result = await actions.run(decision, access);
+    const result = await update({ ...decision, ...access });
     assert.equal(result.actionStatus, 'completed');
     assert.equal(result.actionId, offer.actionId);
   }
-  assert.equal((await reopened.restore(offer.threadId, access)).actionId, offer.actionId);
+  assert.equal((await update.restore(offer.threadId, access)).actionId, offer.actionId);
+  assert.equal((await replacement.restore(offer.threadId, access)).finishReason, 'thread_conflict');
+  assert.equal((await replacement({ ...decision, ...access })).finishReason, 'thread_conflict');
   assert.deepEqual(writes, [3]);
   const form = {
     ...context,
@@ -153,13 +156,9 @@ await assert.rejects(bad({}));
     id: 'opaque',
     inputSchema: z.object({}).transform(() => new PrivateInput()),
   });
-  const agent = createAgent({
-    tools: { opaque },
-    version: '1',
-  });
   await assert.rejects(
-    agent.run(
-      { name: 'opaque', args: {} },
+    opaque(
+      {},
       {
         storage: {
           withLock: (_, work) => work(),
@@ -251,13 +250,9 @@ await assert.rejects(bad({}));
   });
   const args = { guests: 4, note: undefined };
   const storage = { withLock: (_, work) => work(), load: () => undefined, save() {} };
-  const agent = createAgent({ tools: { update }, version: '1' });
-  const offer = await agent.run({ name: 'update', args }, { storage });
+  const offer = await update(args, { storage });
   assert.deepEqual(offer.changes, { guests: 4 });
-  await assert.rejects(
-    agent.run({ name: 'update', args: { guests: 4, tags: ['invalid'] } }, { storage }),
-    /JSON input/,
-  );
+  await assert.rejects(update({ guests: 4, tags: ['invalid'] }, { storage }), /JSON input/);
 }
 
 {
@@ -319,11 +314,10 @@ await assert.rejects(bad({}));
     },
   });
   await assert.rejects(reserve({ day }), /storage/);
-  const agent = () => createAgent({ tools: { reserve }, version: '1' });
-  const offer = await agent().run({ name: 'reserve', args: { day } }, { storage, signal });
+  const offer = await reserve({ day }, { storage, signal });
   assert.equal(offer.finishReason, 'pending');
   assert.deepEqual(writes, []);
-  const done = await agent().run({ approve: offer.actionId }, { storage, signal });
+  const done = await reserve({ approve: offer.actionId, storage, signal });
   assert.equal(done.actionStatus, 'completed');
   const iso = new Date(day).toISOString();
   assert.deepEqual(writes, [[iso, iso, offer.actionId]]);
@@ -358,23 +352,48 @@ await assert.rejects(bad({}));
   await assert.rejects(update(args), /storage/);
   const first = await update(args, { storage });
   assert.equal(first.changes.price, 200);
+  const decision = { approve: first.actionId, storage };
   await assert.rejects(update({ approve: first.actionId }, { storage }));
+  for (const invalid of [
+    { ...decision, guests: 3 },
+    { ...decision, preview: false },
+    Object.create(decision),
+    Object.defineProperty({ ...decision }, 'reject', { value: first.actionId }),
+    {
+      get approve() {
+        return assert.fail('getter');
+      },
+      storage,
+    },
+  ])
+    await assert.rejects(update(invalid), TypeError);
   assert.equal((await update.restore(first.threadId, { storage })).actionId, first.actionId);
   price = 220;
-  const second = await update.run({ approve: first.actionId }, { storage });
+  const second = await update({ approve: first.actionId, storage });
   assert.equal(second.changes.price, 220);
   assert.equal(writes, 0);
-  const done = await update.run({ approve: second.actionId }, { storage });
+  const done = await update({ approve: second.actionId, storage });
   assert.equal(done.actionStatus, 'completed');
   assert.equal(writes, 1);
   const again = await update(args, { storage, preview: true });
-  assert.equal((await update.run({ reject: again.actionId }, { storage })).actionStatus, 'declined');
+  assert.equal((await update({ reject: again.actionId, storage })).actionStatus, 'declined');
   assert.equal(await update(args, { preview: false }), 4);
-  const agent = createAgent({ tools: { update }, version: '1' });
   const inherited = Object.assign(Object.create({ preview: false }), { storage });
-  await assert.rejects(agent.run({ name: 'update', args }, inherited), /Inherited/);
-  const immediate = await agent.run({ name: 'update', args }, { storage, preview: false });
-  assert.equal(immediate.actionStatus, 'completed');
-  assert.equal((await agent.restore(immediate.threadId, { storage })).actionStatus, 'completed');
-  assert.deepEqual([quotes, writes], [4, 3]);
+  await assert.rejects(update(args, inherited), /Inherited/);
+  assert.deepEqual([quotes, writes], [4, 2]);
+}
+
+// The position, not the spelling of a business field, distinguishes input from consent.
+{
+  const vote = tool({
+    id: 'vote',
+    description: 'Record a vote',
+    inputSchema: z.object({ approve: z.string(), reject: z.string() }),
+    outputSchema: z.string(),
+    preview: changes => ({ revision: '1', summary: 'Vote?', changes }),
+    execute: () => assert.fail('Unexpected vote'),
+  });
+  const storage = { withLock: (_, work) => work(), load: () => undefined, save() {} };
+  const input = { approve: 'A', reject: 'B' };
+  assert.deepEqual((await vote(input, { storage })).changes, input);
 }

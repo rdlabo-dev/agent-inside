@@ -38,7 +38,7 @@ Save as `chat.py` and run `python chat.py` on Python 3.12+. The answer should in
 
 | Option | When to use it |
 | --- | --- |
-| `model` | Use a model with tool calling. Omit it for form proposals and recovery. |
+| `model` | Required for chat. Forms call the action directly. |
 | `tools` | A list of decorated functions. Supply only the operations this agent needs. |
 | `reviewer` | The chat model reviews calls by default. [Choose another model](models.md#choose-a-separate-reviewer). |
 | `version` | Identify the stored contract. Required for actions. |
@@ -82,7 +82,7 @@ For [actions](approval.md#define-an-action), pass authorized context and storage
 result = await agent.run(message, context=context, storage=storage)
 if result.finish_reason == "pending":
     approved = await confirm_in_app(result)
-    return await agent.run({"approve" if approved else "reject": result.action_id}, context=context, storage=storage)
+    return await agent.run(**{"approve" if approved else "reject": result.action_id}, context=context, storage=storage)
 ```
 
 Use `agent.run({"threadId": thread_id, "question": question}, context=context, storage=storage)` for a follow-up and `await agent.restore(thread_id, context=context, storage=storage)` for recovery.
@@ -93,6 +93,6 @@ If the outcome is uncertain, [verify the original receipt](../guides/recovery.md
 
 ## async agent.handle()
 
-`await agent.handle(scope, receive, send, context=context, storage=storage)` serves an ASGI request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Without a model, the endpoint can accept decisions or restore saved actions. Questions return `thread_conflict` (HTTP 409 for JSON).
+`await agent.handle(scope, receive, send, context=context, storage=storage)` serves an ASGI request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Decisions and recovery make no model calls.
 
 [Python reference](../reference/python.md#agent) · [Context and history](../guides/context.md) · [Files and typed replies](inputs.md)

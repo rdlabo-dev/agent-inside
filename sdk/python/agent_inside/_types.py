@@ -29,6 +29,8 @@ class Result[T]:
 
 
 class _RunOptions[T](TypedDict, total=False):
+    approve: str
+    reject: str
     preview: bool
     approval_timeout_ms: int | None
     token_budget: int | None
@@ -74,8 +76,9 @@ class _ReadDecorator(Protocol):
 class _Action(Protocol):
     inputs: type[BaseModel]
 
-    async def run(self, decision: dict[str, str], *, storage: _Storage, context: Any = None) -> Result[None]: ...
-    async def restore(self, thread_id: str, *, storage: _Storage, context: Any = None) -> Result[None]: ...
+    async def restore(
+        self, thread_id: str, *, storage: _Storage, context: Any = None, version: str | None = None
+    ) -> Result[None]: ...
 
     def __call__(self, *args: Any, **kwargs: Any) -> Awaitable[Any]: ...
 

@@ -153,7 +153,8 @@ async function request() {
       'lost',
     ].includes(mode),
   );
-  const result = await agent.run(mode === 'decline' ? { reject: actionId } : { approve: actionId }, {
+  const result = await agent.run({
+    ...(mode === 'decline' ? { reject: actionId } : { approve: actionId }),
     context,
     storage,
   });

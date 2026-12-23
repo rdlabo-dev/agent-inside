@@ -29,7 +29,7 @@ flowchart TD
 The same `update` action can change a booking from a form, chat or MCP.
 An action with a preview asks for approval by default, including when called as a function.
 
-For [thread approval](../guides/approval.md), submit a proposal to an agent or expose the action over MCP. Even a form can use `agent.run(proposal)` without a model.
+For [thread approval](../guides/approval.md), call the same function with the edited values and then with the guest’s decision. A form needs no model.
 
 ## What stays in your app?
 

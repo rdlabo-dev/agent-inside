@@ -121,35 +121,38 @@ async def edit_draft():
         return {"status": "completed", "text": "Updated"}
 
     context = SimpleNamespace(can_change=True, current=lambda: (1, 2), change=change)
-    options = dict(tools=booking_tools, version="1")
-    actions = Agent(tools=booking_tools, version="1")
-    access = dict(context=context, storage=storage)
-    proposal = {"name": "update", "args": edited}
+    assert not hasattr(update, "run")
+    try:
+        Agent(tools=booking_tools, version="1")
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("Missing model accepted")
+    access = dict(context=context, storage=storage, version="1")
     start = time.time_ns() // 1_000_000
-    first = await actions.run(proposal, **access, approval_timeout_ms=60_000)
+    first = await update(edited["guests"], **access, approval_timeout_ms=60_000)
     assert first.finish_reason == "pending" and first.tool_id == "booking.update"
     assert not {"preview", "interrupt", "revision"}.intersection(vars(first))
     assert start + 60_000 <= first.expires_at <= time.time_ns() // 1_000_000 + 60_000
     for timeout in (0, -1, 1.5, True, 2**53, "1000"):
         try:
-            await actions.run(proposal, **access, approval_timeout_ms=timeout)
+            await update(edited["guests"], **access, approval_timeout_ms=timeout)
         except ValueError as error:
             assert "approval_timeout_ms" in str(error)
         else:
             raise AssertionError("Invalid approval timeout accepted")
-    declined = await actions.run({"reject": first.action_id}, **access)
+    declined = await update(reject=first.action_id, **access)
     assert declined.action_status == "declined"
     edited["guests"] = 3
     start = time.time_ns() // 1_000_000
-    offer = await actions.run({"name": "update", "args": edited}, **access)
+    offer = await update(edited["guests"], **access)
     assert start + 900_000 <= offer.expires_at <= time.time_ns() // 1_000_000 + 900_000
     assert offer.action_id != first.action_id
-    stale = await actions.run({"approve": first.action_id}, **access)
+    stale = await update(approve=first.action_id, **access)
     assert stale.finish_reason == "thread_conflict"
     assert offer.action_id
     assert offer.changes["guests"] == {"before": 2, "after": 3}
-    reopened = Agent(**options)
-    pending = await actions.restore(offer.thread_id, **access)
+    pending = await update.restore(offer.thread_id, **access)
     assert pending.action_id == offer.action_id
     assert pending == offer and writes == []
 
@@ -161,14 +164,20 @@ async def edit_draft():
         yield SimpleNamespace(load=load, save=None)
 
     decision = {"approve": pending.action_id}
-    assert (await actions.run(decision, context=context, storage=other)).finish_reason == "thread_conflict"
-    assert (await actions.restore(offer.thread_id, context=context, storage=other)).finish_reason == "thread_conflict"
+    assert (await update(**decision, context=context, storage=other)).finish_reason == "thread_conflict"
+    assert (await update.restore(offer.thread_id, context=context, storage=other)).finish_reason == "thread_conflict"
+    agent = Agent(object(), tools=booking_tools, version="1")
     for invalid in (
-        actions.run(decision, prior=[], **access),
-        actions.run(decision, approval_timeout_ms=120_000, **access),
-        actions.run({**decision, "reject": pending.action_id}, **access),
-        actions.restore(offer.thread_id, context=context, storage=None),
-        actions.run(decision, context=context),
+        agent.run({"name": "update", "args": {"guests": 4}}, context=context, storage=storage),
+        agent.run(decision, context=context, storage=storage),
+        agent.run(**decision, reject=pending.action_id, context=context, storage=storage),
+        update(4, **decision, **access),
+        update(**decision, preview=False, **access),
+        update(**decision, prior=[], **access),
+        update(**decision, approval_timeout_ms=120_000, **access),
+        update(**decision, reject=pending.action_id, **access),
+        update.restore(offer.thread_id, context=context, storage=None),
+        update(**decision, context=context),
     ):
         try:
             await invalid
@@ -178,10 +187,21 @@ async def edit_draft():
             raise AssertionError("Invalid approval request")
     assert not writes
     for _ in range(2):
-        result = await actions.run({"approve": pending.action_id}, **access)
+        result = await update(approve=pending.action_id, **access)
         assert result.action_status == "completed"
         assert result.action_id == offer.action_id
-    assert (await reopened.restore(offer.thread_id, **access)).action_id == offer.action_id
+    assert (await update.restore(offer.thread_id, **access)).action_id == offer.action_id
+
+    def replacement():
+        @tool(id="booking.other", preview=lambda **kw: {})
+        def update(guests: int, *, context) -> int:
+            raise AssertionError("Wrong tool")
+
+        return update
+
+    other_action = replacement()
+    assert (await other_action.restore(offer.thread_id, **access)).finish_reason == "thread_conflict"
+    assert (await other_action(**decision, **access)).finish_reason == "thread_conflict"
     assert writes == [3]
 
     def save(guests, revision, key):
@@ -220,11 +240,11 @@ async def direct_change():
     try:
         await required(4, context=ctx, preview=False)
     except TypeError as error:
-        assert "Agent.run" in str(error)
+        assert "approval" in str(error)
     else:
         raise AssertionError("Required revision ignored")
     try:
-        Agent(tools=[required], version="1")
+        Agent(object(), tools=[required], version="1")
     except TypeError as error:
         assert "action_id" in str(error)
     else:
@@ -346,7 +366,7 @@ async def managed_input():
     try:
         await reserve(Party(guests=3), context=ctx, preview=False)
     except TypeError as error:
-        assert "Agent.run" in str(error)
+        assert "approval" in str(error)
     else:
         raise AssertionError("Missing approved revision and action ID")
 
@@ -366,20 +386,19 @@ async def managed_input():
         assert day.isoformat() == revision and cost == Decimal("1.25")
         return 1
 
-    agent = Agent(tools=[reserve, invalid, pay], version="1")
     try:
-        await agent.run({"name": "invalid", "args": {"party": 3}}, storage=store)
+        await invalid(3, context=ctx, storage=store)
     except TypeError as error:
         assert "JSON input" in str(error)
     else:
         raise AssertionError("Opaque input accepted")
     assert not rows
-    offer = await agent.run({"name": "reserve", "args": {"party": {"guests": 3}}}, storage=store)
+    offer = await reserve({"guests": 3}, context=ctx, storage=store)
     assert offer.changes["guests"] == 3
-    result = await agent.run({"approve": offer.action_id}, storage=store)
+    result = await reserve(approve=offer.action_id, context=ctx, storage=store)
     assert result.action_status == "completed"
-    pending = await agent.run({"name": "pay", "args": {"day": "2026-12-23", "cost": "1.25"}}, storage=store)
-    assert (await agent.run({"approve": pending.action_id}, storage=store)).action_status == "completed"
+    pending = await pay("2026-12-23", "1.25", context=ctx, storage=store)
+    assert (await pay(approve=pending.action_id, context=ctx, storage=store)).action_status == "completed"
 
     try:
         await reserve(Party(guests=3), context=ctx, storage=store)
@@ -389,7 +408,7 @@ async def managed_input():
         raise AssertionError("Already validated model reinterpreted as raw input")
     offer = await reserve({"guests": 3}, context=ctx, storage=store)
     assert offer.finish_reason == "pending"
-    done = await reserve.run({"approve": offer.action_id}, context=ctx, storage=store)
+    done = await reserve(approve=offer.action_id, context=ctx, storage=store)
     assert done.action_status == "completed"
 
     def quote(value, *, context):
@@ -409,7 +428,7 @@ async def managed_input():
     price = await charge(2, context=ctx, storage=store)
     assert price.changes == {"price": 200}
     assert (await charge.restore(price.thread_id, context=ctx, storage=store)).action_id == price.action_id
-    await charge.run({"approve": price.action_id}, context=ctx, storage=store)
+    await charge(approve=price.action_id, context=ctx, storage=store)
     assert ctx.total == 200
 
     def unexpected_preview(**kwargs):
@@ -419,10 +438,7 @@ async def managed_input():
     def quick(guests: int, *, context) -> int:
         return guests
 
-    direct = Agent(tools=[quick], version="1")
-    result = await direct.run({"name": "quick", "args": {"guests": 4}}, storage=store, preview=False)
-    assert result.action_status == "completed"
-    assert (await direct.restore(result.thread_id, storage=store)).action_status == "completed"
+    assert await quick(4, context=ctx, preview=False) == 4
 
 
 asyncio.run(managed_input())

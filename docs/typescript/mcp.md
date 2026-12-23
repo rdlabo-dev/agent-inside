@@ -97,7 +97,7 @@ For private tools, pass `{ context }` as the second argument and use one registr
 
 ## Approve a change in the host
 
-Use the same [booking tools](approval.md#define-an-action), scoped storage and version for MCP and recovery. Have the confirmation UI record the thread and action IDs before it waits for the authenticated user. `storageFor(context)` is the app adapter scoped to the authenticated owner and resource.
+Use the same [booking tools](approval.md#define-an-action), scoped storage and version for MCP and recovery. Have the confirmation UI record the tool ID, version, thread ID and displayed action ID before it waits for the authenticated user. `storageFor(context)` is the app adapter scoped to the authenticated owner and resource.
 
 ```ts
 const tools = bookingTools
@@ -123,12 +123,10 @@ using its new action ID. Do not repeat `tools/call`.
 Scope the MCP server’s storage to the authenticated owner and resource. Use the same scope for recovery. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
 
 ```ts
-import { createAgent } from '@agent-inside/core'
-
-const actions = createAgent({ tools, version })
-const result = await actions.restore(threadId, { context, storage: storageFor(context) })
+const access = { context, storage: storageFor(context), version }
+const result = await tools.update.restore(threadId, access)
 ```
 
-If the offer is pending, show it again. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
+If the offer is pending, show it again. On explicit approval, use `await tools.update({ approve: result.actionId, ...access })`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
 
 [TypeScript reference](../reference/@agent-inside.mcp.md#createmcpserver) · [Registration tests](../../test/mcp-read.mjs)

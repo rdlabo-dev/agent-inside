@@ -104,7 +104,7 @@ class Session:
             self.booking.change_price()
         if self.call.get("actionId"):
             reply = await self.agent.run(
-                {"approve" if self.call["approved"] else "reject": self.call["actionId"]},
+                **{"approve" if self.call["approved"] else "reject": self.call["actionId"]},
                 context=self.booking,
                 storage=self.store,
             )

@@ -135,12 +135,6 @@ async def main():
     assert b"event: progress" in body and b"event: result" in body and b"pending" in body
     assert writes == [4]
 
-    agent = Agent(tools=[reserve], version="1")
-    for request in ({"question": "Hello"}, {"question": "Hello", "threadId": key}):
-        assert (await post(request, 409))["finishReason"] == "thread_conflict"
-        assert b"thread_conflict" in await post(request, stream=True)
-    assert (await post(restore))["actionStatus"] == "completed"
-
     # A handler failure cannot be turned into a successful receipt on restore.
     @tool(id="booking.update", preview=preview)
     def reserve(guests: int = 4, *, context, revision, action_id) -> Receipt:
@@ -156,16 +150,15 @@ async def main():
     assert "Lost reply" not in json.dumps(rows[key])
     assert writes == [4, 4]
 
-    agent = Agent(tools=[reserve], version="2")
-    offer = await agent.run({"name": "reserve", "args": {"guests": 3}}, storage=store)
+    offer = await reserve(3, context=None, storage=store)
     try:
-        await agent.run({"approve": offer.action_id}, storage=store)
+        await reserve(approve=offer.action_id, context=None, storage=store)
     except RuntimeError as error:
         assert str(error) == "Lost reply"
     else:
         raise AssertionError("Write failure swallowed")
-    assert (await agent.restore(offer.thread_id, storage=store)).finish_reason == "outcome_unknown"
-    assert (await agent.run({"approve": offer.action_id}, storage=store)).finish_reason == "thread_conflict"
+    assert (await reserve.restore(offer.thread_id, storage=store)).finish_reason == "outcome_unknown"
+    assert (await reserve(approve=offer.action_id, context=None, storage=store)).finish_reason == "thread_conflict"
     assert writes == [4, 4, 3]
 
 
@@ -237,18 +230,17 @@ async def cancel_approval(stage):
         await pause("write")
         return {"status": "completed", "text": "Saved"}
 
-    agent = Agent(tools=[reserve], version="1")
-    offer = await agent.run({"name": "reserve", "args": {}}, storage=store)
+    offer = await reserve(context=None, storage=store)
     if stage == "before_resume":
 
         async def cancelled():
             asyncio.current_task().cancel()
-            await agent.run({"approve": offer.action_id}, storage=store)
+            await reserve(approve=offer.action_id, context=None, storage=store)
 
         task = asyncio.create_task(cancelled())
         await asyncio.gather(task, return_exceptions=True)
         assert task.cancelled() and not writes
-        assert await agent.restore(offer.thread_id, storage=store) == offer
+        assert await reserve.restore(offer.thread_id, storage=store) == offer
         return
     if stage == "disconnect":
         body = json.dumps({"approve": offer.action_id})
@@ -260,13 +252,13 @@ async def cancel_approval(stage):
         async def send(message):
             raise AssertionError(message)
 
-        await agent.handle(
+        await Agent(object(), tools=[reserve], version="reserve").handle(
             {"method": "POST", "headers": [(b"content-type", b"application/json")]}, receive, send, storage=store
         )
         assert not writes
-        assert await agent.restore(offer.thread_id, storage=store) == offer
+        assert await reserve.restore(offer.thread_id, storage=store) == offer
         return
-    resume = asyncio.create_task(agent.run({"approve": offer.action_id}, storage=store))
+    resume = asyncio.create_task(reserve(approve=offer.action_id, context=None, storage=store))
     await asyncio.wait_for(reached.wait(), 2)
     if stage == "claimed":
         # The save can wake before the caller handles CancelledError.
@@ -280,7 +272,7 @@ async def cancel_approval(stage):
         pass
     else:
         raise AssertionError("Caller cancellation swallowed")
-    result = await agent.restore(offer.thread_id, storage=store)
+    result = await reserve.restore(offer.thread_id, storage=store)
     assert result.action_status == ("not_executed" if stage == "claimed" else "completed"), (stage, result)
     assert writes == ([] if stage == "claimed" else [offer.action_id])
 

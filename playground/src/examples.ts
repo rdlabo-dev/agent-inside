@@ -17,7 +17,7 @@ async def change(model, store, confirm):
         approved = await confirm(result)
         if approved and booking.version == 1:
             booking.change_price()  # Simulate a new price once.
-        result = await agent.run({"approve" if approved else "reject": result.action_id}, **access)
+        result = await agent.run(**{"approve" if approved else "reject": result.action_id}, **access)
     return result
 `;
     return `import { createAgent, type ThreadStorage } from '@agent-inside/core';
@@ -38,7 +38,7 @@ export async function change(model: LanguageModelV4, storage: ThreadStorage,
       booking.changePrice(); // Simulate a new price once.
       changed = true;
     }
-    result = await agent.run(approved ? { approve: result.actionId } : { reject: result.actionId }, { storage });
+    result = await agent.run(approved ? { approve: result.actionId, storage } : { reject: result.actionId, storage });
   }
   return result;
 }

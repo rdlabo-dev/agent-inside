@@ -57,7 +57,8 @@ async def check() -> None:
     assert_type(plain.text, str | None)
     await agent.run("Hello", token_budget="1")  # type: ignore[arg-type]
     Agent(model, storage=storage)  # type: ignore[call-arg]
-    forms = Agent(tools=[change], version="1")
+    Agent(tools=[change], version="1")  # type: ignore[call-arg]
+    forms = Agent(model, tools=[change], version="1")
     restored = await forms.restore("thread", storage=storage)
     assert_type(restored, Result[None])
     assert_type(restored.summary, str | None)
@@ -65,7 +66,7 @@ async def check() -> None:
     assert_type(restored.expires_at, int | None)
     restored.interrupt  # type: ignore[attr-defined]
     restored.preview  # type: ignore[attr-defined]
-    assert_type(await forms.run({"reject": "id"}, storage=storage), Result[None])
+    assert_type(await forms.run(reject="id", storage=storage), Result[None])
     create_mcp_server(
         "app", version="1", tools=[change], allowed_hosts=["localhost"], storage=lambda _: storage, approve=approve
     )

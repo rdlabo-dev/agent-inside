@@ -44,18 +44,29 @@ def now():
     return time.time_ns() // 1_000_000
 
 
+_STANDALONE = object()
+
+
+def _standalone(action, version, logger):
+    return Agent(_STANDALONE, tools=[action], version=version, logger=logger)
+
+
 class Agent:
-    """Create a chat agent with a model, or supply actions and a version for model-free proposals."""
+    """Create a chat agent with a model and optional tools."""
 
     def __init__(
         self,
-        model: object | None = None,
+        model: object,
         *,
         reviewer: Any = None,
         tools: _Tools = (),
         version: str | None = None,
         logger: logging.Logger | None = None,
     ):
+        if model is None:
+            raise TypeError("A model is required")
+        if model is _STANDALONE:
+            model = None
         self._logger = logger
         self.version = version
         self.model = model
@@ -71,7 +82,8 @@ class Agent:
                 if fn.id in ids:
                     raise ValueError(f"Duplicate tool id: {fn.id}")
                 ids.add(fn.id)
-            name = fn.__name__
+            # Standalone receipts are scoped by tool ID, independent of the local function name.
+            name = fn.id if model is None else fn.__name__
             self.tools[name] = fn
             fact = {"name": name}
             if model is not None:
@@ -86,8 +98,6 @@ class Agent:
         if not catalog:
             raise ValueError("Duplicate tool name")
         self._catalog = {entry["name"]: entry for entry in json.loads(catalog)}
-        if model is None and not self.actions:
-            raise ValueError("A model or action is required")
         if self.actions and (not isinstance(version, str) or not version.strip()):
             raise ValueError("Actions need a version")
 
@@ -105,9 +115,19 @@ class Agent:
             raise ValueError("Expected an action thread ID")
         return await self._request(thread_id, {"op": "restore"}, context, storage=storage)
 
+    async def _propose(self, args, *, context, storage, preview=True, approval_timeout_ms=None):
+        return await self._request(
+            None,
+            {"op": "propose", "proposal": {"name": next(iter(self.actions)), "args": deepcopy(args)}},
+            context,
+            storage=storage,
+            approval_timeout_ms=approval_timeout_ms,
+            preview=preview,
+        )
+
     async def run(
         self,
-        question: str | dict[str, Any],
+        question: str | dict[str, Any] | None = None,
         *,
         context: Any = None,
         storage: _Storage | None = None,
@@ -116,34 +136,20 @@ class Agent:
     ) -> Result[T]:
         """Run one turn with optional prior question and answer pairs. Pass trusted application state in context.
 
-        Supply scoped storage for actions. Pass {"approve": result.action_id} or {"reject": result.action_id} for a decision.
+        Supply scoped storage for actions. Omit the question and pass approve=result.action_id or reject=result.action_id for a decision.
         Pass preview=False only for host-authorized immediate changes.
         Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
-        Without a model, pass a dictionary with `name` and `args` in place of the question to propose an action.
         """
-        if isinstance(question, dict) and ("approve" in question or "reject" in question):
+        if "approve" in options or "reject" in options:
             from ._turn import Turn
 
-            if not self.actions or len(question) != 1 or options or prior is not None:
+            if not self.actions or question is not None or len(options) != 1 or prior is not None:
                 raise TypeError("Expected one decision")
-            key, action_id = next(iter(question.items()))
+            key, action_id = next(iter(options.items()))
             thread_id = Turn.action_thread(action_id) if isinstance(action_id, str) else None
             if not thread_id:
                 raise TypeError("Expected an action ID from the displayed offer")
             return await self._request(thread_id, {"op": key, "actionId": action_id}, context, storage=storage)
-        if self.model is None:
-            preview = options.pop("preview", True)
-            timeout = options.pop("approval_timeout_ms", None)
-            if not isinstance(question, dict) or set(question) != {"name", "args"} or options or prior is not None:
-                raise TypeError("Expected a direct action with name and args")
-            return await self._request(
-                None,
-                {"op": "propose", "proposal": deepcopy(question)},
-                context,
-                storage=storage,
-                approval_timeout_ms=timeout,
-                preview=preview,
-            )
         if isinstance(question, dict) and set(question) == {"threadId", "question"}:
             if not question["threadId"] or prior is not None or not isinstance(question["question"], str):
                 raise TypeError("Expected a thread and question")

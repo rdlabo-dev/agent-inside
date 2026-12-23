@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createMcpServer } from '@agent-inside/mcp';
-import { createAgent } from '@agent-inside/core';
 import { bookingTools as tools } from './booking.ts';
 
 const rows = new Map();
@@ -80,13 +79,14 @@ try {
   const update = (await client.listTools()).tools.find(t => t.name === 'update');
   assert.equal(update.annotations.readOnlyHint, false);
   assert.ok((await call({ approved: true })).isError);
+  assert.ok((await call({ approve: 'fake' })).isError);
   assert.ok((await call({ preview: false })).isError);
   assert.equal(calls, 0);
   for (mode of ['decline', 'cancel', 'changed', 'revoked', 'approve', 'lost']) {
     context.canChange = true;
     if (mode === 'cancel') {
       await assert.rejects(call(), e => e.data?.status === 499);
-      const restored = await createAgent({ tools, version: '1', model: {} }).restore(id, { context, storage });
+      const restored = await tools.update.restore(id, { context, storage, version: '1' });
       assert.equal(restored.finishReason, 'pending');
       assert.equal(writes, 0);
       continue;
@@ -117,21 +117,22 @@ try {
     assert.ok(!JSON.stringify(result).includes('secret'));
     assert.equal(writes, mode === 'lost' ? 2 : mode === 'approve' ? 1 : 0);
     if (mode === 'lost' || mode === 'changed') {
-      const wrong = createAgent({ tools, version: '2' });
-      assert.equal((await wrong.restore(id, { context, storage })).finishReason, 'thread_conflict');
-      const reopened = createAgent({ tools, version: '1' });
-      const restored = await reopened.restore(id, { context, storage });
+      assert.equal(
+        (await tools.update.restore(id, { context, storage, version: '2' })).finishReason,
+        'thread_conflict',
+      );
+      const restored = await tools.update.restore(id, { context, storage, version: '1' });
       if (mode === 'changed') {
         assert.equal(restored.finishReason, 'pending');
         assert.notEqual(restored.actionId, displayedId);
-        const stale = await reopened.run({ approve: displayedId }, { context, storage });
+        const stale = await tools.update({ approve: displayedId, context, storage, version: '1' });
         assert.equal(stale.finishReason, 'thread_conflict');
         revision++;
-        const next = await reopened.run({ approve: restored.actionId }, { context, storage });
+        const next = await tools.update({ approve: restored.actionId, context, storage, version: '1' });
         assert.equal(next.finishReason, 'pending');
         assert.notEqual(next.actionId, restored.actionId);
-        assert.equal((await reopened.restore(id, { context, storage })).actionId, next.actionId);
-        const declined = await reopened.run({ reject: next.actionId }, { context, storage });
+        assert.equal((await tools.update.restore(id, { context, storage, version: '1' })).actionId, next.actionId);
+        const declined = await tools.update({ reject: next.actionId, context, storage, version: '1' });
         assert.equal(declined.actionStatus, 'declined');
         assert.equal(writes, 0);
       } else {
@@ -145,10 +146,7 @@ try {
   mode = 'decline';
   assert.equal((await call()).structuredContent.status, 'declined');
   assert.ok(otherRows.has(id) && !rows.has(id));
-  assert.equal(
-    (await createAgent({ tools, version: '1' }).restore(id, { context, storage })).finishReason,
-    'thread_conflict',
-  );
+  assert.equal((await tools.update.restore(id, { context, storage, version: '1' })).finishReason, 'thread_conflict');
   caller = context;
   mode = 'immediate';
   context.approval = { revision: String(revision), actionId: displayedId };
