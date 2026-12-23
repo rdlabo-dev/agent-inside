@@ -31,6 +31,10 @@ async def main():
     a, b = account({}), account({})
     assert (await agent.run("Private question")).thread_id is None
     first, other = await asyncio.gather(agent.run("Table", storage=a), agent.run("Birthday", storage=b))
+    seeded = await agent.run("Table", storage=a, prior=[("Earlier", "Private")])
+    assert seeded.text == "Earlier/Private"
+    follow_up = await agent.run({"threadId": seeded.thread_id, "question": "Four"}, storage=a)
+    assert follow_up.text == "Table/Earlier/Private"
     next_turn = {"threadId": first.thread_id, "question": "Four"}
     assert (await agent.run(next_turn, storage=b)).finish_reason == "thread_conflict"
     assert (await agent.run(next_turn, storage=a)).text == "Table/How many guests?"

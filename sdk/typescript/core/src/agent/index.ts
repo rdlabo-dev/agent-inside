@@ -33,6 +33,6 @@ export function createAgent<C extends object = object>(options: AgentOptions<C> 
   if ('storage' in options) throw new TypeError('Pass storage on each request');
   const { direct, run, handle, restore, hasActions } = runtime(options);
   if (model === undefined && !hasActions) throw new TypeError('A model or action is required');
-  if (!hasActions) return { run, handle };
+  if (options.version === undefined) return { run, handle };
   return { run: model === undefined ? direct : run, handle, restore };
 }

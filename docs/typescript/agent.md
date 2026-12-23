@@ -68,9 +68,11 @@ if (first.threadId) {
 }
 ```
 
-For a single read-only turn, omit `storage`. If the app already manages history, pass question and answer pairs as `prior`. A follow-up with `threadId` reads its own history and cannot accept `prior`.
+For a single read-only turn, omit `storage`. If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `threadId` reads its own history and cannot accept `prior`.
 
 ## Approval and recovery
+
+If you assemble tools at runtime and the registry can include actions, set `version` and pass scoped storage. The same agent can accept decisions and restore offers. A worker with no actions rejects both operations before opening storage.
 
 For [actions](approval.md#define-an-action), pass authorized context and storage on each request. Display the complete preview, then send the explicit decision with the ID the person saw. After a lost reply, read the latest saved state with `agent.restore`.
 

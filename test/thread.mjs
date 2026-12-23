@@ -28,10 +28,18 @@ assert.equal((await agent.run('Private question')).threadId, undefined);
 const [first, other] = await Promise.all([agent.run('Table', a), agent.run('Birthday', b)]);
 const next = { threadId: first.threadId, question: 'Four' };
 const calls = model.doGenerateCalls.length;
+// A versioned registry can be empty on a worker handling a saved decision.
+const empty = createAgent({ model, tools: {}, version: '1' });
+await assert.rejects(empty.restore(first.threadId, a), /action/i);
+await assert.rejects(empty.run({ approve: 'id' }, a), /decision/i);
 assert.equal((await agent.run(next, b)).finishReason, 'thread_conflict');
 assert.equal(model.doGenerateCalls.length, calls);
 assert.equal((await agent.run(next, a)).text, 'Table/How many guests?');
 assert.equal((await agent.run({ ...next, threadId: other.threadId }, b)).text, 'Birthday/How many guests?');
+
+const seeded = await agent.run('Table', { ...a, prior: [['Earlier', 'Private']] });
+assert.equal(seeded.text, 'Earlier/Private');
+assert.equal((await agent.run({ threadId: seeded.threadId, question: 'Four' }, a)).text, 'Table/Earlier/Private');
 
 const lengths = [];
 const limited = createAgent({

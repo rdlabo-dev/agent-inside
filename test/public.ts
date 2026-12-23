@@ -138,9 +138,14 @@ declare const registry: Record<
   import('@agent-inside/core').Read<object> | import('@agent-inside/core').Action<object>
 >;
 const dynamic = createAgent({ model, tools: registry, version });
-// @ts-expect-error check that the registry actually supplied actions first
 dynamic.restore('id', { storage });
-dynamic.restore?.('id', { storage });
+const pendingDynamic = await dynamic.run('Change my booking', { storage });
+if (pendingDynamic.finishReason === 'pending') {
+  dynamic.run({ approve: pendingDynamic.actionId }, { storage });
+  dynamic.run({ reject: pendingDynamic.actionId }, { storage });
+}
+// @ts-expect-error decisions always require scoped storage
+dynamic.run({ approve: 'id' });
 // @ts-expect-error actions need a contract version
 createAgent({ model, tools });
 // @ts-expect-error a read-only registry needs a model
@@ -154,12 +159,11 @@ direct.run({ name: 'update', args: { guests: '3' } }, access);
 // An application can assemble a read-only registry at runtime.
 createAgent({ model, tools: registry }).run('Tonight?');
 const mixed = { single: registry.single };
-createAgent({ model, tools: mixed, version }).restore?.('id', { storage });
+createAgent({ model, tools: mixed, version }).restore('id', { storage });
 createAgent({ tools: mixed, version }).run({ name: 'single', args: {} }, { storage });
 
 // Supplying just the context leaves the registry dynamic.
 const contextual = createAgent<typeof guest>({ model, tools, version });
-// @ts-expect-error explicit context alone cannot guarantee an action
 contextual.restore('id', access);
 const explicit = createAgent<typeof guest, typeof tools>({ model, tools, version });
 explicit.restore('id', access);

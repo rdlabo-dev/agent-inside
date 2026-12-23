@@ -105,7 +105,7 @@ export type Proposal<T> = string extends keyof T
   ? { name: string; args: unknown }
   : { [K in keyof T & string]: ProposalFor<K, T[K]> }[keyof T & string];
 
-// An open dictionary may be empty. Only a required action guarantees approval methods.
+// An open dictionary may be empty. Only a required action guarantees that every question needs storage.
 type ActionKeys<T> = {
   [K in keyof T & string]: T[K] extends Action<never> ? K : never;
 }[keyof T & string];

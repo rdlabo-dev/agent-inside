@@ -172,11 +172,27 @@ await assert.rejects(bad({}));
     /JSON input/,
   );
   assert.throws(() => tool(definition), /id/);
+  // A removed preview hook must never turn an action into an executable read.
+  const { preview, ...fields } = definition;
+  const legacy = { ...fields, id: 'booking.update' };
+  assert.throws(() => tool(Object.assign(Object.create({ previewInChat: preview }), legacy)), /previewInChat/);
+  assert.throws(() => tool(Object.defineProperty(legacy, 'previewInChat', { value: preview })), /previewInChat/);
   const update = tool({ ...definition, id: 'booking.update' });
   const context = { allowed: true };
   const input = { guests: '4' };
   for (const unknown of [{ preview: true }, { hash: undefined }, { typo: false }]) {
     await assert.rejects(update(input, { context, ...unknown }), /option/);
+  }
+  for (const inherited of [
+    {
+      get preview() {
+        return true;
+      },
+    },
+    { hash: 'old' },
+  ]) {
+    const options = Object.assign(Object.create(inherited), { context });
+    await assert.rejects(update(input, options), /option/);
   }
   await assert.rejects(update({ guests: 4 }, { context }));
   context.allowed = false;

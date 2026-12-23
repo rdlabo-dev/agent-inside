@@ -35,6 +35,8 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
   options: Reader<I, O, C> | Writer<I, O, C> | Writer<I, O, C, false>,
 ): Read<C> | Action<C> {
   const { id, description, outputSchema, enabled, execute, direct } = options;
+  // A class method or non-enumerable preview hook also identifies a former action.
+  if ('previewInChat' in options) throw new TypeError('Replace previewInChat with preview and a separate read');
   const writing = 'preview' in options;
   if ((writing || id !== undefined) && (typeof id !== 'string' || !id.trim() || id !== id.trim()))
     throw new TypeError('Expected a tool id');
@@ -112,7 +114,11 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
     Object.freeze(action[handlers]);
     if (direct === false) return Object.freeze(action);
     async function call(input: unknown, options: { context?: C; logger?: Logger; signal?: AbortSignal } = {}) {
-      if (Reflect.ownKeys(options).some(key => key !== 'context' && key !== 'logger' && key !== 'signal'))
+      if (
+        'preview' in options ||
+        'hash' in options ||
+        Reflect.ownKeys(options).some(key => key !== 'context' && key !== 'logger' && key !== 'signal')
+      )
         throw new TypeError('Unknown direct action option');
       const context = options.context as C;
       return observe(options.logger, 'execute', action.id, async () => {

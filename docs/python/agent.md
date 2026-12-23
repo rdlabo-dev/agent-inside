@@ -72,7 +72,7 @@ if first.thread_id:
     print(next_turn.text)
 ```
 
-For a single read-only turn, omit `storage`. If the app already manages history, pass question and answer pairs as `prior`. A follow-up with `threadId` reads its own history and cannot accept `prior`.
+For a single read-only turn, omit `storage`. If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `threadId` reads its own history and cannot accept `prior`.
 
 ## Approval and recovery
 

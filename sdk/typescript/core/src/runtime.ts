@@ -332,7 +332,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     },
     /** Read the last saved offer or receipt without executing a tool. */
     async restore(threadId: string, ...[options]: RunAccess<C, Store>) {
-      if (!threadId) throw new TypeError('Expected a thread ID');
+      if (!actions.size || !threadId) throw new TypeError('Expected an action thread ID');
       return dispatch(conversation(threadId), { op: 'restore' }, options?.context as C, { storage: options?.storage });
     },
     async handle(request: Request, ...[options]: RunAccess<C, HttpControls>) {

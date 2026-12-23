@@ -1,6 +1,7 @@
 import type { runtime } from '../runtime.js';
 import type {
   RunAccess,
+  Read,
   Proposal,
   ProposalControls,
   HasKnownAction,
@@ -37,11 +38,7 @@ export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & 
     question: Question,
     ...options: RunAccess<C, Controls<O> & Store & { prior?: never }>
   ): Promise<Result<Output<O>>>;
-} & ([T] extends [never]
-    ? unknown
-    : HasKnownAction<T> extends true
-      ? Decisions<C>
-      : Partial<Pick<Runtime<C>, 'restore'>>);
+} & ([T] extends [Record<string, Read<C>>] ? unknown : Decisions<C>);
 
 export type Direct<C extends object, T> = Endpoint<C, Store> &
   Decisions<C> & {
