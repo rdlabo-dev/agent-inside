@@ -42,18 +42,18 @@ Save as `chat.mjs` and run `node chat.mjs` on Node.js 24. The answer should incl
 
 ## async agent.run()
 
-Check \`result.status\` to decide what the app should do next.
+Check `result.status` to decide what the app should do next.
 
 | Status | What to do |
 | --- | --- |
-| \`completed\` | Read \`result.output\` for the reply or the typed answer. |
-| \`pending\` | Display the offer and ask for a decision, including when terms change. |
-| \`executed\` | Show the public confirmation in \`output\` and reload the record. |
-| \`rejected\` | The person declined. Leave the record unchanged. |
-| \`not_executed\` | The service confirmed no write occurred. Refresh before proposing a change. |
-| \`outcome_unknown\` | [Verify the original receipt](../guides/recovery.md#verify-the-receipt) before retrying. |
+| `completed` | Read `result.output` for the reply or the typed answer. |
+| `pending` | Display the offer and ask for a decision, including when terms change. |
+| `executed` | Show the public confirmation in `output` and reload the record. |
+| `rejected` | The person declined. Leave the record unchanged. |
+| `not_executed` | The service confirmed no write occurred. Refresh before proposing a change. |
+| `outcome_unknown` | [Verify the original receipt](../guides/recovery.md#verify-the-receipt) before retrying. |
 
-Use \`try/catch\` around calls that can fail. A thread conflict, exhausted budget, step limit or invalid final answer raises a standard \`Error\`. Inspect the [turn log](../guides/context.md#observing-calls) for details. Application exceptions propagate. After a lost response, restore the thread before attempting another write.
+Use `try/catch` around calls that can fail. A thread conflict, exhausted budget, step limit or invalid final answer raises a standard `Error`. Inspect the [turn log](../guides/context.md#observing-calls) for details. Application exceptions propagate. After a lost response, restore the thread before attempting another write.
 
 <a id="thread"></a>
 

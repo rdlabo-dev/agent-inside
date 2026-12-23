@@ -2,11 +2,11 @@
 
 ## Handle results and failures
 
-Replace \`finish_reason\` and \`action_status\` with [\`result.status\`](agent.md#async-run). A reply is \`completed\`. A completed write is \`executed\` and a declined offer is \`rejected\`. Read text, typed answers and public confirmations from \`output\`. A valid thread with no current offer or receipt restores as \`None\`.
+Replace `finish_reason` and `action_status` with [`result.status`](agent.md#async-run). A reply is `completed`. A completed write is `executed` and a declined offer is `rejected`. Read text, typed answers and public confirmations from `output`. A valid thread with no current offer or receipt restores as `None`.
 
-Use \`try/except\` for failures. Move diagnostics such as \`limit_reason\` and \`total_tokens\` to the [turn log](../guides/context.md#observing-calls). Keep handling \`outcome_unknown\` as a result. Check the original service before retrying an uncertain write.
+Use `try/except` for failures. Move diagnostics such as `limit_reason` and `total_tokens` to the [turn log](../guides/context.md#observing-calls). Keep handling `outcome_unknown` as a result. Check the original service before retrying an uncertain write.
 
-Update [HTTP clients](../guides/http.md) to read \`status\` and \`output\`, and handle the SSE \`error\` event. Request bodies, stored threads and MCP wire results are unchanged by this migration.
+Update [HTTP clients](../guides/http.md) to read `status` and `output`, and handle the SSE `error` event. Request bodies, stored threads and MCP wire results are unchanged by this migration.
 
 ## Continue a conversation
 
