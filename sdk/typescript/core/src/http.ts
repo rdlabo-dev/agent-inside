@@ -1,20 +1,14 @@
 import { loadTurn } from '#turn';
 import type { ChatRequest, Result } from './types.js';
 
-function wire(
-  { finishReason, limitReason, text, threadId, totalTokens, interrupt, actionId, actionStatus }: Result,
-  restoring: boolean,
-) {
-  return {
-    finishReason,
-    limitReason,
-    text,
-    threadId,
-    totalTokens,
-    actionStatus,
-    ...(interrupt && { interrupt, actionId }),
-    ...(restoring && actionId && { actionId }),
-  };
+function wire(result: Result, restoring: boolean) {
+  const { finishReason, limitReason, text, threadId, totalTokens, actionId, actionStatus } = result;
+  const response = { finishReason, limitReason, text, threadId, totalTokens, actionStatus };
+  if (finishReason === 'pending') {
+    const { toolId, summary, changes, warnings, expiresAt } = result;
+    return { ...response, actionId, toolId, summary, changes, warnings, expiresAt };
+  }
+  return restoring && actionId ? { ...response, actionId } : response;
 }
 
 export async function serve(

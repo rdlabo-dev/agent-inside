@@ -52,21 +52,20 @@ With storage, `handle` returns `threadId` once the thread is saved, even for rea
 
 ### Waiting for approval
 
-Show the full `interrupt` and keep the top-level `actionId` for the decision. The following [ASGI example](../../test/app_http.py) uses shortened IDs.
+When `finishReason` is `pending`, show the summary, changes, any warnings and the expiry. Keep the displayed `actionId` for the decision. The following [ASGI example](../../test/app_http.py) uses shortened IDs.
 
 ```json
 {
-  "finishReason": "interrupted",
+  "finishReason": "pending",
   "text": null,
   "threadId": "...",
   "totalTokens": 8,
   "actionId": "...",
-  "interrupt": {
-    "toolId": "booking.update",
-    "summary": "Seats?",
-    "changes": { "guests": 4 },
-    "expiresAt": 1797927492855
-  }
+  "toolId": "booking.update",
+  "summary": "Seats?",
+  "changes": { "guests": 4 },
+  "warnings": ["Non-refundable"],
+  "expiresAt": 1797927492855
 }
 ```
 

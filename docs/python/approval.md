@@ -112,7 +112,7 @@ the same duration and requires a new decision. The next run uses the default unl
 To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts. Await or schedule the coroutine before further edits.
 
 ```python
-if offer.preview:
+if offer.finish_reason == "pending":
     discarded = await actions.run({"reject": offer.action_id}, context=context, storage=storage)
     if discarded.action_status != "declined":
         raise RuntimeError("Restore the original thread")
@@ -147,8 +147,8 @@ For a form, use `actions` in place of `agent` below. In chat, `confirm_in_app` i
 
 ```python
 result = offer
-while result.preview:
-    approved = await confirm_in_app(result.preview)
+while result.finish_reason == "pending":
+    approved = await confirm_in_app(result)
     result = await agent.run({"approve" if approved else "reject": result.action_id}, context=context, storage=storage)
 ```
 

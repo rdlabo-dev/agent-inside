@@ -93,7 +93,7 @@ the same duration and requires a new decision. The next run uses the default unl
 To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts.
 
 ```ts
-if (offer.preview) {
+if (offer.finishReason === 'pending') {
   const discarded = await actions.run({ reject: offer.actionId }, { context, storage })
   if (discarded.actionStatus !== 'declined') throw new Error('Restore the original thread')
   offer = await actions.run({ name: 'update', args: form.values() }, { context, storage })
@@ -127,8 +127,8 @@ For a form, use `actions` in place of `agent` below. In chat, `confirmInApp` is 
 
 ```ts
 let result = offer
-while (result.preview) {
-  const approved = await confirmInApp(result.preview)
+while (result.finishReason === 'pending') {
+  const approved = await confirmInApp(result)
   result = await agent.run(approved ? { approve: result.actionId } : { reject: result.actionId }, { context, storage })
 }
 ```

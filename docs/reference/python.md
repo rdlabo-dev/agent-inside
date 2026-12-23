@@ -58,10 +58,12 @@ Interrupt(preview: dict[str, Any], expires_at: int)
 
 ### `Result`
 
-Inspect finish_reason before using output. For outcome_unknown, verify the original operation in your service before retrying.
+Check finish_reason before using output. For pending, show summary, changes, warnings and expires_at
+for the identified tool_id. Use the displayed action_id for the decision.
+For outcome_unknown, verify the original operation in your service before retrying.
 
 ```text
-Result(finish_reason: str, text: str | None = None, thread_id: str | None = None, interrupt: Interrupt | None = None, action_id: str | None = None, action_status: str | None = None, total_tokens: int | None = None, output: T | None = None, limit_reason: Literal['request_size', 'token_budget'] | None = None, preview: dict[str, Any] | None = None)
+Result(finish_reason: str, text: str | None = None, thread_id: str | None = None, action_id: str | None = None, action_status: str | None = None, total_tokens: int | None = None, output: T | None = None, limit_reason: Literal['request_size', 'token_budget'] | None = None, tool_id: str | None = None, summary: str | None = None, changes: dict[str, Any] | None = None, warnings: list[str] | None = None, expires_at: int | None = None)
 ```
 
 ### `tool`

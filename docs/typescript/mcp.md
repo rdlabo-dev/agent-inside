@@ -123,8 +123,8 @@ After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the
 ```ts
 import { createAgent } from '@agent-inside/core'
 
-const actions = createAgent({ tools, storage, version })
-const result = await actions.thread({ id: threadId }).restore({ context })
+const actions = createAgent({ tools, version })
+const result = await actions.restore(threadId, { context, storage })
 ```
 
 If the offer is pending, show it again. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).

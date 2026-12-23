@@ -113,7 +113,7 @@ After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the
 from agent_inside import Agent
 
 actions = Agent(**options)
-result = await actions.thread(id=thread_id).restore(context=context)
+result = await actions.restore(thread_id, context=context)
 ```
 
 If the offer is pending, show it again. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).

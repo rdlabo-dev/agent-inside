@@ -64,7 +64,13 @@ async def check() -> None:
     await change(2, context="host", hash="old")  # type: ignore[arg-type]
     forms = Agent(tools=[change], storage=storage, version="1")
     saved = forms.thread(id="thread")
-    assert_type(await saved.restore(), Result[None])
+    restored = await saved.restore()
+    assert_type(restored, Result[None])
+    assert_type(restored.summary, str | None)
+    assert_type(restored.warnings, list[str] | None)
+    assert_type(restored.expires_at, int | None)
+    restored.interrupt  # type: ignore[attr-defined]
+    restored.preview  # type: ignore[attr-defined]
     await saved.run("Hello")  # type: ignore[attr-defined]
     await saved.resume(action_id="id", approved="yes")  # type: ignore[arg-type]
     conversation = Agent(model, tools=[lookup, change], storage=storage, version="1").thread()

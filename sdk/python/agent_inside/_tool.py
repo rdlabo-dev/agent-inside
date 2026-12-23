@@ -162,7 +162,7 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
                     raise TypeError("Reserved action parameters")
                 if requires_approval:
                     raise TypeError(
-                        "This action requires approval. Use Agent.run and resume with the approved action ID."
+                        "This action requires approval. Use Agent.run to request approval and submit the decision."
                     )
                 values = arguments(sig.bind_partial(*args, **kwargs).arguments, direct=True)
                 return await resolve(execute(values, context))

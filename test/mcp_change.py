@@ -122,7 +122,7 @@ async def main():
                 assert sum(e["event"] == "execute" for e in logs) == int(mode in ("approve", "lost"))
                 assert logs[-1].get("actionStatus") == {"approve": "completed", "decline": "declined"}.get(mode)
                 if mode == "changed":
-                    assert logs[-1]["finishReason"] == "interrupted"
+                    assert logs[-1]["finishReason"] == "pending"
                 if mode == "lost":
                     assert logs[-1]["failed"]
                 assert "secret" not in str(logs) and displayed[-1] not in str(logs)
@@ -143,7 +143,7 @@ async def main():
                     if mode == "lost":
                         assert restored.finish_reason == "outcome_unknown" and restored.action_status is None
                     else:
-                        assert restored.finish_reason == "interrupted" and restored.action_id != displayed[-1]
+                        assert restored.finish_reason == "pending" and restored.action_id != displayed[-1]
                         displayed.append(restored.action_id)
                         confirmed = await thread.resume(action_id=restored.action_id, approved=True, context=guest)
                         assert confirmed.action_status == "completed" and writes == [restored.action_id]

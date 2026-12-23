@@ -78,7 +78,7 @@ try {
       const restored = await createAgent({ ...options, model: {} })
         .thread({ id })
         .restore({ context });
-      assert.equal(restored.finishReason, 'interrupted');
+      assert.equal(restored.finishReason, 'pending');
       assert.equal(writes, 0);
       continue;
     }
@@ -93,7 +93,7 @@ try {
     assert.equal(logs.filter(e => e.event === 'execute').length, Number(mode === 'approve' || mode === 'lost'));
     const last = logs.at(-1);
     assert.equal(last.actionStatus, { approve: 'completed', decline: 'declined' }[mode]);
-    if (mode === 'changed') assert.equal(last.finishReason, 'interrupted');
+    if (mode === 'changed') assert.equal(last.finishReason, 'pending');
     if (mode === 'lost') assert.ok(last.failed);
     assert.ok(!JSON.stringify(logs).includes(displayedId));
     assert.ok(!JSON.stringify(logs).includes('secret'));
@@ -113,13 +113,13 @@ try {
       const reopened = createAgent(options).thread({ id });
       const restored = await reopened.restore({ context });
       if (mode === 'changed') {
-        assert.equal(restored.finishReason, 'interrupted');
+        assert.equal(restored.finishReason, 'pending');
         assert.notEqual(restored.actionId, displayedId);
         const stale = await reopened.resume({ actionId: displayedId, approved: true }, { context });
         assert.equal(stale.finishReason, 'thread_conflict');
         revision++;
         const next = await reopened.resume({ actionId: restored.actionId, approved: true }, { context });
-        assert.equal(next.finishReason, 'interrupted');
+        assert.equal(next.finishReason, 'pending');
         assert.notEqual(next.actionId, restored.actionId);
         assert.equal((await reopened.restore({ context })).actionId, next.actionId);
         const declined = await reopened.resume({ actionId: next.actionId, approved: false }, { context });

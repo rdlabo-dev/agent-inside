@@ -1,8 +1,14 @@
 # Migration · Python
 
+## Read pending approvals
+
+Check `result.finish_reason == "pending"` for both the first offer and any changed terms. The former `interrupted` finish reason and the `result.interrupt` and `result.preview` properties are removed. Read `tool_id`, `summary`, `changes`, `warnings` and `expires_at` directly from the result. [Show the offer and collect a decision](approval.md#confirm-or-decline).
+
+Update [JSON and SSE clients](../guides/http.md#waiting-for-approval) and log filters for `pending`. HTTP uses top-level camelCase fields. Existing saved threads, tool preview callbacks and MCP host approval callbacks keep their formats.
+
 ## Move error handling into the app
 
-Remove `reconcile` from tool definitions and logging filters. Catch tool exceptions in `run()` for reads and initial previews, and in `resume()` for approval checks and writes. Keep the thread ID and `action_id` before approving.
+Remove `reconcile` from tool definitions and logging filters. Catch tool exceptions in `run()` for reads, previews, approval checks and writes. Keep the thread ID and `action_id` before approving.
 
 Existing saved receipts still restore. For a saved claim without a receipt, `restore()` now returns `outcome_unknown` without querying the service. [Verify the original operation](../guides/recovery.md#verify-the-receipt) before offering another change. The SDK never retries that write.
 
@@ -11,7 +17,7 @@ Existing saved receipts still restore. For a saved claim without a receipt, `res
 Direct action calls now reject `preview=True` and `hash` before executing, even when an option is false or empty. Keep the preview callback on the tool. Simply dropping the options would execute the change immediately.
 
 1. Register the action with durable `storage` and a contract `version`. [Submit the form](approval.md#request-approval-from-a-form) with `run` without a model.
-2. Discard outstanding hashes. Show a fresh offer and [resume the saved thread](approval.md#confirm-or-decline) with its `action_id` and the guest’s decision. Offers expire after [15 minutes by default](approval.md#set-the-approval-window).
+2. Discard outstanding hashes. Show a fresh offer and [submit the decision through `run`](approval.md#confirm-or-decline) with its `action_id` and the guest’s decision. Offers expire after [15 minutes by default](approval.md#set-the-approval-window).
 3. Use the public receipt for confirmation. Read any additional details from the authorized service. Ordinary direct calls still return the validated handler result and require no thread storage.
 
 ## Changes since 0.3.0

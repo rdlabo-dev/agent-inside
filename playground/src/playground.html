@@ -70,7 +70,7 @@
           <div class="user">{{ turn.trace?.booking ? t(turn.question) : turn.question }}</div>
           <div class="reply"><strong>Agent Inside</strong><p>{{ turn.message ? t(turn.answer) : turn.answer }}</p>
             @if (turn.trace?.booking; as booking) {
-              @if (turn.trace?.finishReason === 'interrupted') {
+              @if (turn.trace?.finishReason === 'pending') {
                 <div class="offer">
                   @if (booking.previous) { <small>{{ t('Simulated price change') }}</small> }
                   <table>

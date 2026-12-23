@@ -77,19 +77,20 @@ export function createMcpServer<C extends object = object>(
           else {
             const signal = requestSignal ? AbortSignal.any([requestSignal, mcpReq.signal]) : mcpReq.signal;
             const offer = await agent!.run({ name: key, args }, { context, signal });
-            if (!offer.interrupt || !offer.threadId) throw new Error('Missing approval');
-            const { actionId } = offer;
+            if (offer.finishReason !== 'pending' || !offer.threadId) throw new Error('Missing approval');
+            const { actionId, toolId, summary, changes, warnings, expiresAt } = offer;
+            const interrupt = { toolId, summary, changes, expiresAt, ...(warnings && { warnings }) };
             const session = agent!.thread({ id: offer.threadId });
             const approved = await options.approve!({
-              ...offer.interrupt,
-              interrupt: offer.interrupt,
+              ...interrupt,
+              interrupt,
               actionId,
               threadId: session.id,
               context,
             });
             if (typeof approved !== 'boolean') throw new TypeError('Expected a host decision');
             const outcome = await session.resume({ actionId, approved }, { context, signal });
-            if (outcome.interrupt)
+            if (outcome.finishReason === 'pending')
               return {
                 isError: true,
                 content: [

@@ -13,8 +13,8 @@ async def change(model, store, confirm):
     agent = Agent(model, tools=[*tools, update], version="1")
     access = dict(context=booking, storage=store)
     result = await agent.run("Change my booking to four.", **access)
-    while result.preview:
-        approved = await confirm(result.preview)
+    while result.finish_reason == "pending":
+        approved = await confirm(result)
         if approved and booking.version == 1:
             booking.change_price()  # Simulate a new price once.
         result = await agent.run({"approve" if approved else "reject": result.action_id}, **access)
@@ -32,8 +32,8 @@ export async function change(model: LanguageModelV4, storage: ThreadStorage,
   });
   let result = await agent.run('Change my booking to four.', { storage });
   let changed = false;
-  while (result.preview) {
-    const approved = await confirm(result.preview);
+  while (result.finishReason === 'pending') {
+    const approved = await confirm(result);
     if (approved && !changed) {
       booking.changePrice(); // Simulate a new price once.
       changed = true;

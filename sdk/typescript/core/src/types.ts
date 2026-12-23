@@ -125,7 +125,11 @@ export type Interrupt = {
   warnings?: string[];
 };
 
-/** Inspect finishReason before reading output. For outcome_unknown, verify the original operation in your service before retrying. */
+/**
+ * Check `finishReason` before reading output. For `pending`, show `summary`, `changes`, `warnings` and
+ * `expiresAt` for the identified `toolId`. Use the displayed `actionId` for the decision.
+ * For `outcome_unknown`, verify the original operation in your service before retrying.
+ */
 export type Result<T = unknown> = {
   output?: T;
   totalTokens?: number;
@@ -133,18 +137,14 @@ export type Result<T = unknown> = {
   threadId?: string;
   text: string | null;
 } & (
-  | { finishReason: 'interrupted'; preview: Interrupt; interrupt: Interrupt; actionId: string; actionStatus?: never }
+  | (Interrupt & { finishReason: 'pending'; actionId: string; actionStatus?: never })
   | {
       finishReason: 'completed';
-      preview?: never;
-      interrupt?: never;
       actionId: string;
       actionStatus: 'completed' | 'declined' | 'not_executed';
     }
   | {
       finishReason: 'completed' | 'thread_conflict' | 'outcome_unknown' | 'error' | 'max_steps' | 'limit';
-      preview?: never;
-      interrupt?: never;
       actionId?: never;
       actionStatus?: never;
     }
@@ -262,7 +262,7 @@ export type Command =
   | { read: Call }
   | { complete: string; status?: never }
   | { complete: string; status: NonNullable<Result['actionStatus']>; actionId: string }
-  | { stop: Exclude<Result['finishReason'], 'completed' | 'interrupted'>; limitReason?: Result['limitReason'] };
+  | { stop: Exclude<Result['finishReason'], 'completed' | 'pending'>; limitReason?: Result['limitReason'] };
 
 /** A single structured diagnostic with no prompt, arguments, results or credentials. */
 export type LogEntry = {

@@ -67,23 +67,26 @@ await assert.rejects(bad({}));
   const proposal = { name: 'update', args: draft.output };
   const start = Date.now();
   const first = await actions.run(proposal, { ...access, approvalTimeoutMs: 60_000 });
-  assert.ok(first.interrupt.expiresAt >= start + 60_000 && first.interrupt.expiresAt <= Date.now() + 60_000);
+  assert.equal(first.finishReason, 'pending');
+  assert.equal(first.toolId, 'booking.update');
+  assert.ok(!('preview' in first || 'interrupt' in first || 'revision' in first));
+  assert.ok(first.expiresAt >= start + 60_000 && first.expiresAt <= Date.now() + 60_000);
   for (const approvalTimeoutMs of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER, '1000'])
     await assert.rejects(actions.run(proposal, { ...access, approvalTimeoutMs }), /approvalTimeoutMs/);
   await assert.rejects(actions.run({ approve: first.actionId }, { ...access, approvalTimeoutMs: 120_000 }), TypeError);
-  assert.equal((await actions.restore(first.threadId, access)).preview.expiresAt, first.preview.expiresAt);
+  assert.equal((await actions.restore(first.threadId, access)).expiresAt, first.expiresAt);
   const declined = await actions.run({ reject: first.actionId }, access);
   assert.equal(declined.actionStatus, 'declined');
   const nextStart = Date.now();
   const submitted = actions.run({ name: 'update', args: edited }, access);
   edited.guests = 4; // The form stays editable while storage is loading.
   const offer = await submitted;
-  assert.ok(offer.interrupt.expiresAt >= nextStart + 900_000 && offer.interrupt.expiresAt <= Date.now() + 900_000);
+  assert.ok(offer.expiresAt >= nextStart + 900_000 && offer.expiresAt <= Date.now() + 900_000);
   assert.ok(offer.actionId);
   assert.notEqual(offer.actionId, first.actionId);
   const stale = await actions.run({ approve: first.actionId }, access);
   assert.equal(stale.finishReason, 'thread_conflict');
-  assert.deepEqual(offer.preview.changes.guests, { before: 2, after: 3 });
+  assert.deepEqual(offer.changes.guests, { before: 2, after: 3 });
   const replacement = tool({
     id: 'booking.other',
     description: 'Different action',
@@ -101,7 +104,7 @@ await assert.rejects(bad({}));
   );
   const reopened = createAgent(options).thread({ id: offer.threadId });
   const pending = await reopened.restore({ context });
-  assert.deepEqual(pending.interrupt, offer.interrupt);
+  assert.deepEqual(pending, offer);
   assert.equal(pending.actionId, offer.actionId);
   assert.deepEqual(writes, []);
   const decision = { approve: pending.actionId };
@@ -230,6 +233,6 @@ await assert.rejects(bad({}));
   const storage = { withLock: (_, work) => work(), load: () => undefined, save() {} };
   const agent = createAgent({ tools: { update }, storage, version: '1' });
   const offer = await agent.run({ name: 'update', args });
-  assert.deepEqual(offer.interrupt.changes, { guests: 4 });
+  assert.deepEqual(offer.changes, { guests: 4 });
   await assert.rejects(agent.run({ name: 'update', args: { guests: 4, tags: ['invalid'] } }), /JSON input/);
 }

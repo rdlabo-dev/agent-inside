@@ -236,14 +236,14 @@ for (const sdk of ['ts', 'py']) {
     await button('Approve').click();
     await log.getByText('Simulated price change').waitFor();
     assert.equal(await button('Approve').count(), 0);
-    assert.match(await inspector.innerText(), /booking.update.*"guests":4.*\$220.*interrupted.*Writes\s+0/s);
+    assert.match(await inspector.innerText(), /booking.update.*"guests":4.*\$220.*pending.*Writes\s+0/s);
     await button('Approve $220').click();
     await log.getByText('Your booking has been updated to 4 guests. The total is $220.').waitFor();
     assert.match(await inspector.innerText(), /\$220.*completed.*Writes\s+1/s);
     await page.getByLabel('Inspect run', { exact: true }).click();
     await page.getByRole('option', { name: /Change my booking/ }).click();
     await inspector.getByText('$200', { exact: true }).waitFor();
-    assert.match(await inspector.innerText(), /\$200.*interrupted.*Writes\s+0/s);
+    assert.match(await inspector.innerText(), /\$200.*pending.*Writes\s+0/s);
     await button('New conversation').click();
     await button('Change booking').click();
     await button('Decline').click();
@@ -258,7 +258,7 @@ for (const sdk of ['ts', 'py']) {
     // A second click can land after the new action ID has already been rendered.
     await page.mouse.click(initial.x + initial.width / 2, initial.y + initial.height / 2);
     await button('Approve $220').click({ trial: true });
-    assert.match(await inspector.innerText(), /interrupted.*Writes\s+0/s);
+    assert.match(await inspector.innerText(), /pending.*Writes\s+0/s);
     await button('Decline').click();
     await log.getByText('Action declined.').waitFor();
     assert.match(await inspector.innerText(), /Writes\s+0/);

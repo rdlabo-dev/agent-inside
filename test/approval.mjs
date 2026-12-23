@@ -21,7 +21,7 @@ const change = tool({
   outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
   preview({ guests }) {
     if (guests > available) throw new Error('Not enough seats');
-    return { revision: '1', summary: 'Seats?', changes: { guests } };
+    return { revision: '1', summary: 'Seats?', changes: { guests }, warnings: ['Non-refundable'] };
   },
   execute({ guests }, { context }) {
     writes.push(guests);
@@ -62,9 +62,9 @@ await assert.rejects(thread.run('Reserve four'), /Not enough seats/);
 assert.equal(rows.size, 0);
 available = 4;
 const start = Date.now();
-const { interrupt, actionId } = await thread.run('Reserve four', { approvalTimeoutMs: 120_000 });
-assert.ok(interrupt.expiresAt >= start + 120_000 && interrupt.expiresAt <= Date.now() + 120_000);
-assert.equal(interrupt.changes.guests, 4);
+const { expiresAt, changes, actionId } = await thread.run('Reserve four', { approvalTimeoutMs: 120_000 });
+assert.ok(expiresAt >= start + 120_000 && expiresAt <= Date.now() + 120_000);
+assert.equal(changes.guests, 4);
 const decision = { actionId, approved: true };
 available = 3;
 await assert.rejects(thread.resume(decision), /Not enough seats/);
@@ -135,7 +135,7 @@ assert.match(await oversized.text(), /"limitReason":"request_size"/);
 assert.equal((await post({ question: 'Reserve five', approvalTimeoutMs: 1 })).status, 400);
 const offeredAt = Date.now();
 const offer = await (await post({ question: 'Reserve five' }, { approvalTimeoutMs: 60_000 })).json();
-assert.ok(offer.interrupt.expiresAt >= offeredAt + 60_000 && offer.interrupt.expiresAt <= Date.now() + 60_000);
+assert.ok(offer.expiresAt >= offeredAt + 60_000 && offer.expiresAt <= Date.now() + 60_000);
 const id = offer.threadId;
 const resume = { threadId: id, actionId: offer.actionId, approved: true };
 const forms = createAgent({ tools: options.tools, storage, version: '1' });
@@ -143,11 +143,15 @@ for (const body of [{ question: 'No model' }, { threadId: id, question: 'No mode
   assert.equal((await post(body, {}, false, forms)).status, 409);
   assert.match(await (await post(body, {}, true, forms)).text(), /thread_conflict/);
 }
-assert.match(await (await post({ threadId: id, restore: true }, {}, true, forms)).text(), /interrupted/);
+assert.match(await (await post({ threadId: id, restore: true }, {}, true, forms)).text(), /pending/);
 const restored = await (await post({ threadId: id, restore: true }, {}, false, forms)).json();
-assert.deepEqual(restored.interrupt, offer.interrupt);
+for (const key of ['toolId', 'summary', 'changes', 'warnings', 'expiresAt'])
+  assert.deepEqual(restored[key], offer[key]);
 assert.equal(restored.actionId, offer.actionId);
-assert.ok(offer.actionId && !('actionId' in offer.interrupt));
+assert.equal(offer.finishReason, 'pending');
+assert.equal(offer.toolId, 'booking.update');
+assert.deepEqual(offer.warnings, ['Non-refundable']);
+assert.ok(offer.actionId && !('interrupt' in offer || 'preview' in offer || 'revision' in offer));
 await assert.rejects(agent.run({ approve: offer.actionId }, { prior: [] }), TypeError);
 assert.deepEqual(writes, [4]);
 const scoped = createAgent({ tools: options.tools, version: '1' });
@@ -160,7 +164,7 @@ assert.equal((await (await post({ threadId: id, restore: true })).json()).text, 
 assert.equal((await post({ ...resume, approved: false })).status, 409);
 assert.deepEqual(writes, [4, 5]);
 const stream = await post({ question: 'Reserve four' }, {}, true);
-assert.match(await stream.text(), /event: progress.*generate.*review.*event: result.*interrupted/s);
+assert.match(await stream.text(), /event: progress.*generate.*review.*event: result.*pending/s);
 const gate = Promise.withResolvers();
 const waiting = createAgent({
   model: {
@@ -261,8 +265,11 @@ for (const during of ['load', 'claim', 'execute']) {
   else await response;
   const state = await agent.thread({ id: offer.threadId }).restore();
   assert.equal(writes.length - before, during === 'execute' ? 1 : 0);
-  if (during === 'load') assert.deepEqual(state.interrupt, offer.interrupt);
-  else assert.equal(state.actionStatus, during === 'claim' ? 'not_executed' : 'completed');
+  if (during === 'load') {
+    assert.equal(state.finishReason, 'pending');
+    assert.equal(state.actionId, offer.actionId);
+    assert.deepEqual(state.changes, offer.changes);
+  } else assert.equal(state.actionStatus, during === 'claim' ? 'not_executed' : 'completed');
 }
 
 // A lost reply must reach the app. Restoring or clicking again cannot dispatch another write.
@@ -367,7 +374,7 @@ for (const selected of [true, false]) {
   const result = await session.run('Reserve it', { ephemeral });
   assert.ok(checked);
   assert.equal(previews, selected ? 1 : 0);
-  assert.equal(result.finishReason, selected ? 'interrupted' : 'completed');
+  assert.equal(result.finishReason, selected ? 'pending' : 'completed');
 }
 
 {

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 export function bookingTests(create) {
   const request = 'Change my booking to four.';
   function check(trace, total, writes, guests = 2) {
-    assert.equal(trace.finishReason, writes ? 'completed' : 'interrupted');
+    assert.equal(trace.finishReason, writes ? 'completed' : 'pending');
     assert.deepEqual(trace.args, { guests: 4 });
     assert.equal(trace.booking.tool, 'booking.update');
     assert.equal(trace.booking.total, total);

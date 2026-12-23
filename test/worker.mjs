@@ -120,7 +120,7 @@ async function request() {
         return [result.threadId, result.finishReason];
       }
     }
-    if (result.interrupt) return [result.threadId, result.actionId, result.interrupt.changes];
+    if (result.finishReason === 'pending') return [result.threadId, result.actionId, result.changes];
     assert.equal(result.finishReason, 'completed', JSON.stringify(result));
     return [result.threadId, script.reply ? result.text : JSON.parse(result.text)];
   }
@@ -130,7 +130,7 @@ async function request() {
       assert.equal(state.text, 'Booking updated for 4');
       assert.equal(db.prepare('SELECT guests FROM booking WHERE receipt=?').get(state.actionId).guests, 4);
     }
-    if (state.interrupt) return [state.actionId, state.interrupt.changes];
+    if (state.finishReason === 'pending') return [state.actionId, state.changes];
     return state.actionStatus ?? (state.finishReason === 'completed' ? null : state.finishReason);
   }
   assert.ok(
@@ -151,13 +151,10 @@ async function request() {
     storage,
   });
   if (mode === 'revoked' || mode === 'stale') {
-    assert.ok(
-      !result.interrupt && !result.actionStatus && result.finishReason === 'thread_conflict',
-      JSON.stringify(result),
-    );
+    assert.ok(!result.actionStatus && result.finishReason === 'thread_conflict', JSON.stringify(result));
     return 'blocked';
   }
-  if (result.interrupt) return [result.actionId, result.interrupt.changes];
+  if (result.finishReason === 'pending') return [result.actionId, result.changes];
   assert.equal(result.finishReason, 'completed', JSON.stringify(result));
   return result.actionStatus;
 }
