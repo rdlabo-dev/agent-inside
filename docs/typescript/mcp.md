@@ -25,7 +25,7 @@ Supply `context` when required by the tools.
 | `handle(request, { context })` | Fetch `request` | `Promise<Response>` |
 | `register(server, { context })` | Existing MCP `server` | The registered `McpServer` |
 
-Save this as `server.mjs` (Node.js 24). MCP requires an explicit `enabled` setting.
+Save this as `server.mjs`. MCP requires an explicit `enabled` setting.
 
 ```js
 import { tool } from '@agent-inside/core'

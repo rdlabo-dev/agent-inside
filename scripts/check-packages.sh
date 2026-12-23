@@ -49,12 +49,11 @@ uv pip install ./*.whl
 python -c 'from importlib.metadata import version; import sys; assert version("agent-inside") == sys.argv[1]' "$version"
 test ! -d node_modules/@modelcontextprotocol
 python -c 'from importlib.util import find_spec; assert find_spec("mcp") is None'
-expected='19:00, 20:00'
 for example in readme lookup; do
-  if [ "$example" = lookup ]; then
-    expected='19:00, 20:00
-20:00'
-  fi
+  case "$example" in
+    readme) expected='19:00, 20:00' ;;
+    lookup) expected='$200' ;;
+  esac
   test "$(node "$example.mjs")" = "$expected"
   test "$(python "$example.py")" = "$expected"
 done

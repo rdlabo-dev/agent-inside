@@ -43,7 +43,7 @@ guides for storage and approval in an application.
 
 ## Find a table for four
 
-Run the [TypeScript](../docs/typescript/README.md) or [Python](../docs/python/README.md) example without an API key. Both print `19:00, 20:00` for four guests and `20:00` for six.
+Run the [TypeScript](../docs/typescript/README.md) or [Python](../docs/python/README.md) example without an API key. Both estimate `$200` for four guests.
 
 ## Use a live model
 

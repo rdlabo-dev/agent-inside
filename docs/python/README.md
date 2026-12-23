@@ -1,14 +1,14 @@
 # Quick Start · Python
 
-Use Agent Inside 0.6.0 to find a table, control access and approve a booking change. No API key required.
+Build a booking tool and use it **in your app**, **in chat** and **through MCP**.
 
-## 1. Find a table
+## 1. Create a tool
+
+How much would a table for four cost at $50 per guest? Start with a price estimate. No model or API key required.
 
 ```sh
-python -m pip install agent-inside==0.6.0
+python -m pip install agent-inside
 ```
-
-The wheel supports standard CPython 3.12+ on Linux (glibc 2.17+, x86-64 or arm64), macOS arm64 and Windows x86-64.
 
 Save this as `lookup.py` and run `python lookup.py`.
 
@@ -17,67 +17,79 @@ Save this as `lookup.py` and run `python lookup.py`.
 ```python
 from agent_inside import tool
 
-@tool(enabled=True)
-def tables(guests: int) -> list[str]:
-    """Find tables tonight"""
-    if guests < 1:
-        raise ValueError("Expected a positive guest count")
-    return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
+@tool()
+def quote(guests: int) -> str:
+    """Estimate the booking total."""
+    return f"${guests * 50}"
 
-times = tables(4)
-print(", ".join(times))  # 19:00, 20:00
-print(", ".join(tables(6)))  # 20:00
+print(quote(4))  # $200
 ```
 
-You just called a **tool** like an ordinary function. Four guests have two options. Six can only book at 20:00.
+You should see `$200`. Try two guests for `$100`.
 
 ## 2. Control access with `enabled`
 
-Change `enabled=True` to `enabled=False` and run the file again. You’ll get `PermissionError: Access denied` before the lookup runs.
+Suppose only guests who can change the booking may see this quote. Add a rule that checks the signed-in guest.
 
-To allow signed-in guests, replace the decorator and function signature, keeping the body.
-
-```python
-@tool(enabled=lambda user: user["signed_in"])
-def tables(guests: int, *, context: dict[str, bool]) -> list[str]:
+```diff
+- @tool()
+- def quote(guests: int) -> str:
++ @tool(enabled=lambda guest: guest.can_change)
++ def quote(guests: int, *, context) -> str:
 ```
 
-Keep the tool definition and replace everything from `times =` onward. Here `context` stands in for the signed-in session your app supplies.
+Pass the guest as `context`. For this test, simulate the permission in your file.
 
-```python
-context = {"signed_in": True}
-times = tables(4, context=context)
-print(", ".join(times))  # 19:00, 20:00
+```diff
+- print(quote(4))  # $200
++ from types import SimpleNamespace
++ context = SimpleNamespace(can_change=True)
++ print(quote(4, context=context))  # $200
 ```
 
-Change `"signed_in": True` to `"signed_in": False`. The same request for four guests is denied.
+Run it again. You still get `$200`. Change `True` to `False` and the SDK raises `PermissionError: Access denied` before calling your function.
 
-## 3. Preview a change
+## 3. Add a preview before saving
 
-> Change my 19:00 booking from two guests to four.
+> Change my booking from two guests to four.
 
-Our restaurant has a second tool, `update_booking`. Its `preview` calculates what would change before the app saves anything.
+Turn the estimate into an action. Keep the access check. Give the action a stable `id` and use `preview` to show what will change.
+
+The remaining snippets use your [booking service](approval.md#define-an-action) as `context`. Remove the test context and call from step 2. In this example, `context.quote` returns the offer. `context.change` rechecks access and the approved revision, saves once per action ID and returns a receipt.
+
+```diff
+- @tool(enabled=lambda guest: guest.can_change)
+- def quote(guests: int, *, context) -> str:
+-     """Estimate the booking total."""
+-     return f"${guests * 50}"
++ from typing import Literal, TypedDict
+
++ class Receipt(TypedDict):
++     status: Literal["completed"]
++     text: str
+
++ def preview(guests, *, context):
++     return context.quote(guests)
++ @tool(id="booking.update", enabled=lambda guest: guest.can_change, preview=preview)
++ def update_booking(guests: int, *, context, revision, action_id) -> Receipt:
++     """Change the number of guests on my booking."""
++     return context.change(guests, revision, action_id)
+```
 
 | | Current | Proposed |
 | --- | ---: | ---: |
 | Guests | 2 | 4 |
 | Total | $100 | $200 |
 
-[Open this offer in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py). The status is `pending` and **Writes** is 0.
+## 4. Call the tool directly
 
-Here’s the equivalent call in an app. These excerpts use the [booking example](approval.md). The app supplies the guest’s `context` and scoped `storage` to remember the offer.
+A form already knows the guest count. Pass it to `update_booking` with [storage scoped to the guest](approval.md#thread-storage).
 
 ```python
 result = await update_booking(4, context=context, storage=storage)
 ```
 
-## 4. Approve the offer
-
-Choose **Approve** in Playground. The demo raises the total to $220 just before the SDK checks the offer again.
-
-The tool and its arguments are unchanged. The guest approved $200, so the new price needs a fresh decision. **Writes** is still 0.
-
-In your app, show `result.summary` and `result.changes` for the pending offer, including any warnings and the expiry. Only after the guest chooses **Approve**, send the displayed offer’s ID to the same function.
+While `result.status` is `pending`, display `result.summary`, `result.changes`, any warnings and the expiry. Only after the guest chooses **Approve**, send the displayed offer’s ID.
 
 ```python
 result = await update_booking(
@@ -85,21 +97,35 @@ result = await update_booking(
 )
 ```
 
-If `result.status` is `pending` again, show the new offer and wait for another choice. Use its new `action_id` for that decision. Send `reject` if the guest declines.
+Send `reject` if the guest declines. If you get another `pending` result, display the new offer and wait for a fresh decision with its new `action_id`.
 
-In Playground, choose **Approve $220** to see one write or **Decline** to keep the original booking.
+## 5. Use the tool in chat
 
-## 5. Reuse the lookup (optional)
-
-With the public `tables` from step 1, a [configured chat model](agent.md) and the [MCP adapter](mcp.md), both registrations use the same function.
+With a [configured model](agent.md), the agent gets the party size from the guest’s message.
 
 ```python
 from agent_inside import Agent
-from agent_inside.mcp import create_mcp_server
 
-agent = Agent(model, tools=[tables])
-server = create_mcp_server("restaurant", version="1", tools=[tables],
-                           allowed_hosts=["127.0.0.1:8000"])
+agent = Agent(model, tools=[update_booking], version="booking-v1")
+result = await agent.run("Change my booking to four.", context=context, storage=storage)
 ```
 
-[Tool options](tools.md) · [Approval and storage](approval.md) · [Chat](agent.md) · [MCP](mcp.md)
+[Try it in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py). Choose **Approve** on the `$200` offer. The demo raises the price to `$220` before the SDK rechecks the offer. The tool and arguments stay the same. The guest approved `$200`, so **Writes** stays at 0. Choose **Approve $220** to save once or **Decline** to keep the original booking.
+
+## 6. Expose the tool over MCP
+
+An MCP client supplies the arguments. Your [host app](mcp.md#approve-a-change-in-the-host) supplies scoped storage and asks the guest to decide.
+
+```python
+from agent_inside.mcp import create_mcp_server
+
+server = create_mcp_server(
+    "restaurant", version="booking-v1", tools=[update_booking],
+    storage=storage_for, approve=confirm_booking_change,
+    context=authenticated_guest, allowed_hosts=["example.org"],
+)
+```
+
+`authenticated_guest` resolves the current guest from the request. Your app implements the storage and confirmation callbacks.
+
+[Tool options](tools.md) · [Approval and storage](approval.md) · [Runtime support](../README.md#runtime-support)

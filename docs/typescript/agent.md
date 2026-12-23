@@ -29,7 +29,7 @@ const result = await agent.run('Which times are available for four tonight?')
 if (result.status === 'completed') console.log(result.output)
 ```
 
-Save as `chat.mjs` and run `node chat.mjs` on Node.js 24. The answer should include 19:00 and 20:00.
+Save as `chat.mjs` and run `node chat.mjs`. The answer should include 19:00 and 20:00.
 
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |

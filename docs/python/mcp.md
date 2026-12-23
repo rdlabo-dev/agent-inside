@@ -24,7 +24,7 @@ python -m pip install "agent-inside[mcp]" uvicorn
 
 The factory returns an ASGI app. To reuse a running host, [register tools on its server](#add-tools-to-an-existing-server).
 
-Save this as `restaurant.py` (Python 3.12+). MCP requires an explicit `enabled` setting.
+Save this as `restaurant.py`. MCP requires an explicit `enabled` setting.
 
 ```python
 from agent_inside import tool

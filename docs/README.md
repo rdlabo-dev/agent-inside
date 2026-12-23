@@ -11,7 +11,7 @@
 
 | Goal | What your app supplies | TypeScript | Python |
 | --- | --- | --- | --- |
-| Try a lookup and approve a change | No API key or database | [Quick Start](typescript/README.md) | [Quick Start](python/README.md) |
+| Estimate a price and approve a change | No API key or database | [Quick Start](typescript/README.md) | [Quick Start](python/README.md) |
 | Define and call a tool | Your function, schemas and access check | [Tool](typescript/tools.md) | [Tool](python/tools.md) |
 | Ask a question | A model and the tools it can use | [Agent](typescript/agent.md) | [Agent](python/agent.md) |
 | Connect a provider | A model ID and server-side credentials | [Models](typescript/models.md) | [Models](python/models.md) |
@@ -48,6 +48,11 @@ Pass private services and permissions through [context](guides/context.md). For 
 - [Booking in TypeScript](../test/booking.ts)
 - [Booking in Python](../test/booking.py)
 - [NestJS and PostgreSQL](../examples/typescript/serverless-nestjs/README.md)
+
+## Runtime support
+
+- **TypeScript** examples are tested with Node.js 24.
+- **Python** wheels support standard CPython 3.12+ on Linux (glibc 2.17+, x86-64 or arm64), macOS arm64 and Windows x86-64.
 
 <a id="sdk-reference"></a>
 
