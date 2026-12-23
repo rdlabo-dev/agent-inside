@@ -122,13 +122,14 @@ try {
       if (mode === 'changed') {
         assert.equal(restored.status, 'pending');
         assert.notEqual(restored.actionId, displayedId);
-        await assert.rejects(tools.update({ approve: displayedId, context, storage, version: '1' }), Error);
+        const access = { context, storage, version: '1' };
+        await assert.rejects(tools.update({ actionId: displayedId, action: 'approve', ...access }), Error);
         revision++;
-        const next = await tools.update({ approve: restored.actionId, context, storage, version: '1' });
+        const next = await tools.update({ actionId: restored.actionId, action: 'approve', ...access });
         assert.equal(next.status, 'pending');
         assert.notEqual(next.actionId, restored.actionId);
-        assert.equal((await tools.update.restore(id, { context, storage, version: '1' })).actionId, next.actionId);
-        const declined = await tools.update({ reject: next.actionId, context, storage, version: '1' });
+        assert.equal((await tools.update.restore(id, access)).actionId, next.actionId);
+        const declined = await tools.update({ actionId: next.actionId, action: 'reject', ...access });
         assert.equal(declined.status, 'rejected');
         assert.equal(writes, 0);
       } else {

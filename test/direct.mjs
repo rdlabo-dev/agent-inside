@@ -77,11 +77,14 @@ await assert.rejects(bad({}));
   assert.ok(first.expiresAt >= start + 60_000 && first.expiresAt <= Date.now() + 60_000);
   for (const approvalTimeoutMs of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER, '1000'])
     await assert.rejects(update(proposal, { ...access, approvalTimeoutMs }), /approvalTimeoutMs/);
-  await assert.rejects(update({ approve: first.actionId, ...access, approvalTimeoutMs: 120_000 }), TypeError);
+  await assert.rejects(
+    update({ actionId: first.actionId, action: 'approve', ...access, approvalTimeoutMs: 120_000 }),
+    TypeError,
+  );
   assert.equal((await update.restore(first.threadId, access)).expiresAt, first.expiresAt);
   const events = [];
   const logger = { info: entry => events.push(entry) };
-  const declined = await update({ reject: first.actionId, ...access, logger });
+  const declined = await update({ actionId: first.actionId, action: 'reject', ...access, logger });
   assert.equal(declined.status, 'rejected');
   const nextStart = Date.now();
   const submitted = update(edited, access);
@@ -90,7 +93,7 @@ await assert.rejects(bad({}));
   assert.ok(offer.expiresAt >= nextStart + 900_000 && offer.expiresAt <= Date.now() + 900_000);
   assert.ok(offer.actionId);
   assert.notEqual(offer.actionId, first.actionId);
-  await assert.rejects(update({ approve: first.actionId, ...access }), Error);
+  await assert.rejects(update({ actionId: first.actionId, action: 'approve', ...access }), Error);
   assert.deepEqual(offer.changes.guests, { before: 2, after: 3 });
   const replacement = tool({
     id: 'booking.other',
@@ -100,12 +103,12 @@ await assert.rejects(bad({}));
     preview: () => assert.fail('Rebound action previewed'),
     execute: () => assert.fail('Rebound action executed'),
   });
-  await assert.rejects(replacement({ approve: offer.actionId, ...access }), Error);
+  await assert.rejects(replacement({ actionId: offer.actionId, action: 'approve', ...access }), Error);
   const pending = await update.restore(offer.threadId, access);
   assert.deepEqual(pending, offer);
   assert.equal(pending.actionId, offer.actionId);
   assert.deepEqual(writes, []);
-  const decision = { approve: pending.actionId };
+  const decision = { actionId: pending.actionId, action: 'approve' };
   const other = { ...storage, load: () => undefined, save: () => assert.fail('wrong owner') };
   await assert.rejects(update({ ...decision, context, storage: other }), Error);
   await assert.rejects(update.restore(offer.threadId, { context, storage: other }), Error);
@@ -330,7 +333,7 @@ await assert.rejects(bad({}));
   const offer = await reserve({ day }, { storage, signal });
   assert.equal(offer.status, 'pending');
   assert.deepEqual(writes, []);
-  const done = await reserve({ approve: offer.actionId, storage, signal });
+  const done = await reserve({ actionId: offer.actionId, action: 'approve', storage, signal });
   assert.equal(done.status, 'executed');
   const iso = new Date(day).toISOString();
   assert.deepEqual(writes, [[iso, iso, offer.actionId]]);
@@ -365,15 +368,22 @@ await assert.rejects(bad({}));
   await assert.rejects(update(args), /storage/);
   const first = await update(args, { storage });
   assert.equal(first.changes.price, 200);
-  const decision = { approve: first.actionId, storage };
-  await assert.rejects(update({ approve: first.actionId }, { storage }));
+  const decision = { actionId: first.actionId, action: 'approve', storage };
+  await assert.rejects(update({ actionId: first.actionId, action: 'approve' }, { storage }));
   for (const invalid of [
+    { approve: first.actionId, storage },
+    { actionId: first.actionId, storage },
+    { action: 'approve', storage },
+    { ...decision, action: 'approved' },
+    { ...decision, action: true },
+    Object.defineProperty({ ...decision }, 'actionId', { get: () => assert.fail('getter') }),
     { ...decision, guests: 3 },
     { ...decision, preview: false },
     Object.create(decision),
     Object.defineProperty({ ...decision }, 'reject', { value: first.actionId }),
     {
-      get approve() {
+      actionId: first.actionId,
+      get action() {
         return assert.fail('getter');
       },
       storage,
@@ -382,14 +392,14 @@ await assert.rejects(bad({}));
     await assert.rejects(update(invalid), TypeError);
   assert.equal((await update.restore(first.threadId, { storage })).actionId, first.actionId);
   price = 220;
-  const second = await update({ approve: first.actionId, storage });
+  const second = await update({ actionId: first.actionId, action: 'approve', storage });
   assert.equal(second.changes.price, 220);
   assert.equal(writes, 0);
-  const done = await update({ approve: second.actionId, storage });
+  const done = await update({ actionId: second.actionId, action: 'approve', storage });
   assert.equal(done.status, 'executed');
   assert.equal(writes, 1);
   const again = await update(args, { storage, preview: true });
-  assert.equal((await update({ reject: again.actionId, storage })).status, 'rejected');
+  assert.equal((await update({ actionId: again.actionId, action: 'reject', storage })).status, 'rejected');
   assert.equal(await update(args, { preview: false }), 4);
   const inherited = Object.assign(Object.create({ preview: false }), { storage });
   await assert.rejects(update(args, inherited), /Inherited/);
@@ -401,12 +411,12 @@ await assert.rejects(bad({}));
   const vote = tool({
     id: 'vote',
     description: 'Record a vote',
-    inputSchema: z.object({ approve: z.string(), reject: z.string() }),
+    inputSchema: z.object({ actionId: z.string(), action: z.string() }),
     outputSchema: z.string(),
     preview: changes => ({ revision: '1', summary: 'Vote?', changes }),
     execute: () => assert.fail('Unexpected vote'),
   });
   const storage = { withLock: (_, work) => work(), load: () => undefined, save() {} };
-  const input = { approve: 'A', reject: 'B' };
+  const input = { actionId: 'A', action: 'approve' };
   assert.deepEqual((await vote(input, { storage })).changes, input);
 }

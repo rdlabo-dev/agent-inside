@@ -219,13 +219,13 @@ export type Binding<Model extends string> = {
   ): Promise<unknown>;
 };
 
-export type DecisionInput = { approve: string; reject?: never } | { reject: string; approve?: never };
+export type DecisionInput = { actionId: string; action: 'approve' | 'reject' };
 
 export type Store = { storage: ThreadStorage };
 
 export type Operation =
   | { op: 'run'; question: string }
-  | { op: 'approve' | 'reject'; actionId: string }
+  | { op: DecisionInput['action']; actionId: string }
   | { op: 'restore' }
   | { op: 'propose'; proposal: { name: string; args: unknown } };
 

@@ -159,7 +159,9 @@ async def request():
         "cancelled",
         "lost",
     )
-    run = agent.run(**{"reject" if mode == "decline" else "approve": ids[1]}, context=context, storage=storage)
+    run = agent.run(
+        action_id=ids[1], action="reject" if mode == "decline" else "approve", context=context, storage=storage
+    )
     if mode in ("revoked", "stale"):
         with TestCase().assertRaises(RuntimeError):
             await run

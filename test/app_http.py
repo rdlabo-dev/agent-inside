@@ -119,7 +119,7 @@ async def main():
     # The HTTP body still uses threadId. A second question cannot replace a pending offer.
     assert await post({"threadId": key, "question": "Reserve five"}, 409) == {"error": "thread_conflict"}
     try:
-        await agent.run(approve=offer["actionId"], thread_id=key, storage=store)
+        await agent.run(action_id=offer["actionId"], action="approve", thread_id=key, storage=store)
     except TypeError:
         pass
     else:
@@ -128,7 +128,7 @@ async def main():
     restored = await post(restore)
     for field in ("toolId", "summary", "changes", "warnings", "expiresAt"):
         assert restored[field] == offer[field]
-    decision = {"approve": offer["actionId"]}
+    decision = {"actionId": offer["actionId"], "action": "approve"}
     assert offer["status"] == "pending" and offer["toolId"] == "booking.update"
     assert offer["warnings"] == ["Non-refundable"]
     assert offer["actionId"] and not {"preview", "interrupt", "revision"}.intersection(offer)
@@ -139,12 +139,12 @@ async def main():
     available = 5
     agent = Agent(Model(), tools=[reserve], version="1")
     await post({"approve": offer["actionId"], "reject": offer["actionId"]}, 400)
-    committed = await post({"approve": offer["actionId"]})
+    committed = await post({"actionId": offer["actionId"], "action": "approve"})
     agent = Agent(Model(), tools=[reserve], version="1")
     assert committed["status"] == "executed" and committed["output"] == "Reserved 4" and "actionId" not in committed
     assert offer["actionId"].encode() in await post(restore, stream=True)
     assert (await post(restore))["output"] == "Reserved 4"
-    await post({"reject": offer["actionId"]}, 409)
+    await post({"actionId": offer["actionId"], "action": "reject"}, 409)
     assert writes == [4]
     body = await post({"question": "Reserve five"}, stream=True)
     assert b"event: progress" in body and b"event: result" in body and b"pending" in body
@@ -159,7 +159,7 @@ async def main():
     agent = Agent(Model(), tools=[reserve], version="2")
     offer = await post({"question": "Reserve four"})
     key = offer["threadId"]
-    await post({"approve": offer["actionId"]}, 500)
+    await post({"actionId": offer["actionId"], "action": "approve"}, 500)
     result = await post({"threadId": key, "restore": True})
     assert result["status"] == "outcome_unknown" and "actionStatus" not in result
     assert "Lost reply" not in json.dumps(rows[key])
@@ -167,14 +167,14 @@ async def main():
 
     offer = await reserve(3, context=None, storage=store)
     try:
-        await reserve(approve=offer.action_id, context=None, storage=store)
+        await reserve(action_id=offer.action_id, action="approve", context=None, storage=store)
     except RuntimeError as error:
         assert str(error) == "Lost reply"
     else:
         raise AssertionError("Write failure swallowed")
     assert (await reserve.restore(offer.thread_id, storage=store)).status == "outcome_unknown"
     with TestCase().assertRaises(RuntimeError):
-        await reserve(approve=offer.action_id, context=None, storage=store)
+        await reserve(action_id=offer.action_id, action="approve", context=None, storage=store)
     assert writes == [4, 4, 3]
 
 
@@ -251,7 +251,7 @@ async def cancel_approval(stage):
 
         async def cancelled():
             asyncio.current_task().cancel()
-            await reserve(approve=offer.action_id, context=None, storage=store)
+            await reserve(action_id=offer.action_id, action="approve", context=None, storage=store)
 
         task = asyncio.create_task(cancelled())
         await asyncio.gather(task, return_exceptions=True)
@@ -259,7 +259,7 @@ async def cancel_approval(stage):
         assert await reserve.restore(offer.thread_id, storage=store) == offer
         return
     if stage == "disconnect":
-        body = json.dumps({"approve": offer.action_id})
+        body = json.dumps({"actionId": offer.action_id, "action": "approve"})
         packets = iter([{"type": "http.request", "body": body.encode()}, {"type": "http.disconnect"}])
 
         async def receive():
@@ -274,7 +274,7 @@ async def cancel_approval(stage):
         assert not writes
         assert await reserve.restore(offer.thread_id, storage=store) == offer
         return
-    resume = asyncio.create_task(reserve(approve=offer.action_id, context=None, storage=store))
+    resume = asyncio.create_task(reserve(action_id=offer.action_id, action="approve", context=None, storage=store))
     await asyncio.wait_for(reached.wait(), 2)
     if stage == "claimed":
         # The save can wake before the caller handles CancelledError.

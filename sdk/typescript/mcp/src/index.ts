@@ -97,9 +97,7 @@ export function createMcpServer<C extends object = object>(
               const { actionId, threadId } = offer;
               const approved = await options.approve!({ ...offer, threadId, context });
               if (typeof approved !== 'boolean') throw new TypeError('Expected a host decision');
-              outcome = await action.decide(
-                approved ? { approve: actionId, ...access } : { reject: actionId, ...access },
-              );
+              outcome = await action.decide({ actionId, action: approved ? 'approve' : 'reject', ...access });
               if (outcome.status === 'pending')
                 return {
                   isError: true,

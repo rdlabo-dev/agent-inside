@@ -76,15 +76,13 @@ Set `version` to identify the stored contract. Change it when saved operations t
 
 ## Call an action as a function
 
-Pass raw JSON values using Python parameter names. For a nested Pydantic model, pass the original dictionary so each preview validates the same input once. Use unique string validation aliases. The wrapper reserves `approve`, `reject`, `storage`, `version`, `preview` and `approval_timeout_ms` for host options. It also rejects the former parameters `hash` and `expected_version`. Use a field alias for a matching wire name. Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
+Pass raw JSON values using Python parameter names. For a nested Pydantic model, pass the original dictionary so each preview validates the same input once. Use unique string validation aliases. The wrapper reserves `action`, `action_id`, `storage`, `version`, `preview` and `approval_timeout_ms` for host options. It also rejects the former parameters `approve`, `reject`, `hash` and `expected_version`. Use a field alias for a matching wire name. Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
 
 ```python
 result = await update(4, context=context, storage=storage)
 while result.status == "pending":
-    if await confirm_in_app(result):
-        result = await update(approve=result.action_id, context=context, storage=storage)
-    else:
-        result = await update(reject=result.action_id, context=context, storage=storage)
+    action = "approve" if await confirm_in_app(result) else "reject"
+    result = await update(action_id=result.action_id, action=action, context=context, storage=storage)
 ```
 
 If the price changes, show the new terms and collect a new decision. The function uses its tool ID as the default contract version. If you set `version`, pass the same value on review, decision and `update.restore`.
@@ -115,7 +113,7 @@ To discard an offer and review edits, decline the displayed action ID first. A c
 
 ```python
 if offer.status == "pending":
-    discarded = await update(reject=offer.action_id, context=context, storage=storage)
+    discarded = await update(action_id=offer.action_id, action="reject", context=context, storage=storage)
     if discarded.status != "rejected":
         raise RuntimeError("Restore the original thread")
     offer = await update(form.values()["guests"], context=context, storage=storage)
@@ -150,8 +148,8 @@ For a form, replace `agent.run` with `update` below. In chat, `confirm_in_app` i
 ```python
 result = offer
 while result.status == "pending":
-    approved = await confirm_in_app(result)
-    result = await agent.run(**{"approve" if approved else "reject": result.action_id}, context=context, storage=storage)
+    action = "approve" if await confirm_in_app(result) else "reject"
+    result = await agent.run(action_id=result.action_id, action=action, context=context, storage=storage)
 ```
 
 If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `result.status == "executed"` confirms a saved change.

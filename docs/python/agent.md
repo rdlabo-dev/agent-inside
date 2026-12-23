@@ -82,8 +82,8 @@ For [actions](approval.md#define-an-action), pass authorized context and storage
 ```python
 result = await agent.run(message, context=context, storage=storage)
 if result.status == "pending":
-    approved = await confirm_in_app(result)
-    return await agent.run(**{"approve" if approved else "reject": result.action_id}, context=context, storage=storage)
+    action = "approve" if await confirm_in_app(result) else "reject"
+    return await agent.run(action_id=result.action_id, action=action, context=context, storage=storage)
 ```
 
 Use `agent.run(question, thread_id=thread_id, context=context, storage=storage)` for a follow-up and `await agent.restore(thread_id, context=context, storage=storage)` for recovery.

@@ -69,7 +69,7 @@ async def check() -> None:
     assert_type(restored.expires_at, int | None)
     restored.interrupt  # type: ignore[attr-defined]
     restored.preview  # type: ignore[attr-defined]
-    assert_type(await forms.run(reject="id", storage=storage), Result[None])
+    assert_type(await forms.run(action_id="id", action="reject", storage=storage), Result[None])
     create_mcp_server(
         "app", version="1", tools=[change], allowed_hosts=["localhost"], storage=lambda _: storage, approve=approve
     )

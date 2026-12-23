@@ -127,6 +127,6 @@ const access = { context, storage: storageFor(context), version }
 const result = await tools.update.restore(threadId, access)
 ```
 
-If the offer is pending, show it again. On explicit approval, use `await tools.update({ approve: result.actionId, ...access })`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
+If the offer is pending, show it again. On explicit approval, use `await tools.update({ actionId: result.actionId, action: 'approve', ...access })`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
 
 [TypeScript reference](../reference/@agent-inside.mcp.md#createmcpserver) · [Registration tests](../../test/mcp-read.mjs)

@@ -17,7 +17,7 @@ import type { Access, Read, Reader, Writer, Action } from './types.js';
 
 /**
  * Preview changes by default. Pass scoped storage and approve or reject the displayed action ID.
- * For decisions, pass a single object with approve or reject, storage and any required context.
+ * For decisions, pass `{ actionId, action: 'approve', context, storage }` or set `action` to `'reject'`.
  * Only pass preview: false when the host authorizes immediate execution.
  */
 export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
@@ -136,7 +136,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
         approvalTimeoutMs?: number;
       } = {},
     ) {
-      if (arguments.length === 1 && input && typeof input === 'object' && ('approve' in input || 'reject' in input)) {
+      if (arguments.length === 1 && input && typeof input === 'object' && ('actionId' in input || 'action' in input)) {
         const decision = input as DecisionInput & Store & { version?: string; context?: C; logger?: Logger };
         return standalone(decision.version, decision.logger).decide(decision);
       }
