@@ -181,6 +181,12 @@ expiresAt: number;
 summary: string;
 ```
 
+##### toolId
+
+```ts
+toolId: string;
+```
+
 ##### warnings?
 
 ```ts
@@ -403,12 +409,14 @@ type Result<T = unknown> = object & (
   actionStatus?: never;
   finishReason: "interrupted";
   interrupt: Interrupt;
+  preview: Interrupt;
 }
   | {
   actionId: string;
   actionStatus: "completed" | "declined" | "not_executed";
   finishReason: "completed";
   interrupt?: never;
+  preview?: never;
 }
   | {
   actionId?: never;
@@ -420,6 +428,7 @@ type Result<T = unknown> = object & (
      | "max_steps"
      | "limit";
   interrupt?: never;
+  preview?: never;
 });
 ```
 
@@ -497,7 +506,7 @@ context: C;
 function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ActionOptions<C, T> & object & (T extends Record<string, Read<C>> ? never : unknown)): Direct<C, T>;
 ```
 
-Supply tools, storage and a version to propose changes without a model. Pass `{ name, args }` to `run`.
+Supply tools and a version to propose changes without a model. Pass `{ name, args }` to `run`.
 
 ##### Type Parameters
 
@@ -522,8 +531,8 @@ Supply tools, storage and a version to propose changes without a model. Pass `{ 
 function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ModelOptions & ActionOptions<C, T>): Chat<C, ChatThread<C, T>>;
 ```
 
-Chat with actions by adding a model to the tools, storage and version.
-Open `thread({ id })` and call `resume({ actionId, approved })` for a human decision or `restore()` for recovery.
+Chat with actions. Supply storage here or on each call. Pass the displayed action ID to
+`run({ approve: id })` or `run({ reject: id })`. Use `restore(threadId)` after a lost reply.
 
 ##### Type Parameters
 

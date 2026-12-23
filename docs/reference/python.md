@@ -6,20 +6,29 @@
 
 ### `Agent`
 
-Create a chat agent with a model, or supply actions, storage and a version for model-free proposals.
+Create a chat agent with a model, or supply actions and a version for model-free proposals.
 
 ```text
 Agent(model=None, *, reviewer=None, tools=(), storage=None, version=None, logger=None)
+```
+
+### `async agent.restore`
+
+Read a saved offer or receipt without executing a tool.
+
+```text
+agent.restore(thread_id: str, *, context: Any = None, storage=None)
 ```
 
 ### `async agent.run`
 
 Run one turn with optional prior question and answer pairs. Pass trusted application state in context.
 
+Supply scoped storage for actions. Pass {"approve": result.action_id} or {"reject": result.action_id} for a decision.
 Without a model, pass a dictionary with `name` and `args` in place of the question to propose an action.
 
 ```text
-agent.run(question: str | dict[str, Any], *, context: Any = None, prior: Sequence[tuple[str, str]] | None = None, **options)
+agent.run(question: str | dict[str, Any], *, context: Any = None, storage=None, prior: Sequence[tuple[str, str]] | None = None, **options)
 ```
 
 ### `async agent.handle`
@@ -27,7 +36,7 @@ agent.run(question: str | dict[str, Any], *, context: Any = None, prior: Sequenc
 Serve an ASGI chat request using context from the host.
 
 ```text
-agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
+agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storage=None, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
 ```
 
 ### `agent.thread`
@@ -51,7 +60,7 @@ Interrupt(preview: dict[str, Any], expires_at: int)
 Inspect finish_reason before using output. For outcome_unknown, verify the original operation in your service before retrying.
 
 ```text
-Result(finish_reason: str, text: str | None = None, thread_id: str | None = None, interrupt: Interrupt | None = None, action_id: str | None = None, action_status: str | None = None, total_tokens: int | None = None, output: T | None = None, limit_reason: Literal['request_size', 'token_budget'] | None = None)
+Result(finish_reason: str, text: str | None = None, thread_id: str | None = None, interrupt: Interrupt | None = None, action_id: str | None = None, action_status: str | None = None, total_tokens: int | None = None, output: T | None = None, limit_reason: Literal['request_size', 'token_budget'] | None = None, preview: dict[str, Any] | None = None)
 ```
 
 ### `tool`
@@ -71,7 +80,7 @@ Use the object returned by `agent.thread()`. Chat supports `run`. Actions suppor
 Continue the conversation with the current caller’s context.
 
 ```text
-thread.run(question: str, *, context: Any = None, **options) -> Result[T]
+thread.run(question: str, *, context: Any = None, storage=None, **options) -> Result[T]
 ```
 
 ### `async thread.resume`
@@ -79,7 +88,7 @@ thread.run(question: str, *, context: Any = None, **options) -> Result[T]
 Apply a human decision to the pending action identified by action_id.
 
 ```text
-thread.resume(*, action_id: str, approved: bool, context: Any = None) -> Result[None]
+thread.resume(*, action_id: str, approved: bool, context: Any = None, storage=None) -> Result[None]
 ```
 
 ### `async thread.restore`
@@ -87,7 +96,7 @@ thread.resume(*, action_id: str, approved: bool, context: Any = None) -> Result[
 Restore the saved action. Verify unknown outcomes in your service before retrying.
 
 ```text
-thread.restore(*, context: Any = None) -> Result[None]
+thread.restore(*, context: Any = None, storage=None) -> Result[None]
 ```
 
 ## Keyword options for `agent.run` and `thread.run`

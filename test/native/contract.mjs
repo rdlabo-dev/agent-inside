@@ -64,7 +64,7 @@ const resume = {
   saved: offer.save,
   op: 'resume',
   nextId: 'b',
-  decision: { approved: true, actionId: 'a' },
+  decision: { approved: true, actionId: offer.actionId },
   now: 11,
 };
 const [, claim, execute] = replay(resume, quote, { saved: true, now: 12 });

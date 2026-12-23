@@ -117,24 +117,49 @@ async def edit_draft():
 
     context = SimpleNamespace(can_change=True, current=lambda: (1, 2), change=change)
     options = dict(tools=booking_tools, storage=storage, version="1")
-    actions = Agent(**options)
-    first = await actions.run({"name": "update", "args": edited}, context=context)
-    original = actions.thread(id=first.thread_id)
-    declined = await original.resume(action_id=first.action_id, approved=False, context=context)
+    actions = Agent(tools=booking_tools, version="1")
+    access = dict(context=context, storage=storage)
+    first = await actions.run({"name": "update", "args": edited}, **access)
+    declined = await actions.run({"reject": first.action_id}, **access)
     assert declined.action_status == "declined"
     edited["guests"] = 3
-    offer = await actions.run({"name": "update", "args": edited}, context=context)
+    offer = await actions.run({"name": "update", "args": edited}, **access)
     assert offer.action_id != first.action_id
-    stale = await original.resume(action_id=first.action_id, approved=True, context=context)
+    stale = await actions.run({"approve": first.action_id}, **access)
     assert stale.finish_reason == "thread_conflict"
     assert offer.action_id
-    assert offer.interrupt.preview["changes"]["guests"] == {"before": 2, "after": 3}
+    assert offer.preview["changes"]["guests"] == {"before": 2, "after": 3}
     reopened = Agent(**options).thread(id=offer.thread_id)
-    pending = await reopened.restore(context=context)
+    pending = await actions.restore(offer.thread_id, **access)
     assert pending.action_id == offer.action_id
-    assert pending.interrupt == offer.interrupt and writes == []
+    assert pending.preview == offer.preview and writes == []
+
+    @asynccontextmanager
+    async def other(key):
+        async def load():
+            return None
+
+        yield SimpleNamespace(load=load, save=None)
+
+    decision = {"approve": pending.action_id}
+    assert (await actions.run(decision, context=context, storage=other)).finish_reason == "thread_conflict"
+    assert (await actions.restore(offer.thread_id, context=context, storage=other)).finish_reason == "thread_conflict"
+    for invalid in (
+        actions.run(decision, prior=[], **access),
+        actions.run({**decision, "reject": pending.action_id}, **access),
+        actions.thread(id=offer.thread_id).restore(context=context),
+        actions.run(decision, context=context),
+        Agent(**options).run(decision, **access),
+    ):
+        try:
+            await invalid
+        except (TypeError, ValueError):
+            pass
+        else:
+            raise AssertionError("Invalid approval request")
+    assert not writes
     for _ in range(2):
-        result = await reopened.resume(action_id=pending.action_id, approved=True, context=context)
+        result = await actions.run({"approve": pending.action_id}, **access)
         assert result.action_status == "completed"
         assert result.action_id == offer.action_id
     assert (await reopened.restore(context=context)).action_id == offer.action_id
@@ -315,7 +340,7 @@ async def managed_input():
         raise AssertionError("Opaque input accepted")
     assert not rows
     offer = await agent.run({"name": "reserve", "args": {"party": {"guests": 3}}})
-    assert offer.interrupt.preview["changes"]["guests"] == 3
+    assert offer.preview["changes"]["guests"] == 3
     result = await agent.thread(id=offer.thread_id).resume(action_id=offer.action_id, approved=True)
     assert result.action_status == "completed"
 

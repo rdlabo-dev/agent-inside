@@ -25,6 +25,12 @@ Show the target, changes, warnings and expiry for every thread offer. Offers exp
 
 Use the thread ID to reopen the conversation. Submit the decision with the action ID of **the offer on screen**.
 
+### Upgrading existing integrations
+
+New action IDs are opaque strings (currently 76 characters) containing the thread ID. Use text columns for idempotency keys and receipts, check downstream length limits and keep IDs out of logs. A thread ID or action ID grants no access. Scope storage to the authenticated owner and resource before loading a row. Pass it on each request, or configure it once for an agent dedicated to that scope. Supplying both fails.
+
+Existing `thread.resume` and `thread.restore` calls still work. Use the explicit thread and action ID pair to finish older UUID offers. Upgrade all readers before issuing new IDs to [HTTP clients](http.md).
+
 <a id="when-a-request-is-conditional"></a>
 <a id="when-the-price-changes"></a>
 
@@ -32,7 +38,7 @@ Use the thread ID to reopen the conversation. Submit the decision with the actio
 
 For “Cancel only if I get a full refund”, proceed only if the preview confirms a full refund. Check again in the write transaction.
 
-Suppose the price for four rises from ¥20,000 to ¥22,000 while the guest is deciding.
+Suppose the price for four rises from $200 to $220 while the guest is deciding.
 
 The SDK repeats the preview and compares the revision, summary, changes and warnings. Show the new offer and ask again with its new action ID.
 

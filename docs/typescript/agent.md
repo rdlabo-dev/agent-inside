@@ -79,29 +79,24 @@ The first answer should include 19:00 and 20:00. Only 20:00 fits six.
 | --- | --- |
 | `agent.run` with reads only | No thread, even with storage. Pass question and answer pairs as `prior` for app history. Supplying `prior` to `thread.run` returns `thread_conflict`. |
 | `thread.run` | In memory by default. Configure storage to reopen the conversation later. |
-| `agent.run` with actions available | A new thread on every call, even for a question. |
+| `agent.run` with actions available | A new thread for a new message or form. Decisions and follow-ups reuse the saved thread. |
 
 Reopen with `agent.thread({ id })`. Scope storage to the authenticated owner and resource. Rebuild authorized tools and context for each request. An interrupted model call cannot resume midway.
 
 ## Approval and recovery
 
-Only threads with [actions](approval.md#define-an-action) support these methods. Here `context` identifies the authorized booking.
-
-### async thread.resume()
-
-Submit the user's decision with the action ID of the offer they saw.
+For [actions](approval.md#define-an-action), pass authorized context and storage on each request. Display the complete preview, then send the explicit decision with the ID the person saw. After a lost reply, read the latest saved state with `agent.restore`.
 
 ```ts
-const result = await thread.resume({ actionId, approved }, { context })
+const result = await agent.run(message, { context, storage })
+if (result.preview) {
+  const approved = await confirmInApp(result.preview)
+  const decision = approved ? { approve: result.actionId } : { reject: result.actionId }
+  return agent.run(decision, { context, storage })
+}
 ```
 
-### async thread.restore()
-
-After a lost reply, inspect the last saved state before retrying a change.
-
-```ts
-const result = await thread.restore({ context })
-```
+Use `agent.run({ threadId, question }, { context, storage })` for a follow-up and `agent.restore(threadId, { context, storage })` for recovery.
 
 If the outcome is uncertain, [verify the original receipt](../guides/recovery.md#verify-the-receipt).
 

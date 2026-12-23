@@ -28,6 +28,20 @@ import { bookingTools } from './booking.ts';
 import type { ThreadStorage } from '@agent-inside/core';
 declare const storage: ThreadStorage;
 declare const guest: Parameters<typeof bookingTools.booking>[1]['context'];
+const shared = createAgent({ model, tools: bookingTools, version: '1' });
+const access = { context: guest, storage };
+const pending = await shared.run('Change my booking', access);
+if (pending.preview) {
+  pending.preview.toolId.toUpperCase();
+  shared.run({ approve: pending.actionId }, access);
+  shared.run({ reject: pending.actionId }, access);
+  // @ts-expect-error a decision cannot supply model input
+  shared.run({ approve: pending.actionId }, { ...access, prior: [] });
+  // @ts-expect-error only one decision per request
+  shared.run({ approve: pending.actionId, reject: pending.actionId }, access);
+}
+shared.restore('thread', access);
+shared.handle(request, access);
 const saved = createAgent({ model, tools: bookingTools, storage, version: '1' }).thread();
 const offer = await saved.run('Change my booking', { context: guest });
 if (offer.finishReason === 'interrupted') {

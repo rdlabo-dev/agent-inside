@@ -89,24 +89,25 @@ export function createSession(id, provider) {
   const agent = createAgent({
     model,
     tools: booking ? { ...demo.tools, update: booking.update } : demo.tools,
-    ...(booking || id === 'walkthrough' ? { storage, version: '1' } : {}),
+    ...(booking || id === 'walkthrough' ? { version: '1' } : {}),
   });
   const thread = agent.thread();
+  const access = { context: demo.context, storage: booking || id === 'walkthrough' ? storage : undefined };
   return demoSession(demo, provider, async (question, call) => {
     const trace = { model: [], reviews: [], events: [] };
     turn = { trace, question, ...call, attempt: 0 };
     const start = performance.now();
     if (call.reprice) booking.changePrice();
     const result = call.actionId
-      ? await thread.resume({ actionId: call.actionId, approved: call.approved })
+      ? await agent.run(call.approved ? { approve: call.actionId } : { reject: call.actionId }, access)
       : await thread.run(question, {
-          context: demo.context,
+          ...access,
           tokenBudget: call.exhausted ? 0 : 12000,
           signal: AbortSignal.timeout(limits.timeoutMs),
           onProgress: stage => trace.events.push({ type: stage + '.started' }),
         });
-    if (result.interrupt) {
-      const { summary, changes } = result.interrupt;
+    if (result.preview) {
+      const { summary, changes } = result.preview;
       trace.result = { summary, changes };
       trace.events.push({ type: 'approval.required', name: call.name });
     }

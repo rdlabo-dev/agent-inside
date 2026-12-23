@@ -46,7 +46,7 @@ def now():
 
 
 class Agent[S: _Thread]:
-    """Create a chat agent with a model, or supply actions, storage and a version for model-free proposals."""
+    """Create a chat agent with a model, or supply actions and a version for model-free proposals."""
 
     @overload
     def __init__(
@@ -56,7 +56,7 @@ class Agent[S: _Thread]:
         reviewer: Any = None,
         logger: logging.Logger | None = None,
         tools: _Tools,
-        storage: _Storage,
+        storage: _Storage | None = None,
         version: str,
     ) -> None: ...
     @overload
@@ -78,7 +78,7 @@ class Agent[S: _Thread]:
         reviewer: Any = None,
         logger: logging.Logger | None = None,
         tools: _Tools,
-        storage: _Storage,
+        storage: _Storage | None = None,
         version: str,
     ) -> None: ...
     def __init__(self, model=None, *, reviewer=None, tools=(), storage=None, version=None, logger=None):
@@ -116,8 +116,8 @@ class Agent[S: _Thread]:
         self._catalog = {entry["name"]: entry for entry in json.loads(catalog)}
         if model is None and not self.actions:
             raise ValueError("A model or action is required")
-        if self.actions and (storage is None or not isinstance(version, str) or not version.strip()):
-            raise ValueError("Actions need storage and a version")
+        if self.actions and (not isinstance(version, str) or not version.strip()):
+            raise ValueError("Actions need a version")
         for name, entry in self._catalog.items():
             self.tools[name] = self.tools[entry["source"]]
 
@@ -131,26 +131,65 @@ class Agent[S: _Thread]:
             else fn.outputs.json_schema(mode="serialization"),
         }
 
+    def _store(self, storage):
+        if storage is not None and self.storage is not None:
+            raise ValueError("Supply storage only once")
+        selected = self.storage if storage is None else storage
+        if self.actions and selected is None:
+            raise ValueError("Actions need storage")
+        return selected
+
+    async def restore(self, thread_id: str, *, context: Any = None, storage: _Storage | None = None) -> Result[None]:
+        """Read a saved offer or receipt without executing a tool."""
+        if not self.actions or not thread_id:
+            raise ValueError("Expected an action thread ID")
+        return await _ApprovalThread(self, thread_id).restore(context=context, storage=storage)
+
     async def run(
         self,
         question: str | dict[str, Any],
         *,
         context: Any = None,
+        storage: _Storage | None = None,
         prior: Sequence[tuple[str, str]] | None = None,
         **options: Unpack[_RunOptions[T]],
     ) -> Result[T]:
         """Run one turn with optional prior question and answer pairs. Pass trusted application state in context.
 
+        Supply scoped storage for actions. Pass {"approve": result.action_id} or {"reject": result.action_id} for a decision.
         Without a model, pass a dictionary with `name` and `args` in place of the question to propose an action.
         """
+        if isinstance(question, dict) and ("approve" in question or "reject" in question):
+            from ._turn import Turn
+
+            if not self.actions or len(question) != 1 or options or prior is not None:
+                raise TypeError("Expected one decision")
+            key, action_id = next(iter(question.items()))
+            thread_id = Turn.action_thread(action_id) if isinstance(action_id, str) else None
+            if not thread_id:
+                raise TypeError("Expected an action ID from the displayed offer")
+            return await _ApprovalThread(self, thread_id).resume(
+                action_id=action_id, approved=key == "approve", context=context, storage=storage
+            )
         if self.model is None:
             if not isinstance(question, dict) or set(question) != {"name", "args"} or options or prior is not None:
                 raise TypeError("Expected a direct action with name and args")
-            return await _Thread(self, None)._request({"op": "propose", "proposal": deepcopy(question)}, context)
+            return await _Thread(self, None)._request(
+                {"op": "propose", "proposal": deepcopy(question)}, context, storage=storage
+            )
+        if isinstance(question, dict) and set(question) == {"threadId", "question"}:
+            if not question["threadId"] or prior is not None or not isinstance(question["question"], str):
+                raise TypeError("Expected a thread and question")
+            return await self.thread(id=question["threadId"]).run(
+                question["question"], context=context, storage=storage, **options
+            )
         if not isinstance(question, str):
             raise TypeError("Expected a question")
         if self.actions:
-            return await self.thread()._request({"op": "run", "question": question}, context, prior=prior, **options)
+            return await self.thread()._request(
+                {"op": "run", "question": question}, context, storage=storage, prior=prior, **options
+            )
+        self._store(storage)
         return await self._drive(question, context, None, None, prior=prior, **options)
 
     async def handle(
@@ -160,6 +199,7 @@ class Agent[S: _Thread]:
         send: Any,
         *,
         context: Any = None,
+        storage: _Storage | None = None,
         token_budget: int | None = None,
         instructions: str | None = None,
         ephemeral: dict[str, Any] | None = None,
@@ -173,6 +213,7 @@ class Agent[S: _Thread]:
             receive,
             send,
             context,
+            storage,
             token_budget=token_budget,
             instructions=instructions,
             ephemeral=ephemeral,
@@ -311,7 +352,12 @@ class Agent[S: _Thread]:
             if "interrupt" in cmd:
                 data = cmd["interrupt"]
                 interrupt = Interrupt(data, data.pop("expiresAt"))
-                return Result("interrupted", interrupt=interrupt, action_id=cmd["actionId"])
+                return Result(
+                    "interrupted",
+                    interrupt=interrupt,
+                    preview=dict(data, expiresAt=interrupt.expires_at),
+                    action_id=cmd["actionId"],
+                )
             if "preview" in cmd:
                 call = cmd["preview"]
                 # Direct proposals and resumed approvals validate afresh in this turn.
@@ -443,7 +489,7 @@ class Agent[S: _Thread]:
 
 class _Thread:
     def __init__(self, agent, id):
-        if id is not None and (not agent.storage or not id.strip()):
+        if id is not None and (not isinstance(id, str) or not id.strip()):
             raise ValueError("Cannot reopen thread")
         self.id = str(uuid4()) if id is None else id
         self._agent = agent
@@ -452,11 +498,13 @@ class _Thread:
         self._lock = asyncio.Lock()
 
     @asynccontextmanager
-    async def _row(self):
-        if self._agent.storage:
-            async with self._agent.storage(self.id) as row:
+    async def _row(self, storage):
+        if storage is not None:
+            async with storage(self.id) as row:
                 yield await row.load(), row.save
         else:
+            if not self._fresh and self._memory is None:
+                raise ValueError("Cannot reopen thread without storage")
 
             async def save(value):
                 self._memory = value
@@ -464,8 +512,8 @@ class _Thread:
             async with self._lock:
                 yield self._memory, save
 
-    async def _request(self, operation, context, *, approval=None, **controls):
-        async with self._row() as (saved, write):
+    async def _request(self, operation, context, *, approval=None, storage=None, **controls):
+        async with self._row(self._agent._store(storage)) as (saved, write):
 
             async def save(value, *, claiming=False):
                 if claiming:
@@ -495,19 +543,23 @@ class _Thread:
 
 
 class Thread(_Thread):
-    async def run(self, question: str, *, context: Any = None, **options: Unpack[_RunOptions[T]]) -> Result[T]:
+    async def run(
+        self, question: str, *, context: Any = None, storage: _Storage | None = None, **options: Unpack[_RunOptions[T]]
+    ) -> Result[T]:
         """Continue the conversation with the current caller’s context."""
         if "prior" in options:
             return Result("thread_conflict")
-        return await self._request({"op": "run", "question": question}, context, **options)
+        return await self._request({"op": "run", "question": question}, context, storage=storage, **options)
 
 
 class _ApprovalThread(_Thread):
-    async def resume(self, *, action_id: str, approved: bool, context: Any = None) -> Result[None]:
+    async def resume(
+        self, *, action_id: str, approved: bool, context: Any = None, storage: _Storage | None = None
+    ) -> Result[None]:
         """Apply a human decision to the pending action identified by action_id."""
         operation = {"op": "resume", "decision": {"actionId": action_id, "approved": approved}}
         if approved is not True:
-            return await self._request(operation, context)
+            return await self._request(operation, context, storage=storage)
 
         # Deliver cancellation requested by a synchronous approval callback before dispatch.
         await asyncio.sleep(0)
@@ -515,7 +567,7 @@ class _ApprovalThread(_Thread):
         caller = asyncio.current_task()
         baseline = caller.cancelling()
         approval = _Approval(lambda: caller.cancelling() > baseline)
-        task = asyncio.create_task(self._request(operation, context, approval=approval))
+        task = asyncio.create_task(self._request(operation, context, storage=storage, approval=approval))
         try:
             return await asyncio.shield(task)
         except asyncio.CancelledError:
@@ -530,9 +582,9 @@ class _ApprovalThread(_Thread):
                 task.result()
             raise
 
-    async def restore(self, *, context: Any = None) -> Result[None]:
+    async def restore(self, *, context: Any = None, storage: _Storage | None = None) -> Result[None]:
         """Restore the saved action. Verify unknown outcomes in your service before retrying."""
-        return await self._request({"op": "restore"}, context)
+        return await self._request({"op": "restore"}, context, storage=storage)
 
 
 class _ActionThread(Thread, _ApprovalThread):
