@@ -70,6 +70,12 @@ test('MCP can show Walkthrough with a live provider without sending requests or 
     .getByRole('log')
     .getByText(/12 red bottles/)
     .waitFor();
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const stock = inspector.getByRole('group', { name: 'stock', exact: true });
+  await stock.getByText('Check stock', { exact: true }).waitFor();
+  await stock.getByText('sku · string').waitFor();
+  await stock.getByText('count · integer').waitFor();
+  await inspector.getByRole('group', { name: 'estimate', exact: true }).getByText('available · integer').waitFor();
   await page.getByText(/Other demos use OpenRouter/).waitFor();
   await page.getByText('Reserve', { exact: true }).last().click();
   await page

@@ -2,13 +2,14 @@
   @if (ui.guide()) {
     <a [href]="ui.guide()" class="underline underline-offset-4">← {{ t('Docs') }}</a>
   } @else { <strong>Agent Inside</strong> }
+  <span class="flex items-center gap-3 max-[1040px]:hidden"><span class="slash" aria-hidden="true">/</span>Playground</span>
   @if (ui.languages.length > 1) {
     <select class="ui-language" [attr.aria-label]="t('Interface language')" #locale (change)="ui.select(locale.value)">
       @for (lang of ui.languages; track lang.code) {
         <option [value]="lang.code" [selected]="lang.code === ui.locale()">{{ lang.name }}</option>
       }
     </select>
-  }<span class="max-[1040px]:hidden"><span class="slash">/</span> Playground</span>
+  }
   <mat-select class="language" panelClass="picker-menu" aria-label="{{ t('Code language') }}"
     [disabled]="busy()" [value]="language()" (selectionChange)="language.set($event.value)">
     <mat-option value="ts">TypeScript</mat-option>
