@@ -27,7 +27,11 @@ const context = {
     return { status: 'completed', text: 'Done' };
   },
 };
+const otherRows = new Map();
+const other = { ...context };
+let caller = context;
 function scopedStorage(host) {
+  if (host === other) return { ...storage, load: id => otherRows.get(id), save: (id, data) => otherRows.set(id, data) };
   assert.equal(host, context);
   return storage;
 }
@@ -69,7 +73,7 @@ try {
     new StreamableHTTPClientTransport(url, {
       fetch(url, init) {
         abort = new AbortController();
-        return app.handle(new Request(url, { ...init, signal: abort.signal }), { context });
+        return app.handle(new Request(url, { ...init, signal: abort.signal }), { context: caller });
       },
     }),
   );
@@ -93,7 +97,7 @@ try {
     assert.equal(calls, before + 1);
     assert.deepEqual(
       logs.filter(e => e.event === 'turn').map(e => e.operation),
-      ['propose', 'resume'],
+      ['propose', mode === 'decline' ? 'reject' : 'approve'],
     );
     assert.equal(logs.filter(e => e.event === 'execute').length, Number(mode === 'approve' || mode === 'lost'));
     const last = logs.at(-1);
@@ -137,6 +141,15 @@ try {
     }
   }
   assert.equal(writes, 2);
+  caller = other;
+  mode = 'decline';
+  assert.equal((await call()).structuredContent.status, 'declined');
+  assert.ok(otherRows.has(id) && !rows.has(id));
+  assert.equal(
+    (await createAgent({ tools, version: '1' }).restore(id, { context, storage })).finishReason,
+    'thread_conflict',
+  );
+  caller = context;
   mode = 'immediate';
   context.approval = { revision: String(revision), actionId: displayedId };
   const before = calls;

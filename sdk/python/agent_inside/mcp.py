@@ -86,6 +86,8 @@ def register_tools(
     actions = {key for key, fn in catalog.items() if hasattr(fn, "_prepare")}
     if type(preview) is not bool or (not preview and approve is not None):
         raise ValueError("Expected boolean preview and approval only for previews")
+    if storage is not None and not callable(storage):
+        raise TypeError("Expected an MCP storage factory")
     if actions and ((preview and not callable(approve)) or storage is None):
         raise ValueError("MCP actions need storage and host approval")
     agent = Agent(tools=tools, version=server.version, logger=logger) if actions else None

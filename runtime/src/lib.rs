@@ -48,11 +48,7 @@ impl Turn {
     }
 
     pub fn catalog(input: &str) -> Option<String> {
-        catalog::catalog(input, false)
-    }
-
-    pub fn direct_catalog(input: &str) -> Option<String> {
-        catalog::catalog(input, true)
+        catalog::catalog(input)
     }
 
     // Bindings retain the answer count before projecting the first answer.

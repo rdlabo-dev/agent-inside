@@ -37,12 +37,12 @@ async def main():
     revision = 1
 
     @asynccontextmanager
-    async def storage(key):
+    async def storage(key, records=rows):
         async def load():
-            return rows.get(key)
+            return records.get(key)
 
         async def save(data):
-            rows[key] = data
+            records[key] = data
 
         yield SimpleNamespace(load=load, save=save)
 
@@ -65,21 +65,35 @@ async def main():
         assert not hasattr(offer, "interrupt") and not hasattr(offer, "revision")
         displayed.append(offer.action_id)
         calls.append(offer.thread_id)
-        assert context is guest and offer.changes["guests"]["after"] == 4
+        assert context is caller and offer.changes["guests"]["after"] == 4
         if mode == "changed":
             revision += 1
         if mode == "revoked":
             guest.can_change = False
         return mode != "decline"
 
+    other_rows = {}
+    other = SimpleNamespace(can_change=True, current=guest.current)
+    caller = guest
+
     def context(request):
         assert request.user.access_token.subject == "guest"
-        return guest
+        return caller
 
     def scoped_storage(host):
+        if host is other:
+            return lambda key: storage(key, other_rows)
         assert host is guest
         return storage
 
+    try:
+        create_mcp_server(
+            "venue", tools=booking_tools, version="1", storage={}, approve=approve, allowed_hosts=["demo.test"]
+        )
+    except TypeError as error:
+        assert "storage" in str(error)
+    else:
+        raise AssertionError("Invalid storage accepted at registration")
     options = dict(tools=booking_tools, storage=scoped_storage, version="1")
     logs = []
 
@@ -125,7 +139,10 @@ async def main():
                 prior_writes = len(writes)
                 result = await client.call_tool("update", {"guests": 4})
                 assert len(calls) == before + 1
-                assert [e["operation"] for e in logs if e["event"] == "turn"] == ["propose", "resume"]
+                assert [e["operation"] for e in logs if e["event"] == "turn"] == [
+                    "propose",
+                    "reject" if mode == "decline" else "approve",
+                ]
                 assert sum(e["event"] == "execute" for e in logs) == int(mode in ("approve", "lost"))
                 assert logs[-1].get("actionStatus") == {"approve": "completed", "decline": "declined"}.get(mode)
                 if mode == "changed":
@@ -157,6 +174,12 @@ async def main():
                         confirmed = await thread.run({"approve": restored.action_id}, context=guest, storage=storage)
                         assert confirmed.action_status == "completed" and writes == [restored.action_id]
             assert len(writes) == 3
+            caller = other
+            mode = "decline"
+            result = await client.call_tool("update", {"guests": 4})
+            assert result.structured_content["status"] == "declined"
+            assert calls[-1] in other_rows and calls[-1] not in rows
+            assert (await thread.restore(calls[-1], context=guest, storage=storage)).finish_reason == "thread_conflict"
 
     mode = "immediate"
     guest.approval = SimpleNamespace(revision=str(revision), action_id=displayed[-1])

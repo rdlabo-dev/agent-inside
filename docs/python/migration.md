@@ -6,6 +6,8 @@ Remove `storage` from agent construction. Pass it to `run`, `handle` and `restor
 
 Finish pending UUID approvals before upgrading or request fresh offers. Send only `approve` or `reject` with the displayed action ID. The old three-field HTTP decision is rejected. MCP approval callbacks receive the pending result directly with the trusted context.
 
+Turn logs now record `approve` or `reject` for a decision. Update filters that previously matched `resume`.
+
 ## Separate estimates from approval
 
 Replace `preview_in_chat` with `preview`. For price questions, register a read that shares the pricing function and returns only public fields. Check its access independently. Include it in MCP only if those clients should see it.

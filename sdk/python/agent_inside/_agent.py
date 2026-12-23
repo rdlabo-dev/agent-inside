@@ -82,8 +82,7 @@ class Agent:
                 self.actions[name] = fn
                 fact["action"] = True
             facts.append(fact)
-        build = Turn.direct_catalog if model is None else Turn.catalog
-        catalog = build(json.dumps(facts))
+        catalog = Turn.catalog(json.dumps(facts))
         if not catalog:
             raise ValueError("Duplicate tool name")
         self._catalog = {entry["name"]: entry for entry in json.loads(catalog)}
@@ -131,9 +130,7 @@ class Agent:
             thread_id = Turn.action_thread(action_id) if isinstance(action_id, str) else None
             if not thread_id:
                 raise TypeError("Expected an action ID from the displayed offer")
-            return await self._decide(
-                thread_id, action_id=action_id, approved=key == "approve", context=context, storage=storage
-            )
+            return await self._request(thread_id, {"op": key, "actionId": action_id}, context, storage=storage)
         if self.model is None:
             preview = options.pop("preview", True)
             timeout = options.pop("approval_timeout_ms", None)
@@ -329,8 +326,8 @@ class Agent:
                 await save(cmd["save"])
             if "empty" in cmd:
                 return Result("completed")
-            if "interrupt" in cmd:
-                data = cmd["interrupt"]
+            if "pending" in cmd:
+                data = cmd["pending"]
                 return Result(
                     "pending",
                     tool_id=data["toolId"],
@@ -477,7 +474,7 @@ class Agent:
     async def _request(self, thread_id, operation, context, *, storage, approval=None, **controls):
         if storage is None:
             raise ValueError("A saved thread needs storage")
-        if approval is None and controls.get("preview") is False and self.actions:
+        if approval is None and (operation["op"] == "approve" or (controls.get("preview") is False and self.actions)):
             return await self._protected(thread_id, operation, context, storage, **controls)
         if thread_id is not None and (not isinstance(thread_id, str) or not thread_id.strip()):
             raise ValueError("Cannot reopen thread")
@@ -510,13 +507,6 @@ class Agent:
             }
             result = await self._drive(operation.get("question"), context, opening, save, **controls)
             return result if fresh else replace(result, thread_id=key)
-
-    async def _decide(self, thread_id, *, action_id, approved, context, storage):
-        operation = {"op": "resume", "decision": {"actionId": action_id, "approved": approved}}
-        if approved is not True:
-            return await self._request(thread_id, operation, context, storage=storage)
-
-        return await self._protected(thread_id, operation, context, storage)
 
     async def _protected(self, thread_id, operation, context, storage, **controls):
         # Deliver cancellation requested by a synchronous approval callback before dispatch.

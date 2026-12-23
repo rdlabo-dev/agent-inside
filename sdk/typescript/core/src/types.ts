@@ -218,16 +218,13 @@ export type Question = string | { threadId: string; question: string };
 
 export type Store = { storage: ThreadStorage };
 
-export type Decision = { actionId: string; approved: boolean };
-
 export type Operation =
   | { op: 'run'; question: string }
-  | { op: 'resume'; decision: Decision }
+  | { op: 'approve' | 'reject'; actionId: string }
   | { op: 'restore' }
   | { op: 'propose'; proposal: { name: string; args: unknown } };
 
-export type ChatRequest =
-  { question: string; threadId?: string } | { threadId: string; restore: true } | ({ threadId: string } & Decision);
+export type ChatRequest = { question: string; threadId?: string } | { threadId: string; restore: true } | DecisionInput;
 
 type ApprovalTiming = {
   /** Only a trusted host can explicitly skip approval for this operation. */
@@ -263,7 +260,7 @@ export type Command =
   | { prepare: Call }
   | { claim: true }
   | { execute: Call; revision: string | null; actionId: string }
-  | { interrupt: Offer; actionId: string }
+  | { pending: Offer; actionId: string }
   | { empty: true }
   | Inference
   | { read: Call }

@@ -29,10 +29,11 @@ export function createAgent<C extends object = object, T extends Tools<C> = Tool
 
 export function createAgent<C extends object = object>(options: AgentOptions<C> | ActionOptions<C>) {
   const model = 'model' in options ? options.model : undefined;
+  // Never silently discard a host's review provider or storage, including class members.
   if ('decide' in options || (model && 'decide' in model)) throw new TypeError('Use reviewer instead of decide');
   if ('storage' in options) throw new TypeError('Pass storage on each request');
-  const { direct, run, handle, restore, hasActions } = runtime(options);
+  const { run, handle, restore, hasActions } = runtime(options);
   if (model === undefined && !hasActions) throw new TypeError('A model or action is required');
   if (options.version === undefined) return { run, handle };
-  return { run: model === undefined ? direct : run, handle, restore };
+  return { run, handle, restore };
 }

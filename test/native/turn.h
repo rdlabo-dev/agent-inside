@@ -9,7 +9,6 @@ const char *turn_step(Turn *turn, const char *data, size_t length);
 _Bool turn_allows(size_t question, size_t request, double used, double budget);
 // Catalog takes an array of tool facts. Null means malformed input or a name collision.
 const char *turn_catalog(Turn *turn, const char *data, size_t length);
-const char *turn_direct_catalog(Turn *turn, const char *data, size_t length);
 const char *turn_review_choice(Turn *turn, const char *data, size_t length);
 size_t turn_body_limit(void);
 const char *turn_chat_request(Turn *turn, const char *data, size_t length, _Bool model, _Bool storage, _Bool actions);

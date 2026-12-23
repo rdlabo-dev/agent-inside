@@ -1,4 +1,4 @@
-import { runtime, previewOption } from './runtime.js';
+import { runtime, previewOption, checkOptions } from './runtime.js';
 import { observe } from './log.js';
 import type {
   Logger,
@@ -47,7 +47,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
   const keys = ['id', 'description', 'outputSchema', 'inputSchema', 'enabled', 'execute'];
   if (writing) keys.push('preview');
   if ('direct' in options) throw new TypeError('Unsupported tool option');
-  if (Object.keys(options).some(key => !keys.includes(key))) throw new TypeError('Unsupported tool option');
+  checkOptions(options, keys);
   const allowed = (context: C) =>
     enabled === undefined || (typeof enabled === 'function' ? enabled(context) : enabled) === true;
   const schema = options.inputSchema;
@@ -124,20 +124,15 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       input: unknown,
       options: { context?: C; logger?: Logger; signal?: AbortSignal; storage?: ThreadStorage; preview?: boolean } = {},
     ) {
-      if (
-        'hash' in options ||
-        Reflect.ownKeys(options).some(
-          key => !['context', 'logger', 'signal', 'storage', 'preview'].includes(String(key)),
-        )
-      )
-        throw new TypeError('Unknown action option');
+      if ('hash' in options) throw new TypeError('Unknown action option');
+      checkOptions(options, ['context', 'logger', 'signal', 'storage', 'preview']);
       const { storage, signal, logger } = options;
       const context = options.context as C;
       const show = previewOption(options);
       authorize(context);
       if (show) {
         if (!storage) throw new TypeError('A preview needs storage');
-        return standalone(logger).direct({ name: 'action', args: input }, { context, storage, signal });
+        return standalone(logger).run({ name: 'action', args: input }, { context, storage, signal });
       }
       return observe(options.logger, 'execute', action.id, async () => {
         options.signal?.throwIfAborted();
@@ -152,7 +147,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
 
     async function decide(input: DecisionInput, ...options: RunAccess<C, Cancellation & Store>) {
       if ('name' in input) throw new TypeError('Expected a decision');
-      return standalone().direct(input, ...options);
+      return standalone().run(input, ...options);
     }
 
     async function restore(threadId: string, ...options: RunAccess<C, Store>) {

@@ -3,7 +3,7 @@ import { loadTurn } from '#turn';
 import { handlers } from './handlers.js';
 import type { Read, Action, Tools, ModelTool } from './types.js';
 
-export function indexTools<C>(tools: Tools<C>, direct: boolean) {
+export function indexTools<C>(tools: Tools<C>) {
   const catalog = new Map<string, ModelTool & { tool: Read<C> | Action<C> }>();
   const actions = new Map<string, Action<C>>();
   const registered = new Map(Object.entries(tools));
@@ -14,16 +14,16 @@ export function indexTools<C>(tools: Tools<C>, direct: boolean) {
       ids.add(tool.id);
     }
     if (handlers in tool) actions.set(name, tool);
-    return { name, description: direct ? undefined : tool.description, action: actions.has(name) };
+    return { name, description: tool.description, action: actions.has(name) };
   });
   const Turn = loadTurn();
-  const entries = (direct ? Turn.direct_catalog : Turn.catalog)(JSON.stringify(facts));
+  const entries = Turn.catalog(JSON.stringify(facts));
   if (!entries) throw new TypeError('Duplicate tool name');
-  for (const { name, source, description = '' } of JSON.parse(entries)) {
-    const tool = registered.get(source)!;
+  for (const { name, description } of JSON.parse(entries)) {
+    const tool = registered.get(name)!;
     catalog.set(name, {
       tool,
-      read: !actions.has(source),
+      read: !actions.has(name),
       description,
       inputSchema: tool.inputSchema,
       outputSchema: () => jsonSchema(tool.outputSchema, 'output'),

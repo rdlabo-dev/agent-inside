@@ -10,7 +10,7 @@ assert.deepEqual(
   catalog.map(t => t.name),
   ['book', 'preview_book'],
 );
-assert.equal(catalog[1].source, 'preview_book');
+assert.ok(catalog[0].description.includes(tools[0].description));
 assert.equal(Turn.catalog(JSON.stringify([...tools, { name: 'preview_book' }])), undefined);
 assert.equal(Turn.usage(2, 3), 5);
 assert.equal(Turn.usage(undefined, 1), undefined);
@@ -57,21 +57,21 @@ const quote = { terms: { revision: 'r', summary: '変更 🪑', changes: { seats
 const [, review, preview, offer] = replay(open, { calls: [call] }, 'accept', quote);
 assert.deepEqual(review.proposal, call);
 assert.deepEqual(preview.preview, call);
-assert.equal(offer.interrupt.summary, quote.terms.summary);
-const resume = {
+assert.equal(offer.pending.summary, quote.terms.summary);
+const approval = {
   ...open,
   fresh: false,
   saved: offer.save,
-  op: 'resume',
+  op: 'approve',
   nextId: crypto.randomUUID(),
-  decision: { approved: true, actionId: offer.actionId },
+  actionId: offer.actionId,
   now: 11,
 };
-const [, claim, execute] = replay(resume, quote, { saved: true, now: 12 });
+const [, claim, execute] = replay(approval, quote, { saved: true, now: 12 });
 assert.ok(claim.claim && claim.save && !claim.execute);
 assert.deepEqual(execute.execute, call);
-assert.equal(replay(resume, quote, { saved: false, now: 12 }).at(-1).stop, 'thread_conflict');
-const retry = { ...resume, saved: claim.save };
+assert.equal(replay(approval, quote, { saved: false, now: 12 }).at(-1).stop, 'thread_conflict');
+const retry = { ...approval, saved: claim.save };
 assert.deepEqual(replay(retry), [{ stop: 'thread_conflict' }]);
 assert.deepEqual(replay({ ...retry, op: 'restore' }), [{ stop: 'outcome_unknown' }]);
 

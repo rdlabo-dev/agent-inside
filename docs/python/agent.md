@@ -93,6 +93,6 @@ If the outcome is uncertain, [verify the original receipt](../guides/recovery.md
 
 ## async agent.handle()
 
-`await agent.handle(scope, receive, send, context=context, storage=storage)` serves an ASGI request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Without a model, the endpoint can resume or restore saved actions. Questions return `thread_conflict` (HTTP 409 for JSON).
+`await agent.handle(scope, receive, send, context=context, storage=storage)` serves an ASGI request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Without a model, the endpoint can accept decisions or restore saved actions. Questions return `thread_conflict` (HTTP 409 for JSON).
 
 [Python reference](../reference/python.md#agent) · [Context and history](../guides/context.md) · [Files and typed replies](inputs.md)

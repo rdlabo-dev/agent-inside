@@ -51,14 +51,7 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
     json.end().ok()?;
     let decision = body.len() == 1 && (body.contains_key("approve") || body.contains_key("reject"));
     if decision {
-        let approved = body.contains_key("approve");
-        let action = body.remove(if approved { "approve" } else { "reject" })?;
-        body.insert(
-            "threadId".into(),
-            Value::from(action_thread(action.as_str()?)?),
-        );
-        body.insert("actionId".into(), action);
-        body.insert("approved".into(), Value::Bool(approved));
+        action_thread(body.values().next()?.as_str()?)?;
     }
     let thread = match body.get("threadId") {
         Some(value) if !uuid(value.as_str()?) => return None,
@@ -87,7 +80,7 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
     } else {
         actions
     };
-    if !supported || (thread && !storage) {
+    if !supported || ((thread || decision) && !storage) {
         return Some(r#"{"finishReason":"thread_conflict","text":null}"#.into());
     }
     Some(Value::Object(body).to_string())

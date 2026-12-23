@@ -5,6 +5,13 @@ import { tables, calls } from './tools.ts';
 
 // An obsolete review override must never silently select a different provider.
 assert.throws(() => createAgent({ model: {}, async decide() {} }), /reviewer/);
+class Config {
+  model = {};
+  async decide() {}
+}
+assert.throws(() => createAgent(new Config()), /reviewer/);
+assert.throws(() => createAgent(Object.create({ model: {}, storage: {} })), /storage/);
+await assert.rejects(createAgent({ model: {} }).run('Look', Object.create({ images: [] })), /files/);
 assert.throws(() => createAgent({ model: { async decide() {} } }), /reviewer/);
 
 const files = [

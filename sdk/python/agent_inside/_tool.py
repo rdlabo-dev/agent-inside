@@ -21,7 +21,7 @@ def _canonical(value, *, raw=False):
     if not raw and (type(value) in (date, datetime) or (type(value) is Decimal and value.is_finite())):
         return value
     if not raw and isinstance(value, BaseModel):
-        # Managed calls persist the original JSON and reconstruct the validated model on resume.
+        # Managed calls persist the original JSON and reconstruct the validated model on approval.
         return deepcopy(value)
     if type(value) is float and not math.isfinite(value):
         raise TypeError("Expected finite JSON input")
@@ -115,8 +115,8 @@ def tool(*, id=None, enabled=None, preview=None):
                 raise TypeError("Missing required context")
             return kwargs.pop("context", default)
 
-        def arguments(args, *, direct=False):
-            data = inputs.model_validate(args, by_name=True, by_alias=False) if direct else inputs.model_validate(args)
+        def arguments(args, *, by_name=False):
+            data = inputs.model_validate(args, by_name=True, by_alias=False) if by_name else inputs.model_validate(args)
             return {name: getattr(data, name) for name in fields}
 
         def execute(values, context):
@@ -167,7 +167,7 @@ def tool(*, id=None, enabled=None, preview=None):
                 if not show:
                     if requires_approval:
                         raise TypeError("This action requires approval. Use Agent.run")
-                    values = arguments(sig.bind_partial(*args, **kwargs).arguments, direct=True)
+                    values = arguments(sig.bind_partial(*args, **kwargs).arguments, by_name=True)
                     return await observe(logger, "execute", fn.__name__, resolve(execute(values, context)))
                 if storage is None:
                     raise TypeError("A preview needs storage")
@@ -203,7 +203,7 @@ def tool(*, id=None, enabled=None, preview=None):
         def call(*args, **kwargs):
             context = direct_context(kwargs)
             bound = sig.bind_partial(*args, **kwargs)
-            return execute(arguments(bound.arguments, direct=True), context)
+            return execute(arguments(bound.arguments, by_name=True), context)
 
         async def invoke(args, context):
             result = await resolve(execute(arguments(args), context))
