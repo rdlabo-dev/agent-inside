@@ -28,7 +28,8 @@ def render(obj, prefix=""):
             if member.is_attribute:
                 print(f"- `{name}: {member.annotation}`")
     elif obj.kind != griffe.Kind.TYPE_ALIAS:
-        print(f"```text\n{prefix}{signature(obj)}\n```")
+        if declaration := signature(obj):
+            print(f"```text\n{prefix}{declaration}\n```")
 
 
 def methods(cls, prefix):
@@ -42,7 +43,7 @@ for name in package.exports:
     obj = package[name]
     render(obj)
     if obj.is_class:
-        methods(obj, f"{name.lower()}.")
+        methods(obj, "storage." if name == "ThreadStorage" else f"{name.lower()}.")
 
 print("\n## Keyword options for `agent.run`\n\n```python")
 for name, field in package["_types._RunOptions"].members.items():

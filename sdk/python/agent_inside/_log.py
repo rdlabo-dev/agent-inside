@@ -78,7 +78,7 @@ def finish(logger, start, operation, result, total):
     if isinstance(result, _Stop):
         reason, detail = result.reason, result.limit_reason
     else:
-        status = result.status if result else "completed"
+        status = result.status if result and result.status else "completed"
         action = RECEIPT_STATUS.get(status)
         reason = "completed" if action else status
     level = logging.INFO if reason in ("completed", "pending") else logging.WARNING

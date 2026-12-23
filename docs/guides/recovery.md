@@ -44,7 +44,11 @@ const result = await agent.restore(threadId, { context, storage })
 result = await agent.restore(thread_id, context=context, storage=storage)
 ```
 
-Restore returns the latest state of that thread. Match the receipt to the action ID you submitted before showing success. If a reply containing a new offer was lost, display the restored preview and ask again. Never apply the old decision to the new ID.
+Chat restore returns the latest saved result together with `history`. This is a [bounded conversation](context.md), typically at most 16 KiB, plus the question for a pending or unresolved change. A receipt can outlive its question. Imported `prior`, attachments, tool traces and private revisions are not separate messages. If a structured answer was saved, its restored output is text. Keep a separate archive if you need every message.
+
+A standalone tool restores only its operation. It returns `null` or `None` when there is no current operation.
+
+Match the receipt to the action ID you submitted before showing success. If a reply containing a new offer was lost, display the restored preview and ask again. Never apply the old decision to the new ID.
 
 | Result | What to do |
 | --- | --- |
@@ -52,7 +56,8 @@ Restore returns the latest state of that thread. Match the receipt to the action
 | `executed` | Show confirmation and reload the record. Retry only the read if it fails. |
 | `rejected` or `not_executed` | Tell the guest the change was not made. |
 | `outcome_unknown` | Keep the operation blocked and resolve it with the original service. |
-| `null` or `None` | This thread has no current offer or receipt. |
+| `completed` | Show the saved answer once. It is already in the conversation. |
+| `status` is `null` or `None` | Show the retained history. The offer expired or the latest reply was too large to retain. |
 | Exception with `thread_conflict` in the log | Check the owner, authorized tools and contract version before reopening. |
 
 ## Verify the receipt

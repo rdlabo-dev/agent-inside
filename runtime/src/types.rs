@@ -18,6 +18,9 @@ pub(super) enum Phase {
         text: String,
         repaired: bool,
     },
+    Compress {
+        covered: usize,
+    },
     Start,
     Generate,
     AnswerOnly,
@@ -98,6 +101,29 @@ pub(super) struct Row {
     pub(super) history: Vec<[String; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) action: Option<Action>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) compression: Option<Compression>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Notes {
+    pub(super) summary: String,
+    pub(super) goals: Vec<Goal>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Goal {
+    pub(super) goal: String,
+    pub(super) constraints: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Compression {
+    // Number of original pairs still available to restore but already summarized.
+    pub(super) covered: usize,
+    pub(super) notes: Value,
 }
 
 #[derive(Deserialize)]

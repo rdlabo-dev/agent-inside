@@ -1,9 +1,8 @@
 import importlib
 import json
-from contextlib import asynccontextmanager
 from time import perf_counter
 
-from agent_inside import Agent, AgentError
+from agent_inside import Agent, AgentError, memory_storage
 
 
 class Session:
@@ -12,7 +11,7 @@ class Session:
         self.infer = infer
         module = importlib.import_module(source)
         self.tools = module.tools
-        self.snapshot = None
+        self.store = memory_storage()
         self.booking = module.Booking() if source == "tables" and infer is None else None
         chat_tools = self.tools
         if self.booking:
@@ -21,16 +20,6 @@ class Session:
 
         self.agent = Agent(self, logger=self, tools=chat_tools, version="1")
         self.thread_id = None
-
-    @asynccontextmanager
-    async def store(self, key):
-        yield self
-
-    async def load(self):
-        return self.snapshot
-
-    async def save(self, snapshot):
-        self.snapshot = snapshot
 
     async def definitions(self):
         result = []
@@ -56,13 +45,15 @@ class Session:
         return (reply["value"], reply["tokens"])
 
     async def generate(self, question, *, tools, history, system):
-        self.trace["model"] = [dict(name=name, **tool) for name, tool in tools.items()]
+        available = [dict(name=name, **tool) for name, tool in tools.items()]
+        if available:
+            self.trace["model"] = available
         results = [history[-1]["result"]] if history and "result" in history[-1] else None
         if results:
             self.trace["result"] = results[0]
             self.trace["events"].append(dict(type="tool.completed"))
         if self.infer is not None:
-            return await self.request(question=question, history=history, tools=self.trace["model"], system=system)
+            return await self.request(question=question, history=history, tools=available, system=system)
         if self.call.get("needsStock") and not any(row.get("assistant") == self.call["stockAnswer"] for row in history):
             raise ValueError("Missing history")
         if self.call.get("response"):
@@ -86,12 +77,12 @@ class Session:
     async def review(self, question, proposal, *, system, description, history):
         if "args" in proposal:
             self.trace["args"] = proposal["args"]
-        state = dict(question=question, proposal=proposal, history=history)
+        state = dict(question=question, proposal=proposal)
         if self.infer is None:
             wrong = self.call.get("wrongSku") and proposal.get("args", {}).get("sku") == self.call["wrongSku"]
             verdict = ("arguments" if wrong else "accept", 1)
         else:
-            verdict = await self.request(**state, system=system, description=description)
+            verdict = await self.request(**state, history=history, system=system, description=description)
         self.trace["reviews"].append(dict(state=state, decision=verdict[0]))
         return verdict
 

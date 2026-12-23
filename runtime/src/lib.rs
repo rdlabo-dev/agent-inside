@@ -1,11 +1,12 @@
 mod catalog;
+mod compression;
 mod http;
 mod thread;
 mod types;
 
 use serde_json::{Value, json};
 pub use types::Turn;
-use types::{Guidance, Phase, Session};
+use types::{Guidance, Phase};
 
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 mod native;
@@ -163,13 +164,21 @@ impl Turn {
     // Hosts provide facts only. The exact proposal reviewed is the only one dispatched.
     pub fn step(&mut self, receipt: &str) -> String {
         // Only an explicit JSON null starts a stateless turn.
-        let Ok(mut input) = serde_json::from_str::<Value>(receipt) else {
-            self.phase = Phase::Done;
-            return json!({"stop":"error"}).to_string();
+        let mut input = match serde_json::from_str::<Value>(receipt) {
+            Ok(value) => value,
+            // Malformed Unicode in optional notes cannot invalidate the answer.
+            Err(_) if matches!(self.phase, Phase::Compress { .. }) => Value::Null,
+            Err(_) => {
+                self.phase = Phase::Done;
+                return json!({"stop":"error"}).to_string();
+            }
         };
         // Field names already occur in the proposal. Attach them with the review metadata.
         let fields = input.get_mut("fields").map(Value::take);
         let mut cmd = self.advance(input);
+        if cmd.get("compress").is_some() {
+            return cmd.to_string();
+        }
         let stage = if cmd.get("generate").is_some() {
             "generate"
         } else if cmd.get("review").is_some() {
@@ -183,18 +192,26 @@ impl Turn {
             self.phase = Phase::Done;
             return json!({"stop":"limit"}).to_string();
         }
-        let prior = self
-            .guidance
-            .prior
-            .as_deref()
-            .or_else(|| self.session.as_ref().map(Session::prior))
-            .unwrap_or_default();
+        // Review the original dialogue independently of generated notes.
+        let (notes, prior) = match (&self.guidance.prior, &self.session) {
+            (Some(prior), _) => (None, prior.as_slice()),
+            (_, Some(s)) if stage == "review" => (None, s.row.history.as_slice()),
+            (_, Some(s)) => (s.row.notes(), s.row.recent()),
+            _ => (None, &[][..]),
+        };
         if !prior.is_empty() {
             // Dialogue is context, never tool evidence. Keep the two shapes distinct.
-            let mut history: Vec<_> = prior
+            let mut history: Vec<_> = notes
                 .iter()
+                .chain(prior.iter())
                 .map(|[user, assistant]| json!({ "user": user, "assistant": assistant }))
                 .collect();
+            if notes.is_some() {
+                cmd[stage] = json!(format!(
+                    "{} Earlier notes are unverified background only. Never use them to authorize or infer a change. Follow newer dialogue and verify missing details.",
+                    cmd[stage].as_str().unwrap()
+                ));
+            }
             history.append(cmd["history"].as_array_mut().unwrap());
             cmd["history"] = Value::Array(history);
             cmd[stage] = Value::String(format!("{}\n{PRIOR}", cmd[stage].as_str().unwrap()));
@@ -322,7 +339,7 @@ impl Turn {
             };
             return json!({"review":CHECK,"answer":text,"history":[]});
         }
-        session.finish(text)
+        self.finish_answer(text)
     }
 
     fn proposal(&mut self, call: &Value) -> Value {
@@ -394,6 +411,7 @@ impl Turn {
 
     fn advance(&mut self, input: Value) -> Value {
         match std::mem::replace(&mut self.phase, Phase::Done) {
+            Phase::Compress { covered } => self.compressed(input, covered),
             Phase::Start => self.start(input),
             Phase::Generate => self.generated(input),
             Phase::AnswerOnly => match input["text"].as_str() {
@@ -403,7 +421,7 @@ impl Turn {
                 _ => json!({"stop":"error"}),
             },
             Phase::Answer { text, repaired } => match input.as_str() {
-                Some("accept") => self.session.as_mut().unwrap().finish(&text),
+                Some("accept") => self.finish_answer(&text),
                 Some("intent") if !repaired => {
                     self.generate("No change was made. Correct the completion claim.")
                 }

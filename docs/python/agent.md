@@ -117,6 +117,18 @@ if first.thread_id:
 
 For a single read-only turn, omit `storage`. If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `thread_id` reads its own history and cannot accept `prior`.
 
+## Reopen a conversation
+
+Use `agent.restore()` to display the saved conversation and its latest result, even on a read-only agent. Supply fresh authenticated context and the same scoped storage.
+
+```python
+saved = await agent.restore(thread_id, context=context, storage=storage)
+for message in saved.history:
+    print(message["role"], message["content"])
+```
+
+`history` contains the [retained messages](../guides/context.md) in order. Each has a `role` (`user` or `assistant`) and text `content`. A pending request ends with the user's question. Display the offer using the result fields. Restore calls neither the model nor the tool.
+
 ## Approval and recovery
 
 Use the [agent configured with your booking action](approval.md#request-approval-from-chat). Your app supplies the authenticated guest’s `context` and scoped `storage`.
@@ -131,7 +143,7 @@ After the guest chooses, [submit the decision](approval.md#confirm-or-decline) w
 
 Use `agent.run(question, thread_id=thread_id, context=context, storage=storage)` for a follow-up and `await agent.restore(thread_id, context=context, storage=storage)` for recovery.
 
-Restore uses only the thread ID, `context` and `storage`. It returns the current offer, receipt, unknown outcome or `None` when there is no operation.
+Check the [restored status](../guides/recovery.md#restore-the-operation). If the offer expired or the latest reply was too large to retain, `status` is `None` and the available history is still returned.
 
 If the outcome is uncertain, [verify the original receipt](../guides/recovery.md#verify-the-receipt).
 

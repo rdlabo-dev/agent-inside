@@ -15,6 +15,8 @@ def wire(result, restoring):
             error["limitReason"] = result.limit_reason
         return error
     response = {"status": result.status}
+    if restoring:
+        response["history"] = result.history
     if result.output is not None:
         response["output"] = result.output
     if result.thread_id:

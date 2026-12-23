@@ -1,5 +1,5 @@
 import { createBooking } from './tables.js';
-import { AgentError, createAgent } from '@agent-inside/core';
+import { AgentError, createAgent, memoryStorage } from '@agent-inside/core';
 import { demoSession, demos } from './demos.js';
 
 export async function connect(kind, key) {
@@ -45,7 +45,7 @@ export function createSession(id, provider) {
       const review = !options.tools;
       const input = review ? JSON.parse(last.content[0].text) : {};
       const proposal = input.proposal;
-      if (!review) trace.model = options.tools;
+      if (options.tools?.length) trace.model = options.tools;
       if (turn.needsStock) {
         const found = review
           ? input.history.some(row => row.assistant === turn.stockAnswer)
@@ -75,17 +75,7 @@ export function createSession(id, provider) {
     },
   };
   const booking = id === 'restaurant' && !provider ? createBooking() : undefined;
-  const rows = new Map();
-  let tail = Promise.resolve();
-  const storage = {
-    withLock(_, work) {
-      const job = tail.then(work);
-      tail = job.catch(() => {});
-      return job;
-    },
-    load: key => rows.get(key),
-    save: (key, value) => rows.set(key, value),
-  };
+  const storage = memoryStorage();
   function record(entry) {
     if (entry.event === 'turn') turn.log = entry;
   }

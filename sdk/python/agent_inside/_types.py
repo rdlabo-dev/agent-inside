@@ -50,6 +50,48 @@ changes, expires_at and optional warnings. Only executed confirms a write.
 For outcome_unknown, verify the original operation with the service before retrying."""
 
 
+class _Message(TypedDict):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class _History(_Result):
+    history: list[_Message]
+
+
+@dataclass(frozen=True)
+class _RestoredReply(_Completed[str], _History):
+    pass
+
+
+@dataclass(frozen=True)
+class _RestoredPending(_Pending, _History):
+    pass
+
+
+@dataclass(frozen=True)
+class _RestoredReceipt(_Receipt, _History):
+    pass
+
+
+@dataclass(frozen=True)
+class _RestoredUnknown(_Unknown, _History):
+    pass
+
+
+@dataclass(frozen=True)
+class _HistoryOnly(_History):
+    status: None = None
+    action_id: None = None
+    output: None = None
+
+
+type Restored = _RestoredReply | _RestoredPending | _RestoredReceipt | _RestoredUnknown | _HistoryOnly
+"""Saved chat messages and the latest result. Each history item has role and content.
+A None status means no current result is available."""
+
+
 class Attachment(TypedDict):
     """A file for one turn. Supply media_type and data (bytes), with an optional filename."""
 
@@ -87,13 +129,25 @@ class _Approval:
     claiming: bool = False
 
 
-class _Row(Protocol):
-    async def load(self) -> dict[str, Any] | None: ...
-    async def save(self, data: dict[str, Any], /) -> None: ...
+class ThreadStorage(Protocol):
+    """Store opaque thread snapshots scoped to the authorized caller.
+    An optional string attribute prefix defaults to agent-inside. Set it to "" for raw IDs.
+    """
+
+    def with_lock(self, thread_id: str, /) -> AbstractAsyncContextManager[None]:
+        """Serialize work for this thread across all callers sharing the store."""
+        ...
+
+    async def load(self, thread_id: str, /) -> str | None:
+        """Return the saved snapshot, or None for a new thread."""
+        ...
+
+    async def save(self, thread_id: str, data: str, /) -> None:
+        """Replace the snapshot atomically before returning."""
+        ...
 
 
-type _Storage = Callable[[str], AbstractAsyncContextManager[_Row]]
-type _ScopedStorage = Callable[[Any], _Storage]
+type _ScopedStorage = Callable[[Any], ThreadStorage]
 type _Tools = Sequence[Callable[..., Any]]
 type _Enabled = bool | Callable[[Any], bool] | None
 
@@ -117,7 +171,7 @@ class _Action(Protocol):
     inputs: type[BaseModel]
 
     async def restore(
-        self, thread_id: str, *, storage: _Storage, context: Any = None, version: str | None = None
+        self, thread_id: str, *, storage: ThreadStorage, context: Any = None, version: str | None = None
     ) -> Result[None] | None: ...
 
     @overload

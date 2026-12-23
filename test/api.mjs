@@ -13,6 +13,7 @@ const model = {
 
 function account(rows) {
   return {
+    prefix: '',
     withLock: (_, work) => work(),
     load: id => rows.get(id),
     save(id, data) {

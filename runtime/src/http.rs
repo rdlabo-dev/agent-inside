@@ -89,6 +89,8 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
     // Only valid requests can conflict. Malformed input stays a transport error.
     let supported = if body.contains_key("question") {
         model && (!thread || storage)
+    } else if thread {
+        model && storage
     } else {
         actions && storage
     };

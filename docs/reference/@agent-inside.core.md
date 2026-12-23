@@ -59,6 +59,16 @@ readonly reason: "error" | "thread_conflict" | "max_steps" | "limit";
 
 Store opaque thread snapshots under IDs scoped to the authorized caller.
 
+#### Properties
+
+##### prefix?
+
+```ts
+prefix?: string;
+```
+
+Key prefix without the separator. Defaults to agent-inside. Use an empty string for raw IDs.
+
 #### Methods
 
 ##### load()
@@ -104,7 +114,7 @@ Replace the snapshot atomically before resolving.
 withLock<T>(id: string, work: () => Promise<T>): Promise<T>;
 ```
 
-Run work exclusively for this thread until it settles, including across workers.
+Run work exclusively for this thread until it settles, across all callers sharing the store.
 
 ###### Type Parameters
 
@@ -403,6 +413,30 @@ readonly outputSchema: Schema;
 
 ***
 
+### Restored
+
+```ts
+type Restored = object & (Result | HistoryOnly);
+```
+
+Saved chat messages and the latest result. A null status means no current result is available.
+
+#### Type Declaration
+
+##### history
+
+```ts
+history: History;
+```
+
+##### threadId
+
+```ts
+threadId: string;
+```
+
+***
+
 ### Result
 
 ```ts
@@ -576,6 +610,7 @@ function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(o
 ```
 
 Create a chat agent with a model and optional tools and reviewer.
+Use `restore(threadId, { storage })` to read saved messages and the latest result without executing tools.
 Use `run(question)` for one turn, `run(question, { threadId, storage })` for conversation, or `handle(request)` for HTTP.
 
 ##### Type Parameters
@@ -594,6 +629,20 @@ Use `run(question)` for one turn, `run(question, { threadId, storage })` for con
 ##### Returns
 
 `Chat`\<`C`\>
+
+***
+
+### memoryStorage()
+
+```ts
+function memoryStorage(): ThreadStorage;
+```
+
+Create an independent in-memory store for one authorized scope in a single process. Reuse it across calls.
+
+#### Returns
+
+[`ThreadStorage`](#threadstorage)
 
 ***
 

@@ -59,6 +59,8 @@ def check(path):
             case ast.AnnAssign(value=None | ast.Constant()) if node not in tree.body:
                 continue
             case ast.FunctionDef(body=body) | ast.AsyncFunctionDef(body=body) if node not in tree.body:
+                if ast.get_docstring(node) is not None:
+                    body = body[1:]
                 match body:
                     case [ast.Expr(value=ast.Constant(value=value))] if value is Ellipsis:
                         continue

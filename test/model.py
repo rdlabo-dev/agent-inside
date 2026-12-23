@@ -4,10 +4,9 @@ from types import SimpleNamespace as Item
 from typing import Annotated, TypedDict
 from unittest import TestCase
 
-from agent_inside import Agent, tool
+from agent_inside import Agent, memory_storage, tool
 from agent_inside.providers import chat
 from pydantic import AfterValidator, BaseModel, Field, field_validator
-from thread import account
 from tools import calls, tables
 from turn import capture
 
@@ -56,8 +55,7 @@ async def main():
 
     logger, turn = capture()
     thread = Agent(chat(create, model="local"), logger=logger, tools=[tables])
-    rows = {}
-    storage = account(rows)
+    storage = memory_storage()
     first = await thread.run("Hello", storage=storage)
     assert first.output == "next"
     result = await thread.run(
@@ -128,10 +126,13 @@ async def main():
         return Item(choices=[Item(message=Item(content='{"price":NaN}', tool_calls=[]))])
 
     bad = Agent(chat(nonfinite, model="local"))
-    invalid_rows = {}
+
+    async def unexpected_save(*args):
+        raise AssertionError("Invalid output saved")
+
+    guard = Item(with_lock=storage.with_lock, load=storage.load, save=unexpected_save)
     with TestCase().assertRaises(RuntimeError):
-        await bad.run("price", output=Price, storage=account(invalid_rows))
-    assert not invalid_rows
+        await bad.run("price", output=Price, storage=guard)
 
     class Bulk:
         def generate(self, question, *, files, **kwargs):
@@ -182,7 +183,7 @@ async def guidance():
         return "accept", 2
 
     agent = Agent(Item(generate=generate), reviewer=Item(review=review), tools=[tables])
-    storage = account({})
+    storage = memory_storage()
     result = await agent.run(
         "For these guests?",
         storage=storage,

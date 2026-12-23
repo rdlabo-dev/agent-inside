@@ -1,5 +1,15 @@
 # Migration · Python
 
+## Upgrading saved conversations
+
+[Thread storage](approval.md#thread-storage) now uses `agent-inside:<threadId>` by default. To keep existing raw keys, set `prefix = ""` on every worker. Otherwise migrate the keys before switching workers so they lock and update the same rows.
+
+Replace the old row context manager with [a storage adapter](approval.md#migrating-a-python-storage-adapter) that implements `with_lock`, `load` and `save` for opaque JSON strings.
+
+Chat restore now returns `history` and the latest saved result, including for read-only agents. Check `status` for `None` when no current result is available. Standalone tool restore still returns `None` for a valid thread with no current operation. [HTTP restore](../guides/http.md#requests) also returns prior messages in JSON and SSE. Check conversation access, caching and logging before upgrading.
+
+[Long conversations](../guides/context.md#long-conversations) can trigger an additional model call. Upgrade readers together. Older SDKs may reject snapshots once they contain compressed notes.
+
 ## Upgrade from 0.5.0
 
 Catch [`AgentError`](../guides/recovery.md#stopped-turns) from `agent_inside`. Use `reason` and `limit_reason` for stopped turns. Update HTTP and SSE clients to distinguish `max_steps` from `limit`, read optional `limitReason` and handle `error` in place of `failed` or an empty 500 response. [JSON responses](../guides/http.md#http-status-codes) for `limit` and `max_steps` now use 422 instead of 429. Remove automatic backoff for these stops. Streaming clients still receive an error event.
@@ -32,7 +42,7 @@ For [HTTP](../guides/http.md), replace the three-field decision with `actionId` 
 
 ## Handle results and failures
 
-Replace `finish_reason` and `action_status` with [`result.status`](agent.md#async-run). A reply is `completed`. A completed write is `executed` and a declined offer is `rejected`. Read text, typed answers and public confirmations from `output`. A valid thread with no current offer or receipt restores as `None`.
+Replace `finish_reason` and `action_status` with [`result.status`](agent.md#async-run). A reply is `completed`. A completed write is `executed` and a declined offer is `rejected`. Read text, typed answers and public confirmations from `output`.
 
 Use the [turn log](../guides/context.md#observing-calls) for token counts. Handle `outcome_unknown` as a result and check the original service before retrying a write.
 

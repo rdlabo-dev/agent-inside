@@ -138,12 +138,19 @@ async function request() {
       return turn.finishReason;
     }
     const state = await run;
-    if (!state) return null;
+    if (state.status === 'completed') {
+      assert.deepEqual(state.history.at(-1), { role: 'assistant', content: state.output });
+      return state.output;
+    }
     if (state.status === 'executed') {
       assert.equal(state.output, 'Booking updated for 4');
       assert.equal(db.prepare('SELECT guests FROM booking WHERE receipt=?').get(state.actionId).guests, 4);
     }
-    if (state.status === 'pending') return [state.actionId, state.changes];
+    if (state.status === 'pending') {
+      assert.equal(state.history.at(-1).role, 'user');
+      assert.ok(state.history.at(-1).content);
+      return [state.actionId, state.changes];
+    }
     return state.status;
   }
   assert.ok(
