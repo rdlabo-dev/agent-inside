@@ -19,7 +19,7 @@ The same `tables` function works in your **app**, in **chat** and over **MCP**. 
 
 ### TypeScript
 
-**1. [Call `tables` directly in your app](docs/typescript/README.md)**
+**1. Call `tables` directly in your app**
 
 <!-- quickstart js -->
 
@@ -39,7 +39,7 @@ const times = await tables({ guests: 4 })
 console.log(times.join(', ')) // 19:00, 20:00
 ```
 
-**2. [Let your chat agent call `tables`](docs/typescript/agent.md)**
+**2. Let your chat agent call `tables`**
 
 ```js
 import { createAgent } from '@agent-inside/core'
@@ -48,7 +48,7 @@ const agent = createAgent({ model, tools: { tables } })
 const reply = await agent.run('A table for four tonight?')
 ```
 
-**3. [Expose `tables` through your MCP server](docs/typescript/mcp.md)**
+**3. Expose `tables` through your MCP server**
 
 ```js
 import { createMcpServer } from '@agent-inside/mcp'
@@ -56,9 +56,11 @@ import { createMcpServer } from '@agent-inside/mcp'
 const mcp = createMcpServer({ name: 'restaurant', version: '1', tools: { tables } })
 ```
 
+[TypeScript quickstart](docs/typescript/README.md)
+
 ### Python
 
-**1. [Call `tables` directly in your app](docs/python/README.md)**
+**1. Call `tables` directly in your app**
 
 <!-- quickstart python -->
 
@@ -75,7 +77,7 @@ def tables(guests: int) -> list[str]:
 print(", ".join(tables(4)))  # 19:00, 20:00
 ```
 
-**2. [Let your chat agent call `tables`](docs/python/agent.md)**
+**2. Let your chat agent call `tables`**
 
 ```python
 from agent_inside import Agent
@@ -85,7 +87,7 @@ agent = Agent(model, tools=[tables])
 reply = await agent.run("A table for four tonight?")
 ```
 
-**3. [Expose `tables` through your MCP server](docs/python/mcp.md)**
+**3. Expose `tables` through your MCP server**
 
 ```python
 from agent_inside.mcp import create_mcp_server
@@ -94,6 +96,8 @@ app = create_mcp_server(
     "restaurant", version="1", tools=[tables], allowed_hosts=["booking.example.com"],
 )
 ```
+
+[Python quickstart](docs/python/README.md)
 
 For changes, [define an action](docs/guides/approval.md). If the terms change before approval, Agent Inside asks again. [Try reapproval in the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval) without an API key.
 
