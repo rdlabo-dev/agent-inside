@@ -333,7 +333,12 @@ class Agent:
             if self._logger is not None:
                 name = cmd.get("proposal", {}).get("name")
                 criteria = tuple(cmd.get("criteria", {}))
-            response = await resolve(method(*args, **kwargs))
+            try:
+                response = await resolve(method(*args, **kwargs))
+            except Exception:
+                if "compress" not in cmd:
+                    raise
+                response = None
             value, tokens = response if isinstance(response, tuple) else (response, None)
             if self._logger is not None:
                 count = usage(0, tokens)
@@ -454,7 +459,7 @@ class Agent:
                         if isinstance(value, dict) and "calls" not in value and isinstance(value.get("text"), str)
                         else None
                     )
-                except Exception:
+                except Limit:
                     value = None
                 continue
             value, parsed = await self._model_step(cmd, question, context, infer)

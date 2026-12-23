@@ -87,6 +87,19 @@ async def check_compression():
     assert len(prompts) == 35 and json.loads(prompts[-1][2]["content"]) == notes
     assert prompts[-1][-1]["content"] == "Change dinner to three"
 
+    # A host callback failure must not be mistaken for a model failure.
+    first = await agent.run("a" * 9000, storage=storage)
+    events = []
+
+    def progress(event):
+        events.append(event)
+        if len(events) == 2:
+            raise RuntimeError("Host stopped")
+
+    with TestCase().assertRaisesRegex(RuntimeError, "Host stopped"):
+        await agent.run("b" * 9000, thread_id=first.thread_id, storage=storage, on_progress=progress)
+    assert len((await agent.restore(first.thread_id, storage=storage)).history) == 2
+
 
 async def main():
     await check_compression()
