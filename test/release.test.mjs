@@ -4,6 +4,21 @@ import { cpSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { pendingWheels } from '../scripts/wheels.mjs';
+
+test('wheel retries preserve the macOS 11 deployment target and published digests', () => {
+  const prefix = 'agent_inside-1.0.0-cp312-abi3-';
+  const tags = ['manylinux_2_17_x86_64', 'manylinux_2_17_aarch64', 'win_amd64', 'macosx_11_0_arm64'];
+  const local = new Map(tags.map(tag => [prefix + tag + '.whl', tag]));
+  const files = [...local].map(([filename, sha256]) => ({ filename, digests: { sha256 } }));
+  assert.deepEqual(pendingWheels('1.0.0', local, files.slice(1)), [files[0].filename]);
+  assert.deepEqual(pendingWheels('1.0.0', local, files), []);
+  local.set(files[0].filename, 'changed');
+  assert.throws(() => pendingWheels('1.0.0', local, files), /Conflicting PyPI file/);
+  local.delete(files[3].filename);
+  local.set(prefix + 'macosx_12_0_arm64.whl', 'new');
+  assert.throws(() => pendingWheels('1.0.0', local, []), /Expected the tested/);
+});
 
 test('release synchronizes the package graph and pushes an annotated tag with main', t => {
   const dir = mkdtempSync(join(tmpdir(), 'agent-release-'));

@@ -4,8 +4,21 @@ on:
     inputs:
       release_commit:
         type: string
+      published_version:
+        description: Install the published wheels instead of building them.
+        type: string
   pull_request:
-    paths: ['runtime/**', 'sdk/python/**', 'test/**', 'LICENSE', '.github/workflows/**']
+    paths:
+      - 'runtime/**'
+      - 'sdk/python/**'
+      - 'test/**/*.py'
+      - 'test/**/*.json'
+      - 'scripts/wheels.mjs'
+      - 'scripts/wait-for-package.sh'
+      - 'LICENSE'
+      - '.github/workflows/wheels.yml'
+      - '.github/workflows/release.yml'
+      - '!**/*.md'
 concurrency:
   group: wheels-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -13,18 +26,19 @@ permissions:
   contents: read
 jobs:
   wheel:
-    strategy:
+    if: inputs.published_version == ''
+    strategy: &platforms
       fail-fast: false
       matrix:
-        # Releases and retries need all platform artifacts.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04","ubuntu-24.04-arm","macos-15","windows-latest"]') }}
+        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - &checkout
+        uses: actions/checkout@v5
         with:
           persist-credentials: false
           ref: ${{ inputs.release_commit }}
@@ -43,6 +57,7 @@ jobs:
             python -m pip install maturin==1.16.0
             set -- --compatibility pypi
           fi
+          if [[ "$RUNNER_OS" == macOS ]]; then export MACOSX_DEPLOYMENT_TARGET=11.0; fi
           SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           export SOURCE_DATE_EPOCH
           cd sdk/python
@@ -73,3 +88,37 @@ jobs:
           name: wheel-${{ matrix.os }}
           path: wheels/*.whl
           if-no-files-found: error
+
+  installed:
+    if: inputs.published_version != ''
+    strategy: *platforms
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ inputs.published_version }}
+    steps:
+      - *checkout
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheel-*
+          path: wheels
+          merge-multiple: true
+      - name: Check PyPI digests and install from the public index
+        run: |
+          source scripts/wait-for-package.sh
+          wait_for_package node scripts/wheels.mjs --published
+          python -m venv .venv
+          python_bin=.venv/bin/python
+          if [[ "$RUNNER_OS" == Windows ]]; then python_bin=.venv/Scripts/python.exe; fi
+          wait_for_package "$python_bin" -m pip install --no-cache-dir --only-binary=:all: "agent-inside==$VERSION"
+          "$python_bin" test/direct.py

@@ -165,10 +165,14 @@ jobs:
 
   installed:
     needs: [validate, pypi]
-    strategy:
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
+    uses: ./.github/workflows/wheels.yml
+    with:
+      release_commit: ${{ needs.validate.outputs.commit }}
+      published_version: ${{ needs.validate.outputs.version }}
+
+  npm-installed:
+    needs: [validate, pypi]
+    runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.validate.outputs.version }}
     steps:
@@ -176,32 +180,14 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ needs.validate.outputs.commit }}
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.14'
       - uses: actions/setup-node@v5
         with:
           node-version: 24
           package-manager-cache: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: wheel-*
-          path: wheels
-          merge-multiple: true
-      - name: Check PyPI digests and install from the public index
-        run: |
-          source scripts/wait-for-package.sh
-          wait_for_package node scripts/wheels.mjs --published
-          python -m venv "$RUNNER_TEMP/installed"
-          source "$RUNNER_TEMP/installed/bin/activate"
-          wait_for_package python -m pip install --no-cache-dir --only-binary=:all: "agent-inside==$VERSION"
-          python test/direct.py
-      - uses: actions/download-artifact@v4
-        if: runner.os == 'Linux'
-        with:
           name: packages
       - name: Verify npm latest and install all packages
-        if: runner.os == 'Linux'
         run: |
           source scripts/wait-for-package.sh
           specs=()
@@ -218,7 +204,7 @@ jobs:
           node --input-type=module -e "await import('@agent-inside/core')"
 
   release:
-    needs: [installed, validate]
+    needs: [installed, npm-installed, validate]
     runs-on: ubuntu-latest
     permissions:
       contents: write
