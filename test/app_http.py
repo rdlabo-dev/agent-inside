@@ -111,7 +111,7 @@ async def main():
     assert "totalTokens" not in offer and offer["changes"] == {"guests": 4}
     key = offer["threadId"]
     # The HTTP body still uses threadId. A second question cannot replace a pending offer.
-    await post({"threadId": key, "question": "Reserve five"}, 409)
+    assert await post({"threadId": key, "question": "Reserve five"}, 409) == {"error": "thread_conflict"}
     try:
         await agent.run(approve=offer["actionId"], thread_id=key, storage=store)
     except TypeError:

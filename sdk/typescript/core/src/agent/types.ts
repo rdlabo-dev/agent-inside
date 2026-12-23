@@ -1,4 +1,3 @@
-import type { runtime } from '../runtime.js';
 import type {
   RunAccess,
   Read,
@@ -14,9 +13,8 @@ import type {
   Output,
 } from '../types.js';
 
-type Runtime<C extends object> = ReturnType<typeof runtime<C>>;
-
-type Decisions<C extends object> = Pick<Runtime<C>, 'restore'> & {
+type Decisions<C extends object> = {
+  restore(threadId: string, ...options: RunAccess<C, Store>): Promise<Result | null>;
   run(...options: RunAccess<C, DecisionInput & Cancellation & Store>): Promise<Result>;
 };
 
@@ -26,13 +24,14 @@ type Endpoint<C extends object, S> = {
 
 type RequiredStore<T> = [T] extends [never] ? unknown : HasKnownAction<T> extends true ? Store : unknown;
 
+type Question<T, O extends ObjectSchema> =
+  | (Initial<O> & RequiredStore<T> & { threadId?: never })
+  | (Controls<O> & Store & { threadId?: string | undefined; prior?: never });
+
 export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & {
-  run<O extends ObjectSchema = never>(
+  run<O extends ObjectSchema>(
     question: string,
-    ...options: RunAccess<C, Initial<O> & RequiredStore<T> & { threadId?: never }>
-  ): Promise<Result<[O] extends [never] ? string : Output<O>>>;
-  run<O extends ObjectSchema = never>(
-    question: string,
-    ...options: RunAccess<C, Controls<O> & Store & { threadId?: string | undefined; prior?: never }>
-  ): Promise<Result<[O] extends [never] ? string : Output<O>>>;
+    ...options: RunAccess<C, Question<T, O> & { output: O }>
+  ): Promise<Result<Output<O>>>;
+  run(question: string, ...options: RunAccess<C, Question<T, never>>): Promise<Result>;
 } & ([T] extends [Record<string, Read<C>>] ? unknown : Decisions<C>);

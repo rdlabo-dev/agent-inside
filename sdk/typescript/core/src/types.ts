@@ -18,7 +18,7 @@ type Maybe<T> = T | Promise<T>;
 export type ToolContext<C> = { context: C; signal?: AbortSignal };
 
 export type RunAccess<C, Options> = object extends C
-  ? [Options] extends [Store | { preview: false }]
+  ? [Options] extends [Store | { preview: false } | { output: ObjectSchema }]
     ? [options: Options & { context?: C }]
     : [options?: Options & { context?: C }]
   : [options: Options & { context: C }];

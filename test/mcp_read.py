@@ -96,7 +96,7 @@ async def main(mode, *, empty=False):
         assert fields["times"]["items"]["type"] == "string" and fields["totalJPY"]["type"] == "integer"
         reply = await client.call_tool("tables", {"guests": 4})
         assert reply.structured_content == {"times": ["19:00", "20:00"], "totalJPY": 20000}, reply
-        assert json.loads(reply.content[0].output) == reply.structured_content
+        assert json.loads(reply.content[0].text) == reply.structured_content
         assert (await client.call_tool("tables", {"guests": "4"})).is_error
         assert calls == [4]
         assert (await client.call_tool("booking", {})).structured_content == (

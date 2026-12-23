@@ -90,7 +90,16 @@ agent.handle(request, { context: { allowed: true }, onProgress() {} });
 agent.handle(request);
 
 import { z } from 'zod';
-const typed = await createAgent({ model }).run('price', { output: z.object({ total: z.int() }) });
+const price = z.object({ total: z.int() });
+const pricing = createAgent({ model });
+const optionalSchema: { output?: typeof price } = {};
+// @ts-expect-error a typed answer needs an actual schema
+pricing.run<typeof price>('price');
+// @ts-expect-error an optional schema cannot guarantee a typed answer
+pricing.run('price', optionalSchema);
+const plain = await pricing.run('price');
+if (plain.status === 'completed') plain.output.trim();
+const typed = await pricing.run('price', { output: price });
 const _total: number | undefined = typed.status === 'completed' ? typed.output.total : undefined;
 // @ts-expect-error preserve the inferred schema
 void typed.output?.unknown;
