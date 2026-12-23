@@ -40,19 +40,32 @@ Serve an ASGI chat request using context from the host.
 agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storage=None, approval_timeout_ms: int | None = None, preview: bool = True, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
 ```
 
-### `Result`
+### `AgentError`
 
-Check status before using output. For pending, show summary, changes, warnings and expires_at
-for the identified tool_id. Use the displayed action_id for the decision.
-For outcome_unknown, verify the original operation in your service before retrying.
+A turn stopped by the agent. Inspect reason and limit_reason before retrying.
 
 ```text
-Result(status: Literal['completed', 'pending', 'executed', 'rejected', 'not_executed', 'outcome_unknown'], output: T | str | None = None, thread_id: str | None = None, action_id: str | None = None, tool_id: str | None = None, summary: str | None = None, changes: dict[str, Any] | None = None, warnings: list[str] | None = None, expires_at: int | None = None)
+AgentError(reason, limit_reason=None)
 ```
+
+### `Attachment`
+
+A file for one turn. Supply media_type and data (bytes), with an optional filename.
+
+- `media_type: str`
+- `data: bytes`
+- `filename: NotRequired[str]`
+
+### `Result`
+
+Check status before reading output. A pending offer includes action_id, tool_id, summary,
+changes, expires_at and optional warnings. Only executed confirms a write.
+For outcome_unknown, verify the original operation with the service before retrying.
+
 
 ### `tool`
 
-Wrap a read or change. Changes request approval by default. Only pass preview=False for host-authorized immediate writes.
+Wrap a read or change. Chat and MCP require a nonblank docstring. Changes request approval by default. Only pass preview=False for host-authorized immediate writes.
 
 ```text
 tool(*, id=None, enabled=None, preview=None)
@@ -68,7 +81,7 @@ approval_timeout_ms: int | None
 token_budget: int | None
 on_progress: Callable[[str], None] | None
 output: type[T] | None
-files: Sequence[tuple[str, bytes] | tuple[str, bytes, str]]
+files: Sequence[Attachment]
 instructions: str | None
 ephemeral: dict[str, Any] | None
 ```
@@ -77,10 +90,10 @@ ephemeral: dict[str, Any] | None
 
 ### `create_mcp_server`
 
-Expose enabled tools to allowed hosts. Call storage with the trusted caller context and require human approval for actions.
+Expose enabled tools to allowed hosts. OAuth defaults to the host of the protected resource. Call storage with the trusted caller context and require human approval for actions.
 
 ```text
-create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str], context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Starlette
+create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str] | None = None, context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Starlette
 ```
 
 ### `register_tools`

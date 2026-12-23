@@ -2,6 +2,10 @@
 
 ## Upgrade from 0.5.0
 
+Catch [`AgentError`](../guides/recovery.md#stopped-turns) from `agent_inside`. Use `reason` and `limit_reason` for stopped turns. Update HTTP and SSE clients to distinguish `max_steps` from `limit`, read optional `limitReason` and handle `error` in place of `failed` or an empty 500 response.
+
+Replace file tuples with [attachment dictionaries](inputs.md#files) in calls and custom providers. Use `result.status` to narrow the `Result` union before reading offer fields. Remove direct construction and `isinstance(value, Result)` checks. Give each tool registered with an agent or MCP a nonblank docstring. If you use validation aliases, supply a unique string per input.
+
 Replace `approve=key` and `reject=key` with `action_id=key, action="approve"` and `action_id=key, action="reject"`. Pass the pair with scoped storage and context to `agent.run` or the action function. Rename any business parameter called `action` on a change tool. Use a Pydantic alias to keep the wire name.
 
 Update [HTTP clients](../guides/http.md) and servers together. Send `actionId` and `action` in the request body. Old decision bodies return HTTP 400. Existing offers retain their IDs and expiry. The MCP host callback still returns a boolean.
@@ -30,7 +34,7 @@ For [HTTP](../guides/http.md), replace the three-field decision with `actionId` 
 
 Replace `finish_reason` and `action_status` with [`result.status`](agent.md#async-run). A reply is `completed`. A completed write is `executed` and a declined offer is `rejected`. Read text, typed answers and public confirmations from `output`. A valid thread with no current offer or receipt restores as `None`.
 
-Use `try/except` for failures. Move diagnostics such as `limit_reason` and `total_tokens` to the [turn log](../guides/context.md#observing-calls). Keep handling `outcome_unknown` as a result. Check the original service before retrying an uncertain write.
+Use the [turn log](../guides/context.md#observing-calls) for token counts. Handle `outcome_unknown` as a result and check the original service before retrying a write.
 
 ## Call actions directly
 

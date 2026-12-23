@@ -16,6 +16,7 @@ const app = await Application.bootstrapWithPlugins({
   readme: 'none',
   disableSources: true,
   excludeInternal: true,
+  excludeExternals: true,
   useCodeBlocks: true,
   expandParameters: true,
   parametersFormat: 'table',

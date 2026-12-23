@@ -109,7 +109,6 @@ async def main():
         **options,
         context=context,
         approve=approve,
-        allowed_hosts=["demo.test"],
         auth=AuthSettings(
             issuer_url=issuer, resource_server_url=resource, validate_token_resource=True, required_scopes=["book"]
         ),
@@ -128,6 +127,10 @@ async def main():
             reply = await http.post(resource, headers={"authorization": "Bearer " + token} if token else {}, json={})
             assert reply.status_code == status and metadata in reply.headers["www-authenticate"], reply
         http.headers["authorization"] = "Bearer   valid"
+        wrong_host = await http.post(resource, headers={"host": "other.test"}, json={})
+        assert wrong_host.status_code == 421
+        wrong_origin = await http.post(resource, headers={"origin": "https://other.test"}, json={})
+        assert wrong_origin.status_code == 403
         async with Client(streamable_http_client(resource, http_client=http), mode="2026-07-28") as client:
             assert (await client.call_tool("update", {"guests": 4, "approved": True})).is_error
             assert (await client.call_tool("update", {"guests": 4, "preview": False})).is_error

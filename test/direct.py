@@ -11,7 +11,7 @@ from unittest.mock import Mock
 
 from agent_inside import Agent, tool
 from booking import booking_tools, update
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, AliasChoices, BaseModel, Field
 from tools import booking, calls, tables
 
 assert tables(4) == {"times": ["19:00", "20:00"], "totalJPY": 20000}
@@ -252,6 +252,7 @@ async def direct_change():
 
     @tool(id="booking.required", preview=quote)
     def required(guests: int, *, context, revision) -> int:
+        """Update guest count."""
         raise AssertionError("Executed without a revision")
 
     ctx.allowed = True
@@ -468,6 +469,7 @@ class Amount(BaseModel):
 
 @tool()
 def price(guests: Annotated[int, Field(validation_alias="partySize")]) -> Amount:
+    """Get the total price."""
     return Amount(price=Decimal(guests * 5000))
 
 
@@ -497,3 +499,28 @@ try:
 finally:
     logger.removeHandler(handler)
     logger.setLevel(logging.NOTSET)
+
+
+@tool()
+def undocumented() -> int:
+    return 1
+
+
+assert undocumented() == 1
+for missing in (None, "   "):
+    undocumented.__doc__ = missing
+    with TestCase().assertRaisesRegex(ValueError, "docstring"):
+        Agent(object(), tools=[undocumented])
+
+with TestCase().assertRaisesRegex(TypeError, "alias"):
+
+    @tool(id="invalid.alias", preview=lambda **kw: {})
+    def ambiguous_alias(units: Annotated[int, Field(validation_alias=AliasChoices("units", "count"))]) -> int:
+        return units
+
+
+with TestCase().assertRaisesRegex(TypeError, "alias"):
+
+    @tool(id="duplicate.alias", preview=lambda **kw: {})
+    def duplicate_alias(units: Annotated[int, Field(alias="count")], count: int) -> int:
+        return units + count

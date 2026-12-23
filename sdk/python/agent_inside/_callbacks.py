@@ -1,6 +1,13 @@
 from inspect import isawaitable
 
 
+def tool_description(fn):
+    description = (fn.__doc__ or "").strip()
+    if not description:
+        raise ValueError(f"{fn.__name__} needs a nonblank docstring for chat or MCP")
+    return description
+
+
 async def resolve(value):
     return await value if isawaitable(value) else value
 

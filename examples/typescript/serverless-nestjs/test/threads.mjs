@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { AgentError } from '@agent-inside/core';
 import { bookingTools } from '../../../../test/booking.ts';
 import { postgres } from '../dist/assistant/postgres.js';
 import { invoke } from './invoke.mjs';
@@ -41,7 +42,8 @@ if (mode === 'decision') {
       storage: open(),
     });
   } catch (error) {
-    assert.equal(error.message, 'Agent operation failed');
+    assert.ok(error instanceof AgentError);
+    assert.equal(error.reason, 'thread_conflict');
     result = { conflict: true };
   }
   console.log(JSON.stringify({ ...result, writes }));

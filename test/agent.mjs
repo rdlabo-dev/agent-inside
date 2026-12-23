@@ -2,7 +2,7 @@ import { capture as diagnostics } from './turn.mjs';
 import assert from 'node:assert/strict';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
-import { createAgent, tool } from '@agent-inside/core';
+import { AgentError, createAgent, tool } from '@agent-inside/core';
 import { tables, booking, calls } from './tools.ts';
 import cases from './cases.json' with { type: 'json' };
 
@@ -126,7 +126,11 @@ for (const scenario of cases) {
   });
   if (stop === 'denied') await assert.rejects(run, /Access denied/);
   else {
-    if (stop) await assert.rejects(run, Error);
+    if (stop)
+      await assert.rejects(
+        run,
+        error => error instanceof AgentError && error.reason === stop && error.limitReason === scenario.limitReason,
+      );
     else {
       const result = await run;
       assert.equal(result.status, 'completed');

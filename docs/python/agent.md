@@ -58,9 +58,11 @@ Check `result.status` to decide what the app should do next.
 | `not_executed` | The service confirmed no write occurred. Refresh before proposing a change. |
 | `outcome_unknown` | [Verify the original receipt](../guides/recovery.md#verify-the-receipt) before retrying. |
 
-Use `try/except` around calls that can fail. A thread conflict, exhausted budget, step limit or invalid final answer raises a standard `RuntimeError`. Inspect the [turn log](../guides/context.md#observing-calls) for details. Application exceptions propagate. After a lost response, restore the thread before attempting another write.
+Catch `AgentError` from `agent_inside` and check `reason` and `limit_reason`. Application exceptions propagate separately. [Choose a recovery step](../guides/recovery.md#stopped-turns) before retrying a write.
 
 <a id="thread"></a>
+
+Check `result.status` before using a result. The type checker knows that `completed` has the requested output type and `pending` has a string `action_id`, summary, changes and expiry. Only `executed` confirms a write. [Handle a pending offer](#approval-and-recovery) or [verify an uncertain outcome](../guides/recovery.md).
 
 ## Follow-up questions
 

@@ -3,10 +3,7 @@ import type { ChatRequest, TurnResult } from './types.js';
 
 function wire(result: TurnResult, restoring: boolean) {
   if (!result) return null;
-  if ('stop' in result) {
-    if (result.stop === 'error') return { error: 'failed' };
-    return { error: result.stop === 'max_steps' ? 'limit' : result.stop };
-  }
+  if ('stop' in result) return { error: result.stop, limitReason: result.limitReason };
   if (restoring || result.status === 'pending') return result;
   return { status: result.status, output: result.output, threadId: result.threadId };
 }
@@ -54,11 +51,10 @@ export async function serve(
     try {
       const response = await run(request.signal);
       const error = response && 'error' in response ? response.error : undefined;
-      if (error === 'failed') return fail(500);
       return Response.json(response, { status: error ? Turn.chat_status(error) : 200, headers });
     } catch {
       request.signal.throwIfAborted();
-      return fail(500);
+      return Response.json({ error: 'error' }, { status: 500, headers });
     }
   }
   const cancel = new AbortController();
@@ -73,7 +69,7 @@ export async function serve(
         const response = await run(signal, stage => emit('progress', stage));
         emit(response && 'error' in response ? 'error' : 'result', response);
       } catch {
-        emit('error', { error: 'failed' });
+        emit('error', { error: 'error' });
       } finally {
         if (!cancel.signal.aborted) controller.close();
       }

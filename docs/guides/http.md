@@ -93,10 +93,10 @@ Check `status` on HTTP 200 to distinguish replies, offers and receipts. Request 
 | 409 | `thread_conflict` | JSON |
 | 413 | Body exceeds 64 KiB | JSON and SSE |
 | 415 | Unsupported `Content-Type` | JSON and SSE |
-| 429 | Runtime limit (`limit`) | JSON |
+| 429 | `limit` or `max_steps` | JSON |
 | 500 | Turn or dispatch failure | JSON |
 
-409 returns `{"error":"thread_conflict"}` and 429 returns `{"error":"limit"}`. Other errors listed here have an empty body.
+A [stopped turn](recovery.md#stopped-turns) returns a JSON object. Examples are `{"error":"thread_conflict"}`, `{"error":"limit","limitReason":"token_budget"}`, `{"error":"max_steps"}` and `{"error":"error"}`. For `limit`, `limitReason` can be `request_size`, `token_budget` or absent. A 500 response omits internal details. Request errors such as 400 and 413 have empty bodies.
 
 ## Streaming
 
@@ -110,7 +110,7 @@ event: result
 data: {"status":"completed","output":"19:00"}
 ```
 
-Once streaming starts, the HTTP status stays 200. Handle both terminal events. A successful `result` contains the same JSON as above. An `error` event carries `{"error":"thread_conflict"}`, `{"error":"limit"}` or `{"error":"failed"}`.
+Once streaming starts, the HTTP status stays 200. Handle both terminal events. A successful `result` contains the same JSON as above. An `error` event carries the same error object as JSON, including the limit reason when available.
 
 A disconnect stops the client waiting. In Fetch and ASGI, cancellation before dispatch prevents the write. Once execution starts, the server continues through receipt storage. A process shutdown or storage failure can still leave the outcome uncertain. [Restore an uncertain write](recovery.md) before offering another change.
 

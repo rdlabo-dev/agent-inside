@@ -16,6 +16,7 @@ class Answer(BaseModel):
 
 @tool()
 def lookup(count: int, *, context: str) -> int:
+    """Look up the count."""
     return count
 
 
@@ -40,6 +41,7 @@ def approve(*, offer: Result[None], context: object) -> bool:
 
 @tool(id="booking.change", preview=lambda **kw: {})
 def change(count: int, *, context: str, revision: str, action_id: str) -> int:
+    """Change the count."""
     return count
 
 
@@ -50,26 +52,37 @@ async def check() -> None:
     model = chat(lookup, model="offline")
     await model.generate("Hello", tools={}, system="", history=[])
     agent = Agent(model, tools=[lookup])
-    answer = await agent.run("Count", output=Answer, files=[("application/pdf", b"x", "menu.pdf")])
+    answer = await agent.run(
+        "Count", output=Answer, files=[{"media_type": "application/pdf", "data": b"x", "filename": "menu.pdf"}]
+    )
     assert_type(answer, Result[Answer])
+    if answer.status == "completed":
+        assert_type(answer.output, Answer)
     assert_type((await agent.run("Count", storage=storage, output=Answer)).output, Answer | str | None)
     await agent.run("Again", thread_id=answer.thread_id, storage=storage)
     await agent.run({"threadId": "id", "question": "Again"}, storage=storage)  # type: ignore[arg-type]
     plain = await agent.run("Hello")
     assert_type(plain.output, str | None)
+    if plain.status == "completed":
+        assert_type(plain.output, str)
     await agent.run("Hello", token_budget="1")  # type: ignore[arg-type]
     Agent(model, storage=storage)  # type: ignore[call-arg]
     Agent(tools=[change], version="1")  # type: ignore[call-arg]
     forms = Agent(model, tools=[change], version="1")
+    offer = await change(1, context="host", storage=storage)
+    if offer.status == "pending":
+        assert_type(offer.action_id, str)
+        assert_type(offer.changes, dict[str, Any])
     restored = await forms.restore("thread", storage=storage)
     assert_type(restored, Result[None] | None)
     assert restored is not None
-    assert_type(restored.summary, str | None)
-    assert_type(restored.warnings, list[str] | None)
-    assert_type(restored.expires_at, int | None)
-    restored.interrupt  # type: ignore[attr-defined]
-    restored.preview  # type: ignore[attr-defined]
-    assert_type(await forms.run(action_id="id", action="reject", storage=storage), Result[None])
+    if restored.status == "pending":
+        assert_type(restored.action_id, str)
+        assert_type(restored.summary, str)
+        assert_type(restored.warnings, list[str] | None)
+        assert_type(restored.expires_at, int)
+        await forms.run(action_id=restored.action_id, action="approve", storage=storage)
+    assert_type(await forms.run(action_id="id", action="reject", storage=storage), Result[str])
     create_mcp_server(
         "app", version="1", tools=[change], allowed_hosts=["localhost"], storage=lambda _: storage, approve=approve
     )

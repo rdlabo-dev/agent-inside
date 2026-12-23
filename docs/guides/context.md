@@ -43,7 +43,7 @@ A turn allows five generations. Four page reads leave one generation for an answ
 
 Screen data and prior conversation together must fit in 16 KiB. Serialized guidance, including instructions, is limited to 64 KiB. The entire model request, including tool definitions, must also fit in 64 KiB before attachments.
 
-When a turn raises an exception, check the `turn` log entry. If `finishReason` is `limit`, inspect `limitReason` and `totalTokens` when available. Both SDKs use these log field names.
+For an [`AgentError`](recovery.md#stopped-turns) with reason `limit`, check `limitReason` in TypeScript or `limit_reason` in Python. Both SDKs also log `limitReason` and `totalTokens` when available.
 
 | Reason | What to check |
 | --- | --- |

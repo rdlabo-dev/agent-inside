@@ -25,16 +25,19 @@ class Item(TypedDict):
 
 @tool(enabled=True)
 def listing() -> list[Item]:
+    """List the available items."""
     return [{"name": "tea"}]
 
 
 @tool(enabled=True)
 def optional() -> str | None:
+    """Find the optional value."""
     return None
 
 
 @tool(enabled=True)
 def region(name: Annotated[str, Field(json_schema_extra={"x-mcp-header": "Region"})]) -> str:
+    """Return the selected region."""
     reads.append(name)
     return name
 
@@ -136,6 +139,7 @@ async def chat():
 
     @tool(enabled=True)
     def lookup() -> str:
+        """Look up a value."""
         effects.append("tool")
         return "unused"
 

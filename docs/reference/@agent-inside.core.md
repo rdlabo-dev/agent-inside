@@ -6,6 +6,53 @@
 
 # @agent-inside/core
 
+## Classes
+
+### AgentError
+
+A turn stopped by the agent. Inspect reason before deciding how to recover.
+
+#### Extends
+
+- `Error`
+
+#### Constructors
+
+##### Constructor
+
+```ts
+new AgentError(reason: "error" | "thread_conflict" | "max_steps" | "limit", limitReason?: "request_size" | "token_budget"): AgentError;
+```
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `reason` | `"error"` \| `"thread_conflict"` \| `"max_steps"` \| `"limit"` |
+| `limitReason?` | `"request_size"` \| `"token_budget"` |
+
+###### Returns
+
+[`AgentError`](#agenterror)
+
+###### Overrides
+
+`Error.constructor`
+
+#### Properties
+
+##### limitReason?
+
+```ts
+readonly limitReason?: "request_size" | "token_budget";
+```
+
+##### reason
+
+```ts
+readonly reason: "error" | "thread_conflict" | "max_steps" | "limit";
+```
+
 ## Interfaces
 
 ### ThreadStorage
