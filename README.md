@@ -15,12 +15,11 @@ and permissions across in-app chat and MCP servers.
 
 ## Define once. Use it three ways.
 
-Start with a table lookup. Run either example without a model, API key or storage.
-Both print `19:00, 20:00`. Change the guest count to six and only `20:00` remains.
+The same `tables` function works in your **app**, in **chat** and over **MCP**. Only the chat example needs a configured `model`.
 
 ### TypeScript
 
-Here `findTables` stands in for your app’s existing lookup. Run `npm install @agent-inside/core zod`. Save as `lookup.mjs` and run `node lookup.mjs` with Node.js 24.
+**1. [Call `tables` directly in your app](docs/typescript/README.md)**
 
 <!-- quickstart js -->
 
@@ -28,27 +27,38 @@ Here `findTables` stands in for your app’s existing lookup. Run `npm install @
 import { tool } from '@agent-inside/core'
 import { z } from 'zod'
 
-/** @param {number} guests */
-function findTables(guests) {
-  return guests <= 4 ? ['19:00', '20:00'] : ['20:00']
-}
-
 const tables = tool({
-  enabled: true,
   description: 'Find tables tonight',
+  enabled: true,
   inputSchema: z.object({ guests: z.int().positive() }),
   outputSchema: z.array(z.string()),
-  execute: ({ guests }) => findTables(guests),
+  execute: ({ guests }) => guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
 })
 
 const times = await tables({ guests: 4 })
-console.log(times.join(', '))
+console.log(times.join(', ')) // 19:00, 20:00
+```
+
+**2. [Let your chat agent call `tables`](docs/typescript/agent.md)**
+
+```js
+import { createAgent } from '@agent-inside/core'
+
+const agent = createAgent({ model, tools: { tables } })
+const reply = await agent.run('A table for four tonight?')
+```
+
+**3. [Expose `tables` through your MCP server](docs/typescript/mcp.md)**
+
+```js
+import { createMcpServer } from '@agent-inside/mcp'
+
+const mcp = createMcpServer({ name: 'restaurant', version: '1', tools: { tables } })
 ```
 
 ### Python
 
-Run `python -m pip install agent-inside` with [Python 3.12+](docs/python/README.md).
-Save as `lookup.py` and run `python lookup.py`.
+**1. [Call `tables` directly in your app](docs/python/README.md)**
 
 <!-- quickstart python -->
 
@@ -62,16 +72,27 @@ def tables(guests: int) -> list[str]:
         raise ValueError("Expected a positive guest count")
     return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
 
-print(", ".join(tables(4)))
+print(", ".join(tables(4)))  # 19:00, 20:00
 ```
 
-### Reuse the same tool
+**2. [Let your chat agent call `tables`](docs/python/agent.md)**
 
-| Where | TypeScript | Python |
-| --- | --- | --- |
-| Your app | [Call `tables({ guests: 4 })`](docs/typescript/README.md) | [Call `tables(4)`](docs/python/README.md) |
-| Chat | [Pass `tools: { tables }` to `createAgent`](docs/typescript/agent.md) | [Pass `tools=[tables]` to `Agent`](docs/python/agent.md) |
-| MCP server | [Register with `createMcpServer`](docs/typescript/mcp.md) | [Register with `create_mcp_server`](docs/python/mcp.md) |
+```python
+from agent_inside import Agent
+
+agent = Agent(model, tools=[tables])
+reply = await agent.run("A table for four tonight?")
+```
+
+**3. [Expose `tables` through your MCP server](docs/python/mcp.md)**
+
+```python
+from agent_inside.mcp import create_mcp_server
+
+app = create_mcp_server(
+    "restaurant", version="1", tools=[tables], allowed_hosts=["booking.example.com"],
+)
+```
 
 For changes, [define an action](docs/guides/approval.md). If the terms change before approval, Agent Inside asks again. [Try reapproval in the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval) without an API key.
 
