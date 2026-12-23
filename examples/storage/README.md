@@ -6,8 +6,8 @@ For a local test, start with [`memoryStorage()`](../../docs/typescript/approval.
 | --- | --- | --- |
 | Multiple workers on one PostgreSQL primary | [pg](../typescript/serverless-nestjs/src/assistant/postgres.ts) | [asyncpg](postgres_store.py) |
 | Multiple workers on one MySQL server | [mysql2](mysql.ts) | [aiomysql](mysql_store.py) |
-| One process with SQLite | [node:sqlite](sqlite.ts) | [sqlite3](sqlite_store.py) |
-| One process with Redis or Valkey | [node-redis](redis.ts) | [redis.asyncio](redis_store.py) |
+| Multiple processes sharing a local SQLite file | [node:sqlite](sqlite.ts) | [sqlite3](sqlite_store.py) |
+| Multiple workers on one Redis or Valkey primary | [node-redis](redis.ts) | [redis.asyncio](redis_store.py) |
 | One Cloudflare Durable Object per scope | [Durable Object storage](durable-object.ts) | — |
 | Local browser demo | [Web Storage](web.ts) | — |
 
@@ -46,7 +46,9 @@ Both SQL server examples open a dedicated connection per call and close it to re
 
 ## SQLite
 
-Use a dedicated connection in autocommit mode. Close it when your app shuts down.
+Use a dedicated connection to a local file in autocommit mode. Close it when your app shuts down. Both SDKs use a separate SQLite file ending in `.threads-lock` next to the database. This lets each snapshot commit before execution while the turn holds a write lock on the separate file.
+
+All threads in that file share one lock. A competing call fails immediately with `Thread busy`. Use the same file path on one host, with a filesystem that supports SQLite locking. Leave the lock file in place.
 
 ```ts
 import { DatabaseSync } from 'node:sqlite'
@@ -66,7 +68,7 @@ storage = SQLiteStorage(db, scope)
 
 ## Redis and Valkey
 
-Pass a connected client. Both servers use the same GET and SET commands.
+Copy [thread.lua](thread.lua) next to the adapter and include it beside the emitted JavaScript or Python module in your deployment. Pass a connected client for one writable primary with scripting enabled. Both SDKs use the same script and key names.
 
 ```ts
 import { createClient } from 'redis'
@@ -84,13 +86,17 @@ client = Redis.from_url(url)
 storage = RedisStorage(client, scope)
 ```
 
+Each turn acquires a 30-second lease on `lock:<snapshot key>` and renews it every 10 seconds. A competing call fails immediately with `Thread busy`. The script checks ownership atomically on every read, write, renewal and release. A worker that loses its lease cannot overwrite a newer snapshot or unlock another worker's turn.
+
+Use a dedicated keyspace with persistent writes and eviction disabled. The example assumes a single primary. Redis Cluster and failover that loses acknowledged writes are outside its guarantees. Before upgrading, drain workers that still use local locks.
+
+## Handle contention and recovery
+
+After `Thread busy`, wait for the other call to finish and restore the thread. If a lease expires or a connection drops, an external change may already be in progress. Check the [business receipt](../../docs/guides/recovery.md) before retrying. Enforce idempotency by action ID and check the approved revision when committing the change.
+
 ## Share a local lock
 
-The SQLite, Redis and Valkey examples use `memoryLock()` in TypeScript and `memory_lock()` in Python. Create the lock once and reuse it across storage instances. Each call to the factory creates an independent queue. The lock keeps no snapshots.
-
-Every call for the same key must go through the same module in a single JavaScript isolate or Python event loop. Multiple workers, serverless instances or two SDKs sharing the same keys need cross-process coordination. Use one of the SQL server examples above for that deployment.
-
-Use a dedicated keyspace. Eviction or a restart without persistence can erase an offer or execution claim. For reliable recovery, choose durable storage that preserves acknowledged writes and never evicts snapshots.
+Use `memoryLock()` or `memory_lock()` only when all callers for a key share one JavaScript isolate or Python event loop. Create it once and reuse it across storage instances. Each factory call creates an independent queue.
 
 ## Cloudflare Durable Objects
 
@@ -103,3 +109,12 @@ Use `webStorage(localStorage, scope)` across tabs or `webStorage(sessionStorage,
 ## Verify your integration
 
 Start a booking change and restore its thread with the same scope. The pending offer should have the same action ID. A different scope must fail to restore it. Submit the same approval twice concurrently and check that the booking service received only one write. Restore again to see the completed result. See the [PostgreSQL test](../typescript/serverless-nestjs/test/threads.mjs) for a multi-process example.
+
+
+The [cross-process test](test/approval_race.py) pauses a Python approval immediately after reading the offer and starts a Node process with the same action ID. It checks that only one write occurs and that a later retry returns the receipt. Run it from the repository root after SDK setup.
+
+```sh
+PYTHONPATH=test:examples/storage .venv/bin/python examples/storage/test/approval_race.py
+```
+
+The default test uses a temporary SQLite database. To test Redis or Valkey, install `redis` for both languages and set `TEST_REDIS_URL` to a disposable test instance. This also tests stale writes and releases after lock ownership changes. The test leaves synthetic snapshots in the test database.
