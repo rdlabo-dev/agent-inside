@@ -120,6 +120,8 @@ test('the packaged Python worker runs the restaurant and preview demos', async t
     .getByRole('log')
     .getByText(/12 red bottles/)
     .waitFor();
+  const stock = page.getByRole('region', { name: 'Inspector' }).getByRole('group', { name: 'stock', exact: true });
+  await stock.getByText('count · integer').waitFor();
   await page.getByText('Preview', { exact: true }).click();
   await page
     .getByRole('log')

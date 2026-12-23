@@ -43,7 +43,7 @@ export interface Trace {
   args?: Record<string, string | number>;
   result?: unknown;
   answer: string;
-  model: { name: string; description: string; inputSchema: Schema }[];
+  model: ToolDefinition[];
   reviews: {
     state: {
       proposal: {
@@ -77,10 +77,11 @@ function fields(schema: Schema) {
     .join(', ');
 }
 
-function modelTool(tool: Trace['model'][number]) {
-  // The model receives the output schema as a suffix. Keep the original in the JSON view.
+function modelTool(tool: ToolDefinition) {
   const { name, description } = tool;
   const input = fields(tool.inputSchema);
+  if (tool.outputSchema) return { name, description, input, output: fields(tool.outputSchema) };
+  // TypeScript appends the schema to the description. Keep the original in the JSON view.
   const marker = '\nOutput: ';
   const start = description.lastIndexOf(marker);
   if (start >= 0) {
@@ -165,11 +166,14 @@ export function inspect(trace: Trace, tab: View) {
   return { tools, rows, json: JSON.stringify(data, null, 2) };
 }
 
-interface Definition {
+interface ToolDefinition {
   name: string;
   description: string;
   inputSchema: Schema;
   outputSchema?: Schema;
+}
+
+interface Definition extends ToolDefinition {
   annotations: { readOnlyHint: boolean };
 }
 
