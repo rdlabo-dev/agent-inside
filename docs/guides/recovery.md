@@ -1,11 +1,11 @@
 # Recovery
 
-Catch tool exceptions where you call the SDK. A read or initial preview can throw from `run()`. A decision passed to `run()` can also throw during the fresh preview or approved write. Your app decides whether to retry.
+Catch tool exceptions where you call the SDK. A read or initial preview can throw. A decision can also throw during the fresh preview or approved write. Your app decides whether to retry.
 
 If the connection drops after **Confirm**, the booking might already have changed. Keep the thread ID and the displayed action ID in the authorized session before sending the decision.
 
-- **Agent or MCP.** Restore the original thread. This includes form proposals submitted through an agent without a model.
-- **Function.** Call `restore` on the same action with the thread ID and scoped storage.
+- **Chat.** Restore the original thread with the agent.
+- **Function, form or MCP.** Call `restore` on the same action with the thread ID, scoped storage and original contract version. For MCP, use the server version.
 - **Immediate writes.** Supply an app request ID for deduplication. If you lose the first response before receiving a thread ID, look up the submission in your service before retrying.
 
 ## Restore the operation

@@ -69,12 +69,14 @@ const { expiresAt, changes, actionId, threadId } = await agent.run('Reserve four
 assert.ok(expiresAt >= start + 120_000 && expiresAt <= Date.now() + 120_000);
 assert.equal(changes.guests, 4);
 const decision = { approve: actionId };
+await assert.rejects(agent.run(decision, { storage }), TypeError);
+await assert.rejects(agent.run({ ...decision, reject: actionId, storage }), TypeError);
 available = 3;
-await assert.rejects(agent.run(decision, { storage }), /Not enough seats/);
+await assert.rejects(agent.run({ ...decision, storage }), /Not enough seats/);
 assert.deepEqual(writes, []);
 assert.equal((await agent.restore(threadId, { storage })).actionId, actionId);
 available = 5;
-await agent.run(decision, { storage });
+await agent.run({ ...decision, storage });
 assert.deepEqual(writes, [4]);
 const reopened = createAgent(options);
 assert.equal((await reopened.restore(threadId, { storage })).actionStatus, 'completed');
@@ -137,13 +139,8 @@ const offer = await (await post({ question: 'Reserve five' }, { approvalTimeoutM
 assert.ok(offer.expiresAt >= offeredAt + 60_000 && offer.expiresAt <= Date.now() + 60_000);
 const id = offer.threadId;
 assert.equal((await post({ threadId: id, actionId: offer.actionId, approved: true })).status, 400);
-const forms = createAgent({ tools: options.tools, version: '1' });
-for (const body of [{ question: 'No model' }, { threadId: id, question: 'No model' }]) {
-  assert.equal((await post(body, {}, false, forms)).status, 409);
-  assert.match(await (await post(body, {}, true, forms)).text(), /thread_conflict/);
-}
-assert.match(await (await post({ threadId: id, restore: true }, {}, true, forms)).text(), /pending/);
-const restored = await (await post({ threadId: id, restore: true }, {}, false, forms)).json();
+assert.match(await (await post({ threadId: id, restore: true }, {}, true, reopened)).text(), /pending/);
+const restored = await (await post({ threadId: id, restore: true }, {}, false, reopened)).json();
 for (const key of ['toolId', 'summary', 'changes', 'warnings', 'expiresAt'])
   assert.deepEqual(restored[key], offer[key]);
 assert.equal(restored.actionId, offer.actionId);
@@ -151,9 +148,9 @@ assert.equal(offer.finishReason, 'pending');
 assert.equal(offer.toolId, 'booking.update');
 assert.deepEqual(offer.warnings, ['Non-refundable']);
 assert.ok(offer.actionId && !('interrupt' in offer || 'preview' in offer || 'revision' in offer));
-await assert.rejects(agent.run({ approve: offer.actionId }, { prior: [] }), TypeError);
+await assert.rejects(agent.run({ approve: offer.actionId, prior: [] }), TypeError);
 assert.deepEqual(writes, [4]);
-const scoped = createAgent({ tools: options.tools, version: '1' });
+const scoped = createAgent(options);
 const committed = await (await post({ approve: offer.actionId }, { storage }, false, scoped)).json();
 assert.equal(committed.text, 'Reserved 5');
 assert.ok(!('actionId' in committed));
@@ -292,11 +289,11 @@ for (const during of ['load', 'claim', 'execute']) {
     },
   });
   const { actionId: lostId, threadId } = await recovery.run('Reserve four', { storage });
-  await assert.rejects(recovery.run({ approve: lostId }, { storage }), /Lost reply/);
+  await assert.rejects(recovery.run({ approve: lostId, storage }), /Lost reply/);
   const result = await recovery.restore(threadId, { storage });
   assert.equal(result.finishReason, 'outcome_unknown');
   assert.equal(result.actionStatus, undefined);
-  assert.equal((await recovery.run({ approve: lostId }, { storage })).finishReason, 'thread_conflict');
+  assert.equal((await recovery.run({ approve: lostId, storage })).finishReason, 'thread_conflict');
   assert.ok(!rows.get(threadId).includes('Lost reply'));
   assert.equal(attempts, 1);
 }
@@ -319,7 +316,7 @@ for (const during of ['load', 'claim', 'execute']) {
   const logger = { ...console, debug() {}, info() {}, error() {}, warn: entry => warnings.push(entry) };
   const session = createAgent({ ...options, logger, tools: { change: invalid } });
   const { actionId, threadId } = await session.run('Reserve four', { storage });
-  await assert.rejects(session.run({ approve: actionId }, { storage }), /Unknown action context field/);
+  await assert.rejects(session.run({ approve: actionId, storage }), /Unknown action context field/);
   assert.equal((await session.restore(threadId, { storage })).finishReason, 'outcome_unknown');
   assert.deepEqual(
     warnings.map(e => [e.operation, e.finishReason]),
@@ -419,7 +416,7 @@ for (const selected of [true, false]) {
   rows.set(old.threadId, JSON.stringify(row));
   const before = writes.length;
   assert.equal((await agent.restore(old.threadId, { storage })).finishReason, 'thread_conflict');
-  await assert.rejects(agent.run({ approve: legacyId }, { storage }), TypeError);
+  await assert.rejects(agent.run({ approve: legacyId, storage }), TypeError);
   assert.equal((await post({ approve: legacyId }, { storage })).status, 400);
   assert.equal((await post({ threadId: old.threadId, actionId: legacyId, approved: true })).status, 400);
   assert.equal(writes.length, before);
@@ -433,6 +430,6 @@ for (const selected of [true, false]) {
   assert.equal(writes.length, before + 1);
   const pending = await immediate.run('Reserve five', { storage });
   assert.equal(pending.finishReason, 'pending');
-  await assert.rejects(immediate.run({ approve: pending.actionId }, { storage, preview: false }));
+  await assert.rejects(immediate.run({ approve: pending.actionId, storage, preview: false }));
   assert.equal(writes.length, before + 1);
 }

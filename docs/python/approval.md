@@ -1,6 +1,6 @@
 # Implementing approval · Python
 
-Use a thread when you want the SDK to pause for approval and recheck the offer. Chat, MCP and a form using `agent.run(proposal)` all support this flow.
+Use a thread when you want the SDK to pause for approval and recheck the offer. A form can call the same action you register for chat and MCP.
 
 Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview=False` in trusted host code when the app authorizes immediate execution.
 
@@ -76,42 +76,35 @@ Set `version` to identify the stored contract. Change it when saved operations t
 
 ## Call an action as a function
 
-Pass raw JSON values using Python parameter names. For a nested Pydantic model, pass the original dictionary so each preview validates the same input once. For complex validation aliases, use the model-free agent below. Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
+Pass raw JSON values using Python parameter names. For a nested Pydantic model, pass the original dictionary so each preview validates the same input once. Use unique string validation aliases. The wrapper reserves `approve`, `reject`, `storage`, `version`, `preview` and `approval_timeout_ms` for host options. Use a field alias for a matching wire name. Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
 
 ```python
-offer = await update(4, context=context, storage=storage)
-if offer.finish_reason == "pending":
-    approved = await confirm_in_app(offer)
-    decision = {"approve" if approved else "reject": offer.action_id}
-    result = await update.run(decision, context=context, storage=storage)
+result = await update(4, context=context, storage=storage)
+while result.finish_reason == "pending":
+    if await confirm_in_app(result):
+        result = await update(approve=result.action_id, context=context, storage=storage)
+    else:
+        result = await update(reject=result.action_id, context=context, storage=storage)
 ```
 
-If the result is pending again, show the new terms and collect a new decision. The standalone function uses its tool ID as the contract version. Use `update.restore` with the thread ID and scoped storage to recover a saved result. For an explicit version or shared conversation, use the agent below for both steps.
+If the price changes, show the new terms and collect a new decision. The function uses its tool ID as the default contract version. If you set `version`, pass the same value on review, decision and `update.restore`.
 
 ## Request approval from a form
 
-Use the authenticated booking context and the edited values on **Review**. No model is required.
+On **Review**, pass only the edited business fields. Build decision options in the authenticated host after an explicit choice. Never forward a request body or model output as options. The action ID identifies an offer and grants no authority.
 
 ```python
-from agent_inside import Agent
-
-# On Review, with the edited form values
-actions = Agent(tools=booking_tools, version="booking-v1")
-
-async def review(form, context):
-    return await actions.run({"name": "update", "args": form.values()}, context=context, storage=storage)
-
-offer = await review(form, context)
+offer = await update(form.values()["guests"], context=context, storage=storage)
 if not offer.thread_id:
     raise ValueError("Missing thread")
 ```
 
-On a single HTTP route, have the app call `run` for both review and decisions. The built-in chat handler does not accept a new form proposal. Save the thread ID in the authorized session. If there is no preview, check the result before continuing.
+Save the thread ID and displayed action ID in the authorized session. Use the [function above](#call-an-action-as-a-function) for decisions. The built-in chat handler accepts chat requests. A form can use its own route without a model.
 
 ### Set the approval window
 
 Offers expire after **15 minutes** by default. For a five-minute window, pass `approval_timeout_ms=300_000`
-alongside `context` in `agent.run` or the host's `handle` options. Use a positive whole number of milliseconds.
+alongside `context` in `update`, `agent.run` or the host's `handle` options. Use a positive whole number of milliseconds.
 Set the window on the proposal. A decision cannot change it.
 The clock starts when the offer is issued. Restoring it keeps its deadline. If the terms change, the new offer gets
 the same duration and requires a new decision. The next run uses the default unless you set it again.
@@ -122,10 +115,10 @@ To discard an offer and review edits, decline the displayed action ID first. A c
 
 ```python
 if offer.finish_reason == "pending":
-    discarded = await actions.run({"reject": offer.action_id}, context=context, storage=storage)
+    discarded = await update(reject=offer.action_id, context=context, storage=storage)
     if discarded.action_status != "declined":
         raise RuntimeError("Restore the original thread")
-    offer = await review(form, context)
+    offer = await update(form.values()["guests"], context=context, storage=storage)
     if not offer.thread_id:
         raise ValueError("Missing thread")
 ```
@@ -152,20 +145,20 @@ offer = await agent.run("Change my booking to four.", context=context, storage=s
 
 ## Confirm or decline
 
-For a form, use `actions` in place of `agent` below. In chat, `confirm_in_app` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Rebuild authenticated context for each request. Keep the displayed `action_id` with the thread ID for [recovery](../guides/recovery.md).
+For a form, replace `agent.run` with `update` below. In chat, `confirm_in_app` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Rebuild authenticated context for each request. Keep the displayed `action_id` with the thread ID for [recovery](../guides/recovery.md).
 
 ```python
 result = offer
 while result.finish_reason == "pending":
     approved = await confirm_in_app(result)
-    result = await agent.run({"approve" if approved else "reject": result.action_id}, context=context, storage=storage)
+    result = await agent.run(**{"approve" if approved else "reject": result.action_id}, context=context, storage=storage)
 ```
 
 If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `result.action_status == "completed"` confirms a saved change.
 
 ## Recover an uncertain write
 
-After a disconnect, verify the guest and booking again and use fresh context. Use the agent that created the offer (`actions` for a form or `agent` for chat). Restore the saved thread before considering a retry.
+After a disconnect, verify the guest and booking again and use fresh context. Use `update.restore` for a form or `agent.restore` for chat. Restore the saved thread before considering a retry.
 
 ```python
 pending = await agent.restore(saved_thread_id, context=context, storage=storage)
@@ -185,7 +178,7 @@ if result.action_status == "completed":
 
 ## Draft a change in an existing form
 
-The user can edit a suggested value before asking for a preview. A model with no tools fills the form. A separate agent with no model proposes the edited action.
+The user can edit a suggested value before asking for a preview. A model with no tools fills the form. The form calls the function directly with the edited values.
 
 Reuse the input schema only if validation preserves the editable values. Otherwise use a plain form schema and apply the transformation once, at proposal time.
 

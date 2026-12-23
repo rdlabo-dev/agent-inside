@@ -107,7 +107,7 @@ class Model:
 
 async def request():
     context = Booking()
-    model = Model() if script else None
+    model = Model()
     agent = Agent(model, tools=booking_tools, version="booking-v1")
 
     if script:
@@ -147,7 +147,7 @@ async def request():
         "cancelled",
         "lost",
     )
-    result = await agent.run({"reject" if mode == "decline" else "approve": ids[1]}, context=context, storage=storage)
+    result = await agent.run(**{"reject" if mode == "decline" else "approve": ids[1]}, context=context, storage=storage)
     if mode in ("revoked", "stale"):
         assert not result.action_status and result.finish_reason == "thread_conflict", result
         return "blocked"

@@ -10,7 +10,7 @@ from typing import Any, get_type_hints, overload
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter, create_model
 
-from ._agent import Agent
+from ._agent import _standalone
 from ._callbacks import resolve
 from ._log import direct_call, observe
 from ._types import _Action, _Enabled, _ReadDecorator
@@ -66,7 +66,15 @@ def tool(*, id=None, enabled=None, preview=None):
         fields = {}
         sig = signature(fn)
         params = sig.parameters
-        if preview is not None and {"preview", "storage", "hash"}.intersection(params):
+        if preview is not None and {
+            "preview",
+            "storage",
+            "hash",
+            "version",
+            "approval_timeout_ms",
+            "approve",
+            "reject",
+        }.intersection(params):
             raise TypeError("Reserved action parameter")
         injected = {"context", "revision", "action_id"} if preview is not None else {"context"}
         for name, param in params.items():
@@ -160,39 +168,39 @@ def tool(*, id=None, enabled=None, preview=None):
                 authorize(context)
                 if "action_id" in kwargs or "revision" in kwargs:
                     raise TypeError("Reserved action parameters")
-                show = kwargs.pop("preview", True)
                 storage = kwargs.pop("storage", None)
+                if "approve" in kwargs or "reject" in kwargs:
+                    version = kwargs.pop("version", id)
+                    if args or len(kwargs) != 1:
+                        raise TypeError("Expected only one decision")
+                    return await _standalone(action, version, logger).run(**kwargs, context=context, storage=storage)
+                show = kwargs.pop("preview", True)
                 if type(show) is not bool:
                     raise TypeError("Expected boolean preview")
                 if not show:
                     if requires_approval:
-                        raise TypeError("This action requires approval. Use Agent.run")
+                        raise TypeError("This action requires approval")
                     values = arguments(sig.bind_partial(*args, **kwargs).arguments, by_name=True)
                     return await observe(logger, "execute", fn.__name__, resolve(execute(values, context)))
                 if storage is None:
                     raise TypeError("A preview needs storage")
+                version = kwargs.pop("version", id)
+                timeout = kwargs.pop("approval_timeout_ms", None)
                 bound = sig.bind_partial(*args, **kwargs)
                 raw = {}
                 for key, value in bound.arguments.items():
                     alias = inputs.model_fields[key].validation_alias or key
                     if not isinstance(alias, str) or alias in raw:
-                        raise TypeError("Use Agent.run for complex input aliases")
+                        raise TypeError("Expected a unique string input alias")
                     raw[alias] = _canonical(value, raw=True)
-                return await standalone().run({"name": fn.__name__, "args": raw}, context=context, storage=storage)
+                return await _standalone(action, version, logger)._propose(
+                    raw, context=context, storage=storage, approval_timeout_ms=timeout
+                )
 
-            def standalone():
-                return Agent(tools=[action], version=id, logger=logger)
-
-            async def decide(decision, *, storage, context=None):
-                if not isinstance(decision, dict) or not ({"approve", "reject"} & decision.keys()):
-                    raise TypeError("Expected a decision")
-                return await standalone().run(decision, context=context, storage=storage)
-
-            async def restore(thread_id, *, storage, context=None):
-                return await standalone().restore(thread_id, context=context, storage=storage)
+            async def restore(thread_id, *, storage, context=None, version=id):
+                return await _standalone(action, version, logger).restore(thread_id, context=context, storage=storage)
 
             logger = logging.getLogger("agent_inside.tools")
-            action.run = decide
             action.restore = restore
             action.__name__ = fn.__name__
             action.__doc__ = fn.__doc__

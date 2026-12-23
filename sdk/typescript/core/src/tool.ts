@@ -5,7 +5,6 @@ import type {
   ThreadStorage,
   RunAccess,
   Store,
-  Cancellation,
   DecisionInput,
   ObjectSchema,
   Schema,
@@ -18,6 +17,7 @@ import type { Access, Read, Reader, Writer, Action } from './types.js';
 
 /**
  * Preview changes by default. Pass scoped storage and approve or reject the displayed action ID.
+ * For decisions, pass a single object with approve or reject, storage and any required context.
  * Only pass preview: false when the host authorizes immediate execution.
  */
 export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
@@ -86,6 +86,10 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       ...fields,
       id: id!,
       [handlers]: {
+        managed(version, logger) {
+          const { propose, decide } = standalone(version, logger);
+          return { propose, decide };
+        },
         async prepare(input, context, signal, show = true) {
           const args = snapshot(await parse(input));
           authorize(context);
@@ -122,18 +126,38 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
     Object.freeze(action[handlers]);
     async function call(
       input: unknown,
-      options: { context?: C; logger?: Logger; signal?: AbortSignal; storage?: ThreadStorage; preview?: boolean } = {},
+      options: {
+        context?: C;
+        logger?: Logger;
+        signal?: AbortSignal;
+        storage?: ThreadStorage;
+        preview?: boolean;
+        version?: string;
+        approvalTimeoutMs?: number;
+      } = {},
     ) {
+      if (arguments.length === 1 && input && typeof input === 'object' && ('approve' in input || 'reject' in input)) {
+        const decision = input as DecisionInput & Store & { version?: string; context?: C };
+        return standalone(decision.version).decide(decision);
+      }
       if ('hash' in options) throw new TypeError('Unknown action option');
-      checkOptions(options, ['context', 'logger', 'signal', 'storage', 'preview']);
-      const { storage, signal, logger } = options;
+      checkOptions(options, ['context', 'logger', 'signal', 'storage', 'preview', 'version', 'approvalTimeoutMs']);
+      const { storage, signal, logger, version, approvalTimeoutMs } = options;
       const context = options.context as C;
       const show = previewOption(options);
       authorize(context);
       if (show) {
         if (!storage) throw new TypeError('A preview needs storage');
-        return standalone(logger).run({ name: 'action', args: input }, { context, storage, signal });
+        return standalone(version, logger).propose(input, {
+          context,
+          storage,
+          signal,
+          preview: true,
+          approvalTimeoutMs,
+        });
       }
+      if (version !== undefined || approvalTimeoutMs !== undefined)
+        throw new TypeError('Unexpected immediate action option');
       return observe(options.logger, 'execute', action.id, async () => {
         options.signal?.throwIfAborted();
         authorize(context);
@@ -141,19 +165,14 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       });
     }
 
-    function standalone(logger?: Logger) {
-      return runtime<C>({ tools: { action }, version: action.id, logger });
+    function standalone(version = action.id, logger?: Logger) {
+      return runtime<C>({ tools: { [action.id]: action }, version, logger });
     }
 
-    async function decide(input: DecisionInput, ...options: RunAccess<C, Cancellation & Store>) {
-      if ('name' in input) throw new TypeError('Expected a decision');
-      return standalone().run(input, ...options);
+    async function restore(threadId: string, ...options: RunAccess<C, Store & { version?: string }>) {
+      return standalone(options[0].version).restore(threadId, ...options);
     }
-
-    async function restore(threadId: string, ...options: RunAccess<C, Store>) {
-      return standalone().restore(threadId, ...options);
-    }
-    return Object.freeze(Object.assign(call, action, { run: decide, restore }));
+    return Object.freeze(Object.assign(call, action, { restore }));
   }
   async function invoke(input: unknown, context: C, name?: string, logger?: Logger, signal?: AbortSignal) {
     return observe(logger, 'read', name ?? id, async () => {

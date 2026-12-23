@@ -6,10 +6,10 @@
 
 ### `Agent`
 
-Create a chat agent with a model, or supply actions and a version for model-free proposals.
+Create a chat agent with a model and optional tools.
 
 ```text
-Agent(model: object | None = None, *, reviewer: Any = None, tools=(), version: str | None = None, logger: logging.Logger | None = None)
+Agent(model: object, *, reviewer: Any = None, tools=(), version: str | None = None, logger: logging.Logger | None = None)
 ```
 
 ### `async agent.restore`
@@ -24,13 +24,12 @@ agent.restore(thread_id: str, *, context: Any = None, storage)
 
 Run one turn with optional prior question and answer pairs. Pass trusted application state in context.
 
-Supply scoped storage for actions. Pass {"approve": result.action_id} or {"reject": result.action_id} for a decision.
+Supply scoped storage for actions. Omit the question and pass approve=result.action_id or reject=result.action_id for a decision.
 Pass preview=False only for host-authorized immediate changes.
 Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
-Without a model, pass a dictionary with `name` and `args` in place of the question to propose an action.
 
 ```text
-agent.run(question: str | dict[str, Any], *, context: Any = None, storage=None, prior: Sequence[tuple[str, str]] | None = None, **options)
+agent.run(question: str | dict[str, Any] | None = None, *, context: Any = None, storage=None, prior: Sequence[tuple[str, str]] | None = None, **options)
 ```
 
 ### `async agent.handle`
@@ -62,6 +61,8 @@ tool(*, id=None, enabled=None, preview=None)
 ## Keyword options for `agent.run`
 
 ```python
+approve: str
+reject: str
 preview: bool
 approval_timeout_ms: int | None
 token_budget: int | None

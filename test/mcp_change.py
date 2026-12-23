@@ -4,9 +4,8 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import httpx2
-from agent_inside import Agent
 from agent_inside.mcp import create_mcp_server
-from booking import booking_tools
+from booking import booking_tools, update
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server.auth.provider import AccessToken
@@ -131,6 +130,7 @@ async def main():
         async with Client(streamable_http_client(resource, http_client=http), mode="2026-07-28") as client:
             assert (await client.call_tool("update", {"guests": 4, "approved": True})).is_error
             assert (await client.call_tool("update", {"guests": 4, "preview": False})).is_error
+            assert (await client.call_tool("update", {"approve": "fake"})).is_error
             assert not calls
             for mode in ("decline", "changed", "revoked", "approve", "lost"):
                 guest.can_change = True
@@ -160,18 +160,18 @@ async def main():
                 assert "secret" not in str(result) and displayed[-1] not in str(result)
                 assert len(writes) - prior_writes == int(mode in ("approve", "lost"))
                 if mode in ("lost", "changed"):
-                    wrong = Agent(tools=booking_tools, version="2")
                     assert (
-                        await wrong.restore(calls[-1], context=guest, storage=storage)
+                        await update.restore(calls[-1], version="2", context=guest, storage=storage)
                     ).finish_reason == "thread_conflict"
-                    thread = Agent(tools=booking_tools, version="1")
-                    restored = await thread.restore(calls[-1], context=guest, storage=storage)
+                    restored = await update.restore(calls[-1], version="1", context=guest, storage=storage)
                     if mode == "lost":
                         assert restored.finish_reason == "outcome_unknown" and restored.action_status is None
                     else:
                         assert restored.finish_reason == "pending" and restored.action_id != displayed[-1]
                         displayed.append(restored.action_id)
-                        confirmed = await thread.run({"approve": restored.action_id}, context=guest, storage=storage)
+                        confirmed = await update(
+                            approve=restored.action_id, version="1", context=guest, storage=storage
+                        )
                         assert confirmed.action_status == "completed" and writes == [restored.action_id]
             assert len(writes) == 3
             caller = other
@@ -179,7 +179,9 @@ async def main():
             result = await client.call_tool("update", {"guests": 4})
             assert result.structured_content["status"] == "declined"
             assert calls[-1] in other_rows and calls[-1] not in rows
-            assert (await thread.restore(calls[-1], context=guest, storage=storage)).finish_reason == "thread_conflict"
+            assert (
+                await update.restore(calls[-1], version="1", context=guest, storage=storage)
+            ).finish_reason == "thread_conflict"
 
     mode = "immediate"
     guest.approval = SimpleNamespace(revision=str(revision), action_id=displayed[-1])

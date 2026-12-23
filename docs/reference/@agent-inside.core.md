@@ -463,11 +463,12 @@ signal?: AbortSignal;
 #### Call Signature
 
 ```ts
-function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ActionOptions<C, T> & object & (T extends Record<string, Read<C>> ? never : unknown)): Direct<C, T>;
+function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ModelOptions & ActionOptions<C, T>): Chat<C, T>;
 ```
 
-Supply tools and a version to propose changes without a model. Pass `{ name, args }` to `run`.
-Set `approvalTimeoutMs` in the run options to change the 15-minute approval window.
+Chat with actions. Pass scoped storage on each call. Pass the displayed action ID to
+`run({ approve: id, storage })` or `run({ reject: id, storage })`. Use `restore(threadId)` after a lost reply.
+Set `approvalTimeoutMs` on `run` to change the 15-minute approval window.
 
 ##### Type Parameters
 
@@ -475,33 +476,6 @@ Set `approvalTimeoutMs` in the run options to change the 15-minute approval wind
 | ------ | ------ |
 | <a id="type-parameter-c-4"></a> `C` *extends* `object` | `object` |
 | <a id="type-parameter-t-2"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
-
-##### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `options` | `ActionOptions`\<`C`, `T`\> & `object` & (`T` *extends* `Record`\<`string`, [`Read`](#read)\<`C`\>\> ? `never` : `unknown`) |
-
-##### Returns
-
-`Direct`\<`C`, `T`\>
-
-#### Call Signature
-
-```ts
-function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ModelOptions & ActionOptions<C, T>): Chat<C, T>;
-```
-
-Chat with actions. Pass scoped storage on each call. Pass the displayed action ID to
-`run({ approve: id })` or `run({ reject: id })`. Use `restore(threadId)` after a lost reply.
-Set `approvalTimeoutMs` on `run` to change the 15-minute approval window.
-
-##### Type Parameters
-
-| Type Parameter | Default type |
-| ------ | ------ |
-| <a id="type-parameter-c-5"></a> `C` *extends* `object` | `object` |
-| <a id="type-parameter-t-3"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
 
 ##### Parameters
 
@@ -526,8 +500,8 @@ Use `run(question)` for one turn, `run({threadId, question})` for conversation, 
 
 | Type Parameter | Default type |
 | ------ | ------ |
-| <a id="type-parameter-c-6"></a> `C` *extends* `object` | `object` |
-| <a id="type-parameter-t-4"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
+| <a id="type-parameter-c-5"></a> `C` *extends* `object` | `object` |
+| <a id="type-parameter-t-3"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
 
 ##### Parameters
 
@@ -550,6 +524,7 @@ function tool<I extends ObjectSchema, O extends Schema, C extends object = objec
 ```
 
 Preview changes by default. Pass scoped storage and approve or reject the displayed action ID.
+For decisions, pass a single object with approve or reject, storage and any required context.
 Only pass preview: false when the host authorizes immediate execution.
 
 ##### Type Parameters
@@ -558,7 +533,7 @@ Only pass preview: false when the host authorizes immediate execution.
 | ------ | ------ |
 | <a id="type-parameter-i-1"></a> `I` *extends* `ObjectSchema` | - |
 | <a id="type-parameter-o-1"></a> `O` *extends* `Schema` | - |
-| <a id="type-parameter-c-7"></a> `C` *extends* `object` | `object` |
+| <a id="type-parameter-c-6"></a> `C` *extends* `object` | `object` |
 
 ##### Parameters
 
@@ -585,7 +560,7 @@ Both direct and model calls validate the input and output schemas. Set `enabled`
 | ------ | ------ |
 | <a id="type-parameter-i-2"></a> `I` *extends* `ObjectSchema` | - |
 | <a id="type-parameter-o-2"></a> `O` *extends* `Schema` | - |
-| <a id="type-parameter-c-8"></a> `C` *extends* `object` | `object` |
+| <a id="type-parameter-c-7"></a> `C` *extends* `object` | `object` |
 
 ##### Parameters
 

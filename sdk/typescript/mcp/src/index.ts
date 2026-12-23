@@ -1,11 +1,13 @@
 import type { Access, Read, Action, Result, ThreadStorage, Logger } from '@agent-inside/core';
-import { createAgent } from '@agent-inside/core';
-
 import { createMcpHandler, fromJsonSchema, type JsonSchemaType, McpServer } from '@modelcontextprotocol/server';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/server/validators/cf-worker';
 
 // Use the SDK interpreter so hosts can disable dynamic code generation.
 const validator = new CfWorkerJsonSchemaValidator();
+
+// Core keeps the action adapter off the callable's public method list.
+const handlers: keyof Action<never> & symbol = Symbol.for('@agent-inside/core/action-handlers') as keyof Action<never> &
+  symbol;
 
 function wireSchema(schema: Read<never>['outputSchema'], io: 'input' | 'output') {
   const converter = schema['~standard'].jsonSchema;
@@ -52,20 +54,13 @@ export function createMcpServer<C extends object = object>(
     )
   )
     throw new TypeError('Unexpected MCP option');
-  const agent =
-    options.storage &&
-    (!preview || typeof options.approve === 'function') &&
-    Object.values(tools).some(t => !('invoke' in t))
-      ? createAgent<C>({ tools, version, logger })
-      : undefined;
-  if (!agent) {
-    const ids = Object.values(tools).flatMap(tool => (tool.id ? [tool.id] : []));
-    if (new Set(ids).size !== ids.length) throw new TypeError('Duplicate tool id');
-  }
+  const ids = Object.values(tools).flatMap(tool => (tool.id ? [tool.id] : []));
+  if (new Set(ids).size !== ids.length) throw new TypeError('Duplicate tool id');
   const catalog = Object.entries<Read<C> | Action<C>>(tools).map(([key, tool]) => {
     const read = 'invoke' in tool;
     if (tool.enabled === undefined) throw new TypeError('Declare enabled on MCP tool: ' + key);
-    if (!read && !agent) throw new TypeError('MCP actions need storage and approval: ' + key);
+    if (!read && (!options.storage || !version?.trim() || (preview && typeof options.approve !== 'function')))
+      throw new TypeError('MCP actions need storage and approval: ' + key);
     // Validate the wire format here. Only Core applies the application's transforms.
     const definition = {
       description: tool.description,
@@ -95,14 +90,17 @@ export function createMcpServer<C extends object = object>(
           if ('invoke' in tool) structuredContent = await tool.invoke(args, context, key, logger, signal);
           else {
             const access = { context, signal, storage: options.storage!(context) };
-            let outcome = await agent!.run({ name: key, args }, { ...access, preview });
+            const action = tool[handlers].managed(version, logger);
+            let outcome = await action.propose(args, { ...access, preview });
             if (preview) {
               const offer = outcome;
               if (offer.finishReason !== 'pending' || !offer.threadId) throw new Error('Missing approval');
               const { actionId, threadId } = offer;
               const approved = await options.approve!({ ...offer, threadId, context });
               if (typeof approved !== 'boolean') throw new TypeError('Expected a host decision');
-              outcome = await agent!.run(approved ? { approve: actionId } : { reject: actionId }, access);
+              outcome = await action.decide(
+                approved ? { approve: actionId, ...access } : { reject: actionId, ...access },
+              );
               if (outcome.finishReason === 'pending')
                 return {
                   isError: true,

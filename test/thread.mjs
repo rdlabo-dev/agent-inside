@@ -31,7 +31,7 @@ const calls = model.doGenerateCalls.length;
 // A versioned registry can be empty on a worker handling a saved decision.
 const empty = createAgent({ model, tools: {}, version: '1' });
 await assert.rejects(empty.restore(first.threadId, a), /action/i);
-await assert.rejects(empty.run({ approve: 'id' }, a), /decision/i);
+await assert.rejects(empty.run({ approve: 'id', ...a }), /decision/i);
 assert.equal((await agent.run(next, b)).finishReason, 'thread_conflict');
 assert.equal(model.doGenerateCalls.length, calls);
 assert.equal((await agent.run(next, a)).text, 'Table/How many guests?');

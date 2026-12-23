@@ -99,7 +99,7 @@ export function createSession(id, provider) {
     const start = performance.now();
     if (call.reprice) booking.changePrice();
     const result = call.actionId
-      ? await agent.run(call.approved ? { approve: call.actionId } : { reject: call.actionId }, access)
+      ? await agent.run(call.approved ? { approve: call.actionId, ...access } : { reject: call.actionId, ...access })
       : await agent.run(threadId ? { threadId, question } : question, {
           ...access,
           tokenBudget: call.exhausted ? 0 : 12000,

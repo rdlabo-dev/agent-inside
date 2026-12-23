@@ -18,7 +18,7 @@ type Maybe<T> = T | Promise<T>;
 export type ToolContext<C> = { context: C; signal?: AbortSignal };
 
 export type RunAccess<C, Options> = object extends C
-  ? Options extends Store | { preview: false }
+  ? [Options] extends [Store | { preview: false }]
     ? [options: Options & { context?: C }]
     : [options?: Options & { context?: C }]
   : [options: Options & { context: C }];
@@ -43,14 +43,19 @@ type Terms = { revision: string; summary: string; changes: Record<string, unknow
 
 type DirectResult<O extends Schema> = Output<O> | { status: 'not_executed' };
 
+type Contract = { version?: string };
+
 type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
   (
     input: Input<I>,
     ...options: Access<C, Cancellation & { logger?: Logger; preview: false; storage?: ThreadStorage }>
   ): Promise<DirectResult<O>>;
-  (input: Input<I>, ...options: Access<C, Cancellation & Store & { logger?: Logger; preview?: true }>): Promise<Result>;
-  run(decision: DecisionInput, ...options: RunAccess<C, Cancellation & Store>): Promise<Result>;
-  restore(threadId: string, ...options: RunAccess<C, Store>): Promise<Result>;
+  (
+    input: Input<I>,
+    ...options: Access<C, Cancellation & Store & Contract & ApprovalTiming & { logger?: Logger; preview?: true }>
+  ): Promise<Result>;
+  (...options: RunAccess<C, DecisionInput & Cancellation & Store & Contract>): Promise<Result>;
+  restore(threadId: string, ...options: RunAccess<C, Store & Contract>): Promise<Result>;
 };
 
 type Preview<I extends ObjectSchema, C> = (args: Output<I>, options: ToolContext<C>) => Maybe<Terms>;
@@ -85,6 +90,14 @@ export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = 
     readonly inputSchema: I;
     /** @internal Only the runtime can prepare an action. */
     readonly [handlers]: {
+      /** @internal MCP supplies untrusted input separately from trusted host decisions. */
+      managed(
+        version: string,
+        logger?: Logger,
+      ): {
+        propose(input: unknown, options: Cancellation & Store & { context: C; preview: boolean }): Promise<Result>;
+        decide(options: DecisionInput & Cancellation & Store & { context: C }): Promise<Result>;
+      };
       prepare: (
         input: unknown,
         context: C,
@@ -98,13 +111,6 @@ export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = 
   };
 
 export type Tools<C> = Record<string, Read<C> | Action<C>>;
-
-// A key can be known even when the app chooses its tool at runtime.
-type ProposalFor<K, Tool> = Tool extends Action<never, infer I> ? { name: K; args: Input<I> } : never;
-
-export type Proposal<T> = string extends keyof T
-  ? { name: string; args: unknown }
-  : { [K in keyof T & string]: ProposalFor<K, T[K]> }[keyof T & string];
 
 // An open dictionary may be empty. Only a required action guarantees that every question needs storage.
 type ActionKeys<T> = {
@@ -241,8 +247,6 @@ export type HttpControls = Partial<Store> &
   };
 
 export type Cancellation = { signal?: AbortSignal };
-
-export type ProposalControls = Cancellation & Store & ApprovalTiming;
 
 export type Controls<O extends ObjectSchema = ObjectSchema> = HttpControls &
   Cancellation & {

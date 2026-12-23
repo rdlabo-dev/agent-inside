@@ -95,7 +95,7 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
         elif "restore" in item:
             result = await agent.restore(item["threadId"], context=context, storage=storage)
         else:
-            result = await agent.run(item, context=context, storage=storage)
+            result = await agent.run(**item, context=context, storage=storage)
         return wire(result, "restore" in item)
 
     async def emit(name, data):

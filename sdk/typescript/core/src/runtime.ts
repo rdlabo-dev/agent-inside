@@ -322,22 +322,42 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     });
   }
 
-  async function decide(input: DecisionInput, context: C, options?: Cancellation & Partial<Store>) {
-    checkOptions(options, ['context', 'storage', 'signal']);
-    const [key, ...extra] = Object.keys(input);
-    if (!actions.size || extra.length || (key !== 'approve' && key !== 'reject'))
+  async function decide(input: DecisionInput & Cancellation & Partial<Store> & { context?: C }) {
+    checkOptions(input, ['approve', 'reject', 'context', 'storage', 'signal', ...(model ? [] : ['version'])]);
+    const proto = Object.getPrototypeOf(input);
+    const key = 'approve' in input ? 'approve' : 'reject';
+    const field = Object.getOwnPropertyDescriptor(input, key);
+    if (
+      !actions.size ||
+      (proto !== null && proto !== Object.prototype) ||
+      ('approve' in input && 'reject' in input) ||
+      !field?.enumerable ||
+      !('value' in field)
+    )
       throw new TypeError('Expected one decision');
-    const actionId = input[key];
+    const actionId = field.value;
     const id = typeof actionId === 'string' && loadTurn().action_thread(actionId);
     if (!id || !actionId) throw new TypeError('Expected an action ID from the displayed offer');
-    return dispatch(conversation(id), { op: key, actionId }, context, {
-      signal: options?.signal,
-      storage: options?.storage,
+    return dispatch(conversation(id), { op: key, actionId }, input.context as C, {
+      signal: input.signal,
+      storage: input.storage,
     });
   }
 
   return {
-    hasActions: actions.size > 0,
+    decide,
+    async propose(
+      args: unknown,
+      options: Cancellation & Store & { context: C; preview: boolean; approvalTimeoutMs?: number },
+    ) {
+      const { context, ...controls } = options;
+      return dispatch(
+        conversation(),
+        { op: 'propose', proposal: { name: actions.keys().next().value!, args: structuredClone(args) } },
+        context,
+        controls,
+      );
+    },
     /** Read the last saved offer or receipt without executing a tool. */
     async restore(threadId: string, ...[options]: RunAccess<C, Store>) {
       if (!actions.size || !threadId) throw new TypeError('Expected an action thread ID');
@@ -369,36 +389,16 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             return dispatch(conversation(input.threadId), { op: 'run', question: input.question }, context, controls);
           }
           if ('restore' in input) return dispatch(conversation(input.threadId), { op: 'restore' }, context, access);
-          return decide(input, context, access);
+          return decide({ ...input, context, ...access });
         },
       );
     },
-    async run(input: Question | DecisionInput | { name: string; args: unknown }, ...[options]: RunAccess<C, Initial>) {
-      const context = options?.context as C;
-      if (typeof input !== 'string' && ('approve' in input || 'reject' in input))
-        return decide(input, context, options);
-      if (model === undefined) {
-        checkOptions(options, ['context', 'storage', 'signal', 'preview', 'approvalTimeoutMs']);
-        if (
-          typeof input === 'string' ||
-          !Object.hasOwn(input, 'name') ||
-          !('name' in input) ||
-          Object.keys(input).length !== 2 ||
-          !Object.hasOwn(input, 'args')
-        )
-          throw new TypeError('Expected name and args');
-        return dispatch(
-          conversation(),
-          { op: 'propose', proposal: { name: input.name, args: structuredClone(input.args) } },
-          context,
-          {
-            preview: previewOption(options),
-            approvalTimeoutMs: options?.approvalTimeoutMs,
-            signal: options?.signal,
-            storage: options?.storage,
-          },
-        );
+    async run(input: Question | (DecisionInput & Store & { context?: C }), ...[options]: RunAccess<C, Initial>) {
+      if (typeof input !== 'string' && ('approve' in input || 'reject' in input)) {
+        if (arguments.length !== 1) throw new TypeError('Expected decision options only');
+        return decide(input);
       }
+      const context = options?.context as C;
       if (typeof input !== 'string') {
         if (
           !('question' in input) ||

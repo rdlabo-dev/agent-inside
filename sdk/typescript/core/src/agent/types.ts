@@ -2,8 +2,6 @@ import type { runtime } from '../runtime.js';
 import type {
   RunAccess,
   Read,
-  Proposal,
-  ProposalControls,
   HasKnownAction,
   Result,
   Cancellation,
@@ -20,7 +18,7 @@ import type {
 type Runtime<C extends object> = ReturnType<typeof runtime<C>>;
 
 type Decisions<C extends object> = Pick<Runtime<C>, 'restore'> & {
-  run(decision: DecisionInput, ...options: RunAccess<C, Cancellation & Store>): Promise<Result>;
+  run(...options: RunAccess<C, DecisionInput & Cancellation & Store>): Promise<Result>;
 };
 
 type Endpoint<C extends object, S> = {
@@ -39,8 +37,3 @@ export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & 
     ...options: RunAccess<C, Controls<O> & Store & { prior?: never }>
   ): Promise<Result<Output<O>>>;
 } & ([T] extends [Record<string, Read<C>>] ? unknown : Decisions<C>);
-
-export type Direct<C extends object, T> = Endpoint<C, Store> &
-  Decisions<C> & {
-    run(proposal: Proposal<T>, ...options: RunAccess<C, ProposalControls>): Promise<Result>;
-  };

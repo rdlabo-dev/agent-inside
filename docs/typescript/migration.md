@@ -1,5 +1,11 @@
 # Migration · TypeScript
 
+## Call actions directly
+
+Agents now require a model. Replace named form proposals and `tool.run` with [calls to the action](approval.md#call-an-action-as-a-function). For chat decisions, pass `agent.run({ approve: actionId, context, storage })`. Use `reject` for a refusal. The HTTP decision body stays the same.
+
+Functions, forms and MCP now store a single action under its stable tool ID. Before upgrading, finish outstanding offers on these paths with the previous deployment or let them expire. Use the previous deployment to recover older receipts. Verify uncertain writes against the original receipt before requesting another change. For new MCP offers, [restore through the action](mcp.md#recover-a-lost-reply) with the server version.
+
 ## Scope storage to each request
 
 Remove `storage` from agent construction. Pass it to `run`, `handle` and `restore` after checking the authenticated user and resource. For [follow-ups](agent.md#thread), pass the saved ID and question to `run`. A read-only call with storage now saves history. Omit storage for a one-off read.
@@ -24,15 +30,15 @@ Update [JSON and SSE clients](../guides/http.md#waiting-for-approval) and log fi
 
 ## Move error handling into the app
 
-Remove `reconcile` from tool definitions and logging filters. Catch tool exceptions in `run()` for reads, previews, approval checks and writes. Keep the thread ID and `actionId` before approving.
+Remove `reconcile` from tool definitions and logging filters. Catch exceptions around the action or `agent.run()` for reads, previews, approval checks and writes. Keep the thread ID and `actionId` before approving.
 
-Existing saved receipts still restore. For a saved claim without a receipt, `restore()` now returns `outcome_unknown` without querying the service. [Verify the original operation](../guides/recovery.md#verify-the-receipt) before offering another change. The SDK never retries that write.
+Chat receipts still restore with the original registration. For a saved claim without a receipt, `restore()` now returns `outcome_unknown` without querying the service. [Verify the original operation](../guides/recovery.md#verify-the-receipt) before offering another change. The SDK never retries that write.
 
 ## Migrate direct previews
 
 Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview: false` in trusted host code when the app authorizes immediate execution. Immediate function calls return the validated business result without thread storage.
 
-Discard outstanding hashes. [Call the function](approval.md#call-an-action-as-a-function) or [use a model-free agent](approval.md#request-approval-from-a-form) to show a fresh offer. Submit the displayed `actionId` through the same path. Repeat confirmation if the terms change.
+Discard outstanding hashes. [Call the function](approval.md#call-an-action-as-a-function) to show a fresh offer. Submit the displayed `actionId` through the same path. Repeat confirmation if the terms change.
 
 ## Changes since 0.3.0
 

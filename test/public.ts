@@ -47,12 +47,12 @@ if (pending.finishReason === 'pending') {
   void pending.interrupt;
   // @ts-expect-error the tool preview callback does not add a result property
   void pending.preview;
-  shared.run({ approve: pending.actionId }, access);
-  shared.run({ reject: pending.actionId }, access);
+  shared.run({ approve: pending.actionId, ...access });
+  shared.run({ reject: pending.actionId, ...access });
   // @ts-expect-error a decision cannot supply model input
-  shared.run({ approve: pending.actionId }, { ...access, prior: [] });
+  shared.run({ approve: pending.actionId, ...access, prior: [] });
   // @ts-expect-error only one decision per request
-  shared.run({ approve: pending.actionId, reject: pending.actionId }, access);
+  shared.run({ approve: pending.actionId, reject: pending.actionId, ...access });
 }
 shared.restore('thread', access);
 shared.handle(request, access);
@@ -104,21 +104,35 @@ createMcpServer({
   },
 });
 
-const direct = createAgent({ tools, version });
-direct.handle(request, access);
-// @ts-expect-error action handlers require scoped storage
-direct.handle(request, { context: guest });
-// @ts-expect-error approval endpoints still require context
-direct.handle(request);
-direct.run({ name: 'update', args: { guests: 3 } }, { ...access, approvalTimeoutMs: 60_000 });
+// @ts-expect-error agents require a model
+createAgent({ tools, version });
+const { update } = tools;
+update({ guests: 3 }, { ...access, version, approvalTimeoutMs: 60_000 });
+update({ approve: 'id', ...access, version });
+update({ reject: 'id', ...access });
+update.restore('thread', { ...access, version });
+// @ts-expect-error actions are callable
+update.run({ approve: 'id' }, access);
+// @ts-expect-error the adapter is internal
+update.managed(version);
+// @ts-expect-error named proposals are not questions
+shared.run({ name: 'update', args: { guests: 3 } }, access);
+// @ts-expect-error no separate options for decisions
+shared.run({ approve: 'id' }, access);
 // @ts-expect-error only proposals can set the approval window
-direct.run({ approve: 'id' }, { ...access, approvalTimeoutMs: 60_000 });
-// @ts-expect-error proposal requires the authenticated host context
-direct.run({ name: 'update', args: { guests: 3 } });
-// @ts-expect-error no model is configured
-direct.run('Change to four', access);
+update({ approve: 'id', ...access, approvalTimeoutMs: 60_000 });
+// @ts-expect-error decision needs authenticated context
+update({ approve: 'id', storage });
+// @ts-expect-error approval and rejection are mutually exclusive
+update({ approve: 'id', reject: 'id', ...access });
+// @ts-expect-error a decision cannot skip approval
+update({ approve: 'id', preview: false, ...access });
+// @ts-expect-error action handlers require scoped storage
+shared.handle(request, { context: guest });
+// @ts-expect-error approval endpoints still require context
+shared.handle(request);
 // @ts-expect-error read-only agents cannot approve changes
-agent.run({ approve: 'id' }, { context: { allowed: true }, storage });
+agent.run({ approve: 'id', context: { allowed: true }, storage });
 const draft = await createAgent({ model }).run('Add two guests', {
   output: bookingTools.update.inputSchema,
   ephemeral: { guests: 2 },
@@ -145,8 +159,8 @@ const dynamic = createAgent({ model, tools: registry, version });
 dynamic.restore('id', { storage });
 const pendingDynamic = await dynamic.run('Change my booking', { storage });
 if (pendingDynamic.finishReason === 'pending') {
-  dynamic.run({ approve: pendingDynamic.actionId }, { storage });
-  dynamic.run({ reject: pendingDynamic.actionId }, { storage });
+  dynamic.run({ approve: pendingDynamic.actionId, storage });
+  dynamic.run({ reject: pendingDynamic.actionId, storage });
 }
 // @ts-expect-error decisions always require scoped storage
 dynamic.run({ approve: 'id' });
@@ -154,17 +168,12 @@ dynamic.run({ approve: 'id' });
 createAgent({ model, tools });
 // @ts-expect-error a read-only registry needs a model
 createAgent({ tools: { tables }, version });
-// @ts-expect-error only actions can be proposed
-direct.run({ name: 'booking', args: {} }, access);
-// @ts-expect-error unknown action
-direct.run({ name: 'typo', args: { guests: 3 } }, access);
 // @ts-expect-error guests must be numeric
-direct.run({ name: 'update', args: { guests: '3' } }, access);
+update({ guests: '3' }, access);
 // An application can assemble a read-only registry at runtime.
 createAgent({ model, tools: registry }).run('Tonight?');
 const mixed = { single: registry.single };
 createAgent({ model, tools: mixed, version }).restore('id', { storage });
-createAgent({ tools: mixed, version }).run({ name: 'single', args: {} }, { storage });
 
 // Supplying just the context leaves the registry dynamic.
 const contextual = createAgent<typeof guest>({ model, tools, version });
@@ -173,10 +182,6 @@ const explicit = createAgent<typeof guest, typeof tools>({ model, tools, version
 explicit.restore('id', access);
 // @ts-expect-error a known action needs a version even with explicit types
 createAgent<typeof guest, typeof tools>({ model, tools });
-const form = createAgent<typeof guest, typeof tools>({ tools, version });
-// @ts-expect-error an explicitly typed registration still checks the action input
-form.run({ name: 'update', args: { guests: '3' } }, access);
-
 import { type as ark } from 'arktype';
 import { tool } from '@agent-inside/core';
 const stock = tool({
@@ -206,5 +211,5 @@ const approvedOnly = tool({
 });
 // @ts-expect-error Only explicit immediate calls can omit storage.
 approvedOnly({ seats: 2 });
-createAgent({ tools: { approvedOnly }, version }).run({ name: 'approvedOnly', args: { seats: 2 } }, { storage });
+approvedOnly({ seats: 2 }, { storage });
 tables({ guests: 2 }, { signal: request.signal, logger: console });

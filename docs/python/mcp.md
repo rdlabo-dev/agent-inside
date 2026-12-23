@@ -89,7 +89,7 @@ For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the
 
 ## Approve a change in the host
 
-Use the same [booking tools](approval.md#define-an-action), scoped storage and version for MCP and recovery. Have the confirmation UI record the thread and action IDs before it waits for the authenticated user. `storage_for(context)` is the app adapter scoped to the authenticated owner and resource.
+Use the same [booking tools](approval.md#define-an-action), scoped storage and version for MCP and recovery. Have the confirmation UI record the tool ID, version, thread ID and displayed action ID before it waits for the authenticated user. `storage_for(context)` is the app adapter scoped to the authenticated owner and resource.
 
 ```python
 async def approve(*, offer, context):
@@ -118,12 +118,10 @@ using its new action ID. Do not repeat `tools/call`.
 Scope the MCP server’s storage to the authenticated owner and resource. Use the same scope for recovery. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
 
 ```python
-from agent_inside import Agent
-
-actions = Agent(**options)
-result = await actions.restore(thread_id, context=context, storage=storage_for(context))
+access = dict(context=context, storage=storage_for(context), version=options["version"])
+result = await update.restore(thread_id, **access)
 ```
 
-If the offer is pending, show it again. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
+If the offer is pending, show it again. On explicit approval, use `await update(approve=result.action_id, **access)`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
 
 [Python reference](../reference/python.md#create_mcp_server) · [Registration tests](../../test/mcp_read.py)

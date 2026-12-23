@@ -11,7 +11,7 @@ from mcp.shared.inbound import find_invalid_x_mcp_header, x_mcp_header_map
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.applications import Starlette
 
-from . import Agent
+from ._agent import _standalone
 from ._callbacks import resolve
 from ._log import observe
 from ._types import _Approve, _ScopedStorage, _Tools
@@ -90,11 +90,10 @@ def register_tools(
         raise TypeError("Expected an MCP storage factory")
     if actions and ((preview and not callable(approve)) or storage is None):
         raise ValueError("MCP actions need storage and host approval")
-    agent = Agent(tools=tools, version=server.version, logger=logger) if actions else None
-    if not agent:
-        ids = [fn.id for fn in tools if fn.id is not None]
-        if len(set(ids)) != len(ids):
-            raise ValueError("Duplicate tool id")
+    ids = [fn.id for fn in tools if fn.id is not None]
+    if len(set(ids)) != len(ids):
+        raise ValueError("Duplicate tool id")
+    runtimes = {key: _standalone(catalog[key], server.version, logger) for key in actions}
     inputs = {}
     for key, fn in catalog.items():
         if fn.enabled is None:
@@ -167,8 +166,9 @@ def register_tools(
         try:
             if params.name in actions:
                 scoped_storage = storage(host)
-                outcome = await agent.run(
-                    {"name": params.name, "args": params.arguments or {}},
+                agent = runtimes[params.name]
+                outcome = await agent._propose(
+                    params.arguments or {},
                     context=host,
                     storage=scoped_storage,
                     preview=preview,
@@ -182,7 +182,7 @@ def register_tools(
                     if type(approved) is not bool:
                         raise TypeError("Expected a host decision")
                     outcome = await agent.run(
-                        {"approve" if approved else "reject": action_id}, context=host, storage=scoped_storage
+                        **{"approve" if approved else "reject": action_id}, context=host, storage=scoped_storage
                     )
                     if outcome.finish_reason == "pending":
                         return types.CallToolResult(

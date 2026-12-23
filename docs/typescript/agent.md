@@ -33,7 +33,7 @@ Save as `chat.mjs` and run `node chat.mjs` on Node.js 24. The answer should incl
 
 | Option | When to use it |
 | --- | --- |
-| `model` | Use a model with tool calling. Omit it for form proposals and recovery. |
+| `model` | Required for chat. Forms call the action directly. |
 | `tools` | A named object of tools. Supply only the operations this agent needs. |
 | `reviewer` | The chat model reviews calls by default. [Choose another model](models.md#choose-a-separate-reviewer). |
 | `version` | Identify the stored contract. Required for actions. |
@@ -81,7 +81,7 @@ const result = await agent.run(message, { context, storage })
 if (result.finishReason === 'pending') {
   const approved = await confirmInApp(result)
   const decision = approved ? { approve: result.actionId } : { reject: result.actionId }
-  return agent.run(decision, { context, storage })
+  return agent.run({ ...decision, context, storage })
 }
 ```
 
@@ -93,6 +93,6 @@ If the outcome is uncertain, [verify the original receipt](../guides/recovery.md
 
 ## async agent.handle()
 
-`return agent.handle(request, { context, storage })` serves a Fetch request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Without a model, the endpoint can accept decisions or restore saved actions. Questions return `thread_conflict` (HTTP 409 for JSON).
+`return agent.handle(request, { context, storage })` serves a Fetch request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Decisions and recovery make no model calls.
 
 [TypeScript reference](../reference/@agent-inside.core.md#createagent) · [Context and history](../guides/context.md) · [Files and typed replies](inputs.md)
