@@ -77,14 +77,29 @@ For a single read-only turn, omit `storage`. If the app already manages history,
 
 ## Approval and recovery
 
-For [actions](approval.md#define-an-action), pass authorized context and storage on each request. Display the complete preview, then send the explicit decision with the ID the person saw. After a lost reply, read the latest saved state with `agent.restore`.
+Use the [agent configured with your booking action](approval.md#request-approval-from-chat). Your app supplies the authenticated guest’s `context` and scoped `storage`.
 
 ```python
-result = await agent.run(message, context=context, storage=storage)
-if result.status == "pending":
-    action = "approve" if await confirm_in_app(result) else "reject"
-    return await agent.run(action_id=result.action_id, action=action, context=context, storage=storage)
+result = await agent.run("Change my booking to four.", context=context, storage=storage)
 ```
+
+When `status` is `pending`, show the guest the full offer, including warnings and expiry. Save the thread ID and displayed `action_id` for recovery. Run **only the branch the guest chooses** with fresh access to the same booking.
+
+**On Approve**
+
+```python
+if result.status == "pending" and result.action_id is not None:
+    result = await agent.run(action_id=result.action_id, action="approve", context=context, storage=storage)
+```
+
+**On Reject**
+
+```python
+if result.status == "pending" and result.action_id is not None:
+    result = await agent.run(action_id=result.action_id, action="reject", context=context, storage=storage)
+```
+
+If approval returns `pending` again, [show the new terms and ask again](approval.md#confirm-or-decline). Only `executed` confirms the write.
 
 Use `agent.run(question, thread_id=thread_id, context=context, storage=storage)` for a follow-up and `await agent.restore(thread_id, context=context, storage=storage)` for recovery.
 

@@ -46,7 +46,7 @@ def quote(guests, *, context):
 
 
 @tool(id="booking.update", preview=quote)
-def update(guests: Annotated[int, Field(ge=1, le=4)], *, context, revision, action_id) -> Receipt:
+def update_booking(guests: Annotated[int, Field(ge=1, le=4)], *, context, revision, action_id) -> Receipt:
     """Change the number of guests on my booking"""
     if not revision or not action_id:
         raise ValueError("Missing approval")

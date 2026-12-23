@@ -89,22 +89,28 @@ For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the
 
 ## Approve a change in the host
 
-Use the same [booking tools](approval.md#define-an-action), scoped storage and version for MCP and recovery. Have the confirmation UI record the tool ID, version, thread ID and displayed action ID before it waits for the authenticated user. `storage_for(context)` is the app adapter scoped to the authenticated owner and resource.
+Import the [action you defined](approval.md#define-an-action) and the adapters from your own project. Your storage factory scopes each request to the authenticated guest and booking. Your confirmation UI records the tool ID, version, thread ID and displayed action ID before asking the guest. It returns a boolean only after an explicit decision.
 
 ```python
-async def approve(*, offer, context):
-    return await confirm_in_app(context, offer.thread_id, offer.action_id, offer)
+from agent_inside.mcp import create_mcp_server
+from booking import update_booking
+from mcp_ui import confirm_booking_change
+from database import storage_for
+from auth import authenticated_guest
 
-options = dict(tools=booking_tools, version="booking-v1")
+version = "booking-v1"
 app = create_mcp_server(
     "venue",
-    **options,
+    tools=[update_booking],
+    version=version,
     storage=storage_for,
-    approve=approve,
+    approve=confirm_booking_change,
     context=authenticated_guest,
     allowed_hosts=["example.org"],
 )
 ```
+
+Your `authenticated_guest(request)` supplies the guest’s booking service. The SDK calls your UI callback with keyword arguments `offer` and `context`.
 
 For a server where every exposed change can run immediately, set `preview=False` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
 
@@ -115,13 +121,13 @@ using its new action ID. Do not repeat `tools/call`.
 
 ### Recover a lost reply
 
-Scope the MCP server’s storage to the authenticated owner and resource. Use the same scope for recovery. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
+Use the action and storage factory [imported above](#approve-a-change-in-the-host). Scope the MCP server’s storage to the authenticated owner and resource. Use the same scope for recovery. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
 
 ```python
-access = dict(context=context, storage=storage_for(context), version=options["version"])
-result = await update.restore(thread_id, **access)
+access = dict(context=context, storage=storage_for(context), version=version)
+result = await update_booking.restore(thread_id, **access)
 ```
 
-If the offer is pending, show it again. On explicit approval, use `await update(action_id=result.action_id, action="approve", **access)`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
+If the offer is pending, show it again. On explicit approval, use `await update_booking(action_id=result.action_id, action="approve", **access)`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
 
 [Python reference](../reference/python.md#create_mcp_server) · [Registration tests](../../test/mcp_read.py)

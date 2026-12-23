@@ -97,19 +97,25 @@ For private tools, pass `{ context }` as the second argument and use one registr
 
 ## Approve a change in the host
 
-Use the same [booking tools](approval.md#define-an-action), scoped storage and version for MCP and recovery. Have the confirmation UI record the tool ID, version, thread ID and displayed action ID before it waits for the authenticated user. `storageFor(context)` is the app adapter scoped to the authenticated owner and resource.
+Import the [action you defined](approval.md#define-an-action) and the adapters from your own project. Your storage factory scopes each request to the authenticated guest and booking. Your confirmation UI records the tool ID, version, thread ID and displayed action ID before asking the guest. It returns a boolean only after an explicit decision.
 
 ```ts
-const tools = bookingTools
+import { createMcpServer } from '@agent-inside/mcp'
+import { updateBooking } from './booking'
+import { storageFor } from './database'
+import { confirmBookingChange } from './mcp-ui'
+
 const version = 'booking-v1'
 const server = createMcpServer({
-  name: 'venue', tools, version,
+  name: 'venue', tools: { updateBooking }, version,
   storage: storageFor,
   async approve({ context, ...offer }) {
-    return await confirmInApp(context, offer.threadId, offer.actionId, offer)
+    return confirmBookingChange(offer, context)
   },
 })
 ```
+
+Pass the guest’s booking service as `context` to `server.handle` on every request.
 
 For a server where every exposed change can run immediately, set `preview: false` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
 
@@ -120,13 +126,13 @@ using its new action ID. Do not repeat `tools/call`.
 
 ### Recover a lost reply
 
-Scope the MCP server’s storage to the authenticated owner and resource. Use the same scope for recovery. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
+Use the action and storage factory [imported above](#approve-a-change-in-the-host). Scope the MCP server’s storage to the authenticated owner and resource. Use the same scope for recovery. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
 
 ```ts
 const access = { context, storage: storageFor(context), version }
-const result = await tools.update.restore(threadId, access)
+const result = await updateBooking.restore(threadId, access)
 ```
 
-If the offer is pending, show it again. On explicit approval, use `await tools.update({ actionId: result.actionId, action: 'approve', ...access })`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
+If the offer is pending, show it again. On explicit approval, use `await updateBooking({ actionId: result.actionId, action: 'approve', ...access })`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
 
 [TypeScript reference](../reference/@agent-inside.mcp.md#createmcpserver) · [Registration tests](../../test/mcp-read.mjs)

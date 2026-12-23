@@ -38,6 +38,11 @@ must understand or install first, and how they know it worked. Keep
 optional concepts out of the main path. Link where readers need to act
 or verify a claim, and remove duplicate instructions when moving them.
 
+In examples, give app-defined tools concrete names such as `updateBooking` or
+`update_booking`. Show where each helper comes from with a definition, local
+import or parameter. Describe UI steps in prose in short API examples. Show
+how the app collects each decision in the full approval flow.
+
 ## Product principles
 
 Start with what a person wants to achieve in an existing app. The same
