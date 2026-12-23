@@ -81,6 +81,8 @@ Keep type declarations separate from implementations. Keep dependencies acyclic 
 
 `npm test` runs the same two stages as CI. `npm run test:source` checks formatting, lint rules and dependency cycles in all three languages and runs the Rust tests. `npm run test:packages` tests the installed packages. CI builds both SDKs once, then runs source and native checks, installed package tests, Playground, NestJS, Promptfoo and τ-bench in parallel. Recovery scenarios use independent databases and up to four workers. Each request still starts a fresh process. TypeScript checks include type-only imports. Core must not depend on the MCP or auth adapters.
 
+Python wheel checks run on Linux x64 and Arm64, macOS Arm64 and Windows x64 for changes to the runtime, Python SDK, related tests or packaging workflows. The [wheel workflow](.github/workflows/wheels.yml) uses the same runners to test installs from PyPI after publication. Preserve the manylinux 2.17 and macOS 11 deployment targets when updating runners.
+
 ## Prepare a release
 
 Review the diff since the latest stable tag. Write Markdown release notes for users covering new capabilities, fixes, breaking changes, migration steps and known limitations. Link relevant pull requests. Use relative guide links such as `[Python](docs/python/README.md)`. The command pins those links to the release tag and adds the comparison link. Keep the release history in [GitHub Releases](https://github.com/rdlabo-dev/agent-inside/releases).
