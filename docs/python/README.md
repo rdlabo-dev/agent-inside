@@ -10,8 +10,6 @@ How much would a table for four cost at $50 per guest? Start with a price estima
 python -m pip install agent-inside
 ```
 
-Save this as `lookup.py` and run `python lookup.py`.
-
 <!-- quickstart python -->
 
 ```python
@@ -25,7 +23,7 @@ def quote(guests: int) -> str:
 print(quote(4))  # $200
 ```
 
-You should see `$200`. Try two guests for `$100`.
+The same function returns `$100` for two guests.
 
 ## 2. Control access with `enabled`
 
@@ -38,16 +36,7 @@ Suppose only guests who can change the booking may see this quote. Add a rule th
 + def quote(guests: int, *, context) -> str:
 ```
 
-Pass the guest as `context`. For this test, simulate the permission in your file.
-
-```diff
-- print(quote(4))  # $200
-+ from types import SimpleNamespace
-+ context = SimpleNamespace(can_change=True)
-+ print(quote(4, context=context))  # $200
-```
-
-Run it again. You still get `$200`. Change `True` to `False` and the SDK raises `PermissionError: Access denied` before calling your function.
+Your app passes the signed-in guest’s permissions with `context=context`. If `can_change` is `False`, the SDK raises `PermissionError: Access denied` before calling your function.
 
 ## 3. Add a preview before saving
 
@@ -55,7 +44,7 @@ Run it again. You still get `$200`. Change `True` to `False` and the SDK raises 
 
 Turn the estimate into an action. Keep the access check. Give the action a stable `id` and use `preview` to show what will change.
 
-The remaining snippets use your [booking service](approval.md#define-an-action) as `context`. Remove the test context and call from step 2. In this example, `context.quote` returns the offer. `context.change` rechecks access and the approved revision, saves once per action ID and returns a receipt.
+The remaining snippets use your [booking service](approval.md#define-an-action) as `context`. `context.quote` returns the offer. `context.change` rechecks access and the approved revision, saves once per action ID and returns a receipt.
 
 ```diff
 - @tool(enabled=lambda guest: guest.can_change)

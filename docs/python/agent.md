@@ -34,7 +34,7 @@ async def main():
 asyncio.run(main())
 ```
 
-Save as `chat.py` and run `python chat.py`. The answer should include 19:00 and 20:00.
+The answer should include 19:00 and 20:00.
 
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |

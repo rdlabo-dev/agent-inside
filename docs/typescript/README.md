@@ -10,8 +10,6 @@ How much would a table for four cost at $50 per guest? Start with a price estima
 npm install @agent-inside/core zod
 ```
 
-Save this as `lookup.mts` and run `node lookup.mts`.
-
 <!-- quickstart ts -->
 
 ```ts
@@ -28,7 +26,7 @@ const quote = tool({
 console.log(await quote({ guests: 4 })) // $200
 ```
 
-You should see `$200`. Try two guests for `$100`.
+The same function returns `$100` for two guests.
 
 ## 2. Control access with `enabled`
 
@@ -40,15 +38,7 @@ Suppose only guests who can change the booking may see this quote. Add a rule th
     description: 'Estimate the booking total',
 ```
 
-Pass the guest as `context`. For this test, simulate the permission in your file.
-
-```diff
-- console.log(await quote({ guests: 4 })) // $200
-+ const context = { canChange: true }
-+ console.log(await quote({ guests: 4 }, { context })) // $200
-```
-
-Run it again. You still get `$200`. Change `true` to `false` and the SDK raises `Error: Access denied` before calling your function.
+Your app passes the signed-in guest’s permissions in the second argument, `{ context }`. If `canChange` is `false`, the SDK raises `Error: Access denied` before calling your function.
 
 ## 3. Add a preview before saving
 
@@ -56,7 +46,7 @@ Run it again. You still get `$200`. Change `true` to `false` and the SDK raises 
 
 Turn the estimate into an action. Keep the access check. Give the action a stable `id` and use `preview` to show what will change.
 
-The remaining snippets use your app’s [`Booking` service](approval.md#define-an-action) as `context`. Remove the test context and call from step 2. In this example, `context.quote` returns the offer. `context.change` rechecks access and the approved revision, saves once per action ID and returns a receipt.
+The remaining snippets use your app’s [`Booking` service](approval.md#define-an-action) as `context`. `context.quote` returns the offer. `context.change` rechecks access and the approved revision, saves once per action ID and returns a receipt.
 
 ```diff
 - const quote = tool({
