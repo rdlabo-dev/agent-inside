@@ -1,7 +1,7 @@
 [project]
 name = "agent-inside"
 readme = "README.md"
-version = "0.4.0"
+version = "0.5.0"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
