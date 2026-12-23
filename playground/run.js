@@ -45,7 +45,7 @@ export function createSession(id, provider) {
       const review = !options.tools;
       const input = review ? JSON.parse(last.content[0].text) : {};
       const proposal = input.proposal;
-      if (!review) trace.model = options.tools;
+      if (options.tools?.length) trace.model = options.tools;
       if (turn.needsStock) {
         const found = review
           ? input.history.some(row => row.assistant === turn.stockAnswer)

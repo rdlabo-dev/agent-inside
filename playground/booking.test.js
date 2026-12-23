@@ -12,6 +12,18 @@ export function bookingTests(create) {
     assert.deepEqual(trace.booking.saved, { guests, total: guests === 2 ? 100 : total });
   }
 
+  test('compression keeps the lookup visible without exposing prior messages in reviews', async t => {
+    const { ask } = create(t);
+    const question = '4 guests'.padEnd(8500);
+    await ask(question);
+    const trace = await ask(question);
+    assert.equal(trace.finishReason, 'completed');
+    assert.deepEqual(trace.result, ['7 pm', '8 pm']);
+    assert.equal(trace.model[0]?.name, 'tables');
+    assert.ok(trace.reviews.length);
+    for (const { state } of trace.reviews) assert.deepEqual(Object.keys(state).sort(), ['proposal', 'question']);
+  });
+
   test('a changed quote requires a fresh decision for the same arguments', async t => {
     const { ask } = create(t);
     const first = await ask(request);
