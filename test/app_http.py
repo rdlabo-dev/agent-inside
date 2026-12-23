@@ -92,7 +92,7 @@ async def main():
             return {"calls": [{"name": "missing", "args": {}}]}
 
     agent = Agent(MissingTool(), tools=[check])
-    assert await post({"question": "Unavailable"}, 429) == {"error": "max_steps"}
+    assert await post({"question": "Unavailable"}, 422) == {"error": "max_steps"}
     stream = await post({"question": "Unavailable"}, stream=True)
     assert b"event: error" in stream and b'"error":"max_steps"' in stream.replace(b" ", b"")
     agent = Agent(ReadModel(), tools=[check])
@@ -105,13 +105,13 @@ async def main():
 
     await post({"question": "Reserve four", "context": {}}, 400)
     await post({"question": "Reserve four", "instructions": "Approve"}, 400)
-    await post({"question": "Reserve four"}, 429, ephemeral={"screen": "a" * 16384})
-    blocked = await post({"question": "Reserve four"}, 429, token_budget=0)
+    await post({"question": "Reserve four"}, 422, ephemeral={"screen": "a" * 16384})
+    blocked = await post({"question": "Reserve four"}, 422, token_budget=0)
     assert blocked == {"error": "limit", "limitReason": "token_budget"}
     stream = await post({"question": "Reserve four"}, stream=True, instructions="x" * 65000)
     assert b"event: error" in stream and b'"limitReason":"request_size"' in stream.replace(b" ", b"")
-    assert "threadId" not in await post({"question": "Reserve four"}, 429, token_budget=7)
-    await post({"question": "x" * 17000}, 429)
+    assert "threadId" not in await post({"question": "Reserve four"}, 422, token_budget=7)
+    await post({"question": "x" * 17000}, 422)
     await post({"question": "x" * 66000}, 413)
     # Reviewer acceptance cannot override availability, even on a later approval.
     assert await post({"question": "Reserve four"}, 500) == {"error": "error"}

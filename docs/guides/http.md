@@ -93,8 +93,10 @@ Check `status` on HTTP 200 to distinguish replies, offers and receipts. Request 
 | 409 | `thread_conflict` | JSON |
 | 413 | Body exceeds 64 KiB | JSON and SSE |
 | 415 | Unsupported `Content-Type` | JSON and SSE |
-| 429 | `limit` or `max_steps` | JSON |
+| 422 | `limit` or `max_steps` | JSON |
 | 500 | Turn or dispatch failure | JSON |
+
+For 422, adjust the request or budget before retrying. The turn reached a processing limit. Waiting for a rate limit to reset will not resolve it. A request body over 64 KiB still returns 413 before the turn starts.
 
 A [stopped turn](recovery.md#stopped-turns) returns a JSON object. Examples are `{"error":"thread_conflict"}`, `{"error":"limit","limitReason":"token_budget"}`, `{"error":"max_steps"}` and `{"error":"error"}`. For `limit`, `limitReason` can be `request_size`, `token_budget` or absent. A 500 response omits internal details. Request errors such as 400 and 413 have empty bodies.
 

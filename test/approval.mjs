@@ -101,7 +101,7 @@ async function post(body, controls = {}, stream = false, target = agent) {
     { storage, ...controls },
   );
 }
-assert.equal((await post({ question: 'change' }, { ephemeral: { screen: 'a'.repeat(16384) } })).status, 429);
+assert.equal((await post({ question: 'change' }, { ephemeral: { screen: 'a'.repeat(16384) } })).status, 422);
 // A host may reuse a run options object. HTTP must not forward private attachments or draft schemas.
 let generated;
 const chat = createAgent({
@@ -151,14 +151,14 @@ const missing = createAgent({
   },
 });
 const exhausted = await post({ question: 'Unavailable' }, { storage }, false, missing);
-assert.equal(exhausted.status, 429);
+assert.equal(exhausted.status, 422);
 assert.deepEqual(await exhausted.json(), { error: 'max_steps' });
 assert.match(
   await (await post({ question: 'Unavailable' }, { storage }, true, missing)).text(),
   /event: error.*"error":"max_steps"/s,
 );
 const blocked = await post({ question: 'change' }, { tokenBudget: 0 });
-assert.equal(blocked.status, 429);
+assert.equal(blocked.status, 422);
 const denied = await blocked.json();
 assert.ok(!('threadId' in denied));
 assert.deepEqual(denied, { error: 'limit', limitReason: 'token_budget' });

@@ -2,7 +2,7 @@
 
 ## Upgrade from 0.5.0
 
-Catch [`AgentError`](../guides/recovery.md#stopped-turns) from `agent_inside`. Use `reason` and `limit_reason` for stopped turns. Update HTTP and SSE clients to distinguish `max_steps` from `limit`, read optional `limitReason` and handle `error` in place of `failed` or an empty 500 response.
+Catch [`AgentError`](../guides/recovery.md#stopped-turns) from `agent_inside`. Use `reason` and `limit_reason` for stopped turns. Update HTTP and SSE clients to distinguish `max_steps` from `limit`, read optional `limitReason` and handle `error` in place of `failed` or an empty 500 response. [JSON responses](../guides/http.md#http-status-codes) for `limit` and `max_steps` now use 422 instead of 429. Remove automatic backoff for these stops. Streaming clients still receive an error event.
 
 Replace file tuples with [attachment dictionaries](inputs.md#files) in calls and custom providers. Use `result.status` to narrow the `Result` union before reading offer fields. Remove direct construction and `isinstance(value, Result)` checks. Give each tool registered with an agent or MCP a nonblank docstring. If you use validation aliases, supply a unique string per input.
 

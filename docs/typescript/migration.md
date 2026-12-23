@@ -2,7 +2,7 @@
 
 ## Upgrade from 0.5.0
 
-Catch [`AgentError`](../guides/recovery.md#stopped-turns) from `@agent-inside/core`. Use `reason` and `limitReason` for stopped turns. Update HTTP and SSE clients to distinguish `max_steps` from `limit`, read optional `limitReason` and handle `error` in place of `failed` or an empty 500 response.
+Catch [`AgentError`](../guides/recovery.md#stopped-turns) from `@agent-inside/core`. Use `reason` and `limitReason` for stopped turns. Update HTTP and SSE clients to distinguish `max_steps` from `limit`, read optional `limitReason` and handle `error` in place of `failed` or an empty 500 response. [JSON responses](../guides/http.md#http-status-codes) for `limit` and `max_steps` now use 422 instead of 429. Remove automatic backoff for these stops. Streaming clients still receive an error event.
 
 Replace `{ approve: id }` and `{ reject: id }` with `{ actionId: id, action: 'approve' }` and `{ actionId: id, action: 'reject' }`. Pass the pair with scoped storage and context to `agent.run` or the action function.
 
