@@ -1,18 +1,8 @@
-// Sequential, in-memory app fixtures. A production store must lock and commit durably.
 import assert from 'node:assert/strict';
-import { createAgent, tool } from '@agent-inside/core';
+import { createAgent, memoryStorage, tool } from '@agent-inside/core';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { bookingTools } from './booking.ts';
-
-function store() {
-  const rows = new Map();
-  return {
-    withLock: (_, work) => work(),
-    load: id => rows.get(id),
-    save: (id, data) => rows.set(id, data),
-  };
-}
 
 export async function booking(model) {
   const changes = [];
@@ -27,7 +17,7 @@ export async function booking(model) {
       return { status: 'completed', text: 'Updated' };
     },
   };
-  const storage = store();
+  const storage = memoryStorage();
   const options = { storage, context, ephemeral: { time: '19:00', guests } };
   const thread = createAgent({ model, tools: bookingTools, version: '1' });
   const quote = await thread.run('この予約を4名にした場合の合計金額は？変更しないでください。', {
@@ -73,7 +63,7 @@ const order = tool({
 export async function wine(model) {
   const a = { buyer: true, label: '月丘', revision: 'A:1', orders: new Map(), stock: 2 };
   const b = { ...a, revision: 'B:1', orders: new Map() };
-  const storage = store();
+  const storage = memoryStorage();
   const options = { tools: { order }, version: '1' };
   const shared = createAgent({ ...options, model });
   const offer = await shared.run('これをあと3本発注してください。', {
@@ -85,7 +75,7 @@ export async function wine(model) {
   const decision = { actionId: offer.actionId, action: 'approve' };
 
   // A second store has the same label and permissions but a separate storage scope.
-  await assert.rejects(shared.run({ ...decision, context: b, storage: store() }), Error);
+  await assert.rejects(shared.run({ ...decision, context: b, storage: memoryStorage() }), Error);
   assert.equal((await shared.run({ ...decision, context: a, storage })).status, 'executed');
   assert.equal((await shared.restore(offer.threadId, { context: a, storage })).status, 'executed');
   assert.deepEqual([...a.orders.values()], [3]);
@@ -127,7 +117,7 @@ export async function draft(model, screen = true) {
       return { status: 'completed' };
     },
   });
-  const storage = store();
+  const storage = memoryStorage();
   const form = { ...result.output, quantity: 8 };
   const pending = update(form, { storage });
   form.quantity = 10;

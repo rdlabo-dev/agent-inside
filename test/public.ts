@@ -1,4 +1,4 @@
-import { createAgent } from '@agent-inside/core';
+import { createAgent, memoryStorage } from '@agent-inside/core';
 import { openai } from '@ai-sdk/openai';
 import { google } from '@ai-sdk/google';
 import type { LanguageModelV4 } from '@ai-sdk/provider';
@@ -26,7 +26,7 @@ server.handle(request);
 
 import { bookingTools } from './booking.ts';
 import type { Read, ThreadStorage, ToolServices } from '@agent-inside/core';
-declare const storage: ThreadStorage;
+const storage: ThreadStorage = memoryStorage();
 const reader = createAgent({ model });
 const threadId = 'thread';
 reader.run('What about six?', { threadId, storage });

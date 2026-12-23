@@ -1,10 +1,10 @@
 import asyncio
 import logging
-from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest import TestCase
 
 import httpx2
+from agent_inside import memory_storage
 from agent_inside.mcp import create_mcp_server
 from booking import booking_tools, update
 from mcp import Client
@@ -31,20 +31,10 @@ class Verifier:
 
 
 async def main():
-    rows = {}
+    storage = memory_storage()
     writes = []
     calls = []
     revision = 1
-
-    @asynccontextmanager
-    async def storage(key, records=rows):
-        async def load():
-            return records.get(key)
-
-        async def save(data):
-            records[key] = data
-
-        yield SimpleNamespace(load=load, save=save)
 
     displayed = []
 
@@ -72,7 +62,7 @@ async def main():
             guest.can_change = False
         return mode != "decline"
 
-    other_rows = {}
+    other_storage = memory_storage()
     other = SimpleNamespace(can_change=True, current=guest.current)
     caller = guest
 
@@ -82,7 +72,7 @@ async def main():
 
     def scoped_storage(host):
         if host is other:
-            return lambda key: storage(key, other_rows)
+            return other_storage
         assert host is guest
         return storage
 
@@ -181,7 +171,8 @@ async def main():
             mode = "decline"
             result = await client.call_tool("update", {"guests": 4})
             assert result.structured_content["status"] == "declined"
-            assert calls[-1] in other_rows and calls[-1] not in rows
+            assert await other_storage.load(calls[-1])
+            assert await storage.load(calls[-1]) is None
             with TestCase().assertRaises(RuntimeError):
                 await update.restore(calls[-1], version="1", context=guest, storage=storage)
 

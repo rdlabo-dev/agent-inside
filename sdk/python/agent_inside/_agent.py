@@ -18,6 +18,7 @@ from ._limits import Limit, check_request, usage
 from ._log import emit, finish, observe
 from ._types import (
     Result,
+    ThreadStorage,
     _Approval,
     _Completed,
     _LimitReason,
@@ -27,7 +28,6 @@ from ._types import (
     _Result,
     _RunOptions,
     _Stop,
-    _Storage,
     _Tools,
     _Unknown,
 )
@@ -140,7 +140,7 @@ class Agent:
             "outputSchema": fn.outputs.json_schema(mode="serialization"),
         }
 
-    async def restore(self, thread_id: str, *, context: Any = None, storage: _Storage) -> Result[None] | None:
+    async def restore(self, thread_id: str, *, context: Any = None, storage: ThreadStorage) -> Result[None] | None:
         """Read a saved offer or receipt without executing a tool."""
         return _result(await self._restore(thread_id, context=context, storage=storage))
 
@@ -167,7 +167,7 @@ class Agent:
         *,
         thread_id: str | None = None,
         context: Any = None,
-        storage: _Storage | None = None,
+        storage: ThreadStorage | None = None,
         prior: Sequence[tuple[str, str]] | None = None,
         **options: Unpack[_RunOptions[T]],
     ) -> Result[T]:
@@ -217,7 +217,7 @@ class Agent:
         send: Any,
         *,
         context: Any = None,
-        storage: _Storage | None = None,
+        storage: ThreadStorage | None = None,
         approval_timeout_ms: int | None = None,
         preview: bool = True,
         token_budget: int | None = None,
@@ -526,8 +526,9 @@ class Agent:
             raise ValueError("Cannot reopen thread")
         key = str(uuid4()) if thread_id is None else thread_id
         fresh = thread_id is None
-        async with storage(key) as row:
-            saved = await row.load()
+        async with storage.with_lock(key):
+            data = await storage.load(key)
+            saved = None if data is None else json.loads(data)
 
             async def save(value, *, claiming=False):
                 nonlocal fresh
@@ -537,7 +538,7 @@ class Agent:
                     if approval.cancelled():
                         raise asyncio.CancelledError
                     approval.claiming = True
-                await row.save(value)
+                await storage.save(key, json.dumps(value, allow_nan=False, separators=(",", ":")))
                 fresh = False
                 return claiming and approval.cancelled()
 
@@ -559,7 +560,7 @@ class Agent:
     async def _protected(self, thread_id, operation, context, storage, **controls):
         # Deliver cancellation requested by a synchronous approval callback before dispatch.
         await asyncio.sleep(0)
-        # Keep the lock and transaction in one task through the final receipt.
+        # Keep the lock and saves in one task through the final receipt.
         caller = asyncio.current_task()
         baseline = caller.cancelling()
         approval = _Approval(lambda: caller.cancelling() > baseline)

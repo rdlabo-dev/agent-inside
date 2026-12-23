@@ -25,3 +25,31 @@ export function conversation(id?: string) {
     },
   };
 }
+
+/** Create an independent in-memory store for one authorized scope in a single process. Reuse it across calls. */
+export function memoryStorage(): ThreadStorage {
+  const rows = new Map<string, string>();
+  const queues = new Map<string, Promise<void>>();
+  return {
+    async withLock(id, work) {
+      const job = (queues.get(id) ?? Promise.resolve()).then(work);
+      // A failed turn must not reject the next turn.
+      const tail = job.then(
+        () => undefined,
+        () => undefined,
+      );
+      queues.set(id, tail);
+      try {
+        return await job;
+      } finally {
+        if (queues.get(id) === tail) queues.delete(id);
+      }
+    },
+    async load(id) {
+      return rows.get(id);
+    },
+    async save(id, data) {
+      rows.set(id, data);
+    },
+  };
+}

@@ -83,9 +83,12 @@ For a real booking, include every condition that affects the offer in the revisi
 
 ## 4. Call the tool directly
 
-A form can pass the guest count straight to `updateBooking`. With `preview` enabled, the SDK uses [`storage` scoped to this guest](approval.md#thread-storage) to remember the offer until the guest decides.
+A form can pass the guest count straight to `updateBooking`. With `preview` enabled, the SDK saves the offer until the guest decides. For this example, create one [in-memory store](approval.md#thread-storage) for this guest and reuse it for the decision.
 
 ```ts
+import { memoryStorage } from '@agent-inside/core'
+
+const storage = memoryStorage()
 const result = await updateBooking({ guests: 4 }, { context, storage })
 ```
 

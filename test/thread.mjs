@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { MockLanguageModelV4 } from 'ai/test';
-import { createAgent } from '@agent-inside/core';
+import { createAgent, memoryStorage } from '@agent-inside/core';
 
 const model = new MockLanguageModelV4({
   modelId: 'offline',
@@ -16,17 +16,25 @@ const model = new MockLanguageModelV4({
   },
 });
 const agent = createAgent({ model });
-function account() {
-  const rows = new Map();
-  return {
-    storage: { withLock: (_, work) => work(), load: id => rows.get(id), save: (id, data) => rows.set(id, data) },
-  };
-}
-const a = account(),
-  b = account();
+const a = { storage: memoryStorage() };
+const b = { storage: memoryStorage() };
+
+// A failed turn releases its queue, without blocking unrelated threads.
+const order = [];
+const failed = a.storage.withLock('one', async () => {
+  order.push('start');
+  await a.storage.withLock('two', async () => order.push('other'));
+  throw new Error('failed');
+});
+const next = a.storage.withLock('one', async () => order.push('next'));
+await assert.rejects(failed, /failed/);
+await next;
+assert.deepEqual(order, ['start', 'other', 'next']);
+
 assert.deepEqual(await agent.run('Private question'), { status: 'completed', output: 'How many guests?' });
 const [first, other] = await Promise.all([agent.run('Table', a), agent.run('Birthday', b)]);
 const { threadId } = first;
+assert.equal(typeof (await a.storage.load(threadId)), 'string');
 const calls = model.doGenerateCalls.length;
 await assert.rejects(agent.run({ threadId, question: 'Four' }, a), TypeError);
 await assert.rejects(agent.run('Four', Object.assign(Object.create({ threadId }), a)), TypeError);

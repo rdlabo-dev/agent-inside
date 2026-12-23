@@ -183,7 +183,7 @@ type ReceiptStatus = 'completed' | 'declined' | 'not_executed';
 
 /** Store opaque thread snapshots under IDs scoped to the authorized caller. */
 export interface ThreadStorage {
-  /** Run work exclusively for this thread until it settles, including across workers. */
+  /** Run work exclusively for this thread until it settles, across all callers sharing the store. */
   withLock<T>(id: string, work: () => Promise<T>): Promise<T>;
   /** Return the saved snapshot, or undefined for a new thread. */
   load(id: string): Promise<string | undefined>;

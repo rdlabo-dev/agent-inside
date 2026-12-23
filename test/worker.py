@@ -16,25 +16,28 @@ db = sqlite3.connect(Path(directory) / "app.db", isolation_level=None)
 lock = sqlite3.connect(Path(directory) / "lock.db", isolation_level=None)
 
 
-@asynccontextmanager
-async def storage(key):
-    class Row:
-        async def load(self):
-            row = db.execute("SELECT body FROM chats WHERE id=?", (key,)).fetchone()
-            return json.loads(row[0]) if row else None
+class Storage:
+    @asynccontextmanager
+    async def with_lock(self, key):
+        lock.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+        finally:
+            lock.rollback()
 
-        async def save(self, snapshot):
-            if mode == "before-save":
-                os._exit(85)
-            db.execute("INSERT OR REPLACE INTO chats VALUES (?,?)", (key, json.dumps(snapshot)))
-            if mode == "after-save":
-                os._exit(85)
+    async def load(self, key):
+        row = db.execute("SELECT body FROM chats WHERE id=?", (key,)).fetchone()
+        return row[0] if row else None
 
-    lock.execute("BEGIN IMMEDIATE")
-    try:
-        yield Row()
-    finally:
-        lock.rollback()
+    async def save(self, key, snapshot):
+        if mode == "before-save":
+            os._exit(85)
+        db.execute("INSERT OR REPLACE INTO chats VALUES (?,?)", (key, snapshot))
+        if mode == "after-save":
+            os._exit(85)
+
+
+storage = Storage()
 
 
 def confirmation(guests):

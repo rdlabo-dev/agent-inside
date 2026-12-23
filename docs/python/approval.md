@@ -59,34 +59,58 @@ At commit, `context.change` must check access, party size and the approved revis
 
 ## Thread storage
 
-| Call | Returns | Responsibility |
-| --- | --- | --- |
-| `storage(thread_id)` | Async context manager | Yield a row under an exclusive thread lock across workers. |
-| `await row.load()` | Dictionary or `None` | Read the decoded snapshot or indicate a new thread. |
-| `await row.save(snapshot)` | `None` | Commit the snapshot before returning. |
-
-Use durable storage for approval. Here `db` is your app's database adapter, already scoped to the authenticated owner and booking. These example methods store snapshots as JSON text.
+For local examples and tests, create a store once per authorized guest and booking.
 
 ```python
-import json
-from contextlib import asynccontextmanager
-from database import db
+from agent_inside import memory_storage
 
-@asynccontextmanager
-async def storage(thread_id):
-    class Row:
-        async def load(self):
-            data = await db.read_snapshot(thread_id)
-            return None if data is None else json.loads(data)
-
-        async def save(self, snapshot):
-            await db.commit_snapshot(thread_id, json.dumps(snapshot))
-
-    async with db.thread_lock(thread_id):
-        yield Row()
+storage = memory_storage()
 ```
 
-Commit the claim before running the action. A single transaction around the whole lock would delay that commit.
+Reuse the same instance for follow-ups, decisions and recovery. Each call to `memory_storage()` starts empty. The store keeps snapshots in memory for its lifetime and serializes calls per thread within one Python event loop. Restarting the process loses the data.
+
+For approvals that must survive restarts or span workers, implement `ThreadStorage`. Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
+
+| Method | Returns | Responsibility |
+| --- | --- | --- |
+| `with_lock(thread_id)` | Async context manager | Serialize work for this thread across workers. |
+| `await load(thread_id)` | `str` or `None` | Read the saved snapshot or indicate a new thread. |
+| `await save(thread_id, data)` | `None` | Commit the snapshot string before returning. |
+
+Here `db` is your app's database adapter, scoped to the guest and booking. Its lock yields a connection. A `ContextVar` keeps the connection local to the task so concurrent threads can share the adapter safely.
+
+```python
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
+from agent_inside import ThreadStorage
+from database import db
+
+connection = ContextVar("connection")
+
+class BookingStorage:
+    @asynccontextmanager
+    async def with_lock(self, thread_id):
+        async with db.thread_lock(thread_id) as conn:
+            token = connection.set(conn)
+            try:
+                yield
+            finally:
+                connection.reset(token)
+
+    async def load(self, thread_id):
+        return await connection.get().read_snapshot(thread_id)
+
+    async def save(self, thread_id, data):
+        await connection.get().commit_snapshot(thread_id, data)
+
+storage: ThreadStorage = BookingStorage()
+```
+
+Hold the lock from the initial read through the final save for each call. Release it while the guest decides. Commit each save independently so the claim is durable before the action runs. A single transaction around the whole lock would delay that commit.
+
+### Migrating a Python storage adapter
+
+Replace the old `storage(thread_id)` context manager with an object implementing the three methods above. Move locking to `with_lock`, yield without a row and pass the thread ID to `load` and `save`. Remove `json.loads` on read and `json.dumps` on write. Existing JSON text rows can stay in place. For MCP, keep the caller-scoped factory and return the new object from it.
 
 Set `version` to identify the stored contract. Change it when saved operations take on a different meaning.
 

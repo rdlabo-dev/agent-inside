@@ -104,7 +104,7 @@ Replace the snapshot atomically before resolving.
 withLock<T>(id: string, work: () => Promise<T>): Promise<T>;
 ```
 
-Run work exclusively for this thread until it settles, including across workers.
+Run work exclusively for this thread until it settles, across all callers sharing the store.
 
 ###### Type Parameters
 
@@ -594,6 +594,20 @@ Use `run(question)` for one turn, `run(question, { threadId, storage })` for con
 ##### Returns
 
 `Chat`\<`C`\>
+
+***
+
+### memoryStorage()
+
+```ts
+function memoryStorage(): ThreadStorage;
+```
+
+Create an independent in-memory store for one authorized scope in a single process. Reuse it across calls.
+
+#### Returns
+
+[`ThreadStorage`](#threadstorage)
 
 ***
 

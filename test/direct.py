@@ -1,7 +1,6 @@
 import asyncio
 import logging
 import time
-from contextlib import asynccontextmanager
 from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
@@ -9,7 +8,7 @@ from typing import Annotated
 from unittest import TestCase
 from unittest.mock import Mock
 
-from agent_inside import Agent, tool
+from agent_inside import Agent, memory_storage, tool
 from booking import booking_tools, update
 from pydantic import AfterValidator, AliasChoices, BaseModel, Field
 from tools import booking, calls, tables
@@ -111,18 +110,14 @@ async def edit_draft():
     )
     assert draft.output.guests == 4
     edited = draft.output.model_dump()
-    rows, writes = {}, []
+    writes = []
+    memory = memory_storage()
 
-    @asynccontextmanager
-    async def storage(key):
-        async def load():
-            edited["guests"] = 4  # Another edit while the original submission waits for storage.
-            return rows.get(key)
+    async def load(key):
+        edited["guests"] = 4  # Another edit while the original submission waits for storage.
+        return await memory.load(key)
 
-        async def save(data):
-            rows[key] = data
-
-        yield SimpleNamespace(load=load, save=save)
+    storage = SimpleNamespace(with_lock=memory.with_lock, load=load, save=memory.save)
 
     def change(guests, revision, key):
         assert revision == "1" and key == offer.action_id
@@ -150,8 +145,12 @@ async def edit_draft():
             assert "approval_timeout_ms" in str(error)
         else:
             raise AssertionError("Invalid approval timeout accepted")
-    declined = await update(action_id=first.action_id, action="reject", **access)
-    assert declined.status == "rejected"
+    declined, conflict = await asyncio.gather(
+        update(action_id=first.action_id, action="reject", **access),
+        update(action_id=first.action_id, action="approve", **access),
+        return_exceptions=True,
+    )
+    assert declined.status == "rejected" and isinstance(conflict, RuntimeError)
     edited["guests"] = 3
     start = time.time_ns() // 1_000_000
     offer = await update(edited["guests"], **access)
@@ -165,12 +164,7 @@ async def edit_draft():
     assert pending.action_id == offer.action_id
     assert pending == offer and writes == []
 
-    @asynccontextmanager
-    async def other(key):
-        async def load():
-            return None
-
-        yield SimpleNamespace(load=load, save=None)
+    other = memory_storage()
 
     decision = {"action_id": pending.action_id, "action": "approve"}
     with TestCase().assertRaises(RuntimeError):
@@ -196,8 +190,7 @@ async def edit_draft():
         else:
             raise AssertionError("Invalid approval request")
     assert not writes
-    for _ in range(2):
-        result = await update(action_id=pending.action_id, action="approve", **access)
+    for result in await asyncio.gather(update(**decision, **access), update(**decision, **access)):
         assert result.status == "executed"
         assert result.action_id == offer.action_id
     assert (await update.restore(offer.thread_id, **access)).action_id == offer.action_id
@@ -351,17 +344,7 @@ class Party(BaseModel):
 
 
 async def managed_input():
-    rows = {}
-
-    @asynccontextmanager
-    async def store(key):
-        async def load():
-            return rows.get(key)
-
-        async def save(value):
-            rows[key] = value
-
-        yield SimpleNamespace(load=load, save=save)
+    store = memory_storage()
 
     def preview(party, *, context):
         return {"revision": "1", "summary": "Reserve?", "changes": {"guests": party.guests}}
@@ -400,12 +383,12 @@ async def managed_input():
         return 1
 
     try:
-        await invalid(3, context=ctx, storage=store)
+        guard = SimpleNamespace(with_lock=store.with_lock, load=store.load, save=Mock(side_effect=AssertionError))
+        await invalid(3, context=ctx, storage=guard)
     except TypeError as error:
         assert "JSON input" in str(error)
     else:
         raise AssertionError("Opaque input accepted")
-    assert not rows
     offer = await reserve({"guests": 3}, context=ctx, storage=store)
     assert offer.changes["guests"] == 3
     result = await reserve(action_id=offer.action_id, action="approve", context=ctx, storage=store)

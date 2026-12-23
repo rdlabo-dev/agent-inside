@@ -61,13 +61,25 @@ At commit, `context.change` must check access, party size and the approved revis
 
 ## Thread storage
 
+For local examples and tests, create a store once per authorized guest and booking.
+
+```ts
+import { memoryStorage } from '@agent-inside/core'
+
+const storage = memoryStorage()
+```
+
+Reuse the same instance for follow-ups, decisions and recovery. Each call to `memoryStorage()` starts empty. The store keeps snapshots in memory for its lifetime and serializes calls per thread within one JavaScript instance. Restarting the process loses the data.
+
+For approvals that must survive restarts or span workers, implement `ThreadStorage`. Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
+
 | Method | Returns | Responsibility |
 | --- | --- | --- |
 | `withLock(id, work)` | Promise of the work result | Serialize work for this thread across workers. |
 | `load(id)` | Promise of a string or `undefined` | Read the saved snapshot or indicate a new thread. |
 | `save(id, data)` | `Promise<void>` | Commit the snapshot string before returning. |
 
-Use durable storage for approval. Here `db` is your app's database adapter, already scoped to the authenticated owner and booking. These example methods store snapshots as JSON text.
+Here `db` is your app's database adapter, scoped to the guest and booking. When using a connection-level lock, keep the connection bound to the current operation until the lock is released.
 
 ```ts
 import type { ThreadStorage } from '@agent-inside/core'
@@ -80,7 +92,7 @@ const storage: ThreadStorage = {
 }
 ```
 
-Commit the claim before running the action. A single transaction around the whole lock would delay that commit.
+Hold the lock from the initial read through the final save for each call. Release it while the guest decides. Commit each save independently so the claim is durable before the action runs. A single transaction around the whole lock would delay that commit.
 
 Set `version` to identify the stored contract. Change it when saved operations take on a different meaning.
 

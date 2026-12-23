@@ -87,13 +87,23 @@ class _Approval:
     claiming: bool = False
 
 
-class _Row(Protocol):
-    async def load(self) -> dict[str, Any] | None: ...
-    async def save(self, data: dict[str, Any], /) -> None: ...
+class ThreadStorage(Protocol):
+    """Store opaque thread snapshots under IDs scoped to the authorized caller."""
+
+    def with_lock(self, thread_id: str, /) -> AbstractAsyncContextManager[None]:
+        """Serialize work for this thread across all callers sharing the store."""
+        ...
+
+    async def load(self, thread_id: str, /) -> str | None:
+        """Return the saved snapshot, or None for a new thread."""
+        ...
+
+    async def save(self, thread_id: str, data: str, /) -> None:
+        """Replace the snapshot atomically before returning."""
+        ...
 
 
-type _Storage = Callable[[str], AbstractAsyncContextManager[_Row]]
-type _ScopedStorage = Callable[[Any], _Storage]
+type _ScopedStorage = Callable[[Any], ThreadStorage]
 type _Tools = Sequence[Callable[..., Any]]
 type _Enabled = bool | Callable[[Any], bool] | None
 
@@ -117,7 +127,7 @@ class _Action(Protocol):
     inputs: type[BaseModel]
 
     async def restore(
-        self, thread_id: str, *, storage: _Storage, context: Any = None, version: str | None = None
+        self, thread_id: str, *, storage: ThreadStorage, context: Any = None, version: str | None = None
     ) -> Result[None] | None: ...
 
     @overload

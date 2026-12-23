@@ -1,7 +1,7 @@
 import asyncio
 import json
 import time
-from contextlib import asynccontextmanager
+from contextlib import nullcontext
 from typing import Literal, TypedDict
 from unittest import TestCase
 
@@ -21,19 +21,20 @@ async def main():
     writes = []
     rows = {}
 
-    @asynccontextmanager
-    async def store(key):
-        class Row:
-            async def load(self):
-                return rows.get(key)
+    class Store:
+        def with_lock(self, key):
+            return nullcontext()
 
-            async def save(self, value):
-                nonlocal n
-                rows[key] = value
-                if value.get("action", {}).get("state") == "claimed":
-                    n = 5
+        async def load(self, key):
+            return rows.get(key)
 
-        yield Row()
+        async def save(self, key, value):
+            nonlocal n
+            rows[key] = value
+            if json.loads(value).get("action", {}).get("state") == "claimed":
+                n = 5
+
+    store = Store()
 
     def preview(guests, *, context):
         if guests > available:
@@ -172,7 +173,7 @@ async def main():
     await post({"actionId": offer["actionId"], "action": "approve"}, 500)
     result = await post({"threadId": key, "restore": True})
     assert result["status"] == "outcome_unknown" and "actionStatus" not in result
-    assert "Lost reply" not in json.dumps(rows[key])
+    assert "Lost reply" not in rows[key]
     assert writes == [4, 4]
 
     offer = await reserve(3, context=None, storage=store)
@@ -235,18 +236,19 @@ async def cancel_approval(stage):
             reached.set()
             await release.wait()
 
-    @asynccontextmanager
-    async def store(key):
-        class Row:
-            async def load(self):
-                return rows.get(key)
+    class Store:
+        def with_lock(self, key):
+            return lock
 
-            async def save(self, value):
-                await pause(value["action"]["state"])
-                rows[key] = value
+        async def load(self, key):
+            return rows.get(key)
 
-        yield Row()
+        async def save(self, key, value):
+            await pause(json.loads(value)["action"]["state"])
+            rows[key] = value
 
+    lock = asyncio.Lock()
+    store = Store()
     cancel_preview = False
 
     def preview(*, context):
