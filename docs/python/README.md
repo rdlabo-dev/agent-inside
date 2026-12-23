@@ -1,6 +1,6 @@
 # Quick Start · Python
 
-Define a tool once, then call it **directly**, **from a chat agent** or **through an MCP server**. All three use the same permission check and approval rules.
+Define a tool once, then call it directly, from a chat agent or through an MCP server. All three use the same permission check and approval rules.
 
 ## 1. Create a tool
 
@@ -94,7 +94,7 @@ A form can pass the guest count straight to `update_booking`. With `preview` ena
 result = await update_booking(4, context=context, storage=storage)
 ```
 
-When `result.status` is `pending`, the booking still has two guests. Show `result.summary`, `result.changes`, any warnings and the expiry. If the guest chooses **Approve**, pass the displayed offer’s `action_id` back to the same function.
+When `result.status` is `pending`, the booking still has two guests. Show `result.summary`, `result.changes`, any warnings and the expiry. If the guest chooses Approve, pass the displayed offer’s `action_id` back to the same function.
 
 ```python
 result = await update_booking(
@@ -115,9 +115,9 @@ agent = Agent(model, tools=[update_booking], version="booking-v1")
 result = await agent.run("Change my booking to four.", context=context, storage=storage)
 ```
 
-[Try it in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py). Choose **Approve** on the `$200` offer. The demo raises the price to `$220` just before the SDK checks the offer again.
+[Try it in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py). Choose Approve on the `$200` offer. The demo raises the price to `$220` just before the SDK checks the offer again.
 
-The tool and its arguments are unchanged. The new price still needs approval because the guest agreed to `$200`. **Writes** stays at 0 until the guest chooses **Approve $220**.
+The tool and its arguments are unchanged. The new price still needs approval because the guest agreed to `$200`. Writes stays at 0 until the guest chooses Approve $220.
 
 ## 6. Expose the tool over MCP
 
