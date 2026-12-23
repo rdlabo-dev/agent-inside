@@ -4,7 +4,7 @@ Build a booking tool and use it **in your app**, **in chat** and **through MCP**
 
 ## 1. Create a tool
 
-How much would a table for four cost at $50 per guest? Start with a price estimate. No model or API key required.
+A booking for two costs `$100`. Change it to four at `$50` per guest. This example updates only a local variable. No model or API key required.
 
 ```sh
 python -m pip install agent-inside
@@ -15,64 +15,78 @@ python -m pip install agent-inside
 ```python
 from agent_inside import tool
 
-@tool()
-def quote(guests: int) -> str:
-    """Estimate the booking total."""
-    return f"${guests * 50}"
+booking = {"guests": 2}
 
-print(quote(4))  # $200
+def total(guests: int) -> int:
+    return guests * 50
+
+@tool(
+    id="booking.update",
+)
+def update_booking(guests: int) -> str:
+    """Change the number of guests on my booking."""
+    booking["guests"] = guests
+    return f"${total(guests)}"
+
+result = update_booking(4)
+print(result)  # $200
 ```
 
-The same function returns `$100` for two guests.
+The tool updates the booking immediately and returns the new total. Its `id` stays the same when you add approval.
 
 ## 2. Control access with `enabled`
 
-Suppose only guests who can change the booking may see this quote. Add a rule that checks the signed-in guest.
+Who can change this booking? Let `enabled` check the guest’s permission before the tool runs.
 
 ```diff
-- @tool()
-- def quote(guests: int) -> str:
-+ @tool(enabled=lambda guest: guest.can_change)
-+ def quote(guests: int, *, context) -> str:
+  @tool(
+      id="booking.update",
++     enabled=lambda guest: guest.can_change,
+  )
+- def update_booking(guests: int) -> str:
++ def update_booking(guests: int, *, context) -> str:
 ```
 
-Your app passes the signed-in guest’s permissions with `context=context`. If `can_change` is `False`, the SDK raises `PermissionError: Access denied` before calling your function.
-
-## 3. Add a preview before saving
-
-> Change my booking from two guests to four.
-
-Turn the estimate into an action. Keep the access check. Give the action a stable `id` and use `preview` to show what will change.
-
-The remaining snippets use your [booking service](approval.md#define-an-action) as `context`. `context.quote` returns the offer. `context.change` rechecks access and the approved revision, saves once per action ID and returns a receipt.
+Your app supplies the signed-in guest as `context`.
 
 ```diff
-- @tool(enabled=lambda guest: guest.can_change)
-- def quote(guests: int, *, context) -> str:
--     """Estimate the booking total."""
--     return f"${guests * 50}"
-+ from typing import Literal, TypedDict
+- result = update_booking(4)
++ result = update_booking(4, context=context)
+```
 
-+ class Receipt(TypedDict):
-+     status: Literal["completed"]
-+     text: str
+If `context.can_change` is `False`, the SDK raises `PermissionError: Access denied` and the booking stays unchanged.
 
+## 3. Preview the change
+
+Even an authorized guest may want to see the new total first. Add `preview` to the same tool. The code that updates the booking stays the same.
+
+```diff
 + def preview(guests, *, context):
-+     return context.quote(guests)
-+ @tool(id="booking.update", enabled=lambda guest: guest.can_change, preview=preview)
-+ def update_booking(guests: int, *, context, revision, action_id) -> Receipt:
-+     """Change the number of guests on my booking."""
-+     return context.change(guests, revision, action_id)
++     return {
++         "revision": str(booking["guests"]),
++         "summary": "Change my booking?",
++         "changes": {"guests": guests, "total": total(guests)},
++     }
+
+  @tool(
+      id="booking.update",
+      enabled=lambda guest: guest.can_change,
++     preview=preview,
+  )
 ```
+
+Each of the three examples below starts with the same booking for two. The guest sees this offer before anything changes.
 
 | | Current | Proposed |
 | --- | ---: | ---: |
 | Guests | 2 | 4 |
 | Total | $100 | $200 |
 
+For real bookings, [check the revision and save once per action ID](approval.md#define-an-action) in your service.
+
 ## 4. Call the tool directly
 
-A form already knows the guest count. Pass it to `update_booking` with [storage scoped to the guest](approval.md#thread-storage).
+With `preview` in place, a form can request a change. Pass the guest count to `update_booking` with [storage scoped to the guest](approval.md#thread-storage).
 
 ```python
 result = await update_booking(4, context=context, storage=storage)

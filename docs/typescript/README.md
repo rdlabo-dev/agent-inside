@@ -4,7 +4,7 @@ Build a booking tool and use it **in your app**, **in chat** and **through MCP**
 
 ## 1. Create a tool
 
-How much would a table for four cost at $50 per guest? Start with a price estimate. No model or API key required.
+A booking for two costs `$100`. Change it to four at `$50` per guest. This example updates only a local variable. No model or API key required.
 
 ```sh
 npm install @agent-inside/core zod
@@ -16,67 +16,72 @@ npm install @agent-inside/core zod
 import { tool } from '@agent-inside/core'
 import { z } from 'zod'
 
-const quote = tool({
-  description: 'Estimate the booking total',
-  inputSchema: z.strictObject({ guests: z.int().min(1).max(4) }),
+const booking = { guests: 2 }
+const total = (guests: number) => guests * 50
+
+const updateBooking = tool({
+  id: 'booking.update',
+  description: 'Change the number of guests on my booking',
+  inputSchema: z.object({ guests: z.int().positive() }),
   outputSchema: z.string(),
-  execute: ({ guests }) => '$' + guests * 50,
+  execute({ guests }) {
+    booking.guests = guests
+    return '$' + total(guests)
+  },
 })
 
-console.log(await quote({ guests: 4 })) // $200
+const result = await updateBooking({ guests: 4 })
+console.log(result) // $200
 ```
 
-The same function returns `$100` for two guests.
+The tool updates the booking immediately and returns the new total. Its `id` stays the same when you add approval.
 
 ## 2. Control access with `enabled`
 
-Suppose only guests who can change the booking may see this quote. Add a rule that checks the signed-in guest.
+Who can change this booking? Let `enabled` check the guest’s permission before the tool runs.
 
 ```diff
-  const quote = tool({
+  const updateBooking = tool({
+    id: 'booking.update',
 +   enabled: (guest: { canChange: boolean }) => guest.canChange,
-    description: 'Estimate the booking total',
+    description: 'Change the number of guests on my booking',
 ```
 
-Your app passes the signed-in guest’s permissions in the second argument, `{ context }`. If `canChange` is `false`, the SDK raises `Error: Access denied` before calling your function.
-
-## 3. Add a preview before saving
-
-> Change my booking from two guests to four.
-
-Turn the estimate into an action. Keep the access check. Give the action a stable `id` and use `preview` to show what will change.
-
-The remaining snippets use your app’s [`Booking` service](approval.md#define-an-action) as `context`. `context.quote` returns the offer. `context.change` rechecks access and the approved revision, saves once per action ID and returns a receipt.
+Your app supplies the signed-in guest as `context`.
 
 ```diff
-- const quote = tool({
--   enabled: (guest: { canChange: boolean }) => guest.canChange,
-+ import type { Booking } from './booking-service.js'
-+ const updateBooking = tool({
-+   id: 'booking.update',
-+   enabled: (guest: Booking) => guest.canChange,
--   description: 'Estimate the booking total',
-+   description: 'Change the number of guests on my booking',
-    inputSchema: z.strictObject({ guests: z.int().min(1).max(4) }),
--   outputSchema: z.string(),
-+   outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
--   execute: ({ guests }) => '$' + guests * 50,
-+   preview: ({ guests }, { context }) => context.quote(guests),
-+   execute({ guests }, { context, revision, actionId }) {
-+     if (!actionId) throw new Error('Approval required')
-+     return context.change(guests, revision, actionId)
-+   },
-  })
+- const result = await updateBooking({ guests: 4 })
++ const result = await updateBooking({ guests: 4 }, { context })
 ```
+
+If `context.canChange` is `false`, the SDK raises `Error: Access denied` and the booking stays unchanged.
+
+## 3. Preview the change
+
+Even an authorized guest may want to see the new total first. Add `preview` to the same tool. The code that updates the booking stays the same.
+
+```diff
+    enabled: (guest: { canChange: boolean }) => guest.canChange,
++   preview: ({ guests }) => ({
++     revision: String(booking.guests),
++     summary: 'Change my booking?',
++     changes: { guests, total: total(guests) },
++   }),
+    description: 'Change the number of guests on my booking',
+```
+
+Each of the three examples below starts with the same booking for two. The guest sees this offer before anything changes.
 
 | | Current | Proposed |
 | --- | ---: | ---: |
 | Guests | 2 | 4 |
 | Total | $100 | $200 |
 
+For real bookings, [check the revision and save once per action ID](approval.md#define-an-action) in your service.
+
 ## 4. Call the tool directly
 
-A form already knows the guest count. Pass it to `updateBooking` with [storage scoped to the guest](approval.md#thread-storage).
+With `preview` in place, a form can request a change. Pass the guest count to `updateBooking` with [storage scoped to the guest](approval.md#thread-storage).
 
 ```ts
 let result = await updateBooking({ guests: 4 }, { context, storage })

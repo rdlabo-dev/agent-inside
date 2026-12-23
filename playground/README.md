@@ -43,7 +43,7 @@ guides for storage and approval in an application.
 
 ## Find a table for four
 
-Run the [TypeScript](../docs/typescript/README.md) or [Python](../docs/python/README.md) example without an API key. Both estimate `$200` for four guests.
+Run the [TypeScript](../docs/typescript/README.md) or [Python](../docs/python/README.md) example without an API key. Both update a local booking to four guests and return `$200`.
 
 ## Use a live model
 

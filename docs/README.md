@@ -11,7 +11,7 @@
 
 | Goal | What your app supplies | TypeScript | Python |
 | --- | --- | --- | --- |
-| Estimate a price and approve a change | No API key or database | [Quick Start](typescript/README.md) | [Quick Start](python/README.md) |
+| Change a booking and add approval | No API key or database | [Quick Start](typescript/README.md) | [Quick Start](python/README.md) |
 | Define and call a tool | Your function, schemas and access check | [Tool](typescript/tools.md) | [Tool](python/tools.md) |
 | Ask a question | A model and the tools it can use | [Agent](typescript/agent.md) | [Agent](python/agent.md) |
 | Connect a provider | A model ID and server-side credentials | [Models](typescript/models.md) | [Models](python/models.md) |
