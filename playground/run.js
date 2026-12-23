@@ -92,7 +92,7 @@ export function createSession(id, provider) {
   const agent = createAgent({
     logger: { debug: record, info: record, warn: record, error: record },
     model,
-    tools: booking ? { ...demo.tools, update: booking.update } : demo.tools,
+    tools: booking ? { ...demo.tools, updateBooking: booking.updateBooking } : demo.tools,
     ...(booking || id === 'walkthrough' ? { version: '1' } : {}),
   });
   let threadId;
@@ -128,7 +128,7 @@ export function createSession(id, provider) {
       ...trace,
       actionId: result?.actionId,
       actionStatus,
-      booking: call.name === 'update' ? booking.snapshot() : undefined,
+      booking: call.name === 'updateBooking' ? booking.snapshot() : undefined,
       answer: result?.output ?? 'No action taken.',
       finishReason,
       usage: { totalTokens },

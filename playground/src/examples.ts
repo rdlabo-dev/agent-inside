@@ -5,35 +5,38 @@ export function setupExample(file: Exclude<FileName, 'tools'>, language: 'ts' | 
   if (booking && file === 'agent') {
     if (language === 'py')
       return `from agent_inside import Agent
-from tools import Booking, tools, update
+from tools import Booking, tools, update_booking
 
 
-async def change(model, store, confirm):
+async def change_booking(model, store, confirm_booking_change):
     booking = Booking()
-    agent = Agent(model, tools=[*tools, update], version="1")
+    agent = Agent(model, tools=[*tools, update_booking], version="1")
     access = dict(context=booking, storage=store)
     result = await agent.run("Change my booking to four.", **access)
     while result.status == "pending":
-        approved = await confirm(result)
+        approved = await confirm_booking_change(result)
+        if approved is None:
+            break
         if approved and booking.version == 1:
             booking.change_price()  # Simulate a new price once.
         result = await agent.run(action_id=result.action_id, action="approve" if approved else "reject", **access)
     return result
 `;
-    return `import { createAgent, type ThreadStorage } from '@agent-inside/core';
+    return `import { createAgent, type Result, type ThreadStorage } from '@agent-inside/core';
 import type { LanguageModelV4 } from '@ai-sdk/provider';
 import { createBooking, tools } from './tools';
 
-export async function change(model: LanguageModelV4, storage: ThreadStorage,
-  confirm: (offer: unknown) => Promise<boolean>) {
+export async function changeBooking(model: LanguageModelV4, storage: ThreadStorage,
+  confirmBookingChange: (offer: Extract<Result, { status: 'pending' }>) => Promise<boolean | undefined>) {
   const booking = createBooking();
   const agent = createAgent({
-    model, tools: { ...tools, update: booking.update }, version: '1',
+    model, tools: { ...tools, updateBooking: booking.updateBooking }, version: '1',
   });
   let result = await agent.run('Change my booking to four.', { storage });
   let changed = false;
   while (result.status === 'pending') {
-    const approved = await confirm(result);
+    const approved = await confirmBookingChange(result);
+    if (approved === undefined) break;
     if (approved && !changed) {
       booking.changePrice(); // Simulate a new price once.
       changed = true;

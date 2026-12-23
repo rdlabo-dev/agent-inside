@@ -16,8 +16,8 @@ class Session:
         self.booking = module.Booking() if source == "tables" and infer is None else None
         chat_tools = self.tools
         if self.booking:
-            self.update = module.update
-            chat_tools = [*self.tools, self.update]
+            self.update_booking = module.update_booking
+            chat_tools = [*self.tools, self.update_booking]
 
         self.agent = Agent(self, logger=self, tools=chat_tools, version="1")
         self.thread_id = None
@@ -103,6 +103,10 @@ class Session:
     async def ask(self, question, call="{}"):
         self.call = json.loads(call)
         self.args, self.name = self.call.get("args"), self.call.get("name")
+        # The shared mock uses the TypeScript name. Python registers the function by its own name.
+        changing_booking = self.name == "updateBooking"
+        if changing_booking:
+            self.name = self.update_booking.__name__
         self.trace = dict(model=[], reviews=[], events=[])
         started = perf_counter()
         if self.call.get("reprice"):
@@ -136,9 +140,9 @@ class Session:
             dict(type="run.completed", totalTokens=total, durationMs=(perf_counter() - started) * 1000)
         )
         self.trace.update(actionId=reply.action_id if reply else None, actionStatus=self.turn.get("actionStatus"))
-        if self.name == "update":
+        if changing_booking:
             self.trace["booking"] = dict(
-                tool=self.update.id,
+                tool=self.update_booking.id,
                 saved=self.booking.saved,
                 writes=len(self.booking.receipts),
             )

@@ -22,6 +22,8 @@ For this verifier, run `npm install @agent-inside/auth`. Route both the resource
 
 ```ts
 import { protectMcp } from '@agent-inside/auth'
+import { resolveGuest, verifier } from './auth'
+import { server } from './mcp-server'
 
 const fetch = protectMcp({
   resource: new URL('https://example.org/mcp'),
@@ -40,6 +42,8 @@ Use the wheel's MCP extra. The official Python SDK provides middleware and resou
 ```python
 from mcp.server.auth.settings import AuthSettings
 from agent_inside.mcp import create_mcp_server
+from auth import resolve_guest, verifier
+from tools import tools
 
 app = create_mcp_server("venue", version="1", tools=tools,
     allowed_hosts=["example.org"], context=lambda req: resolve_guest(req.user.access_token.subject),

@@ -26,7 +26,8 @@ flowchart TD
 
 ## What about changes?
 
-The same `update` action can change a booking from a form, chat or MCP.
+Your app defines the booking action once and reuses it in forms, chat and MCP.
+The examples call it [`updateBooking`](../typescript/approval.md#define-an-action) in TypeScript and [`update_booking`](../python/approval.md#define-an-action) in Python.
 An action with a preview asks for approval by default, including when called as a function.
 
 For [thread approval](../guides/approval.md), call the same function with the edited values and then with the guest’s decision. A form needs no model.

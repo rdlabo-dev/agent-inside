@@ -36,7 +36,7 @@ export function demoSession(demo, provider, run) {
         call = { ...pending, approved, reprice: approved && !changed };
       } else {
         call = demo.parse(question);
-        if (saved && call?.name === 'update') return null;
+        if (saved && call?.name === 'updateBooking') return null;
       }
       if (!call || (call.needsStock && !stockAnswer)) return null;
       busy = true;
@@ -90,7 +90,7 @@ export const demos = {
     suggestions: ['2 guests', '5 guests', '8 guests'],
     icon: 'guests',
     parse(text) {
-      if (text === bookingRequest) return { name: 'update', args: { guests: 4 } };
+      if (text === bookingRequest) return { name: 'updateBooking', args: { guests: 4 } };
       const guests = partySize(text);
       return guests ? { name: this.source, args: { guests } } : null;
     },

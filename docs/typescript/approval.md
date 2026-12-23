@@ -8,7 +8,7 @@ For [diagnostics](../guides/context.md#observing-calls), pass `logger` on each d
 
 ## Define an action
 
-This booking accepts one to four guests. Here `context` is your authenticated booking service (`Booking`). `quote(4)` calculates the change without saving it. Keep `revision` private and show the guest the summary and changes.
+In `booking.ts`, wrap your app’s `Booking` service with the SDK’s `tool` function. This booking accepts one to four guests. Your app supplies the authenticated service as `context`. `context.quote(4)` calculates the change without saving it. Keep `revision` private and show the guest the summary and changes.
 
 ```json
 {
@@ -24,8 +24,9 @@ This booking accepts one to four guests. Here `context` is your authenticated bo
 ```ts
 import { tool, type ToolContext } from '@agent-inside/core'
 import { z } from 'zod'
+import type { Booking } from './booking-service'
 
-const update = tool({
+export const updateBooking = tool({
   id: 'booking.update',
   description: 'Change the number of guests on my booking',
   enabled: (booking: Booking) => booking.canChange,
@@ -39,15 +40,13 @@ const update = tool({
     return context.change(guests, revision, actionId)
   },
 })
-
-const bookingTools = { update }
 ```
 
-The tool ID `booking.update` stays fixed. Each thread offer gets its own `actionId` and carries the approved `revision`.
+In this example you define `updateBooking`. The SDK adds `updateBooking.restore()` to read a saved offer or receipt. The tool ID `booking.update` stays fixed. Keep existing registration names when reopening saved threads. Each thread offer gets its own `actionId` and carries the approved `revision`.
 
 This handler requires an approved revision. A handler that supports immediate execution must handle the absence of both fields.
 
-At commit, `change` must check access, party size and the approved revision and save at most once per action ID, all atomically.
+At commit, `context.change` must check access, party size and the approved revision and save at most once per action ID, all atomically.
 
 ## Thread storage
 
@@ -55,6 +54,7 @@ Use durable storage for approval. Here `db` is your app's database adapter, alre
 
 ```ts
 import type { ThreadStorage } from '@agent-inside/core'
+import { db } from './database'
 
 const storage: ThreadStorage = {
   withLock: (id, work) => db.withThreadLock(id, work),
@@ -72,22 +72,27 @@ Set `version` to identify the stored contract. Change it when saved operations t
 Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
 
 ```ts
-let result = await update({ guests: 4 }, { context, storage })
-while (result.status === 'pending') {
-  const approved = await confirmInApp(result)
-  const action = approved ? 'approve' : 'reject'
-  result = await update({ actionId: result.actionId, action, context, storage })
+import { updateBooking } from './booking'
+
+let result = await updateBooking({ guests: 4 }, { context, storage })
+```
+
+Display the pending offer. After the guest explicitly approves, submit the displayed ID with the same function. For a refusal, pass `action: 'reject'` instead.
+
+```ts
+if (result.status === 'pending') {
+  result = await updateBooking({ actionId: result.actionId, action: 'approve', context, storage })
 }
 ```
 
-If the price changes, show the new terms and collect a new decision. The function uses its tool ID as the default contract version. If you set `version`, pass the same value on review, decision and `update.restore`.
+If the price changes, show the new terms and collect a new decision. The function uses its tool ID as the default contract version. If you set `version`, pass the same value on review, decision and `updateBooking.restore`.
 
 ## Request approval from a form
 
-On **Review**, pass only the edited business fields. Build decision options in the authenticated host after an explicit choice. Never forward a request body or model output as options. The action ID identifies an offer and grants no authority.
+Use the [booking action](#define-an-action) with your existing `form`. On **Review**, pass only the edited business fields. Build decision options in the authenticated host after an explicit choice. Never forward a request body or model output as options. The action ID identifies an offer and grants no authority.
 
 ```ts
-let offer = await update({ guests: form.values().guests }, { context, storage })
+let offer = await updateBooking({ guests: form.values().guests }, { context, storage })
 if (!offer.threadId) throw new Error('Missing thread')
 ```
 
@@ -96,7 +101,7 @@ Save the thread ID and displayed action ID in the authorized session. Use the [f
 ### Set the approval window
 
 Offers expire after **15 minutes** by default. For a five-minute window, pass `approvalTimeoutMs: 5 * 60 * 1000`
-alongside `context` in `update`, `agent.run` or the host's `handle` options. Use a positive whole number of milliseconds.
+alongside `context` in `updateBooking`, `agent.run` or the host's `handle` options. Use a positive whole number of milliseconds.
 Set the window on the proposal. A decision cannot change it.
 The clock starts when the offer is issued. Restoring it keeps its deadline. If the terms change, the new offer gets
 the same duration and requires a new decision. The next run uses the default unless you set it again.
@@ -107,9 +112,9 @@ To discard an offer and review edits, decline the displayed action ID first. A c
 
 ```ts
 if (offer.status === 'pending') {
-  const discarded = await update({ actionId: offer.actionId, action: 'reject', context, storage })
+  const discarded = await updateBooking({ actionId: offer.actionId, action: 'reject', context, storage })
   if (discarded.status !== 'rejected') throw new Error('Restore the original thread')
-  offer = await update({ guests: form.values().guests }, { context, storage })
+  offer = await updateBooking({ guests: form.values().guests }, { context, storage })
   if (!offer.threadId) throw new Error('Missing thread')
 }
 ```
@@ -123,11 +128,13 @@ If the decline fails or its outcome is unclear, stop and restore the original th
 For “What would four cost?”, register a [price lookup](../../test/booking.ts) alongside the action. The model can request the price without creating an offer. Only the person deciding sees the approval preview.
 
 Use your configured model and the authorized booking context.
+
 ```ts
 import { createAgent } from '@agent-inside/core'
+import { updateBooking } from './booking'
 
-const agent = createAgent({ model, tools: bookingTools, version: 'booking-v1' })
-const offer = await agent.run('Change my booking to four.', { context, storage })
+const agent = createAgent({ model, tools: { updateBooking }, version: 'booking-v1' })
+const initial = await agent.run('Change my booking to four.', { context, storage })
 ```
 
 ## Request approval over MCP
@@ -136,14 +143,22 @@ const offer = await agent.run('Change my booking to four.', { context, storage }
 
 ## Confirm or decline
 
-For a form, replace `agent.run` with `update` below. In chat, `confirmInApp` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Rebuild authenticated context for each request. Keep the displayed `actionId` with the thread ID for [recovery](../guides/recovery.md).
+Continue the [chat example](#request-approval-from-chat) with its first result, `initial`. Your UI supplies `confirmBookingChange`. It saves the thread ID and displayed `actionId` for [recovery](../guides/recovery.md), shows the target, changes, warnings and expiry, and waits for an explicit yes or no. If the guest closes the dialog without deciding, return `undefined` to leave the offer pending.
+
+This example runs in one authenticated session. Across requests, rebuild the guest’s context and scoped storage for each decision.
 
 ```ts
-let result = offer
+import { confirmBookingChange } from './booking-ui'
+
+let result = initial
 while (result.status === 'pending') {
-  const approved = await confirmInApp(result)
-  const action = approved ? 'approve' : 'reject'
-  result = await agent.run({ actionId: result.actionId, action, context, storage })
+  const approved = await confirmBookingChange(result)
+  if (approved === undefined) break
+  result = await agent.run({
+    actionId: result.actionId,
+    action: approved ? 'approve' : 'reject',
+    context, storage,
+  })
 }
 ```
 
@@ -151,7 +166,7 @@ If the price changes, the next preview has a new action ID. Never reuse the prev
 
 ## Recover an uncertain write
 
-After a disconnect, verify the guest and booking again and use fresh context. Use `update.restore` for a form or `agent.restore` for chat. Restore the saved thread before considering a retry.
+After a disconnect, verify the guest and booking again and use fresh context. Use `updateBooking.restore` for a form or `agent.restore` for chat. Restore the saved thread before considering a retry.
 
 ```ts
 const pending = await agent.restore(savedThreadId, { context, storage })
@@ -161,27 +176,20 @@ If a preview is still pending, use the same decision loop with the restored resu
 
 ## Keep the operation notice separate from chat
 
-Show success only for `executed`. If refreshing the record fails, retry only the read.
-
-```ts
-if (result.status === 'executed') {
-  showNotice('Reservation updated.')
-  const current = await context.current()
-  renderBooking(current)
-}
-```
+When `result.status` is `executed`, show a confirmation in your UI and reload the booking from your service. If refreshing fails, retry only the read.
 
 ## Draft a change in an existing form
 
-The user can edit a suggested value before asking for a preview. A model with no tools fills the form. The form calls the function directly with the edited values.
+Here `form` is your app’s booking form. The user can edit a suggested value before asking for a preview. A model with no tools fills the form. The form calls the function directly with the edited values.
 
 Reuse the input schema only if validation preserves the editable values. Otherwise use a plain form schema and apply the transformation once, at proposal time.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
+import { updateBooking } from './booking'
 
 const draft = await createAgent({ model }).run('Add two guests', {
-  ephemeral: { guests: 2 }, output: bookingTools.update.inputSchema,
+  ephemeral: { guests: 2 }, output: updateBooking.inputSchema,
 })
 if (draft.status === 'completed') form.fill(draft.output)
 ```

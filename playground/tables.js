@@ -21,7 +21,7 @@ export function createBooking() {
   let price = 50;
   let version = 1;
   const receipts = new Map();
-  const update = tool({
+  const updateBooking = tool({
     id: 'booking.update',
     description: 'Change the number of guests on my booking',
     inputSchema: z.strictObject({ guests: z.int().min(1).max(4) }),
@@ -51,11 +51,11 @@ export function createBooking() {
     },
   });
   return {
-    update,
+    updateBooking,
     changePrice() {
       price = 55;
       version++;
     },
-    snapshot: () => ({ tool: update.id, saved, writes: receipts.size }),
+    snapshot: () => ({ tool: updateBooking.id, saved, writes: receipts.size }),
   };
 }

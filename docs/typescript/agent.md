@@ -75,16 +75,31 @@ For a single read-only turn, omit `storage`. If the app already manages history,
 
 If you assemble tools at runtime and the registry can include actions, set `version` and pass scoped storage. The same agent can accept decisions and restore offers. A worker with no actions rejects both operations before opening storage.
 
-For [actions](approval.md#define-an-action), pass authorized context and storage on each request. Display the complete preview, then send the explicit decision with the ID the person saw. After a lost reply, read the latest saved state with `agent.restore`.
+Use the [agent configured with your booking action](approval.md#request-approval-from-chat). Your app supplies the authenticated guest’s `context` and scoped `storage`.
 
 ```ts
-const result = await agent.run(message, { context, storage })
+let result = await agent.run('Change my booking to four.', { context, storage })
+```
+
+When `status` is `pending`, show the guest the full offer, including warnings and expiry. Save the thread ID and displayed `actionId` for recovery. Run **only the branch the guest chooses** with fresh access to the same booking.
+
+**On Approve**
+
+```ts
 if (result.status === 'pending') {
-  const approved = await confirmInApp(result)
-  const action = approved ? 'approve' : 'reject'
-  return agent.run({ actionId: result.actionId, action, context, storage })
+  result = await agent.run({ actionId: result.actionId, action: 'approve', context, storage })
 }
 ```
+
+**On Reject**
+
+```ts
+if (result.status === 'pending') {
+  result = await agent.run({ actionId: result.actionId, action: 'reject', context, storage })
+}
+```
+
+If approval returns `pending` again, [show the new terms and ask again](approval.md#confirm-or-decline). Only `executed` confirms the write.
 
 Use `agent.run(question, { threadId, context, storage })` for a follow-up and `agent.restore(threadId, { context, storage })` for recovery.
 
