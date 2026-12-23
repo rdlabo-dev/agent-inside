@@ -135,6 +135,11 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     const files = controls.files ? await Promise.all(controls.files.map(attachment)) : [];
     let output: unknown;
     const questionBytes = new TextEncoder().encode(question).length;
+    function checkAccess() {
+      if (session && JSON.stringify(names(context)) !== JSON.stringify(session.open.tools))
+        throw new Error('Access denied');
+    }
+
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
       let checked: CheckedInput | undefined;
@@ -148,10 +153,12 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       try {
         for (;;) {
           signal?.throwIfAborted();
-          if (session && JSON.stringify(names(context)) !== JSON.stringify(session.open.tools))
-            throw new Error('Access denied');
+          checkAccess();
           const cmd: Command & { save?: unknown } = JSON.parse(turn.step(JSON.stringify(input)));
-          if (cmd.save) await session!.save(cmd.save);
+          if (cmd.save) {
+            await session!.save(cmd.save);
+            if ('compress' in cmd) checkAccess();
+          }
           if ('claim' in cmd) {
             // Settle the durable claim even if the client disconnected while saving it.
             input = { saved: true, now: Date.now(), cancelled: signal?.aborted };

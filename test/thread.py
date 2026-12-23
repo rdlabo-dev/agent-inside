@@ -87,6 +87,26 @@ async def check_compression():
     assert len(prompts) == 43 and json.loads(prompts[-1][2]["content"]) == notes
     assert prompts[-1][-1]["content"] == "Change dinner to three"
 
+    # Cancellation during model I/O releases the lock with the answer intact.
+    started = asyncio.Event()
+
+    async def wait_for_cancel(*, model, messages):
+        if messages[-1]["content"].startswith("{"):
+            started.set()
+            await asyncio.Event().wait()
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="Saved", tool_calls=[]))])
+
+    interrupted = Agent(chat(wait_for_cancel, model="offline"))
+    first = await interrupted.run("a" * 9000, storage=storage)
+    task = asyncio.create_task(interrupted.run("b" * 9000, thread_id=first.thread_id, storage=storage))
+    await asyncio.wait_for(started.wait(), timeout=3)
+    task.cancel()
+    with TestCase().assertRaises(asyncio.CancelledError):
+        await task
+    recovered = await asyncio.wait_for(interrupted.restore(first.thread_id, storage=storage), timeout=3)
+    assert recovered.history[0]["content"] == "b" * 9000
+    assert recovered.output == "Saved"
+
     # A host callback failure must not be mistaken for a model failure.
     first = await agent.run("a" * 9000, storage=storage)
     events = []
@@ -98,7 +118,9 @@ async def check_compression():
 
     with TestCase().assertRaisesRegex(RuntimeError, "Host stopped"):
         await agent.run("b" * 9000, thread_id=first.thread_id, storage=storage, on_progress=progress)
-    assert len((await agent.restore(first.thread_id, storage=storage)).history) == 2
+    saved = await agent.restore(first.thread_id, storage=storage)
+    assert saved.history[0]["content"] == "b" * 9000
+    assert saved.output == "OK"
 
 
 async def main():

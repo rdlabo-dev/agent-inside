@@ -13,6 +13,9 @@ the shared runtime can make it from facts the host already has.
   `Turn.valid_filename` before inference. The host sets upload limits.
   Never persist screen data as dialogue.
 - A `compress` command supplies its own input for one tool-free generation.
+  Commit its answer snapshot before inference and recheck access. Keep the
+  lock until any second save of validated notes completes. A failed or skipped
+  compression needs no second save. Reviewers receive retained originals.
   Omit current files, output schema and app guidance. Return a text response or
   null on failure. Rust owns batching, notes validation and retention. Keep
   notes out of restored messages and action evidence.

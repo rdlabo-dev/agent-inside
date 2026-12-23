@@ -83,7 +83,7 @@ impl Row {
         }
     }
 
-    pub(super) fn trim(&mut self) {
+    pub(super) fn trim(&mut self) -> usize {
         let mut drop_count = retained_start(&self.history, LIMIT);
         if drop_count > 0 && drop_count == self.history.len() && self.action.is_some() {
             // Keep the latest receipt even when its question does not fit.
@@ -100,6 +100,7 @@ impl Row {
             }
         }
         self.check_notes();
+        drop_count
     }
 }
 
@@ -117,22 +118,24 @@ impl Turn {
             let end =
                 (start + retained_start(&row.history[start..], LIMIT / 2)).clamp(start + 1, old);
             let data = json!({"previous":row.compression.as_ref().map(|c| &c.notes), "dialogue":&row.history[start..end]});
-            self.phase = Phase::Compress { covered: end };
-            return json!({"compress":data.to_string(),"generate":TASK,"answerOnly":true,"history":[]});
+            // Snapshot the answer before optional inference. The batch ends before
+            // the new pair, and the remaining suffix fits the retention budget.
+            let covered = end - row.trim();
+            self.phase = Phase::Compress { covered };
+            return json!({"save":row,"compress":data.to_string(),"generate":TASK,"answerOnly":true,"history":[]});
         }
-        self.save_answer()
+        row.trim();
+        json!({"save":row,"complete":text})
     }
 
     pub(super) fn compressed(&mut self, input: Value, covered: usize) -> Value {
         let row = &mut self.session.as_mut().unwrap().row;
         row.compression = Compression::parse(input, covered);
-        self.save_answer()
-    }
-
-    fn save_answer(&mut self) -> Value {
-        let row = &mut self.session.as_mut().unwrap().row;
-        let text = row.history.last().unwrap()[1].clone();
-        row.trim();
-        json!({"save":row,"complete":text})
+        row.check_notes();
+        let mut result = json!({"complete":row.history.last().unwrap()[1]});
+        if row.compression.is_some() {
+            result["save"] = json!(row);
+        }
+        result
     }
 }

@@ -382,9 +382,13 @@ class Agent:
         value = {"open": opening, "guidance": guidance} if guidance else opening
         output = None
         checked = None
-        while True:
+
+        def check_access():
             if opening and self._names(context) != opening["tools"]:
                 raise PermissionError("Access denied")
+
+        while True:
+            check_access()
             cmd = json.loads(turn.step(json.dumps(value, allow_nan=False)))
             if "claim" in cmd:
                 cancelled = await save(cmd["save"], claiming=True)
@@ -452,6 +456,7 @@ class Agent:
                 if submitted != json.dumps(cmd["proposal"], sort_keys=True):
                     return _Stop("error")
             if "compress" in cmd:
+                check_access()
                 try:
                     value = await infer(cmd, cmd["compress"], tools={}, system=cmd["generate"], history=[])
                     value = (

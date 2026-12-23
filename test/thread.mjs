@@ -210,7 +210,15 @@ for (const failure of ['budget', 'provider', 'invalid', 'unicode']) {
       },
     },
   });
-  const storage = memoryStorage();
+  const store = memoryStorage();
+  let saves = 0;
+  const storage = {
+    ...store,
+    async save(key, data) {
+      saves++;
+      await store.save(key, data);
+    },
+  };
   const first = await fallback.run('a'.repeat(9000), { storage });
   const result = await fallback.run('b'.repeat(9000), {
     storage,
@@ -219,6 +227,56 @@ for (const failure of ['budget', 'provider', 'invalid', 'unicode']) {
   });
   assert.equal(result.output, 'OK');
   assert.equal(attempts, failure === 'budget' ? 0 : 1);
+  assert.equal(saves, 2);
   assert.equal((await fallback.restore(first.threadId, { storage })).history.length, 2);
   assert.equal(JSON.parse(await storage.load('agent-inside:' + first.threadId)).compression, undefined);
+}
+
+// Interrupt compression after the answer has already been generated.
+{
+  const controller = new AbortController();
+  const storage = memoryStorage();
+  const chat = createAgent({
+    model: {
+      async doGenerate({ prompt }) {
+        const question = prompt.at(-1).content[0].text;
+        if (question.startsWith('{')) controller.abort();
+        return { content: [{ type: 'text', text: question[0] }] };
+      },
+    },
+  });
+  const { threadId } = await chat.run('a'.repeat(9000), { storage });
+  const question = 'b'.repeat(9000);
+  await assert.rejects(chat.run(question, { threadId, storage, signal: controller.signal }), { name: 'AbortError' });
+  const saved = await chat.restore(threadId, { storage });
+  assert.equal(saved.output, 'b');
+  assert.equal(saved.history[0].content, question);
+}
+
+// A full history with escaping can exceed 8 KiB even for one compression batch.
+for (const failAt of [0, 1, 2]) {
+  const store = memoryStorage();
+  const first = await longChat.run('旅"\\'.repeat(2300), { storage: store });
+  const saves = [];
+  const storage = {
+    ...store,
+    async save(key, data) {
+      saves.push(JSON.parse(data));
+      if (saves.length === failAt) throw new Error('Snapshot failed');
+      await store.save(key, data);
+    },
+  };
+  const before = compressions.length;
+  const run = longChat.run('次'.repeat(3000), { storage, threadId: first.threadId });
+  if (failAt) await assert.rejects(run, /Snapshot failed/);
+  else assert.equal((await run).output, 'OK');
+  assert.equal(compressions.length - before, failAt === 1 ? 0 : 1);
+  assert.equal(saves.length, failAt || 2);
+  assert.equal(saves[0].compression, undefined);
+  if (failAt !== 1) {
+    assert.deepEqual(saves[1].history, saves[0].history);
+    assert.deepEqual(saves[1].compression.notes, memory);
+  }
+  const restored = await longChat.restore(first.threadId, { storage });
+  assert.equal(restored.history[0].content[0], failAt === 1 ? '旅' : '次');
 }

@@ -192,15 +192,15 @@ impl Turn {
             self.phase = Phase::Done;
             return json!({"stop":"limit"}).to_string();
         }
-        let prior = self
-            .guidance
-            .prior
-            .as_deref()
-            .or_else(|| self.session.as_ref().map(|s| s.row.recent()))
-            .unwrap_or_default();
+        // Review the original dialogue independently of generated notes.
+        let (notes, prior) = match (&self.guidance.prior, &self.session) {
+            (Some(prior), _) => (None, prior.as_slice()),
+            (_, Some(s)) if stage == "review" => (None, s.row.history.as_slice()),
+            (_, Some(s)) => (s.row.notes(), s.row.recent()),
+            _ => (None, &[][..]),
+        };
         if !prior.is_empty() {
             // Dialogue is context, never tool evidence. Keep the two shapes distinct.
-            let notes = self.session.as_ref().and_then(|s| s.row.notes());
             let mut history: Vec<_> = notes
                 .iter()
                 .chain(prior.iter())

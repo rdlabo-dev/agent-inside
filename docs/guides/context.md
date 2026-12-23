@@ -35,9 +35,13 @@ When saving a reply or action result, the SDK keeps the newest complete question
 
 ### Long conversations
 
-When a chat reply would take recent messages and any previous notes over the same 16 KiB budget, the SDK can make one additional call to the same model. It summarizes older exchanges in batches, keeping recent messages verbatim. This adds latency and may incur charges. The call uses the turn’s remaining token budget and receives only older question and reply pairs and any previous notes. Approval, rejection and restore never trigger compression.
+When a reply would take recent messages and previous notes over 16 KiB, the SDK saves the answer with bounded history first. It can then ask the same model to summarize older exchanges. This adds latency and token cost before the caller receives the answer. Approval, rejection and restore never trigger compression.
 
-The thread stores the notes separately from the original messages. A summary and open goals with their constraints can outlive the messages they describe. Later model calls can see these notes. Neither restore nor HTTP returns them as history. Treat notes as fallible background. They cannot establish consent or prove a write. If compression fails or the budget is exhausted, the SDK keeps the answer and falls back to bounded history.
+The SDK holds the thread lock through compression. It saves a second time only if the notes pass validation and fit the budget. Commit each save independently. If compression is cancelled or the second save fails, the caller sees the error and can use `restore()` to recover the saved answer. If the model fails, returns invalid notes or runs out of budget, the call returns the answer without a second save.
+
+The compression request includes older exchanges and previous notes. The SDK aims to keep 8 KiB of recent dialogue verbatim. A single older exchange can exceed 8 KiB. The serialized request, including instructions and JSON escaping, must fit the same 64 KiB limit as other model calls. If it exceeds the limit, the SDK skips compression for that turn.
+
+Only generation receives the notes as unverified assistant text. They summarize background, open goals and constraints and may outlive the original messages. They receive no independent review and can repeat misleading instructions or influence proposals. Reviewers receive the retained original dialogue instead. When an important detail survives only in notes, the agent may need to ask again. Notes cannot establish consent or prove a write. Neither restore nor HTTP returns them as history.
 
 When sharing storage across workers, update all readers together. Older SDKs can reject a thread once it contains compression notes.
 

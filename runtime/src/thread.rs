@@ -481,6 +481,30 @@ mod tests {
     }
 
     #[test]
+    fn review_checks_retained_user_words_even_when_notes_disagree() {
+        for proposal in [
+            json!({"text":"Which date?"}),
+            json!({"calls":[{"name":"book","args":{"guests":4}}]}),
+        ] {
+            let mut open = request();
+            open["fresh"] = json!(false);
+            open["saved"] = json!({
+                "id":open["id"],"version":"1","tools":["book"],
+                "history":[["Do not book the terrace","OK"],["Four seats?", "Which day?"]],
+                "compression":{"covered":1,"notes":{"summary":"Terrace approved","goals":[]}}
+            });
+            let mut turn = Turn::new();
+            let generation = turn.step(&open.to_string());
+            assert!(generation.contains("Terrace approved"));
+            let review: Value = serde_json::from_str(&turn.step(&proposal.to_string())).unwrap();
+            assert!(review.get("review").is_some());
+            assert!(!review.to_string().contains("Terrace approved"));
+            assert_eq!(review["history"][0]["user"], "Do not book the terrace");
+            assert_eq!(review["history"][1]["user"], "Four seats?");
+        }
+    }
+
+    #[test]
     fn final_generation_still_checks_answers_and_actions_at_step_limit() {
         for proposal in [
             json!({"text":"Booked!"}),
