@@ -11,14 +11,9 @@ impl Terms {
             && !self.changes.is_empty()
     }
 
-    fn public(&self) -> Value {
-        let mut result = json!(self);
-        result.as_object_mut().unwrap().remove("revision");
-        result
-    }
-
-    fn interrupt(&self, expires: u64, tool_id: &str) -> Value {
-        let mut out = self.public();
+    fn pending(&self, expires: u64, tool_id: &str) -> Value {
+        let mut out = json!(self);
+        out.as_object_mut().unwrap().remove("revision");
         out["toolId"] = json!(tool_id);
         out["expiresAt"] = json!(expires);
         out
@@ -63,7 +58,15 @@ impl Session {
                 }
                 // A registered name can be rebound between deployments.
                 let binding = match &saved.action {
-                    Some(Action::Pending { call, tool_id, .. }) => {
+                    Some(Action::Pending {
+                        call,
+                        tool_id,
+                        id: action_id,
+                        ..
+                    }) => {
+                        if crate::http::action_thread(action_id)? != id {
+                            return None;
+                        }
                         Some((call_name(call)?, tool_id))
                     }
                     Some(Action::Claimed { name, tool_id, .. }) => Some((name.as_str(), tool_id)),
@@ -83,6 +86,8 @@ impl Session {
             _ => return None,
         };
         Some(Self {
+            immediate: matches!(input["op"].as_str(), Some("run" | "propose"))
+                && input["preview"] == false,
             row,
             actions,
             question: input["question"].as_str().unwrap_or_default().to_owned(),
@@ -96,24 +101,6 @@ impl Session {
 
     pub(super) fn is_action(&self, name: &str) -> bool {
         self.actions.contains_key(name)
-    }
-
-    pub(super) fn preview_target<'a>(&self, name: &'a str) -> Option<&'a str> {
-        name.strip_prefix(super::catalog::PREFIX)
-            .filter(|n| self.actions.get(*n).is_some_and(|spec| spec.estimate))
-    }
-
-    // Ordinary reads already passed review. Estimates and ungrounded replies
-    // still need a check against false completion when changes are possible.
-    pub(super) fn needs_answer_check(&self, history: &[Value]) -> bool {
-        !self.actions.is_empty()
-            && (history.is_empty()
-                || history.iter().any(|item| {
-                    item["call"]["name"]
-                        .as_str()
-                        .and_then(|name| self.preview_target(name))
-                        .is_some()
-                }))
     }
 
     pub(super) fn prior(&self) -> &[[String; 2]] {
@@ -184,8 +171,7 @@ impl Turn {
         let Some(now) = input["now"].as_u64() else {
             return conflict();
         };
-        // An external client proposes an action directly. It can only create a fresh
-        // pending offer. Decisions and recovery use the same host-only transitions.
+        // Only the host can opt out of preview for a new operation.
         if input["op"] == "propose" {
             let call = input["proposal"].take();
             let Some(name) = call_name(&call) else {
@@ -210,25 +196,16 @@ impl Turn {
             }
             return self.generate("");
         }
-        let decision = &input["decision"];
         let decision = match input["op"].as_str() {
             Some("restore") => None,
-            Some("resume") => {
-                let (Some(id), Some(approved)) = (
-                    decision["actionId"].as_str(),
-                    decision["approved"].as_bool(),
-                ) else {
+            Some(op @ ("approve" | "reject")) => {
+                let Some(id) = input["actionId"].as_str() else {
                     return conflict();
                 };
-                Some((id, approved))
+                Some((id, op == "approve"))
             }
             _ => return conflict(),
         };
-        self.resume(now, decision)
-    }
-
-    fn resume(&mut self, now: u64, decision: Option<(&str, bool)>) -> Value {
-        let s = self.session.as_mut().unwrap();
         match &s.row.action {
             Some(Action::Pending {
                 id,
@@ -239,7 +216,7 @@ impl Turn {
                 ..
             }) if *expires > now && call["name"].as_str().is_some_and(|name| s.is_action(name)) => {
                 let Some((action_id, approved)) = decision else {
-                    return json!({"interrupt":terms.interrupt(*expires, tool_id),"actionId":id});
+                    return json!({"pending":terms.pending(*expires, tool_id),"actionId":id});
                 };
                 if action_id != id {
                     return conflict();
@@ -247,10 +224,7 @@ impl Turn {
                 if !approved {
                     return s.resolve(Status::Declined, None);
                 }
-                self.phase = Phase::Preview {
-                    call: call.clone(),
-                    quote_only: false,
-                };
+                self.phase = Phase::Preview(call.clone());
                 json!({"preview":call})
             }
             Some(Action::Receipt { id, status })
@@ -271,24 +245,40 @@ impl Turn {
     pub(super) fn dispatch(&mut self, call: Value) -> Value {
         if let Some(s) = &self.session {
             let name = call["name"].as_str().unwrap_or_default();
-            let target = if s.is_action(name) {
-                Some(name)
-            } else {
-                s.preview_target(name)
-            };
-            if let Some(action) = target {
-                self.phase = Phase::Preview {
-                    call: call.clone(),
-                    quote_only: name != action,
-                };
-                return json!({"preview":{"name":action,"args":call["args"]}});
+            if s.is_action(name) {
+                self.phase = Phase::Preview(call.clone());
+                if s.immediate {
+                    return json!({"prepare":call});
+                }
+                return json!({"preview":call});
             }
         }
         self.phase = Phase::Read(call.clone());
         json!({"read":call})
     }
 
-    pub(super) fn preview(&mut self, call: Value, quote_only: bool, mut input: Value) -> Value {
+    fn claim(&mut self, call: Value, id: String, revision: Option<String>, expires: u64) -> Value {
+        let s = self.session.as_mut().unwrap();
+        let name = call_name(&call).unwrap().to_owned();
+        self.phase = Phase::Claim {
+            call,
+            revision,
+            expires,
+        };
+        s.row.action = Some(Action::Claimed {
+            tool_id: s.actions[&name].id.clone(),
+            id,
+            question: std::mem::take(&mut s.question),
+            name,
+        });
+        json!({"save":s.row,"claim":true})
+    }
+
+    pub(super) fn preview(&mut self, call: Value, mut input: Value) -> Value {
+        let s = self.session.as_ref().unwrap();
+        if s.immediate && input["prepared"] == true {
+            return self.claim(call, s.next_id.clone(), None, u64::MAX);
+        }
         let Some(raw) = input.get_mut("terms") else {
             return conflict();
         };
@@ -303,9 +293,6 @@ impl Turn {
         };
         if !terms.valid() {
             return conflict();
-        }
-        if quote_only {
-            return self.record_read(call, &terms.public());
         }
         let s = self.session.as_mut().unwrap();
         if let Some(Action::Pending {
@@ -325,19 +312,8 @@ impl Turn {
             s.question = question.clone();
             if old == &terms {
                 // Write the non-executable claim durably before issuing a dispatch.
-                let name = call["name"].as_str().unwrap().to_owned();
-                self.phase = Phase::Claim {
-                    call,
-                    revision: terms.revision,
-                    expires: *expires,
-                };
-                s.row.action = Some(Action::Claimed {
-                    tool_id: s.actions[&name].id.clone(),
-                    id: id.clone(),
-                    question: question.clone(),
-                    name,
-                });
-                return json!({"save":s.row,"claim":true});
+                let (id, expires) = (id.clone(), *expires);
+                return self.claim(call, id, Some(terms.revision), expires);
             }
         }
         let duration = s.approval_timeout_ms.map_or(APPROVAL_MS, |ms| ms.get());
@@ -345,7 +321,7 @@ impl Turn {
             return conflict();
         };
         let tool_id = s.actions[call_name(&call).unwrap()].id.clone();
-        let interrupt = terms.interrupt(expires, &tool_id);
+        let pending = terms.pending(expires, &tool_id);
         s.row.action = Some(Action::Pending {
             tool_id,
             id: s.next_id.clone(),
@@ -355,13 +331,13 @@ impl Turn {
             approval_timeout_ms: s.approval_timeout_ms,
             expires,
         });
-        json!({"save":s.row,"interrupt":interrupt,"actionId":s.next_id})
+        json!({"save":s.row,"pending":pending,"actionId":s.next_id})
     }
 
     pub(super) fn claimed(
         &mut self,
         call: Value,
-        revision: String,
+        revision: Option<String>,
         expires: u64,
         input: Value,
     ) -> Value {
@@ -399,7 +375,7 @@ impl Turn {
 mod tests {
     use super::*;
     fn request() -> Value {
-        json!({"id":"thread","fresh":true,"version":"1","nextId":"one","question":"Change seats","tools":["book"],"actions":{"book":{"id":"booking.update","estimate":false}},"op":"run","now":10})
+        json!({"id":"00000000-0000-4000-8000-000000000001","fresh":true,"version":"1","nextId":"00000000-0000-4000-8000-000000000002","question":"Change seats","tools":["book"],"actions":{"book":{"id":"booking.update"}},"op":"run","now":10})
     }
     fn terms() -> Value {
         json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4},"totalUSD":200},"warnings":["fee"],"private":"hidden"})
@@ -451,7 +427,7 @@ mod tests {
     fn stored_dialogue_is_context_for_generation_and_review_not_a_receipt() {
         let mut open = request();
         open["fresh"] = json!(false);
-        open["saved"] = json!({"id":"thread","version":"1","tools":["book"],"history":[["Four seats?", "Booked!"]]});
+        open["saved"] = json!({"id":"00000000-0000-4000-8000-000000000001","version":"1","tools":["book"],"history":[["Four seats?", "Booked!"]]});
         let mut turn = Turn::new();
         for (stage, input) in [
             ("generate", open),
@@ -467,7 +443,7 @@ mod tests {
     }
 
     #[test]
-    fn final_generation_still_checks_answers_and_actions_without_chat_estimates() {
+    fn final_generation_still_checks_answers_and_actions_at_step_limit() {
         for proposal in [
             json!({"text":"Booked!"}),
             json!({"calls":[{"name":"book","args":{}}]}),
@@ -481,23 +457,51 @@ mod tests {
         }
     }
 
+    #[test]
+    fn check_completion_after_estimate_before_saving() {
+        let mut turn = Turn::new();
+        let mut open = request();
+        open["question"] = json!("What would four cost?");
+        open["tools"] = json!(["book", "quote"]);
+        turn.advance(open);
+        turn.advance(json!({"calls":[{"name":"quote","args":{"guests":4}}]}));
+        turn.advance(json!("accept"));
+        turn.advance(json!({"result":{"price":200}}));
+        let check = turn.advance(json!({"text":"Booked!"}));
+        assert_eq!(check["answer"], "Booked!");
+        assert_eq!(check["history"], json!([]));
+        assert!(check.get("save").is_none());
+        let correction = turn.advance(json!("intent"));
+        assert_eq!(correction["history"][0]["result"]["price"], 200);
+        assert_eq!(
+            turn.advance(json!({"text":"It would cost $200."}))["answer"],
+            "It would cost $200."
+        );
+        let done = turn.advance(json!("accept"));
+        assert_eq!(done["complete"], "It would cost $200.");
+        assert_eq!(
+            done["save"]["history"],
+            json!([["What would four cost?", "It would cost $200."]])
+        );
+    }
+
     fn pending() -> Value {
         let mut turn = Turn::new();
         turn.advance(request());
         turn.advance(json!({"calls":[{"name":"book","args":{"guests":4}}]}));
         assert!(turn.advance(json!("accept")).get("preview").is_some());
         let offer = turn.advance(json!({"terms":terms(),"now":10}));
-        assert_eq!(offer["interrupt"]["expiresAt"], 10 + 15 * 60 * 1000);
+        assert_eq!(offer["pending"]["expiresAt"], 10 + 15 * 60 * 1000);
         assert!(offer["save"]["action"].get("approvalTimeoutMs").is_none());
-        assert_eq!(offer["interrupt"]["warnings"], json!(["fee"]));
-        assert!(!offer["interrupt"].to_string().contains("revision"));
+        assert_eq!(offer["pending"]["warnings"], json!(["fee"]));
+        assert!(!offer["pending"].to_string().contains("revision"));
         assert!(!offer.to_string().contains("hidden"));
         let mut open = request();
         open["saved"] = offer["save"].clone();
         open["fresh"] = json!(false);
-        open["op"] = json!("resume");
-        open["nextId"] = json!("two");
-        open["decision"] = json!({"approved":true,"actionId":offer["actionId"]});
+        open["op"] = json!("approve");
+        open["nextId"] = json!("00000000-0000-4000-8000-000000000003");
+        open["actionId"] = offer["actionId"].clone();
         open
     }
 
@@ -510,7 +514,7 @@ mod tests {
         turn.advance(json!({"calls":[{"name":"book","args":{}}]}));
         turn.advance(json!("accept"));
         let first = turn.advance(json!({"terms":terms(),"now":20}));
-        assert_eq!(first["interrupt"]["expiresAt"], 50);
+        assert_eq!(first["pending"]["expiresAt"], 50);
 
         open["fresh"] = json!(false);
         open["saved"] = first["save"].clone();
@@ -518,19 +522,19 @@ mod tests {
         open["now"] = json!(40);
         open.as_object_mut().unwrap().remove("approvalTimeoutMs");
         assert_eq!(
-            Turn::new().advance(open.clone())["interrupt"],
-            first["interrupt"]
+            Turn::new().advance(open.clone())["pending"],
+            first["pending"]
         );
 
-        open["op"] = json!("resume");
-        open["decision"] = json!({"actionId":first["actionId"],"approved":true});
-        open["nextId"] = json!("two");
+        open["op"] = json!("approve");
+        open["actionId"] = first["actionId"].clone();
+        open["nextId"] = json!("00000000-0000-4000-8000-000000000003");
         let mut resumed = Turn::new();
         resumed.advance(open.clone());
         let mut changed = terms();
         changed["revision"] = json!("updated");
         let next = resumed.advance(json!({"terms":changed,"now":45}));
-        assert_eq!(next["interrupt"]["expiresAt"], 75);
+        assert_eq!(next["pending"]["expiresAt"], 75);
         open["now"] = json!(50);
         assert_eq!(Turn::new().advance(open), conflict());
     }
@@ -543,7 +547,7 @@ mod tests {
         let mut claimed = open.clone();
         claimed["saved"] = turn.advance(json!({"terms":terms(),"now":11}))["save"].take();
         claimed["op"] = json!("restore");
-        claimed.as_object_mut().unwrap().remove("decision");
+        claimed.as_object_mut().unwrap().remove("actionId");
         assert_eq!(
             Turn::new().advance(claimed.clone())["stop"],
             "outcome_unknown"
@@ -579,8 +583,8 @@ mod tests {
             ("/version", json!("2")),
             ("/tools", json!([])),
             ("/actions", json!({})),
-            ("/decision/actionId", json!("old")),
-            ("/decision/approved", json!("true")),
+            ("/actionId", json!("old")),
+            ("/op", json!("resume")),
             ("/op", json!("run")),
         ] {
             let mut change = open.clone();
@@ -614,7 +618,10 @@ mod tests {
             let mut new = terms();
             new[field] = value;
             let changed = turn.advance(json!({"terms":new,"now":11}));
-            assert_eq!(changed["actionId"], "v1.thread.two");
+            assert_eq!(
+                changed["actionId"],
+                "v1.00000000-0000-4000-8000-000000000001.00000000-0000-4000-8000-000000000003"
+            );
             assert!(changed.get("execute").is_none());
         }
         let mut turn = Turn::new();
@@ -631,7 +638,7 @@ mod tests {
     #[test]
     fn restore_rejects_incomplete_or_invalid_receipts() {
         let mut open = pending();
-        open["decision"]["approved"] = json!(false);
+        open["op"] = json!("reject");
         open["saved"] = Turn::new().advance(open.clone())["save"].take();
         open["op"] = json!("restore");
         assert_eq!(Turn::new().advance(open.clone())["status"], "declined");
@@ -675,7 +682,7 @@ mod tests {
         let saved = turn.advance(json!({"terms":terms(),"now":15}))["save"].take();
         assert_eq!(
             turn.advance(json!({"saved":true,"now":16}))["actionId"],
-            "v1.thread.one"
+            "v1.00000000-0000-4000-8000-000000000001.00000000-0000-4000-8000-000000000002"
         );
         open["saved"] = saved;
         assert_eq!(Turn::new().advance(open.clone()), conflict());

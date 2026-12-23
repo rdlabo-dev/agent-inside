@@ -6,7 +6,6 @@ export type {
   Action,
   Access,
   ThreadStorage,
-  Interrupt,
   Result,
   DecisionProvider,
   Logger,

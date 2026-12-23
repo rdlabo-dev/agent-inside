@@ -24,11 +24,6 @@ try {
     $decision = '{"count":1,"name":"review","truncated":false,"type":"choice","choice":"accept"}';
     assert($abi->turn_review_choice($turn, $decision, strlen($decision)) === 'accept');
     $tools = fgets(STDIN);
-    $direct = $abi->turn_direct_catalog($turn, $tools, strlen($tools));
-    assert(json_decode($direct, true) === [
-        ['name' => 'book', 'source' => 'book'],
-        ['name' => 'preview_book', 'source' => 'book'],
-    ]);
     echo $abi->turn_catalog($turn, $tools, strlen($tools)), PHP_EOL;
     while (($line = fgets(STDIN)) !== false) {
         echo $abi->turn_step($turn, $line, strlen($line)), PHP_EOL;

@@ -2,7 +2,7 @@
 
 Use a thread when you want the SDK to pause for approval and recheck the offer. Chat, MCP and a form using `agent.run(proposal)` all support this flow.
 
-Calling the action directly executes it immediately. Your app must collect any required approval and handle recovery.
+Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview: false` in trusted host code when the app authorizes immediate execution.
 
 ## Define an action
 
@@ -29,13 +29,11 @@ const update = tool({
   enabled: (booking: Booking) => booking.canChange,
   inputSchema: z.strictObject({ guests: z.int().min(1).max(4) }),
   outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
-  previewInChat({ guests }, { context }: ToolContext<Booking>) {
+  preview({ guests }, { context }: ToolContext<Booking>) {
     return context.quote(guests)
   },
   execute({ guests }, { context, revision, actionId }) {
-    revision ??= context.approval?.revision
-    actionId ??= context.approval?.actionId
-    if (!revision || !actionId) throw new Error('Missing approval')
+    if (!actionId) throw new Error('Approval required')
     return context.change(guests, revision, actionId)
   },
 })
@@ -43,7 +41,9 @@ const update = tool({
 const bookingTools = { update }
 ```
 
-The tool ID `booking.update` stays fixed. Each thread offer gets its own `actionId` and carries the approved `revision`. For a direct save, load both values from your app’s approval record for this guest, booking and input.
+The tool ID `booking.update` stays fixed. Each thread offer gets its own `actionId` and carries the approved `revision`.
+
+This handler requires an approved revision. A handler that supports immediate execution must handle the absence of both fields.
 
 At commit, `change` must check access, party size and the approved revision and save at most once per action ID, all atomically.
 
@@ -65,6 +65,20 @@ The SDK passes an opaque string to `save`. Return `undefined` from `load` for a 
 
 Set `version` to identify the stored contract. Change it when saved operations take on a different meaning.
 
+## Call an action as a function
+
+Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
+
+```ts
+const offer = await update({ guests: 4 }, { context, storage })
+if (offer.finishReason === 'pending') {
+  const approved = await confirmInApp(offer)
+  const result = await update.run(approved ? { approve: offer.actionId } : { reject: offer.actionId }, { context, storage })
+}
+```
+
+If the result is pending again, show the new terms and collect a new decision. The standalone function uses its tool ID as the contract version. Use `update.restore` with the thread ID and scoped storage to recover a saved result. For an explicit version or shared conversation, use the agent below for both steps.
+
 ## Request approval from a form
 
 Use the authenticated booking context and the edited values on **Review**. No model is required.
@@ -83,7 +97,7 @@ On a single HTTP route, have the app call `run` for both review and decisions. T
 ### Set the approval window
 
 Offers expire after **15 minutes** by default. For a five-minute window, pass `approvalTimeoutMs: 300_000`
-alongside `context` in `agent.run`, `thread.run` or the host's `handle` options. Use a positive whole number of milliseconds.
+alongside `context` in `agent.run` or the host's `handle` options. Use a positive whole number of milliseconds.
 Set the window on the proposal. A decision cannot change it.
 The clock starts when the offer is issued. Restoring it keeps its deadline. If the terms change, the new offer gets
 the same duration and requires a new decision. The next run uses the default unless you set it again.
@@ -107,7 +121,7 @@ If the decline fails or its outcome is unclear, stop and restore the original th
 
 ## Request approval from chat
 
-The model can request an estimate through `previewInChat`. Use `preview` when only the person confirming the change should see the offer.
+For “What would four cost?”, register a [price lookup](../../test/booking.ts) alongside the action. The model can request the price without creating an offer. Only the person deciding sees the approval preview.
 
 Use your configured model and the authorized booking context.
 ```ts

@@ -8,7 +8,6 @@ class Turn:
     media_type = staticmethod(wasm.Turn.media_type)
     accepts_files = staticmethod(wasm.Turn.accepts_files)
     catalog = staticmethod(wasm.Turn.catalog)
-    direct_catalog = staticmethod(wasm.Turn.direct_catalog)
     review_context = staticmethod(wasm.Turn.review_context)
     describe = staticmethod(wasm.Turn.describe)
     limit_reason = staticmethod(wasm.Turn.limit_reason)

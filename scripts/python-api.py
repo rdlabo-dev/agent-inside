@@ -39,12 +39,7 @@ for name in package.exports:
     if obj.is_class:
         methods(obj, f"{name.lower()}.")
 
-print(
-    "\n## Threads\n\nUse the object returned by `agent.thread()`. Chat supports `run`. Actions support `resume` and `restore`."
-)
-methods(package["_agent.Thread"], "thread.")
-methods(package["_agent._ApprovalThread"], "thread.")
-print("\n## Keyword options for `agent.run` and `thread.run`\n\n```python")
+print("\n## Keyword options for `agent.run`\n\n```python")
 for name, field in package["_types._RunOptions"].members.items():
     print(f"{name}: {field.annotation}")
 print("```")

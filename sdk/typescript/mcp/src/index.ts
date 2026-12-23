@@ -1,4 +1,4 @@
-import type { Access, Read, Action, Interrupt, ThreadStorage, Logger } from '@agent-inside/core';
+import type { Access, Read, Action, Result, ThreadStorage, Logger } from '@agent-inside/core';
 import { createAgent } from '@agent-inside/core';
 
 import { createMcpHandler, fromJsonSchema, type JsonSchemaType, McpServer } from '@modelcontextprotocol/server';
@@ -15,7 +15,7 @@ function wireSchema(schema: Read<never>['outputSchema'], io: 'input' | 'output')
 
 /**
  * Pass a server name, version and tools. Call `handle(request, { context })` with the authenticated caller.
- * For actions, provide durable storage and an approval callback that obtains a human decision.
+ * Actions call `storage(context)` for each invocation and use host approval by default. Pass preview: false only for immediate changes.
  */
 export function createMcpServer<C extends object = object>(
   options: {
@@ -23,22 +23,40 @@ export function createMcpServer<C extends object = object>(
     version: string;
     logger?: Logger;
   } & (
-    | { tools: Record<string, Read<C>>; storage?: never; approve?: never }
+    | { tools: Record<string, Read<C>>; storage?: never; approve?: never; preview?: boolean }
     | {
         tools: Record<string, Read<C> | Action<C>>;
-        storage: ThreadStorage;
+        storage: (context: C) => ThreadStorage;
+        approve?: never;
+        preview: false;
+      }
+    | {
+        tools: Record<string, Read<C> | Action<C>>;
+        storage: (context: C) => ThreadStorage;
+        preview?: true;
         approve: (
-          offer: Interrupt & { interrupt: Interrupt; threadId: string; actionId: string; context: C },
+          offer: Extract<Result, { finishReason: 'pending' }> & { threadId: string; context: C },
         ) => Promise<boolean>;
       }
   ),
 ) {
-  const { name, version, tools, logger } = options;
-  if (Object.keys(options).some(key => !['name', 'version', 'tools', 'storage', 'approve', 'logger'].includes(key)))
+  if ('preview' in options && !Object.hasOwn(options, 'preview')) throw new TypeError('Inherited preview option');
+  const { name, version, tools, logger, preview = true } = options;
+  if (typeof preview !== 'boolean' || (!preview && options.approve !== undefined))
+    throw new TypeError('Expected boolean preview and approval only for previews');
+  if (options.storage !== undefined && typeof options.storage !== 'function')
+    throw new TypeError('Expected an MCP storage factory');
+  if (
+    Object.keys(options).some(
+      key => !['name', 'version', 'tools', 'storage', 'approve', 'logger', 'preview'].includes(key),
+    )
+  )
     throw new TypeError('Unexpected MCP option');
   const agent =
-    options.storage && typeof options.approve === 'function' && Object.values(tools).some(t => !('invoke' in t))
-      ? createAgent<C>({ tools, storage: options.storage, version, logger })
+    options.storage &&
+    (!preview || typeof options.approve === 'function') &&
+    Object.values(tools).some(t => !('invoke' in t))
+      ? createAgent<C>({ tools, version, logger })
       : undefined;
   if (!agent) {
     const ids = Object.values(tools).flatMap(tool => (tool.id ? [tool.id] : []));
@@ -73,30 +91,26 @@ export function createMcpServer<C extends object = object>(
       server.registerTool(key, definition, async (args, { mcpReq }) => {
         try {
           let structuredContent;
-          if ('invoke' in tool) structuredContent = await tool.invoke(args, context, key, logger);
+          const signal = requestSignal ? AbortSignal.any([requestSignal, mcpReq.signal]) : mcpReq.signal;
+          if ('invoke' in tool) structuredContent = await tool.invoke(args, context, key, logger, signal);
           else {
-            const signal = requestSignal ? AbortSignal.any([requestSignal, mcpReq.signal]) : mcpReq.signal;
-            const offer = await agent!.run({ name: key, args }, { context, signal });
-            if (offer.finishReason !== 'pending' || !offer.threadId) throw new Error('Missing approval');
-            const { actionId, toolId, summary, changes, warnings, expiresAt } = offer;
-            const interrupt = { toolId, summary, changes, expiresAt, ...(warnings && { warnings }) };
-            const session = agent!.thread({ id: offer.threadId });
-            const approved = await options.approve!({
-              ...interrupt,
-              interrupt,
-              actionId,
-              threadId: session.id,
-              context,
-            });
-            if (typeof approved !== 'boolean') throw new TypeError('Expected a host decision');
-            const outcome = await session.resume({ actionId, approved }, { context, signal });
-            if (outcome.finishReason === 'pending')
-              return {
-                isError: true,
-                content: [
-                  { type: 'text', text: 'The terms changed. Review the updated terms in the app. Do not retry.' },
-                ],
-              };
+            const access = { context, signal, storage: options.storage!(context) };
+            let outcome = await agent!.run({ name: key, args }, { ...access, preview });
+            if (preview) {
+              const offer = outcome;
+              if (offer.finishReason !== 'pending' || !offer.threadId) throw new Error('Missing approval');
+              const { actionId, threadId } = offer;
+              const approved = await options.approve!({ ...offer, threadId, context });
+              if (typeof approved !== 'boolean') throw new TypeError('Expected a host decision');
+              outcome = await agent!.run(approved ? { approve: actionId } : { reject: actionId }, access);
+              if (outcome.finishReason === 'pending')
+                return {
+                  isError: true,
+                  content: [
+                    { type: 'text', text: 'The terms changed. Review the updated terms in the app. Do not retry.' },
+                  ],
+                };
+            }
             if (!outcome.actionStatus) throw new Error('Check the original thread');
             structuredContent = { status: outcome.actionStatus, text: outcome.text };
           }
@@ -115,10 +129,10 @@ export function createMcpServer<C extends object = object>(
   }
   return {
     /** Bind a caller-scoped server before it connects to its transport. */
-    register(server: McpServer, ...[access]: Access<C>) {
+    register(server: McpServer, ...[access]: Access<C, object>) {
       return mount(server, access?.context as C);
     },
-    async handle(request: Request, ...[access]: Access<C>) {
+    async handle(request: Request, ...[access]: Access<C, object>) {
       const origin = request.headers.get('origin');
       if (origin !== null && origin !== new URL(request.url).origin) return new Response('Forbidden', { status: 403 });
       return createMcpHandler(() =>

@@ -72,19 +72,18 @@ booking(context=context)
 
 ## Actions
 
-Agents and MCP require approval for changes. Calling an action directly checks `enabled` and validates the input, then executes immediately.
+Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview=False` in trusted host code when the app authorizes immediate execution.
 
 | Option | Purpose |
 | --- | --- |
 | `id` | Give each action a stable ID such as `booking.update`. Reads may omit it. |
 | `preview` | Show the change to the person deciding. |
-| `preview_in_chat` | Also let the model request a read-only estimate. |
 
-Choose one preview option. Each agent or MCP server rejects duplicate IDs, including IDs on reads. See the [action definition](approval.md#define-an-action) and [Python reference](../reference/python.md#tool).
+For estimates, register a read that returns the price. Each agent or MCP server rejects duplicate IDs, including IDs on reads. See the [action definition](approval.md#define-an-action) and [Python reference](../reference/python.md#tool).
 
 Always await actions. Direct reads keep the original function’s sync or async calling convention.
 
-The action argument names `preview` and `hash` remain reserved. When sharing a handler with an agent, give the keyword-only `revision` and `action_id` parameters defaults and handle their absence on direct calls.
+To allow immediate execution, give the keyword-only `revision` and `action_id` parameters defaults and handle their absence.
 
 ## Request approval
 
@@ -92,10 +91,12 @@ The action argument names `preview` and `hash` remain reserved. When sharing a h
 
 Return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object from the preview. Optional `warnings` are an array of strings. The serialized preview must fit in 16 KiB.
 
-Use JSON-compatible inputs or typed Pydantic models. The SDK reconstructs models from saved input on resume.
+Submit JSON arguments. Validators can produce Pydantic models, dates, datetimes and finite decimals. Keep validators deterministic. Approval reconstructs the values from saved arguments and checks the offer again.
+
+Enable DEBUG on the `agent_inside.tools` logger to trace direct reads and actions. Async handlers use Python task cancellation.
 
 ### Version conflicts
 
 If the revision changed and nothing was written, return `{"status":"version_conflict"}`. The caller receives `{"status":"not_executed"}`. Get a fresh preview and ask again.
 
-Direct calls supply no managed revision or action ID. Use [thread approval](approval.md) for durable recovery.
+Immediate calls supply no approved revision or action ID. Use [thread approval](approval.md) for durable recovery.

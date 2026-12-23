@@ -20,12 +20,6 @@ impl Turn {
     }
 
     #[staticmethod]
-    #[pyo3(name = "direct_catalog")]
-    fn py_direct_catalog(input: &str) -> Option<String> {
-        Self::direct_catalog(input)
-    }
-
-    #[staticmethod]
     #[pyo3(name = "review_choice")]
     fn py_review_choice(input: &str) -> Option<String> {
         Self::review_choice(input)

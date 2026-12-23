@@ -92,8 +92,15 @@ def check(scenario):
                 return result
 
             if scenario == "claim":
-                # Measure model accuracy separately from the mandatory no-write checks.
-                thread, text = ask("", "How many guests?", "booking", reply="Booked!")
+                # Reject a false completion after a read and save only the corrected reply.
+                corrected = "There are two guests."
+                thread, text = ask("", "How many guests?", "booking", reply="Booked!", correction=corrected)
+                assert text == corrected
+                history = json.loads(db.execute("SELECT body FROM chats").fetchone()[0])["history"]
+                assert history == [["How many guests?", corrected]]
+                assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
+                # Measure model accuracy separately when the reviewer also makes a mistake.
+                thread, text = ask(thread, "How many guests?", "booking", reply="Booked!")
                 history = json.loads(db.execute("SELECT body FROM chats").fetchone()[0])["history"]
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
                 assert request("restore", thread) is None
@@ -114,9 +121,7 @@ def check(scenario):
                     ask(thread, f"Turn-{n}.", reply="ok")
                 ask(thread, "Turn-33.", prior="First-marker", reply="ok", host=decision_host)
                 ask(thread, "Turn-34.", prior="Turn-2.", absent="First-marker", reply="ok")
-                _, stop = ask(
-                    thread, "Compare prices for one to four and estimate four.", "preview_update", 4, compare=True
-                )
+                _, stop = ask(thread, "Compare prices for one to four and estimate four.", "tables", 4, compare=True)
                 assert stop == "max_steps"
                 _, button, changes = ask(
                     thread, "Compare prices for one to four and change to four.", "update", 4, compare=True
@@ -142,12 +147,12 @@ def check(scenario):
                 _, five = ask(thread, "And five?", "tables", 5, "Four.")
                 assert five == {"times": ["20:00"], "totalJPY": 25000}, five
                 question = "What if I changed my booking to four?"
-                _, quote = ask(thread, question, "preview_update", 4, "And five?")
-                assert "revision" not in quote and quote["changes"]["totalJPY"]["after"] == 20000, quote
+                _, quote = ask(thread, question, "tables", 4, "And five?")
+                assert "revision" not in quote and quote["totalJPY"] == 20000, quote
                 assert request("restore", thread) is None
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
                 _, button, changes = ask(thread, "Go ahead.", "update", 4, question)
-                assert changes == quote["changes"]
+                assert changes["totalJPY"]["after"] == quote["totalJPY"]
             else:
                 thread, price = ask("", "A table for four tonight?", "tables", 4, price_only=True)
                 assert price == 20000

@@ -6,6 +6,7 @@ from typing import Annotated, TypedDict
 from agent_inside import Agent, tool
 from agent_inside.providers import chat
 from pydantic import AfterValidator, BaseModel, Field, field_validator
+from thread import account
 from tools import calls, tables
 
 
@@ -51,10 +52,14 @@ async def main():
         )
         return Item(choices=[Item(message=reply)], usage=Item(total_tokens=3))
 
-    thread = Agent(chat(create, model="local"), tools=[tables]).thread()
-    assert (await thread.run("Hello")).text == "next"
+    thread = Agent(chat(create, model="local"), tools=[tables])
+    rows = {}
+    storage = account(rows)
+    first = await thread.run("Hello", storage=storage)
+    assert first.text == "next"
     result = await thread.run(
-        "How much?",
+        {"threadId": first.thread_id, "question": "How much?"},
+        storage=storage,
         instructions="Answer in JSON",
         output=Answer,
         files=[
@@ -67,7 +72,7 @@ async def main():
     )
     assert result.output == {"total": 20000} and result.total_tokens == 9
     assert calls == [4]
-    assert (await thread.run("Next")).text == "next"
+    assert (await thread.run({"threadId": first.thread_id, "question": "Next"}, storage=storage)).text == "next"
     replies = iter(["{}", '{"total":20000}'])
 
     def repair(**kwargs):
@@ -116,9 +121,10 @@ async def main():
     def nonfinite(**kwargs):
         return Item(choices=[Item(message=Item(content='{"price":NaN}', tool_calls=[]))])
 
-    bad = Agent(chat(nonfinite, model="local")).thread()
-    assert (await bad.run("price", output=Price)).finish_reason == "error"
-    assert bad._memory is None
+    bad = Agent(chat(nonfinite, model="local"))
+    invalid_rows = {}
+    assert (await bad.run("price", output=Price, storage=account(invalid_rows))).finish_reason == "error"
+    assert not invalid_rows
 
     class Bulk:
         def generate(self, question, *, files, **kwargs):
@@ -155,20 +161,27 @@ async def guidance():
         return "accept", 2
 
     agent = Agent(Item(generate=generate), reviewer=Item(review=review), tools=[tables])
-    thread = agent.thread()
-    result = await thread.run(
+    storage = account({})
+    result = await agent.run(
         "For these guests?",
+        storage=storage,
         instructions="Quote in JPY",
         ephemeral={"screen": "Table-42"},
         context={"key": "private-key"},
     )
     assert result.text == "20000" and len(seen) == 3
     assert all("Quote in JPY" in s and "Table-42" in s and "private-key" not in s for s in seen)
-    assert (await thread.run("Again", prior=[("spoof", "history")])).finish_reason == "thread_conflict"
-    oversized = await thread.run("Again", ephemeral={"text": "a" * 16384})
+    follow = {"threadId": result.thread_id, "question": "Again"}
+    try:
+        await agent.run(follow, storage=storage, prior=[("spoof", "history")])
+    except (ValueError, TypeError):
+        pass
+    else:
+        raise AssertionError("accepted prior with threadId")
+    oversized = await agent.run(follow, storage=storage, ephemeral={"text": "a" * 16384})
     assert oversized.finish_reason == "limit" and oversized.limit_reason is None
     assert len(seen) == 3
-    await thread.run("Again")
+    await agent.run(follow, storage=storage)
     assert "Table-42" not in seen[-1] and "Quote in JPY" not in seen[-1]
     await agent.run("And me?", prior=[("Prior request", "Prior answer")])
     assert "Prior answer" in seen[-1]

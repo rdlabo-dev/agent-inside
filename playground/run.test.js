@@ -32,7 +32,7 @@ test('a previous run retains its own proposal and answer', async () => {
     assert.deepEqual(trace.reviews[0].state.proposal.calls[0].args, trace.args);
     assert.deepEqual(
       trace.reviews.map(r => r.decision),
-      ['accept'],
+      ['accept', 'accept'],
     );
   }
   assert.match(first.answer, /7 pm or 8 pm/);
@@ -150,9 +150,9 @@ test('walkthrough uses thread history, rejects blue, and blocks writes and over-
   const first = await session.ask('Check red');
   assert.deepEqual(
     first.reviews.map(r => r.decision),
-    ['arguments', 'accept'],
+    ['arguments', 'accept', 'accept'],
   );
-  assert.equal(first.usage.totalTokens, 23);
+  assert.equal(first.usage.totalTokens, 24);
   assert.equal(first.events.filter(e => e.type === 'tool.completed').length, 1);
   assert.match((await session.ask('Use six')).answer, /Six bottles/);
   assert.equal(await createSession('walkthrough').ask('Use six'), null);
@@ -162,7 +162,7 @@ test('walkthrough uses thread history, rejects blue, and blocks writes and over-
   assert.equal('revision' in preview.result, false);
   const reserve = await session.ask('Reserve');
   assert.equal(reserve.finishReason, 'pending');
-  assert.deepEqual(reserve.result, preview.result);
+  assert.equal(reserve.result.changes.available.after, preview.result.available);
   assert.deepEqual(
     reserve.events.filter(e => e.type === 'approval.required').map(e => e.name),
     ['reserve'],

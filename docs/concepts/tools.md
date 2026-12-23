@@ -27,7 +27,7 @@ flowchart TD
 ## What about changes?
 
 The same `update` action can change a booking from a form, chat or MCP.
-Calling it directly runs the change immediately by default. Use this path when your app already handles confirmation.
+An action with a preview asks for approval by default, including when called as a function.
 
 For [thread approval](../guides/approval.md), submit a proposal to an agent or expose the action over MCP. Even a form can use `agent.run(proposal)` without a model.
 

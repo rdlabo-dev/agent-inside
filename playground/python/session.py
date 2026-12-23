@@ -18,9 +18,9 @@ class Session:
         if self.booking:
             self.update = module.update
             chat_tools = [*self.tools, self.update]
-        self.storage = self.store if self.booking or source == "walkthrough" else None
-        self.agent = Agent(self, tools=chat_tools, version="1" if self.storage else None)
-        self.thread = self.agent.thread()
+
+        self.agent = Agent(self, tools=chat_tools, version="1")
+        self.thread_id = None
 
     @asynccontextmanager
     async def store(self, key):
@@ -74,8 +74,8 @@ class Session:
             return ({"calls": [{"name": self.name, "args": args}]}, 7)
         elif self.source == "tables":
             text = " or ".join(results[0]) if results[0] else "No tables available tonight."
-        elif self.name == "preview_reserve":
-            after = results[0]["changes"]["available"]["after"]
+        elif self.name == "estimate":
+            after = results[0]["available"]
             text = f"Reserving one would leave {after} bottles. Nothing was saved."
         elif self.name == "shortage":
             text = f"{results[0]['sku']}: {results[0]['missing']} more needed."
@@ -106,16 +106,17 @@ class Session:
             reply = await self.agent.run(
                 {"approve" if self.call["approved"] else "reject": self.call["actionId"]},
                 context=self.booking,
-                storage=self.storage,
+                storage=self.store,
             )
         else:
-            reply = await self.thread.run(
-                question,
+            reply = await self.agent.run(
+                {"threadId": self.thread_id, "question": question} if self.thread_id else question,
                 context=self.booking,
-                storage=self.storage,
+                storage=self.store,
                 token_budget=0 if self.call.get("exhausted") else 12000,
                 on_progress=lambda stage: self.trace["events"].append(dict(type=stage + ".started")),
             )
+        self.thread_id = reply.thread_id or self.thread_id
         self.trace["events"].append(
             dict(type="run.completed", totalTokens=reply.total_tokens, durationMs=(perf_counter() - started) * 1000)
         )

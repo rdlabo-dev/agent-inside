@@ -15,14 +15,16 @@ export type Output<S extends Schema> = StandardSchemaV1.InferOutput<S>;
 type Maybe<T> = T | Promise<T>;
 
 /** Trusted per-call application state passed to tool callbacks. */
-export type ToolContext<C> = { context: C };
+export type ToolContext<C> = { context: C; signal?: AbortSignal };
 
 export type RunAccess<C, Options> = object extends C
-  ? [options?: Options & { context?: C }]
-  : [options: Options & ToolContext<C>];
+  ? Options extends Store | { preview: false }
+    ? [options: Options & { context?: C }]
+    : [options?: Options & { context?: C }]
+  : [options: Options & { context: C }];
 
-/** Arguments for a direct read. Supply { context } when the tool requires application state. */
-export type Access<C> = RunAccess<C, ToolContext<C>>;
+/** Direct calls accept a logger, cancellation signal and application context. */
+export type Access<C, Controls = { signal?: AbortSignal; logger?: Logger }> = RunAccess<C, Controls>;
 
 /** A lookup shared by chat and MCP. Set enabled explicitly to allow MCP access. */
 export type Read<C> = {
@@ -34,21 +36,26 @@ export type Read<C> = {
   /** @internal Core and MCP recheck the enabled policy at each boundary. */
   allowed: (context: C) => boolean;
   /** @internal Accept untrusted arguments from adapters. Apps call the typed function directly. */
-  invoke: (input: unknown, context: C, name?: string, logger?: Logger) => Promise<unknown>;
+  invoke: (input: unknown, context: C, name?: string, logger?: Logger, signal?: AbortSignal) => Promise<unknown>;
 };
 
 type Terms = { revision: string; summary: string; changes: Record<string, unknown>; warnings?: string[] };
 
 type DirectResult<O extends Schema> = Output<O> | { status: 'not_executed' };
 
-type DirectAction<I extends ObjectSchema, O extends Schema, C> = (
-  input: Input<I>,
-  ...options: RunAccess<C, { preview?: never; hash?: never }>
-) => Promise<DirectResult<O>>;
+type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
+  (
+    input: Input<I>,
+    ...options: Access<C, Cancellation & { logger?: Logger; preview: false; storage?: ThreadStorage }>
+  ): Promise<DirectResult<O>>;
+  (input: Input<I>, ...options: Access<C, Cancellation & Store & { logger?: Logger; preview?: true }>): Promise<Result>;
+  run(decision: DecisionInput, ...options: RunAccess<C, Cancellation & Store>): Promise<Result>;
+  restore(threadId: string, ...options: RunAccess<C, Store>): Promise<Result>;
+};
 
 type Preview<I extends ObjectSchema, C> = (args: Output<I>, options: ToolContext<C>) => Maybe<Terms>;
 
-type Write<C> = ToolContext<C> & { actionId: string; revision: string };
+type Write<C> = ToolContext<C> & ({ actionId: string; revision: string } | { actionId?: never; revision?: never });
 
 type Definition<I extends ObjectSchema, O extends Schema, C> = {
   id?: string;
@@ -60,20 +67,16 @@ type Definition<I extends ObjectSchema, O extends Schema, C> = {
 
 export type Reader<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> & {
   preview?: never;
-  previewInChat?: never;
   execute: (input: Output<I>, options: ToolContext<C>) => Maybe<Input<O>>;
 };
 
-export type Writer<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> &
-  ({ preview: Preview<I, C>; previewInChat?: never } | { previewInChat: Preview<I, C>; preview?: never }) & {
-    id: string;
-    execute: (
-      input: Output<I>,
-      options: ToolContext<C> & { revision?: string; actionId?: string },
-    ) => Maybe<Input<O> | { status: 'version_conflict' }>;
-  };
+export type Writer<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> & {
+  id: string;
+  preview: Preview<I, C>;
+  execute: (input: Output<I>, options: Write<C>) => Maybe<Input<O> | { status: 'version_conflict' }>;
+};
 
-/** A change requiring host approval when registered with an agent or MCP. */
+/** A change that requests approval by default. */
 export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = never> = ([O] extends [never]
   ? unknown
   : DirectAction<I, O, C>) &
@@ -82,12 +85,13 @@ export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = 
     readonly inputSchema: I;
     /** @internal Only the runtime can prepare an action. */
     readonly [handlers]: {
-      inChat: boolean;
       prepare: (
         input: unknown,
         context: C,
+        signal?: AbortSignal,
+        preview?: boolean,
       ) => Promise<{
-        terms: Terms;
+        terms?: Terms;
         commit: (options: Write<C>) => Promise<{ status: 'completed'; result: unknown } | { status: 'not_executed' }>;
       }>;
     };
@@ -102,7 +106,7 @@ export type Proposal<T> = string extends keyof T
   ? { name: string; args: unknown }
   : { [K in keyof T & string]: ProposalFor<K, T[K]> }[keyof T & string];
 
-// An open dictionary may be empty. Only a required action guarantees approval methods.
+// An open dictionary may be empty. Only a required action guarantees that every question needs storage.
 type ActionKeys<T> = {
   [K in keyof T & string]: T[K] extends Action<never> ? K : never;
 }[keyof T & string];
@@ -117,7 +121,7 @@ export type ModelTool = {
 };
 
 /** Show the summary, changes and warnings to the person deciding whether to approve. */
-export type Interrupt = {
+type Offer = {
   toolId: string;
   expiresAt: number;
   summary: string;
@@ -137,7 +141,7 @@ export type Result<T = unknown> = {
   threadId?: string;
   text: string | null;
 } & (
-  | (Interrupt & { finishReason: 'pending'; actionId: string; actionStatus?: never })
+  | (Offer & { finishReason: 'pending'; actionId: string; actionStatus?: never })
   | {
       finishReason: 'completed';
       actionId: string;
@@ -212,25 +216,24 @@ export type DecisionInput = { approve: string; reject?: never } | { reject: stri
 
 export type Question = string | { threadId: string; question: string };
 
-export type Store = { storage?: ThreadStorage };
-
-export type Decision = { actionId: string; approved: boolean };
+export type Store = { storage: ThreadStorage };
 
 export type Operation =
   | { op: 'run'; question: string }
-  | { op: 'resume'; decision: Decision }
+  | { op: 'approve' | 'reject'; actionId: string }
   | { op: 'restore' }
   | { op: 'propose'; proposal: { name: string; args: unknown } };
 
-export type ChatRequest =
-  { question: string; threadId?: string } | { threadId: string; restore: true } | ({ threadId: string } & Decision);
+export type ChatRequest = { question: string; threadId?: string } | { threadId: string; restore: true } | DecisionInput;
 
 type ApprovalTiming = {
+  /** Only a trusted host can explicitly skip approval for this operation. */
+  preview?: boolean;
   /** Time to approve each offer, in positive whole milliseconds. Defaults to 15 minutes. */
   approvalTimeoutMs?: number;
 };
 
-export type HttpControls = Store &
+export type HttpControls = Partial<Store> &
   ApprovalTiming & {
     instructions?: string;
     ephemeral?: Record<string, JSONValue>;
@@ -254,9 +257,10 @@ export type Initial<O extends ObjectSchema = ObjectSchema> = Controls<O> & {
 
 export type Command =
   | { preview: Call }
+  | { prepare: Call }
   | { claim: true }
-  | { execute: Call; revision: string; actionId: string }
-  | { interrupt: Interrupt; actionId: string }
+  | { execute: Call; revision: string | null; actionId: string }
+  | { pending: Offer; actionId: string }
   | { empty: true }
   | Inference
   | { read: Call }
@@ -292,7 +296,6 @@ export type Logger = {
 export type ActionOptions<C extends object, T = Tools<C>> = {
   logger?: Logger;
   version: string;
-  storage?: ThreadStorage;
   tools: Tools<C> & T;
 };
 

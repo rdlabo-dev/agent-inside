@@ -11,7 +11,7 @@ const walkthroughSteps = {
   'Check red': checkStock,
   'Use six': { needsStock: true, response: 'Six bottles would remain.' },
   Cases: { reasoning: true, response: 'Two cases of six cover the order.' },
-  Preview: { name: 'preview_reserve' },
+  Preview: { name: 'estimate' },
   Reserve: { name: 'reserve' },
   Budget: { exhausted: true },
 };
@@ -154,8 +154,8 @@ export const demos = {
       return step ? { name: 'stock', args: { sku: 'red' }, ...step } : null;
     },
     answer(_, result) {
-      if (result.changes)
-        return 'Reserving one would leave ' + result.changes.available.after + ' bottles. Nothing was saved.';
+      if ('available' in result)
+        return 'Reserving one would leave ' + result.available + ' bottles. Nothing was saved.';
       return result.count + ' red bottles in stock.';
     },
   },

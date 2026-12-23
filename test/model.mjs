@@ -5,6 +5,13 @@ import { tables, calls } from './tools.ts';
 
 // An obsolete review override must never silently select a different provider.
 assert.throws(() => createAgent({ model: {}, async decide() {} }), /reviewer/);
+class Config {
+  model = {};
+  async decide() {}
+}
+assert.throws(() => createAgent(new Config()), /reviewer/);
+assert.throws(() => createAgent(Object.create({ model: {}, storage: {} })), /storage/);
+await assert.rejects(createAgent({ model: {} }).run('Look', Object.create({ images: [] })), /files/);
 assert.throws(() => createAgent({ model: { async decide() {} } }), /reviewer/);
 
 const files = [
@@ -65,14 +72,19 @@ const model = {
     return { content: [part], usage: { inputTokens: { total: 2 }, outputTokens: { total: 1 } } };
   },
 };
-const thread = createAgent({ model, tools: { tables }, storage }).thread();
-assert.equal((await thread.run('Hello')).text, 'next');
-const answer = await thread.run('How much?', { files, output, instructions: 'Answer in JSON' });
+const thread = createAgent({ model, tools: { tables } });
+const hello = await thread.run('Hello', { storage });
+const { threadId } = hello;
+assert.equal(hello.text, 'next');
+const answer = await thread.run(
+  { threadId, question: 'How much?' },
+  { storage, files, output, instructions: 'Answer in JSON' },
+);
 assert.deepEqual(answer.output, { total: 20000 });
 assert.equal(answer.totalTokens, 9);
 assert.deepEqual(calls, [4]);
-assert.ok(!/extra|image\/png/.test(rows.get(thread.id)));
-assert.equal((await thread.run('Next')).text, 'next');
+assert.ok(!/extra|image\/png/.test(rows.get(threadId)));
+assert.equal((await thread.run({ threadId, question: 'Next' }, { storage })).text, 'next');
 const replies = ['{}', '{"total":20000}'];
 const repair = createAgent({
   tools: { tables },
@@ -139,7 +151,6 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   const seen = [];
   const agent = createAgent({
     tools: { tables },
-    storage,
     model: {
       async doGenerate({ prompt }) {
         seen.push(JSON.stringify(prompt));
@@ -153,8 +164,8 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
       return { choice: 'accept', tokens: 2 };
     },
   });
-  const thread = agent.thread();
-  const result = await thread.run('For these guests?', {
+  const result = await agent.run('For these guests?', {
+    storage,
     instructions: 'Quote in JPY',
     ephemeral: { screen: 'Table-42' },
     context: { key: 'private-key' },
@@ -166,13 +177,20 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
     assert.match(input, /Table-42/);
     assert.doesNotMatch(input, /private-key/);
   }
-  assert.doesNotMatch(rows.get(thread.id), /Table-42|Quote in JPY/);
-  assert.equal((await thread.run('Again', { prior: [['spoof', 'history']] })).finishReason, 'thread_conflict');
-  const oversized = await thread.run('Again', { ephemeral: { text: 'a'.repeat(16384) } });
+  const threadId = result.threadId;
+  assert.doesNotMatch(rows.get(threadId), /Table-42|Quote in JPY/);
+  await assert.rejects(
+    agent.run({ threadId, question: 'Again' }, { storage, prior: [['spoof', 'history']] }),
+    TypeError,
+  );
+  const oversized = await agent.run(
+    { threadId, question: 'Again' },
+    { storage, ephemeral: { text: 'a'.repeat(16384) } },
+  );
   assert.equal(oversized.finishReason, 'limit');
   assert.equal(oversized.limitReason, undefined);
   assert.equal(seen.length, 3);
-  await thread.run('Again');
+  await agent.run({ threadId, question: 'Again' }, { storage });
   assert.doesNotMatch(seen.at(-1), /Table-42|Quote in JPY/);
   await agent.run('And me?', { prior: [['Prior request', 'Prior answer']] });
   assert.match(seen.at(-1), /Prior answer/);

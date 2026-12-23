@@ -79,7 +79,6 @@ macro_rules! text_export {
 }
 
 text_export!(turn_catalog, catalog);
-text_export!(turn_direct_catalog, direct_catalog);
 text_export!(turn_review_context, review_context);
 text_export!(turn_review_choice, review_choice);
 text_export!(turn_media_type, media_type);

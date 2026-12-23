@@ -45,7 +45,7 @@ export function emit(
 export async function observe<T>(
   logger: Logger | undefined,
   event: 'read' | 'preview' | 'execute',
-  tool: string,
+  tool: string | undefined,
   work: () => Promise<T>,
 ) {
   const start = logger ? performance.now() : 0;

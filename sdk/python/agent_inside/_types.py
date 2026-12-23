@@ -1,17 +1,9 @@
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import Any, Literal, Never, Protocol, TypedDict
+from typing import Any, Literal, Protocol, TypedDict
 
 from pydantic import BaseModel
-
-
-@dataclass(frozen=True)
-class Interrupt:
-    """Show the preview to the person deciding whether to approve the change."""
-
-    preview: dict[str, Any]
-    expires_at: int
 
 
 @dataclass(frozen=True)
@@ -37,6 +29,7 @@ class Result[T]:
 
 
 class _RunOptions[T](TypedDict, total=False):
+    preview: bool
     approval_timeout_ms: int | None
     token_budget: int | None
     on_progress: Callable[[str], None] | None
@@ -58,14 +51,13 @@ class _Row(Protocol):
 
 
 type _Storage = Callable[[str], AbstractAsyncContextManager[_Row]]
+type _ScopedStorage = Callable[[Any], _Storage]
 type _Tools = Sequence[Callable[..., Any]]
 type _Enabled = bool | Callable[[Any], bool] | None
 
 
 class _Approve(Protocol):
-    def __call__(
-        self, *, thread_id: str, action_id: str, interrupt: Interrupt, context: Any
-    ) -> bool | Awaitable[bool]: ...
+    def __call__(self, *, offer: Result[None], context: Any) -> bool | Awaitable[bool]: ...
 
 
 class _Read[R, **P](Protocol):
@@ -82,7 +74,10 @@ class _ReadDecorator(Protocol):
 class _Action(Protocol):
     inputs: type[BaseModel]
 
-    def __call__(self, *args: Any, preview: Never = ..., hash: Never = ..., **kwargs: Any) -> Awaitable[Any]: ...
+    async def run(self, decision: dict[str, str], *, storage: _Storage, context: Any = None) -> Result[None]: ...
+    async def restore(self, thread_id: str, *, storage: _Storage, context: Any = None) -> Result[None]: ...
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Awaitable[Any]: ...
 
 
 class _Chat(Protocol):

@@ -15,7 +15,7 @@ const update = tool({
   description: 'Change the number of guests on the selected booking',
   enabled: (booking: Booking) => booking.canChange,
   inputSchema: z.strictObject({ guests: z.int().min(1).max(4) }),
-  async previewInChat({ guests }, { context: booking }: ToolContext<Booking>) {
+  async preview({ guests }, { context: booking }: ToolContext<Booking>) {
     const before = booking.current();
     return {
       revision: String(before.version),

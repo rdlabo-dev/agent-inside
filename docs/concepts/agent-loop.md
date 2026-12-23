@@ -20,13 +20,13 @@ flowchart TD
     A -->|Change| Offer["Show a preview and pause"]
 ```
 
-For “What would dinner for four cost?”, the reviewer should reject a booking change and accept a read-only price preview. Both use the same pricing rules.
+For “What would dinner for four cost?”, the reviewer should reject a booking change and accept a price lookup. Both use the same pricing rules.
 
 ## Answer review
 
 An estimate can support “It would cost ¥20,000.” It cannot support “I've changed your booking.”
 
-When actions are available, the harness checks answers based on estimates or missing tool evidence for false claims that a change was made this turn. This check omits the app instructions and current screen data used during generation and tool review. Ordinary read-only replies skip this extra review. Answer review cannot enforce an output format. Use a schema for [structured replies](../README.md#models-and-structured-output).
+When actions are available, the harness checks answers without tool evidence for false claims that a change was made this turn. This check omits the app instructions and current screen data used during generation and tool review. Answers based on reads, including price estimates, skip this extra review. Show a saved change only from its action receipt. Answer review cannot enforce an output format. Use a schema for [structured replies](../README.md#models-and-structured-output).
 
 ## Human approval
 

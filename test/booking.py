@@ -26,7 +26,7 @@ class Receipt(TypedDict):
     text: str
 
 
-@tool(id="booking.update", enabled=lambda booking: booking.can_change, preview_in_chat=preview)
+@tool(id="booking.update", enabled=lambda booking: booking.can_change, preview=preview)
 def update(guests: int, *, context, revision=None, action_id=None) -> Receipt:
     """Change the number of guests on the selected booking"""
     if revision is None and action_id is None:

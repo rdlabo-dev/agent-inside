@@ -52,7 +52,7 @@ def private() -> str:
 
 sys.modules["paged"] = types.SimpleNamespace(tools=[report, private])
 session = Session("paged")
-session.thread = Agent(session, tools=[report, private]).thread()
+session.agent = Agent(session, tools=[report, private])
 await session.definitions()
 `),
   );
@@ -82,7 +82,7 @@ test('Python SDK runs the displayed reads, typed outputs and reviews in WASM', a
       assert.deepEqual(trace.args, call.args);
       assert.deepEqual(
         trace.reviews.map(r => r.decision),
-        ['accept'],
+        id === 'restaurant' ? ['accept', 'accept'] : ['accept'],
       );
       assert.ok(inspect(trace, 'Reviewer').rows[0][1].includes(call.name));
       assert.ok(trace.events.some(e => e.type === 'tool.completed'));
@@ -109,11 +109,11 @@ test('Python walkthrough keeps history, rejects blue and stops before writing or
     const first = await ask('Check red');
     assert.deepEqual(
       first.reviews.map(r => r.decision),
-      ['arguments', 'accept'],
+      ['arguments', 'accept', 'accept'],
     );
     assert.equal(first.events.filter(e => e.type === 'tool.completed').length, 1);
-    assert.equal(first.usage.total_tokens, 23);
-    assert.equal(first.events.at(-1).totalTokens, 23);
+    assert.equal(first.usage.total_tokens, 24);
+    assert.equal(first.events.at(-1).totalTokens, 24);
     assert.ok(first.events.at(-1).durationMs >= 0);
     const fresh = create('walkthrough');
     try {
@@ -127,10 +127,10 @@ test('Python walkthrough keeps history, rejects blue and stops before writing or
     const preview = await ask('Preview');
     assert.match(preview.answer, /11 bottles/);
     assert.equal('revision' in preview.result, false);
-    assert.doesNotMatch(await session.definitions(), /preview_reserve/);
+    assert.doesNotMatch(await session.definitions(), /estimate/);
     const reserve = await ask('Reserve');
     assert.equal(reserve.finishReason, 'pending');
-    assert.deepEqual(reserve.result, preview.result);
+    assert.equal(reserve.result.changes.available.after, preview.result.available);
     assert.match(reserve.answer, /from 12 to 11 bottles.*Reserve one red bottle\?.*No action taken/);
     assert.ok(!reserve.events.some(e => e.type === 'tool.completed'));
     assert.equal(await ask('Preview'), null);

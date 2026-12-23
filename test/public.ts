@@ -27,6 +27,14 @@ server.handle(request);
 import { bookingTools } from './booking.ts';
 import type { ThreadStorage } from '@agent-inside/core';
 declare const storage: ThreadStorage;
+const reader = createAgent({ model });
+const followUp = { threadId: 'thread', question: 'What about six?' };
+reader.run(followUp, { storage });
+reader.run(Math.random() ? followUp : 'First question', { storage });
+// @ts-expect-error a follow-up needs scoped storage even for reads
+reader.run(followUp);
+// @ts-expect-error a saved conversation already has its own history
+reader.run(followUp, { storage, prior: [] });
 declare const guest: Parameters<typeof bookingTools.booking>[1]['context'];
 const shared = createAgent({ model, tools: bookingTools, version: '1' });
 const access = { context: guest, storage };
@@ -48,25 +56,18 @@ if (pending.finishReason === 'pending') {
 }
 shared.restore('thread', access);
 shared.handle(request, access);
-const saved = createAgent({ model, tools: bookingTools, storage, version: '1' }).thread();
-const offer = await saved.run('Change my booking', { context: guest });
-if (offer.finishReason === 'pending') {
-  offer.summary.toUpperCase();
-  saved.resume({ actionId: offer.actionId, approved: true }, { context: guest });
-}
-if (offer.actionStatus === 'completed') offer.actionId.toUpperCase();
-saved.resume({ actionId: 'abc', approved: true }, { context: guest });
-saved.restore({ context: guest });
+// @ts-expect-error storage belongs to a request
+createAgent({ model, storage });
+// @ts-expect-error actions require scoped storage
+shared.run('Change my booking', { context: guest });
 // @ts-expect-error direct actions require their application context
 bookingTools.update({ guests: 4 });
-await bookingTools.update({ guests: 4 }, { context: guest });
-// @ts-expect-error proposal requests belong to the agent
+await bookingTools.update({ guests: 4 }, { context: guest, storage });
+await bookingTools.update({ guests: 4 }, { context: guest, preview: false });
+// @ts-expect-error previews need storage
 bookingTools.update({ guests: 4 }, { context: guest, preview: true });
 // @ts-expect-error direct actions cannot accept a confirmation hash
 bookingTools.update({ guests: 4 }, { context: guest, hash: 'old' });
-const legacy = { context: guest, preview: false };
-// @ts-expect-error reject legacy options even when passed through a variable
-bookingTools.update({ guests: 4 }, legacy);
 // @ts-expect-error a write cannot be registered on a read-only MCP transport
 createMcpServer({ name: 'venue', version: '1', tools: bookingTools });
 
@@ -79,45 +80,45 @@ agent.handle(request, { context: { allowed: true }, onProgress() {} });
 agent.handle(request);
 
 import { z } from 'zod';
-const typed = await createAgent({ model })
-  .thread()
-  .run('price', { output: z.object({ total: z.int() }) });
+const typed = await createAgent({ model }).run('price', { output: z.object({ total: z.int() }) });
 const _total: number | undefined = typed.output?.total;
 // @ts-expect-error preserve the inferred schema
 void typed.output?.unknown;
 const version = '1';
 const tools = bookingTools;
-declare function confirmInApp(
-  context: typeof guest,
-  threadId: string,
-  actionId: string,
-  interrupt: import('@agent-inside/core').Interrupt,
-): Promise<boolean>;
+function storageFor(_context: typeof guest) {
+  return storage;
+}
 createMcpServer({
   name: 'venue',
   tools,
-  storage,
+  storage: storageFor,
   version,
-  async approve({ threadId, actionId, context, interrupt }) {
-    return await confirmInApp(context, threadId, actionId, interrupt);
+  async approve(offer) {
+    offer.summary.toUpperCase();
+    offer.threadId.toUpperCase();
+    offer.context.current();
+    // @ts-expect-error Approval details are only available on the pending result.
+    void offer.interrupt;
+    return false;
   },
 });
 
-const direct = createAgent({ tools, storage, version });
+const direct = createAgent({ tools, version });
+direct.handle(request, access);
+// @ts-expect-error action handlers require scoped storage
 direct.handle(request, { context: guest });
 // @ts-expect-error approval endpoints still require context
 direct.handle(request);
-direct.run({ name: 'update', args: { guests: 3 } }, { context: guest, approvalTimeoutMs: 60_000 });
+direct.run({ name: 'update', args: { guests: 3 } }, { ...access, approvalTimeoutMs: 60_000 });
 // @ts-expect-error only proposals can set the approval window
-direct.run({ approve: 'id' }, { context: guest, approvalTimeoutMs: 60_000 });
+direct.run({ approve: 'id' }, { ...access, approvalTimeoutMs: 60_000 });
 // @ts-expect-error proposal requires the authenticated host context
 direct.run({ name: 'update', args: { guests: 3 } });
 // @ts-expect-error no model is configured
-direct.run('Change to four', { context: guest });
-// @ts-expect-error a read-only thread cannot approve changes
-agent.thread().resume({ actionId: 'id', approved: true }, { context: { allowed: true } });
-// @ts-expect-error a thread owns its history
-saved.run('again', { context: guest, prior: [] });
+direct.run('Change to four', access);
+// @ts-expect-error read-only agents cannot approve changes
+agent.run({ approve: 'id' }, { context: { allowed: true }, storage });
 const draft = await createAgent({ model }).run('Add two guests', {
   output: bookingTools.update.inputSchema,
   ephemeral: { guests: 2 },
@@ -140,37 +141,41 @@ declare const registry: Record<
   string,
   import('@agent-inside/core').Read<object> | import('@agent-inside/core').Action<object>
 >;
-const dynamic = createAgent({ model, tools: registry, storage, version }).thread();
-// @ts-expect-error check that the registry actually supplied actions first
-dynamic.restore();
-dynamic.restore?.();
-// @ts-expect-error actions need a durable store and a contract version
+const dynamic = createAgent({ model, tools: registry, version });
+dynamic.restore('id', { storage });
+const pendingDynamic = await dynamic.run('Change my booking', { storage });
+if (pendingDynamic.finishReason === 'pending') {
+  dynamic.run({ approve: pendingDynamic.actionId }, { storage });
+  dynamic.run({ reject: pendingDynamic.actionId }, { storage });
+}
+// @ts-expect-error decisions always require scoped storage
+dynamic.run({ approve: 'id' });
+// @ts-expect-error actions need a contract version
 createAgent({ model, tools });
 // @ts-expect-error a read-only registry needs a model
-createAgent({ tools: { tables }, storage, version });
+createAgent({ tools: { tables }, version });
 // @ts-expect-error only actions can be proposed
-direct.run({ name: 'booking', args: {} }, { context: guest });
+direct.run({ name: 'booking', args: {} }, access);
 // @ts-expect-error unknown action
-direct.run({ name: 'typo', args: { guests: 3 } }, { context: guest });
+direct.run({ name: 'typo', args: { guests: 3 } }, access);
 // @ts-expect-error guests must be numeric
-direct.run({ name: 'update', args: { guests: '3' } }, { context: guest });
+direct.run({ name: 'update', args: { guests: '3' } }, access);
 // An application can assemble a read-only registry at runtime.
 createAgent({ model, tools: registry }).run('Tonight?');
 const mixed = { single: registry.single };
-createAgent({ model, tools: mixed, storage, version }).thread().restore?.();
-createAgent({ tools: mixed, storage, version }).run({ name: 'single', args: {} });
+createAgent({ model, tools: mixed, version }).restore('id', { storage });
+createAgent({ tools: mixed, version }).run({ name: 'single', args: {} }, { storage });
 
 // Supplying just the context leaves the registry dynamic.
-const contextual = createAgent<typeof guest>({ model, tools, storage, version }).thread();
-// @ts-expect-error explicit context alone cannot guarantee an action
-contextual.restore({ context: guest });
-const explicit = createAgent<typeof guest, typeof tools>({ model, tools, storage, version });
-explicit.thread().restore({ context: guest });
-// @ts-expect-error a known action needs storage and version even with explicit types
+const contextual = createAgent<typeof guest>({ model, tools, version });
+contextual.restore('id', access);
+const explicit = createAgent<typeof guest, typeof tools>({ model, tools, version });
+explicit.restore('id', access);
+// @ts-expect-error a known action needs a version even with explicit types
 createAgent<typeof guest, typeof tools>({ model, tools });
-const form = createAgent<typeof guest, typeof tools>({ tools, storage, version });
+const form = createAgent<typeof guest, typeof tools>({ tools, version });
 // @ts-expect-error an explicitly typed registration still checks the action input
-form.run({ name: 'update', args: { guests: '3' } }, { context: guest });
+form.run({ name: 'update', args: { guests: '3' } }, access);
 
 import { type as ark } from 'arktype';
 import { tool } from '@agent-inside/core';
@@ -187,3 +192,19 @@ const _draft: Promise<{ output?: { quantity: number } }> = createAgent({ model, 
   output: stock.outputSchema,
 });
 tables.inputSchema.safeParse({ guests: 4 });
+
+const approvedOnly = tool({
+  id: 'reserve',
+  description: 'Reserve seats',
+  inputSchema: z.object({ seats: z.int() }),
+  outputSchema: z.string(),
+  preview: ({ seats }) => ({ revision: '1', summary: 'Reserve?', changes: { seats } }),
+  execute({ seats }, { revision, actionId }) {
+    if (!actionId) throw new Error('Missing approval');
+    return [seats.toFixed(), revision.toUpperCase(), actionId.toUpperCase()].join('/');
+  },
+});
+// @ts-expect-error Only explicit immediate calls can omit storage.
+approvedOnly({ seats: 2 });
+createAgent({ tools: { approvedOnly }, version }).run({ name: 'approvedOnly', args: { seats: 2 } }, { storage });
+tables({ guests: 2 }, { signal: request.signal, logger: console });

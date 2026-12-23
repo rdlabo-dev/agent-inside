@@ -49,15 +49,9 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
     let mut json = serde_json::Deserializer::from_str(str::from_utf8(bytes).ok()?);
     let mut body = json.deserialize_map(ChatFields).ok()?;
     json.end().ok()?;
-    if body.len() == 1 && (body.contains_key("approve") || body.contains_key("reject")) {
-        let approved = body.contains_key("approve");
-        let action = body.remove(if approved { "approve" } else { "reject" })?;
-        body.insert(
-            "threadId".into(),
-            Value::from(action_thread(action.as_str()?)?),
-        );
-        body.insert("actionId".into(), action);
-        body.insert("approved".into(), Value::Bool(approved));
+    let decision = body.len() == 1 && (body.contains_key("approve") || body.contains_key("reject"));
+    if decision {
+        action_thread(body.values().next()?.as_str()?)?;
     }
     let thread = match body.get("threadId") {
         Some(value) if !uuid(value.as_str()?) => return None,
@@ -77,18 +71,8 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
         if raw.len() != question.len() {
             *value = Value::String(question.to_owned());
         }
-    } else {
-        match fields {
-            2 if thread && body.get("restore")?.as_bool()? => (),
-            3 if thread && body.get("approved")?.is_boolean() => {
-                let action = body.get("actionId")?.as_str()?;
-                // The explicit thread form can also finish offers issued before v1.
-                if !uuid(action) && action_thread(action)? != body.get("threadId")?.as_str()? {
-                    return None;
-                }
-            }
-            _ => return None,
-        }
+    } else if !decision && !(fields == 2 && thread && body.get("restore")?.as_bool()?) {
+        return None;
     }
     // Only valid requests can conflict. Malformed input stays a transport error.
     let supported = if body.contains_key("question") {
@@ -96,7 +80,7 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
     } else {
         actions
     };
-    if !supported || (thread && !storage) {
+    if !supported || ((thread || decision) && !storage) {
         return Some(r#"{"finishReason":"thread_conflict","text":null}"#.into());
     }
     Some(Value::Object(body).to_string())

@@ -1,8 +1,12 @@
 import asyncio
+import logging
 import time
 from contextlib import asynccontextmanager
+from datetime import date
+from decimal import Decimal
 from types import SimpleNamespace
 from typing import Annotated
+from unittest.mock import Mock
 
 from agent_inside import Agent, tool
 from booking import booking_tools, update
@@ -70,12 +74,12 @@ assert set(update.inputs.model_fields) == {"guests"}
 try:
 
     @tool(id="booking.update", preview=lambda: None)
-    def legacy(*, revision: str, context, expected_version, action_id) -> str:
+    def missing_annotation(*, revision: str, context, value, action_id) -> str:
         return revision
 except TypeError as error:
-    assert "expected_version" in str(error)
+    assert "annotation" in str(error)
 else:
-    raise AssertionError("The previous host signature must not expose a host field or capture a business field")
+    raise AssertionError("Missing input annotation accepted")
 
 try:
 
@@ -117,7 +121,7 @@ async def edit_draft():
         return {"status": "completed", "text": "Updated"}
 
     context = SimpleNamespace(can_change=True, current=lambda: (1, 2), change=change)
-    options = dict(tools=booking_tools, storage=storage, version="1")
+    options = dict(tools=booking_tools, version="1")
     actions = Agent(tools=booking_tools, version="1")
     access = dict(context=context, storage=storage)
     proposal = {"name": "update", "args": edited}
@@ -144,7 +148,7 @@ async def edit_draft():
     assert stale.finish_reason == "thread_conflict"
     assert offer.action_id
     assert offer.changes["guests"] == {"before": 2, "after": 3}
-    reopened = Agent(**options).thread(id=offer.thread_id)
+    reopened = Agent(**options)
     pending = await actions.restore(offer.thread_id, **access)
     assert pending.action_id == offer.action_id
     assert pending == offer and writes == []
@@ -163,9 +167,8 @@ async def edit_draft():
         actions.run(decision, prior=[], **access),
         actions.run(decision, approval_timeout_ms=120_000, **access),
         actions.run({**decision, "reject": pending.action_id}, **access),
-        actions.thread(id=offer.thread_id).restore(context=context),
+        actions.restore(offer.thread_id, context=context, storage=None),
         actions.run(decision, context=context),
-        Agent(**options).run(decision, **access),
     ):
         try:
             await invalid
@@ -178,7 +181,7 @@ async def edit_draft():
         result = await actions.run({"approve": pending.action_id}, **access)
         assert result.action_status == "completed"
         assert result.action_id == offer.action_id
-    assert (await reopened.restore(context=context)).action_id == offer.action_id
+    assert (await reopened.restore(offer.thread_id, **access)).action_id == offer.action_id
     assert writes == [3]
 
     def save(guests, revision, key):
@@ -188,10 +191,10 @@ async def edit_draft():
 
     context.approval = SimpleNamespace(revision="1", action_id="form-42")
     context.change = save
-    assert (await update(4, context=context))["text"] == "Saved"
+    assert (await update(4, context=context, preview=False))["text"] == "Saved"
     assert writes == [3, 4]
     context.change = lambda *_: {"status": "version_conflict", "private": "hidden"}
-    assert await update(4, context=context) == {"status": "not_executed"}
+    assert await update(4, context=context, preview=False) == {"status": "not_executed"}
 
 
 asyncio.run(edit_draft())
@@ -215,13 +218,13 @@ async def direct_change():
 
     ctx.allowed = True
     try:
-        await required(4, context=ctx)
+        await required(4, context=ctx, preview=False)
     except TypeError as error:
         assert "Agent.run" in str(error)
     else:
         raise AssertionError("Required revision ignored")
     try:
-        Agent(tools=[required], storage=object(), version="1")
+        Agent(tools=[required], version="1")
     except TypeError as error:
         assert "action_id" in str(error)
     else:
@@ -233,33 +236,33 @@ async def direct_change():
         return 4
 
     try:
-        await invalid()
+        await invalid(preview=False)
     except ValueError:
         pass
     assert not writes
 
     ctx.allowed = True
-    for legacy in ({"preview": True}, {"preview": False}, {"hash": None}, {"preview": True, "hash": "old"}):
+    for unknown in ({"hash": None}, {"typo": 1}):
         try:
-            await change(4, context=ctx, **legacy)
+            await change(4, context=ctx, preview=False, **unknown)
         except TypeError as error:
-            assert "preview" in str(error) or "hash" in str(error)
+            assert "unexpected keyword" in str(error)
         else:
-            raise AssertionError("Legacy approval accepted")
+            raise AssertionError("Unexpected option accepted")
     for value, allowed, error in [(99, True, ValueError), ("4", True, ValueError), (4, False, PermissionError)]:
         ctx.allowed = allowed
         try:
-            await change(value, context=ctx)
+            await change(value, context=ctx, preview=False)
         except error:
             pass
         else:
             raise AssertionError("Invalid write")
     assert not writes
     ctx.allowed = True
-    assert await change(4, context=ctx) == 4
+    assert await change(4, context=ctx, preview=False) == 4
     assert not previews and writes == [4]
     try:
-        await change(0, context=ctx)
+        await change(0, context=ctx, preview=False)
     except ValueError:
         pass
     else:
@@ -341,24 +344,122 @@ async def managed_input():
         raise AssertionError("Invalid input executed")
 
     try:
-        await reserve(Party(guests=3), context=ctx)
+        await reserve(Party(guests=3), context=ctx, preview=False)
     except TypeError as error:
         assert "Agent.run" in str(error)
     else:
         raise AssertionError("Missing approved revision and action ID")
 
-    agent = Agent(tools=[reserve, invalid], storage=store, version="1")
+    def dated_preview(day, cost, *, context):
+        assert day == date(2026, 12, 23) and cost == Decimal("1.25")
+        return {"revision": day.isoformat(), "summary": "Pay?", "changes": {"cost": str(cost)}}
+
+    @tool(id="booking.pay", preview=dated_preview)
+    def pay(
+        day: Annotated[str, AfterValidator(date.fromisoformat)],
+        cost: Annotated[str, AfterValidator(Decimal)],
+        *,
+        context,
+        revision,
+        action_id,
+    ) -> int:
+        assert day.isoformat() == revision and cost == Decimal("1.25")
+        return 1
+
+    agent = Agent(tools=[reserve, invalid, pay], version="1")
     try:
-        await agent.run({"name": "invalid", "args": {"party": 3}})
+        await agent.run({"name": "invalid", "args": {"party": 3}}, storage=store)
     except TypeError as error:
         assert "JSON input" in str(error)
     else:
         raise AssertionError("Opaque input accepted")
     assert not rows
-    offer = await agent.run({"name": "reserve", "args": {"party": {"guests": 3}}})
+    offer = await agent.run({"name": "reserve", "args": {"party": {"guests": 3}}}, storage=store)
     assert offer.changes["guests"] == 3
-    result = await agent.thread(id=offer.thread_id).resume(action_id=offer.action_id, approved=True)
+    result = await agent.run({"approve": offer.action_id}, storage=store)
     assert result.action_status == "completed"
+    pending = await agent.run({"name": "pay", "args": {"day": "2026-12-23", "cost": "1.25"}}, storage=store)
+    assert (await agent.run({"approve": pending.action_id}, storage=store)).action_status == "completed"
+
+    try:
+        await reserve(Party(guests=3), context=ctx, storage=store)
+    except TypeError as error:
+        assert "JSON input" in str(error)
+    else:
+        raise AssertionError("Already validated model reinterpreted as raw input")
+    offer = await reserve({"guests": 3}, context=ctx, storage=store)
+    assert offer.finish_reason == "pending"
+    done = await reserve.run({"approve": offer.action_id}, context=ctx, storage=store)
+    assert done.action_status == "completed"
+
+    def quote(value, *, context):
+        return {"revision": "1", "summary": "Pay?", "changes": {"price": value}}
+
+    @tool(id="price", preview=quote)
+    def charge(
+        value: Annotated[
+            int, Field(validation_alias="units", serialization_alias="other"), AfterValidator(lambda n: n * 100)
+        ],
+        *,
+        context,
+    ) -> int:
+        context.total = value
+        return value
+
+    price = await charge(2, context=ctx, storage=store)
+    assert price.changes == {"price": 200}
+    assert (await charge.restore(price.thread_id, context=ctx, storage=store)).action_id == price.action_id
+    await charge.run({"approve": price.action_id}, context=ctx, storage=store)
+    assert ctx.total == 200
+
+    def unexpected_preview(**kwargs):
+        raise AssertionError("Unexpected preview")
+
+    @tool(id="quick", preview=unexpected_preview)
+    def quick(guests: int, *, context) -> int:
+        return guests
+
+    direct = Agent(tools=[quick], version="1")
+    result = await direct.run({"name": "quick", "args": {"guests": 4}}, storage=store, preview=False)
+    assert result.action_status == "completed"
+    assert (await direct.restore(result.thread_id, storage=store)).action_status == "completed"
 
 
 asyncio.run(managed_input())
+
+
+class Amount(BaseModel):
+    price: Decimal = Field(serialization_alias="totalJPY")
+
+
+@tool()
+def price(guests: Annotated[int, Field(validation_alias="partySize")]) -> Amount:
+    return Amount(price=Decimal(guests * 5000))
+
+
+class PriceModel:
+    def generate(self, question, *, history, **kwargs):
+        if not history:
+            return {"calls": [{"name": "price", "args": {"partySize": 2}}]}
+        assert history[-1]["result"] == {"totalJPY": "10000"}
+        return {"text": "10000"}
+
+    def review(self, *args, **kwargs):
+        return "accept"
+
+
+assert asyncio.run(Agent(PriceModel(), tools=[price]).run("Price for two?")).text == "10000"
+
+
+logger = logging.getLogger("agent_inside.tools")
+handler = logging.Handler()
+handler.emit = Mock()
+logger.addHandler(handler)
+logger.setLevel(logging.DEBUG)
+try:
+    assert price(guests=2).price == Decimal("10000")
+    entry = handler.emit.call_args.args[0].agent_inside
+    assert entry["event"] == "read" and entry["tool"] == "price" and "10000" not in str(entry)
+finally:
+    logger.removeHandler(handler)
+    logger.setLevel(logging.NOTSET)

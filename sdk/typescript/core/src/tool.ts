@@ -1,13 +1,24 @@
+import { runtime, previewOption, checkOptions } from './runtime.js';
 import { observe } from './log.js';
-import type { Logger, ObjectSchema, Schema, Input, Output } from './types.js';
+import type {
+  Logger,
+  ThreadStorage,
+  RunAccess,
+  Store,
+  Cancellation,
+  DecisionInput,
+  ObjectSchema,
+  Schema,
+  Input,
+  Output,
+} from './types.js';
 import { CheckedInput, validate } from './schema.js';
 import { handlers } from './handlers.js';
 import type { Access, Read, Reader, Writer, Action } from './types.js';
 
 /**
- * Define a change with a stable id. Direct calls execute immediately. Use agent.run for approval.
- * Use `preview` for human confirmation only, or `previewInChat` when the model may see an estimate.
- * Check the revision in `execute` and deduplicate writes by actionId.
+ * Preview changes by default. Pass scoped storage and approve or reject the displayed action ID.
+ * Only pass preview: false when the host authorizes immediate execution.
  */
 export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
   options: Writer<I, O, C>,
@@ -28,12 +39,15 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
   options: Reader<I, O, C> | Writer<I, O, C>,
 ): Read<C> | Action<C> {
   const { id, description, outputSchema, enabled, execute } = options;
-  const writing = 'preview' in options || 'previewInChat' in options;
+  // A class method or non-enumerable preview hook also identifies a former action.
+  if ('previewInChat' in options) throw new TypeError('Replace previewInChat with preview and a separate read');
+  const writing = 'preview' in options;
   if ((writing || id !== undefined) && (typeof id !== 'string' || !id.trim() || id !== id.trim()))
     throw new TypeError('Expected a tool id');
   const keys = ['id', 'description', 'outputSchema', 'inputSchema', 'enabled', 'execute'];
-  if (writing) keys.push('preview', 'previewInChat');
-  if (Object.keys(options).some(key => !keys.includes(key))) throw new TypeError('Unsupported tool option');
+  if (writing) keys.push('preview');
+  if ('direct' in options) throw new TypeError('Unsupported tool option');
+  checkOptions(options, keys);
   const allowed = (context: C) =>
     enabled === undefined || (typeof enabled === 'function' ? enabled(context) : enabled) === true;
   const schema = options.inputSchema;
@@ -55,9 +69,10 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
     if (!allowed(context)) throw new Error('Access denied');
   }
 
-  async function run(args: Output<I>, context: C) {
+  async function run(args: Output<I>, context: C, signal?: AbortSignal) {
     authorize(context);
-    const result = await execute(args, { context });
+    signal?.throwIfAborted();
+    const result = await execute(args, { context, signal });
     authorize(context);
     if (writing && conflict(result)) return { status: 'not_executed' as const };
     const output = await validate(outputSchema, result);
@@ -65,29 +80,38 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
     return output;
   }
   if (writing) {
-    const preview = options.previewInChat ?? options.preview;
-    if (typeof preview !== 'function' || ('preview' in options && 'previewInChat' in options))
-      throw new TypeError('Expected one preview');
+    const preview = options.preview;
+    if (typeof preview !== 'function') throw new TypeError('Expected one preview');
     const action: Action<C> = {
       ...fields,
       id: id!,
       [handlers]: {
-        inChat: 'previewInChat' in options,
-        async prepare(input, context) {
+        async prepare(input, context, signal, show = true) {
           const args = snapshot(await parse(input));
           authorize(context);
-          const terms = await preview(structuredClone(args), { context });
+          signal?.throwIfAborted();
+          const terms = show ? await preview(structuredClone(args), { context, signal }) : undefined;
           return {
             terms,
             async commit(write) {
               authorize(write.context);
-              // An old JS callback must not silently drop the approved revision.
-              Object.defineProperty(write, 'expectedVersion', {
-                get() {
-                  throw new TypeError('Use revision instead of expectedVersion');
-                },
-              });
-              const result = await execute(args, write);
+              // Reject an unknown host field before a JS handler can commit with a missing revision.
+              const result = await execute(
+                args,
+                new Proxy(write, {
+                  get(target, key) {
+                    if (
+                      typeof key === 'string' &&
+                      key !== 'signal' &&
+                      key !== 'revision' &&
+                      key !== 'actionId' &&
+                      !Reflect.has(target, key)
+                    )
+                      throw new TypeError('Unknown action context field: ' + key);
+                    return Reflect.get(target, key);
+                  },
+                }),
+              );
               if (conflict(result)) return { status: 'not_executed' };
               return { status: 'completed', result: await validate(outputSchema, result) };
             },
@@ -96,21 +120,51 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       },
     };
     Object.freeze(action[handlers]);
-    async function call(input: unknown, options: { context?: C } = {}) {
-      if ('preview' in options || 'hash' in options)
-        throw new TypeError('Direct actions no longer accept preview or hash. Use agent.run for approval.');
+    async function call(
+      input: unknown,
+      options: { context?: C; logger?: Logger; signal?: AbortSignal; storage?: ThreadStorage; preview?: boolean } = {},
+    ) {
+      if ('hash' in options) throw new TypeError('Unknown action option');
+      checkOptions(options, ['context', 'logger', 'signal', 'storage', 'preview']);
+      const { storage, signal, logger } = options;
       const context = options.context as C;
+      const show = previewOption(options);
       authorize(context);
-      return run(await validate(inputSchema, input), context);
+      if (show) {
+        if (!storage) throw new TypeError('A preview needs storage');
+        return standalone(logger).run({ name: 'action', args: input }, { context, storage, signal });
+      }
+      return observe(options.logger, 'execute', action.id, async () => {
+        options.signal?.throwIfAborted();
+        authorize(context);
+        return run(await validate(inputSchema, input), context, options.signal);
+      });
     }
-    return Object.freeze(Object.assign(call, action));
+
+    function standalone(logger?: Logger) {
+      return runtime<C>({ tools: { action }, version: action.id, logger });
+    }
+
+    async function decide(input: DecisionInput, ...options: RunAccess<C, Cancellation & Store>) {
+      if ('name' in input) throw new TypeError('Expected a decision');
+      return standalone().run(input, ...options);
+    }
+
+    async function restore(threadId: string, ...options: RunAccess<C, Store>) {
+      return standalone().restore(threadId, ...options);
+    }
+    return Object.freeze(Object.assign(call, action, { run: decide, restore }));
   }
-  async function invoke(input: unknown, context: C, name?: string, logger?: Logger) {
-    if (logger && name !== undefined)
-      return observe(logger, 'read', name, async () => run(await parse(input), context));
-    return run(await parse(input), context);
+  async function invoke(input: unknown, context: C, name?: string, logger?: Logger, signal?: AbortSignal) {
+    return observe(logger, 'read', name ?? id, async () => {
+      signal?.throwIfAborted();
+      const output = await run(await parse(input), context, signal);
+      signal?.throwIfAborted();
+      return output;
+    });
   }
-  const call = (input: Input<I>, ...[options]: Access<C>) => invoke(input, options?.context as C);
+  const call = (input: Input<I>, ...[options]: Access<C>) =>
+    invoke(input, options?.context as C, id, options?.logger, options?.signal);
   return Object.freeze(Object.assign(call, fields, { invoke }));
 }
 
@@ -118,32 +172,45 @@ function conflict(result: unknown) {
   return !!result && typeof result === 'object' && 'status' in result && result.status === 'version_conflict';
 }
 
-// Capture validated JSON without losing class state or non-enumerable fields.
+// The thread stores the original JSON. Copy validated values for this invocation
+// without invoking accessors, dropping class state or sharing mutable dates.
 function snapshot<T>(input: T): T {
-  const json = JSON.stringify([input], function (key, value) {
-    const original = this[key];
-    // Optional object fields are absent on the wire. Array holes would become null.
-    if (original === undefined && !Array.isArray(this)) return undefined;
+  const active = new Set<object>();
+  function copy(value: unknown): unknown {
     if (
-      original !== value ||
-      (typeof value === 'number' && !Number.isFinite(value)) ||
-      ['undefined', 'function', 'symbol'].includes(typeof value)
+      value === null ||
+      typeof value === 'string' ||
+      typeof value === 'boolean' ||
+      (typeof value === 'number' && Number.isFinite(value))
     )
-      throw new TypeError('Expected JSON input');
-    if (!value || typeof value !== 'object') return value;
-    if (Array.isArray(value)) {
-      if (Object.getPrototypeOf(value) !== Array.prototype || Reflect.ownKeys(value).length !== value.length + 1)
-        throw new TypeError('Expected JSON input');
       return value;
+    if (!value || typeof value !== 'object' || active.has(value)) throw new TypeError('Expected JSON input');
+    const proto = Object.getPrototypeOf(value);
+    const keys = Reflect.ownKeys(value);
+    if (proto === Date.prototype && !keys.length) {
+      const time = Date.prototype.getTime.call(value);
+      if (Number.isFinite(time)) return new Date(time);
     }
-    if (Reflect.ownKeys(value).length !== Object.keys(value).length) throw new TypeError('Expected JSON input');
-    if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
-      throw new TypeError('Expected JSON input');
-    return Object.fromEntries(
-      Object.keys(value)
+    active.add(value);
+    const field = (key: string) => {
+      const d = Object.getOwnPropertyDescriptor(value, key);
+      if (!d?.enumerable || !('value' in d)) throw new TypeError('Expected JSON input');
+      return d.value;
+    };
+    let result;
+    if (Array.isArray(value) && proto === Array.prototype && keys.length === value.length + 1) {
+      result = Array.from({ length: value.length }, (_, i) => copy(field(String(i))));
+    } else if ((proto === Object.prototype || proto === null) && keys.length === Object.keys(value).length) {
+      const entries = Object.keys(value)
         .sort()
-        .map(k => [k, value[k]]),
-    );
-  });
-  return JSON.parse(json)[0];
+        .flatMap(key => {
+          const item = field(key);
+          return item === undefined ? [] : [[key, copy(item)]];
+        });
+      result = Object.fromEntries(entries);
+    } else throw new TypeError('Expected JSON input');
+    active.delete(value);
+    return result;
+  }
+  return copy(input) as T;
 }

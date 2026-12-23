@@ -1,27 +1,34 @@
+import logging
 import math
 from collections.abc import Callable
 from copy import deepcopy
+from datetime import date, datetime
+from decimal import Decimal
 from functools import wraps
 from inspect import Parameter, isawaitable, signature
 from typing import Any, get_type_hints, overload
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter, create_model
 
+from ._agent import Agent
 from ._callbacks import resolve
+from ._log import direct_call, observe
 from ._types import _Action, _Enabled, _ReadDecorator
 
 
-def _canonical(value):
+def _canonical(value, *, raw=False):
     """Snapshot managed inputs for preview and execution."""
-    if isinstance(value, BaseModel):
-        # Managed calls persist the original JSON and reconstruct the validated model on resume.
+    if not raw and (type(value) in (date, datetime) or (type(value) is Decimal and value.is_finite())):
+        return value
+    if not raw and isinstance(value, BaseModel):
+        # Managed calls persist the original JSON and reconstruct the validated model on approval.
         return deepcopy(value)
     if type(value) is float and not math.isfinite(value):
         raise TypeError("Expected finite JSON input")
     if type(value) is dict and all(type(key) is str for key in value):
-        return {key: _canonical(value[key]) for key in sorted(value)}
+        return {key: _canonical(value[key], raw=raw) for key in sorted(value)}
     if type(value) is list:
-        return [_canonical(item) for item in value]
+        return [_canonical(item, raw=raw) for item in value]
     if value is None or type(value) in (str, int, float, bool):
         return value
     raise TypeError("Expected JSON input with string keys")
@@ -37,7 +44,6 @@ def tool(
     id: str | None = None,
     enabled: _Enabled = None,
     preview: None = None,
-    preview_in_chat: None = None,
 ) -> _ReadDecorator: ...
 @overload
 def tool(
@@ -45,24 +51,12 @@ def tool(
     id: str,
     enabled: _Enabled = None,
     preview: Callable[..., Any],
-    preview_in_chat: None = None,
 ) -> Callable[[Callable[..., Any]], _Action]: ...
-@overload
-def tool(
-    *,
-    id: str,
-    enabled: _Enabled = None,
-    preview: None = None,
-    preview_in_chat: Callable[..., Any],
-) -> Callable[[Callable[..., Any]], _Action]: ...
-def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
-    """Wrap a read or change. Direct changes execute immediately. Use Agent.run for approval."""
-    if preview_in_chat is not None and preview is not None:
-        raise TypeError("Expected one preview")
-    quote = preview_in_chat if preview_in_chat is not None else preview
-    if quote is not None and not callable(quote):
+def tool(*, id=None, enabled=None, preview=None):
+    """Wrap a read or change. Changes request approval by default. Only pass preview=False for host-authorized immediate writes."""
+    if preview is not None and not callable(preview):
         raise TypeError("Expected a preview function")
-    if (quote is not None or id is not None) and (not isinstance(id, str) or not id or id.strip() != id):
+    if (preview is not None or id is not None) and (not isinstance(id, str) or not id or id.strip() != id):
         raise TypeError("Expected a tool id")
 
     def decorate(fn):
@@ -72,9 +66,9 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
         fields = {}
         sig = signature(fn)
         params = sig.parameters
-        injected = {"context", "revision", "action_id"} if quote is not None else {"context"}
-        if quote is not None and "expected_version" in params:
-            raise TypeError("Use revision instead of expected_version. Rename any business field named revision.")
+        if preview is not None and {"preview", "storage", "hash"}.intersection(params):
+            raise TypeError("Reserved action parameter")
+        injected = {"context", "revision", "action_id"} if preview is not None else {"context"}
         for name, param in params.items():
             if name in injected:
                 if param.kind != Parameter.KEYWORD_ONLY:
@@ -82,6 +76,8 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
                 continue
             if param.kind not in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.KEYWORD_ONLY):
                 raise TypeError("Expected named arguments")
+            if name not in hints:
+                raise TypeError(f"Missing type annotation for {name}")
             fields[name] = hints[name] if param.default is Parameter.empty else (hints[name], param.default)
         inputs = create_model(
             fn.__name__, __config__=ConfigDict(strict=True, extra="forbid", validate_default=True), **fields
@@ -95,12 +91,19 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
             if not allowed(context):
                 raise PermissionError("Access denied")
 
-        def validate(value, context):
+        def wire(output, context):
+            data = outputs.dump_python(output, mode="json", by_alias=True)
             authorize(context)
-            if quote is not None and _conflict(value):
+            return data
+
+        def validate(value, context, *, managed=False):
+            authorize(context)
+            if preview is not None and _conflict(value):
                 return {"status": "not_executed"}
             output = outputs.validate_python(value, strict=True)
             authorize(context)
+            if managed:
+                return {"status": "completed", "result": wire(output, context)}
             return output
 
         async def finish(value, context):
@@ -112,8 +115,8 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
                 raise TypeError("Missing required context")
             return kwargs.pop("context", default)
 
-        def arguments(args, *, direct=False):
-            data = inputs.model_validate(args, by_name=True, by_alias=False) if direct else inputs.model_validate(args)
+        def arguments(args, *, by_name=False):
+            data = inputs.model_validate(args, by_name=True, by_alias=False) if by_name else inputs.model_validate(args)
             return {name: getattr(data, name) for name in fields}
 
         def execute(values, context):
@@ -131,60 +134,82 @@ def tool(*, id=None, enabled=None, preview=None, preview_in_chat=None):
             handler.outputs = outputs
             return handler
 
-        if quote is not None:
-            if {"preview", "hash"}.intersection(fields):
-                raise TypeError("preview and hash are reserved for direct actions")
+        if preview is not None:
             requires_approval = any(
                 name in params and params[name].default is Parameter.empty for name in ("revision", "action_id")
             )
 
-            async def prepare(args, context):
+            async def prepare(args, context, show=True):
                 values = _canonical(arguments(args))
                 authorize(context)
-                terms = await resolve(quote(**deepcopy(values), context=context))
+                if not show and requires_approval:
+                    raise TypeError("This action requires an approved revision and action_id")
+                terms = await resolve(preview(**deepcopy(values), context=context)) if show else None
 
                 async def commit(write):
                     authorize(context)
-                    result = await resolve(fn(**values, context=context, **write))
-                    if _conflict(result):
-                        return {"status": "not_executed"}
-                    output = outputs.validate_python(result, strict=True)
-                    return {"status": "completed", "result": outputs.dump_python(output, mode="json", by_alias=True)}
+                    if "context" in params:
+                        values["context"] = context
+                    result = await resolve(fn(**values, **(write if "revision" in params else {})))
+                    return validate(result, context, managed=True)
 
                 return terms, commit
 
             async def action(*args, **kwargs):
-                if "preview" in kwargs or "hash" in kwargs:
-                    raise TypeError("Direct actions no longer accept preview or hash. Use Agent.run for approval.")
                 context = direct_context(kwargs)
                 authorize(context)
                 if "action_id" in kwargs or "revision" in kwargs:
                     raise TypeError("Reserved action parameters")
-                if requires_approval:
-                    raise TypeError(
-                        "This action requires approval. Use Agent.run to request approval and submit the decision."
-                    )
-                values = arguments(sig.bind_partial(*args, **kwargs).arguments, direct=True)
-                return await resolve(execute(values, context))
+                show = kwargs.pop("preview", True)
+                storage = kwargs.pop("storage", None)
+                if type(show) is not bool:
+                    raise TypeError("Expected boolean preview")
+                if not show:
+                    if requires_approval:
+                        raise TypeError("This action requires approval. Use Agent.run")
+                    values = arguments(sig.bind_partial(*args, **kwargs).arguments, by_name=True)
+                    return await observe(logger, "execute", fn.__name__, resolve(execute(values, context)))
+                if storage is None:
+                    raise TypeError("A preview needs storage")
+                bound = sig.bind_partial(*args, **kwargs)
+                raw = {}
+                for key, value in bound.arguments.items():
+                    alias = inputs.model_fields[key].validation_alias or key
+                    if not isinstance(alias, str) or alias in raw:
+                        raise TypeError("Use Agent.run for complex input aliases")
+                    raw[alias] = _canonical(value, raw=True)
+                return await standalone().run({"name": fn.__name__, "args": raw}, context=context, storage=storage)
 
+            def standalone():
+                return Agent(tools=[action], version=id, logger=logger)
+
+            async def decide(decision, *, storage, context=None):
+                if not isinstance(decision, dict) or not ({"approve", "reject"} & decision.keys()):
+                    raise TypeError("Expected a decision")
+                return await standalone().run(decision, context=context, storage=storage)
+
+            async def restore(thread_id, *, storage, context=None):
+                return await standalone().restore(thread_id, context=context, storage=storage)
+
+            logger = logging.getLogger("agent_inside.tools")
+            action.run = decide
+            action.restore = restore
             action.__name__ = fn.__name__
             action.__doc__ = fn.__doc__
-            action._prepare = prepare if injected.issubset(params) else None
-            action.in_chat = preview_in_chat is not None
+            action._prepare = prepare if ("revision" in params) == ("action_id" in params) else None
             return register(action)
 
         @wraps(fn)
         def call(*args, **kwargs):
             context = direct_context(kwargs)
             bound = sig.bind_partial(*args, **kwargs)
-            return execute(arguments(bound.arguments, direct=True), context)
+            return execute(arguments(bound.arguments, by_name=True), context)
 
         async def invoke(args, context):
             result = await resolve(execute(arguments(args), context))
-            output = outputs.dump_python(result, mode="json", by_alias=True)
-            authorize(context)
-            return output
+            return wire(result, context)
 
+        call = direct_call(call, "read", fn.__name__)
         call._invoke = invoke
         return register(call)
 

@@ -50,9 +50,18 @@ export async function change(model: LanguageModelV4, storage: ThreadStorage,
 from tools import tools
 
 
-def start(model${demo === 'walkthrough' ? ', store' : ''}):
-    agent = Agent(model, tools=tools${demo === 'walkthrough' ? ', storage=store, version="1"' : ''})
-    return agent.thread()
+def start(model, store):
+    agent = Agent(model, tools=tools${demo === 'walkthrough' ? ', version="1"' : ''})
+    thread_id = None
+
+    async def ask(question):
+        nonlocal thread_id
+        message = {"threadId": thread_id, "question": question} if thread_id else question
+        result = await agent.run(message, storage=store)
+        thread_id = result.thread_id or thread_id
+        return result
+
+    return ask
 `;
 
     return `from agent_inside.mcp import create_mcp_server
@@ -74,10 +83,15 @@ app = create_mcp_server(
 import type { LanguageModelV4 } from '@ai-sdk/provider';
 import { ${shared ? 'context, ' : ''}tools } from './tools';
 
-export function start(model: LanguageModelV4${write ? ", storage: import('@agent-inside/core').ThreadStorage" : ''}) {
-  const agent = createAgent({ model, tools${write ? ", storage, version: '1'" : ''} });
-  const thread = agent.thread();
-  return (message: string) => thread.run(message${shared ? ', { context }' : ''});
+export function start(model: LanguageModelV4, storage: import('@agent-inside/core').ThreadStorage) {
+  const agent = createAgent({ model, tools${write ? ", version: '1'" : ''} });
+  let threadId: string | undefined;
+  return async (question: string) => {
+    const message = threadId ? { threadId, question } : question;
+    const result = await agent.run(message, { storage${shared ? ', context' : ''} });
+    threadId = result.threadId ?? threadId;
+    return result;
+  };
 }
 `;
 

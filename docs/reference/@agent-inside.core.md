@@ -81,16 +81,20 @@ Run work exclusively for this thread until it settles, including across workers.
 ### Access
 
 ```ts
-type Access<C> = RunAccess<C, ToolContext<C>>;
+type Access<C, Controls = {
+  logger?: Logger;
+  signal?: AbortSignal;
+}> = RunAccess<C, Controls>;
 ```
 
-Arguments for a direct read. Supply { context } when the tool requires application state.
+Direct calls accept a logger, cancellation signal and application context.
 
 #### Type Parameters
 
-| Type Parameter |
-| ------ |
-| <a id="type-parameter-c"></a> `C` |
+| Type Parameter | Default type |
+| ------ | ------ |
+| <a id="type-parameter-c"></a> `C` | - |
+| <a id="type-parameter-controls"></a> `Controls` | `object` |
 
 ***
 
@@ -100,7 +104,7 @@ Arguments for a direct read. Supply { context } when the tool requires applicati
 type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = never> = ([O] extends [never] ? unknown : DirectAction<I, O, C>) & Omit<Read<C>, "invoke" | "inputSchema"> & object;
 ```
 
-A change requiring host approval when registered with an agent or MCP.
+A change that requests approval by default.
 
 #### Type Parameters
 
@@ -150,48 +154,6 @@ Select a review criterion or return a null choice when the decision is inconclus
   `choice`: `string` \| `null`;
   `tokens?`: `number`;
 \}\>
-
-***
-
-### Interrupt
-
-```ts
-type Interrupt = object;
-```
-
-Show the summary, changes and warnings to the person deciding whether to approve.
-
-#### Properties
-
-##### changes
-
-```ts
-changes: Record<string, unknown>;
-```
-
-##### expiresAt
-
-```ts
-expiresAt: number;
-```
-
-##### summary
-
-```ts
-summary: string;
-```
-
-##### toolId
-
-```ts
-toolId: string;
-```
-
-##### warnings?
-
-```ts
-warnings?: string[];
-```
 
 ***
 
@@ -404,7 +366,7 @@ readonly outputSchema: Schema;
 
 ```ts
 type Result<T = unknown> = object & (
-  | Interrupt & object
+  | Offer & object
   | {
   actionId: string;
   actionStatus: "completed" | "declined" | "not_executed";
@@ -488,6 +450,12 @@ Trusted per-call application state passed to tool callbacks.
 context: C;
 ```
 
+##### signal?
+
+```ts
+signal?: AbortSignal;
+```
+
 ## Functions
 
 ### createAgent()
@@ -521,12 +489,12 @@ Set `approvalTimeoutMs` in the run options to change the 15-minute approval wind
 #### Call Signature
 
 ```ts
-function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ModelOptions & ActionOptions<C, T>): Chat<C, ChatThread<C, T>>;
+function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ModelOptions & ActionOptions<C, T>): Chat<C, T>;
 ```
 
-Chat with actions. Supply storage here or on each call. Pass the displayed action ID to
+Chat with actions. Pass scoped storage on each call. Pass the displayed action ID to
 `run({ approve: id })` or `run({ reject: id })`. Use `restore(threadId)` after a lost reply.
-Set `approvalTimeoutMs` on `run` or `thread.run` to change the 15-minute approval window.
+Set `approvalTimeoutMs` on `run` to change the 15-minute approval window.
 
 ##### Type Parameters
 
@@ -543,7 +511,7 @@ Set `approvalTimeoutMs` on `run` or `thread.run` to change the 15-minute approva
 
 ##### Returns
 
-`Chat`\<`C`, `ChatThread`\<`C`, `T`\>\>
+`Chat`\<`C`, `T`\>
 
 #### Call Signature
 
@@ -552,7 +520,7 @@ function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(o
 ```
 
 Create a chat agent with a model and optional tools and reviewer.
-Use `run(question)` for one turn, `thread().run(question)` for conversation, or `handle(request)` for HTTP.
+Use `run(question)` for one turn, `run({threadId, question})` for conversation, or `handle(request)` for HTTP.
 
 ##### Type Parameters
 
@@ -581,9 +549,8 @@ Use `run(question)` for one turn, `thread().run(question)` for conversation, or 
 function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(options: Writer<I, O, C>): Action<C, I, O>;
 ```
 
-Define a change with a stable id. Direct calls execute immediately. Use agent.run for approval.
-Use `preview` for human confirmation only, or `previewInChat` when the model may see an estimate.
-Check the revision in `execute` and deduplicate writes by actionId.
+Preview changes by default. Pass scoped storage and approve or reject the displayed action ID.
+Only pass preview: false when the host authorizes immediate execution.
 
 ##### Type Parameters
 

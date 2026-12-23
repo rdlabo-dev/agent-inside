@@ -23,13 +23,10 @@ pub(super) enum Phase {
     AnswerOnly,
     Review(Value),
     Read(Value),
-    Preview {
-        call: Value,
-        quote_only: bool,
-    },
+    Preview(Value),
     Claim {
         call: Value,
-        revision: String,
+        revision: Option<String>,
         expires: u64,
     },
     Outcome,
@@ -106,13 +103,12 @@ pub(super) struct Row {
 #[derive(Deserialize)]
 pub(super) struct ActionSpec {
     pub(super) id: String,
-    pub(super) estimate: bool,
 }
 
 pub(super) struct Session {
+    pub(super) immediate: bool,
     pub(super) row: Row,
     pub(super) question: String,
-    // Each permitted action specifies whether its preview is visible in chat.
     pub(super) actions: std::collections::BTreeMap<String, ActionSpec>,
     pub(super) next_id: String,
     pub(super) approval_timeout_ms: Option<std::num::NonZeroU64>,
@@ -122,8 +118,8 @@ pub(super) struct Session {
 pub(super) struct Tool {
     pub(super) name: String,
     pub(super) description: Option<String>,
-    // Absent for a read. An action may opt into a separate chat estimate.
-    pub(super) estimate: Option<bool>,
+    #[serde(default)]
+    pub(super) action: bool,
 }
 
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]

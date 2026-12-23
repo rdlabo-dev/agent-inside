@@ -9,7 +9,7 @@
 Create a chat agent with a model, or supply actions and a version for model-free proposals.
 
 ```text
-Agent(model=None, *, reviewer=None, tools=(), storage=None, version=None, logger=None)
+Agent(model: object | None = None, *, reviewer: Any = None, tools=(), version: str | None = None, logger: logging.Logger | None = None)
 ```
 
 ### `async agent.restore`
@@ -17,7 +17,7 @@ Agent(model=None, *, reviewer=None, tools=(), storage=None, version=None, logger
 Read a saved offer or receipt without executing a tool.
 
 ```text
-agent.restore(thread_id: str, *, context: Any = None, storage=None)
+agent.restore(thread_id: str, *, context: Any = None, storage)
 ```
 
 ### `async agent.run`
@@ -25,6 +25,7 @@ agent.restore(thread_id: str, *, context: Any = None, storage=None)
 Run one turn with optional prior question and answer pairs. Pass trusted application state in context.
 
 Supply scoped storage for actions. Pass {"approve": result.action_id} or {"reject": result.action_id} for a decision.
+Pass preview=False only for host-authorized immediate changes.
 Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
 Without a model, pass a dictionary with `name` and `args` in place of the question to propose an action.
 
@@ -37,23 +38,7 @@ agent.run(question: str | dict[str, Any], *, context: Any = None, storage=None, 
 Serve an ASGI chat request using context from the host.
 
 ```text
-agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storage=None, approval_timeout_ms: int | None = None, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
-```
-
-### `agent.thread`
-
-Start a conversation or open a saved thread by ID. Without a model, an existing ID is required.
-
-```text
-agent.thread(*, id: str | None = None)
-```
-
-### `Interrupt`
-
-Show the preview to the person deciding whether to approve the change.
-
-```text
-Interrupt(preview: dict[str, Any], expires_at: int)
+agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storage=None, approval_timeout_ms: int | None = None, preview: bool = True, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
 ```
 
 ### `Result`
@@ -68,43 +53,16 @@ Result(finish_reason: str, text: str | None = None, thread_id: str | None = None
 
 ### `tool`
 
-Wrap a read or change. Direct changes execute immediately. Use Agent.run for approval.
+Wrap a read or change. Changes request approval by default. Only pass preview=False for host-authorized immediate writes.
 
 ```text
-tool(*, id=None, enabled=None, preview=None, preview_in_chat=None)
+tool(*, id=None, enabled=None, preview=None)
 ```
 
-## Threads
-
-Use the object returned by `agent.thread()`. Chat supports `run`. Actions support `resume` and `restore`.
-
-### `async thread.run`
-
-Continue the conversation with the current caller’s context.
-
-```text
-thread.run(question: str, *, context: Any = None, storage=None, **options) -> Result[T]
-```
-
-### `async thread.resume`
-
-Apply a human decision to the pending action identified by action_id.
-
-```text
-thread.resume(*, action_id: str, approved: bool, context: Any = None, storage=None) -> Result[None]
-```
-
-### `async thread.restore`
-
-Restore the saved action. Verify unknown outcomes in your service before retrying.
-
-```text
-thread.restore(*, context: Any = None, storage=None) -> Result[None]
-```
-
-## Keyword options for `agent.run` and `thread.run`
+## Keyword options for `agent.run`
 
 ```python
+preview: bool
 approval_timeout_ms: int | None
 token_budget: int | None
 on_progress: Callable[[str], None] | None
@@ -118,18 +76,18 @@ ephemeral: dict[str, Any] | None
 
 ### `create_mcp_server`
 
-Expose enabled tools to allowed hosts. Supply storage and human approval for actions.
+Expose enabled tools to allowed hosts. Call storage with the trusted caller context and require human approval for actions.
 
 ```text
-create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str], context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage=None, approve=None, logger: logging.Logger | None = None) -> Starlette
+create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str], context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Starlette
 ```
 
 ### `register_tools`
 
-Install the tool handlers on a host's server before connecting a transport.
+Install the tool handlers on a host's server before connecting a transport. For actions, storage is a factory receiving the trusted caller context.
 
 ```text
-register_tools(server: Server, *, tools, context: Callable[[Any], Any] | None = None, storage=None, approve=None, logger: logging.Logger | None = None) -> Server
+register_tools(server: Server, *, tools, context: Callable[[Any], Any] | None = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Server
 ```
 
 ## `agent_inside.providers`

@@ -36,7 +36,6 @@ Save as `chat.mjs` and run `node chat.mjs` on Node.js 24. The answer should incl
 | `model` | Use a model with tool calling. Omit it for form proposals and recovery. |
 | `tools` | A named object of tools. Supply only the operations this agent needs. |
 | `reviewer` | The chat model reviews calls by default. [Choose another model](models.md#choose-a-separate-reviewer). |
-| `storage` | Reopen conversations across requests. Actions require durable storage. |
 | `version` | Identify the stored contract. Required for actions. |
 
 <a id="async-run"></a>
@@ -57,33 +56,23 @@ A declined action can finish a turn successfully. Only `actionStatus` equal to `
 
 <a id="thread"></a>
 
-## agent.thread()
+## Follow-up questions
 
-`agent.thread()` starts a conversation. An agent without a model can only reopen a saved conversation.
-
-### async thread.run()
-
-Use the same thread for follow-up questions.
+Pass `storage` to save the conversation, including read-only turns. Use the returned ID on the next request. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
 
 ```ts
-const thread = agent.thread()
-await thread.run('Which times are available for four tonight?')
-const followUp = await thread.run('What about six?')
+const first = await agent.run('Which times are available for four tonight?', { storage })
+if (first.threadId) {
+  const next = await agent.run({ threadId: first.threadId, question: 'What about six?' }, { storage })
+  console.log(next.text)
+}
 ```
 
-The first answer should include 19:00 and 20:00. Only 20:00 fits six.
-
-### When is a thread saved?
-
-| Call | Lifetime |
-| --- | --- |
-| `agent.run` with reads only | No thread, even with storage. Pass question and answer pairs as `prior` for app history. Supplying `prior` to `thread.run` returns `thread_conflict`. |
-| `thread.run` | In memory by default. Configure storage to reopen the conversation later. |
-| `agent.run` with actions available | A new thread for a new message or form. Decisions and follow-ups reuse the saved thread. |
-
-Reopen with `agent.thread({ id })`. Scope storage to the authenticated owner and resource. Rebuild authorized tools and context for each request. An interrupted model call cannot resume midway.
+For a single read-only turn, omit `storage`. If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `threadId` reads its own history and cannot accept `prior`.
 
 ## Approval and recovery
+
+If you assemble tools at runtime and the registry can include actions, set `version` and pass scoped storage. The same agent can accept decisions and restore offers. A worker with no actions rejects both operations before opening storage.
 
 For [actions](approval.md#define-an-action), pass authorized context and storage on each request. Display the complete preview, then send the explicit decision with the ID the person saw. After a lost reply, read the latest saved state with `agent.restore`.
 
@@ -104,6 +93,6 @@ If the outcome is uncertain, [verify the original receipt](../guides/recovery.md
 
 ## async agent.handle()
 
-`return agent.handle(request, { context })` serves a Fetch request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Without a model, the endpoint can resume or restore saved actions. Questions return `thread_conflict` (HTTP 409 for JSON).
+`return agent.handle(request, { context, storage })` serves a Fetch request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Without a model, the endpoint can accept decisions or restore saved actions. Questions return `thread_conflict` (HTTP 409 for JSON).
 
 [TypeScript reference](../reference/@agent-inside.core.md#createagent) · [Context and history](../guides/context.md) · [Files and typed replies](inputs.md)

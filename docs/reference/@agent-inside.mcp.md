@@ -14,12 +14,22 @@
 function createMcpServer<C extends object = object>(options: object & (
   | {
   approve?: undefined;
+  preview?: boolean;
   storage?: undefined;
   tools: Record<string, Read<C>>;
 }
   | {
-  approve: (offer: Interrupt & object) => Promise<boolean>;
-  storage: ThreadStorage;
+  approve?: undefined;
+  preview: false;
+  storage: (context: C) => ThreadStorage;
+  tools: Record<string,
+     | Read<C>
+    | Action<C>>;
+}
+  | {
+  approve: (offer: object & Offer & object & object) => Promise<boolean>;
+  preview?: true;
+  storage: (context: C) => ThreadStorage;
   tools: Record<string,
      | Read<C>
     | Action<C>>;
@@ -27,7 +37,7 @@ function createMcpServer<C extends object = object>(options: object & (
 ```
 
 Pass a server name, version and tools. Call `handle(request, { context })` with the authenticated caller.
-For actions, provide durable storage and an approval callback that obtains a human decision.
+Actions call `storage(context)` for each invocation and use host approval by default. Pass preview: false only for immediate changes.
 
 #### Type Parameters
 
@@ -39,14 +49,14 @@ For actions, provide durable storage and an approval callback that obtains a hum
 
 | Parameter | Type |
 | ------ | ------ |
-| `options` | `object` & ( \| \{ `approve?`: `undefined`; `storage?`: `undefined`; `tools`: `Record`\<`string`, [`Read`](@agent-inside.core.md#read)\<`C`\>\>; \} \| \{ `approve`: (`offer`: [`Interrupt`](@agent-inside.core.md#interrupt) & `object`) => `Promise`\<`boolean`\>; `storage`: [`ThreadStorage`](@agent-inside.core.md#threadstorage); `tools`: `Record`\<`string`, \| [`Read`](@agent-inside.core.md#read)\<`C`\> \| [`Action`](@agent-inside.core.md#action)\<`C`\>\>; \}) |
+| `options` | `object` & ( \| \{ `approve?`: `undefined`; `preview?`: `boolean`; `storage?`: `undefined`; `tools`: `Record`\<`string`, [`Read`](@agent-inside.core.md#read)\<`C`\>\>; \} \| \{ `approve?`: `undefined`; `preview`: `false`; `storage`: (`context`: `C`) => [`ThreadStorage`](@agent-inside.core.md#threadstorage); `tools`: `Record`\<`string`, \| [`Read`](@agent-inside.core.md#read)\<`C`\> \| [`Action`](@agent-inside.core.md#action)\<`C`\>\>; \} \| \{ `approve`: (`offer`: `object` & `Offer` & `object` & `object`) => `Promise`\<`boolean`\>; `preview?`: `true`; `storage`: (`context`: `C`) => [`ThreadStorage`](@agent-inside.core.md#threadstorage); `tools`: `Record`\<`string`, \| [`Read`](@agent-inside.core.md#read)\<`C`\> \| [`Action`](@agent-inside.core.md#action)\<`C`\>\>; \}) |
 
 #### Returns
 
 ##### handle()
 
 ```ts
-handle(request: Request, ...__namedParameters: Access<C>): Promise<Response>;
+handle(request: Request, ...__namedParameters: Access<C, object>): Promise<Response>;
 ```
 
 ###### Parameters
@@ -54,7 +64,7 @@ handle(request: Request, ...__namedParameters: Access<C>): Promise<Response>;
 | Parameter | Type |
 | ------ | ------ |
 | `request` | `Request` |
-| ...`__namedParameters` | [`Access`](@agent-inside.core.md#access)\<`C`\> |
+| ...`__namedParameters` | [`Access`](@agent-inside.core.md#access)\<`C`, `object`\> |
 
 ###### Returns
 
@@ -63,7 +73,7 @@ handle(request: Request, ...__namedParameters: Access<C>): Promise<Response>;
 ##### register()
 
 ```ts
-register(server: McpServer, ...__namedParameters: Access<C>): McpServer;
+register(server: McpServer, ...__namedParameters: Access<C, object>): McpServer;
 ```
 
 Bind a caller-scoped server before it connects to its transport.
@@ -73,7 +83,7 @@ Bind a caller-scoped server before it connects to its transport.
 | Parameter | Type |
 | ------ | ------ |
 | `server` | `McpServer` |
-| ...`__namedParameters` | [`Access`](@agent-inside.core.md#access)\<`C`\> |
+| ...`__namedParameters` | [`Access`](@agent-inside.core.md#access)\<`C`, `object`\> |
 
 ###### Returns
 

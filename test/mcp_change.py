@@ -37,12 +37,12 @@ async def main():
     revision = 1
 
     @asynccontextmanager
-    async def storage(key):
+    async def storage(key, records=rows):
         async def load():
-            return rows.get(key)
+            return records.get(key)
 
         async def save(data):
-            rows[key] = data
+            records[key] = data
 
         yield SimpleNamespace(load=load, save=save)
 
@@ -58,23 +58,43 @@ async def main():
 
     guest = SimpleNamespace(can_change=True, current=lambda: (revision, 2), change=change)
 
-    def approve(*, thread_id, action_id, interrupt, context):
+    def approve(*, offer, context):
         nonlocal revision
-        assert action_id
-        displayed.append(action_id)
-        calls.append(thread_id)
-        assert context is guest and interrupt.preview["changes"]["guests"]["after"] == 4
+        assert offer.finish_reason == "pending" and offer.tool_id == "booking.update"
+        assert offer.summary and offer.expires_at and offer.action_id and offer.thread_id
+        assert not hasattr(offer, "interrupt") and not hasattr(offer, "revision")
+        displayed.append(offer.action_id)
+        calls.append(offer.thread_id)
+        assert context is caller and offer.changes["guests"]["after"] == 4
         if mode == "changed":
             revision += 1
         if mode == "revoked":
             guest.can_change = False
         return mode != "decline"
 
+    other_rows = {}
+    other = SimpleNamespace(can_change=True, current=guest.current)
+    caller = guest
+
     def context(request):
         assert request.user.access_token.subject == "guest"
-        return guest
+        return caller
 
-    options = dict(tools=booking_tools, storage=storage, version="1")
+    def scoped_storage(host):
+        if host is other:
+            return lambda key: storage(key, other_rows)
+        assert host is guest
+        return storage
+
+    try:
+        create_mcp_server(
+            "venue", tools=booking_tools, version="1", storage={}, approve=approve, allowed_hosts=["demo.test"]
+        )
+    except TypeError as error:
+        assert "storage" in str(error)
+    else:
+        raise AssertionError("Invalid storage accepted at registration")
+    options = dict(tools=booking_tools, storage=scoped_storage, version="1")
     logs = []
 
     class Capture(logging.Handler):
@@ -110,6 +130,7 @@ async def main():
         http.headers["authorization"] = "Bearer   valid"
         async with Client(streamable_http_client(resource, http_client=http), mode="2026-07-28") as client:
             assert (await client.call_tool("update", {"guests": 4, "approved": True})).is_error
+            assert (await client.call_tool("update", {"guests": 4, "preview": False})).is_error
             assert not calls
             for mode in ("decline", "changed", "revoked", "approve", "lost"):
                 guest.can_change = True
@@ -118,7 +139,10 @@ async def main():
                 prior_writes = len(writes)
                 result = await client.call_tool("update", {"guests": 4})
                 assert len(calls) == before + 1
-                assert [e["operation"] for e in logs if e["event"] == "turn"] == ["propose", "resume"]
+                assert [e["operation"] for e in logs if e["event"] == "turn"] == [
+                    "propose",
+                    "reject" if mode == "decline" else "approve",
+                ]
                 assert sum(e["event"] == "execute" for e in logs) == int(mode in ("approve", "lost"))
                 assert logs[-1].get("actionStatus") == {"approve": "completed", "decline": "declined"}.get(mode)
                 if mode == "changed":
@@ -136,18 +160,37 @@ async def main():
                 assert "secret" not in str(result) and displayed[-1] not in str(result)
                 assert len(writes) - prior_writes == int(mode in ("approve", "lost"))
                 if mode in ("lost", "changed"):
-                    wrong = Agent(**{**options, "version": "2"}).thread(id=calls[-1])
-                    assert (await wrong.restore(context=guest)).finish_reason == "thread_conflict"
-                    thread = Agent(**options).thread(id=calls[-1])
-                    restored = await thread.restore(context=guest)
+                    wrong = Agent(tools=booking_tools, version="2")
+                    assert (
+                        await wrong.restore(calls[-1], context=guest, storage=storage)
+                    ).finish_reason == "thread_conflict"
+                    thread = Agent(tools=booking_tools, version="1")
+                    restored = await thread.restore(calls[-1], context=guest, storage=storage)
                     if mode == "lost":
                         assert restored.finish_reason == "outcome_unknown" and restored.action_status is None
                     else:
                         assert restored.finish_reason == "pending" and restored.action_id != displayed[-1]
                         displayed.append(restored.action_id)
-                        confirmed = await thread.resume(action_id=restored.action_id, approved=True, context=guest)
+                        confirmed = await thread.run({"approve": restored.action_id}, context=guest, storage=storage)
                         assert confirmed.action_status == "completed" and writes == [restored.action_id]
             assert len(writes) == 3
+            caller = other
+            mode = "decline"
+            result = await client.call_tool("update", {"guests": 4})
+            assert result.structured_content["status"] == "declined"
+            assert calls[-1] in other_rows and calls[-1] not in rows
+            assert (await thread.restore(calls[-1], context=guest, storage=storage)).finish_reason == "thread_conflict"
+
+    mode = "immediate"
+    guest.approval = SimpleNamespace(revision=str(revision), action_id=displayed[-1])
+    app = create_mcp_server("venue", **options, preview=False, context=lambda _: guest, allowed_hosts=["demo.test"])
+    async with app.router.lifespan_context(app), httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
+        async with Client(
+            streamable_http_client("https://demo.test/mcp", http_client=http), mode="2026-07-28"
+        ) as client:
+            result = await client.call_tool("update", {"guests": 4})
+            assert result.structured_content["status"] == "completed"
+            assert len(writes) == 4
 
 
 asyncio.run(main())

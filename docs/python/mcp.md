@@ -83,22 +83,30 @@ from agent_inside.mcp import register_tools
 register_tools(server, tools=[tables])
 ```
 
-Pass a low-level SDK `Server`. For private tools, supply `context=resolve_guest`. The context callback may receive no request on a local transport. Registration installs the list and call handlers and rejects a server that already handles tools. For actions, supply `storage` and `approve` and use the contract version as the server version.
+Pass a low-level SDK `Server`. For private tools, supply `context=resolve_guest`. The context callback may receive no request on a local transport. Registration installs the list and call handlers and rejects a server that already handles tools. For actions, supply a caller-scoped storage factory and `approve` and use the contract version as the server version.
 
 For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the SDK looks up the schema among the caller's visible tools.
 
 ## Approve a change in the host
 
-Use the same [booking tools](approval.md#define-an-action), storage and version for MCP and recovery. Have the confirmation UI record the thread and action IDs before it waits for the authenticated user.
+Use the same [booking tools](approval.md#define-an-action), scoped storage and version for MCP and recovery. Have the confirmation UI record the thread and action IDs before it waits for the authenticated user. `storage_for(context)` is the app adapter scoped to the authenticated owner and resource.
 
 ```python
-async def approve(*, thread_id, action_id, interrupt, context):
-    return await confirm_in_app(context, thread_id, action_id, interrupt)
+async def approve(*, offer, context):
+    return await confirm_in_app(context, offer.thread_id, offer.action_id, offer)
 
-options = dict(tools=booking_tools, storage=storage, version="booking-v1")
-app = create_mcp_server("venue", **options,
-    approve=approve, context=authenticated_guest, allowed_hosts=["example.org"])
+options = dict(tools=booking_tools, version="booking-v1")
+app = create_mcp_server(
+    "venue",
+    **options,
+    storage=storage_for,
+    approve=approve,
+    context=authenticated_guest,
+    allowed_hosts=["example.org"],
+)
 ```
+
+For a server where every exposed change can run immediately, set `preview=False` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
 
 If the terms change during approval, MCP asks the user to review the updated terms in the app.
 The original decision cannot authorize the new offer. The SDK calls the approval callback only once per request.
@@ -107,13 +115,13 @@ using its new action ID. Do not repeat `tools/call`.
 
 ### Recover a lost reply
 
-After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
+Scope the MCP server’s storage to the authenticated owner and resource. Use the same scope for recovery. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
 
 ```python
 from agent_inside import Agent
 
 actions = Agent(**options)
-result = await actions.restore(thread_id, context=context)
+result = await actions.restore(thread_id, context=context, storage=storage_for(context))
 ```
 
 If the offer is pending, show it again. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).

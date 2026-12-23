@@ -4,14 +4,16 @@
 
 | How you call the action | What happens |
 | --- | --- |
-| Direct call | The handler runs immediately. Your app collects any required approval first. |
-| Form, chat or MCP | The SDK saves an offer and checks its terms again when the guest approves it. |
+| Function, form, chat or MCP | By default the SDK saves an offer and checks its terms again when the guest approves it. |
+| Host sets `preview: false` or `preview=False` | The handler runs without an offer, approved revision or approval ID. The host is responsible for confirmation and duplicate prevention. |
+
+Set this option only in trusted app code. Never copy it from a request body or model output. It applies to every action available in that run or MCP registration. Keep checks on identity, permissions and mutable business conditions in the write transaction.
 
 Use [TypeScript](../typescript/approval.md#request-approval-from-a-form) or [Python](../python/approval.md#request-approval-from-a-form) to request approval from an existing form without a model.
 
 ## Thread approval
 
-A guest has a booking for two.
+A guest has a booking for two. A price lookup answers the first question. The action uses the same pricing rules to prepare the offer.
 
 | What happens | What the guest sees | Saved party size |
 | --- | --- | --- |
@@ -29,9 +31,7 @@ Use the thread ID to reopen the conversation. Submit the decision with the actio
 
 ### Upgrading existing integrations
 
-New action IDs are opaque strings (currently 76 characters) containing the thread ID. Use text columns for idempotency keys and receipts, check downstream length limits and keep IDs out of logs. A thread ID or action ID grants no access. Scope storage to the authenticated owner and resource before loading a row. Pass it on each request, or configure it once for an agent dedicated to that scope. Supplying both fails.
-
-Existing `thread.resume` and `thread.restore` calls still work. Use the explicit thread and action ID pair to finish older UUID offers. Upgrade all readers before issuing new IDs to [HTTP clients](http.md).
+New action IDs are opaque strings (currently 76 characters) containing the thread ID. Use text columns for idempotency keys and receipts, check downstream length limits and keep IDs out of logs. A thread ID or action ID grants no access. Scope storage to the authenticated owner and resource before loading a row. Pass scoped storage on each request. For MCP actions, configure a factory that derives storage from the trusted caller context. Using one unscoped store across users can expose history and approvals.
 
 <a id="when-a-request-is-conditional"></a>
 <a id="when-the-price-changes"></a>

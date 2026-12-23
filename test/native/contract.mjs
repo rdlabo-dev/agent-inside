@@ -3,14 +3,14 @@ import { execFileSync } from 'node:child_process';
 import { loadTurn } from '../../sdk/typescript/core/dist/turn.js';
 
 const Turn = loadTurn();
-const tools = [{ name: 'book', description: '予約 🪑', estimate: true }];
+const tools = [{ name: 'book', description: '予約 🪑', action: true }, { name: 'preview_book' }];
 const factsJSON = JSON.stringify(tools);
 const catalog = JSON.parse(Turn.catalog(factsJSON));
 assert.deepEqual(
   catalog.map(t => t.name),
   ['book', 'preview_book'],
 );
-assert.deepEqual(catalog[1].outputSchema.required, ['summary', 'changes']);
+assert.ok(catalog[0].description.includes(tools[0].description));
 assert.equal(Turn.catalog(JSON.stringify([...tools, { name: 'preview_book' }])), undefined);
 assert.equal(Turn.usage(2, 3), 5);
 assert.equal(Turn.usage(undefined, 1), undefined);
@@ -42,13 +42,13 @@ function replay(...facts) {
 }
 
 const open = {
-  id: 't',
+  id: crypto.randomUUID(),
   fresh: true,
   version: '1',
-  nextId: 'a',
+  nextId: crypto.randomUUID(),
   question: '変更 🪑',
   tools: ['book'],
-  actions: { book: { id: 'booking.update', estimate: false } },
+  actions: { book: { id: 'booking.update' } },
   op: 'run',
   now: 10,
 };
@@ -57,21 +57,21 @@ const quote = { terms: { revision: 'r', summary: '変更 🪑', changes: { seats
 const [, review, preview, offer] = replay(open, { calls: [call] }, 'accept', quote);
 assert.deepEqual(review.proposal, call);
 assert.deepEqual(preview.preview, call);
-assert.equal(offer.interrupt.summary, quote.terms.summary);
-const resume = {
+assert.equal(offer.pending.summary, quote.terms.summary);
+const approval = {
   ...open,
   fresh: false,
   saved: offer.save,
-  op: 'resume',
-  nextId: 'b',
-  decision: { approved: true, actionId: offer.actionId },
+  op: 'approve',
+  nextId: crypto.randomUUID(),
+  actionId: offer.actionId,
   now: 11,
 };
-const [, claim, execute] = replay(resume, quote, { saved: true, now: 12 });
+const [, claim, execute] = replay(approval, quote, { saved: true, now: 12 });
 assert.ok(claim.claim && claim.save && !claim.execute);
 assert.deepEqual(execute.execute, call);
-assert.equal(replay(resume, quote, { saved: false, now: 12 }).at(-1).stop, 'thread_conflict');
-const retry = { ...resume, saved: claim.save };
+assert.equal(replay(approval, quote, { saved: false, now: 12 }).at(-1).stop, 'thread_conflict');
+const retry = { ...approval, saved: claim.save };
 assert.deepEqual(replay(retry), [{ stop: 'thread_conflict' }]);
 assert.deepEqual(replay({ ...retry, op: 'restore' }), [{ stop: 'outcome_unknown' }]);
 
@@ -79,11 +79,7 @@ const estimate = { name: 'preview_book', args: call.args };
 const withEstimate = {
   ...open,
   tools: ['book', 'preview_book'],
-  actions: { book: { id: 'booking.update', estimate: true } },
 };
-const [, estimateReview] = replay(withEstimate, { calls: [{ name: estimate.name, args: {} }] });
-assert.ok(estimateReview.criteria.arguments);
-assert.ok(!estimateReview.sources);
 const [, , , evidence] = replay(
   {
     open: withEstimate,
@@ -91,11 +87,11 @@ const [, , , evidence] = replay(
   },
   { calls: [estimate] },
   'accept',
-  quote,
+  { result: { price: 42 } },
 );
 assert.deepEqual(evidence.history, [
   { user: 'Q', assistant: 'A' },
-  { call: estimate, result: { summary: quote.terms.summary, changes: quote.terms.changes } },
+  { call: estimate, result: { price: 42 } },
 ]);
 assert.ok(evidence.screen.includes('guests'));
 

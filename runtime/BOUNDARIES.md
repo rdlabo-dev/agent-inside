@@ -3,11 +3,9 @@
 When a new binding would have to repeat a decision, first check whether
 the shared runtime can make it from facts the host already has.
 
-- At registration, pass names, descriptions and the optional estimate flag
-  to `Turn.catalog`. A missing flag means read, false means an approval-only
-  action, true also exposes a chat estimate. Bind each entry to its source.
-  Only render authorized entries. Use the estimate's output shape when
-  supplied, otherwise the host's serialization schema.
+- At registration, pass names, descriptions and the action flag to
+  `Turn.catalog`. Only render authorized entries. Estimates are ordinary
+  reads with their own output schema and access policy.
 - `Turn.step` consumes JSON facts and selects the next operation. The runtime
   orders prior dialogue before read evidence and selects the proposal to
   review. Render the current question between dialogue and reads. Send
@@ -16,8 +14,7 @@ the shared runtime can make it from facts the host already has.
   Never persist screen data as dialogue.
 - For a decision, use `Turn.action_thread` to locate the saved row in
   storage scoped by the host to the authenticated owner and resource.
-  Rust checks the full offer ID under the lock. Legacy UUID offers need
-  an explicit thread ID. Restore by thread ID without dispatching a write.
+  Rust checks the full offer ID under the lock. Restore by thread ID without dispatching a write.
 - For chat HTTP, cap incoming chunks at `Turn.body_limit()` in total. Pass
   the body bytes to `Turn.chat_request` before starting SSE or accessing a
   thread. Include model, storage and action availability. Rust validates the
@@ -35,7 +32,7 @@ the shared runtime can make it from facts the host already has.
   `token_budget` if a configured budget is spent or usage is unknown. Human
   decisions and restores do not consume inference budget.
 - Each authorized action in the opening request maps its registered name to
-  `{id, estimate}`. Pending and claimed actions require the same name and
+  `{id}`. Pending and claimed actions require the same name and
   tool ID at recovery. The host owns consent.
 - The host may send `approvalTimeoutMs` on `run` or `propose`. Rust sets
   the deadline when it issues an offer. A replacement offer inherits the

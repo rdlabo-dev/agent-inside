@@ -149,7 +149,7 @@ flowchart TD
     Model -->|Reply| Reply[Validate and reply]
     Model -->|Tool call| Review[Validate arguments and review]
     Review -->|Rejected| Model
-    Review -->|Read or estimate| Read[Run tool and add evidence] --> Model
+    Review -->|Read| Read[Run tool and add evidence] --> Model
     Review -->|Change| Offer[Show a new preview for approval]
     Offer -->|Approved| Check{Terms unchanged?}
     Check -->|No| Offer

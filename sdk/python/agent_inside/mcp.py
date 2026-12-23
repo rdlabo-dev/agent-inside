@@ -11,10 +11,10 @@ from mcp.shared.inbound import find_invalid_x_mcp_header, x_mcp_header_map
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.applications import Starlette
 
-from . import Agent, Interrupt
+from . import Agent
 from ._callbacks import resolve
 from ._log import observe
-from ._types import _Approve, _Storage, _Tools
+from ._types import _Approve, _ScopedStorage, _Tools
 
 
 class _BearerVerifier:
@@ -38,11 +38,12 @@ def create_mcp_server(
     context: Callable[[Any], Any] | None = None,
     auth: Any = None,
     token_verifier: Any = None,
-    storage: _Storage | None = None,
+    storage: _ScopedStorage | None = None,
     approve: _Approve | None = None,
+    preview: bool = True,
     logger: logging.Logger | None = None,
 ) -> Starlette:
-    """Expose enabled tools to allowed hosts. Supply storage and human approval for actions."""
+    """Expose enabled tools to allowed hosts. Call storage with the trusted caller context and require human approval for actions."""
     if auth is not None or token_verifier is not None:
         if auth is None or token_verifier is None or not auth.resource_server_url or not auth.validate_token_resource:
             raise ValueError("OAuth needs a verifier and resource validation")
@@ -52,7 +53,9 @@ def create_mcp_server(
         ):
             raise ValueError("Expected HTTPS OAuth URLs")
     server = Server(name, version=version)
-    register_tools(server, tools=tools, context=context, storage=storage, approve=approve, logger=logger)
+    register_tools(
+        server, tools=tools, context=context, storage=storage, approve=approve, preview=preview, logger=logger
+    )
     return server.streamable_http_app(
         streamable_http_path=(auth.resource_server_url.path or "/") if auth else "/mcp",
         auth=auth,
@@ -69,20 +72,25 @@ def register_tools(
     *,
     tools: _Tools,
     context: Callable[[Any], Any] | None = None,
-    storage: _Storage | None = None,
+    storage: _ScopedStorage | None = None,
     approve: _Approve | None = None,
+    preview: bool = True,
     logger: logging.Logger | None = None,
 ) -> Server:
-    """Install the tool handlers on a host's server before connecting a transport."""
+    """Install the tool handlers on a host's server before connecting a transport. For actions, storage is a factory receiving the trusted caller context."""
     if any(server.get_request_handler(method) is not None for method in ("tools/list", "tools/call")):
         raise ValueError("Server already handles tools")
     catalog = {fn.__name__: fn for fn in tools}
     if len(catalog) != len(tools):
         raise ValueError("Duplicate tool name")
     actions = {key for key, fn in catalog.items() if hasattr(fn, "_prepare")}
-    if actions and (not callable(approve) or storage is None):
+    if type(preview) is not bool or (not preview and approve is not None):
+        raise ValueError("Expected boolean preview and approval only for previews")
+    if storage is not None and not callable(storage):
+        raise TypeError("Expected an MCP storage factory")
+    if actions and ((preview and not callable(approve)) or storage is None):
         raise ValueError("MCP actions need storage and host approval")
-    agent = Agent(tools=tools, storage=storage, version=server.version, logger=logger) if actions else None
+    agent = Agent(tools=tools, version=server.version, logger=logger) if actions else None
     if not agent:
         ids = [fn.id for fn in tools if fn.id is not None]
         if len(set(ids)) != len(ids):
@@ -158,35 +166,34 @@ def register_tools(
             raise MCPError(types.INVALID_PARAMS, "Unknown tool")
         try:
             if params.name in actions:
-                offer = await agent.run({"name": params.name, "args": params.arguments or {}}, context=host)
-                if offer.finish_reason != "pending" or not offer.thread_id:
-                    raise ValueError("Missing approval")
-                thread = agent.thread(id=offer.thread_id)
-                action_id = offer.action_id
-                terms = dict(toolId=offer.tool_id, summary=offer.summary, changes=offer.changes)
-                if offer.warnings is not None:
-                    terms["warnings"] = offer.warnings
-                approved = await resolve(
-                    approve(
-                        thread_id=thread.id,
-                        action_id=action_id,
-                        interrupt=Interrupt(terms, offer.expires_at),
-                        context=host,
-                    )
+                scoped_storage = storage(host)
+                outcome = await agent.run(
+                    {"name": params.name, "args": params.arguments or {}},
+                    context=host,
+                    storage=scoped_storage,
+                    preview=preview,
                 )
-                if type(approved) is not bool:
-                    raise TypeError("Expected a host decision")
-                outcome = await thread.resume(action_id=action_id, approved=approved, context=host)
-                if outcome.finish_reason == "pending":
-                    return types.CallToolResult(
-                        is_error=True,
-                        content=[
-                            types.TextContent(
-                                type="text",
-                                text="The terms changed. Review the updated terms in the app. Do not retry.",
-                            )
-                        ],
+                if preview:
+                    offer = outcome
+                    if offer.finish_reason != "pending" or not offer.thread_id:
+                        raise ValueError("Missing approval")
+                    action_id = offer.action_id
+                    approved = await resolve(approve(offer=offer, context=host))
+                    if type(approved) is not bool:
+                        raise TypeError("Expected a host decision")
+                    outcome = await agent.run(
+                        {"approve" if approved else "reject": action_id}, context=host, storage=scoped_storage
                     )
+                    if outcome.finish_reason == "pending":
+                        return types.CallToolResult(
+                            is_error=True,
+                            content=[
+                                types.TextContent(
+                                    type="text",
+                                    text="The terms changed. Review the updated terms in the app. Do not retry.",
+                                )
+                            ],
+                        )
                 if not outcome.action_status:
                     raise ValueError("Check the original thread")
                 result = {"status": outcome.action_status, "text": outcome.text}
