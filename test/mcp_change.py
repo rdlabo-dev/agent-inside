@@ -171,8 +171,8 @@ async def main():
             mode = "decline"
             result = await client.call_tool("update", {"guests": 4})
             assert result.structured_content["status"] == "declined"
-            assert await other_storage.load(calls[-1])
-            assert await storage.load(calls[-1]) is None
+            assert await other_storage.load("agent-inside:" + calls[-1])
+            assert await storage.load("agent-inside:" + calls[-1]) is None
             with TestCase().assertRaises(RuntimeError):
                 await update.restore(calls[-1], version="1", context=guest, storage=storage)
 

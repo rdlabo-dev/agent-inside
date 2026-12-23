@@ -34,7 +34,29 @@ assert.deepEqual(order, ['start', 'other', 'next']);
 assert.deepEqual(await agent.run('Private question'), { status: 'completed', output: 'How many guests?' });
 const [first, other] = await Promise.all([agent.run('Table', a), agent.run('Birthday', b)]);
 const { threadId } = first;
-assert.equal(typeof (await a.storage.load(threadId)), 'string');
+assert.equal(typeof (await a.storage.load('agent-inside:' + threadId)), 'string');
+for (const prefix of ['restaurant', '']) {
+  const keys = [];
+  let snapshot;
+  const storage = {
+    prefix,
+    withLock(key, work) {
+      keys.push(key);
+      return work();
+    },
+    async load(key) {
+      keys.push(key);
+    },
+    async save(key, value) {
+      keys.push(key);
+      snapshot = value;
+    },
+  };
+  const saved = await agent.run('Table', { storage });
+  const key = prefix ? prefix + ':' + saved.threadId : saved.threadId;
+  assert.deepEqual(keys, [key, key, key]);
+  assert.equal(JSON.parse(snapshot).id, saved.threadId);
+}
 const calls = model.doGenerateCalls.length;
 await assert.rejects(agent.run({ threadId, question: 'Four' }, a), TypeError);
 await assert.rejects(agent.run('Four', Object.assign(Object.create({ threadId }), a)), TypeError);

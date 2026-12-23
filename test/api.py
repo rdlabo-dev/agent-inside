@@ -12,6 +12,8 @@ effects = []
 
 
 class Account:
+    prefix = ""
+
     def __init__(self, rows):
         self.rows = rows
 

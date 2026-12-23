@@ -343,7 +343,7 @@ for (const during of ['load', 'claim', 'execute']) {
   const result = await recovery.restore(threadId, { storage });
   assert.equal(result.status, 'outcome_unknown');
   await assert.rejects(recovery.run({ actionId: lostId, action: 'approve', storage }), Error);
-  assert.ok(!rows.get(threadId).includes('Lost reply'));
+  assert.ok(!rows.get('agent-inside:' + threadId).includes('Lost reply'));
   assert.equal(attempts, 1);
 }
 
@@ -464,10 +464,10 @@ for (const selected of [true, false]) {
 // The previous SDK stored a bare UUID as the pending action ID.
 {
   const old = await agent.run('Reserve five', { storage });
-  const row = JSON.parse(rows.get(old.threadId));
+  const row = JSON.parse(rows.get('agent-inside:' + old.threadId));
   const legacyId = crypto.randomUUID();
   row.action.id = legacyId;
-  rows.set(old.threadId, JSON.stringify(row));
+  rows.set('agent-inside:' + old.threadId, JSON.stringify(row));
   const before = writes.length;
   await assert.rejects(agent.restore(old.threadId, { storage }), Error);
   await assert.rejects(agent.run({ actionId: legacyId, action: 'approve', storage }), TypeError);

@@ -65,7 +65,8 @@ For outcome_unknown, verify the original operation with the service before retry
 
 ### `ThreadStorage`
 
-Store opaque thread snapshots under IDs scoped to the authorized caller.
+Store opaque thread snapshots scoped to the authorized caller.
+An optional string attribute prefix defaults to agent-inside. Set it to "" for raw IDs.
 
 
 ### `storage.with_lock`

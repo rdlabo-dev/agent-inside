@@ -8,6 +8,7 @@ const session = new AsyncLocalStorage<Client>();
 // Each save commits before returning, even if a later step fails.
 export function postgres(connectionString: string, owner: string): ThreadStorage {
   return {
+    prefix: '', // The dedicated table uses a UUID column.
     async withLock(id, work) {
       const client = new Client({ connectionString, connectionTimeoutMillis: 5000, lock_timeout: 10000 });
       client.on('error', error => console.error('Thread connection lost', error.message));

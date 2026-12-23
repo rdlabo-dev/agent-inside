@@ -1,4 +1,5 @@
 import asyncio
+import json
 from types import SimpleNamespace
 from unittest import TestCase
 
@@ -34,8 +35,33 @@ async def check_lock(storage):
     assert order == ["other", "next"]
 
 
+async def check_prefix(agent, prefix):
+    keys = []
+
+    class Store:
+        def with_lock(self, key):
+            keys.append(key)
+            return asyncio.Lock()
+
+        async def load(self, key):
+            keys.append(key)
+
+        async def save(self, key, value):
+            keys.append(key)
+            self.snapshot = value
+
+    store = Store()
+    store.prefix = prefix
+    saved = await agent.run("Table", storage=store)
+    key = f"{prefix}:{saved.thread_id}" if prefix else saved.thread_id
+    assert keys == [key, key, key]
+    assert json.loads(store.snapshot)["id"] == saved.thread_id
+
+
 async def main():
     agent = Agent(chat(create, model="offline"))
+    await check_prefix(agent, "restaurant")
+    await check_prefix(agent, "")
     a, b = memory_storage(), memory_storage()
     await asyncio.wait_for(check_lock(a), timeout=3)
     reply = await agent.run("Private question")
@@ -46,11 +72,11 @@ async def main():
     assert seeded.output == "Earlier/Private"
     follow_up = await agent.run("Four", thread_id=seeded.thread_id, storage=a)
     assert follow_up.output == "Table/Earlier/Private"
-    assert isinstance(await a.load(first.thread_id), str)
-    await a.save(seeded.thread_id, "")
+    assert isinstance(await a.load("agent-inside:" + first.thread_id), str)
+    await a.save("agent-inside:" + seeded.thread_id, "")
     with TestCase().assertRaises(ValueError):
         await agent.run("Again", thread_id=seeded.thread_id, storage=a)
-    assert await a.load(seeded.thread_id) == ""
+    assert await a.load("agent-inside:" + seeded.thread_id) == ""
     with TestCase().assertRaises(AgentError) as conflict:
         await agent.run("Four", thread_id=first.thread_id, storage=b)
     assert conflict.exception.reason == "thread_conflict"

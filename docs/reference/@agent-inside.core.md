@@ -59,6 +59,16 @@ readonly reason: "error" | "thread_conflict" | "max_steps" | "limit";
 
 Store opaque thread snapshots under IDs scoped to the authorized caller.
 
+#### Properties
+
+##### prefix?
+
+```ts
+prefix?: string;
+```
+
+Key prefix without the separator. Defaults to agent-inside. Use an empty string for raw IDs.
+
 #### Methods
 
 ##### load()

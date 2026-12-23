@@ -524,8 +524,13 @@ class Agent:
             return await self._protected(thread_id, operation, context, storage, **controls)
         if thread_id is not None and (not isinstance(thread_id, str) or not thread_id.strip()):
             raise ValueError("Cannot reopen thread")
-        key = str(uuid4()) if thread_id is None else thread_id
         fresh = thread_id is None
+        if fresh:
+            thread_id = str(uuid4())
+        prefix = getattr(storage, "prefix", "agent-inside")
+        if not isinstance(prefix, str):
+            raise TypeError("Expected a string storage prefix")
+        key = f"{prefix}:{thread_id}" if prefix else thread_id
         async with storage.with_lock(key):
             data = await storage.load(key)
             saved = None if data is None else json.loads(data)
@@ -549,13 +554,13 @@ class Agent:
                 "version": self.version,
                 "now": now(),
                 "nextId": str(uuid4()),
-                "id": key,
+                "id": thread_id,
                 "saved": saved,
                 "fresh": fresh,
                 "tools": names,
             }
             result = await self._drive(operation.get("question"), context, opening, save, **controls)
-            return replace(result, thread_id=key) if isinstance(result, _Result) and not fresh else result
+            return replace(result, thread_id=thread_id) if isinstance(result, _Result) and not fresh else result
 
     async def _protected(self, thread_id, operation, context, storage, **controls):
         # Deliver cancellation requested by a synchronous approval callback before dispatch.

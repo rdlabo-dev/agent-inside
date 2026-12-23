@@ -77,6 +77,10 @@ For approvals that must survive restarts or span workers, implement `ThreadStora
 | `await load(thread_id)` | `str` or `None` | Read the saved snapshot or indicate a new thread. |
 | `await save(thread_id, data)` | `None` | Commit the snapshot string before returning. |
 
+The SDK passes the same storage key to all three methods. The default is `agent-inside:<threadId>`. Set the optional `prefix` on your storage object to `"restaurant"` for `restaurant:<threadId>` or use `prefix = ""` for raw IDs. The public thread and action IDs stay unchanged. A prefix does not authorize access.
+
+When upgrading a store keyed by raw IDs, use `prefix = ""` or migrate the keys before switching workers. There is no fallback lookup. Keep every worker on the same prefix so they lock the same row.
+
 Here `db` is your app's database adapter, scoped to the guest and booking. Its lock yields a connection. A `ContextVar` keeps the connection local to the task so concurrent threads can share the adapter safely.
 
 ```python

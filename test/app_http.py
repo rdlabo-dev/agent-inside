@@ -173,7 +173,7 @@ async def main():
     await post({"actionId": offer["actionId"], "action": "approve"}, 500)
     result = await post({"threadId": key, "restore": True})
     assert result["status"] == "outcome_unknown" and "actionStatus" not in result
-    assert "Lost reply" not in rows[key]
+    assert "Lost reply" not in rows["agent-inside:" + key]
     assert writes == [4, 4]
 
     offer = await reserve(3, context=None, storage=store)

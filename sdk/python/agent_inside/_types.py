@@ -88,7 +88,9 @@ class _Approval:
 
 
 class ThreadStorage(Protocol):
-    """Store opaque thread snapshots under IDs scoped to the authorized caller."""
+    """Store opaque thread snapshots scoped to the authorized caller.
+    An optional string attribute prefix defaults to agent-inside. Set it to "" for raw IDs.
+    """
 
     def with_lock(self, thread_id: str, /) -> AbstractAsyncContextManager[None]:
         """Serialize work for this thread across all callers sharing the store."""
