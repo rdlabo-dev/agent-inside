@@ -84,3 +84,37 @@ test('release synchronizes the package graph and pushes an annotated tag with ma
   for (const file of ['sdk/python/pyproject.toml', 'runtime/Cargo.toml', 'runtime/Cargo.lock'])
     assert.ok(read(file).includes('version = "' + version + '"'));
 });
+
+test('installed waits only for registry propagation and bounds retries', () => {
+  const run = (message, failures = 2) =>
+    execFileSync(
+      'bash',
+      [
+        '-ec',
+        `
+      source scripts/wait-for-package.sh
+      sleeps=0
+      sleep() { sleeps=$((sleeps + 1)); }
+      probe() {
+        if ((sleeps < FAILURES)); then
+          echo "$MESSAGE" >&2
+          return 1
+        fi
+        echo installed
+      }
+      wait_for_package probe
+    `,
+      ],
+      { env: { ...process.env, MESSAGE: message, FAILURES: failures }, stdio: 'pipe', encoding: 'utf8' },
+    );
+  const missing = 'Error: Missing on PyPI: agent_inside-0.5.0.whl';
+  assert.match(run(missing), /installed/);
+  assert.match(run('ERROR: No matching distribution found for agent-inside==0.5.0'), /installed/);
+  assert.match(
+    run('npm error 404 Not Found - GET https://registry.npmjs.org/@agent-inside/mcp/-/mcp-0.5.0.tgz - Not found'),
+    /installed/,
+  );
+  assert.throws(() => run('Error: Conflicting PyPI file: bad.whl', 1), /Conflicting PyPI/);
+  assert.throws(() => run('npm error code EINTEGRITY', 1), /EINTEGRITY/);
+  assert.throws(() => run(missing, 100), /Missing on PyPI/);
+});
