@@ -24,7 +24,7 @@
   <div appSplit="columns" aria-controls="source" [attr.aria-label]="t('Resize code')"></div>
   <section id="chat" class="chat" [class.preview]="mcp()" aria-label="Playground">
     <div class="bar">
-      <mat-button-toggle-group aria-label="{{ t('Playground view') }}"
+      <mat-button-toggle-group [hideSingleSelectionIndicator]="true" aria-label="{{ t('Playground view') }}"
         [value]="mode()" (change)="selectMode($event.value)">
         <mat-button-toggle value="agent">Chat</mat-button-toggle>
         <mat-button-toggle value="mcp">MCP</mat-button-toggle>
@@ -153,7 +153,7 @@
             </mat-select>
           }
         </div>
-        <button class="raw rounded-full px-3 text-sm h-11" [disabled]="!detail()" [attr.aria-pressed]="raw()"
+        <button class="raw rounded-full text-sm" [disabled]="!detail()" [attr.aria-pressed]="raw()"
           (click)="raw.set(!raw())">JSON</button>
       }
       <app-copy label="{{ t('Copy JSON') }}" [text]="mcp() ? preview().json : detail()?.json ?? ''" />
@@ -166,12 +166,39 @@
     } @else if (detail(); as current) {
       @if (raw()) {
         <app-code [text]="current.json" [wrap]="true" />
-      } @else {
-        <dl tabindex="0" class="grid content-start grid-cols-[max-content_1fr] gap-x-4 gap-y-1 overflow-auto px-4 py-2 text-sm">
-          @for (row of current.rows; track $index) {
-            <dt>{{ t(row[0]) }}</dt><dd class="wrap-anywhere">{{ row[1] === 'No activity for this run' ? t(row[1]) : row[1] }}</dd>
+      } @else if (tab() === 'Events' && selected().trace.events.length) {
+        <ol class="timeline overflow-auto px-4 py-3 text-sm wrap-anywhere" tabindex="0" [attr.aria-label]="t('Events')">
+          @for (event of current.rows; track $index) {
+            <li>
+              <div class="flex flex-wrap items-baseline gap-x-3">
+                <span>{{ event[0] }}</span>
+                @if (event[1]) { <span class="event-detail">{{ event[1] }}</span> }
+              </div>
+            </li>
           }
-        </dl>
+        </ol>
+      } @else {
+        <div class="trace overflow-auto px-4 text-sm wrap-anywhere" tabindex="0">
+          @for (tool of current.tools; track tool.name) {
+            <div role="group" [attr.aria-label]="tool.name">
+              <h3><code>{{ tool.name }}</code></h3>
+              <p>{{ tool.description }}</p>
+              <dl>
+                <dt>{{ t('Input schema') }}</dt><dd>{{ tool.input }}</dd>
+                @if (tool.output) {
+                  <dt>{{ t('Output') }}</dt><dd>{{ tool.output }}</dd>
+                }
+              </dl>
+            </div>
+          }
+          @if (current.rows.length) {
+            <dl>
+              @for (row of current.rows; track $index) {
+                <dt>{{ t(row[0]) }}</dt><dd>{{ row[1] === 'No activity for this run' ? t(row[1]) : row[1] }}</dd>
+              }
+            </dl>
+          }
+        </div>
       }
     } @else {
       <p role="status" class="overflow-auto px-4 py-3 text-sm">{{ pending() ? t('Running…') : t(notice()) || t('Run a lookup to inspect the tool call.') }}</p>

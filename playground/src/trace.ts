@@ -43,7 +43,7 @@ export interface Trace {
   args?: Record<string, string | number>;
   result?: unknown;
   answer: string;
-  model: { name: string; description: string; inputSchema: Schema }[];
+  model: ToolDefinition[];
   reviews: {
     state: {
       proposal: {
@@ -77,8 +77,27 @@ function fields(schema: Schema) {
     .join(', ');
 }
 
+function modelTool(tool: ToolDefinition) {
+  const { name, description } = tool;
+  const input = fields(tool.inputSchema);
+  if (tool.outputSchema) return { name, description, input, output: fields(tool.outputSchema) };
+  // TypeScript appends the schema to the description. Keep the original in the JSON view.
+  const marker = '\nOutput: ';
+  const start = description.lastIndexOf(marker);
+  if (start >= 0) {
+    try {
+      const output = fields(JSON.parse(description.slice(start + marker.length)));
+      return { name, description: description.slice(0, start), input, output };
+    } catch {
+      // A description can also contain a plain-text Output line.
+    }
+  }
+  return { name, description, input, output: '' };
+}
+
 export function inspect(trace: Trace, tab: View) {
   const rows: [string, string][] = [];
+  let tools: ReturnType<typeof modelTool>[] = [];
   let data: unknown;
   switch (tab) {
     case 'Model': {
@@ -101,8 +120,7 @@ export function inspect(trace: Trace, tab: View) {
         break;
       }
       data = model;
-      for (const tool of trace.model)
-        rows.push(['Name', tool.name], ['Description', tool.description], ['Input schema', fields(tool.inputSchema)]);
+      tools = trace.model.map(modelTool);
       if (trace.args)
         rows.push(['Arguments', JSON.stringify(trace.args)], ['Tool result', JSON.stringify(trace.result) ?? '—']);
       break;
@@ -144,15 +162,18 @@ export function inspect(trace: Trace, tab: View) {
       }
       break;
   }
-  if (!rows.length) rows.push([tab, 'No activity for this run']);
-  return { rows, json: JSON.stringify(data, null, 2) };
+  if (!tools.length && !rows.length) rows.push([tab, 'No activity for this run']);
+  return { tools, rows, json: JSON.stringify(data, null, 2) };
 }
 
-interface Definition {
+interface ToolDefinition {
   name: string;
   description: string;
   inputSchema: Schema;
   outputSchema?: Schema;
+}
+
+interface Definition extends ToolDefinition {
   annotations: { readOnlyHint: boolean };
 }
 

@@ -70,6 +70,19 @@ test('MCP can show Walkthrough with a live provider without sending requests or 
     .getByRole('log')
     .getByText(/12 red bottles/)
     .waitFor();
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const stock = inspector.getByRole('group', { name: 'stock', exact: true });
+  await stock.getByText('Check stock', { exact: true }).waitFor();
+  await stock.getByText('sku · string').waitFor();
+  await stock.getByText('count · integer').waitFor();
+  await inspector.getByRole('group', { name: 'estimate', exact: true }).getByText('available · integer').waitFor();
+  await inspector.getByText('Events', { exact: true }).click();
+  const events = inspector.getByRole('listitem');
+  await events.last().getByText('run.completed').waitFor();
+  const sequence = await events.allTextContents();
+  const read = sequence.findIndex(text => text.includes('read.started'));
+  assert.ok(read >= 0 && read < sequence.findIndex(text => text.includes('tool.completed')));
+  assert.match(sequence.at(-1), /tokens .* ms/);
   await page.getByText(/Other demos use OpenRouter/).waitFor();
   await page.getByText('Reserve', { exact: true }).last().click();
   await page
@@ -107,6 +120,8 @@ test('the packaged Python worker runs the restaurant and preview demos', async t
     .getByRole('log')
     .getByText(/12 red bottles/)
     .waitFor();
+  const stock = page.getByRole('region', { name: 'Inspector' }).getByRole('group', { name: 'stock', exact: true });
+  await stock.getByText('count · integer').waitFor();
   await page.getByText('Preview', { exact: true }).click();
   await page
     .getByRole('log')
