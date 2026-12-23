@@ -31,7 +31,7 @@ Use the thread ID to reopen the conversation. Submit the decision with the actio
 
 ### Upgrading existing integrations
 
-New action IDs are opaque strings (currently 76 characters) containing the thread ID. Use text columns for idempotency keys and receipts, check downstream length limits and keep IDs out of logs. A thread ID or action ID grants no access. Scope storage to the authenticated owner and resource before loading a row. Pass scoped storage on each request. Using one unscoped store across users can expose history and approvals.
+New action IDs are opaque strings (currently 76 characters) containing the thread ID. Use text columns for idempotency keys and receipts, check downstream length limits and keep IDs out of logs. A thread ID or action ID grants no access. Scope storage to the authenticated owner and resource before loading a row. Pass scoped storage on each request. For MCP actions, configure a factory that derives storage from the trusted caller context. Using one unscoped store across users can expose history and approvals.
 
 <a id="when-a-request-is-conditional"></a>
 <a id="when-the-price-changes"></a>

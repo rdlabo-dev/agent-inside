@@ -86,10 +86,13 @@ const _total: number | undefined = typed.output?.total;
 void typed.output?.unknown;
 const version = '1';
 const tools = bookingTools;
+function storageFor(_context: typeof guest) {
+  return storage;
+}
 createMcpServer({
   name: 'venue',
   tools,
-  storage,
+  storage: storageFor,
   version,
   async approve(offer) {
     offer.summary.toUpperCase();

@@ -76,7 +76,7 @@ ephemeral: dict[str, Any] | None
 
 ### `create_mcp_server`
 
-Expose enabled tools to allowed hosts. Supply storage and human approval for actions.
+Expose enabled tools to allowed hosts. Call storage with the trusted caller context and require human approval for actions.
 
 ```text
 create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str], context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Starlette
@@ -84,7 +84,7 @@ create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str], c
 
 ### `register_tools`
 
-Install the tool handlers on a host's server before connecting a transport.
+Install the tool handlers on a host's server before connecting a transport. For actions, storage is a factory receiving the trusted caller context.
 
 ```text
 register_tools(server: Server, *, tools, context: Callable[[Any], Any] | None = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Server

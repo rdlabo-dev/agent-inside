@@ -76,7 +76,11 @@ async def main():
         assert request.user.access_token.subject == "guest"
         return guest
 
-    options = dict(tools=booking_tools, storage=storage, version="1")
+    def scoped_storage(host):
+        assert host is guest
+        return storage
+
+    options = dict(tools=booking_tools, storage=scoped_storage, version="1")
     logs = []
 
     class Capture(logging.Handler):

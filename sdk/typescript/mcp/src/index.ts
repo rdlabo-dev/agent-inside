@@ -15,7 +15,7 @@ function wireSchema(schema: Read<never>['outputSchema'], io: 'input' | 'output')
 
 /**
  * Pass a server name, version and tools. Call `handle(request, { context })` with the authenticated caller.
- * Actions use storage and host approval by default. Pass preview: false only for immediate changes.
+ * Actions call `storage(context)` for each invocation and use host approval by default. Pass preview: false only for immediate changes.
  */
 export function createMcpServer<C extends object = object>(
   options: {
@@ -24,10 +24,15 @@ export function createMcpServer<C extends object = object>(
     logger?: Logger;
   } & (
     | { tools: Record<string, Read<C>>; storage?: never; approve?: never; preview?: boolean }
-    | { tools: Record<string, Read<C> | Action<C>>; storage: ThreadStorage; approve?: never; preview: false }
     | {
         tools: Record<string, Read<C> | Action<C>>;
-        storage: ThreadStorage;
+        storage: (context: C) => ThreadStorage;
+        approve?: never;
+        preview: false;
+      }
+    | {
+        tools: Record<string, Read<C> | Action<C>>;
+        storage: (context: C) => ThreadStorage;
         preview?: true;
         approve: (
           offer: Extract<Result, { finishReason: 'pending' }> & { threadId: string; context: C },
@@ -39,6 +44,8 @@ export function createMcpServer<C extends object = object>(
   const { name, version, tools, logger, preview = true } = options;
   if (typeof preview !== 'boolean' || (!preview && options.approve !== undefined))
     throw new TypeError('Expected boolean preview and approval only for previews');
+  if (options.storage !== undefined && typeof options.storage !== 'function')
+    throw new TypeError('Expected an MCP storage factory');
   if (
     Object.keys(options).some(
       key => !['name', 'version', 'tools', 'storage', 'approve', 'logger', 'preview'].includes(key),
@@ -87,7 +94,7 @@ export function createMcpServer<C extends object = object>(
           const signal = requestSignal ? AbortSignal.any([requestSignal, mcpReq.signal]) : mcpReq.signal;
           if ('invoke' in tool) structuredContent = await tool.invoke(args, context, key, logger, signal);
           else {
-            const access = { context, signal, storage: options.storage! };
+            const access = { context, signal, storage: options.storage!(context) };
             let outcome = await agent!.run({ name: key, args }, { ...access, preview });
             if (preview) {
               const offer = outcome;

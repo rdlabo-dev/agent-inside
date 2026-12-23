@@ -51,6 +51,7 @@ class _Row(Protocol):
 
 
 type _Storage = Callable[[str], AbstractAsyncContextManager[_Row]]
+type _ScopedStorage = Callable[[Any], _Storage]
 type _Tools = Sequence[Callable[..., Any]]
 type _Enabled = bool | Callable[[Any], bool] | None
 

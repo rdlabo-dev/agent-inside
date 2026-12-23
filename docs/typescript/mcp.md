@@ -93,24 +93,25 @@ Register before connecting the transport. The host handles authentication, rate 
 server.register(existingMcpServer)
 ```
 
-For private tools, pass `{ context }` as the second argument and use one SDK server per authorized scope. Registration selects visible tools and each call rechecks access. Rebuild on scope changes. Choose names distinct from the host's native tools.
+For private tools, pass `{ context }` as the second argument and use one registration per authorized scope. Registration selects visible tools and each call rechecks access. Rebuild on scope changes. Choose names distinct from the host's native tools. For actions, the storage factory receives that same trusted context.
 
 ## Approve a change in the host
 
-Use the same [booking tools](approval.md#define-an-action), storage and version for MCP and recovery. Have the confirmation UI record the thread and action IDs before it waits for the authenticated user.
+Use the same [booking tools](approval.md#define-an-action), scoped storage and version for MCP and recovery. Have the confirmation UI record the thread and action IDs before it waits for the authenticated user. `storageFor(context)` is the app adapter scoped to the authenticated owner and resource.
 
 ```ts
 const tools = bookingTools
 const version = 'booking-v1'
 const server = createMcpServer({
-  name: 'venue', tools, storage, version,
+  name: 'venue', tools, version,
+  storage: storageFor,
   async approve({ context, ...offer }) {
     return await confirmInApp(context, offer.threadId, offer.actionId, offer)
   },
 })
 ```
 
-For a server where every exposed change can run immediately, set `preview: false` at registration and omit `approve`. Keep `storage` for write tracking. Clients cannot set this option through tool arguments.
+For a server where every exposed change can run immediately, set `preview: false` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
 
 If the terms change during approval, MCP asks the user to review the updated terms in the app.
 The original decision cannot authorize the new offer. The SDK calls the approval callback only once per request.
@@ -125,7 +126,7 @@ Scope the MCP server’s storage to the authenticated owner and resource. Use th
 import { createAgent } from '@agent-inside/core'
 
 const actions = createAgent({ tools, version })
-const result = await actions.restore(threadId, { context, storage })
+const result = await actions.restore(threadId, { context, storage: storageFor(context) })
 ```
 
 If the offer is pending, show it again. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).

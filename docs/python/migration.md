@@ -38,7 +38,7 @@ Give every action using `preview` a stable `id`, for example `@tool(id="booking.
 
 Before deploying, [check pending approvals and writes](../guides/recovery.md#switch-traffic-safely). If a stored offer or claimed write lacks the original tool ID, resuming returns `thread_conflict`. Check the original service by action ID before retrying a write.
 
-Pass storage on each agent call and configure it when creating the MCP server.
+Pass storage on each agent call. For MCP actions, configure a factory that returns storage scoped to the trusted caller context.
 
 Tool inputs now validate defaults too. For example, use `guests: int = 2` instead of `guests: int = "2"`.
 

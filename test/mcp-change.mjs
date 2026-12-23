@@ -27,7 +27,12 @@ const context = {
     return { status: 'completed', text: 'Done' };
   },
 };
-const options = { tools, storage, version: '1' };
+function scopedStorage(host) {
+  assert.equal(host, context);
+  return storage;
+}
+const options = { tools, storage: scopedStorage, version: '1' };
+assert.throws(() => createMcpServer({ ...options, name: 'venue', storage }), /storage factory/);
 let abort, displayedId;
 const logs = [];
 async function record(entry) {

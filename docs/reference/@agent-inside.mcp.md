@@ -21,7 +21,7 @@ function createMcpServer<C extends object = object>(options: object & (
   | {
   approve?: undefined;
   preview: false;
-  storage: ThreadStorage;
+  storage: (context: C) => ThreadStorage;
   tools: Record<string,
      | Read<C>
     | Action<C>>;
@@ -29,7 +29,7 @@ function createMcpServer<C extends object = object>(options: object & (
   | {
   approve: (offer: object & Offer & object & object) => Promise<boolean>;
   preview?: true;
-  storage: ThreadStorage;
+  storage: (context: C) => ThreadStorage;
   tools: Record<string,
      | Read<C>
     | Action<C>>;
@@ -37,7 +37,7 @@ function createMcpServer<C extends object = object>(options: object & (
 ```
 
 Pass a server name, version and tools. Call `handle(request, { context })` with the authenticated caller.
-Actions use storage and host approval by default. Pass preview: false only for immediate changes.
+Actions call `storage(context)` for each invocation and use host approval by default. Pass preview: false only for immediate changes.
 
 #### Type Parameters
 
@@ -49,7 +49,7 @@ Actions use storage and host approval by default. Pass preview: false only for i
 
 | Parameter | Type |
 | ------ | ------ |
-| `options` | `object` & ( \| \{ `approve?`: `undefined`; `preview?`: `boolean`; `storage?`: `undefined`; `tools`: `Record`\<`string`, [`Read`](@agent-inside.core.md#read)\<`C`\>\>; \} \| \{ `approve?`: `undefined`; `preview`: `false`; `storage`: [`ThreadStorage`](@agent-inside.core.md#threadstorage); `tools`: `Record`\<`string`, \| [`Read`](@agent-inside.core.md#read)\<`C`\> \| [`Action`](@agent-inside.core.md#action)\<`C`\>\>; \} \| \{ `approve`: (`offer`: `object` & `Offer` & `object` & `object`) => `Promise`\<`boolean`\>; `preview?`: `true`; `storage`: [`ThreadStorage`](@agent-inside.core.md#threadstorage); `tools`: `Record`\<`string`, \| [`Read`](@agent-inside.core.md#read)\<`C`\> \| [`Action`](@agent-inside.core.md#action)\<`C`\>\>; \}) |
+| `options` | `object` & ( \| \{ `approve?`: `undefined`; `preview?`: `boolean`; `storage?`: `undefined`; `tools`: `Record`\<`string`, [`Read`](@agent-inside.core.md#read)\<`C`\>\>; \} \| \{ `approve?`: `undefined`; `preview`: `false`; `storage`: (`context`: `C`) => [`ThreadStorage`](@agent-inside.core.md#threadstorage); `tools`: `Record`\<`string`, \| [`Read`](@agent-inside.core.md#read)\<`C`\> \| [`Action`](@agent-inside.core.md#action)\<`C`\>\>; \} \| \{ `approve`: (`offer`: `object` & `Offer` & `object` & `object`) => `Promise`\<`boolean`\>; `preview?`: `true`; `storage`: (`context`: `C`) => [`ThreadStorage`](@agent-inside.core.md#threadstorage); `tools`: `Record`\<`string`, \| [`Read`](@agent-inside.core.md#read)\<`C`\> \| [`Action`](@agent-inside.core.md#action)\<`C`\>\>; \}) |
 
 #### Returns
 

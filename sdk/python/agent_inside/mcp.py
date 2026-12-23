@@ -14,7 +14,7 @@ from starlette.applications import Starlette
 from . import Agent
 from ._callbacks import resolve
 from ._log import observe
-from ._types import _Approve, _Storage, _Tools
+from ._types import _Approve, _ScopedStorage, _Tools
 
 
 class _BearerVerifier:
@@ -38,12 +38,12 @@ def create_mcp_server(
     context: Callable[[Any], Any] | None = None,
     auth: Any = None,
     token_verifier: Any = None,
-    storage: _Storage | None = None,
+    storage: _ScopedStorage | None = None,
     approve: _Approve | None = None,
     preview: bool = True,
     logger: logging.Logger | None = None,
 ) -> Starlette:
-    """Expose enabled tools to allowed hosts. Supply storage and human approval for actions."""
+    """Expose enabled tools to allowed hosts. Call storage with the trusted caller context and require human approval for actions."""
     if auth is not None or token_verifier is not None:
         if auth is None or token_verifier is None or not auth.resource_server_url or not auth.validate_token_resource:
             raise ValueError("OAuth needs a verifier and resource validation")
@@ -72,12 +72,12 @@ def register_tools(
     *,
     tools: _Tools,
     context: Callable[[Any], Any] | None = None,
-    storage: _Storage | None = None,
+    storage: _ScopedStorage | None = None,
     approve: _Approve | None = None,
     preview: bool = True,
     logger: logging.Logger | None = None,
 ) -> Server:
-    """Install the tool handlers on a host's server before connecting a transport."""
+    """Install the tool handlers on a host's server before connecting a transport. For actions, storage is a factory receiving the trusted caller context."""
     if any(server.get_request_handler(method) is not None for method in ("tools/list", "tools/call")):
         raise ValueError("Server already handles tools")
     catalog = {fn.__name__: fn for fn in tools}
@@ -164,10 +164,11 @@ def register_tools(
             raise MCPError(types.INVALID_PARAMS, "Unknown tool")
         try:
             if params.name in actions:
+                scoped_storage = storage(host)
                 outcome = await agent.run(
                     {"name": params.name, "args": params.arguments or {}},
                     context=host,
-                    storage=storage,
+                    storage=scoped_storage,
                     preview=preview,
                 )
                 if preview:
@@ -179,7 +180,7 @@ def register_tools(
                     if type(approved) is not bool:
                         raise TypeError("Expected a host decision")
                     outcome = await agent.run(
-                        {"approve" if approved else "reject": action_id}, context=host, storage=storage
+                        {"approve" if approved else "reject": action_id}, context=host, storage=scoped_storage
                     )
                     if outcome.finish_reason == "pending":
                         return types.CallToolResult(
