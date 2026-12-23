@@ -29,9 +29,8 @@ const [first, other] = await Promise.all([agent.run('Table', a), agent.run('Birt
 const { threadId } = first;
 const calls = model.doGenerateCalls.length;
 await assert.rejects(agent.run({ threadId, question: 'Four' }, a), TypeError);
-await assert.rejects(agent.run('Four', { threadId }), /storage/);
 await assert.rejects(agent.run('Four', Object.assign(Object.create({ threadId }), a)), TypeError);
-for (const invalid of ['', ' ', null, 42]) await assert.rejects(agent.run('Four', { threadId: invalid, ...a }));
+await assert.rejects(agent.run('Four', { threadId: null, ...a }), TypeError);
 // A versioned registry can be empty on a worker handling a saved decision.
 const empty = createAgent({ model, tools: {}, version: '1' });
 await assert.rejects(empty.restore(first.threadId, a), /action/i);

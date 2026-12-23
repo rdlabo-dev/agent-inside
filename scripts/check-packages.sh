@@ -73,7 +73,9 @@ python -B test/protocol.py
 node test/mcp-change.mjs
 python -B test/mcp_change.py
 node test/thread.mjs
+node test/api.mjs
 node test/approval.mjs
 python -B test/app_http.py
 python -B test/thread.py
+python -B test/api.py
 python -B test/journey.py

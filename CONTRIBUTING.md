@@ -38,6 +38,8 @@ PATH="$PWD/dist/promptfoo/node_modules/.bin:$PATH" npm run eval:promptfoo
 
 [test/cases.json](test/cases.json) supplies the same scripted provider steps and expected service calls to both bindings. This measures control flow and forbidden dispatches. Live model accuracy, billed tokens and latency remain unmeasured.
 
+[test/api.json](test/api.json) defines shared SDK calls and expected outcomes. Use `run` for questions, `decision` for agent decisions, `propose` for direct calls and `direct` for direct decisions. Supply options in TypeScript spelling. The Python harness translates known keys. `$offer` refers to a real offer in direct decisions and an unknown ID in agent decisions. A validation failure or thread conflict must not call the model, save data, preview or execute an action. Keep language-specific cases such as getters or positional arguments in the SDK tests.
+
 ### Application journeys
 
 Run `node test/app-journeys.mjs` after building. These in-memory fixtures cover a booking quote followed by a changed decision, an order on a selected item, and an editable draft with and without screen data. They exercise the SDK without touching a production app or database. The stores only support sequential tests. Use the [host guarantees](docs/guides/approval.md#what-the-host-guarantees) in a real application.

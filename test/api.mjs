@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { AgentError, createAgent, tool } from '@agent-inside/core';
+import { z } from 'zod';
+import cases from './api.json' with { type: 'json' };
+
+const effects = [];
+const model = {
+  async doGenerate() {
+    effects.push('model');
+    return { content: [{ type: 'text', text: 'echo' }] };
+  },
+};
+
+function account(rows) {
+  return {
+    withLock: (_, work) => work(),
+    load: id => rows.get(id),
+    save(id, data) {
+      effects.push('save');
+      rows.set(id, data);
+    },
+  };
+}
+
+const update = tool({
+  id: 'booking.update',
+  description: 'Change the number of guests',
+  inputSchema: z.strictObject({ guests: z.int() }),
+  outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
+  preview({ guests }) {
+    effects.push('preview');
+    return { revision: '1', summary: 'Change guests?', changes: { guests } };
+  },
+  execute({ guests }) {
+    effects.push('execute');
+    return { status: 'completed', text: `Guests ${guests}` };
+  },
+});
+const chat = createAgent({ model });
+const actions = createAgent({ model, tools: { update }, version: '1' });
+
+// Exercise malformed decisions against a real offer. An empty store would mask a missing guard.
+const pending = new Map();
+const offer = await update({ guests: 3 }, { storage: account(pending) });
+const history = new Map();
+const first = await chat.run('first', { storage: account(history) });
+
+async function invoke(test) {
+  const rows = new Map(test.call === 'direct' ? pending : []);
+  const options = Object.fromEntries(
+    Object.entries(test.options ?? {}).map(([key, value]) => [key, value === '$offer' ? offer.actionId : value]),
+  );
+  if (test.storage === 'saved') {
+    const row = JSON.parse(history.get(first.threadId));
+    rows.set(options.threadId, JSON.stringify({ ...row, id: options.threadId }));
+  }
+  const access = test.storage === false ? {} : { storage: account(rows) };
+  const input = { ...options, ...access };
+  switch (test.call) {
+    case 'run': {
+      const question = test.question ?? 'hi';
+      const result =
+        typeof question === 'object' ? await chat.run({ ...question, ...input }) : await chat.run(question, input);
+      return { status: result.status, thread: Boolean(result.threadId) };
+    }
+    case 'decision':
+      return actions.run(input);
+    case 'direct':
+      return update(input);
+    case 'propose': {
+      const result = await update(test.args, input);
+      if (!test.action) return result;
+      assert.equal(typeof result.expiresAt, 'number');
+      const [actionVersion, thread, id] = result.actionId.split('.');
+      assert.equal(thread, result.threadId);
+      assert.ok(id);
+      const decision = await update({ actionId: result.actionId, action: test.action, ...access });
+      const restored = await update.restore(thread, access);
+      assert.equal(restored.actionId, result.actionId);
+      return {
+        status: result.status,
+        actionVersion,
+        decision: decision.status,
+        restored: restored.status,
+        previews: effects.filter(e => e === 'preview').length,
+        writes: effects.filter(e => e === 'execute').length,
+      };
+    }
+    default:
+      assert.fail('Unknown API call: ' + test.call);
+  }
+}
+
+for (const test of cases) {
+  effects.length = 0;
+  const { name, expect } = test;
+  if (expect === 'validation') {
+    await assert.rejects(
+      () => invoke(test),
+      error => {
+        // Blank IDs currently throw a plain Error in conversation().
+        if (error.constructor === Error)
+          return error.message === 'Cannot reopen thread' && test.options?.threadId?.trim() === '';
+        if (test.call === 'propose' && 'approvalTimeoutMs' in (test.options ?? {}))
+          return error instanceof TypeError && /approvalTimeoutMs/.test(error.message);
+        if (error instanceof z.ZodError) return test.call === 'propose' && error.issues[0].path[0] === 'guests';
+        if (test.storage === false && (test.call === 'propose' || test.options?.threadId))
+          return error instanceof TypeError && /storage/.test(error.message);
+        return error instanceof TypeError;
+      },
+      name,
+    );
+  } else if (expect === 'thread_conflict') {
+    await assert.rejects(
+      () => invoke(test),
+      error => error instanceof AgentError && error.reason === expect,
+      name,
+    );
+  } else {
+    assert.deepEqual(await invoke(test), expect, name);
+    continue;
+  }
+  assert.deepEqual(effects, [], name);
+}
+console.log(`TypeScript ${cases.length} API cases passed`);

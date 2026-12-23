@@ -117,10 +117,10 @@ for (const key of ['actionId', 'action', 'approve', 'reject']) {
   await assert.rejects(chat.run('Hello', mixed), TypeError);
 }
 assert.equal(generated, undefined);
-for (const invalid of [{ token_budget: 0 }, { approvalTimeout: 1 }, { thread_id: threadId }]) {
-  await assert.rejects(chat.run('Hello', invalid), TypeError);
+const pythonOptions = [{ token_budget: 0 }, { thread_id: threadId }];
+for (const invalid of pythonOptions) await assert.rejects(chat.run('Hello', invalid), TypeError);
+for (const invalid of [...pythonOptions, { approvalTimeout: 1 }])
   await assert.rejects(post({ question: 'Hello' }, invalid, false, chat), TypeError);
-}
 await assert.rejects(agent.restore(threadId, { storage, preview: false }), TypeError);
 const unsupported = { threadId: crypto.randomUUID(), restore: true };
 const unavailable = await post(unsupported, {}, false, chat);
