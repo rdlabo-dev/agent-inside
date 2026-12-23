@@ -105,7 +105,7 @@ const agent = createAgent({ model, tools: bookingTools, storage, version: 'booki
 const thread = id ? agent.thread({ id }) : agent.thread();
 async function request() {
   if (script) {
-    const result = await thread.run(script.question, { context });
+    const result = await thread.run(script.question, { context, approvalTimeoutMs: script.approvalTimeoutMs });
     assert.equal(result.actionStatus, undefined);
     if (script.compare) {
       const change = script.tool === 'update';

@@ -16,6 +16,7 @@ Agent(model=None, *, reviewer=None, tools=(), storage=None, version=None, logger
 
 Run one turn with optional prior question and answer pairs. Pass trusted application state in context.
 
+Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
 Without a model, pass a dictionary with `name` and `args` in place of the question to propose an action.
 
 ```text
@@ -27,7 +28,7 @@ agent.run(question: str | dict[str, Any], *, context: Any = None, prior: Sequenc
 Serve an ASGI chat request using context from the host.
 
 ```text
-agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
+agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, approval_timeout_ms: int | None = None, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
 ```
 
 ### `agent.thread`
@@ -93,6 +94,7 @@ thread.restore(*, context: Any = None) -> Result[None]
 ## Keyword options for `agent.run` and `thread.run`
 
 ```python
+approval_timeout_ms: int | None
 token_budget: int | None
 on_progress: Callable[[str], None] | None
 output: type[T] | None

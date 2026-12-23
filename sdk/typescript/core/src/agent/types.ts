@@ -1,5 +1,5 @@
 import type { runtime } from '../runtime.js';
-import type { RunAccess, Proposal, HasKnownAction, Result, Cancellation } from '../types.js';
+import type { RunAccess, Proposal, HasKnownAction, Result, ProposalControls } from '../types.js';
 
 type Runtime<C extends object> = ReturnType<typeof runtime<C>>;
 
@@ -12,7 +12,7 @@ export type Chat<C extends object, T = ReadThread<C>> = Pick<Runtime<C>, 'run' |
 };
 
 export type Direct<C extends object, T> = Pick<Runtime<C>, 'handle'> & {
-  run(proposal: Proposal<T>, ...options: RunAccess<C, Cancellation>): Promise<Result>;
+  run(proposal: Proposal<T>, ...options: RunAccess<C, ProposalControls>): Promise<Result>;
   thread(options: { id: string }): Omit<Thread<C>, 'run'>;
 };
 

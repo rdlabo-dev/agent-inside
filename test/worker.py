@@ -107,7 +107,9 @@ async def request():
     agent = Agent(model, tools=booking_tools, storage=storage, version="booking-v1")
     thread = agent.thread(id=ids[0] if ids and ids[0] else None)
     if script:
-        result = await thread.run(script["question"], context=context)
+        result = await thread.run(
+            script["question"], context=context, approval_timeout_ms=script.get("approvalTimeoutMs")
+        )
         assert result.action_status is None
         if script.get("compare"):
             change = script["tool"] == "update"

@@ -18,6 +18,7 @@ import type {
   Operation,
   HttpControls,
   Cancellation,
+  ProposalControls,
   Controls,
   Initial,
   Command,
@@ -73,11 +74,23 @@ export function runtime<C extends object>({
     question: string,
     context: C,
     controls: Initial = {},
-    session?: { open: { tools: string[]; op: Operation['op'] }; save: (row: unknown) => Promise<void> },
+    session?: {
+      open: { tools: string[]; op: Operation['op']; approvalTimeoutMs?: number };
+      save: (row: unknown) => Promise<void>;
+    },
   ): Promise<Result> {
     if (typeof question !== 'string') throw new TypeError('Expected a question');
     let total: number | undefined = 0;
-    const { tokenBudget, onProgress, output: answer } = controls;
+    const { tokenBudget, onProgress, output: answer, approvalTimeoutMs } = controls;
+    if (approvalTimeoutMs !== undefined) {
+      if (
+        !Number.isSafeInteger(approvalTimeoutMs) ||
+        approvalTimeoutMs <= 0 ||
+        !Number.isSafeInteger(Date.now() + approvalTimeoutMs)
+      )
+        throw new TypeError('Invalid approvalTimeoutMs');
+      if (session) session.open.approvalTimeoutMs = approvalTimeoutMs;
+    }
     let { signal } = controls;
     if (tokenBudget !== undefined && usage(0, tokenBudget) === undefined) throw new TypeError('Invalid token budget');
     const outputSchema = answer ? jsonSchema(answer, 'input') : undefined;
@@ -305,12 +318,12 @@ export function runtime<C extends object>({
   }
   return {
     hasActions: actions.size > 0,
-    direct: ({ name, args }: { name: string; args: unknown }, ...[options]: RunAccess<C, Cancellation>) =>
+    direct: ({ name, args }: { name: string; args: unknown }, ...[options]: RunAccess<C, ProposalControls>) =>
       dispatch(
         conversation(storage),
         { op: 'propose', proposal: { name, args: structuredClone(args) } },
         options?.context as C,
-        { signal: options?.signal },
+        { signal: options?.signal, approvalTimeoutMs: options?.approvalTimeoutMs },
       ),
     thread,
     async handle(request: Request, ...[options]: RunAccess<C, HttpControls>) {
@@ -322,8 +335,8 @@ export function runtime<C extends object>({
         async (input, signal, onProgress) => {
           if (options && 'prior' in options) return { finishReason: 'thread_conflict', text: null };
           if ('question' in input) {
-            const { instructions, ephemeral, tokenBudget } = options ?? {};
-            const controls = { instructions, ephemeral, tokenBudget, signal, onProgress };
+            const { instructions, ephemeral, tokenBudget, approvalTimeoutMs } = options ?? {};
+            const controls = { instructions, ephemeral, tokenBudget, approvalTimeoutMs, signal, onProgress };
             if (!storage) return drive(input.question, context, controls);
             const row = conversation(storage, input.threadId);
             return dispatch(row, { op: 'run', question: input.question }, context, controls);

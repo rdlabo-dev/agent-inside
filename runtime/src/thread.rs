@@ -86,6 +86,10 @@ impl Session {
             actions,
             question: input["question"].as_str().unwrap_or_default().to_owned(),
             next_id: input["nextId"].as_str()?.to_owned(),
+            approval_timeout_ms: match input.get("approvalTimeoutMs") {
+                Some(ms) => Some(std::num::NonZeroU64::new(ms.as_u64()?)?),
+                None => None,
+            },
         })
     }
 
@@ -307,12 +311,15 @@ impl Turn {
             question,
             expires,
             terms: old,
+            approval_timeout_ms,
             ..
         }) = &s.row.action
         {
             if now >= *expires {
                 return conflict();
             }
+            // A changed offer gets a fresh window of the original duration.
+            s.approval_timeout_ms = *approval_timeout_ms;
             s.question = question.clone();
             if old == &terms {
                 // Write the non-executable claim durably before issuing a dispatch.
@@ -331,7 +338,10 @@ impl Turn {
                 return json!({"save":s.row,"claim":true});
             }
         }
-        let expires = now + APPROVAL_MS;
+        let duration = s.approval_timeout_ms.map_or(APPROVAL_MS, |ms| ms.get());
+        let Some(expires) = now.checked_add(duration).filter(|&ms| ms < 1 << 53) else {
+            return conflict();
+        };
         let interrupt = terms.interrupt(expires);
         s.row.action = Some(Action::Pending {
             tool_id: s.actions[call_name(&call).unwrap()].id.clone(),
@@ -339,6 +349,7 @@ impl Turn {
             question: std::mem::take(&mut s.question),
             call,
             terms,
+            approval_timeout_ms: s.approval_timeout_ms,
             expires,
         });
         json!({"save":s.row,"interrupt":interrupt,"actionId":s.next_id})
@@ -474,6 +485,7 @@ mod tests {
         assert!(turn.advance(json!("accept")).get("preview").is_some());
         let offer = turn.advance(json!({"terms":terms(),"now":10}));
         assert_eq!(offer["interrupt"]["expiresAt"], 10 + 15 * 60 * 1000);
+        assert!(offer["save"]["action"].get("approvalTimeoutMs").is_none());
         assert_eq!(offer["interrupt"]["warnings"], json!(["fee"]));
         assert!(!offer["interrupt"].to_string().contains("revision"));
         assert!(!offer.to_string().contains("hidden"));
@@ -484,6 +496,40 @@ mod tests {
         open["nextId"] = json!("two");
         open["decision"] = json!({"approved":true,"actionId":"one"});
         open
+    }
+
+    #[test]
+    fn timeout_follows_the_offer_across_restore_and_changed_terms() {
+        let mut open = request();
+        open["approvalTimeoutMs"] = json!(30);
+        let mut turn = Turn::new();
+        turn.advance(open.clone());
+        turn.advance(json!({"calls":[{"name":"book","args":{}}]}));
+        turn.advance(json!("accept"));
+        let first = turn.advance(json!({"terms":terms(),"now":20}));
+        assert_eq!(first["interrupt"]["expiresAt"], 50);
+
+        open["fresh"] = json!(false);
+        open["saved"] = first["save"].clone();
+        open["op"] = json!("restore");
+        open["now"] = json!(40);
+        open.as_object_mut().unwrap().remove("approvalTimeoutMs");
+        assert_eq!(
+            Turn::new().advance(open.clone())["interrupt"],
+            first["interrupt"]
+        );
+
+        open["op"] = json!("resume");
+        open["decision"] = json!({"actionId":"one","approved":true});
+        open["nextId"] = json!("two");
+        let mut resumed = Turn::new();
+        resumed.advance(open.clone());
+        let mut changed = terms();
+        changed["revision"] = json!("updated");
+        let next = resumed.advance(json!({"terms":changed,"now":45}));
+        assert_eq!(next["interrupt"]["expiresAt"], 75);
+        open["now"] = json!(50);
+        assert_eq!(Turn::new().advance(open), conflict());
     }
 
     #[test]

@@ -74,6 +74,8 @@ pub(super) enum Action {
         question: String,
         call: Value,
         terms: Terms,
+        #[serde(rename = "approvalTimeoutMs", skip_serializing_if = "Option::is_none")]
+        approval_timeout_ms: Option<std::num::NonZeroU64>,
         expires: u64,
     },
     Claimed {
@@ -113,6 +115,7 @@ pub(super) struct Session {
     // Each permitted action specifies whether its preview is visible in chat.
     pub(super) actions: std::collections::BTreeMap<String, ActionSpec>,
     pub(super) next_id: String,
+    pub(super) approval_timeout_ms: Option<std::num::NonZeroU64>,
 }
 
 #[derive(Deserialize)]

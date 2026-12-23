@@ -1,4 +1,5 @@
 import asyncio
+import time
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from typing import Annotated
@@ -118,12 +119,24 @@ async def edit_draft():
     context = SimpleNamespace(can_change=True, current=lambda: (1, 2), change=change)
     options = dict(tools=booking_tools, storage=storage, version="1")
     actions = Agent(**options)
-    first = await actions.run({"name": "update", "args": edited}, context=context)
+    proposal = {"name": "update", "args": edited}
+    start = time.time_ns() // 1_000_000
+    first = await actions.run(proposal, context=context, approval_timeout_ms=60_000)
+    assert start + 60_000 <= first.interrupt.expires_at <= time.time_ns() // 1_000_000 + 60_000
+    for timeout in (0, -1, 1.5, True, 2**53, "1000"):
+        try:
+            await actions.run(proposal, context=context, approval_timeout_ms=timeout)
+        except ValueError as error:
+            assert "approval_timeout_ms" in str(error)
+        else:
+            raise AssertionError("Invalid approval timeout accepted")
     original = actions.thread(id=first.thread_id)
     declined = await original.resume(action_id=first.action_id, approved=False, context=context)
     assert declined.action_status == "declined"
     edited["guests"] = 3
+    start = time.time_ns() // 1_000_000
     offer = await actions.run({"name": "update", "args": edited}, context=context)
+    assert start + 900_000 <= offer.interrupt.expires_at <= time.time_ns() // 1_000_000 + 900_000
     assert offer.action_id != first.action_id
     stale = await original.resume(action_id=first.action_id, approved=True, context=context)
     assert stale.finish_reason == "thread_conflict"

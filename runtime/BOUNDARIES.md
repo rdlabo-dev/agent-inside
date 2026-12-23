@@ -33,6 +33,9 @@ the shared runtime can make it from facts the host already has.
 - Each authorized action in the opening request maps its registered name to
   `{id, estimate}`. Pending and claimed actions require the same name and
   tool ID at recovery. The host owns consent.
+- The host may send `approvalTimeoutMs` on `run` or `propose`. Rust sets
+  the deadline when it issues an offer. A replacement offer inherits the
+  duration. Restoring the same offer preserves its absolute deadline.
 - Validate native values, check live permissions, perform I/O and hold the
   thread lock through each transition. Commit a requested save before the
   subsequent operation. Restoring a claim without a receipt returns

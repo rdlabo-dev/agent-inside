@@ -141,12 +141,16 @@ class Agent[S: _Thread]:
     ) -> Result[T]:
         """Run one turn with optional prior question and answer pairs. Pass trusted application state in context.
 
+        Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
         Without a model, pass a dictionary with `name` and `args` in place of the question to propose an action.
         """
         if self.model is None:
+            timeout = options.pop("approval_timeout_ms", None)
             if not isinstance(question, dict) or set(question) != {"name", "args"} or options or prior is not None:
                 raise TypeError("Expected a direct action with name and args")
-            return await _Thread(self, None)._request({"op": "propose", "proposal": deepcopy(question)}, context)
+            return await _Thread(self, None)._request(
+                {"op": "propose", "proposal": deepcopy(question)}, context, approval_timeout_ms=timeout
+            )
         if not isinstance(question, str):
             raise TypeError("Expected a question")
         if self.actions:
@@ -160,6 +164,7 @@ class Agent[S: _Thread]:
         send: Any,
         *,
         context: Any = None,
+        approval_timeout_ms: int | None = None,
         token_budget: int | None = None,
         instructions: str | None = None,
         ephemeral: dict[str, Any] | None = None,
@@ -173,6 +178,7 @@ class Agent[S: _Thread]:
             receive,
             send,
             context,
+            approval_timeout_ms=approval_timeout_ms,
             token_budget=token_budget,
             instructions=instructions,
             ephemeral=ephemeral,
@@ -199,6 +205,7 @@ class Agent[S: _Thread]:
         opening,
         save,
         *,
+        approval_timeout_ms=None,
         token_budget=None,
         on_progress=None,
         output=None,
@@ -209,6 +216,11 @@ class Agent[S: _Thread]:
     ):
         if self.model is None and (not opening or opening["op"] == "run"):
             raise TypeError("A model is required to run a question")
+        if approval_timeout_ms is not None:
+            if type(approval_timeout_ms) is not int or not 0 < approval_timeout_ms < 2**53 - now():
+                raise ValueError("Invalid approval_timeout_ms")
+            if opening is not None:
+                opening["approvalTimeoutMs"] = approval_timeout_ms
         if token_budget is not None and usage(0, token_budget) is None:
             raise ValueError("Invalid token budget")
         adapter = TypeAdapter(output) if output is not None else None

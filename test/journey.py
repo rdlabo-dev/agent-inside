@@ -4,6 +4,7 @@ import json
 import sqlite3
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -150,7 +151,8 @@ def check(scenario):
             else:
                 thread, price = ask("", "A table for four tonight?", "tables", 4, price_only=True)
                 assert price == 20000
-                _, button, changes = ask(thread, "Change my 19:00 booking to four.", "update", 4)
+                controls = {"approvalTimeoutMs": 120_000} if scenario == "changed" else {}
+                _, button, changes = ask(thread, "Change my 19:00 booking to four.", "update", 4, **controls)
 
             def size(db=db):
                 return db.execute("SELECT length(cast(body AS BLOB)) FROM chats").fetchone()[0]
@@ -218,7 +220,10 @@ def check(scenario):
                 assert request("approve", thread, button) == "completed"
             elif scenario == "changed":
                 db.execute("INSERT INTO booking VALUES (2,3,NULL)")
+                start = time.time_ns() // 1_000_000
                 fresh, revised = request("approve", thread, button)
+                expires = json.loads(saved())["action"]["expires"]
+                assert start + 120_000 <= expires <= time.time_ns() // 1_000_000 + 120_000
                 assert request("stale", thread, button) == "blocked"
                 assert fresh != button and revised["guests"] == {"before": 3, "after": 4}
                 assert request("restore", thread) == [fresh, revised]
