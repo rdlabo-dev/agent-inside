@@ -1,10 +1,12 @@
 # Quick Start · Python
 
-Build a booking tool and use it **in your app**, **in chat** and **through MCP**.
+Define a tool once, then call it **directly**, **from a chat agent** or **through an MCP server**. All three use the same permission check and approval rules.
 
 ## 1. Create a tool
 
-A booking for two costs `$100`. Change it to four at `$50` per guest. This example updates only a local variable. No model or API key required.
+`@tool()` makes a Python function available to agents and MCP clients. The SDK uses the parameter and return annotations to check the arguments and result.
+
+Here, a restaurant charges `$50` per guest. The example changes an in-memory booking from two guests to four without a model or API key.
 
 ```sh
 python -m pip install agent-inside
@@ -32,11 +34,11 @@ result = update_booking(4)
 print(result)  # $200
 ```
 
-The tool updates the booking immediately and returns the new total. Its `id` stays the same when you add approval.
+Calling `update_booking` updates the booking immediately and returns `$200`. The next two steps add a permission check and a chance to review the price.
 
 ## 2. Control access with `enabled`
 
-Who can change this booking? Let `enabled` check the guest’s permission before the tool runs.
+Use `enabled` to control who can run a tool. When calling the tool, your app can pass the signed-in user’s ID or permissions in `context`. The SDK calls `enabled` with that context.
 
 ```diff
   @tool(
@@ -47,18 +49,18 @@ Who can change this booking? Let `enabled` check the guest’s permission before
 + def update_booking(guests: int, *, context) -> str:
 ```
 
-Your app supplies the signed-in guest as `context`.
+Return `True` to allow the call or `False` to deny it. Here, the app has already checked the guest’s permission and stored it in `context.can_change`.
 
 ```diff
 - result = update_booking(4)
 + result = update_booking(4, context=context)
 ```
 
-If `context.can_change` is `False`, the SDK raises `PermissionError: Access denied` and the booking stays unchanged.
+If `can_change` is `False`, the direct call raises `PermissionError: Access denied` before the booking changes.
 
 ## 3. Preview the change
 
-Even an authorized guest may want to see the new total first. Add `preview` to the same tool. The code that updates the booking stays the same.
+A guest may have permission to change a booking and still want to check the price. Add `preview` to pause for approval before the update runs.
 
 ```diff
 + def preview(guests, *, context):
@@ -75,24 +77,24 @@ Even an authorized guest may want to see the new total first. Add `preview` to t
   )
 ```
 
-Each of the three examples below starts with the same booking for two. The guest sees this offer before anything changes.
+Return a short `summary` and the proposed `changes` for the guest to review. The SDK uses the private `revision` to detect changes to the booking. Here, only the guest count can change. Each example below starts with the original booking for two.
 
 | | Current | Proposed |
 | --- | ---: | ---: |
 | Guests | 2 | 4 |
 | Total | $100 | $200 |
 
-For real bookings, [check the revision and save once per action ID](approval.md#define-an-action) in your service.
+For a real booking, include every condition that affects the offer in the revision. [Check it again when saving](approval.md#define-an-action) and write at most once per action ID.
 
 ## 4. Call the tool directly
 
-With `preview` in place, a form can request a change. Pass the guest count to `update_booking` with [storage scoped to the guest](approval.md#thread-storage).
+A form can pass the guest count straight to `update_booking`. With `preview` enabled, the SDK uses [`storage` scoped to this guest](approval.md#thread-storage) to remember the offer until the guest decides.
 
 ```python
 result = await update_booking(4, context=context, storage=storage)
 ```
 
-While `result.status` is `pending`, display `result.summary`, `result.changes`, any warnings and the expiry. Only after the guest chooses **Approve**, send the displayed offer’s ID.
+When `result.status` is `pending`, the booking still has two guests. Show `result.summary`, `result.changes`, any warnings and the expiry. If the guest chooses **Approve**, pass the displayed offer’s `action_id` back to the same function.
 
 ```python
 result = await update_booking(
@@ -100,11 +102,11 @@ result = await update_booking(
 )
 ```
 
-Send `reject` if the guest declines. If you get another `pending` result, display the new offer and wait for a fresh decision with its new `action_id`.
+Use `reject` if the guest declines. If `result.status` is `pending` again, show the new offer and wait for a fresh decision using its new `action_id`. Only `executed` confirms the update.
 
 ## 5. Use the tool in chat
 
-With a [configured model](agent.md), the agent gets the party size from the guest’s message.
+Register `update_booking` in `tools` so the [chat model](agent.md) can propose a guest count from a message. Your app still supplies `context` and `storage`. Use the same `version` when reopening saved offers.
 
 ```python
 from agent_inside import Agent
@@ -113,11 +115,13 @@ agent = Agent(model, tools=[update_booking], version="booking-v1")
 result = await agent.run("Change my booking to four.", context=context, storage=storage)
 ```
 
-[Try it in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py). Choose **Approve** on the `$200` offer. The demo raises the price to `$220` before the SDK rechecks the offer. The tool and arguments stay the same. The guest approved `$200`, so **Writes** stays at 0. Choose **Approve $220** to save once or **Decline** to keep the original booking.
+[Try it in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py). Choose **Approve** on the `$200` offer. The demo raises the price to `$220` just before the SDK checks the offer again.
+
+The tool and its arguments are unchanged. The new price still needs approval because the guest agreed to `$200`. **Writes** stays at 0 until the guest chooses **Approve $220**.
 
 ## 6. Expose the tool over MCP
 
-An MCP client supplies the arguments. Your [host app](mcp.md#approve-a-change-in-the-host) supplies scoped storage and asks the guest to decide.
+Register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. Your app stays in control of approval.
 
 ```python
 from agent_inside.mcp import create_mcp_server
@@ -129,6 +133,6 @@ server = create_mcp_server(
 )
 ```
 
-`authenticated_guest` resolves the current guest from the request. Your app implements the storage and confirmation callbacks.
+Your app supplies the callbacks. `authenticated_guest` identifies the caller, `storage_for` selects their storage and `confirm_booking_change` asks the guest to approve or decline.
 
 [Tool options](tools.md) · [Approval and storage](approval.md) · [Runtime support](../README.md#runtime-support)
