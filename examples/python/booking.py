@@ -1,12 +1,10 @@
 import asyncio
 import sys
-from contextlib import asynccontextmanager
-from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Annotated, Any, AsyncIterator, Literal, TypedDict
+from typing import Annotated, Any, Literal, TypedDict
 
-from agent_inside import tool
+from agent_inside import memory_storage, tool
 from pydantic import Field
 
 
@@ -58,27 +56,9 @@ def update_booking(
     return receipts[action_id]
 
 
-# Single process, sequential calls only. Keep one snapshot per thread.
-class Row:
-    snapshot: dict[str, Any] | None = None
-
-    async def load(self) -> dict[str, Any] | None:
-        return deepcopy(self.snapshot)
-
-    async def save(self, data: dict[str, Any]) -> None:
-        self.snapshot = deepcopy(data)
-
-
-rows: dict[str, Row] = {}
-
-
-@asynccontextmanager
-async def storage(thread_id: str) -> AsyncIterator[Row]:
-    yield rows.setdefault(thread_id, Row())
-
-
 async def main() -> None:
     context = Guest()
+    storage = memory_storage()
     try:
         await update_booking(4, context=context, storage=storage)
     except PermissionError as error:

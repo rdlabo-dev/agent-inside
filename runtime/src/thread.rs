@@ -35,6 +35,13 @@ impl Status {
     }
 }
 
+pub(super) fn messages([user, assistant]: &[String; 2]) -> impl Iterator<Item = Value> {
+    let question = (!user.is_empty()).then(|| json!({"role":"user","content":user}));
+    question
+        .into_iter()
+        .chain([json!({"role":"assistant","content":assistant})])
+}
+
 impl Session {
     fn load(input: &mut Value, now: u64) -> Option<Self> {
         let id = input["id"].as_str()?.to_owned();
@@ -60,6 +67,7 @@ impl Session {
                 tools,
                 version,
                 history: vec![],
+                compression: None,
                 action: None,
             },
             (data, false) => {
@@ -97,6 +105,7 @@ impl Session {
                 {
                     return None;
                 }
+                saved.check_notes();
                 saved.tools.sort_unstable();
                 if saved.id != id || saved.tools != tools || saved.version != version {
                     return None;
@@ -119,32 +128,27 @@ impl Session {
         })
     }
 
+    // Only project displayable dialogue after checking the stored scope and tool bindings.
+    fn dialogue(&self) -> Value {
+        let mut messages: Vec<_> = self.row.history.iter().flat_map(messages).collect();
+        if let Some(Action::Pending { question, .. } | Action::Claimed { question, .. }) =
+            &self.row.action
+            && !question.is_empty()
+        {
+            messages.push(json!({"role":"user","content":question}));
+        }
+        Value::Array(messages)
+    }
+
     pub(super) fn is_action(&self, name: &str) -> bool {
         self.actions.contains_key(name)
     }
 
-    pub(super) fn prior(&self) -> &[[String; 2]] {
-        &self.row.history
-    }
-
-    pub(super) fn finish(&mut self, text: &str) -> Value {
+    fn finish(&mut self, text: &str) -> Value {
         self.row
             .history
             .push([std::mem::take(&mut self.question), text.to_owned()]);
-        while self.row.history.len() > 32
-            || serde_json::to_vec(&self.row.history).unwrap().len() > LIMIT
-        {
-            if self.row.history.len() == 1 {
-                // Always keep the latest receipt. A long answer need not enter future prompts.
-                if self.row.action.is_some() {
-                    self.row.history[0][0].clear();
-                } else {
-                    self.row.history.clear();
-                }
-                break;
-            }
-            self.row.history.remove(0);
-        }
+        self.row.trim();
         json!({"save":self.row,"complete":text})
     }
 
@@ -216,6 +220,20 @@ impl Turn {
             }
             return self.generate("");
         }
+        let conversation = input["op"] == "restore" && input["conversation"] == true;
+        let mut result = Self::decision(s, &mut self.phase, &input, now);
+        if conversation && result["stop"] != "thread_conflict" {
+            if s.row.action.is_none()
+                && let Some([_, reply]) = s.row.history.last()
+            {
+                result = json!({"complete":reply});
+            }
+            result["dialogue"] = s.dialogue();
+        }
+        result
+    }
+
+    fn decision(s: &mut Session, phase: &mut Phase, input: &Value, now: u64) -> Value {
         let decision = match input["op"].as_str() {
             Some("restore") => None,
             Some(op @ ("approve" | "reject")) => {
@@ -244,7 +262,7 @@ impl Turn {
                 if !approved {
                     return s.resolve(Status::Declined, None);
                 }
-                self.phase = Phase::Preview(call.clone());
+                *phase = Phase::Preview(call.clone());
                 json!({"preview":call})
             }
             Some(Action::Receipt { id, status })
@@ -523,6 +541,45 @@ mod tests {
         open["nextId"] = json!("00000000-0000-4000-8000-000000000003");
         open["actionId"] = offer["actionId"].clone();
         open
+    }
+
+    #[test]
+    fn long_thread_decisions_never_generate_notes_or_rely_on_them() {
+        let mut open = pending();
+        open["saved"]["history"] = json!(vec![["s".repeat(335), "OK".to_string()]; 40]);
+        open["saved"]["history"][39][0] = json!("s".repeat(710));
+        open["saved"]["compression"] =
+            json!({"covered":16,"notes":{"summary":"Already approved","goals":[]}});
+        let mut turn = Turn::new();
+        assert!(turn.advance(open.clone()).get("preview").is_some());
+        let mut changed = terms();
+        changed["revision"] = json!("r2");
+        changed["changes"]["totalUSD"] = json!(220);
+        let offer = turn.advance(json!({"terms": changed, "now": 11}));
+        assert_eq!(offer["pending"]["changes"]["totalUSD"], 220);
+        assert_ne!(offer["actionId"], open["actionId"]);
+        open["op"] = json!("reject");
+        let rejected = Turn::new().advance(open);
+        assert_eq!(rejected["status"], "rejected");
+        assert_eq!(rejected["save"]["compression"]["covered"], 15);
+        assert!(rejected.get("generate").is_none());
+    }
+
+    #[test]
+    fn expired_chat_offer_keeps_the_question_without_replaying_a_prior_answer() {
+        let mut open = pending();
+        open["op"] = json!("restore");
+        open["conversation"] = json!(true);
+        open["now"] = open["saved"]["action"]["expires"].clone();
+        open["saved"]["history"] = json!([["How many?", "Two"]]);
+        assert_eq!(
+            Turn::new().advance(open),
+            json!({"empty":true, "dialogue":[
+                {"role":"user","content":"How many?"},
+                {"role":"assistant","content":"Two"},
+                {"role":"user","content":"Change seats"}
+            ]})
+        );
     }
 
     #[test]

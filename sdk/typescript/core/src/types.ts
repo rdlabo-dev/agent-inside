@@ -175,7 +175,14 @@ export type Stop = {
   limitReason?: 'request_size' | 'token_budget';
 };
 
-export type TurnResult = Result<unknown> | Stop | null;
+type History = { role: 'user' | 'assistant'; content: string }[];
+
+type HistoryOnly = { threadId?: string; status: null; history: History; actionId?: never; output?: never };
+
+/** Saved chat messages and the latest result. A null status means no current result is available. */
+export type Restored = { threadId: string; history: History } & (Result | HistoryOnly);
+
+export type TurnResult = Result<unknown> | HistoryOnly | Stop | null;
 
 type ActionStatus = Extract<Result, { actionId: string; output: string }>['status'];
 
@@ -183,7 +190,9 @@ type ReceiptStatus = 'completed' | 'declined' | 'not_executed';
 
 /** Store opaque thread snapshots under IDs scoped to the authorized caller. */
 export interface ThreadStorage {
-  /** Run work exclusively for this thread until it settles, including across workers. */
+  /** Key prefix without the separator. Defaults to agent-inside. Use an empty string for raw IDs. */
+  prefix?: string;
+  /** Run work exclusively for this thread until it settles, across all callers sharing the store. */
   withLock<T>(id: string, work: () => Promise<T>): Promise<T>;
   /** Return the saved snapshot, or undefined for a new thread. */
   load(id: string): Promise<string | undefined>;
@@ -212,7 +221,7 @@ export type Attachment = { mediaType: string; data: Uint8Array; filename?: strin
 export type Entry = { call: Call; result: JSONValue } | { user: string; assistant: string };
 
 export type Inference = (
-  | { generate: string; history: Entry[]; answerOnly?: boolean; actionsOnly?: boolean }
+  | { generate: string; history: Entry[]; compress?: string; answerOnly?: boolean; actionsOnly?: boolean }
   | {
       review: string;
       agentBrief?: string;
@@ -246,7 +255,7 @@ export type Store = { storage: ThreadStorage };
 export type Operation =
   | { op: 'run'; question: string }
   | { op: DecisionInput['action']; actionId: string }
-  | { op: 'restore' }
+  | { op: 'restore'; conversation: boolean }
   | { op: 'propose'; proposal: { name: string; args: unknown } };
 
 export type ChatRequest = { question: string; threadId?: string } | { threadId: string; restore: true } | DecisionInput;
@@ -278,7 +287,7 @@ export type Initial<O extends ObjectSchema = ObjectSchema> = Controls<O> & {
   prior?: readonly (readonly [string, string])[];
 };
 
-export type Command =
+export type Command = { dialogue?: History } & (
   | { preview: Call }
   | { prepare: Call }
   | { claim: true }
@@ -289,7 +298,8 @@ export type Command =
   | { read: Call }
   | { complete: string; status?: never }
   | { complete: string; status: ActionStatus; actionId: string }
-  | (Omit<Stop, 'stop'> & { stop: Stop['stop'] | 'outcome_unknown' });
+  | (Omit<Stop, 'stop'> & { stop: Stop['stop'] | 'outcome_unknown' })
+);
 
 /** A single structured diagnostic with no prompt, arguments, results or credentials. */
 export type LogEntry = {

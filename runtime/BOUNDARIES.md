@@ -12,6 +12,10 @@ the shared runtime can make it from facts the host already has.
   files only via provider fields. Check supplied filenames with
   `Turn.valid_filename` before inference. The host sets upload limits.
   Never persist screen data as dialogue.
+- A `compress` command supplies its own input for one tool-free generation.
+  Omit current files, output schema and app guidance. Return a text response or
+  null on failure. Rust owns batching, notes validation and retention. Keep
+  notes out of restored messages and action evidence.
 - For a decision, use `Turn.action_thread(actionId, action)` to validate the decision and locate the saved row in
   storage scoped by the host to the authenticated owner and resource.
   Rust checks the full offer ID under the lock. Restore by thread ID without dispatching a write.

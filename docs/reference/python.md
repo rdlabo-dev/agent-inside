@@ -14,10 +14,10 @@ Agent(model: object, *, reviewer: Any = None, tools=(), version: str | None = No
 
 ### `async agent.restore`
 
-Read a saved offer or receipt without executing a tool.
+Read saved messages and the latest result without calling the model or executing a tool.
 
 ```text
-agent.restore(thread_id: str, *, context: Any = None, storage)
+agent.restore(thread_id: str, *, context: Any = None, storage: ThreadStorage)
 ```
 
 ### `async agent.run`
@@ -29,7 +29,7 @@ Pass preview=False only for host-authorized immediate changes.
 Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
 
 ```text
-agent.run(question: str | None = None, *, thread_id: str | None = None, context: Any = None, storage=None, prior: Sequence[tuple[str, str]] | None = None, **options)
+agent.run(question: str | None = None, *, thread_id: str | None = None, context: Any = None, storage: ThreadStorage | None = None, prior: Sequence[tuple[str, str]] | None = None, **options)
 ```
 
 ### `async agent.handle`
@@ -37,7 +37,7 @@ agent.run(question: str | None = None, *, thread_id: str | None = None, context:
 Serve an ASGI chat request using context from the host.
 
 ```text
-agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storage=None, approval_timeout_ms: int | None = None, preview: bool = True, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
+agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storage: ThreadStorage | None = None, approval_timeout_ms: int | None = None, preview: bool = True, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
 ```
 
 ### `AgentError`
@@ -56,12 +56,56 @@ A file for one turn. Supply media_type and data (bytes), with an optional filena
 - `data: bytes`
 - `filename: NotRequired[str]`
 
+### `Restored`
+
+Saved chat messages and the latest result. Each history item has role and content.
+A None status means no current result is available.
+
+
 ### `Result`
 
 Check status before reading output. A pending offer includes action_id, tool_id, summary,
 changes, expires_at and optional warnings. Only executed confirms a write.
 For outcome_unknown, verify the original operation with the service before retrying.
 
+
+### `ThreadStorage`
+
+Store opaque thread snapshots scoped to the authorized caller.
+An optional string attribute prefix defaults to agent-inside. Set it to "" for raw IDs.
+
+
+### `storage.with_lock`
+
+Serialize work for this thread across all callers sharing the store.
+
+```text
+storage.with_lock(thread_id: str, /)
+```
+
+### `async storage.load`
+
+Return the saved snapshot, or None for a new thread.
+
+```text
+storage.load(thread_id: str, /)
+```
+
+### `async storage.save`
+
+Replace the snapshot atomically before returning.
+
+```text
+storage.save(thread_id: str, data: str, /)
+```
+
+### `memory_storage`
+
+Create an independent in-memory store for one authorized scope on one event loop. Reuse it across calls.
+
+```text
+memory_storage()
+```
 
 ### `tool`
 

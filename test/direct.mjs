@@ -13,7 +13,7 @@ const context = { allowed: true };
 assert.deepEqual(await booking({}, { context }), ['19:00']);
 context.allowed = false;
 await assert.rejects(booking({}, { context }));
-import { createAgent, tool } from '@agent-inside/core';
+import { createAgent, memoryStorage, tool } from '@agent-inside/core';
 import { bookingTools } from './booking.ts';
 for (const fn of [tables, bookingTools.update]) {
   assert.equal('invoke' in fn, false);
@@ -44,13 +44,8 @@ await assert.rejects(bad({}));
   });
   assert.deepEqual(draft.output, { guests: 4 });
   const edited = { ...draft.output, guests: 3 };
-  const rows = new Map(),
-    writes = [];
-  const storage = {
-    withLock: (_, work) => work(),
-    load: id => rows.get(id),
-    save: (id, data) => rows.set(id, data),
-  };
+  const writes = [];
+  const storage = memoryStorage();
   const context = {
     canChange: true,
     current: () => ({ version: 1, guests: 2 }),
@@ -80,7 +75,10 @@ await assert.rejects(bad({}));
   assert.equal((await update.restore(first.threadId, access)).expiresAt, first.expiresAt);
   const events = [];
   const logger = { info: entry => events.push(entry) };
-  const declined = await update({ actionId: first.actionId, action: 'reject', ...access, logger });
+  const [declined] = await Promise.all([
+    update({ actionId: first.actionId, action: 'reject', ...access, logger }),
+    assert.rejects(update({ actionId: first.actionId, action: 'approve', ...access }), Error),
+  ]);
   assert.equal(declined.status, 'rejected');
   const nextStart = Date.now();
   const submitted = update(edited, access);
@@ -112,8 +110,8 @@ await assert.rejects(bad({}));
   await assert.rejects(update.restore(offer.threadId, { context }));
   await assert.rejects(update({ ...decision, context }));
   assert.throws(() => createAgent({ ...options, storage }));
-  for (let click = 0; click < 2; click++) {
-    const result = await update({ ...decision, ...access, logger });
+  const approve = () => update({ ...decision, ...access, logger });
+  for (const result of await Promise.all([approve(), approve()])) {
     assert.equal(result.status, 'executed');
     assert.equal(result.actionId, offer.actionId);
   }
@@ -261,7 +259,7 @@ await assert.rejects(bad({}));
     execute: args => args.guests,
   });
   const args = { guests: 4, note: undefined };
-  const storage = { withLock: (_, work) => work(), load: () => undefined, save() {} };
+  const storage = memoryStorage();
   const offer = await update(args, { storage });
   assert.deepEqual(offer.changes, { guests: 4 });
   await assert.rejects(update({ guests: 4, tags: ['invalid'] }, { storage }), /JSON input/);
@@ -300,12 +298,7 @@ await assert.rejects(bad({}));
 }
 
 {
-  const rows = new Map();
-  const storage = {
-    withLock: (_, work) => work(),
-    load: id => rows.get(id),
-    save: (id, data) => rows.set(id, data),
-  };
+  const storage = memoryStorage();
   const day = '2026-12-23';
   const writes = [];
   const signal = new AbortController().signal;
@@ -336,12 +329,7 @@ await assert.rejects(bad({}));
 }
 
 {
-  const rows = new Map();
-  const storage = {
-    withLock: (_, work) => work(),
-    load: id => rows.get(id),
-    save: (id, data) => rows.set(id, data),
-  };
+  const storage = memoryStorage();
   let quotes = 0,
     writes = 0,
     price = 200;
@@ -406,7 +394,7 @@ await assert.rejects(bad({}));
     preview: changes => ({ revision: '1', summary: 'Vote?', changes }),
     execute: () => assert.fail('Unexpected vote'),
   });
-  const storage = { withLock: (_, work) => work(), load: () => undefined, save() {} };
+  const storage = memoryStorage();
   const input = { actionId: 'A', action: 'approve' };
   assert.deepEqual((await vote(input, { storage })).changes, input);
 }

@@ -1,6 +1,6 @@
 import { capture } from './turn.mjs';
 import assert from 'node:assert/strict';
-import { createAgent, tool } from '@agent-inside/core';
+import { createAgent, memoryStorage, tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { tables, calls } from './tools.ts';
 
@@ -24,12 +24,7 @@ const files = [
 ];
 const output = z.object({ total: z.int() });
 let count = 0;
-const rows = new Map();
-const storage = {
-  withLock: (_, work) => work(),
-  load: id => rows.get(id),
-  save: (id, body) => rows.set(id, body),
-};
+const storage = memoryStorage();
 const model = {
   async doGenerate({ prompt, tools, responseFormat }) {
     count++;
@@ -82,7 +77,7 @@ const answer = await thread.run('How much?', { threadId, storage, files, output,
 assert.deepEqual(answer.output, { total: 20000 });
 assert.equal(turn.totalTokens, 9);
 assert.deepEqual(calls, [4]);
-assert.ok(!/extra|image\/png/.test(rows.get(threadId)));
+assert.ok(!/extra|image\/png/.test(await storage.load('agent-inside:' + threadId)));
 assert.equal((await thread.run('Next', { threadId, storage })).output, 'next');
 const replies = ['{}', '{"total":20000}'];
 const repair = createAgent({
@@ -177,7 +172,7 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
     assert.doesNotMatch(input, /private-key/);
   }
   const threadId = result.threadId;
-  assert.doesNotMatch(rows.get(threadId), /Table-42|Quote in JPY/);
+  assert.doesNotMatch(await storage.load('agent-inside:' + threadId), /Table-42|Quote in JPY/);
   await assert.rejects(agent.run('Again', { threadId, storage, prior: [['spoof', 'history']] }), TypeError);
   await assert.rejects(agent.run('Again', { threadId, storage, ephemeral: { text: 'a'.repeat(16384) } }), Error);
 

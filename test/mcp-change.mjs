@@ -1,14 +1,10 @@
+import { memoryStorage } from '@agent-inside/core';
 import assert from 'node:assert/strict';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createMcpServer } from '@agent-inside/mcp';
 import { bookingTools as tools } from './booking.ts';
 
-const rows = new Map();
-const storage = {
-  withLock: (_, work) => work(),
-  load: id => rows.get(id),
-  save: (id, data) => rows.set(id, data),
-};
+const storage = memoryStorage();
 let mode,
   id,
   calls = 0,
@@ -26,11 +22,11 @@ const context = {
     return { status: 'completed', text: 'Done' };
   },
 };
-const otherRows = new Map();
+const otherStorage = memoryStorage();
 const other = { ...context };
 let caller = context;
 function scopedStorage(host) {
-  if (host === other) return { ...storage, load: id => otherRows.get(id), save: (id, data) => otherRows.set(id, data) };
+  if (host === other) return otherStorage;
   assert.equal(host, context);
   return storage;
 }
@@ -141,7 +137,8 @@ try {
   caller = other;
   mode = 'decline';
   assert.equal((await call()).structuredContent.status, 'declined');
-  assert.ok(otherRows.has(id) && !rows.has(id));
+  assert.ok(await otherStorage.load('agent-inside:' + id));
+  assert.equal(await storage.load('agent-inside:' + id), undefined);
   await assert.rejects(tools.update.restore(id, { context, storage, version: '1' }), Error);
   caller = context;
   mode = 'immediate';

@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline';
-import { tool, type ThreadStorage } from '@agent-inside/core';
+import { memoryStorage, tool } from '@agent-inside/core';
 import { z } from 'zod';
 
 // One booking and one guest. Restarting the script resets everything.
@@ -37,15 +37,7 @@ const updateBooking = tool({
   },
 });
 
-// Single process, sequential calls only. Keep one snapshot per thread.
-const rows = new Map<string, string>();
-const storage: ThreadStorage = {
-  withLock: async (_, work) => work(),
-  load: async id => rows.get(id),
-  async save(id, data) {
-    rows.set(id, data);
-  },
-};
+const storage = memoryStorage();
 
 try {
   await updateBooking({ guests: 4 }, { context, storage });

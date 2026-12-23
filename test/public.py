@@ -1,10 +1,8 @@
 """Check the installed wheel from an application using strict typing."""
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from typing import Any, assert_type
 
-from agent_inside import Agent, Result, tool
+from agent_inside import Agent, Restored, Result, ThreadStorage, memory_storage, tool
 from agent_inside.mcp import create_mcp_server
 from agent_inside.providers import chat
 from pydantic import BaseModel
@@ -20,19 +18,7 @@ def lookup(count: int, *, context: str) -> int:
     return count
 
 
-class Row:
-    snapshot: dict[str, Any] | None = None
-
-    async def load(self) -> dict[str, Any] | None:
-        return self.snapshot
-
-    async def save(self, snapshot: dict[str, Any]) -> None:
-        self.snapshot = snapshot
-
-
-@asynccontextmanager
-async def storage(key: str) -> AsyncIterator[Row]:
-    yield Row()
+storage = assert_type(memory_storage(), ThreadStorage)
 
 
 def approve(*, offer: Result[None], context: object) -> bool:
@@ -74,8 +60,8 @@ async def check() -> None:
         assert_type(offer.action_id, str)
         assert_type(offer.changes, dict[str, Any])
     restored = await forms.restore("thread", storage=storage)
-    assert_type(restored, Result[None] | None)
-    assert restored is not None
+    assert_type(restored, Restored)
+    assert_type(restored.history[0]["content"], str)
     if restored.status == "pending":
         assert_type(restored.action_id, str)
         assert_type(restored.summary, str)

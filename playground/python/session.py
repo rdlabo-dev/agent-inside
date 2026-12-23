@@ -1,9 +1,8 @@
 import importlib
 import json
-from contextlib import asynccontextmanager
 from time import perf_counter
 
-from agent_inside import Agent, AgentError
+from agent_inside import Agent, AgentError, memory_storage
 
 
 class Session:
@@ -12,7 +11,7 @@ class Session:
         self.infer = infer
         module = importlib.import_module(source)
         self.tools = module.tools
-        self.snapshot = None
+        self.store = memory_storage()
         self.booking = module.Booking() if source == "tables" and infer is None else None
         chat_tools = self.tools
         if self.booking:
@@ -21,16 +20,6 @@ class Session:
 
         self.agent = Agent(self, logger=self, tools=chat_tools, version="1")
         self.thread_id = None
-
-    @asynccontextmanager
-    async def store(self, key):
-        yield self
-
-    async def load(self):
-        return self.snapshot
-
-    async def save(self, snapshot):
-        self.snapshot = snapshot
 
     async def definitions(self):
         result = []

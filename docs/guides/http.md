@@ -50,7 +50,21 @@ A successful read without storage returns `status` and the answer in `output`.
 
 With storage, `handle` returns `threadId` once the thread is saved, even for reads. Send that UUID with follow-up questions. If the first turn stops before saving, omit the ID on retry.
 
-Use `restore` with the same UUID to recover an offer or receipt on an agent with actions. A read-only agent rejects restore requests with `thread_conflict`. A non-UUID `threadId` returns HTTP 400 before streaming begins.
+Send `restore: true` with the same UUID to reopen a saved conversation, including on a read-only agent. Authorize access to the conversation before selecting storage. The caller receives retained user messages and assistant replies in both JSON and SSE. A non-UUID `threadId` returns HTTP 400 before streaming begins.
+
+```json
+{
+  "threadId": "00000000-0000-4000-8000-000000000001",
+  "status": "completed",
+  "output": "19:00",
+  "history": [
+    { "role": "user", "content": "When is a table available?" },
+    { "role": "assistant", "content": "19:00" }
+  ]
+}
+```
+
+Only restore includes `history`. See [what is retained](recovery.md#restore-the-operation) before rendering messages. A restored output can already appear as the last assistant message.
 
 ### Waiting for approval
 
@@ -71,7 +85,7 @@ When `status` is `pending`, show the summary, changes, any warnings and the expi
 
 ### After approval
 
-Only `executed` confirms the write. A refusal returns `rejected`. A confirmed non-write returns `not_executed`. Restore returns JSON `null` for a valid thread with no current action. For `outcome_unknown`, verify the original receipt before retrying. JSON and SSE include `actionId` on pending offers and on restored receipts. Compare it with the submitted ID when recovering a lost reply.
+Only `executed` confirms the write. A refusal returns `rejected`. A confirmed non-write returns `not_executed`. When no current result is available, restore returns the retained history with `status: null`. For `outcome_unknown`, verify the original receipt before retrying. JSON and SSE include `actionId` on pending offers and on restored receipts. Compare it with the submitted ID when recovering a lost reply.
 
 ```json
 {

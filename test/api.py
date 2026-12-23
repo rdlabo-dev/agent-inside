@@ -1,7 +1,6 @@
 import asyncio
 import json
-from contextlib import asynccontextmanager
-from copy import deepcopy
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal, TypedDict
@@ -12,19 +11,21 @@ cases = json.loads(Path(__file__).with_suffix(".json").read_text())
 effects = []
 
 
-def account(rows):
-    @asynccontextmanager
-    async def storage(key):
-        async def load():
-            return rows.get(key)
+class Account:
+    prefix = ""
 
-        async def save(data):
-            effects.append("save")
-            rows[key] = data
+    def __init__(self, rows):
+        self.rows = rows
 
-        yield SimpleNamespace(load=load, save=save)
+    def with_lock(self, key):
+        return nullcontext()
 
-    return storage
+    async def load(self, key):
+        return self.rows.get(key)
+
+    async def save(self, key, data):
+        effects.append("save")
+        self.rows[key] = data
 
 
 def generate(question, **kwargs):
@@ -57,17 +58,17 @@ keys = {"threadId": "thread_id", "actionId": "action_id", "approvalTimeoutMs": "
 
 async def main():
     pending, history = {}, {}
-    offer = await update(3, storage=account(pending))
-    first = await chat.run("first", storage=account(history))
+    offer = await update(3, storage=Account(pending))
+    first = await chat.run("first", storage=Account(history))
 
     async def invoke(test):
         call = test["call"]
-        rows = deepcopy(pending) if call == "direct" else {}
+        rows = pending.copy() if call == "direct" else {}
         options = {keys.get(k, k): offer.action_id if v == "$offer" else v for k, v in test.get("options", {}).items()}
         if test.get("storage") == "saved":
             key = options["thread_id"]
-            rows[key] = {**deepcopy(history[first.thread_id]), "id": key}
-        access = {} if test.get("storage") is False else {"storage": account(rows)}
+            rows[key] = json.dumps({**json.loads(history[first.thread_id]), "id": key})
+        access = {} if test.get("storage") is False else {"storage": Account(rows)}
         if call == "run":
             result = await chat.run(test.get("question", "hi"), **options, **access)
             return {"status": result.status, "thread": bool(result.thread_id)}

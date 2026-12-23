@@ -31,7 +31,15 @@ Use `prior` for app-managed history, for example `[["Dinner?", "How many guests?
 
 These fields are not saved as conversation history. Replies and proposed calls can repeat information the model saw.
 
-Only questions and final replies carry into later turns. Tool results and cursors do not carry over automatically. The runtime drops oldest pairs first to fit 32 pairs and 16 KiB of serialized history, without summarizing. The latest action receipt is an exception. The runtime can drop its question and keep the receipt even if the serialized history still exceeds 16 KiB. Pending approvals are stored separately. Scope storage to the guest and resource even when the same tools are available. Recheck important facts with the service. Generated text can incorrectly claim success after a read.
+When saving a reply or action result, the SDK keeps the newest complete question and reply pairs that fit in 16 KiB. Existing threads can exceed this limit until that next save. The SDK measures the compact UTF-8 JSON array of messages, including each `role` and `content`. Short exchanges can span many turns. The limit applies to this array, not the entire HTTP response. `restore()` returns the retained messages in order, oldest first. Tool results and cursors do not carry over automatically. The latest action receipt is an exception. The runtime can drop its question and keep the receipt even if the serialized history still exceeds 16 KiB. Pending approvals are stored separately. Scope storage to the guest and resource even when the same tools are available. Recheck important facts with the service. Generated text can incorrectly claim success after a read.
+
+### Long conversations
+
+When a chat reply would take recent messages and any previous notes over the same 16 KiB budget, the SDK can make one additional call to the same model. It summarizes older exchanges in batches, keeping recent messages verbatim. This adds latency and may incur charges. The call uses the turn’s remaining token budget and receives only older question and reply pairs and any previous notes. Approval, rejection and restore never trigger compression.
+
+The thread stores the notes separately from the original messages. A summary and open goals with their constraints can outlive the messages they describe. Later model calls can see these notes. Neither restore nor HTTP returns them as history. Treat notes as fallible background. They cannot establish consent or prove a write. If compression fails or the budget is exhausted, the SDK keeps the answer and falls back to bounded history.
+
+When sharing storage across workers, update all readers together. Older SDKs can reject a thread once it contains compression notes.
 
 ## Paging
 

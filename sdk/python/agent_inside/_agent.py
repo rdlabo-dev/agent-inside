@@ -17,17 +17,23 @@ from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve, tool_description
 from ._limits import Limit, check_request, usage
 from ._log import emit, finish, observe
 from ._types import (
+    Restored,
     Result,
+    ThreadStorage,
     _Approval,
     _Completed,
+    _HistoryOnly,
     _LimitReason,
     _Pending,
     _Reason,
     _Receipt,
+    _RestoredPending,
+    _RestoredReceipt,
+    _RestoredReply,
+    _RestoredUnknown,
     _Result,
     _RunOptions,
     _Stop,
-    _Storage,
     _Tools,
     _Unknown,
 )
@@ -140,14 +146,16 @@ class Agent:
             "outputSchema": fn.outputs.json_schema(mode="serialization"),
         }
 
-    async def restore(self, thread_id: str, *, context: Any = None, storage: _Storage) -> Result[None] | None:
-        """Read a saved offer or receipt without executing a tool."""
+    async def restore(self, thread_id: str, *, context: Any = None, storage: ThreadStorage) -> Restored:
+        """Read saved messages and the latest result without calling the model or executing a tool."""
         return _result(await self._restore(thread_id, context=context, storage=storage))
 
     async def _restore(self, thread_id, *, context, storage):
-        if not self.actions or not thread_id:
-            raise ValueError("Expected an action thread ID")
-        return await self._request(thread_id, {"op": "restore"}, context, storage=storage)
+        if not thread_id:
+            raise ValueError("Expected a thread ID")
+        return await self._request(
+            thread_id, {"op": "restore", "conversation": self.model is not None}, context, storage=storage
+        )
 
     async def _propose(self, args, *, context, storage, preview=True, approval_timeout_ms=None):
         return _result(
@@ -167,7 +175,7 @@ class Agent:
         *,
         thread_id: str | None = None,
         context: Any = None,
-        storage: _Storage | None = None,
+        storage: ThreadStorage | None = None,
         prior: Sequence[tuple[str, str]] | None = None,
         **options: Unpack[_RunOptions[T]],
     ) -> Result[T]:
@@ -217,7 +225,7 @@ class Agent:
         send: Any,
         *,
         context: Any = None,
-        storage: _Storage | None = None,
+        storage: ThreadStorage | None = None,
         approval_timeout_ms: int | None = None,
         preview: bool = True,
         token_budget: int | None = None,
@@ -308,23 +316,29 @@ class Agent:
 
         async def infer(cmd, *args, **kwargs):
             nonlocal total
-            if files and not Turn.accepts_files(
+            attachments = () if "compress" in cmd else files
+            if attachments and not Turn.accepts_files(
                 isinstance(self.reviewer, ChoiceReviewer), bool(kwargs.get("tools")), "tools" not in kwargs
             ):
                 raise _UnsupportedFiles
-            if "tools" in kwargs:
+            if "tools" in kwargs and "compress" not in cmd:
                 kwargs.update(options)
             check_request([args, kwargs], question_bytes=question_bytes, total=total, budget=token_budget)
             if on_progress:
                 on_progress("generate" if "tools" in kwargs else "review")
-            if files:
-                kwargs["files"] = tuple(file.copy() for file in files)
+            if attachments:
+                kwargs["files"] = tuple(file.copy() for file in attachments)
             method = self.model.generate if "tools" in kwargs else self.reviewer.review
             start = time.perf_counter() if self._logger is not None else 0
             if self._logger is not None:
                 name = cmd.get("proposal", {}).get("name")
                 criteria = tuple(cmd.get("criteria", {}))
-            response = await resolve(method(*args, **kwargs))
+            try:
+                response = await resolve(method(*args, **kwargs))
+            except Exception:
+                if "compress" not in cmd:
+                    raise
+                response = None
             value, tokens = response if isinstance(response, tuple) else (response, None)
             if self._logger is not None:
                 count = usage(0, tokens)
@@ -378,11 +392,12 @@ class Agent:
                 continue
             if "save" in cmd:
                 await save(cmd["save"])
+            history = cmd.get("dialogue")
             if "empty" in cmd:
-                return None
+                return None if history is None else _HistoryOnly(history=history)
             if "pending" in cmd:
                 data = cmd["pending"]
-                return _Pending(
+                pending = _Pending(
                     tool_id=data["toolId"],
                     summary=data["summary"],
                     changes=data["changes"],
@@ -390,6 +405,7 @@ class Agent:
                     expires_at=data["expiresAt"],
                     action_id=cmd["actionId"],
                 )
+                return pending if history is None else _RestoredPending(**vars(pending), history=history)
             if "prepare" in cmd:
                 call = cmd["prepare"]
                 args = checked if checked is not None else call["args"]
@@ -411,11 +427,14 @@ class Agent:
                 continue
             if "complete" in cmd:
                 if "status" in cmd:
-                    return _Receipt(cmd["status"], cmd["complete"], action_id=cmd["actionId"])
+                    receipt = _Receipt(cmd["status"], cmd["complete"], action_id=cmd["actionId"])
+                    return receipt if history is None else _RestoredReceipt(**vars(receipt), history=history)
+                if history is not None:
+                    return _RestoredReply(cmd["complete"], history=history)
                 return _Completed(cmd["complete"] if adapter is None else output)
             if "stop" in cmd:
                 if cmd["stop"] == "outcome_unknown":
-                    return _Unknown()
+                    return _Unknown() if history is None else _RestoredUnknown(history=history)
                 return _Stop(cmd["stop"], cmd.get("limitReason"))
             if "read" in cmd:
                 if on_progress:
@@ -432,6 +451,17 @@ class Agent:
                 submitted = json.dumps(value["calls"][0], sort_keys=True)
                 if submitted != json.dumps(cmd["proposal"], sort_keys=True):
                     return _Stop("error")
+            if "compress" in cmd:
+                try:
+                    value = await infer(cmd, cmd["compress"], tools={}, system=cmd["generate"], history=[])
+                    value = (
+                        {"text": value["text"]}
+                        if isinstance(value, dict) and "calls" not in value and isinstance(value.get("text"), str)
+                        else None
+                    )
+                except Limit:
+                    value = None
+                continue
             value, parsed = await self._model_step(cmd, question, context, infer)
             if "review" in cmd:
                 continue
@@ -524,10 +554,16 @@ class Agent:
             return await self._protected(thread_id, operation, context, storage, **controls)
         if thread_id is not None and (not isinstance(thread_id, str) or not thread_id.strip()):
             raise ValueError("Cannot reopen thread")
-        key = str(uuid4()) if thread_id is None else thread_id
         fresh = thread_id is None
-        async with storage(key) as row:
-            saved = await row.load()
+        if fresh:
+            thread_id = str(uuid4())
+        prefix = getattr(storage, "prefix", "agent-inside")
+        if not isinstance(prefix, str):
+            raise TypeError("Expected a string storage prefix")
+        key = f"{prefix}:{thread_id}" if prefix else thread_id
+        async with storage.with_lock(key):
+            data = await storage.load(key)
+            saved = None if data is None else json.loads(data)
 
             async def save(value, *, claiming=False):
                 nonlocal fresh
@@ -537,7 +573,7 @@ class Agent:
                     if approval.cancelled():
                         raise asyncio.CancelledError
                     approval.claiming = True
-                await row.save(value)
+                await storage.save(key, json.dumps(value, allow_nan=False, separators=(",", ":")))
                 fresh = False
                 return claiming and approval.cancelled()
 
@@ -548,18 +584,18 @@ class Agent:
                 "version": self.version,
                 "now": now(),
                 "nextId": str(uuid4()),
-                "id": key,
+                "id": thread_id,
                 "saved": saved,
                 "fresh": fresh,
                 "tools": names,
             }
             result = await self._drive(operation.get("question"), context, opening, save, **controls)
-            return replace(result, thread_id=key) if isinstance(result, _Result) and not fresh else result
+            return replace(result, thread_id=thread_id) if isinstance(result, _Result) and not fresh else result
 
     async def _protected(self, thread_id, operation, context, storage, **controls):
         # Deliver cancellation requested by a synchronous approval callback before dispatch.
         await asyncio.sleep(0)
-        # Keep the lock and transaction in one task through the final receipt.
+        # Keep the lock and saves in one task through the final receipt.
         caller = asyncio.current_task()
         baseline = caller.cancelling()
         approval = _Approval(lambda: caller.cancelling() > baseline)
