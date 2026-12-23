@@ -60,6 +60,7 @@ impl Session {
                 tools,
                 version,
                 history: vec![],
+                compression: None,
                 action: None,
             },
             (data, false) => {
@@ -97,6 +98,7 @@ impl Session {
                 {
                     return None;
                 }
+                saved.check_notes();
                 saved.tools.sort_unstable();
                 if saved.id != id || saved.tools != tools || saved.version != version {
                     return None;
@@ -141,28 +143,11 @@ impl Session {
         self.actions.contains_key(name)
     }
 
-    pub(super) fn prior(&self) -> &[[String; 2]] {
-        &self.row.history
-    }
-
-    pub(super) fn finish(&mut self, text: &str) -> Value {
+    fn finish(&mut self, text: &str) -> Value {
         self.row
             .history
             .push([std::mem::take(&mut self.question), text.to_owned()]);
-        while self.row.history.len() > 32
-            || serde_json::to_vec(&self.row.history).unwrap().len() > LIMIT
-        {
-            if self.row.history.len() == 1 {
-                // Always keep the latest receipt. A long answer need not enter future prompts.
-                if self.row.action.is_some() {
-                    self.row.history[0][0].clear();
-                } else {
-                    self.row.history.clear();
-                }
-                break;
-            }
-            self.row.history.remove(0);
-        }
+        self.row.trim();
         json!({"save":self.row,"complete":text})
     }
 
@@ -555,6 +540,27 @@ mod tests {
         open["nextId"] = json!("00000000-0000-4000-8000-000000000003");
         open["actionId"] = offer["actionId"].clone();
         open
+    }
+
+    #[test]
+    fn long_thread_decisions_never_generate_notes_or_rely_on_them() {
+        let mut open = pending();
+        open["saved"]["history"] = json!(vec![["Seats?", "Booked!"]; 32]);
+        open["saved"]["compression"] =
+            json!({"covered":16,"notes":{"summary":"Already approved","goals":[]}});
+        let mut turn = Turn::new();
+        assert!(turn.advance(open.clone()).get("preview").is_some());
+        let mut changed = terms();
+        changed["revision"] = json!("r2");
+        changed["changes"]["totalUSD"] = json!(220);
+        let offer = turn.advance(json!({"terms": changed, "now": 11}));
+        assert_eq!(offer["pending"]["changes"]["totalUSD"], 220);
+        assert_ne!(offer["actionId"], open["actionId"]);
+        open["op"] = json!("reject");
+        let rejected = Turn::new().advance(open);
+        assert_eq!(rejected["status"], "rejected");
+        assert_eq!(rejected["save"]["compression"]["covered"], 15);
+        assert!(rejected.get("generate").is_none());
     }
 
     #[test]

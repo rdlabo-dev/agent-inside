@@ -96,7 +96,7 @@ const lengths = [];
 const limited = createAgent({
   model: {
     async doGenerate({ prompt }) {
-      lengths.push(prompt.length);
+      if (!prompt.at(-1).content[0].text.startsWith('{')) lengths.push(prompt.length);
       return { content: [{ type: 'text', text: '🪑'.repeat(1024) }] };
     },
   },
@@ -121,3 +121,81 @@ const corrupt = {
 const previous = model.doGenerateCalls.length;
 await assert.rejects(agent.run('hello', { threadId: crypto.randomUUID(), ...corrupt }), Error);
 assert.equal(model.doGenerateCalls.length, previous);
+
+// Keep separate reservations across a long diversion and repeated compression.
+const memory = {
+  summary: 'The terrace was declined.',
+  goals: [
+    { goal: 'Dinner', constraints: ['four guests'] },
+    { goal: 'Lunch', constraints: ['two guests'] },
+  ],
+};
+let compressions = 0;
+let lastPrompt;
+const longChat = createAgent({
+  model: {
+    async doGenerate({ prompt, tools, responseFormat }) {
+      const question = prompt.at(-1).content[0].text;
+      if (question.startsWith('{')) {
+        const data = JSON.parse(question);
+        assert.deepEqual(tools, []);
+        assert.equal(responseFormat, undefined);
+        assert.equal(prompt.length, 2);
+        assert.ok(!JSON.stringify(prompt).includes('private screen'));
+        if (compressions++) assert.deepEqual(data.previous, memory);
+        else assert.equal(data.dialogue[0][0], 'Dinner for four, lunch for two');
+        return { content: [{ type: 'text', text: JSON.stringify(memory) }] };
+      }
+      lastPrompt = prompt;
+      return { content: [{ type: 'text', text: 'OK' }] };
+    },
+  },
+});
+const options = { storage: memoryStorage(), ephemeral: { view: 'private screen' } };
+options.threadId = (await longChat.run('Dinner for four, lunch for two', options)).threadId;
+for (let i = 1; i <= 32; i++) {
+  assert.equal(compressions, 0);
+  assert.equal((await longChat.run('Topic ' + i, options)).output, 'OK');
+}
+assert.equal(compressions, 1);
+const reopened = await longChat.restore(options.threadId, { storage: options.storage });
+assert.equal(reopened.history.length, 64);
+assert.equal(reopened.history[0].content, 'Topic 1');
+assert.ok(!JSON.stringify(reopened).includes('terrace'));
+for (let i = 33; i <= 49; i++) await longChat.run('Topic ' + i, options);
+assert.equal(compressions, 2);
+await longChat.run('Make lunch for three', options);
+assert.ok(JSON.stringify(lastPrompt).includes('terrace'));
+assert.match(lastPrompt.at(-1).content[0].text, /Make lunch for three$/);
+
+// Compression cannot consume a spent budget or replace a successful answer.
+for (const failure of ['budget', 'provider', 'invalid', 'unicode']) {
+  let attempts = 0;
+  const fallback = createAgent({
+    model: {
+      async doGenerate({ prompt }) {
+        const compressing = prompt.at(-1).content[0].text.startsWith('{');
+        if (compressing) {
+          attempts++;
+          if (failure === 'unicode') return { content: [{ type: 'text', text: '\ud800' }] };
+          if (failure === 'provider') throw new Error('Unavailable');
+        }
+        return {
+          content: [{ type: 'text', text: compressing ? '{"summary":"bad","goals":[],"approve":true}' : 'OK' }],
+          usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+        };
+      },
+    },
+  });
+  const storage = memoryStorage();
+  const first = await fallback.run('a'.repeat(9000), { storage });
+  const result = await fallback.run('b'.repeat(9000), {
+    storage,
+    threadId: first.threadId,
+    tokenBudget: failure === 'budget' ? 2 : undefined,
+  });
+  assert.equal(result.output, 'OK');
+  assert.equal(attempts, failure === 'budget' ? 0 : 1);
+  assert.equal((await fallback.restore(first.threadId, { storage })).history.length, 2);
+  assert.equal(JSON.parse(await storage.load('agent-inside:' + first.threadId)).compression, undefined);
+}

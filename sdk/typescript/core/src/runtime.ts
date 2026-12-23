@@ -221,10 +221,13 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           if ('review' in cmd && 'name' in cmd.proposal && !visible.has(cmd.proposal.name))
             throw new Error('Access denied');
           if (!prepare) throw new Error('Unexpected inference');
-          const request = prepare(cmd, question, visible, {
-            files,
-            output: outputSchema,
-          });
+          const compress = 'generate' in cmd ? cmd.compress : undefined;
+          const request = compress
+            ? prepare(cmd, compress, visible, { files: [] })
+            : prepare(cmd, question, visible, {
+                files,
+                output: outputSchema,
+              });
           if (!request) return { stop: 'error' };
           signal?.throwIfAborted();
           const limitReason = Turn.limit_reason(
@@ -233,6 +236,10 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             total,
             tokenBudget,
           ) as Stop['limitReason'];
+          if (compress && limitReason) {
+            input = null;
+            continue;
+          }
           if (limitReason) return { stop: 'limit', limitReason };
           onProgress?.('generate' in cmd ? 'generate' : 'review');
           signal?.throwIfAborted();
@@ -247,7 +254,11 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
                       : { event: 'answer.review' as const },
                 }
               : undefined;
-          const reply = await request.send(signal);
+          const reply = await request.send(signal).catch(error => {
+            if (!compress) throw error;
+            signal?.throwIfAborted();
+            return { response: null, tokens: undefined };
+          });
           if (logger) {
             const tokens = usage(0, reply.tokens);
             const counts = tokens === undefined ? {} : { tokens };
@@ -260,6 +271,10 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             } else emit(logger, 'debug', start, { event: 'generate', ...counts });
           }
           total = usage(total, reply.tokens);
+          if (compress) {
+            input = reply.response ?? null;
+            continue;
+          }
           let response = reply.response;
           let fields: string[] | undefined;
           if ('generate' in cmd) {

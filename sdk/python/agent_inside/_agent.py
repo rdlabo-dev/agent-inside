@@ -316,17 +316,18 @@ class Agent:
 
         async def infer(cmd, *args, **kwargs):
             nonlocal total
-            if files and not Turn.accepts_files(
+            attachments = () if "compress" in cmd else files
+            if attachments and not Turn.accepts_files(
                 isinstance(self.reviewer, ChoiceReviewer), bool(kwargs.get("tools")), "tools" not in kwargs
             ):
                 raise _UnsupportedFiles
-            if "tools" in kwargs:
+            if "tools" in kwargs and "compress" not in cmd:
                 kwargs.update(options)
             check_request([args, kwargs], question_bytes=question_bytes, total=total, budget=token_budget)
             if on_progress:
                 on_progress("generate" if "tools" in kwargs else "review")
-            if files:
-                kwargs["files"] = tuple(file.copy() for file in files)
+            if attachments:
+                kwargs["files"] = tuple(file.copy() for file in attachments)
             method = self.model.generate if "tools" in kwargs else self.reviewer.review
             start = time.perf_counter() if self._logger is not None else 0
             if self._logger is not None:
@@ -445,6 +446,17 @@ class Agent:
                 submitted = json.dumps(value["calls"][0], sort_keys=True)
                 if submitted != json.dumps(cmd["proposal"], sort_keys=True):
                     return _Stop("error")
+            if "compress" in cmd:
+                try:
+                    value = await infer(cmd, cmd["compress"], tools={}, system=cmd["generate"], history=[])
+                    value = (
+                        {"text": value["text"]}
+                        if isinstance(value, dict) and "calls" not in value and isinstance(value.get("text"), str)
+                        else None
+                    )
+                except Exception:
+                    value = None
+                continue
             value, parsed = await self._model_step(cmd, question, context, infer)
             if "review" in cmd:
                 continue

@@ -58,7 +58,38 @@ async def check_prefix(agent, prefix):
     assert json.loads(store.snapshot)["id"] == saved.thread_id
 
 
+async def check_compression():
+    prompts = []
+    notes = {"summary": "Terrace declined", "goals": [{"goal": "Dinner", "constraints": ["four guests"]}]}
+
+    async def reply(*, model, messages):
+        prompts.append(messages)
+        text = json.dumps(notes) if messages[-1]["content"].startswith("{") else "OK"
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text, tool_calls=[]))])
+
+    agent = Agent(chat(reply, model="offline"))
+    storage = memory_storage()
+    thread_id = None
+    for i in range(33):
+        result = await agent.run(
+            f"Topic {i}", thread_id=thread_id, storage=storage, ephemeral={"view": "private screen"}
+        )
+        thread_id = result.thread_id
+        assert result.output == "OK"
+    assert len(prompts) == 34
+    assert len(prompts[-1]) == 2
+    assert "private screen" not in str(prompts[-1])
+    assert json.loads(prompts[-1][-1]["content"])["dialogue"][0] == ["Topic 0", "OK"]
+    saved = await agent.restore(thread_id, storage=storage)
+    assert len(prompts) == 34 and len(saved.history) == 64
+    assert saved.history[0]["content"] == "Topic 1" and "Terrace" not in str(saved.history)
+    await agent.run("Change dinner to three", thread_id=thread_id, storage=storage)
+    assert len(prompts) == 35 and json.loads(prompts[-1][2]["content"]) == notes
+    assert prompts[-1][-1]["content"] == "Change dinner to three"
+
+
 async def main():
+    await check_compression()
     agent = Agent(chat(create, model="offline"))
     await check_prefix(agent, "restaurant")
     await check_prefix(agent, "")
