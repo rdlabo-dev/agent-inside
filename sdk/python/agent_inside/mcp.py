@@ -11,7 +11,7 @@ from mcp.shared.inbound import find_invalid_x_mcp_header, x_mcp_header_map
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.applications import Starlette
 
-from . import Agent
+from . import Agent, Interrupt
 from ._callbacks import resolve
 from ._log import observe
 from ._types import _Approve, _Storage, _Tools
@@ -159,17 +159,25 @@ def register_tools(
         try:
             if params.name in actions:
                 offer = await agent.run({"name": params.name, "args": params.arguments or {}}, context=host)
-                if not offer.interrupt or not offer.thread_id:
+                if offer.finish_reason != "pending" or not offer.thread_id:
                     raise ValueError("Missing approval")
                 thread = agent.thread(id=offer.thread_id)
                 action_id = offer.action_id
+                terms = dict(toolId=offer.tool_id, summary=offer.summary, changes=offer.changes)
+                if offer.warnings is not None:
+                    terms["warnings"] = offer.warnings
                 approved = await resolve(
-                    approve(thread_id=thread.id, action_id=action_id, interrupt=offer.interrupt, context=host)
+                    approve(
+                        thread_id=thread.id,
+                        action_id=action_id,
+                        interrupt=Interrupt(terms, offer.expires_at),
+                        context=host,
+                    )
                 )
                 if type(approved) is not bool:
                     raise TypeError("Expected a host decision")
                 outcome = await thread.resume(action_id=action_id, approved=approved, context=host)
-                if outcome.interrupt is not None:
+                if outcome.finish_reason == "pending":
                     return types.CallToolResult(
                         is_error=True,
                         content=[

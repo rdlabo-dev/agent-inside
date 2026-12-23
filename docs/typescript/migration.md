@@ -1,8 +1,14 @@
 # Migration · TypeScript
 
+## Read pending approvals
+
+Check `result.finishReason === 'pending'` for both the first offer and any changed terms. The former `interrupted` finish reason and the `result.interrupt` and `result.preview` properties are removed. Read `toolId`, `summary`, `changes`, `warnings` and `expiresAt` directly from the result. [Show the offer and collect a decision](approval.md#confirm-or-decline).
+
+Update [JSON and SSE clients](../guides/http.md#waiting-for-approval) and log filters for `pending`. HTTP uses top-level camelCase fields. Existing saved threads, tool preview callbacks and MCP host approval callbacks keep their formats.
+
 ## Move error handling into the app
 
-Remove `reconcile` from tool definitions and logging filters. Catch tool exceptions in `run()` for reads and initial previews, and in `resume()` for approval checks and writes. Keep the thread ID and `actionId` before approving.
+Remove `reconcile` from tool definitions and logging filters. Catch tool exceptions in `run()` for reads, previews, approval checks and writes. Keep the thread ID and `actionId` before approving.
 
 Existing saved receipts still restore. For a saved claim without a receipt, `restore()` now returns `outcome_unknown` without querying the service. [Verify the original operation](../guides/recovery.md#verify-the-receipt) before offering another change. The SDK never retries that write.
 
@@ -11,7 +17,7 @@ Existing saved receipts still restore. For a saved claim without a receipt, `res
 Direct action calls now reject `preview: true` and `hash` before executing, even when an option is false or empty. Keep the preview callback on the tool. Simply dropping the options would execute the change immediately.
 
 1. Register the action with durable `storage` and a contract `version`. [Submit the form](approval.md#request-approval-from-a-form) with `run` without a model.
-2. Discard outstanding hashes. Show a fresh offer and [resume the saved thread](approval.md#confirm-or-decline) with its `actionId` and the guest’s decision. Offers expire after [15 minutes by default](approval.md#set-the-approval-window).
+2. Discard outstanding hashes. Show a fresh offer and [submit the decision through `run`](approval.md#confirm-or-decline) with its `actionId` and the guest’s decision. Offers expire after [15 minutes by default](approval.md#set-the-approval-window).
 3. Use the public receipt for confirmation. Read any additional details from the authorized service. Ordinary direct calls still return the validated handler result and require no thread storage.
 
 ## Changes since 0.3.0
@@ -46,7 +52,7 @@ Replace `openAICompatible` from `@agent-inside/core/provider`. Install `@ai-sdk/
 
 Register changes alongside reads in `tools`. Each agent action needs a preview. Supply durable `storage` and a contract `version` to the agent. Keep [human approval](../guides/approval.md) explicit.
 
-Remove `kind: ToolKind.Action` and `approval`. Use `result.actionId` when `result.interrupt` is present. Pass that ID to `resume` as `actionId` in place of `interruptId`. In execution, `actionId` replaces `idempotencyKey`. Use `revision` in place of `expectedVersion` when committing.
+Remove `kind: ToolKind.Action` and `approval`. When `result.finishReason === 'pending'`, use `result.actionId` for the decision. In execution, `actionId` replaces `idempotencyKey`. Use `revision` in place of `expectedVersion` when committing.
 
 [Reopen the thread](approval.md#confirm-or-decline) to confirm or recover a change. Never replay a 0.2 decision against a 0.3 action.
 

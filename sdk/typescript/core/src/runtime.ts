@@ -136,10 +136,9 @@ export function runtime<C extends object>({
           if ('empty' in cmd) return { finishReason: 'completed', text: null };
           if ('interrupt' in cmd)
             return {
-              finishReason: 'interrupted',
+              finishReason: 'pending',
               text: null,
-              preview: cmd.interrupt,
-              interrupt: cmd.interrupt,
+              ...cmd.interrupt,
               actionId: cmd.actionId,
             };
           if ('preview' in cmd) {

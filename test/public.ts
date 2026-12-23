@@ -31,8 +31,14 @@ declare const guest: Parameters<typeof bookingTools.booking>[1]['context'];
 const shared = createAgent({ model, tools: bookingTools, version: '1' });
 const access = { context: guest, storage };
 const pending = await shared.run('Change my booking', access);
-if (pending.preview) {
-  pending.preview.toolId.toUpperCase();
+if (pending.finishReason === 'pending') {
+  pending.toolId.toUpperCase();
+  pending.warnings?.map(warning => warning.toUpperCase());
+  pending.expiresAt.toFixed();
+  // @ts-expect-error pending fields are top-level
+  void pending.interrupt;
+  // @ts-expect-error the tool preview callback does not add a result property
+  void pending.preview;
   shared.run({ approve: pending.actionId }, access);
   shared.run({ reject: pending.actionId }, access);
   // @ts-expect-error a decision cannot supply model input
@@ -44,8 +50,8 @@ shared.restore('thread', access);
 shared.handle(request, access);
 const saved = createAgent({ model, tools: bookingTools, storage, version: '1' }).thread();
 const offer = await saved.run('Change my booking', { context: guest });
-if (offer.finishReason === 'interrupted') {
-  offer.interrupt.summary.toUpperCase();
+if (offer.finishReason === 'pending') {
+  offer.summary.toUpperCase();
   saved.resume({ actionId: offer.actionId, approved: true }, { context: guest });
 }
 if (offer.actionStatus === 'completed') offer.actionId.toUpperCase();

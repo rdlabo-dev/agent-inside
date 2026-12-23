@@ -123,7 +123,9 @@ async def edit_draft():
     proposal = {"name": "update", "args": edited}
     start = time.time_ns() // 1_000_000
     first = await actions.run(proposal, **access, approval_timeout_ms=60_000)
-    assert start + 60_000 <= first.interrupt.expires_at <= time.time_ns() // 1_000_000 + 60_000
+    assert first.finish_reason == "pending" and first.tool_id == "booking.update"
+    assert not {"preview", "interrupt", "revision"}.intersection(vars(first))
+    assert start + 60_000 <= first.expires_at <= time.time_ns() // 1_000_000 + 60_000
     for timeout in (0, -1, 1.5, True, 2**53, "1000"):
         try:
             await actions.run(proposal, **access, approval_timeout_ms=timeout)
@@ -136,16 +138,16 @@ async def edit_draft():
     edited["guests"] = 3
     start = time.time_ns() // 1_000_000
     offer = await actions.run({"name": "update", "args": edited}, **access)
-    assert start + 900_000 <= offer.interrupt.expires_at <= time.time_ns() // 1_000_000 + 900_000
+    assert start + 900_000 <= offer.expires_at <= time.time_ns() // 1_000_000 + 900_000
     assert offer.action_id != first.action_id
     stale = await actions.run({"approve": first.action_id}, **access)
     assert stale.finish_reason == "thread_conflict"
     assert offer.action_id
-    assert offer.preview["changes"]["guests"] == {"before": 2, "after": 3}
+    assert offer.changes["guests"] == {"before": 2, "after": 3}
     reopened = Agent(**options).thread(id=offer.thread_id)
     pending = await actions.restore(offer.thread_id, **access)
     assert pending.action_id == offer.action_id
-    assert pending.preview == offer.preview and writes == []
+    assert pending == offer and writes == []
 
     @asynccontextmanager
     async def other(key):
@@ -354,7 +356,7 @@ async def managed_input():
         raise AssertionError("Opaque input accepted")
     assert not rows
     offer = await agent.run({"name": "reserve", "args": {"party": {"guests": 3}}})
-    assert offer.preview["changes"]["guests"] == 3
+    assert offer.changes["guests"] == 3
     result = await agent.thread(id=offer.thread_id).resume(action_id=offer.action_id, approved=True)
     assert result.action_status == "completed"
 

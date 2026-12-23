@@ -63,7 +63,7 @@ export function demoSession(demo, provider, run) {
         }
       }
       pending =
-        trace.finishReason === 'interrupted'
+        trace.finishReason === 'pending'
           ? { actionId: trace.actionId, name: call.name, args: trace.args, booking: trace.booking }
           : undefined;
       if (trace.finishReason === 'limit')

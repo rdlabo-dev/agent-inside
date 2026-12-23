@@ -37,7 +37,7 @@ async def main():
     def preview(guests, *, context):
         if guests > available:
             raise ValueError("Not enough seats")
-        return {"revision": "1", "summary": "Seats?", "changes": {"guests": guests}}
+        return {"revision": "1", "summary": "Seats?", "changes": {"guests": guests}, "warnings": ["Non-refundable"]}
 
     defaults = []
 
@@ -105,14 +105,18 @@ async def main():
     await post({"question": "Reserve four", "approvalTimeoutMs": 1}, 400)
     start = time.time_ns() // 1_000_000
     offer = await post({"question": "Reserve four"}, approval_timeout_ms=60_000)
-    assert start + 60_000 <= offer["interrupt"]["expiresAt"] <= time.time_ns() // 1_000_000 + 60_000
+    assert start + 60_000 <= offer["expiresAt"] <= time.time_ns() // 1_000_000 + 60_000
     assert defaults == [4]
-    assert offer["totalTokens"] == 8 and offer["interrupt"]["changes"] == {"guests": 4}
+    assert offer["totalTokens"] == 8 and offer["changes"] == {"guests": 4}
     key = offer["threadId"]
     restore = {"threadId": key, "restore": True}
-    assert (await post(restore))["interrupt"] == offer["interrupt"]
+    restored = await post(restore)
+    for field in ("toolId", "summary", "changes", "warnings", "expiresAt"):
+        assert restored[field] == offer[field]
     decision = {"threadId": key, "actionId": offer["actionId"], "approved": True}
-    assert offer["actionId"] and "actionId" not in offer["interrupt"]
+    assert offer["finishReason"] == "pending" and offer["toolId"] == "booking.update"
+    assert offer["warnings"] == ["Non-refundable"]
+    assert offer["actionId"] and not {"preview", "interrupt", "revision"}.intersection(offer)
     assert (await post(restore))["actionId"] == offer["actionId"]
     available = 3
     await post(decision, 500)
@@ -128,7 +132,7 @@ async def main():
     await post(dict(decision, approved=False), 409)
     assert writes == [4]
     body = await post({"question": "Reserve five"}, stream=True)
-    assert b"event: progress" in body and b"event: result" in body and b"interrupted" in body
+    assert b"event: progress" in body and b"event: result" in body and b"pending" in body
     assert writes == [4]
 
     agent = Agent(tools=[reserve], storage=store, version="1")
@@ -246,7 +250,7 @@ async def cancel_approval(stage):
         task = asyncio.create_task(cancelled())
         await asyncio.gather(task, return_exceptions=True)
         assert task.cancelled() and not writes
-        assert (await thread.restore()).interrupt == offer.interrupt
+        assert await thread.restore() == offer
         return
     if stage == "disconnect":
         body = json.dumps({"threadId": thread.id, "actionId": offer.action_id, "approved": True})
@@ -260,7 +264,7 @@ async def cancel_approval(stage):
 
         await agent.handle({"method": "POST", "headers": [(b"content-type", b"application/json")]}, receive, send)
         assert not writes
-        assert (await thread.restore()).interrupt == offer.interrupt
+        assert await thread.restore() == offer
         return
     resume = asyncio.create_task(thread.resume(action_id=offer.action_id, approved=True))
     await asyncio.wait_for(reached.wait(), 2)

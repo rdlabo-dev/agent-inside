@@ -44,7 +44,7 @@ async def observe(logger, event, tool, work):
 
 def finish(logger, start, operation, result):
     reason = result.finish_reason
-    level = logging.INFO if reason in ("completed", "interrupted") else logging.WARNING
+    level = logging.INFO if reason in ("completed", "pending") else logging.WARNING
     emit(
         logger,
         logging.ERROR if reason == "error" else level,

@@ -87,7 +87,7 @@ class Playground {
   readonly turns = signal<Turn[]>([]);
   readonly pending = signal('');
   readonly runs = signal<Entry[]>([]);
-  readonly deciding = computed(() => this.runs().at(-1)?.trace.finishReason === 'interrupted');
+  readonly deciding = computed(() => this.runs().at(-1)?.trace.finishReason === 'pending');
   readonly bookingRequest = bookingRequest;
   readonly suggestions = computed(() => {
     if (this.deciding()) return this.demoId() === 'walkthrough' ? ['Decline'] : [];

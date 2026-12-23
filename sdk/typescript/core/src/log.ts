@@ -62,11 +62,7 @@ export async function observe<T>(
 export function finish(logger: Logger, start: number, operation: Operation['op'], result: Result) {
   const { finishReason, actionStatus, limitReason, totalTokens } = result;
   const level =
-    finishReason === 'error'
-      ? 'error'
-      : finishReason === 'completed' || finishReason === 'interrupted'
-        ? 'info'
-        : 'warn';
+    finishReason === 'error' ? 'error' : finishReason === 'completed' || finishReason === 'pending' ? 'info' : 'warn';
   emit(logger, level, start, {
     event: 'turn',
     operation,

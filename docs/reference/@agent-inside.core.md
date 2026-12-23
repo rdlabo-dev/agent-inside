@@ -404,19 +404,11 @@ readonly outputSchema: Schema;
 
 ```ts
 type Result<T = unknown> = object & (
-  | {
-  actionId: string;
-  actionStatus?: never;
-  finishReason: "interrupted";
-  interrupt: Interrupt;
-  preview: Interrupt;
-}
+  | Interrupt & object
   | {
   actionId: string;
   actionStatus: "completed" | "declined" | "not_executed";
   finishReason: "completed";
-  interrupt?: never;
-  preview?: never;
 }
   | {
   actionId?: never;
@@ -427,12 +419,12 @@ type Result<T = unknown> = object & (
      | "error"
      | "max_steps"
      | "limit";
-  interrupt?: never;
-  preview?: never;
 });
 ```
 
-Inspect finishReason before reading output. For outcome_unknown, verify the original operation in your service before retrying.
+Check `finishReason` before reading output. For `pending`, show `summary`, `changes`, `warnings` and
+`expiresAt` for the identified `toolId`. Use the displayed `actionId` for the decision.
+For `outcome_unknown`, verify the original operation in your service before retrying.
 
 #### Type Parameters
 

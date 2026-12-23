@@ -36,12 +36,12 @@ export async function booking(model) {
   assert.deepEqual(quote.output, { totalJPY: 20000 });
   assert.equal(quote.actionStatus, undefined);
   const first = await thread.run('その人数に変更してください。', options);
-  assert.equal(first.interrupt?.changes.guests.after, 4);
+  assert.equal(first.changes.guests.after, 4);
   const old = first.actionId;
   // The guest clicks Edit. Never infer consent or refusal from new text.
   assert.equal((await thread.resume({ actionId: old, approved: false }, { context })).actionStatus, 'declined');
   const next = await thread.run('やっぱり3名に変更してください。', options);
-  assert.equal(next.interrupt?.changes.guests.after, 3);
+  assert.equal(next.changes.guests.after, 3);
   assert.equal((await thread.resume({ actionId: old, approved: true }, { context })).finishReason, 'thread_conflict');
   assert.deepEqual(changes, []);
   const key = next.actionId;
@@ -78,7 +78,7 @@ export async function wine(model) {
     context: a,
     ephemeral: { wine: a.label },
   });
-  assert.equal(offer.interrupt?.changes.ordered, 3);
+  assert.equal(offer.changes.ordered, 3);
   const decision = { actionId: offer.actionId, approved: true };
   const saved = { id: offer.threadId };
   // A second store has the same label and permissions but a separate storage scope.
@@ -131,7 +131,7 @@ export async function draft(model, screen = true) {
   const pending = editor.run({ name: 'update', args: form });
   form.quantity = 10;
   const offer = await pending;
-  assert.equal(offer.interrupt.changes.quantity.after, 8);
+  assert.equal(offer.changes.quantity.after, 8);
   assert.equal(record.quantity, 7);
   const saved = await editor.thread({ id: offer.threadId }).resume({ actionId: offer.actionId, approved: true });
   assert.equal(saved.actionStatus, 'completed');

@@ -17,7 +17,7 @@ from typing_extensions import TypeVar
 from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import Limit, check_request, usage
 from ._log import emit, finish, observe
-from ._types import Interrupt, Result, _Approval, _Read, _RunOptions, _Storage, _Tools
+from ._types import Result, _Approval, _Read, _RunOptions, _Storage, _Tools
 
 T = TypeVar("T", default=None)
 
@@ -361,11 +361,13 @@ class Agent[S: _Thread]:
                 return Result("completed")
             if "interrupt" in cmd:
                 data = cmd["interrupt"]
-                interrupt = Interrupt(data, data.pop("expiresAt"))
                 return Result(
-                    "interrupted",
-                    interrupt=interrupt,
-                    preview=dict(data, expiresAt=interrupt.expires_at),
+                    "pending",
+                    tool_id=data["toolId"],
+                    summary=data["summary"],
+                    changes=data["changes"],
+                    warnings=data.get("warnings"),
+                    expires_at=data["expiresAt"],
                     action_id=cmd["actionId"],
                 )
             if "preview" in cmd:

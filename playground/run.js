@@ -106,8 +106,8 @@ export function createSession(id, provider) {
           signal: AbortSignal.timeout(limits.timeoutMs),
           onProgress: stage => trace.events.push({ type: stage + '.started' }),
         });
-    if (result.preview) {
-      const { summary, changes } = result.preview;
+    if (result.finishReason === 'pending') {
+      const { summary, changes } = result;
       trace.result = { summary, changes };
       trace.events.push({ type: 'approval.required', name: call.name });
     }

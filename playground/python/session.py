@@ -126,10 +126,10 @@ class Session:
                 saved=self.booking.saved,
                 writes=len(self.booking.receipts),
             )
-        if preview := reply.preview:
-            self.trace["result"] = {key: preview[key] for key in ("summary", "changes")}
+        if reply.finish_reason == "pending":
+            self.trace["result"] = dict(summary=reply.summary, changes=reply.changes)
         answer = reply.text or {
-            "interrupted": "Confirmation required. No action taken.",
+            "pending": "Confirmation required. No action taken.",
         }.get(reply.finish_reason, "Run failed. Check provider settings or start a new conversation.")
         self.trace.update(answer=answer, finishReason=reply.finish_reason, usage=dict(total_tokens=reply.total_tokens))
         return json.dumps(self.trace)

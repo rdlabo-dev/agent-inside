@@ -14,11 +14,18 @@ def wire(result, restoring):
         response["totalTokens"] = result.total_tokens
     if result.action_status:
         response["actionStatus"] = result.action_status
-    if restoring and result.action_id:
+    if result.finish_reason == "pending":
+        response.update(
+            actionId=result.action_id,
+            toolId=result.tool_id,
+            summary=result.summary,
+            changes=result.changes,
+            expiresAt=result.expires_at,
+        )
+        if result.warnings is not None:
+            response["warnings"] = result.warnings
+    elif restoring and result.action_id:
         response["actionId"] = result.action_id
-    if result.interrupt:
-        response["actionId"] = result.action_id
-        response["interrupt"] = result.preview
     return response
 
 

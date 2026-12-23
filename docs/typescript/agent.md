@@ -48,7 +48,7 @@ Run one turn. Check `result.finishReason` before using the answer.
 | Value | What to do |
 | --- | --- |
 | `completed` | Read `text` or the typed `output`. For a write, check `result.actionStatus`. |
-| `interrupted` | Show the preview and wait for a decision. |
+| `pending` | Show the preview and wait for a decision. |
 | `outcome_unknown` or `thread_conflict` | Check the saved state before retrying. |
 | `limit` | Check [`result.limitReason`](../guides/context.md#limits) when available before retrying. |
 | `max_steps` or `error` | Handle the stop without assuming the task succeeded. |
@@ -89,8 +89,8 @@ For [actions](approval.md#define-an-action), pass authorized context and storage
 
 ```ts
 const result = await agent.run(message, { context, storage })
-if (result.preview) {
-  const approved = await confirmInApp(result.preview)
+if (result.finishReason === 'pending') {
+  const approved = await confirmInApp(result)
   const decision = approved ? { approve: result.actionId } : { reject: result.actionId }
   return agent.run(decision, { context, storage })
 }
