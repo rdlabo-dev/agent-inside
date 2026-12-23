@@ -184,9 +184,7 @@ async def main():
             await expect_validation(name, update(**kwargs))
             continue
         if vector["kind"] == "decisionMixedArgs":
-            await expect_validation(
-                name, update(3, action_id=wellformed, action="approve", **access)
-            )
+            await expect_validation(name, update(3, action_id=wellformed, action="approve", **access))
             continue
         raise AssertionError(f"{name}: unknown kind")
 

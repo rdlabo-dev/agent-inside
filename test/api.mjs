@@ -15,7 +15,8 @@ function substitute(value) {
   if (value === 'actionId') return wellformed;
   if (value === 'thread') return threadUuid;
   if (Array.isArray(value)) return value.map(substitute);
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, substitute(v)]));
+  if (value && typeof value === 'object')
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, substitute(v)]));
   return value;
 }
 
