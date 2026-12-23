@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { MockLanguageModelV4 } from 'ai/test';
-import { createAgent, keyValueStorage, memoryStorage } from '@agent-inside/core';
+import { createAgent, memoryStorage } from '@agent-inside/core';
 
 const model = new MockLanguageModelV4({
   modelId: 'offline',
@@ -279,63 +279,4 @@ for (const failAt of [0, 1, 2]) {
   }
   const restored = await longChat.restore(first.threadId, { storage });
   assert.equal(restored.history[0].content[0], failAt === 1 ? '旅' : '次');
-}
-
-// Node can expose Web Storage and Web Locks without cross-process exclusion.
-{
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'Storage');
-  class Storage {
-    getItem() {
-      return null;
-    }
-  }
-  Object.defineProperty(globalThis, 'Storage', { configurable: true, value: Storage });
-  try {
-    assert.throws(() => keyValueStorage(new Storage()), /browser/i);
-  } finally {
-    if (original) Object.defineProperty(globalThis, 'Storage', original);
-    else delete globalThis.Storage;
-  }
-}
-
-// The client stores opaque snapshots. A fresh wrapper can restore the same thread.
-for (const binary of [false, true]) {
-  const rows = new Map();
-  const locked = [];
-  let active;
-  const options = {
-    prefix: 'guest',
-    async withLock(key, work) {
-      active = key;
-      locked.push(key);
-      try {
-        return await work();
-      } finally {
-        active = undefined;
-      }
-    },
-  };
-  const client = {
-    async get(key) {
-      assert.equal(key, active);
-      const value = rows.get(key);
-      return binary ? { value: value ? Buffer.from(value) : null } : (value ?? null);
-    },
-    async set(key, value) {
-      assert.equal(key, active);
-      rows.set(key, value);
-      return binary ? true : 'OK';
-    },
-  };
-  assert.throws(() => keyValueStorage(client), TypeError);
-  const first = await agent.run('予約', { storage: keyValueStorage(client, options) });
-  const key = 'guest:' + first.threadId;
-  assert.equal(typeof rows.get(key), 'string');
-  const storage = keyValueStorage(client, options);
-  assert.equal((await agent.restore(first.threadId, { storage })).history[0].content, '予約');
-  assert.deepEqual(locked, [key, key]);
-  rows.clear();
-  await assert.rejects(agent.restore(first.threadId, { storage }), { reason: 'thread_conflict' });
-  client.set = async () => false;
-  await assert.rejects(agent.run('Table', { storage }), /save/i);
 }

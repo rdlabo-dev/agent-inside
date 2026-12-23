@@ -3,7 +3,7 @@ import json
 from types import SimpleNamespace
 from unittest import TestCase
 
-from agent_inside import Agent, AgentError, key_value_storage, memory_storage
+from agent_inside import Agent, AgentError, memory_storage
 from agent_inside.providers import chat
 
 
@@ -123,44 +123,9 @@ async def check_compression():
     assert saved.output == "OK"
 
 
-async def check_key_value(agent):
-    rows = {}
-    locks = {}
-
-    class Client:
-        async def get(self, key):
-            assert locks[key.decode()].locked()
-            return rows.get(key)
-
-        async def set(self, key, data):
-            assert locks[key.decode()].locked()
-            rows[key] = data
-            return True
-
-    def storage():
-        return key_value_storage(client, with_lock=lambda key: locks.setdefault(key, asyncio.Lock()), prefix="guest")
-
-    client = Client()
-    first = await agent.run("予約", storage=storage())
-    assert set(rows) == {f"guest:{first.thread_id}".encode()}
-    assert (await agent.restore(first.thread_id, storage=storage())).history[0]["content"] == "予約"
-    rows.clear()
-    with TestCase().assertRaises(AgentError) as conflict:
-        await agent.restore(first.thread_id, storage=storage())
-    assert conflict.exception.reason == "thread_conflict"
-
-    async def reject(key, data):
-        return False
-
-    client.set = reject
-    with TestCase().assertRaisesRegex(RuntimeError, "save"):
-        await agent.run("Table", storage=storage())
-
-
 async def main():
     await check_compression()
     agent = Agent(chat(create, model="offline"))
-    await check_key_value(agent)
     await check_prefix(agent, "restaurant")
     await check_prefix(agent, "")
     a, b = memory_storage(), memory_storage()

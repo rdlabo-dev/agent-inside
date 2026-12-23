@@ -99,14 +99,6 @@ Replace the snapshot atomically before returning.
 storage.save(thread_id: str, data: str, /)
 ```
 
-### `key_value_storage`
-
-Store snapshots with an async Redis or Memcached client and an app lock shared by all workers.
-
-```text
-key_value_storage(client, *, with_lock: Callable[[str], AbstractAsyncContextManager[None]], prefix: str | None = None)
-```
-
 ### `memory_storage`
 
 Create an independent in-memory store for one authorized scope on one event loop. Reuse it across calls.

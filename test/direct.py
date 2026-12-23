@@ -8,7 +8,7 @@ from typing import Annotated
 from unittest import TestCase
 from unittest.mock import Mock
 
-from agent_inside import Agent, key_value_storage, memory_storage, tool
+from agent_inside import Agent, memory_storage, tool
 from booking import booking_tools, update
 from pydantic import AfterValidator, AliasChoices, BaseModel, Field
 from tools import booking, calls, tables
@@ -133,30 +133,6 @@ async def edit_draft():
     else:
         raise AssertionError("Missing model accepted")
     access = dict(context=context, storage=storage, version="1")
-
-    class Cache:
-        row = None
-
-        async def get(self, key):
-            return self.row
-
-        async def set(self, key, data):
-            if self.row is not None:
-                return False
-            self.row = data
-            return True
-
-    cache = Cache()
-    store = key_value_storage(cache, with_lock=memory.with_lock)
-    pending_cache = await update(3, context=context, storage=store)
-    approval = dict(action_id=pending_cache.action_id, action="approve", context=context, storage=store)
-    with TestCase().assertRaisesRegex(RuntimeError, "save"):
-        await update(**approval)
-    cache.row = None
-    with TestCase().assertRaises(RuntimeError):
-        await update(**approval)
-    assert not writes
-
     start = time.time_ns() // 1_000_000
     first = await update(edited["guests"], **access, approval_timeout_ms=60_000)
     assert first.status == "pending" and first.tool_id == "booking.update"
