@@ -81,6 +81,13 @@ let thread = actions.thread({ id: offer.threadId })
 
 On a single HTTP route, have the app call `run` for review and `resume` for a decision. The built-in chat handler does not accept a new form proposal. Save the thread ID in the authorized session. If there is no interrupt, check the result before continuing.
 
+### Set the approval window
+
+Offers expire after **15 minutes** by default. For a five-minute window, pass `approvalTimeoutMs: 300_000`
+alongside `context` in `agent.run`, `thread.run` or the host's `handle` options. Use a positive whole number of milliseconds.
+The clock starts when the offer is issued. Restoring it keeps its deadline. If the terms change, the new offer gets
+the same duration and requires a new decision. The next run uses the default unless you set it again.
+
 ### Edit an offer
 
 To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts.
@@ -125,7 +132,7 @@ const offer = await thread.run('Change my booking to four.', { context })
 
 ## Confirm or decline
 
-For either form or chat, `confirmInApp` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Offers expire after 15 minutes. Rebuild authenticated context for each request. Keep the displayed `actionId` with the thread ID for [recovery](../guides/recovery.md).
+For either form or chat, `confirmInApp` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Rebuild authenticated context for each request. Keep the displayed `actionId` with the thread ID for [recovery](../guides/recovery.md).
 
 ```ts
 let result = offer

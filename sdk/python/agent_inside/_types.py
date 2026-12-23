@@ -30,6 +30,7 @@ class Result[T]:
 
 
 class _RunOptions[T](TypedDict, total=False):
+    approval_timeout_ms: int | None
     token_budget: int | None
     on_progress: Callable[[str], None] | None
     output: type[T] | None

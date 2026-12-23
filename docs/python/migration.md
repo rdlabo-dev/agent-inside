@@ -11,7 +11,7 @@ Existing saved receipts still restore. For a saved claim without a receipt, `res
 Direct action calls now reject `preview=True` and `hash` before executing, even when an option is false or empty. Keep the preview callback on the tool. Simply dropping the options would execute the change immediately.
 
 1. Register the action with durable `storage` and a contract `version`. [Submit the form](approval.md#request-approval-from-a-form) with `run` without a model.
-2. Discard outstanding hashes. Show a fresh offer and [resume the saved thread](approval.md#confirm-or-decline) with its `action_id` and the guest’s decision. Offers expire after 15 minutes.
+2. Discard outstanding hashes. Show a fresh offer and [resume the saved thread](approval.md#confirm-or-decline) with its `action_id` and the guest’s decision. Offers expire after [15 minutes by default](approval.md#set-the-approval-window).
 3. Use the public receipt for confirmation. Read any additional details from the authorized service. Ordinary direct calls still return the validated handler result and require no thread storage.
 
 ## Changes since 0.3.0

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 from contextlib import asynccontextmanager
 from typing import Literal, TypedDict
 
@@ -101,7 +102,10 @@ async def main():
     assert not rows
     available = 4
     defaults.clear()
-    offer = await post({"question": "Reserve four"})
+    await post({"question": "Reserve four", "approvalTimeoutMs": 1}, 400)
+    start = time.time_ns() // 1_000_000
+    offer = await post({"question": "Reserve four"}, approval_timeout_ms=60_000)
+    assert start + 60_000 <= offer["interrupt"]["expiresAt"] <= time.time_ns() // 1_000_000 + 60_000
     assert defaults == [4]
     assert offer["totalTokens"] == 8 and offer["interrupt"]["changes"] == {"guests": 4}
     key = offer["threadId"]
