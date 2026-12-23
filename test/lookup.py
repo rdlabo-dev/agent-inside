@@ -28,7 +28,7 @@ async def main():
     tools = [tables]
     app = tables(**args)
     reply = await Agent(Model(), tools=tools).run("A table for four?")
-    chat = json.loads(reply.text)
+    chat = json.loads(reply.output)
 
     server = Server("venue", version="1")
     register_tools(server, tools=tools)

@@ -19,7 +19,7 @@ class Session:
             self.update = module.update
             chat_tools = [*self.tools, self.update]
 
-        self.agent = Agent(self, tools=chat_tools, version="1")
+        self.agent = Agent(self, logger=self, tools=chat_tools, version="1")
         self.thread_id = None
 
     @asynccontextmanager
@@ -95,6 +95,11 @@ class Session:
         self.trace["reviews"].append(dict(state=state, decision=verdict[0]))
         return verdict
 
+    def log(self, level, message, *, extra):
+        entry = extra["agent_inside"]
+        if entry["event"] == "turn":
+            self.turn = entry
+
     async def ask(self, question, call="{}"):
         self.call = json.loads(call)
         self.args, self.name = self.call.get("args"), self.call.get("name")
@@ -102,36 +107,44 @@ class Session:
         started = perf_counter()
         if self.call.get("reprice"):
             self.booking.change_price()
-        if self.call.get("actionId"):
-            reply = await self.agent.run(
-                **{"approve" if self.call["approved"] else "reject": self.call["actionId"]},
-                context=self.booking,
-                storage=self.store,
-            )
-        else:
-            reply = await self.agent.run(
-                question,
-                thread_id=self.thread_id,
-                context=self.booking,
-                storage=self.store,
-                token_budget=0 if self.call.get("exhausted") else 12000,
-                on_progress=lambda stage: self.trace["events"].append(dict(type=stage + ".started")),
-            )
-        self.thread_id = reply.thread_id or self.thread_id
+        self.turn = {}
+        reply = None
+        try:
+            if self.call.get("actionId"):
+                reply = await self.agent.run(
+                    **{"approve" if self.call["approved"] else "reject": self.call["actionId"]},
+                    context=self.booking,
+                    storage=self.store,
+                )
+            else:
+                reply = await self.agent.run(
+                    question,
+                    thread_id=self.thread_id,
+                    context=self.booking,
+                    storage=self.store,
+                    token_budget=0 if self.call.get("exhausted") else 12000,
+                    on_progress=lambda stage: self.trace["events"].append(dict(type=stage + ".started")),
+                )
+            self.thread_id = reply.thread_id or self.thread_id
+        except RuntimeError:
+            if self.turn.get("finishReason") != "limit":
+                raise
+        total = self.turn.get("totalTokens")
+        reason = self.turn["finishReason"]
         self.trace["events"].append(
-            dict(type="run.completed", totalTokens=reply.total_tokens, durationMs=(perf_counter() - started) * 1000)
+            dict(type="run.completed", totalTokens=total, durationMs=(perf_counter() - started) * 1000)
         )
-        self.trace.update(actionId=reply.action_id, actionStatus=reply.action_status)
+        self.trace.update(actionId=reply.action_id if reply else None, actionStatus=self.turn.get("actionStatus"))
         if self.name == "update":
             self.trace["booking"] = dict(
                 tool=self.update.id,
                 saved=self.booking.saved,
                 writes=len(self.booking.receipts),
             )
-        if reply.finish_reason == "pending":
+        if reply and reply.status == "pending":
             self.trace["result"] = dict(summary=reply.summary, changes=reply.changes)
-        answer = reply.text or {
+        answer = (reply.output if reply else None) or {
             "pending": "Confirmation required. No action taken.",
-        }.get(reply.finish_reason, "Run failed. Check provider settings or start a new conversation.")
-        self.trace.update(answer=answer, finishReason=reply.finish_reason, usage=dict(total_tokens=reply.total_tokens))
+        }.get(reason, "Run failed. Check provider settings or start a new conversation.")
+        self.trace.update(answer=answer, finishReason=reason, usage=dict(total_tokens=total))
         return json.dumps(self.trace)

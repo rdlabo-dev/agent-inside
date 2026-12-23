@@ -30,8 +30,8 @@ if (process.env.ENABLE_INVENTORY !== '1') {
     const response = await invoke('/chat', process.env['DEMO_CHAT_' + shop], chat);
     assert.equal(response.status, 200, response.content);
     const answer = JSON.parse(response.content);
-    assert.equal(answer.finishReason, 'completed');
-    assert.equal(answer.text, 'red: ' + count + ' bottles');
+    assert.equal(answer.status, 'completed');
+    assert.equal(answer.output, 'red: ' + count + ' bottles');
     const call = await invoke('/mcp', process.env['DEMO_MCP_' + shop], rpc);
     assert.equal(call.status, 200, call.content);
     const data =

@@ -13,6 +13,8 @@ import type {
   DecisionInput,
   Action,
   Result,
+  TurnResult,
+  Stop,
   Attachment,
   Operation,
   HttpControls,
@@ -52,6 +54,12 @@ export function previewOption(options?: { preview?: boolean }) {
   return value ?? true;
 }
 
+// Keep SDK stops distinct from exceptions thrown by host code and from HTTP responses.
+function result(turn: TurnResult): Result<unknown> {
+  if (!turn || 'stop' in turn) throw new Error('Agent operation failed');
+  return turn;
+}
+
 export function runtime<C extends object>({ model, reviewer, tools = {}, version, logger }: Partial<AgentOptions<C>>) {
   const prepare = model && connect(model, reviewer);
   const { catalog, actions } = indexTools(tools);
@@ -81,7 +89,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       open: { tools: string[]; op: Operation['op']; approvalTimeoutMs?: number; preview?: boolean };
       save: (row: unknown) => Promise<void>;
     },
-  ): Promise<Result> {
+  ): Promise<TurnResult> {
     if (typeof question !== 'string') throw new TypeError('Expected a question');
     let total: number | undefined = 0;
     const { tokenBudget, onProgress, output: answer, approvalTimeoutMs } = controls;
@@ -105,7 +113,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     const files = controls.files ? await Promise.all(controls.files.map(attachment)) : [];
     let output: unknown;
     const questionBytes = new TextEncoder().encode(question).length;
-    async function loop(): Promise<Result> {
+    async function loop(): Promise<TurnResult> {
       const turn = new Turn();
       let checked: CheckedInput | undefined;
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
@@ -128,11 +136,10 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             signal = undefined;
             continue;
           }
-          if ('empty' in cmd) return { finishReason: 'completed', text: null };
+          if ('empty' in cmd) return null;
           if ('pending' in cmd)
             return {
-              finishReason: 'pending',
-              text: null,
+              status: 'pending',
               ...cmd.pending,
               actionId: cmd.actionId,
             };
@@ -169,16 +176,16 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           if ('complete' in cmd) {
             if (cmd.status)
               return {
-                finishReason: 'completed',
-                text: cmd.complete,
-                actionStatus: cmd.status,
+                status:
+                  cmd.status === 'completed' ? 'executed' : cmd.status === 'declined' ? 'rejected' : 'not_executed',
+                output: cmd.complete,
                 actionId: cmd.actionId,
               };
-            return { finishReason: 'completed', text: cmd.complete, ...(output !== undefined && { output }) };
+            return { status: 'completed', output: answer ? output : cmd.complete };
           }
           if ('stop' in cmd) {
             const { stop, limitReason } = cmd;
-            return { finishReason: stop, text: null, ...(limitReason && { limitReason }) };
+            return stop === 'outcome_unknown' ? { status: stop } : { stop, limitReason };
           }
           if ('read' in cmd) {
             onProgress?.('read');
@@ -200,15 +207,15 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             files,
             output: outputSchema,
           });
-          if (!request) return { finishReason: 'error', text: null };
+          if (!request) return { stop: 'error' };
           signal?.throwIfAborted();
           const limitReason = Turn.limit_reason(
             questionBytes,
             request.bytes,
             total,
             tokenBudget,
-          ) as Result['limitReason'];
-          if (limitReason) return { finishReason: 'limit', limitReason, text: null };
+          ) as Stop['limitReason'];
+          if (limitReason) return { stop: 'limit', limitReason };
           onProgress?.('generate' in cmd ? 'generate' : 'review');
           signal?.throwIfAborted();
           const start = logger ? performance.now() : 0;
@@ -250,8 +257,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
               }
             }
           }
-          if (response === undefined || (answer && 'generate' in cmd && !response))
-            return { finishReason: 'error', text: null };
+          if (response === undefined || (answer && 'generate' in cmd && !response)) return { stop: 'error' };
           if (answer && response && typeof response === 'object' && typeof response.text === 'string') {
             let raw: unknown;
             try {
@@ -269,7 +275,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
               output = parsed.value;
               response.text = JSON.stringify(output);
             } catch {
-              return { finishReason: 'error', text: null };
+              return { stop: 'error' };
             }
           }
           input = fields && typeof response === 'object' ? { ...response, fields } : response;
@@ -282,11 +288,10 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     const operation = session?.open.op ?? 'run';
     try {
       const result = await loop();
-      const outcome = total === undefined ? result : { ...result, totalTokens: total };
-      if (logger) finish(logger, start, operation, outcome);
-      return outcome;
+      if (logger) finish(logger, start, operation, result, total);
+      return result;
     } catch (error) {
-      emit(logger, 'error', start, { event: 'turn', operation, failed: true });
+      emit(logger, 'error', start, { event: 'turn', operation, failed: true, totalTokens: total });
       throw error;
     }
   }
@@ -319,7 +324,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         nextId: crypto.randomUUID(),
       };
       const result = await drive(question, context, controls, { open, save });
-      return row.saved ? { ...result, threadId: row.id } : result;
+      return row.saved && result && !('stop' in result) ? { ...result, threadId: row.id } : result;
     });
   }
 
@@ -346,7 +351,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
   }
 
   return {
-    decide,
+    async decide(input: Parameters<typeof decide>[0]) {
+      return result(await decide(input));
+    },
     async propose(
       args: unknown,
       options: Cancellation & Store & { context: C; preview: boolean; approvalTimeoutMs?: number },
@@ -357,12 +364,15 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         { op: 'propose', proposal: { name: actions.keys().next().value!, args: structuredClone(args) } },
         context,
         controls,
-      );
+      ).then(result);
     },
     /** Read the last saved offer or receipt without executing a tool. */
     async restore(threadId: string, ...[options]: RunAccess<C, Store>) {
       if (!actions.size || !threadId) throw new TypeError('Expected an action thread ID');
-      return dispatch(conversation(threadId), { op: 'restore' }, options?.context as C, { storage: options?.storage });
+      const turn = await dispatch(conversation(threadId), { op: 'restore' }, options?.context as C, {
+        storage: options?.storage,
+      });
+      return turn === null ? null : result(turn);
     },
     async handle(request: Request, ...[options]: RunAccess<C, HttpControls>) {
       const context = options?.context as C;
@@ -373,7 +383,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         request,
         { model: !!model, storage: !!selected, actions: actions.size > 0 },
         async (input, signal, onProgress) => {
-          if (options && 'prior' in options) return { finishReason: 'thread_conflict', text: null };
+          if (options && 'prior' in options) return { stop: 'thread_conflict' };
           const access = { storage: options?.storage, signal };
           if ('question' in input) {
             const { instructions, ephemeral, tokenBudget, approvalTimeoutMs } = options ?? {};
@@ -401,7 +411,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       if (typeof input !== 'string') {
         if (arguments.length !== 1 || !input || typeof input !== 'object')
           throw new TypeError('Expected decision options only');
-        return decide(input);
+        return result(await decide(input));
       }
       if (options && ('approve' in options || 'reject' in options))
         throw new TypeError('A decision cannot include a question');
@@ -412,8 +422,8 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       if (threadId !== undefined && (typeof threadId !== 'string' || options?.prior !== undefined))
         throw new TypeError('Expected a thread ID without prior history');
       if (threadId !== undefined || actions.size || options?.storage)
-        return dispatch(conversation(threadId), { op: 'run', question: input }, context, options);
-      return drive(input, context, options);
+        return dispatch(conversation(threadId), { op: 'run', question: input }, context, options).then(result);
+      return drive(input, context, options).then(result);
     },
   };
 }

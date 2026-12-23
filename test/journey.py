@@ -129,7 +129,7 @@ def check(scenario):
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
                 assert request("restore-revoked", thread) == "thread_conflict"
                 assert request("restore", thread, command=decision_host) == [button, changes]
-                assert request("decline", thread, button) == "declined"
+                assert request("decline", thread, button) == "rejected"
                 ask(thread, "Continue.", prior="Action declined.", reply="Second-marker")
                 for n in range(17):
                     ask(thread, str(n) + "x" * 900, reply="ok")
@@ -193,7 +193,7 @@ def check(scenario):
                 request(scenario, thread, button, code=85)
                 assert saved() == pending
                 assert request("restore", thread) == [button, changes]
-                assert request("decline", thread, button) == "declined"
+                assert request("decline", thread, button) == "rejected"
             elif scenario == "after-save":
                 request(scenario, thread, button, code=85)
                 assert request("restore", thread) == "outcome_unknown"
@@ -220,9 +220,9 @@ def check(scenario):
                 thread, fresh, terms = ask("", "Change to four again.", "update", 4)
                 assert fresh != button and terms == changes
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (1,)
-                assert request("approve", thread, fresh) == "completed"
+                assert request("approve", thread, fresh) == "executed"
             elif scenario == "conversation":
-                assert request("approve", thread, button) == "completed"
+                assert request("approve", thread, button) == "executed"
             elif scenario == "changed":
                 db.execute("INSERT INTO booking VALUES (2,3,NULL)")
                 start = time.time_ns() // 1_000_000
@@ -232,21 +232,21 @@ def check(scenario):
                 assert request("stale", thread, button) == "blocked"
                 assert fresh != button and revised["guests"] == {"before": 3, "after": 4}
                 assert request("restore", thread) == [fresh, revised]
-                assert request("decline", thread, fresh) == "declined"
+                assert request("decline", thread, fresh) == "rejected"
             elif scenario == "revoked":
                 assert request("revoked", thread, button) == "blocked"
             elif scenario == "approve":
                 with ThreadPoolExecutor(max_workers=2) as clicks:
                     replies = [clicks.submit(request, "approve", thread, button) for _ in range(2)]
-                    assert [reply.result() for reply in replies] == ["completed", "completed"]
+                    assert [reply.result() for reply in replies] == ["executed", "executed"]
                 history = json.loads(saved())["history"]
                 for question in ("A table for four tonight?", "Change my 19:00 booking to four."):
                     assert question in json.dumps(history), history
             else:
-                assert request("decline", thread, button) == "declined"
-                assert request("decline", thread, button) == "declined"
+                assert request("decline", thread, button) == "rejected"
+                assert request("decline", thread, button) == "rejected"
             if scenario not in ("revoked", "unconfirmed", "after-save", "lost"):
-                expected = "declined" if scenario in ("before-save", "decline", "changed") else "completed"
+                expected = "rejected" if scenario in ("before-save", "decline", "changed") else "executed"
                 assert request("restore", thread) == expected
                 assert request("restore", thread) == expected
             if scenario in ("approve", "conversation"):

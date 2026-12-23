@@ -1,3 +1,4 @@
+import { capture } from './turn.mjs';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
 import assert from 'node:assert/strict';
@@ -62,8 +63,9 @@ export async function replay(task) {
     },
   };
   const model = fixture(task);
-  const result = await createAgent({ model, tools: { stock: tool(stock) } }).run(task.question);
+  const { turn, logger: diagnostics } = capture();
+  const result = await createAgent({ logger: diagnostics, model, tools: { stock: tool(stock) } }).run(task.question);
   const calls = model.doGenerateCalls.length;
-  assert.equal(result.totalTokens, calls * 7);
-  return { answer: result.text?.trim(), reads, calls };
+  assert.equal(turn.totalTokens, calls * 7);
+  return { answer: result.output?.trim(), reads, calls };
 }

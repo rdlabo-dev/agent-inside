@@ -35,19 +35,19 @@ export async function booking(model) {
     output: z.strictObject({ totalJPY: z.int() }),
   });
   assert.deepEqual(quote.output, { totalJPY: 20000 });
-  assert.equal(quote.actionStatus, undefined);
+  assert.equal(quote.status, 'completed');
   const first = await thread.run('その人数に変更してください。', { ...options, threadId: quote.threadId });
   assert.equal(first.changes.guests.after, 4);
   const old = first.actionId;
   // The guest clicks Edit. Never infer consent or refusal from new text.
-  assert.equal((await thread.run({ reject: old, context, storage })).actionStatus, 'declined');
+  assert.equal((await thread.run({ reject: old, context, storage })).status, 'rejected');
   const next = await thread.run('やっぱり3名に変更してください。', { ...options, threadId: quote.threadId });
   assert.equal(next.changes.guests.after, 3);
-  assert.equal((await thread.run({ approve: old, context, storage })).finishReason, 'thread_conflict');
+  await assert.rejects(thread.run({ approve: old, context, storage }), Error);
   assert.deepEqual(changes, []);
   const key = next.actionId;
   const saved = await thread.run({ approve: key, context, storage });
-  assert.equal(saved.actionStatus, 'completed');
+  assert.equal(saved.status, 'executed');
   assert.equal(saved.actionId, key);
   assert.deepEqual(changes, [key]);
   assert.deepEqual(await bookingTools.booking({}, { context }), { guests: 3, totalJPY: 15000 });
@@ -85,9 +85,9 @@ export async function wine(model) {
   const decision = { approve: offer.actionId };
 
   // A second store has the same label and permissions but a separate storage scope.
-  assert.equal((await shared.run({ ...decision, context: b, storage: store() })).finishReason, 'thread_conflict');
-  assert.equal((await shared.run({ ...decision, context: a, storage })).actionStatus, 'completed');
-  assert.equal((await shared.restore(offer.threadId, { context: a, storage })).actionStatus, 'completed');
+  await assert.rejects(shared.run({ ...decision, context: b, storage: store() }), Error);
+  assert.equal((await shared.run({ ...decision, context: a, storage })).status, 'executed');
+  assert.equal((await shared.restore(offer.threadId, { context: a, storage })).status, 'executed');
   assert.deepEqual([...a.orders.values()], [3]);
   assert.equal(b.orders.size, 0);
   assert.equal(a.stock, 2);
@@ -103,7 +103,7 @@ export async function draft(model, screen = true) {
     },
   );
   assert.deepEqual(result.output, { quantity: screen ? 9 : null });
-  assert.equal(result.actionStatus, undefined);
+  assert.equal(result.status, 'completed');
   if (!screen) return;
 
   // A generic form edits the draft before asking for approval. Keep the model
@@ -135,7 +135,7 @@ export async function draft(model, screen = true) {
   assert.equal(offer.changes.quantity.after, 8);
   assert.equal(record.quantity, 7);
   const saved = await update({ approve: offer.actionId, storage });
-  assert.equal(saved.actionStatus, 'completed');
+  assert.equal(saved.status, 'executed');
   assert.equal(saved.actionId, offer.actionId);
   assert.equal(record.quantity, 8);
 }

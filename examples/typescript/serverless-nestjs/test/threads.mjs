@@ -32,17 +32,23 @@ const context = {
 };
 const { update } = bookingTools;
 if (mode === 'decision') {
-  const result = await update({
-    ...(approved === 'true' ? { approve: action } : { reject: action }),
-    context,
-    storage: open(),
-  });
+  let result;
+  try {
+    result = await update({
+      ...(approved === 'true' ? { approve: action } : { reject: action }),
+      context,
+      storage: open(),
+    });
+  } catch (error) {
+    assert.equal(error.message, 'Agent operation failed');
+    result = { conflict: true };
+  }
   console.log(JSON.stringify({ ...result, writes }));
 } else if (mode === 'chat') {
   const body = { question: 'again', threadId: id };
   assert.equal((await invoke('/chat', process.env.DEMO_CHAT_WEST, body)).status, 409);
   const reply = await invoke('/chat', process.env.DEMO_CHAT_EAST, body);
-  assert.equal(JSON.parse(reply.content).text, 'red: 12 bottles');
+  assert.equal(JSON.parse(reply.content).output, 'red: 12 bottles');
 } else {
   process.env.DEMO_CHAT_EAST = crypto.randomUUID();
   process.env.DEMO_CHAT_WEST = crypto.randomUUID();
@@ -69,15 +75,15 @@ if (mode === 'decision') {
     const [yes, other] = await Promise.all([decide(true), decide(approveBoth)]);
     const attempts = [...yes.writes, ...other.writes];
     if (approveBoth) {
-      assert.equal(yes.actionStatus, 'completed');
-      assert.equal(other.actionStatus, 'completed');
+      assert.equal(yes.status, 'executed');
+      assert.equal(other.status, 'executed');
       assert.deepEqual(attempts, [actionId]);
-    } else if (yes.actionStatus === 'completed') {
-      assert.equal(other.finishReason, 'thread_conflict');
+    } else if (yes.status === 'executed') {
+      assert.equal(other.conflict, true);
       assert.deepEqual(attempts, [actionId]);
     } else {
-      assert.equal(yes.finishReason, 'thread_conflict');
-      assert.equal(other.actionStatus, 'declined');
+      assert.equal(yes.conflict, true);
+      assert.equal(other.status, 'rejected');
       assert.deepEqual(attempts, []);
     }
   }
@@ -104,7 +110,7 @@ if (mode === 'decision') {
     },
   };
   await assert.rejects(update({ ...decision, context, storage: interrupted }), /lost acknowledgement/);
-  assert.equal((await update({ ...decision, context, storage: open() })).finishReason, 'thread_conflict');
-  assert.equal((await update.restore(threadId, { context, storage: open() })).finishReason, 'outcome_unknown');
+  await assert.rejects(update({ ...decision, context, storage: open() }), Error);
+  assert.equal((await update.restore(threadId, { context, storage: open() })).status, 'outcome_unknown');
   assert.ok(!writes.includes(actionId));
 }

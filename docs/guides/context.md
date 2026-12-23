@@ -43,13 +43,13 @@ A turn allows five generations. Four page reads leave one generation for an answ
 
 Screen data and prior conversation together must fit in 16 KiB. Serialized guidance, including instructions, is limited to 64 KiB. The entire model request, including tool definitions, must also fit in 64 KiB before attachments.
 
-When a turn stops with `limit`, check `result.limitReason` in TypeScript or `result.limit_reason` in Python.
+When a turn raises an exception, check the `turn` log entry. If `finishReason` is `limit`, inspect `limitReason` and `totalTokens` when available. Both SDKs use these log field names.
 
 | Reason | What to check |
 | --- | --- |
 | `request_size` | Keep the question within 16 KiB. The 64 KiB cap applies separately to serialized guidance and to each model request. Trim instructions, history or tool definitions. Page large results. A review or the next generation can exceed the limit even when the first request fits. |
 | `token_budget` | Check the configured budget and usage across generation and review. Missing or invalid counts also stop budgeted inference. |
-| Absent | Other limits, such as the separate evidence and context caps above, still return `limit` without a reason. |
+| Absent | Other limits, such as the separate evidence and context caps above, still log `limit` without a reason. |
 
 ## Observing calls
 

@@ -71,7 +71,7 @@ await assert.rejects(bad({}));
   await assert.rejects(createAgent(options).run({ name: 'update', args: proposal }, { context, storage }));
   const start = Date.now();
   const first = await update(proposal, { ...access, approvalTimeoutMs: 60_000 });
-  assert.equal(first.finishReason, 'pending');
+  assert.equal(first.status, 'pending');
   assert.equal(first.toolId, 'booking.update');
   assert.ok(!('preview' in first || 'interrupt' in first || 'revision' in first));
   assert.ok(first.expiresAt >= start + 60_000 && first.expiresAt <= Date.now() + 60_000);
@@ -80,7 +80,7 @@ await assert.rejects(bad({}));
   await assert.rejects(update({ approve: first.actionId, ...access, approvalTimeoutMs: 120_000 }), TypeError);
   assert.equal((await update.restore(first.threadId, access)).expiresAt, first.expiresAt);
   const declined = await update({ reject: first.actionId, ...access });
-  assert.equal(declined.actionStatus, 'declined');
+  assert.equal(declined.status, 'rejected');
   const nextStart = Date.now();
   const submitted = update(edited, access);
   edited.guests = 4; // The form stays editable while storage is loading.
@@ -88,8 +88,7 @@ await assert.rejects(bad({}));
   assert.ok(offer.expiresAt >= nextStart + 900_000 && offer.expiresAt <= Date.now() + 900_000);
   assert.ok(offer.actionId);
   assert.notEqual(offer.actionId, first.actionId);
-  const stale = await update({ approve: first.actionId, ...access });
-  assert.equal(stale.finishReason, 'thread_conflict');
+  await assert.rejects(update({ approve: first.actionId, ...access }), Error);
   assert.deepEqual(offer.changes.guests, { before: 2, after: 3 });
   const replacement = tool({
     id: 'booking.other',
@@ -99,27 +98,27 @@ await assert.rejects(bad({}));
     preview: () => assert.fail('Rebound action previewed'),
     execute: () => assert.fail('Rebound action executed'),
   });
-  assert.equal((await replacement({ approve: offer.actionId, ...access })).finishReason, 'thread_conflict');
+  await assert.rejects(replacement({ approve: offer.actionId, ...access }), Error);
   const pending = await update.restore(offer.threadId, access);
   assert.deepEqual(pending, offer);
   assert.equal(pending.actionId, offer.actionId);
   assert.deepEqual(writes, []);
   const decision = { approve: pending.actionId };
   const other = { ...storage, load: () => undefined, save: () => assert.fail('wrong owner') };
-  assert.equal((await update({ ...decision, context, storage: other })).finishReason, 'thread_conflict');
-  assert.equal((await update.restore(offer.threadId, { context, storage: other })).finishReason, 'thread_conflict');
+  await assert.rejects(update({ ...decision, context, storage: other }), Error);
+  await assert.rejects(update.restore(offer.threadId, { context, storage: other }), Error);
   await assert.rejects(update({ ...decision, reject: pending.actionId, ...access }));
   await assert.rejects(update.restore(offer.threadId, { context }));
   await assert.rejects(update({ ...decision, context }));
   assert.throws(() => createAgent({ ...options, storage }));
   for (let click = 0; click < 2; click++) {
     const result = await update({ ...decision, ...access });
-    assert.equal(result.actionStatus, 'completed');
+    assert.equal(result.status, 'executed');
     assert.equal(result.actionId, offer.actionId);
   }
   assert.equal((await update.restore(offer.threadId, access)).actionId, offer.actionId);
-  assert.equal((await replacement.restore(offer.threadId, access)).finishReason, 'thread_conflict');
-  assert.equal((await replacement({ ...decision, ...access })).finishReason, 'thread_conflict');
+  await assert.rejects(replacement.restore(offer.threadId, access), Error);
+  await assert.rejects(replacement({ ...decision, ...access }), Error);
   assert.deepEqual(writes, [3]);
   const form = {
     ...context,
@@ -319,10 +318,10 @@ await assert.rejects(bad({}));
   });
   await assert.rejects(reserve({ day }), /storage/);
   const offer = await reserve({ day }, { storage, signal });
-  assert.equal(offer.finishReason, 'pending');
+  assert.equal(offer.status, 'pending');
   assert.deepEqual(writes, []);
   const done = await reserve({ approve: offer.actionId, storage, signal });
-  assert.equal(done.actionStatus, 'completed');
+  assert.equal(done.status, 'executed');
   const iso = new Date(day).toISOString();
   assert.deepEqual(writes, [[iso, iso, offer.actionId]]);
 }
@@ -377,10 +376,10 @@ await assert.rejects(bad({}));
   assert.equal(second.changes.price, 220);
   assert.equal(writes, 0);
   const done = await update({ approve: second.actionId, storage });
-  assert.equal(done.actionStatus, 'completed');
+  assert.equal(done.status, 'executed');
   assert.equal(writes, 1);
   const again = await update(args, { storage, preview: true });
-  assert.equal((await update({ reject: again.actionId, storage })).actionStatus, 'declined');
+  assert.equal((await update({ reject: again.actionId, storage })).status, 'rejected');
   assert.equal(await update(args, { preview: false }), 4);
   const inherited = Object.assign(Object.create({ preview: false }), { storage });
   await assert.rejects(update(args, inherited), /Inherited/);

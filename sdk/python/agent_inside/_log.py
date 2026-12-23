@@ -67,8 +67,17 @@ async def observe(logger, event, tool, work, start=None):
     return value
 
 
-def finish(logger, start, operation, result):
-    reason = result.finish_reason
+def finish(logger, start, operation, result, total):
+    from ._types import _Stop
+
+    action = None
+    detail = None
+    if isinstance(result, _Stop):
+        reason, detail = result.reason, result.limit_reason
+    else:
+        status = result.status if result else "completed"
+        action = {"executed": "completed", "rejected": "declined", "not_executed": "not_executed"}.get(status)
+        reason = "completed" if action else status
     level = logging.INFO if reason in ("completed", "pending") else logging.WARNING
     emit(
         logger,
@@ -77,7 +86,7 @@ def finish(logger, start, operation, result):
         "turn",
         operation=operation,
         finishReason=reason,
-        actionStatus=result.action_status,
-        limitReason=result.limit_reason,
-        totalTokens=result.total_tokens,
+        actionStatus=action,
+        limitReason=detail,
+        totalTokens=total,
     )

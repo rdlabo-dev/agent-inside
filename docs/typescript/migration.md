@@ -1,5 +1,13 @@
 # Migration · TypeScript
 
+## Handle results and failures
+
+Replace \`finishReason\` and \`actionStatus\` with [\`result.status\`](agent.md#async-run). A reply is \`completed\`. A completed write is \`executed\` and a declined offer is \`rejected\`. Read text, typed answers and public confirmations from \`output\`. A valid thread with no current offer or receipt restores as \`null\`.
+
+Use \`try/catch\` for failures. Move diagnostics such as \`limitReason\` and \`totalTokens\` to the [turn log](../guides/context.md#observing-calls). Keep handling \`outcome_unknown\` as a result. Check the original service before retrying an uncertain write.
+
+Update [HTTP clients](../guides/http.md) to read \`status\` and \`output\`, and handle the SSE \`error\` event. Request bodies, stored threads and MCP wire results are unchanged by this migration.
+
 ## Continue a conversation
 
 Keep the question as the first argument on every turn. Move the saved ID from the question object to the [run options](agent.md#thread) with `agent.run(question, { threadId, context, storage })`. Existing chat history and [HTTP request bodies](../guides/http.md) are unchanged.
@@ -30,7 +38,7 @@ Saved threads check the authorized tool names. To resume existing offers, keep t
 
 ## Read pending approvals
 
-Check `result.finishReason === 'pending'` for both the first offer and any changed terms. The former `interrupted` finish reason and the `result.interrupt` and `result.preview` properties are removed. Read `toolId`, `summary`, `changes`, `warnings` and `expiresAt` directly from the result. [Show the offer and collect a decision](approval.md#confirm-or-decline).
+Check `result.status === 'pending'` for both the first offer and any changed terms. The former `interrupted` finish reason and the `result.interrupt` and `result.preview` properties are removed. Read `toolId`, `summary`, `changes`, `warnings` and `expiresAt` directly from the result. [Show the offer and collect a decision](approval.md#confirm-or-decline).
 
 Update [JSON and SSE clients](../guides/http.md#waiting-for-approval) and log filters for `pending`. HTTP uses top-level camelCase fields.
 
@@ -78,7 +86,7 @@ Replace `openAICompatible` from `@agent-inside/core/provider`. Install `@ai-sdk/
 
 Register changes alongside reads in `tools`. Each agent action needs a preview. Set a contract `version` on the agent and pass durable `storage` on every call. Keep [human approval](../guides/approval.md) explicit.
 
-Remove `kind: ToolKind.Action` and `approval`. When `result.finishReason === 'pending'`, use `result.actionId` for the decision. In execution, `actionId` replaces `idempotencyKey`. Use `revision` in place of `expectedVersion` when committing.
+Remove `kind: ToolKind.Action` and `approval`. When `result.status === 'pending'`, use `result.actionId` for the decision. In execution, `actionId` replaces `idempotencyKey`. Use `revision` in place of `expectedVersion` when committing.
 
 [Reopen the thread](approval.md#confirm-or-decline) to confirm or recover a change. Never replay a 0.2 decision against a 0.3 action.
 

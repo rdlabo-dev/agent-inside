@@ -22,7 +22,7 @@ const model = {
   },
 };
 const reply = await createAgent({ model, tools }).run('A table for four?');
-const chat = JSON.parse(reply.text);
+const chat = JSON.parse(reply.output);
 
 const server = createMcpServer({ name: 'venue', version: '1', tools });
 const client = new Client({ name: 'local', version: '1' });

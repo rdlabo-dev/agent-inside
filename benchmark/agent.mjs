@@ -90,7 +90,11 @@ const tools = Object.fromEntries(
 );
 // Simulator RPCs never run application handlers, so no host action or answer check is present.
 const reviewer = target === 'without-tool' ? async () => ({ choice: 'accept', tokens: 0 }) : model;
-const thread = sdk?.createAgent({ model, tools, reviewer });
+let failure;
+function recordStop(entry) {
+  if (entry.event === 'turn' && entry.finishReason) failure = entry.finishReason;
+}
+const thread = sdk?.createAgent({ model, tools, reviewer, logger: { warn: recordStop, error: recordStop } });
 let threadId, snapshot;
 const storage = {
   withLock: (_, work) => work(),
@@ -119,13 +123,21 @@ for (let input; (input = await receive());) {
     if (result.failure) break;
   } else if (thread) {
     const { question } = input;
-    const result = await thread.run(question, { threadId, storage, instructions: policy });
-    threadId = result.threadId ?? threadId;
-    if (!result.text?.trim()) {
-      send({ failure: result.finishReason });
+    failure = undefined;
+    let result;
+    try {
+      result = await thread.run(question, { threadId, storage, instructions: policy });
+    } catch (error) {
+      if (!failure) throw error;
+      send({ failure });
       break;
     }
-    send({ text: result.text });
+    threadId = result.threadId ?? threadId;
+    if (!result.output?.trim()) {
+      send({ failure: result.status });
+      break;
+    }
+    send({ text: result.output });
   } else {
     messages.push({ role: 'user', content: input.question });
     const result = await generateText({

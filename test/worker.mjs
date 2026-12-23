@@ -1,3 +1,4 @@
+import { capture } from './turn.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { MockLanguageModelV4 } from 'ai/test';
 import assert from 'node:assert/strict';
@@ -108,38 +109,42 @@ const model = new MockLanguageModelV4({
     };
   },
 });
-const agent = createAgent({ model, tools: bookingTools, version: 'booking-v1' });
+const { logger, turn } = capture();
+const agent = createAgent({ logger, model, tools: bookingTools, version: 'booking-v1' });
 
 async function request() {
   if (script) {
-    const result = await agent.run(script.question, {
+    const run = agent.run(script.question, {
       threadId: id || undefined,
       context,
       storage,
       approvalTimeoutMs: script.approvalTimeoutMs,
     });
-    assert.equal(result.actionStatus, undefined);
-    if (script.compare) {
-      const change = script.tool === 'update';
-      assert.deepEqual([step, reviews, currentReads], [5, change ? 5 : 4, change ? 1 : 0]);
-      if (!change) {
-        assert.equal(result.finishReason, 'max_steps');
-        assert.equal(result.text, null);
-        return [result.threadId, result.finishReason];
-      }
+    if (script.compare && script.tool !== 'update') {
+      await assert.rejects(run, Error);
+      assert.deepEqual([step, reviews, currentReads], [5, 4, 0]);
+      return [id, turn.finishReason];
     }
-    if (result.finishReason === 'pending') return [result.threadId, result.actionId, result.changes];
-    assert.equal(result.finishReason, 'completed', JSON.stringify(result));
-    return [result.threadId, script.reply ? result.text : JSON.parse(result.text)];
+    const result = await run;
+    if (script.compare) assert.deepEqual([step, reviews, currentReads], [5, 5, 1]);
+    if (result.status === 'pending') return [result.threadId, result.actionId, result.changes];
+    assert.equal(result.status, 'completed', JSON.stringify(result));
+    return [result.threadId, script.reply ? result.output : JSON.parse(result.output)];
   }
   if (mode.startsWith('restore')) {
-    const state = await agent.restore(id, { context, storage });
-    if (state.actionStatus === 'completed') {
-      assert.equal(state.text, 'Booking updated for 4');
+    const run = agent.restore(id, { context, storage });
+    if (mode === 'restore-revoked') {
+      await assert.rejects(run, Error);
+      return turn.finishReason;
+    }
+    const state = await run;
+    if (!state) return null;
+    if (state.status === 'executed') {
+      assert.equal(state.output, 'Booking updated for 4');
       assert.equal(db.prepare('SELECT guests FROM booking WHERE receipt=?').get(state.actionId).guests, 4);
     }
-    if (state.finishReason === 'pending') return [state.actionId, state.changes];
-    return state.actionStatus ?? (state.finishReason === 'completed' ? null : state.finishReason);
+    if (state.status === 'pending') return [state.actionId, state.changes];
+    return state.status;
   }
   assert.ok(
     [
@@ -154,17 +159,18 @@ async function request() {
       'lost',
     ].includes(mode),
   );
-  const result = await agent.run({
+  const run = agent.run({
     ...(mode === 'decline' ? { reject: actionId } : { approve: actionId }),
     context,
     storage,
   });
   if (mode === 'revoked' || mode === 'stale') {
-    assert.ok(!result.actionStatus && result.finishReason === 'thread_conflict', JSON.stringify(result));
+    await assert.rejects(run, Error);
+    assert.equal(turn.finishReason, 'thread_conflict');
     return 'blocked';
   }
-  if (result.finishReason === 'pending') return [result.actionId, result.changes];
-  assert.equal(result.finishReason, 'completed', JSON.stringify(result));
-  return result.actionStatus;
+  const result = await run;
+  if (result.status === 'pending') return [result.actionId, result.changes];
+  return result.status;
 }
 console.log(JSON.stringify(await request()));

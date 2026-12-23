@@ -175,7 +175,7 @@ def register_tools(
                 )
                 if preview:
                     offer = outcome
-                    if offer.finish_reason != "pending" or not offer.thread_id:
+                    if offer.status != "pending" or not offer.thread_id:
                         raise ValueError("Missing approval")
                     action_id = offer.action_id
                     approved = await resolve(approve(offer=offer, context=host))
@@ -184,7 +184,7 @@ def register_tools(
                     outcome = await agent.run(
                         **{"approve" if approved else "reject": action_id}, context=host, storage=scoped_storage
                     )
-                    if outcome.finish_reason == "pending":
+                    if outcome.status == "pending":
                         return types.CallToolResult(
                             is_error=True,
                             content=[
@@ -194,9 +194,12 @@ def register_tools(
                                 )
                             ],
                         )
-                if not outcome.action_status:
+                status = {"executed": "completed", "rejected": "declined", "not_executed": "not_executed"}.get(
+                    outcome.status
+                )
+                if not status:
                     raise ValueError("Check the original thread")
-                result = {"status": outcome.action_status, "text": outcome.text}
+                result = {"status": status, "text": outcome.output}
             else:
                 result = await observe(logger, "read", params.name, fn._invoke(params.arguments or {}, host))
                 if legacy(ctx, fn.outputs.json_schema(mode="serialization")):

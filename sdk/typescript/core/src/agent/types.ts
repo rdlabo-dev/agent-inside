@@ -27,12 +27,12 @@ type Endpoint<C extends object, S> = {
 type RequiredStore<T> = [T] extends [never] ? unknown : HasKnownAction<T> extends true ? Store : unknown;
 
 export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & {
-  run<O extends ObjectSchema = ObjectSchema>(
+  run<O extends ObjectSchema = never>(
     question: string,
     ...options: RunAccess<C, Initial<O> & RequiredStore<T> & { threadId?: never }>
-  ): Promise<Result<Output<O>>>;
-  run<O extends ObjectSchema = ObjectSchema>(
+  ): Promise<Result<[O] extends [never] ? string : Output<O>>>;
+  run<O extends ObjectSchema = never>(
     question: string,
     ...options: RunAccess<C, Controls<O> & Store & { threadId?: string | undefined; prior?: never }>
-  ): Promise<Result<Output<O>>>;
+  ): Promise<Result<[O] extends [never] ? string : Output<O>>>;
 } & ([T] extends [Record<string, Read<C>>] ? unknown : Decisions<C>);

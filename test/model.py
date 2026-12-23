@@ -2,12 +2,14 @@ import asyncio
 import json
 from types import SimpleNamespace as Item
 from typing import Annotated, TypedDict
+from unittest import TestCase
 
 from agent_inside import Agent, tool
 from agent_inside.providers import chat
 from pydantic import AfterValidator, BaseModel, Field, field_validator
 from thread import account
 from tools import calls, tables
+from turn import capture
 
 
 class Answer(TypedDict):
@@ -52,11 +54,12 @@ async def main():
         )
         return Item(choices=[Item(message=reply)], usage=Item(total_tokens=3))
 
-    thread = Agent(chat(create, model="local"), tools=[tables])
+    logger, turn = capture()
+    thread = Agent(chat(create, model="local"), logger=logger, tools=[tables])
     rows = {}
     storage = account(rows)
     first = await thread.run("Hello", storage=storage)
-    assert first.text == "next"
+    assert first.output == "next"
     result = await thread.run(
         "How much?",
         thread_id=first.thread_id,
@@ -71,9 +74,9 @@ async def main():
             ("application/pdf", b"d"),
         ],
     )
-    assert result.output == {"total": 20000} and result.total_tokens == 9
+    assert result.output == {"total": 20000} and turn["totalTokens"] == 9
     assert calls == [4]
-    assert (await thread.run("Next", thread_id=first.thread_id, storage=storage)).text == "next"
+    assert (await thread.run("Next", thread_id=first.thread_id, storage=storage)).output == "next"
     replies = iter(["{}", '{"total":20000}'])
 
     def repair(**kwargs):
@@ -99,7 +102,8 @@ async def main():
         attempts += 1
         return Item(choices=[Item(message=Item(content='{"total":1}', tool_calls=[]))])
 
-    assert (await Agent(chat(valid, model="local")).run("price", output=Broken)).finish_reason == "error"
+    with TestCase().assertRaises(RuntimeError):
+        await Agent(chat(valid, model="local")).run("price", output=Broken)
     assert attempts == 1
 
     for text in ('{"total":"1"}', "bad", ""):
@@ -107,7 +111,8 @@ async def main():
         def invalid(content=text, **kwargs):
             return Item(choices=[Item(message=Item(content=content, tool_calls=[]))])
 
-        assert (await Agent(chat(invalid, model="local")).run("price", output=Answer)).finish_reason == "error"
+        with TestCase().assertRaises(RuntimeError):
+            await Agent(chat(invalid, model="local")).run("price", output=Answer)
     try:
         await thread.run("unsupported", files=[("audio/ogg", b"x")])
     except ValueError:
@@ -124,7 +129,8 @@ async def main():
 
     bad = Agent(chat(nonfinite, model="local"))
     invalid_rows = {}
-    assert (await bad.run("price", output=Price, storage=account(invalid_rows))).finish_reason == "error"
+    with TestCase().assertRaises(RuntimeError):
+        await bad.run("price", output=Price, storage=account(invalid_rows))
     assert not invalid_rows
 
     class Bulk:
@@ -142,7 +148,7 @@ async def main():
             raise AssertionError("Invalid filename accepted")
 
     payload = [("image/png", bytes(4194305), "dish.png")] + [("audio/wav", b"x")] * 17
-    assert (await Agent(Bulk()).run("bulk", files=payload)).text == "ok"
+    assert (await Agent(Bulk()).run("bulk", files=payload)).output == "ok"
 
 
 asyncio.run(main())
@@ -170,7 +176,7 @@ async def guidance():
         ephemeral={"screen": "Table-42"},
         context={"key": "private-key"},
     )
-    assert result.text == "20000" and len(seen) == 3
+    assert result.output == "20000" and len(seen) == 3
     assert all("Quote in JPY" in s and "Table-42" in s and "private-key" not in s for s in seen)
     try:
         await agent.run("Again", thread_id=result.thread_id, storage=storage, prior=[("spoof", "history")])
@@ -178,15 +184,15 @@ async def guidance():
         pass
     else:
         raise AssertionError("accepted prior with threadId")
-    oversized = await agent.run("Again", thread_id=result.thread_id, storage=storage, ephemeral={"text": "a" * 16384})
-    assert oversized.finish_reason == "limit" and oversized.limit_reason is None
+    with TestCase().assertRaises(RuntimeError):
+        await agent.run("Again", thread_id=result.thread_id, storage=storage, ephemeral={"text": "a" * 16384})
     assert len(seen) == 3
     await agent.run("Again", thread_id=result.thread_id, storage=storage)
     assert "Table-42" not in seen[-1] and "Quote in JPY" not in seen[-1]
     await agent.run("And me?", prior=[("Prior request", "Prior answer")])
     assert "Prior answer" in seen[-1]
     rules = "業" * 8192
-    assert (await agent.run("Rules", instructions=rules)).finish_reason == "completed"
+    assert (await agent.run("Rules", instructions=rules)).status == "completed"
     assert rules in seen[-1]
 
 
@@ -197,9 +203,10 @@ async def rejected():
     calls.clear()
     model = Item(generate=lambda *a, **kw: ({"calls": [{"name": "tables", "args": {"guests": 4}}]}, 2))
     reviewer = Item(review=lambda *a, **kw: ("arguments", 3))
-    result = await Agent(model, reviewer=reviewer, tools=[tables]).run("How many?", token_budget=5)
-    assert result.finish_reason == "limit" and result.total_tokens == 5 and not calls
-    assert result.limit_reason == "token_budget"
+    with TestCase().assertRaises(RuntimeError):
+        logger, turn = capture()
+        await Agent(model, logger=logger, reviewer=reviewer, tools=[tables]).run("How many?", token_budget=5)
+    assert turn["limitReason"] == "token_budget" and turn["totalTokens"] == 5 and not calls
 
 
 asyncio.run(rejected())
@@ -235,7 +242,7 @@ async def checked_input():
 
     model = Item(generate=generate, review=review)
     result = await Agent(model, tools=[seats]).run("Seats for Alex and the host?")
-    assert result.text == "Two seats"
+    assert result.output == "Two seats"
     assert transformations == [["Alex"]]
 
 
@@ -259,8 +266,9 @@ async def changed_proposal():
 
     agent = Agent(Item(generate=generate, review=review), tools=[lookup])
     for record_id in (2**64, 2**64 + 1):
-        result = await agent.run("Check these records")
-        assert result.finish_reason == "error" and not reviews
+        with TestCase().assertRaises(RuntimeError):
+            await agent.run("Check these records")
+        assert not reviews
 
 
 asyncio.run(changed_proposal())
@@ -282,7 +290,7 @@ async def argument_boundaries():
             return Item(choices=[Item(message=Item(tool_calls=[call]))])
 
         result = await Agent(chat(create, model="local"), tools=[amount]).run("Check amount")
-        assert result.text == "Try again" and len(attempts) == 2, result
+        assert result.output == "Try again" and len(attempts) == 2, result
 
     def answer(**kwargs):
         return Item(choices=[Item(message=Item(content="ok", tool_calls=[]))])
@@ -317,7 +325,7 @@ async def transformed():
             assert "Original" not in description and "Unchanged field" in description, description
         return "accept"
 
-    assert (await Agent(Item(generate=generate, review=review), tools=[lookup]).run("Lookup")).text == "42"
+    assert (await Agent(Item(generate=generate, review=review), tools=[lookup]).run("Lookup")).output == "42"
 
 
 asyncio.run(transformed())

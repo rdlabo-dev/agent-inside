@@ -1,20 +1,20 @@
 import { loadTurn } from '#turn';
-import type { ChatRequest, Result } from './types.js';
+import type { ChatRequest, TurnResult } from './types.js';
 
-function wire(result: Result, restoring: boolean) {
-  const { finishReason, limitReason, text, threadId, totalTokens, actionId, actionStatus } = result;
-  const response = { finishReason, limitReason, text, threadId, totalTokens, actionStatus };
-  if (finishReason === 'pending') {
-    const { toolId, summary, changes, warnings, expiresAt } = result;
-    return { ...response, actionId, toolId, summary, changes, warnings, expiresAt };
+function wire(result: TurnResult, restoring: boolean) {
+  if (!result) return null;
+  if ('stop' in result) {
+    if (result.stop === 'error') return { error: 'failed' };
+    return { error: result.stop === 'max_steps' ? 'limit' : result.stop };
   }
-  return restoring && actionId ? { ...response, actionId } : response;
+  if (restoring || result.status === 'pending') return result;
+  return { status: result.status, output: result.output, threadId: result.threadId };
 }
 
 export async function serve(
   request: Request,
   capabilities: { model: boolean; storage: boolean; actions: boolean },
-  dispatch: (input: ChatRequest, signal: AbortSignal, progress?: (stage: string) => void) => Promise<Result>,
+  dispatch: (input: ChatRequest, signal: AbortSignal, progress?: (stage: string) => void) => Promise<TurnResult>,
 ) {
   const headers = { 'cache-control': 'no-store' };
   const fail = (status: number) => new Response(null, { status, headers });
@@ -44,15 +44,16 @@ export async function serve(
     capabilities.actions,
   );
   if (!parsed) return fail(400);
-  const data: ChatRequest | Result = JSON.parse(parsed);
+  const data: ChatRequest | { finishReason: 'thread_conflict' } = JSON.parse(parsed);
   const run = (signal: AbortSignal, progress?: (stage: string) => void) =>
-    'finishReason' in data ? data : dispatch(data, signal, progress);
+    'finishReason' in data ? ({ stop: data.finishReason } as const) : dispatch(data, signal, progress);
   request.signal.throwIfAborted();
   if (!events) {
     try {
-      const result = await run(request.signal);
-      const status = Turn.chat_status(result.finishReason);
-      return Response.json(wire(result, 'restore' in data), { status, headers });
+      const response = wire(await run(request.signal), 'restore' in data);
+      const error = response && 'error' in response ? response.error : undefined;
+      if (error === 'failed') return fail(500);
+      return Response.json(response, { status: error ? Turn.chat_status(error) : 200, headers });
     } catch {
       request.signal.throwIfAborted();
       return fail(500);
@@ -67,9 +68,10 @@ export async function serve(
           controller.enqueue(new TextEncoder().encode('event: ' + event + '\ndata: ' + JSON.stringify(value) + '\n\n'));
       };
       try {
-        emit('result', wire(await run(signal, stage => emit('progress', stage)), 'restore' in data));
+        const response = wire(await run(signal, stage => emit('progress', stage)), 'restore' in data);
+        emit(response && 'error' in response ? 'error' : 'result', response);
       } catch {
-        emit('error', { finishReason: 'error' });
+        emit('error', { error: 'failed' });
       } finally {
         if (!cancel.signal.aborted) controller.close();
       }

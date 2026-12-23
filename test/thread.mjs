@@ -24,7 +24,7 @@ function account() {
 }
 const a = account(),
   b = account();
-assert.equal((await agent.run('Private question')).threadId, undefined);
+assert.deepEqual(await agent.run('Private question'), { status: 'completed', output: 'How many guests?' });
 const [first, other] = await Promise.all([agent.run('Table', a), agent.run('Birthday', b)]);
 const { threadId } = first;
 const calls = model.doGenerateCalls.length;
@@ -36,14 +36,14 @@ for (const invalid of ['', ' ', null, 42]) await assert.rejects(agent.run('Four'
 const empty = createAgent({ model, tools: {}, version: '1' });
 await assert.rejects(empty.restore(first.threadId, a), /action/i);
 await assert.rejects(empty.run({ approve: 'id', ...a }), /decision/i);
-assert.equal((await agent.run('Four', { threadId, ...b })).finishReason, 'thread_conflict');
+await assert.rejects(agent.run('Four', { threadId, ...b }), Error);
 assert.equal(model.doGenerateCalls.length, calls);
-assert.equal((await agent.run('Four', { threadId, ...a })).text, 'Table/How many guests?');
-assert.equal((await agent.run('Four', { threadId: other.threadId, ...b })).text, 'Birthday/How many guests?');
+assert.equal((await agent.run('Four', { threadId, ...a })).output, 'Table/How many guests?');
+assert.equal((await agent.run('Four', { threadId: other.threadId, ...b })).output, 'Birthday/How many guests?');
 
 const seeded = await agent.run('Table', { ...a, prior: [['Earlier', 'Private']] });
-assert.equal(seeded.text, 'Earlier/Private');
-assert.equal((await agent.run('Four', { threadId: seeded.threadId, ...a })).text, 'Table/Earlier/Private');
+assert.equal(seeded.output, 'Earlier/Private');
+assert.equal((await agent.run('Four', { threadId: seeded.threadId, ...a })).output, 'Table/Earlier/Private');
 
 const lengths = [];
 const limited = createAgent({
@@ -58,7 +58,7 @@ let id;
 for (let i = 0; i < 8; i++) {
   const question = 'table ' + i;
   const result = await limited.run(question, { threadId: id, ...a });
-  assert.equal(result.finishReason, 'completed');
+  assert.equal(result.status, 'completed');
   id = result.threadId;
 }
 assert.equal(lengths.at(-1), 8); // system + three complete pairs + current question
@@ -72,5 +72,5 @@ const corrupt = {
   },
 };
 const previous = model.doGenerateCalls.length;
-assert.equal((await agent.run('hello', { threadId: 'saved', ...corrupt })).finishReason, 'error');
+await assert.rejects(agent.run('hello', { threadId: 'saved', ...corrupt }), Error);
 assert.equal(model.doGenerateCalls.length, previous);

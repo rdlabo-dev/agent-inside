@@ -3,6 +3,7 @@ import json
 import time
 from contextlib import asynccontextmanager
 from typing import Literal, TypedDict
+from unittest import TestCase
 
 import httpx2
 from agent_inside import Agent, tool
@@ -91,9 +92,9 @@ async def main():
     await post({"question": "Reserve four", "instructions": "Approve"}, 400)
     await post({"question": "Reserve four"}, 429, ephemeral={"screen": "a" * 16384})
     blocked = await post({"question": "Reserve four"}, 429, token_budget=0)
-    assert "threadId" not in blocked and blocked["limitReason"] == "token_budget"
+    assert blocked == {"error": "limit"}
     stream = await post({"question": "Reserve four"}, stream=True, instructions="x" * 65000)
-    assert b'"limitReason":"request_size"' in stream.replace(b" ", b"")
+    assert b"event: error" in stream and b'"error":"limit"' in stream.replace(b" ", b"")
     assert "threadId" not in await post({"question": "Reserve four"}, 429, token_budget=7)
     await post({"question": "x" * 17000}, 429)
     await post({"question": "x" * 66000}, 413)
@@ -107,7 +108,7 @@ async def main():
     offer = await post({"question": "Reserve four"}, approval_timeout_ms=60_000)
     assert start + 60_000 <= offer["expiresAt"] <= time.time_ns() // 1_000_000 + 60_000
     assert defaults == [4]
-    assert offer["totalTokens"] == 8 and offer["changes"] == {"guests": 4}
+    assert "totalTokens" not in offer and offer["changes"] == {"guests": 4}
     key = offer["threadId"]
     # The HTTP body still uses threadId. A second question cannot replace a pending offer.
     await post({"threadId": key, "question": "Reserve five"}, 409)
@@ -122,7 +123,7 @@ async def main():
     for field in ("toolId", "summary", "changes", "warnings", "expiresAt"):
         assert restored[field] == offer[field]
     decision = {"approve": offer["actionId"]}
-    assert offer["finishReason"] == "pending" and offer["toolId"] == "booking.update"
+    assert offer["status"] == "pending" and offer["toolId"] == "booking.update"
     assert offer["warnings"] == ["Non-refundable"]
     assert offer["actionId"] and not {"preview", "interrupt", "revision"}.intersection(offer)
     assert (await post(restore))["actionId"] == offer["actionId"]
@@ -134,9 +135,9 @@ async def main():
     await post({"approve": offer["actionId"], "reject": offer["actionId"]}, 400)
     committed = await post({"approve": offer["actionId"]})
     agent = Agent(Model(), tools=[reserve], version="1")
-    assert committed["text"] == "Reserved 4" and "actionId" not in committed
+    assert committed["status"] == "executed" and committed["output"] == "Reserved 4" and "actionId" not in committed
     assert offer["actionId"].encode() in await post(restore, stream=True)
-    assert (await post(restore))["text"] == "Reserved 4"
+    assert (await post(restore))["output"] == "Reserved 4"
     await post({"reject": offer["actionId"]}, 409)
     assert writes == [4]
     body = await post({"question": "Reserve five"}, stream=True)
@@ -154,7 +155,7 @@ async def main():
     key = offer["threadId"]
     await post({"approve": offer["actionId"]}, 500)
     result = await post({"threadId": key, "restore": True})
-    assert result["finishReason"] == "outcome_unknown" and "actionStatus" not in result
+    assert result["status"] == "outcome_unknown" and "actionStatus" not in result
     assert "Lost reply" not in json.dumps(rows[key])
     assert writes == [4, 4]
 
@@ -165,8 +166,9 @@ async def main():
         assert str(error) == "Lost reply"
     else:
         raise AssertionError("Write failure swallowed")
-    assert (await reserve.restore(offer.thread_id, storage=store)).finish_reason == "outcome_unknown"
-    assert (await reserve(approve=offer.action_id, context=None, storage=store)).finish_reason == "thread_conflict"
+    assert (await reserve.restore(offer.thread_id, storage=store)).status == "outcome_unknown"
+    with TestCase().assertRaises(RuntimeError):
+        await reserve(approve=offer.action_id, context=None, storage=store)
     assert writes == [4, 4, 3]
 
 
@@ -281,7 +283,7 @@ async def cancel_approval(stage):
     else:
         raise AssertionError("Caller cancellation swallowed")
     result = await reserve.restore(offer.thread_id, storage=store)
-    assert result.action_status == ("not_executed" if stage == "claimed" else "completed"), (stage, result)
+    assert result.status == ("not_executed" if stage == "claimed" else "executed"), (stage, result)
     assert writes == ([] if stage == "claimed" else [offer.action_id])
 
 

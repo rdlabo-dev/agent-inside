@@ -56,7 +56,7 @@ type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
     ...options: Access<C, Cancellation & Store & Contract & ApprovalTiming & { logger?: Logger; preview?: true }>
   ): Promise<Result>;
   (...options: RunAccess<C, DecisionInput & Cancellation & Store & Contract>): Promise<Result>;
-  restore(threadId: string, ...options: RunAccess<C, Store & Contract>): Promise<Result>;
+  restore(threadId: string, ...options: RunAccess<C, Store & Contract>): Promise<Result | null>;
 };
 
 type Preview<I extends ObjectSchema, C> = (args: Output<I>, options: ToolContext<C>) => Maybe<Terms>;
@@ -96,8 +96,11 @@ export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = 
         version: string,
         logger?: Logger,
       ): {
-        propose(input: unknown, options: Cancellation & Store & { context: C; preview: boolean }): Promise<Result>;
-        decide(options: DecisionInput & Cancellation & Store & { context: C }): Promise<Result>;
+        propose(
+          input: unknown,
+          options: Cancellation & Store & { context: C; preview: boolean },
+        ): Promise<Result<unknown>>;
+        decide(options: DecisionInput & Cancellation & Store & { context: C }): Promise<Result<unknown>>;
       };
       prepare: (
         input: unknown,
@@ -137,29 +140,24 @@ type Offer = {
 };
 
 /**
- * Check `finishReason` before reading output. For `pending`, show `summary`, `changes`, `warnings` and
- * `expiresAt` for the identified `toolId`. Use the displayed `actionId` for the decision.
- * For `outcome_unknown`, verify the original operation in your service before retrying.
+ * Read output on completion. Only executed confirms a write. For pending, show the
+ * offer and use its actionId for the decision. Verify outcome_unknown with the service.
  */
-export type Result<T = unknown> = {
-  output?: T;
-  totalTokens?: number;
-  limitReason?: 'request_size' | 'token_budget';
-  threadId?: string;
-  text: string | null;
-} & (
-  | (Offer & { finishReason: 'pending'; actionId: string; actionStatus?: never })
-  | {
-      finishReason: 'completed';
-      actionId: string;
-      actionStatus: 'completed' | 'declined' | 'not_executed';
-    }
-  | {
-      finishReason: 'completed' | 'thread_conflict' | 'outcome_unknown' | 'error' | 'max_steps' | 'limit';
-      actionId?: never;
-      actionStatus?: never;
-    }
+export type Result<T = string> = { threadId?: string } & (
+  | { status: 'completed'; output: T; actionId?: never }
+  | (Offer & { status: 'pending'; actionId: string; output?: never })
+  | { status: 'executed' | 'rejected' | 'not_executed'; actionId: string; output: string }
+  | { status: 'outcome_unknown'; actionId?: never; output?: never }
 );
+
+export type Stop = {
+  stop: 'error' | 'thread_conflict' | 'max_steps' | 'limit';
+  limitReason?: 'request_size' | 'token_budget';
+};
+
+export type TurnResult = Result<unknown> | Stop | null;
+
+type ReceiptStatus = 'completed' | 'declined' | 'not_executed';
 
 /** Store opaque thread snapshots under IDs scoped to the authorized caller. */
 export interface ThreadStorage {
@@ -268,8 +266,8 @@ export type Command =
   | Inference
   | { read: Call }
   | { complete: string; status?: never }
-  | { complete: string; status: NonNullable<Result['actionStatus']>; actionId: string }
-  | { stop: Exclude<Result['finishReason'], 'completed' | 'pending'>; limitReason?: Result['limitReason'] };
+  | { complete: string; status: ReceiptStatus; actionId: string }
+  | (Omit<Stop, 'stop'> & { stop: Stop['stop'] | 'outcome_unknown' });
 
 /** A single structured diagnostic with no prompt, arguments, results or credentials. */
 export type LogEntry = {
@@ -281,9 +279,9 @@ export type LogEntry = {
   verdict?: string;
   tokens?: number;
   totalTokens?: number;
-  finishReason?: Result['finishReason'];
-  actionStatus?: Result['actionStatus'];
-  limitReason?: Result['limitReason'];
+  finishReason?: Stop['stop'] | 'completed' | 'pending' | 'outcome_unknown';
+  actionStatus?: ReceiptStatus;
+  limitReason?: Stop['limitReason'];
   failed?: boolean;
 };
 

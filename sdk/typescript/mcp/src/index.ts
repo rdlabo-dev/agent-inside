@@ -36,9 +36,7 @@ export function createMcpServer<C extends object = object>(
         tools: Record<string, Read<C> | Action<C>>;
         storage: (context: C) => ThreadStorage;
         preview?: true;
-        approve: (
-          offer: Extract<Result, { finishReason: 'pending' }> & { threadId: string; context: C },
-        ) => Promise<boolean>;
+        approve: (offer: Extract<Result, { status: 'pending' }> & { threadId: string; context: C }) => Promise<boolean>;
       }
   ),
 ) {
@@ -95,14 +93,14 @@ export function createMcpServer<C extends object = object>(
             let outcome = await action.propose(args, { ...access, preview });
             if (preview) {
               const offer = outcome;
-              if (offer.finishReason !== 'pending' || !offer.threadId) throw new Error('Missing approval');
+              if (offer.status !== 'pending' || !offer.threadId) throw new Error('Missing approval');
               const { actionId, threadId } = offer;
               const approved = await options.approve!({ ...offer, threadId, context });
               if (typeof approved !== 'boolean') throw new TypeError('Expected a host decision');
               outcome = await action.decide(
                 approved ? { approve: actionId, ...access } : { reject: actionId, ...access },
               );
-              if (outcome.finishReason === 'pending')
+              if (outcome.status === 'pending')
                 return {
                   isError: true,
                   content: [
@@ -110,8 +108,13 @@ export function createMcpServer<C extends object = object>(
                   ],
                 };
             }
-            if (!outcome.actionStatus) throw new Error('Check the original thread');
-            structuredContent = { status: outcome.actionStatus, text: outcome.text };
+            const { status, output: text } = outcome;
+            if (status !== 'executed' && status !== 'rejected' && status !== 'not_executed')
+              throw new Error('Check the original thread');
+            structuredContent = {
+              status: status === 'executed' ? 'completed' : status === 'rejected' ? 'declined' : status,
+              text,
+            };
           }
           return {
             structuredContent,

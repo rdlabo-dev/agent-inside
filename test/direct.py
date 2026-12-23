@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Annotated
+from unittest import TestCase
 from unittest.mock import Mock
 
 from agent_inside import Agent, tool
@@ -131,7 +132,7 @@ async def edit_draft():
     access = dict(context=context, storage=storage, version="1")
     start = time.time_ns() // 1_000_000
     first = await update(edited["guests"], **access, approval_timeout_ms=60_000)
-    assert first.finish_reason == "pending" and first.tool_id == "booking.update"
+    assert first.status == "pending" and first.tool_id == "booking.update"
     assert not {"preview", "interrupt", "revision"}.intersection(vars(first))
     assert start + 60_000 <= first.expires_at <= time.time_ns() // 1_000_000 + 60_000
     for timeout in (0, -1, 1.5, True, 2**53, "1000"):
@@ -142,14 +143,14 @@ async def edit_draft():
         else:
             raise AssertionError("Invalid approval timeout accepted")
     declined = await update(reject=first.action_id, **access)
-    assert declined.action_status == "declined"
+    assert declined.status == "rejected"
     edited["guests"] = 3
     start = time.time_ns() // 1_000_000
     offer = await update(edited["guests"], **access)
     assert start + 900_000 <= offer.expires_at <= time.time_ns() // 1_000_000 + 900_000
     assert offer.action_id != first.action_id
-    stale = await update(approve=first.action_id, **access)
-    assert stale.finish_reason == "thread_conflict"
+    with TestCase().assertRaises(RuntimeError):
+        await update(approve=first.action_id, **access)
     assert offer.action_id
     assert offer.changes["guests"] == {"before": 2, "after": 3}
     pending = await update.restore(offer.thread_id, **access)
@@ -164,8 +165,10 @@ async def edit_draft():
         yield SimpleNamespace(load=load, save=None)
 
     decision = {"approve": pending.action_id}
-    assert (await update(**decision, context=context, storage=other)).finish_reason == "thread_conflict"
-    assert (await update.restore(offer.thread_id, context=context, storage=other)).finish_reason == "thread_conflict"
+    with TestCase().assertRaises(RuntimeError):
+        await update(**decision, context=context, storage=other)
+    with TestCase().assertRaises(RuntimeError):
+        await update.restore(offer.thread_id, context=context, storage=other)
     agent = Agent(object(), tools=booking_tools, version="1")
     for invalid in (
         agent.run({"name": "update", "args": {"guests": 4}}, context=context, storage=storage),
@@ -188,7 +191,7 @@ async def edit_draft():
     assert not writes
     for _ in range(2):
         result = await update(approve=pending.action_id, **access)
-        assert result.action_status == "completed"
+        assert result.status == "executed"
         assert result.action_id == offer.action_id
     assert (await update.restore(offer.thread_id, **access)).action_id == offer.action_id
 
@@ -200,8 +203,10 @@ async def edit_draft():
         return update
 
     other_action = replacement()
-    assert (await other_action.restore(offer.thread_id, **access)).finish_reason == "thread_conflict"
-    assert (await other_action(**decision, **access)).finish_reason == "thread_conflict"
+    with TestCase().assertRaises(RuntimeError):
+        await other_action.restore(offer.thread_id, **access)
+    with TestCase().assertRaises(RuntimeError):
+        await other_action(**decision, **access)
     assert writes == [3]
 
     def save(guests, revision, key):
@@ -396,9 +401,9 @@ async def managed_input():
     offer = await reserve({"guests": 3}, context=ctx, storage=store)
     assert offer.changes["guests"] == 3
     result = await reserve(approve=offer.action_id, context=ctx, storage=store)
-    assert result.action_status == "completed"
+    assert result.status == "executed"
     pending = await pay("2026-12-23", "1.25", context=ctx, storage=store)
-    assert (await pay(approve=pending.action_id, context=ctx, storage=store)).action_status == "completed"
+    assert (await pay(approve=pending.action_id, context=ctx, storage=store)).status == "executed"
 
     try:
         await reserve(Party(guests=3), context=ctx, storage=store)
@@ -407,9 +412,9 @@ async def managed_input():
     else:
         raise AssertionError("Already validated model reinterpreted as raw input")
     offer = await reserve({"guests": 3}, context=ctx, storage=store)
-    assert offer.finish_reason == "pending"
+    assert offer.status == "pending"
     done = await reserve(approve=offer.action_id, context=ctx, storage=store)
-    assert done.action_status == "completed"
+    assert done.status == "executed"
 
     def quote(value, *, context):
         return {"revision": "1", "summary": "Pay?", "changes": {"price": value}}
@@ -464,7 +469,7 @@ class PriceModel:
         return "accept"
 
 
-assert asyncio.run(Agent(PriceModel(), tools=[price]).run("Price for two?")).text == "10000"
+assert asyncio.run(Agent(PriceModel(), tools=[price]).run("Price for two?")).output == "10000"
 
 
 logger = logging.getLogger("agent_inside.tools")

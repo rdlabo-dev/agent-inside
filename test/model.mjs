@@ -1,3 +1,4 @@
+import { capture } from './turn.mjs';
 import assert from 'node:assert/strict';
 import { createAgent, tool } from '@agent-inside/core';
 import { z } from 'zod';
@@ -72,16 +73,17 @@ const model = {
     return { content: [part], usage: { inputTokens: { total: 2 }, outputTokens: { total: 1 } } };
   },
 };
-const thread = createAgent({ model, tools: { tables } });
+const { turn, logger: diagnostics } = capture();
+const thread = createAgent({ logger: diagnostics, model, tools: { tables } });
 const hello = await thread.run('Hello', { storage });
 const { threadId } = hello;
-assert.equal(hello.text, 'next');
+assert.equal(hello.output, 'next');
 const answer = await thread.run('How much?', { threadId, storage, files, output, instructions: 'Answer in JSON' });
 assert.deepEqual(answer.output, { total: 20000 });
-assert.equal(answer.totalTokens, 9);
+assert.equal(turn.totalTokens, 9);
 assert.deepEqual(calls, [4]);
 assert.ok(!/extra|image\/png/.test(rows.get(threadId)));
-assert.equal((await thread.run('Next', { threadId, storage })).text, 'next');
+assert.equal((await thread.run('Next', { threadId, storage })).output, 'next');
 const replies = ['{}', '{"total":20000}'];
 const repair = createAgent({
   tools: { tables },
@@ -106,7 +108,7 @@ const valid = createAgent({
 const broken = output.refine(() => {
   throw new Error('validator failed');
 });
-assert.equal((await valid.run('price', { output: broken })).finishReason, 'error');
+await assert.rejects(valid.run('price', { output: broken }), Error);
 assert.equal(attempts, 1);
 for (const text of ['{"total":"1"}', 'bad', '']) {
   const agent = createAgent({
@@ -116,7 +118,7 @@ for (const text of ['{"total":"1"}', 'bad', '']) {
       },
     },
   });
-  assert.equal((await agent.run('price', { output })).finishReason, 'error');
+  await assert.rejects(agent.run('price', { output }), Error);
 }
 assert.equal(count, 5);
 const bulk = createAgent({
@@ -134,7 +136,7 @@ assert.equal(
     await bulk.run('bulk', {
       files: [{ mediaType: 'image/png', data: new Uint8Array(4194305) }, ...Array(17).fill(files[0])],
     })
-  ).text,
+  ).output,
   'ok',
 );
 await assert.rejects(bulk.run('bad', { files: [new Blob(['x'])] }), /media type/);
@@ -167,7 +169,7 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
     ephemeral: { screen: 'Table-42' },
     context: { key: 'private-key' },
   });
-  assert.equal(result.text, '20000');
+  assert.equal(result.output, '20000');
   assert.equal(seen.length, 3);
   for (const input of seen) {
     assert.match(input, /Quote in JPY/);
@@ -177,16 +179,15 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   const threadId = result.threadId;
   assert.doesNotMatch(rows.get(threadId), /Table-42|Quote in JPY/);
   await assert.rejects(agent.run('Again', { threadId, storage, prior: [['spoof', 'history']] }), TypeError);
-  const oversized = await agent.run('Again', { threadId, storage, ephemeral: { text: 'a'.repeat(16384) } });
-  assert.equal(oversized.finishReason, 'limit');
-  assert.equal(oversized.limitReason, undefined);
+  await assert.rejects(agent.run('Again', { threadId, storage, ephemeral: { text: 'a'.repeat(16384) } }), Error);
+
   assert.equal(seen.length, 3);
   await agent.run('Again', { threadId, storage });
   assert.doesNotMatch(seen.at(-1), /Table-42|Quote in JPY/);
   await agent.run('And me?', { prior: [['Prior request', 'Prior answer']] });
   assert.match(seen.at(-1), /Prior answer/);
   const rules = '業'.repeat(8192);
-  assert.equal((await agent.run('Rules', { instructions: rules })).finishReason, 'completed');
+  assert.equal((await agent.run('Rules', { instructions: rules })).status, 'completed');
   assert.ok(seen.at(-1).includes(rules));
 }
 
@@ -210,10 +211,13 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
       };
     },
   };
-  const blocked = await createAgent({ model, reviewer, tools: { tables } }).run('How many?', { tokenBudget: 5 });
-  assert.equal(blocked.finishReason, 'limit');
-  assert.equal(blocked.limitReason, 'token_budget');
-  assert.equal(blocked.totalTokens, 5);
+  const { turn, logger } = capture();
+  await assert.rejects(
+    createAgent({ logger, model, reviewer, tools: { tables } }).run('How many?', { tokenBudget: 5 }),
+    Error,
+  );
+  assert.equal(turn.limitReason, 'token_budget');
+  assert.equal(turn.totalTokens, 5);
   const incomplete = createAgent({
     model,
     tools: { tables },
@@ -223,7 +227,7 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
       },
     },
   });
-  assert.equal((await incomplete.run('Seats?', { files })).finishReason, 'error');
+  await assert.rejects(incomplete.run('Seats?', { files }), Error);
   assert.deepEqual(calls, []);
   const textReview = async () => assert.fail('Image was sent to a text reviewer');
   const vision = createAgent({
@@ -234,7 +238,7 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
     },
     reviewer: textReview,
   });
-  assert.equal((await vision.run('Seats?', { files })).text, 'four');
+  assert.equal((await vision.run('Seats?', { files })).output, 'four');
   const textOnly = createAgent({
     model: {
       async doGenerate() {
@@ -245,7 +249,7 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
     reviewer: textReview,
   });
   await assert.rejects(textOnly.run('Seats?', { files, output: z.string() }), /object output/);
-  assert.equal((await textOnly.run('Seats?', { files })).finishReason, 'error');
+  await assert.rejects(textOnly.run('Seats?', { files }), Error);
   assert.deepEqual(calls, []);
 }
 
@@ -277,7 +281,7 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
     },
   };
   const answer = await createAgent({ model, tools: { seats } }).run('How many seats for two guests plus the host?');
-  assert.equal(answer.text, '3 seats');
+  assert.equal(answer.output, '3 seats');
   assert.equal(transforms, 1);
 }
 
@@ -290,7 +294,6 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
       return { content: [{ type: 'tool-call', toolName: 'tables', input: '{"guests":"four"}' }] };
     },
   };
-  const result = await createAgent({ model, tools: { tables } }).run('Draft a booking', { output });
-  assert.equal(result.finishReason, 'error');
+  await assert.rejects(createAgent({ model, tools: { tables } }).run('Draft a booking', { output }), Error);
   assert.equal(attempts, 1);
 }

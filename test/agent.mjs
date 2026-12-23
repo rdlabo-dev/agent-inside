@@ -1,3 +1,4 @@
+import { capture as diagnostics } from './turn.mjs';
 import assert from 'node:assert/strict';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
@@ -125,12 +126,17 @@ for (const scenario of cases) {
   });
   if (stop === 'denied') await assert.rejects(run, /Access denied/);
   else {
-    const result = await run;
-    assert.equal(result.finishReason, stop ?? 'completed');
-    assert.equal(result.text, text ?? null);
-    assert.equal(result.limitReason, scenario.limitReason);
-    if (scenario.limitReason) assert.equal(result.totalTokens, 0);
-    else assert.ok(result.totalTokens > 0);
+    if (stop) await assert.rejects(run, Error);
+    else {
+      const result = await run;
+      assert.equal(result.status, 'completed');
+      assert.equal(result.output, text);
+    }
+    const turn = logs.at(-1);
+    assert.equal(turn.finishReason, stop ?? 'completed');
+    assert.equal(turn.limitReason, scenario.limitReason);
+    if (scenario.limitReason) assert.equal(turn.totalTokens, 0);
+    else assert.ok(turn.totalTokens > 0);
   }
   if (scenario.logs) {
     assert.deepEqual(
@@ -160,7 +166,9 @@ for (const [query, size, expected, reason] of [
   ['q', 20000, ['generate', 'review', 'read'], undefined],
 ]) {
   const events = [];
+  const { turn: result, logger } = diagnostics();
   const agent = createAgent({
+    logger,
     model: {
       async doGenerate({ tools }) {
         events.push(tools ? 'generate' : 'review');
@@ -182,7 +190,7 @@ for (const [query, size, expected, reason] of [
       }),
     },
   });
-  const result = await agent.run('find');
+  await assert.rejects(agent.run('find'), Error);
   assert.equal(result.finishReason, 'limit');
   assert.equal(result.limitReason, reason);
   assert.deepEqual(events, expected);
@@ -191,7 +199,9 @@ for (const [query, size, expected, reason] of [
 // A malformed review charge must not buy another model request.
 {
   let requests = 0;
+  const { turn: result, logger } = diagnostics();
   const agent = createAgent({
+    logger,
     tools: { tables },
     model: {
       async doGenerate() {
@@ -206,7 +216,7 @@ for (const [query, size, expected, reason] of [
       },
     },
   });
-  const result = await agent.run('Table for four?', { tokenBudget: 6 });
+  await assert.rejects(agent.run('Table for four?', { tokenBudget: 6 }), Error);
   assert.equal(requests, 2);
   assert.equal(result.finishReason, 'limit');
   assert.equal(result.limitReason, 'token_budget');
@@ -233,7 +243,7 @@ for (const [query, size, expected, reason] of [
     },
   };
   const agent = createAgent({ model });
-  assert.equal((await agent.run('Hello', { onProgress })).text, 'ok');
+  assert.equal((await agent.run('Hello', { onProgress })).output, 'ok');
   assert.deepEqual(events, ['generate']);
   await assert.rejects(agent.run('Hello', { onProgress: record }), /export failed/);
   model.doGenerate = async () => {
@@ -270,5 +280,5 @@ for (const [query, size, expected, reason] of [
       return { content: [{ type: 'text', text: requests === 2 ? 'accept' : 'done' }] };
     },
   };
-  assert.equal((await createAgent({ model, tools: { lookup } }).run('Read')).text, 'done');
+  assert.equal((await createAgent({ model, tools: { lookup } }).run('Read')).output, 'done');
 }

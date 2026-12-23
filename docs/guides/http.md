@@ -45,21 +45,19 @@ Use the displayed action ID as the value of `approve` or `reject`. Clients canno
 A read without storage can return just the answer and finish reason.
 
 ```json
-{"finishReason":"completed","text":"19:00"}
+{"status":"completed","output":"19:00"}
 ```
 
 With storage, `handle` returns `threadId` once the thread is saved, even for reads. Send that ID with a follow-up. If the first turn stops before saving, omit the ID on retry.
 
 ### Waiting for approval
 
-When `finishReason` is `pending`, show the summary, changes, any warnings and the expiry. Keep the displayed `actionId` for the decision. The following [ASGI example](../../test/app_http.py) uses shortened IDs.
+When `status` is `pending`, show the summary, changes, any warnings and the expiry. Keep the displayed `actionId` for the decision. The following [ASGI example](../../test/app_http.py) uses shortened IDs.
 
 ```json
 {
-  "finishReason": "pending",
-  "text": null,
+  "status": "pending",
   "threadId": "...",
-  "totalTokens": 8,
   "actionId": "...",
   "toolId": "booking.update",
   "summary": "Seats?",
@@ -71,21 +69,19 @@ When `finishReason` is `pending`, show the summary, changes, any warnings and th
 
 ### After approval
 
-`actionStatus` confirms whether the write succeeded. JSON and SSE include `actionId` on pending offers and on restored receipts. Compare it with the submitted ID when recovering a lost reply.
+Only `executed` confirms the write. A refusal returns `rejected`. A confirmed non-write returns `not_executed`. Restore returns JSON `null` for a valid thread with no current action. For `outcome_unknown`, verify the original receipt before retrying. JSON and SSE include `actionId` on pending offers and on restored receipts. Compare it with the submitted ID when recovering a lost reply.
 
 ```json
 {
-  "finishReason": "completed",
-  "text": "Reserved 4",
-  "threadId": "...",
-  "totalTokens": 0,
-  "actionStatus": "completed"
+  "status": "executed",
+  "output": "Reserved 4",
+  "threadId": "..."
 }
 ```
 
 ## HTTP status codes
 
-Check `finishReason` even on HTTP 200. A turn can pause for approval or end with an error. Request checks run before streaming begins.
+Check `status` on HTTP 200 to distinguish replies, offers and receipts. Request checks run before streaming begins.
 
 | Status | Meaning | Applies to |
 | --- | --- | --- |
@@ -96,9 +92,9 @@ Check `finishReason` even on HTTP 200. A turn can pause for approval or end with
 | 413 | Body exceeds 64 KiB | JSON and SSE |
 | 415 | Unsupported `Content-Type` | JSON and SSE |
 | 429 | Runtime limit (`limit`) | JSON |
-| 500 | Uncaught dispatch failure | JSON |
+| 500 | Turn or dispatch failure | JSON |
 
-Only 409 and 429 in this table include a JSON body. Other errors listed here have an empty body.
+409 returns `{"error":"thread_conflict"}` and 429 returns `{"error":"limit"}`. Other errors listed here have an empty body.
 
 ## Streaming
 
@@ -109,15 +105,15 @@ event: progress
 data: "generate"
 
 event: result
-data: {"finishReason":"completed","text":"19:00"}
+data: {"status":"completed","output":"19:00"}
 ```
 
-Once streaming starts, the status stays 200. Read `finishReason` on the `result` event for `thread_conflict` or `limit`. An uncaught dispatch failure emits `error` with `{"finishReason":"error"}` instead of `result`.
+Once streaming starts, the HTTP status stays 200. Handle both terminal events. A successful `result` contains the same JSON as above. An `error` event carries `{"error":"thread_conflict"}`, `{"error":"limit"}` or `{"error":"failed"}`.
 
 A disconnect stops the client waiting. In Fetch and ASGI, cancellation before dispatch prevents the write. Once execution starts, the server continues through receipt storage. A process shutdown or storage failure can still leave the outcome uncertain. [Restore an uncertain write](recovery.md) before offering another change.
 
 ## Limits
 
-The runtime limits questions to 16 KiB and serialized model requests to 64 KiB before adding attachments. Enforce attachment limits in the host. JSON and SSE results with `finishReason: "limit"` can include [`limitReason`](context.md#limits) (`request_size` or `token_budget`).
+The runtime limits questions to 16 KiB and serialized model requests to 64 KiB before adding attachments. Enforce attachment limits in the host. Check the [turn log](context.md#limits) for limit details and token counts.
 
-A host may set `tokenBudget` or `token_budget` per request. HTTP responses use `totalTokens` in both languages when usage is available. Each generation and review counts. A configured budget stops the next model request when exhausted or when a provider reports missing, negative, fractional or unsafe token counts. An individual response may exceed the remaining allowance.
+A host may set `tokenBudget` or `token_budget` per request. Each generation and review counts. A configured budget stops the next model request when exhausted or when a provider reports missing, negative, fractional or unsafe token counts. An individual response may exceed the remaining allowance.

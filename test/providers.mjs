@@ -1,3 +1,4 @@
+import { capture } from './turn.mjs';
 // Check real provider serialization with a local HTTP substitute, never credentials.
 import { registerHooks } from 'node:module';
 import decisions from './decisions.json' with { type: 'json' };
@@ -86,10 +87,11 @@ for (const [connect, response] of responses) {
       return Response.json(response);
     },
   });
-  const result = await createAgent({ model }).run('Number of seats?', { files, output });
+  const { turn, logger } = capture();
+  const result = await createAgent({ model, logger }).run('Number of seats?', { files, output });
   assert.deepEqual(result.output, { count: 4 }, model.provider);
   assert.equal(calls, 1);
-  assert.equal(result.totalTokens, 7);
+  assert.equal(turn.totalTokens, 7);
 }
 
 // Exercise the provider serializer, including distinct files of the same type.
@@ -142,13 +144,19 @@ function checkDecision({ state, questions }) {
 }
 async function lookup(options, finish = 'completed') {
   calls.length = 0;
-  const result = await createAgent({ ...options, tools: { tables } }).run('A table for four?');
-  assert.equal(result.finishReason, finish);
+  const { turn, logger } = capture();
+  const run = createAgent({ ...options, logger, tools: { tables } }).run('A table for four?');
   if (finish === 'completed') {
+    const result = await run;
+    assert.equal(result.status, 'completed');
     assert.deepEqual(calls, [4]);
-    assert.equal(result.text, '20000');
-    assert.equal(result.totalTokens, 9);
-  } else assert.deepEqual(calls, []);
+    assert.equal(result.output, '20000');
+    assert.equal(turn.totalTokens, 9);
+  } else {
+    await assert.rejects(run, Error);
+    assert.deepEqual(calls, []);
+  }
+  assert.equal(turn.finishReason, finish);
 }
 const model = createOpenAI({
   apiKey: 'local',

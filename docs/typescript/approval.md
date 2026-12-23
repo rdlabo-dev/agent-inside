@@ -71,7 +71,7 @@ Pass the decision back to the same function with fresh authenticated context and
 
 ```ts
 let result = await update({ guests: 4 }, { context, storage })
-while (result.finishReason === 'pending') {
+while (result.status === 'pending') {
   const approved = await confirmInApp(result)
   result = approved
     ? await update({ approve: result.actionId, context, storage })
@@ -105,9 +105,9 @@ the same duration and requires a new decision. The next run uses the default unl
 To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts.
 
 ```ts
-if (offer.finishReason === 'pending') {
+if (offer.status === 'pending') {
   const discarded = await update({ reject: offer.actionId, context, storage })
-  if (discarded.actionStatus !== 'declined') throw new Error('Restore the original thread')
+  if (discarded.status !== 'rejected') throw new Error('Restore the original thread')
   offer = await update({ guests: form.values().guests }, { context, storage })
   if (!offer.threadId) throw new Error('Missing thread')
 }
@@ -139,13 +139,13 @@ For a form, replace `agent.run` with `update` below. In chat, `confirmInApp` is 
 
 ```ts
 let result = offer
-while (result.finishReason === 'pending') {
+while (result.status === 'pending') {
   const approved = await confirmInApp(result)
   result = await agent.run(approved ? { approve: result.actionId, context, storage } : { reject: result.actionId, context, storage })
 }
 ```
 
-If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `result.actionStatus === 'completed'` confirms a saved change.
+If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `result.status === 'executed'` confirms a saved change.
 
 ## Recover an uncertain write
 
@@ -159,10 +159,10 @@ If a preview is still pending, use the same decision loop with the restored resu
 
 ## Keep the operation notice separate from chat
 
-Use `finishReason` for the turn and `actionStatus` for the write. If refreshing the record fails, retry only the read.
+Show success only for `executed`. If refreshing the record fails, retry only the read.
 
 ```ts
-if (result.actionStatus === 'completed') {
+if (result.status === 'executed') {
   showNotice('Reservation updated.')
   const current = await context.current()
   renderBooking(current)
@@ -181,7 +181,7 @@ import { createAgent } from '@agent-inside/core'
 const draft = await createAgent({ model }).run('Add two guests', {
   ephemeral: { guests: 2 }, output: bookingTools.update.inputSchema,
 })
-if (draft.output) form.fill(draft.output)
+if (draft.status === 'completed') form.fill(draft.output)
 ```
 
 ## Further reading
