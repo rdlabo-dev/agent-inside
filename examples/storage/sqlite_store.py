@@ -1,13 +1,11 @@
 import sqlite3
 
-from agent_inside import memory_storage
-
-# One event loop owns this database. Use a dedicated connection in autocommit mode.
-queue = memory_storage()
+from agent_inside import memory_lock
 
 
 class SQLiteStorage:
-    with_lock = queue.with_lock
+    # One event loop owns this database. Use a dedicated connection in autocommit mode.
+    with_lock = memory_lock()
 
     def __init__(self, db: sqlite3.Connection, scope: str):
         self.db = db

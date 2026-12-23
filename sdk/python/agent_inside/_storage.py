@@ -4,14 +4,24 @@ from weakref import WeakValueDictionary
 from ._types import ThreadStorage
 
 
-class _MemoryStorage:
+class _MemoryLock:
     def __init__(self) -> None:
-        self._rows: dict[str, str] = {}
         # Holders and waiters keep the same lock alive until the last one exits.
         self._locks: WeakValueDictionary[str, Lock] = WeakValueDictionary()
 
-    def with_lock(self, thread_id: str) -> Lock:
+    def __call__(self, thread_id: str) -> Lock:
         return self._locks.setdefault(thread_id, Lock())
+
+
+def memory_lock() -> _MemoryLock:
+    """Serialize work per key on one event loop. Reuse the returned callable across callers sharing a store."""
+    return _MemoryLock()
+
+
+class _MemoryStorage:
+    def __init__(self) -> None:
+        self._rows: dict[str, str] = {}
+        self.with_lock = memory_lock()
 
     async def load(self, thread_id: str) -> str | None:
         return self._rows.get(thread_id)

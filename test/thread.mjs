@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { MockLanguageModelV4 } from 'ai/test';
-import { createAgent, memoryStorage } from '@agent-inside/core';
+import { createAgent, memoryLock, memoryStorage } from '@agent-inside/core';
 
 const model = new MockLanguageModelV4({
   modelId: 'offline',
@@ -20,16 +20,21 @@ const a = { storage: memoryStorage() };
 const b = { storage: memoryStorage() };
 
 // A failed turn releases its queue, without blocking unrelated threads.
-const order = [];
-const failed = a.storage.withLock('one', async () => {
-  order.push('start');
-  await a.storage.withLock('two', async () => order.push('other'));
-  throw new Error('failed');
-});
-const next = a.storage.withLock('one', async () => order.push('next'));
-await assert.rejects(failed, /failed/);
-await next;
-assert.deepEqual(order, ['start', 'other', 'next']);
+for (const withLock of [a.storage.withLock, memoryLock()]) {
+  const order = [];
+  const failed = withLock('one', async () => {
+    order.push('start');
+    await withLock('two', async () => order.push('other'));
+    throw new Error('failed');
+  });
+  const next = withLock('one', async () => order.push('next'));
+  await assert.rejects(failed, /failed/);
+  await next;
+  assert.deepEqual(order, ['start', 'other', 'next']);
+}
+
+const independent = memoryLock();
+assert.equal(await memoryLock()('one', () => independent('one', async () => 42)), 42);
 
 assert.deepEqual(await agent.run('Private question'), { status: 'completed', output: 'How many guests?' });
 const [first, other] = await Promise.all([agent.run('Table', a), agent.run('Birthday', b)]);

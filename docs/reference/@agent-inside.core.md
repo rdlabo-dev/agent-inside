@@ -632,6 +632,41 @@ Use `run(question)` for one turn, `run(question, { threadId, storage })` for con
 
 ***
 
+### memoryLock()
+
+```ts
+function memoryLock(): <T>(id: string, work: () => Promise<T>) => Promise<T>;
+```
+
+Serialize work per key in one JavaScript isolate. Reuse the returned function across callers sharing a store.
+
+#### Returns
+
+```ts
+<T>(id: string, work: () => Promise<T>): Promise<T>;
+```
+
+Run work exclusively for this thread until it settles, across all callers sharing the store.
+
+##### Type Parameters
+
+| Type Parameter |
+| ------ |
+| `T` |
+
+##### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `id` | `string` |
+| `work` | () => `Promise`\<`T`\> |
+
+##### Returns
+
+`Promise`\<`T`\>
+
+***
+
 ### memoryStorage()
 
 ```ts

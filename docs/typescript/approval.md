@@ -79,6 +79,8 @@ To keep conversations after a restart, [copy a storage example](../../examples/s
 | `load(id)` | Promise of a string or `undefined` | Read the saved snapshot or indicate a new thread. |
 | `save(id, data)` | `Promise<void>` | Commit the snapshot string before returning. |
 
+If all callers share one JavaScript isolate, you can use [`memoryLock()`](../../examples/storage/README.md#share-a-local-lock) for `withLock`. Create it once and share it across calls. Separate workers need a lock that coordinates across workers.
+
 The SDK passes the same storage key to all three methods. The default is `agent-inside:<threadId>`. Set the optional `prefix` on your storage object to `"restaurant"` for `restaurant:<threadId>` or use `prefix: ''` for raw IDs. The public thread and action IDs stay unchanged. A prefix does not authorize access.
 
 When upgrading a store keyed by raw IDs, use `prefix: ''` or migrate the keys before switching workers. There is no fallback lookup. Keep every worker on the same prefix so they lock the same row.

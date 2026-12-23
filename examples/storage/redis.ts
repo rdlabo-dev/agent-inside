@@ -1,13 +1,13 @@
-import { memoryStorage, type ThreadStorage } from '@agent-inside/core';
+import { memoryLock, type ThreadStorage } from '@agent-inside/core';
 import type { RedisClientType } from 'redis';
 
 // All access to these keys must go through this module in one Node process.
-const queue = memoryStorage();
+const withLock = memoryLock();
 
 export function redisStorage(client: Pick<RedisClientType, 'get' | 'set'>, scope: string): ThreadStorage {
   return {
     prefix: 'agent-inside:' + scope,
-    withLock: queue.withLock,
+    withLock,
     async load(key) {
       return (await client.get(key)) ?? undefined;
     },

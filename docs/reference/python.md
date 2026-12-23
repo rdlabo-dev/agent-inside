@@ -99,6 +99,14 @@ Replace the snapshot atomically before returning.
 storage.save(thread_id: str, data: str, /)
 ```
 
+### `memory_lock`
+
+Serialize work per key on one event loop. Reuse the returned callable across callers sharing a store.
+
+```text
+memory_lock()
+```
+
 ### `memory_storage`
 
 Create an independent in-memory store for one authorized scope on one event loop. Reuse it across calls.

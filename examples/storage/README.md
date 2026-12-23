@@ -84,7 +84,11 @@ client = Redis.from_url(url)
 storage = RedisStorage(client, scope)
 ```
 
-SQLite, Redis and Valkey use the SDK's in-memory queue for locking only. Every call for the same key must go through the same module in a single JavaScript isolate or Python event loop. Multiple workers, serverless instances or two SDKs sharing the same keys need cross-process coordination. Use one of the SQL server examples above for that deployment.
+## Share a local lock
+
+The SQLite, Redis and Valkey examples use `memoryLock()` in TypeScript and `memory_lock()` in Python. Create the lock once and reuse it across storage instances. Each call to the factory creates an independent queue. The lock keeps no snapshots.
+
+Every call for the same key must go through the same module in a single JavaScript isolate or Python event loop. Multiple workers, serverless instances or two SDKs sharing the same keys need cross-process coordination. Use one of the SQL server examples above for that deployment.
 
 Use a dedicated keyspace. Eviction or a restart without persistence can erase an offer or execution claim. For reliable recovery, choose durable storage that preserves acknowledged writes and never evicts snapshots.
 

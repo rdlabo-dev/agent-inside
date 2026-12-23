@@ -1,12 +1,10 @@
-from agent_inside import memory_storage
+from agent_inside import memory_lock
 from redis.asyncio import Redis
-
-# All access to these keys must go through this module on one event loop.
-queue = memory_storage()
 
 
 class RedisStorage:
-    with_lock = queue.with_lock
+    # All access to these keys must go through this module on one event loop.
+    with_lock = memory_lock()
 
     def __init__(self, client: Redis, scope: str):
         self.client = client
