@@ -36,11 +36,12 @@ Consider a restaurant booking app.
 “How much would it cost for four?”\
 “Change my booking to four.”
 
-Both can produce `{ guests: 4 }`. In chat, Agent Inside checks the proposed
-tool call against the conversation. The first request gets a quote.
-The second waits for approval before changing the booking.
+Both requests can produce `{ guests: 4 }`. Register a read for quotes and
+an action for changes. Both use the same pricing function. In chat, Agent Inside
+checks the proposed tool call against the conversation. By default, the
+action waits for approval before changing the booking.
 
-Even with the same tool and arguments, the price can change. If the guest
+The price can change while the guest decides. If the guest
 approves $200 but the price is now $220, Agent Inside keeps the booking
 unchanged and requires [fresh approval](docs/guides/approval.md).
 [Try the booking change](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval)

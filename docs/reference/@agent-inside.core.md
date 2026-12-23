@@ -436,7 +436,8 @@ function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(o
 ```
 
 Chat with actions. Pass scoped storage on each call. Pass the displayed action ID to
-`run({ approve: id, storage })` or `run({ reject: id, storage })`. Use `restore(threadId)` after a lost reply.
+`agent.run({ approve: id, context, storage })` or `agent.run({ reject: id, context, storage })`.
+After a lost reply, call `agent.restore(threadId, { context, storage })` with fresh authorized context.
 Set `approvalTimeoutMs` on `run` to change the 15-minute approval window.
 
 ##### Type Parameters

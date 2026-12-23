@@ -42,13 +42,15 @@ Use the displayed action ID as the value of `approve` or `reject`. Clients canno
 
 ## Responses
 
-A read without storage can return just the answer and finish reason.
+A successful read without storage returns `status` and the answer in `output`.
 
 ```json
 {"status":"completed","output":"19:00"}
 ```
 
-With storage, `handle` returns `threadId` once the thread is saved, even for reads. Send that ID with a follow-up. If the first turn stops before saving, omit the ID on retry.
+With storage, `handle` returns `threadId` once the thread is saved, even for reads. Send that UUID with follow-up questions. If the first turn stops before saving, omit the ID on retry.
+
+Use `restore` with the same UUID to recover an offer or receipt on an agent with actions. A read-only agent rejects restore requests with `thread_conflict`. A non-UUID `threadId` returns HTTP 400 before streaming begins.
 
 ### Waiting for approval
 

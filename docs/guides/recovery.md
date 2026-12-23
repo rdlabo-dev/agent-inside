@@ -63,10 +63,12 @@ For custom thread IDs, use SDK restore for receipts and claims. Start a new conv
 
 When upgrading from snapshots without tool IDs, finish pending approvals on the old deployment or ask for a new confirmation in a fresh thread. For a claimed write, **check the original service by action ID before retrying**. A conflict does not prove the write failed. Do not backfill IDs from today's catalog.
 
-Keep incompatible deployments on separate contract versions and storage namespaces during a rolling upgrade. There is no automatic migration from earlier snapshot formats.
+### Incompatible storage formats
+
+For incompatible deployments, use separate contract versions and storage namespaces during a rolling upgrade. There is no automatic migration from earlier snapshot formats.
 
 1. Pause new writes on the old deployment. Finish or expire its pending approvals there. Verify uncertain writes against the original service before retrying.
-2. Keep old snapshots separate. Start 0.3 threads in a fresh storage namespace scoped to the authenticated user and resource. Never replay an old approval against a new tool.
+2. Keep old snapshots separate. Start new threads in a fresh storage namespace scoped to the authenticated user and resource. Never replay an old approval against a new tool.
 3. Verify access, approval, rejection and recovery on a test booking before switching traffic. To roll back, pause writes and verify any uncertain writes on the new deployment first. Reopen only the old namespace with the old code. Check business records again before accepting a change.
 
 [Approval](approval.md) · [TypeScript](../typescript/agent.md#approval-and-recovery) · [Python](../python/agent.md#approval-and-recovery)
