@@ -80,6 +80,7 @@ print(", ".join(tables(4)))  # 19:00, 20:00
 ```python
 from agent_inside import Agent
 
+# Inside your app's async request handler
 agent = Agent(model, tools=[tables])
 reply = await agent.run("A table for four tonight?")
 ```
