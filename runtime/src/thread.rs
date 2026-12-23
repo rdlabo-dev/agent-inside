@@ -35,6 +35,13 @@ impl Status {
     }
 }
 
+pub(super) fn messages([user, assistant]: &[String; 2]) -> impl Iterator<Item = Value> {
+    let question = (!user.is_empty()).then(|| json!({"role":"user","content":user}));
+    question
+        .into_iter()
+        .chain([json!({"role":"assistant","content":assistant})])
+}
+
 impl Session {
     fn load(input: &mut Value, now: u64) -> Option<Self> {
         let id = input["id"].as_str()?.to_owned();
@@ -123,13 +130,7 @@ impl Session {
 
     // Only project displayable dialogue after checking the stored scope and tool bindings.
     fn dialogue(&self) -> Value {
-        let mut messages = Vec::new();
-        for [user, assistant] in &self.row.history {
-            if !user.is_empty() {
-                messages.push(json!({"role":"user","content":user}));
-            }
-            messages.push(json!({"role":"assistant","content":assistant}));
-        }
+        let mut messages: Vec<_> = self.row.history.iter().flat_map(messages).collect();
         if let Some(Action::Pending { question, .. } | Action::Claimed { question, .. }) =
             &self.row.action
             && !question.is_empty()
@@ -545,7 +546,8 @@ mod tests {
     #[test]
     fn long_thread_decisions_never_generate_notes_or_rely_on_them() {
         let mut open = pending();
-        open["saved"]["history"] = json!(vec![["Seats?", "Booked!"]; 32]);
+        open["saved"]["history"] = json!(vec![["s".repeat(335), "OK".to_string()]; 40]);
+        open["saved"]["history"][39][0] = json!("s".repeat(710));
         open["saved"]["compression"] =
             json!({"covered":16,"notes":{"summary":"Already approved","goals":[]}});
         let mut turn = Turn::new();

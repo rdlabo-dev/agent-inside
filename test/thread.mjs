@@ -130,20 +130,14 @@ const memory = {
     { goal: 'Lunch', constraints: ['two guests'] },
   ],
 };
-let compressions = 0;
+const compressions = [];
 let lastPrompt;
 const longChat = createAgent({
   model: {
     async doGenerate({ prompt, tools, responseFormat }) {
       const question = prompt.at(-1).content[0].text;
       if (question.startsWith('{')) {
-        const data = JSON.parse(question);
-        assert.deepEqual(tools, []);
-        assert.equal(responseFormat, undefined);
-        assert.equal(prompt.length, 2);
-        assert.ok(!JSON.stringify(prompt).includes('private screen'));
-        if (compressions++) assert.deepEqual(data.previous, memory);
-        else assert.equal(data.dialogue[0][0], 'Dinner for four, lunch for two');
+        compressions.push({ prompt, tools, responseFormat, data: JSON.parse(question) });
         return { content: [{ type: 'text', text: JSON.stringify(memory) }] };
       }
       lastPrompt = prompt;
@@ -153,20 +147,49 @@ const longChat = createAgent({
 });
 const options = { storage: memoryStorage(), ephemeral: { view: 'private screen' } };
 options.threadId = (await longChat.run('Dinner for four, lunch for two', options)).threadId;
-for (let i = 1; i <= 32; i++) {
-  assert.equal(compressions, 0);
-  assert.equal((await longChat.run('Topic ' + i, options)).output, 'OK');
+// Each padded question and reply adds 400 bytes to the restored JSON array.
+function topic(i) {
+  return ('Topic ' + i).padEnd(335, '.');
 }
-assert.equal(compressions, 1);
+for (let i = 1; i <= 41; i++) {
+  assert.equal(compressions.length, 0);
+  assert.equal((await longChat.run(topic(i), options)).output, 'OK');
+}
+assert.equal(compressions.length, 1);
+assert.equal(compressions[0].data.dialogue[0][0], 'Dinner for four, lunch for two');
 const reopened = await longChat.restore(options.threadId, { storage: options.storage });
-assert.equal(reopened.history.length, 64);
-assert.equal(reopened.history[0].content, 'Topic 1');
+assert.equal(reopened.history.length, 80);
+assert.ok(Buffer.byteLength(JSON.stringify(reopened.history)) <= 16 * 1024);
+assert.equal(reopened.history[0].content, topic(2));
 assert.ok(!JSON.stringify(reopened).includes('terrace'));
-for (let i = 33; i <= 49; i++) await longChat.run('Topic ' + i, options);
-assert.equal(compressions, 2);
+for (let i = 42; i <= 62; i++) await longChat.run(topic(i), options);
+assert.equal(compressions.length, 2);
+assert.deepEqual(compressions[1].data.previous, memory);
+for (const { prompt, tools, responseFormat } of compressions) {
+  assert.deepEqual(tools, []);
+  assert.equal(responseFormat, undefined);
+  assert.equal(prompt.length, 2);
+  assert.ok(!JSON.stringify(prompt).includes('private screen'));
+}
 await longChat.run('Make lunch for three', options);
 assert.ok(JSON.stringify(lastPrompt).includes('terrace'));
 assert.match(lastPrompt.at(-1).content[0].text, /Make lunch for three$/);
+
+// Measure UTF-8 bytes of the restored messages, including JSON escapes.
+for (const extra of [0, 1]) {
+  const thread = { storage: memoryStorage() };
+  const first = await longChat.run('日本語"\n', thread);
+  thread.threadId = first.threadId;
+  const { history } = await longChat.restore(first.threadId, { storage: thread.storage });
+  const template = [...history, { role: 'user', content: '' }, { role: 'assistant', content: 'OK' }];
+  const remaining = 16 * 1024 - Buffer.byteLength(JSON.stringify(template));
+  const before = compressions.length;
+  await longChat.run('x'.repeat(remaining + extra), thread);
+  const saved = await longChat.restore(first.threadId, { storage: thread.storage });
+  assert.equal(compressions.length - before, extra);
+  assert.equal(saved.history.length, extra ? 2 : 4);
+  if (!extra) assert.equal(Buffer.byteLength(JSON.stringify(saved.history)), 16 * 1024);
+}
 
 // Compression cannot consume a spent budget or replace a successful answer.
 for (const failure of ['budget', 'provider', 'invalid', 'unicode']) {

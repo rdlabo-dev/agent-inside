@@ -70,21 +70,21 @@ async def check_compression():
     agent = Agent(chat(reply, model="offline"))
     storage = memory_storage()
     thread_id = None
-    for i in range(33):
+    for i in range(41):
         result = await agent.run(
-            f"Topic {i}", thread_id=thread_id, storage=storage, ephemeral={"view": "private screen"}
+            f"Topic {i}".ljust(335, "."), thread_id=thread_id, storage=storage, ephemeral={"view": "private screen"}
         )
         thread_id = result.thread_id
         assert result.output == "OK"
-    assert len(prompts) == 34
+    assert len(prompts) == 42
     assert len(prompts[-1]) == 2
     assert "private screen" not in str(prompts[-1])
-    assert json.loads(prompts[-1][-1]["content"])["dialogue"][0] == ["Topic 0", "OK"]
+    assert json.loads(prompts[-1][-1]["content"])["dialogue"][0] == ["Topic 0".ljust(335, "."), "OK"]
     saved = await agent.restore(thread_id, storage=storage)
-    assert len(prompts) == 34 and len(saved.history) == 64
-    assert saved.history[0]["content"] == "Topic 1" and "Terrace" not in str(saved.history)
+    assert len(prompts) == 42 and len(saved.history) == 80
+    assert saved.history[0]["content"] == "Topic 1".ljust(335, ".") and "Terrace" not in str(saved.history)
     await agent.run("Change dinner to three", thread_id=thread_id, storage=storage)
-    assert len(prompts) == 35 and json.loads(prompts[-1][2]["content"]) == notes
+    assert len(prompts) == 43 and json.loads(prompts[-1][2]["content"]) == notes
     assert prompts[-1][-1]["content"] == "Change dinner to three"
 
     # A host callback failure must not be mistaken for a model failure.

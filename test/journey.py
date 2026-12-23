@@ -120,7 +120,7 @@ def check(scenario):
                 for n in range(2, 33):
                     ask(thread, f"Turn-{n}.", reply="ok")
                 ask(thread, "Turn-33.", prior="First-marker", reply="ok", host=decision_host)
-                ask(thread, "Turn-34.", prior="Turn-2.", absent="First-marker", reply="ok")
+                ask(thread, "Turn-34.", prior="First-marker", reply="ok")
                 _, stop = ask(thread, "Compare prices for one to four and estimate four.", "tables", 4, compare=True)
                 assert stop == "max_steps"
                 _, button, changes = ask(
@@ -131,10 +131,10 @@ def check(scenario):
                 assert request("restore", thread, command=decision_host) == [button, changes]
                 assert request("decline", thread, button) == "rejected"
                 ask(thread, "Continue.", prior="Action declined.", reply="Second-marker")
-                for n in range(17):
+                for n in range(16):
                     ask(thread, str(n) + "x" * 900, reply="ok")
-                ask(thread, "17" + "x" * 900, prior="Second-marker", reply="ok")
-                ask(thread, "Now?", absent="Second-marker", prior="17xxx", reply="ok", host=decision_host)
+                ask(thread, "16" + "x" * 900, prior="Second-marker", reply="ok")
+                ask(thread, "Now?", absent="Second-marker", prior="16xxx", reply="ok", host=decision_host)
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
                 db.close()
                 print(sdk, scenario, "passed")

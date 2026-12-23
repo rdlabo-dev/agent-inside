@@ -44,7 +44,7 @@ const result = await agent.restore(threadId, { context, storage })
 result = await agent.restore(thread_id, context=context, storage=storage)
 ```
 
-Chat restore returns the latest saved result together with `history`. This is a [bounded conversation](context.md), typically at most 32 pairs and 16 KiB, plus the question for a pending or unresolved change. A receipt can outlive its question. Imported `prior`, attachments, tool traces and private revisions are not separate messages. If a structured answer was saved, its restored output is text. Keep a separate archive if you need every message.
+Chat restore returns the latest saved result together with `history`. This is a [bounded conversation](context.md), typically at most 16 KiB, plus the question for a pending or unresolved change. A receipt can outlive its question. Imported `prior`, attachments, tool traces and private revisions are not separate messages. If a structured answer was saved, its restored output is text. Keep a separate archive if you need every message.
 
 A standalone tool restores only its operation. It returns `null` or `None` when there is no current operation.
 
