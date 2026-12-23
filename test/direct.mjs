@@ -79,7 +79,9 @@ await assert.rejects(bad({}));
     await assert.rejects(update(proposal, { ...access, approvalTimeoutMs }), /approvalTimeoutMs/);
   await assert.rejects(update({ approve: first.actionId, ...access, approvalTimeoutMs: 120_000 }), TypeError);
   assert.equal((await update.restore(first.threadId, access)).expiresAt, first.expiresAt);
-  const declined = await update({ reject: first.actionId, ...access });
+  const events = [];
+  const logger = { info: entry => events.push(entry) };
+  const declined = await update({ reject: first.actionId, ...access, logger });
   assert.equal(declined.status, 'rejected');
   const nextStart = Date.now();
   const submitted = update(edited, access);
@@ -112,11 +114,16 @@ await assert.rejects(bad({}));
   await assert.rejects(update({ ...decision, context }));
   assert.throws(() => createAgent({ ...options, storage }));
   for (let click = 0; click < 2; click++) {
-    const result = await update({ ...decision, ...access });
+    const result = await update({ ...decision, ...access, logger });
     assert.equal(result.status, 'executed');
     assert.equal(result.actionId, offer.actionId);
   }
-  assert.equal((await update.restore(offer.threadId, access)).actionId, offer.actionId);
+  assert.equal((await update.restore(offer.threadId, { ...access, logger })).actionId, offer.actionId);
+  assert.deepEqual(
+    events.map(entry => entry.operation),
+    ['reject', 'approve', 'approve', 'restore'],
+  );
+  assert.ok(!JSON.stringify(events).includes(offer.actionId));
   await assert.rejects(replacement.restore(offer.threadId, access), Error);
   await assert.rejects(replacement({ ...decision, ...access }), Error);
   assert.deepEqual(writes, [3]);
@@ -177,6 +184,9 @@ await assert.rejects(bad({}));
   // A removed preview hook must never turn an action into an executable read.
   const { preview, ...fields } = definition;
   const legacy = { ...fields, id: 'booking.update' };
+  // A class method from an older deployment must not silently disable recovery.
+  const oldAction = Object.assign(Object.create({ reconcile() {} }), legacy, { preview });
+  assert.throws(() => tool(oldAction), /reconcile/);
   assert.throws(() => tool(Object.assign(Object.create({ previewInChat: preview }), legacy)), /previewInChat/);
   assert.throws(() => tool(Object.defineProperty(legacy, 'previewInChat', { value: preview })), /previewInChat/);
   const update = tool({ ...definition, id: 'booking.update' });

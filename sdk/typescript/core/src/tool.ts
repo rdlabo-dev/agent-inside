@@ -44,10 +44,9 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
   const writing = 'preview' in options;
   if ((writing || id !== undefined) && (typeof id !== 'string' || !id.trim() || id !== id.trim()))
     throw new TypeError('Expected a tool id');
-  const keys = ['id', 'description', 'outputSchema', 'inputSchema', 'enabled', 'execute'];
-  if (writing) keys.push('preview');
+  if ('reconcile' in options) throw new TypeError('Remove reconcile and verify uncertain writes in the app');
   if ('direct' in options) throw new TypeError('Unsupported tool option');
-  checkOptions(options, keys);
+  checkOptions(options, ['id', 'description', 'outputSchema', 'inputSchema', 'enabled', 'execute', 'preview']);
   const allowed = (context: C) =>
     enabled === undefined || (typeof enabled === 'function' ? enabled(context) : enabled) === true;
   const schema = options.inputSchema;
@@ -138,8 +137,8 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       } = {},
     ) {
       if (arguments.length === 1 && input && typeof input === 'object' && ('approve' in input || 'reject' in input)) {
-        const decision = input as DecisionInput & Store & { version?: string; context?: C };
-        return standalone(decision.version).decide(decision);
+        const decision = input as DecisionInput & Store & { version?: string; context?: C; logger?: Logger };
+        return standalone(decision.version, decision.logger).decide(decision);
       }
       if ('hash' in options) throw new TypeError('Unknown action option');
       checkOptions(options, ['context', 'logger', 'signal', 'storage', 'preview', 'version', 'approvalTimeoutMs']);
@@ -170,8 +169,8 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       return runtime<C>({ tools: { [action.id]: action }, version, logger });
     }
 
-    async function restore(threadId: string, ...options: RunAccess<C, Store & { version?: string }>) {
-      return standalone(options[0].version).restore(threadId, ...options);
+    async function restore(threadId: string, ...options: RunAccess<C, Store & { version?: string; logger?: Logger }>) {
+      return standalone(options[0].version, options[0].logger).restore(threadId, ...options);
     }
     return Object.freeze(Object.assign(call, action, { restore }));
   }

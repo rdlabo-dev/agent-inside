@@ -4,6 +4,8 @@ Use a thread when you want the SDK to pause for approval and recheck the offer. 
 
 Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview: false` in trusted host code when the app authorizes immediate execution.
 
+For [diagnostics](../guides/context.md#observing-calls), pass `logger` on each direct action call, including approval, rejection and `restore`. The SDK does not store it with the offer.
+
 ## Define an action
 
 This booking accepts one to four guests. Here `context` is your authenticated booking service (`Booking`). `quote(4)` calculates the change without saving it. Keep `revision` private and show the guest the summary and changes.

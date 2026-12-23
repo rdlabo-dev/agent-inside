@@ -75,6 +75,44 @@ const retry = { ...approval, saved: claim.save };
 assert.deepEqual(replay(retry), [{ stop: 'thread_conflict' }]);
 assert.deepEqual(replay({ ...retry, op: 'restore' }), [{ stop: 'outcome_unknown' }]);
 
+// Previously stored receipts keep their spelling across bindings. Restoring never dispatches a new call.
+for (const [status, expected] of [
+  ['completed', 'executed'],
+  ['declined', 'rejected'],
+  ['not_executed', 'not_executed'],
+]) {
+  const saved = {
+    ...offer.save,
+    history: [[open.question, 'Saved receipt']],
+    action: { state: 'receipt', status, id: open.nextId },
+  };
+  for (const id of [open.id, 'saved']) {
+    assert.deepEqual(replay({ ...open, op: 'restore', fresh: false, id, saved: { ...saved, id } }), [
+      { actionId: open.nextId, status: expected, complete: 'Saved receipt' },
+    ]);
+  }
+}
+
+// An old offer cannot be accepted. Only expiry releases the conversation.
+const legacy = { ...offer.save, action: { ...offer.save.action, id: open.nextId } };
+const resume = { ...open, fresh: false, saved: legacy, now: offer.pending.expiresAt };
+for (const op of ['approve', 'reject']) {
+  assert.deepEqual(replay({ ...resume, op, now: resume.now - 1, actionId: open.nextId }), [
+    { stop: 'thread_conflict' },
+  ]);
+}
+assert.deepEqual(replay({ ...resume, now: resume.now - 1 }), [{ stop: 'thread_conflict' }]);
+assert.deepEqual(replay({ ...resume, op: 'restore' }), [{ empty: true }]);
+assert.deepEqual(replay(resume), replay(open));
+for (const id of ['broken', 'v1.' + crypto.randomUUID() + '.' + open.nextId]) {
+  const saved = { ...legacy, action: { ...legacy.action, id } };
+  assert.deepEqual(replay({ ...resume, saved }), [{ stop: 'thread_conflict' }]);
+}
+const custom = { ...claim.save, id: 'saved', action: { ...claim.save.action, id: open.nextId } };
+const migrated = { ...resume, saved: custom, id: custom.id };
+assert.deepEqual(replay({ ...migrated, op: 'restore' }), [{ stop: 'outcome_unknown' }]);
+assert.deepEqual(replay({ ...migrated, saved: { ...custom, action: null } }), [{ stop: 'thread_conflict' }]);
+
 const estimate = { name: 'preview_book', args: call.args };
 const withEstimate = {
   ...open,

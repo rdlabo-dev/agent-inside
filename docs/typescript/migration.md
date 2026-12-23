@@ -1,32 +1,36 @@
 # Migration · TypeScript
 
+## Upgrade from 0.4.0
+
+Replace `agent.thread()` with [agent calls](agent.md#thread). Remove `storage` from agent construction. Scope it to the authenticated user and resource on each call, including `handle`. Omit it for a one-off read. To continue even an in-memory conversation, supply storage and keep the returned `threadId`.
+
+| v0.4.0 | Current |
+| --- | --- |
+| `agent.thread().run(question)` | `agent.run(question, { context, storage })` |
+| `agent.thread({ id }).run(question)` | `agent.run(question, { threadId: id, context, storage })` |
+| `thread.resume({ actionId, approved: true })` | `agent.run({ approve: actionId, context, storage })` |
+| `thread.resume({ actionId, approved: false })` | `agent.run({ reject: actionId, context, storage })` |
+| `thread.restore()` | `agent.restore(id, { context, storage })` |
+
+Upgrade `@agent-inside/core` and `@agent-inside/mcp` together. Replace `invoke` with a direct tool call. For visibility checks that used `allowed`, reuse the policy you pass to `enabled` without invoking the tool. The SDK checks `enabled` for direct calls, chat and MCP. Check option names on `run`, `handle` and `restore`. Unknown keys such as `token_budget` or `approvalTimeout` now throw. Use `tokenBudget` and `approvalTimeoutMs`.
+
+Use the SDK-generated UUID for follow-ups. For a custom ID, recover any receipt or uncertain write through the SDK, then start a fresh conversation without an ID. Keep the mapping to your application ID in the app. [Check existing offers and writes before switching traffic](../guides/recovery.md#switch-traffic-safely).
+
+Check [storage and downstream ID limits](../guides/approval.md#upgrading-existing-integrations). New action IDs are opaque strings, currently 76 characters long.
+
+For [HTTP](../guides/http.md), replace the three-field decision with just `approve` or `reject` and the new action ID. Read `status` and `output` and handle the SSE `error` event. In turn log filters, replace `resume` with `approve` and `reject`.
+
 ## Handle results and failures
 
 Replace `finishReason` and `actionStatus` with [`result.status`](agent.md#async-run). A reply is `completed`. A completed write is `executed` and a declined offer is `rejected`. Read text, typed answers and public confirmations from `output`. A valid thread with no current offer or receipt restores as `null`.
 
 Use `try/catch` for failures. Move diagnostics such as `limitReason` and `totalTokens` to the [turn log](../guides/context.md#observing-calls). Keep handling `outcome_unknown` as a result. Check the original service before retrying an uncertain write.
 
-Update [HTTP clients](../guides/http.md) to read `status` and `output`, and handle the SSE `error` event. Request bodies, stored threads and MCP wire results are unchanged by this migration.
-
-## Continue a conversation
-
-Keep the question as the first argument on every turn. Move the saved ID from the question object to the [run options](agent.md#thread) with `agent.run(question, { threadId, context, storage })`. Existing chat history and [HTTP request bodies](../guides/http.md) are unchanged.
-
-Upgrade `@agent-inside/core` and `@agent-inside/mcp` together if you use MCP. TypeScript tools no longer expose `invoke` or `allowed`. Call the function directly. The SDK checks the tool’s `enabled` policy for direct calls, chat and MCP.
-
 ## Call actions directly
 
-Agents now require a model. Replace named form proposals and `tool.run` with [calls to the action](approval.md#call-an-action-as-a-function). For chat decisions, pass `agent.run({ approve: actionId, context, storage })`. Use `reject` for a refusal. The HTTP decision body stays the same.
+Agents now require a model. Replace named form proposals with [calls to the action](approval.md#call-an-action-as-a-function). MCP approval callbacks receive the pending result directly with the trusted context. Supply a storage factory scoped to that caller.
 
 Functions, forms and MCP now store a single action under its stable tool ID. Before upgrading, finish outstanding offers on these paths with the previous deployment or let them expire. Use the previous deployment to recover older receipts. Verify uncertain writes against the original receipt before requesting another change. For new MCP offers, [restore through the action](mcp.md#recover-a-lost-reply) with the server version.
-
-## Scope storage to each request
-
-Remove `storage` from agent construction. Pass it to `run`, `handle` and `restore` after checking the authenticated user and resource. For [follow-ups](agent.md#thread), pass the saved ID in the run options. A read-only call with storage now saves history. Omit storage for a one-off read.
-
-Finish pending UUID approvals before upgrading or request fresh offers. Send only `approve` or `reject` with the displayed action ID. The old three-field HTTP decision is rejected. MCP approval callbacks receive the pending result directly with the trusted context.
-
-Turn logs now record `approve` or `reject` for a decision. Update filters that previously matched `resume`.
 
 ## Separate estimates from approval
 
@@ -34,7 +38,7 @@ Replace `previewInChat` with `preview`. For price questions, register a read tha
 
 Estimates follow the ordinary read path. When actions are available, the SDK also reviews each generated answer for false completion claims after a lookup. The reviewer can miss a false claim. Use the completed action receipt to show that a change was saved.
 
-Saved threads check the authorized tool names. To resume existing offers, keep the same names and permissions by registering the read as `preview_<name>` or finish pending offers on the previous version first. Keep the action’s tool ID and contract version stable when the meaning is unchanged.
+Saved threads check the authorized tool names. To retain the same catalog, register the read as `preview_<name>` with the same permissions. Keep the action’s tool ID and contract version stable when the meaning is unchanged.
 
 ## Read pending approvals
 
@@ -58,9 +62,7 @@ Discard outstanding hashes. [Call the function](approval.md#call-an-action-as-a-
 
 Give every action using `preview` a stable `id`, for example `tool({ ...options, id: 'booking.update' })`. Reads can omit it. All supplied IDs must be unique within an agent or MCP server. Keep the existing tool name.
 
-Before deploying, [check pending approvals and writes](../guides/recovery.md#switch-traffic-safely). If a stored offer or claimed write lacks the original tool ID, resuming returns `thread_conflict`. Check the original service by action ID before retrying a write.
-
-Pass storage on each agent call. For MCP actions, configure a factory that returns storage scoped to the trusted caller context.
+Before deploying, [check pending approvals and writes](../guides/recovery.md#switch-traffic-safely). If a stored offer or claimed write lacks the original tool ID, the SDK raises an exception. A configured turn logger reports `thread_conflict`. Check the original service by action ID before retrying a write.
 
 Check schema transforms on agent and MCP actions. Return plain JSON data, including when a transform previously returned a class instance.
 

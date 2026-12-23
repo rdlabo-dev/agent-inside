@@ -72,6 +72,14 @@ def read_id(action_id: str) -> str:
 
 assert read_id("business") == "business"
 assert set(update.inputs.model_fields) == {"guests"}
+# A previous SDK supplied expected_version. It must never become a caller-controlled action input.
+with TestCase().assertRaisesRegex(TypeError, "expected_version"):
+
+    @tool(id="booking.update", preview=lambda **_: None)
+    def legacy(*, context, expected_version: str, action_id) -> str:
+        return expected_version
+
+
 try:
 
     @tool(id="booking.update", preview=lambda: None)

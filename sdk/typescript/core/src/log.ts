@@ -1,4 +1,10 @@
-import type { Logger, LogFields, TurnResult, Operation } from './types.js';
+import type { Logger, LogFields, Result, TurnResult, Operation } from './types.js';
+
+const receiptStatus: Partial<Record<Result['status'], LogFields['actionStatus']>> = {
+  executed: 'completed',
+  rejected: 'declined',
+  not_executed: 'not_executed',
+};
 
 // Only SDK-owned metadata crosses this boundary. Never pass a Result or a provider response.
 export function emit(
@@ -69,14 +75,7 @@ export function finish(
   const stop = result && 'stop' in result ? result : undefined;
   const status = result && 'status' in result ? result.status : undefined;
   const finishReason = stop?.stop ?? (status === 'pending' || status === 'outcome_unknown' ? status : 'completed');
-  const actionStatus =
-    status === 'executed'
-      ? 'completed'
-      : status === 'rejected'
-        ? 'declined'
-        : status === 'not_executed'
-          ? status
-          : undefined;
+  const actionStatus = status && receiptStatus[status];
   const limitReason = stop?.limitReason;
   const level =
     finishReason === 'error' ? 'error' : finishReason === 'completed' || finishReason === 'pending' ? 'info' : 'warn';

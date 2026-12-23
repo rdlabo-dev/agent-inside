@@ -86,8 +86,8 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
     queue = asyncio.Queue()
 
     async def dispatch():
-        if "finishReason" in item:
-            return wire(_Stop(item["finishReason"]), False)
+        if "error" in item:
+            return item
         if "question" in item:
             result = await agent._run(
                 item["question"],

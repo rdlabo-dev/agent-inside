@@ -72,5 +72,5 @@ const corrupt = {
   },
 };
 const previous = model.doGenerateCalls.length;
-await assert.rejects(agent.run('hello', { threadId: 'saved', ...corrupt }), Error);
+await assert.rejects(agent.run('hello', { threadId: crypto.randomUUID(), ...corrupt }), Error);
 assert.equal(model.doGenerateCalls.length, previous);

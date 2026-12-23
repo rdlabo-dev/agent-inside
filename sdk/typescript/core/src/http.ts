@@ -44,13 +44,15 @@ export async function serve(
     capabilities.actions,
   );
   if (!parsed) return fail(400);
-  const data: ChatRequest | { finishReason: 'thread_conflict' } = JSON.parse(parsed);
-  const run = (signal: AbortSignal, progress?: (stage: string) => void) =>
-    'finishReason' in data ? ({ stop: data.finishReason } as const) : dispatch(data, signal, progress);
+  const data: ChatRequest | { error: 'thread_conflict' } = JSON.parse(parsed);
+  async function run(signal: AbortSignal, progress?: (stage: string) => void) {
+    if ('error' in data) return data;
+    return wire(await dispatch(data, signal, progress), 'restore' in data);
+  }
   request.signal.throwIfAborted();
   if (!events) {
     try {
-      const response = wire(await run(request.signal), 'restore' in data);
+      const response = await run(request.signal);
       const error = response && 'error' in response ? response.error : undefined;
       if (error === 'failed') return fail(500);
       return Response.json(response, { status: error ? Turn.chat_status(error) : 200, headers });
@@ -68,7 +70,7 @@ export async function serve(
           controller.enqueue(new TextEncoder().encode('event: ' + event + '\ndata: ' + JSON.stringify(value) + '\n\n'));
       };
       try {
-        const response = wire(await run(signal, stage => emit('progress', stage)), 'restore' in data);
+        const response = await run(signal, stage => emit('progress', stage));
         emit(response && 'error' in response ? 'error' : 'result', response);
       } catch {
         emit('error', { error: 'failed' });

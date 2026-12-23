@@ -3,6 +3,9 @@ from functools import wraps
 from inspect import isawaitable, iscoroutinefunction, markcoroutinefunction
 from time import perf_counter
 
+# Turn logs and MCP retain the stored receipt names.
+RECEIPT_STATUS = {"executed": "completed", "rejected": "declined", "not_executed": "not_executed"}
+
 
 def emit(logger, level, start, event, **fields):
     if logger is None:
@@ -76,7 +79,7 @@ def finish(logger, start, operation, result, total):
         reason, detail = result.reason, result.limit_reason
     else:
         status = result.status if result else "completed"
-        action = {"executed": "completed", "rejected": "declined", "not_executed": "not_executed"}.get(status)
+        action = RECEIPT_STATUS.get(status)
         reason = "completed" if action else status
     level = logging.INFO if reason in ("completed", "pending") else logging.WARNING
     emit(

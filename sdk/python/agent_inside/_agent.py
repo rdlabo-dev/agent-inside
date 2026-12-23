@@ -377,11 +377,9 @@ class Agent:
                 value = await observe(self._logger, "execute", cmd["execute"]["name"], commit(write))
                 continue
             if "complete" in cmd:
-                receipt = cmd.get("status")
-                status = {"completed": "executed", "declined": "rejected"}.get(receipt, receipt or "completed")
-                return Result(
-                    status, cmd["complete"] if receipt or adapter is None else output, action_id=cmd.get("actionId")
-                )
+                if "status" in cmd:
+                    return Result(cmd["status"], cmd["complete"], action_id=cmd["actionId"])
+                return Result("completed", cmd["complete"] if adapter is None else output)
             if "stop" in cmd:
                 if cmd["stop"] == "outcome_unknown":
                     return Result("outcome_unknown")

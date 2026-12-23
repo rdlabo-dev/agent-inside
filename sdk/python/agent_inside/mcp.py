@@ -13,7 +13,7 @@ from starlette.applications import Starlette
 
 from ._agent import _standalone
 from ._callbacks import resolve
-from ._log import observe
+from ._log import RECEIPT_STATUS, observe
 from ._types import _Approve, _ScopedStorage, _Tools
 
 
@@ -194,9 +194,7 @@ def register_tools(
                                 )
                             ],
                         )
-                status = {"executed": "completed", "rejected": "declined", "not_executed": "not_executed"}.get(
-                    outcome.status
-                )
+                status = RECEIPT_STATUS.get(outcome.status)
                 if not status:
                     raise ValueError("Check the original thread")
                 result = {"status": status, "text": outcome.output}

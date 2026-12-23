@@ -76,7 +76,7 @@ Set `version` to identify the stored contract. Change it when saved operations t
 
 ## Call an action as a function
 
-Pass raw JSON values using Python parameter names. For a nested Pydantic model, pass the original dictionary so each preview validates the same input once. Use unique string validation aliases. The wrapper reserves `approve`, `reject`, `storage`, `version`, `preview` and `approval_timeout_ms` for host options. Use a field alias for a matching wire name. Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
+Pass raw JSON values using Python parameter names. For a nested Pydantic model, pass the original dictionary so each preview validates the same input once. Use unique string validation aliases. The wrapper reserves `approve`, `reject`, `storage`, `version`, `preview` and `approval_timeout_ms` for host options. It also rejects the former parameters `hash` and `expected_version`. Use a field alias for a matching wire name. Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
 
 ```python
 result = await update(4, context=context, storage=storage)

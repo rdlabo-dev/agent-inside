@@ -44,7 +44,7 @@ type Terms = { revision: string; summary: string; changes: Record<string, unknow
 
 type DirectResult<O extends Schema> = Output<O> | { status: 'not_executed' };
 
-type Contract = { version?: string };
+type Contract = { version?: string; logger?: Logger };
 
 type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
   (
@@ -53,7 +53,7 @@ type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
   ): Promise<DirectResult<O>>;
   (
     input: Input<I>,
-    ...options: Access<C, Cancellation & Store & Contract & ApprovalTiming & { logger?: Logger; preview?: true }>
+    ...options: Access<C, Cancellation & Store & Contract & ApprovalTiming & { preview?: true }>
   ): Promise<Result>;
   (...options: RunAccess<C, DecisionInput & Cancellation & Store & Contract>): Promise<Result>;
   restore(threadId: string, ...options: RunAccess<C, Store & Contract>): Promise<Result | null>;
@@ -156,6 +156,8 @@ export type Stop = {
 };
 
 export type TurnResult = Result<unknown> | Stop | null;
+
+type ActionStatus = Extract<Result, { actionId: string; output: string }>['status'];
 
 type ReceiptStatus = 'completed' | 'declined' | 'not_executed';
 
@@ -266,7 +268,7 @@ export type Command =
   | Inference
   | { read: Call }
   | { complete: string; status?: never }
-  | { complete: string; status: ReceiptStatus; actionId: string }
+  | { complete: string; status: ActionStatus; actionId: string }
   | (Omit<Stop, 'stop'> & { stop: Stop['stop'] | 'outcome_unknown' });
 
 /** A single structured diagnostic with no prompt, arguments, results or credentials. */

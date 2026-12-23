@@ -39,6 +39,12 @@ async function attachment(file: Attachment | Blob): Promise<Attachment> {
   return { mediaType, data: new Uint8Array(await file.arrayBuffer()), filename };
 }
 
+const accessKeys = ['context', 'storage'];
+const httpKeys = [...accessKeys, 'instructions', 'ephemeral', 'tokenBudget', 'preview', 'approvalTimeoutMs'];
+// Shared run options may include private attachments and schemas. HTTP never forwards them.
+const handleKeys = [...httpKeys, 'files', 'output', 'prior'];
+const runKeys = [...handleKeys, 'signal', 'onProgress', 'threadId'];
+
 export function checkOptions(options: object | undefined, allowed: string[]) {
   if (!options) return;
   for (const key of Reflect.ownKeys(options)) {
@@ -64,6 +70,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
   const prepare = model && connect(model, reviewer);
   const { catalog, actions } = indexTools(tools);
   if (actions.size && !version?.trim()) throw new TypeError('Actions need a version');
+
+  const restoreKeys = model ? accessKeys : [...accessKeys, 'version', 'logger'];
+  const decisionKeys = [...restoreKeys, 'approve', 'reject', 'signal'];
 
   function action(name: string, context: C) {
     const tool = actions.get(name);
@@ -174,13 +183,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             continue;
           }
           if ('complete' in cmd) {
-            if (cmd.status)
-              return {
-                status:
-                  cmd.status === 'completed' ? 'executed' : cmd.status === 'declined' ? 'rejected' : 'not_executed',
-                output: cmd.complete,
-                actionId: cmd.actionId,
-              };
+            if (cmd.status) return { status: cmd.status, output: cmd.complete, actionId: cmd.actionId };
             return { status: 'completed', output: answer ? output : cmd.complete };
           }
           if ('stop' in cmd) {
@@ -329,7 +332,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
   }
 
   async function decide(input: DecisionInput & Cancellation & Partial<Store> & { context?: C }) {
-    checkOptions(input, ['approve', 'reject', 'context', 'storage', 'signal', ...(model ? [] : ['version'])]);
+    checkOptions(input, decisionKeys);
     const proto = Object.getPrototypeOf(input);
     const key = 'approve' in input ? 'approve' : 'reject';
     const field = Object.getOwnPropertyDescriptor(input, key);
@@ -368,6 +371,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     },
     /** Read the last saved offer or receipt without executing a tool. */
     async restore(threadId: string, ...[options]: RunAccess<C, Store>) {
+      checkOptions(options, restoreKeys);
       if (!actions.size || !threadId) throw new TypeError('Expected an action thread ID');
       const turn = await dispatch(conversation(threadId), { op: 'restore' }, options?.context as C, {
         storage: options?.storage,
@@ -375,6 +379,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       return turn === null ? null : result(turn);
     },
     async handle(request: Request, ...[options]: RunAccess<C, HttpControls>) {
+      checkOptions(options, handleKeys);
       const context = options?.context as C;
       const selected = options?.storage;
       if (actions.size && !selected) throw new TypeError('Actions need storage');
@@ -415,6 +420,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       }
       if (options && ('approve' in options || 'reject' in options))
         throw new TypeError('A decision cannot include a question');
+      checkOptions(options, runKeys);
       const context = options?.context as C;
       if (options && 'threadId' in options && !Object.hasOwn(options, 'threadId'))
         throw new TypeError('Inherited thread ID');

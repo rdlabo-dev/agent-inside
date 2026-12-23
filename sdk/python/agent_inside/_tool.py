@@ -66,18 +66,19 @@ def tool(*, id=None, enabled=None, preview=None):
         fields = {}
         sig = signature(fn)
         params = sig.parameters
-        if preview is not None and {
-            "preview",
-            "storage",
-            "hash",
-            "version",
-            "approval_timeout_ms",
-            "approve",
-            "reject",
-        }.intersection(params):
-            raise TypeError("Reserved action parameter")
         injected = {"context", "revision", "action_id"} if preview is not None else {"context"}
         for name, param in params.items():
+            if preview is not None and name in {
+                "preview",
+                "storage",
+                "hash",
+                "expected_version",
+                "version",
+                "approval_timeout_ms",
+                "approve",
+                "reject",
+            }:
+                raise TypeError(f"Reserved action parameter: {name}")
             if name in injected:
                 if param.kind != Parameter.KEYWORD_ONLY:
                     raise TypeError(f"{name} must be keyword-only")
