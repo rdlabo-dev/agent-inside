@@ -23,7 +23,9 @@ Catch `AgentError` from `@agent-inside/core` or `agent_inside` and inspect `reas
 
 Abort the TypeScript request with an `AbortSignal` or cancel the Python task. Async reads and previews should pass the signal through or let `asyncio.CancelledError` propagate. Synchronous work cannot be interrupted mid-call.
 
-A cancellation before the runtime claims the write prevents execution. If it arrives during claim storage, the runtime settles the claim and records `not_executed` when the write was stopped. After dispatch the runtime finishes the write and saves its receipt even if the caller has disconnected. A lost connection alone tells you nothing about the outcome.
+The runtime claims approved writes and immediate writes made through an agent or MCP. Cancelling before the runtime claims the write prevents execution. If cancellation arrives during claim storage, the runtime settles the claim and records `not_executed` when the write was stopped. Once the runtime dispatches a claimed write, it continues execution and attempts to save the receipt even if the caller disconnects. If you have the thread ID, restore the thread to check the outcome.
+
+Calling an action function directly with `preview: false` or `preview=False` skips the claim. Cancellation can interrupt the call, and the SDK stores no receipt. Check the service with your app request ID before retrying.
 
 ## Restore the operation
 
